@@ -1,11 +1,10 @@
 import { summarizeLiterature } from '@core/bib/literature'
 import type { SheetCitations } from '@core/bib/literature'
-import { flattenSheets } from '@core/project/tree'
 import type { SheetNodeDto } from '@shared/project'
 import { ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { editor } from '../editor/editorSession.svelte'
-import { project } from '../sidebar/project.svelte'
+import { sheetsInScope } from '../sidebar/scope'
 
 const fromNode = (node: SheetNodeDto): SheetCitations => ({
   path: node.path,
@@ -22,26 +21,12 @@ const fromNode = (node: SheetNodeDto): SheetCitations => ({
 class LiteratureStore {
   /** The sheets in the scope, in the order of the project. */
   sheets = $derived.by((): SheetCitations[] => {
-    const snapshot = project.snapshot
-    if (!snapshot) return []
     const live = editor.liveCitations
     const openPath = editor.path
-    const withLive = (node: SheetNodeDto): SheetCitations =>
+    return sheetsInScope(ui.literatureScope).map((node) =>
       live && node.path === openPath
         ? { path: node.path, citations: live.works, missing: live.missing, checks: live.checks }
-        : fromNode(node)
-
-    if (ui.literatureScope === 'sheet' && openPath) {
-      const node = project.node(openPath)
-      if (node?.kind === 'sheet') return [withLive(node)]
-    }
-    const root = snapshot.tree
-    const selected = project.node(project.selectedGroup)
-    const scopeRoot =
-      ui.literatureScope !== 'project' && selected?.kind === 'group' ? selected : root
-    // What is left out of the export is not cited in the thesis, unless that is what is being looked at.
-    return flattenSheets(scopeRoot).flatMap(({ node }) =>
-      node.kind === 'sheet' && (node.inExport || !scopeRoot.inExport) ? [withLive(node)] : [],
+        : fromNode(node),
     )
   })
 

@@ -41,6 +41,15 @@ function footnoteModeFromStore(): FootnoteMode {
   return stored('notesPanel', false) ? 'list' : 'margin'
 }
 
+/** The tabs of the right sidebar. */
+export type RightTab = 'literature' | 'proof' | 'stats' | 'notes'
+
+/** What a list of the right sidebar looks at: the open sheet, the selected group, or the project. */
+export type Scope = 'sheet' | 'group' | 'project'
+
+/** What the Notizen tab lists. */
+export type AnnotationFilter = 'all' | 'comments' | 'highlights'
+
 /** Where comments are shown and written: in the text at their place, or beside it in the margin. */
 export type CommentMode = 'text' | 'margin'
 
@@ -69,8 +78,11 @@ function previewZoomFromStore(): PreviewZoom {
   return typeof zoom === 'number' && zoom >= 0.25 && zoom <= 4 ? zoom : 'width'
 }
 
-/** The narrowest each column may be: below this its header and rows no longer fit. */
-const MIN_WIDTH = { groups: 160, sheets: 200, outline: 220, right: 240 } as const
+/**
+ * The narrowest each column may be: below this its header and rows no longer fit. The right
+ * sidebar's is what its four tabs need side by side, one of them with a count.
+ */
+const MIN_WIDTH = { groups: 160, sheets: 200, outline: 220, right: 288 } as const
 const clampWidth = (value: number, column: keyof typeof MIN_WIDTH): number =>
   Math.min(520, Math.max(MIN_WIDTH[column], value))
 
@@ -95,7 +107,11 @@ export const ui = $state({
   /** What the Literatur tab covers. */
   literatureScope: stored<'sheet' | 'group' | 'project'>('literatureScope', 'sheet'),
   /** The tab of the right sidebar: the cited works, or the spelling and grammar issues. */
-  rightTab: stored<'literature' | 'proof' | 'stats'>('rightTab', 'literature'),
+  /** The scope of the Notizen tab: the open sheet, the selected group, or the project. */
+  annotationScope: stored<Scope>('annotationScope', 'sheet'),
+  /** What the Notizen tab lists: the comments, the highlights, or both. */
+  annotationFilter: stored<AnnotationFilter>('annotationFilter', 'all'),
+  rightTab: stored<RightTab>('rightTab', 'literature'),
   /** The sidebar beside the export preview's pages, and what it shows: the pages small, or the headings. */
   previewSidebarVisible: stored('previewSidebarVisible', false),
   previewSidebarTab: stored<'pages' | 'outline'>('previewSidebarTab', 'pages'),
@@ -174,19 +190,29 @@ export function toggleRightSidebar(): void {
   setRightSidebarVisible(!ui.rightSidebarVisible)
 }
 
-export function setRightTab(tab: 'literature' | 'proof' | 'stats'): void {
+export function setRightTab(tab: RightTab): void {
   ui.rightTab = tab
   persist('rightTab', tab)
 }
 
 /** Opens the right sidebar on a tab. */
-export function showRightTab(tab: 'literature' | 'proof' | 'stats'): void {
+export function showRightTab(tab: RightTab): void {
   setRightTab(tab)
   setRightSidebarVisible(true)
 }
 
 /** The text is proofread only while the Prüfung tab is showing. */
 export const proofActive = (): boolean => ui.rightSidebarVisible && ui.rightTab === 'proof'
+
+export function setAnnotationScope(scope: Scope): void {
+  ui.annotationScope = scope
+  persist('annotationScope', scope)
+}
+
+export function setAnnotationFilter(filter: AnnotationFilter): void {
+  ui.annotationFilter = filter
+  persist('annotationFilter', filter)
+}
 
 export function setLiteratureScope(scope: 'sheet' | 'group' | 'project'): void {
   ui.literatureScope = scope

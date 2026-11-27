@@ -153,6 +153,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         { command: 'literatureShow' },
         { command: 'proofShow' },
         { command: 'statsShow' },
+        { command: 'notesShow' },
         'separator',
         { command: 'showSource', label: 'menu.source', checked: () => ui.showSource },
         'separator',

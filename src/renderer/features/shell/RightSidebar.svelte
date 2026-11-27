@@ -3,6 +3,7 @@
   import { fittedWidths, setRightTab, setWidth, ui } from '../../lib/ui.svelte'
   import ColumnResizer from '../../ui/ColumnResizer.svelte'
   import Tabs from '../../ui/kit/Tabs.svelte'
+  import AnnotationsPanel from '../annotations/AnnotationsPanel.svelte'
   import { editor } from '../editor/editorSession.svelte'
   import LiteraturePanel from '../literature/LiteraturePanel.svelte'
   import ProofPanel from '../proof/ProofPanel.svelte'
@@ -10,7 +11,7 @@
 
   /** The width it has now: the window may have no room for the width chosen. */
   const width = $derived(fittedWidths().right ?? ui.rightSidebarWidth)
-  const TABS = ['literature', 'proof', 'stats'] as const
+  const TABS = ['literature', 'proof', 'stats', 'notes'] as const
 </script>
 
 <ColumnResizer side="right" {width} onresize={(w) => setWidth('right', w)} />
@@ -32,6 +33,8 @@
       <LiteraturePanel />
     {:else if ui.rightTab === 'stats'}
       <StatsPanel />
+    {:else if ui.rightTab === 'notes'}
+      <AnnotationsPanel />
     {:else}
       <ProofPanel />
     {/if}

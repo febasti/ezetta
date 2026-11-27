@@ -38,6 +38,7 @@
   import IconPages from './IconPages.svelte'
   import IconFolder from '@tabler/icons-svelte/icons/folder'
   import IconHighlight from '@tabler/icons-svelte/icons/highlight'
+  import IconFilter from '@tabler/icons-svelte/icons/filter'
   import IconItalic from '@tabler/icons-svelte/icons/italic'
   import IconUnderline from '@tabler/icons-svelte/icons/underline'
   import IconLineHeight from '@tabler/icons-svelte/icons/line-height'
@@ -140,6 +141,7 @@
     'file-import': IconFileImport,
     'file-export': IconFileExport,
     highlighter: IconHighlight,
+    filter: IconFilter,
     comment: IconMessage,
     code: IconCode,
     bold: IconBold,

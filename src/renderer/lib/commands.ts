@@ -151,6 +151,12 @@ function defaultCommands(): Command[] {
       run: () => showRightTab('stats'),
     },
     {
+      id: 'notesShow',
+      label: () => i18n.t('cmd.notesShow'),
+      available: hasProject,
+      run: () => showRightTab('notes'),
+    },
+    {
       id: 'proofShow',
       label: () => i18n.t('cmd.proofShow'),
       available: hasProject,
@@ -264,6 +270,7 @@ const GROUP_OF: Record<string, CommandGroup> = {
   sidebar: 'view',
   literatureShow: 'view',
   statsShow: 'view',
+  notesShow: 'view',
   find: 'search',
   findReplace: 'search',
   findNext: 'search',

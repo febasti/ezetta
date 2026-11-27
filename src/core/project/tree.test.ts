@@ -96,6 +96,7 @@ describe('reconcile', () => {
       missingCitations: [],
       citationChecks: [],
       targets: [],
+      annotations: [],
       title: '',
       preview: [],
     }))

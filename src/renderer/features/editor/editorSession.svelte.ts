@@ -15,6 +15,7 @@ import { call } from '../../lib/api'
 import { notify } from '../../lib/ui.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
 import { contentHash } from '@core/project/contentHash'
+import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { isSameOrBelow, rebase } from '@core/project/paths'
 import { paragraphMenu, runEditorCommand } from './editorCommands'
@@ -64,7 +65,11 @@ class EditorStore {
   conflict = $state(false)
   /** The open file is gone from the project (moved or deleted outside the app). */
   orphaned = $state(false)
-  liveStats = $state({ words: 0, footnoteWords: 0 })
+  liveStats = $state<Pick<SheetStats, 'words' | 'footnoteWords' | 'annotations'>>({
+    words: 0,
+    footnoteWords: 0,
+    annotations: [],
+  })
   /** Paragraph style at the caret, for the status bar and the toolbar. */
   paragraph = $state<ParagraphStyle>({ kind: 'text' })
   /** Inline formats at the caret, for the pressed states in the toolbar. */

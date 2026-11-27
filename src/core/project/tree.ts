@@ -42,7 +42,17 @@ export interface SheetStats {
   citationChecks: number[]
   /** What a cross-reference can point at, in text order: see `targets.ts`. */
   targets: SheetTarget[]
+  /** The highlights and comments of the sheet, in text order: see `annotations.ts`. */
+  annotations: SheetAnnotation[]
 }
+
+/** A highlight or a comment of a sheet: kind, start, its words, and a highlight's comment ('' without one). */
+export type SheetAnnotation = [
+  kind: 'highlight' | 'comment',
+  at: number,
+  text: string,
+  comment: string,
+]
 
 /** A numbered thing of a sheet: kind, label ('' without one), level, title, start, and label position. */
 export type SheetTarget = [
@@ -67,6 +77,7 @@ export const NO_STATS: SheetStats = {
   missingCitations: [],
   citationChecks: [],
   targets: [],
+  annotations: [],
 }
 
 interface NodeBase {

@@ -1,4 +1,5 @@
 import type { SheetStats } from '../project/tree'
+import { scanAnnotations, toAnnotationTuple } from './annotations'
 import { scanFootnotes, summarizeFootnotes } from './footnotes'
 import { citationOverview } from './citations'
 import { scanFigures } from './figures'
@@ -63,6 +64,7 @@ export function analyzeSheet(text: string): SheetStats {
     missingCitations: cited.missing,
     citationChecks: cited.checks,
     targets: scanTargets(tree, text, { figures, tables }).map(toTuple),
+    annotations: scanAnnotations(tree, text).map(toAnnotationTuple),
   }
 }
 
