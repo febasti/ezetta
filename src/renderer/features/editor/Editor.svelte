@@ -30,7 +30,8 @@
   import { mathConfig, mathField } from '../../editor/mathState'
   import { quoteConfig, quoteField } from '../../editor/quoteState'
   import { footnoteConfig, footnoteField } from '../../editor/footnoteState'
-  import { footnoteMargin } from '../../editor/footnoteMargin'
+  import { marginNotes } from '../../editor/marginNotes'
+  import { commentConfig } from '../../editor/commentState'
   import { markupExtension } from '../../editor/markup'
   import { sourceText } from '../../editor/source'
   import { focusExtension } from '../../editor/focus'
@@ -88,6 +89,7 @@
   const external = Annotation.define<boolean>()
   const markup = new Compartment()
   const notes = new Compartment()
+  const comments = new Compartment()
   const figures = new Compartment()
   const tables = new Compartment()
   const quotes = new Compartment()
@@ -129,6 +131,20 @@
       onLayout: ({ layout, left, width }) => {
         editor.setNotesLayout(layout)
         ui.column = layout === 'margin' ? { left, width } : null
+      },
+    })
+  }
+
+  /** Where comments are shown here: in the text, or beside it in the margin. */
+  function commentSettings() {
+    return commentConfig.of({
+      mode: ui.commentMode,
+      labels: {
+        marker: (text) => i18n.t('comment.label', { text }),
+        card: (text) => i18n.t('comment.edit', { text }),
+        field: i18n.t('toolbar.comment'),
+        remove: i18n.t('comment.remove'),
+        empty: i18n.t('comment.empty'),
       },
     })
   }
@@ -314,6 +330,8 @@
     noteSettings,
   )
 
+  reconfigureWhen(comments, () => [ui.commentMode, i18n.locale], commentSettings)
+
   // "Show source" switches hiding of syntax on and off without recreating the editor.
   reconfigureWhen(
     markup,
@@ -476,7 +494,8 @@
       mathEditor,
       notes.of(noteSettings()),
       footnoteField,
-      footnoteMargin,
+      comments.of(commentSettings()),
+      marginNotes,
       footnoteEditor,
       noteKeymapFacet.of(editorKeymap()),
       focus.of(focusSettings()),

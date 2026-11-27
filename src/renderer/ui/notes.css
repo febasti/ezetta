@@ -1,6 +1,6 @@
 /* Footnotes: the marker in the text, the margin cards, and the popover with a small
- * editor on one note (a `k-popover`, kit/dom.css). Plain DOM inside the editor, so these classes are
- * global. */
+ * editor on one note (a `k-popover`, kit/dom.css). Comments shown beside the text: the symbol at
+ * their place and their margin cards. Plain DOM inside the editor, so these classes are global. */
 
 .cm-footnote-marker {
   padding: 0 2px;
@@ -91,6 +91,61 @@
 .cm-note-edit .cm-editor,
 .cm-note-editor .cm-editor {
   height: auto;
+}
+
+/* A comment beside the text. At its place stands the comment symbol, as quiet as a pill is. */
+.cm-comment-marker {
+  display: inline-flex;
+  padding: 0 1px;
+  border-radius: var(--r-sm);
+  color: var(--color-label-secondary);
+  vertical-align: -0.1em;
+  cursor: default;
+}
+.cm-comment-marker:hover,
+.cm-comment-marker.active,
+.cm-comment-marker.selected {
+  background: var(--color-selection);
+  color: var(--color-label);
+}
+.cm-comment-marker.selected {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+/* Its card is a card of the margin like a footnote's. A comment is not part of the text, so it is
+ * set in the face of the interface, with the symbol where a footnote has its number. */
+.cm-note-card.cm-comment-card {
+  font: var(--type-body);
+}
+.cm-comment-symbol {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
+  color: var(--color-label-tertiary);
+}
+.cm-comment-card.editing {
+  flex-wrap: nowrap;
+}
+.cm-comment-edit {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-4);
+}
+.cm-comment-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-label);
+  font: inherit;
+  resize: none;
+  overflow: hidden;
+}
+.cm-comment-remove {
+  flex: none;
+  margin: calc(var(--sp-4) * -1) calc(var(--sp-8) * -1) calc(var(--sp-4) * -1) 0;
 }
 
 /* The popover with a small editor on one note. */

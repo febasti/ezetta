@@ -24,6 +24,6 @@ Headings structure the text and appear in the outline and in the contents of the
 
 == Highlights and comments <sec-highlights>
 
-Two aids never reach the finished document unless you want them to. A ::highlight:: marks text you want to think about later. A comment is a note to yourself, here right behind this sentence./* This comment does not print. It stands as a small mark in the text and can be clicked. */ In the export you decide whether highlights are visible and whether comments appear as footnotes, for a copy to be reviewed, for instance.
+Two aids never reach the finished document unless you want them to. A ::highlight:: marks text you want to think about later. A comment is a note to yourself, here right behind this sentence./* This comment does not print. It stands as a small mark in the text or, if you choose so in the settings, as a card in the margin. */ In the export you decide whether highlights are visible and whether comments appear as footnotes, for a copy to be reviewed, for instance.
 
 You see the text in Typst notation when you switch on "Source" at the bottom in the status bar: then the editor shows the plain text everywhere, for example `_emphasize_` for emphasis and `*strong*` for strong.

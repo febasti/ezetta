@@ -1,12 +1,14 @@
 import type { EditorState, Text } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
+import { commentWords } from '@core/typst/comments'
 import type { AtomicUnit } from '../atomicKeys'
+import { activeCommentField, commentConfig, commentField, commentsBeside } from '../commentState'
 import { hidden, mark } from './builder'
 import type { Builder, Call } from './builder'
 import { labelsFacet } from './facets'
 import type { MarkupLabels } from './facets'
-import { CommentPill, ListMarker } from './widgets'
+import { CommentMarker, CommentPill, ListMarker } from './widgets'
 
 /**
  * The simple markup: headings, highlights, lists, comments, labels, links, and the functions that
@@ -58,13 +60,6 @@ function listInfo(state: EditorState, items: SyntaxNode[]): Map<number, ListInfo
   return info
 }
 
-function commentText(raw: string): string {
-  const body = raw.startsWith('/*')
-    ? raw.slice(2, raw.endsWith('*/') ? -2 : undefined)
-    : raw.slice(2)
-  return body.replace(/\s+/g, ' ').trim()
-}
-
 /**
  * The hidden part of a heading's label: the label `<sec-…>` that ends its text, with the spaces
  * before it. Null for any other label, which stays visible.
@@ -82,6 +77,9 @@ function headingLabelSpan(node: SyntaxNode, doc: Text): { from: number; to: numb
 export class TextMarkup {
   private readonly labels: MarkupLabels
   private readonly lists: Map<number, ListInfo>
+  /** The starts of the comments whose words stand beside the text: each is a symbol at its place. */
+  private readonly beside: ReadonlySet<number>
+  private readonly activeComment: number | null
 
   constructor(
     private readonly b: Builder,
@@ -95,6 +93,10 @@ export class TextMarkup {
       },
     })
     this.lists = listInfo(b.state, items)
+    this.beside = new Set(
+      commentsBeside(b.state) ? b.state.field(commentField, false)?.map((c) => c.from) : [],
+    )
+    this.activeComment = b.state.field(activeCommentField, false) ?? null
   }
 
   heading(node: SyntaxNode): void {
@@ -157,8 +159,10 @@ export class TextMarkup {
   }
 
   /**
-   * A `/* … *\/` comment is a small pill until the caret touches it. A `//` comment is never hidden:
-   * it stays as written, and its whole line has a grey ground.
+   * A `/* … *\/` comment is a small pill until the caret touches it, or, while comments are shown
+   * beside the text, a symbol at its place that the caret cannot enter (its words are in a card in
+   * the margin, and are written there). A `//` comment is never hidden: it stays as written, and
+   * its whole line has a grey ground.
    */
   comment(node: SyntaxNode): void {
     const { b } = this
@@ -167,11 +171,22 @@ export class TextMarkup {
       b.add(mark('cm-comment-line-text'), node.from, node.to)
       return
     }
+    const text = commentWords(b.doc.sliceString(node.from, node.to))
+    if (this.beside.has(node.from)) {
+      if (b.revealed(node.from, node.to)) b.add(mark('cm-comment'), node.from, node.to)
+      const marker = new CommentMarker(
+        text,
+        b.state.facet(commentConfig).labels.marker(text),
+        this.activeComment === node.from,
+        b.selected(node.from, node.to),
+      )
+      b.addWidget(marker, node.from, node.to, { from: node.from, to: node.to, block: false })
+      return
+    }
     if (b.showSource || b.touches(node.from, node.to)) {
       b.add(mark('cm-comment'), node.from, node.to)
       return
     }
-    const text = commentText(b.doc.sliceString(node.from, node.to))
     b.ranges.push(
       Decoration.replace({ widget: new CommentPill(text, this.labels.comment(text)) }).range(
         node.from,

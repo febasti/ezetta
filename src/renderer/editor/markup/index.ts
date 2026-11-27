@@ -4,6 +4,7 @@ import type { Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { atomicKeys } from '../atomicKeys'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
+import { activeCommentField, commentConfig, commentField, marginRoomField } from '../commentState'
 import { figureConfig, figureField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import { activeMathField, mathConfig, mathField } from '../mathState'
@@ -27,7 +28,9 @@ export type { MarkupLabels }
  * - Subscript, superscript, and small caps hide their wrapper like the marks of an inline quote.
  * - Highlights and list markers hide their syntax and show the styled result. A link and a block
  *   quote hide their wrapper for good (atomic, never revealed by touch).
- * - Block comments become small pills. A `//` comment is shown as written, on a grey line.
+ * - Block comments become small pills, or, while comments are shown beside the text, the comment
+ *   symbol at their place (atomic, their words in a card in the margin). A `//` comment is shown as
+ *   written, on a grey line.
  * - Wherever the selection touches hidden syntax of those, the raw source is shown again. "Show
  *   source" turns all hiding off.
  * - An inline quote shows the quotation marks of the project's language in place of its syntax. The
@@ -60,6 +63,9 @@ const FIELDS: readonly StateField<unknown>[] = [
   tableField,
   refField,
   activeRefField,
+  commentField,
+  activeCommentField,
+  marginRoomField,
 ]
 
 /** Every facet `build` reads (a reconfiguration gives it a new value). */
@@ -73,6 +79,7 @@ const FACETS: readonly Facet<never, unknown>[] = [
   citeConfig,
   tableConfig,
   refConfig,
+  commentConfig,
 ]
 
 const decorations = StateField.define<Built>({

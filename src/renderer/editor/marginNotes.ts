@@ -2,8 +2,20 @@ import { Compartment } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { PluginValue, ViewUpdate } from '@codemirror/view'
+import type { Comment } from '@core/typst/comments'
+import { followComments, mountCommentEditor } from './commentEditor'
+import {
+  activeCommentField,
+  commentConfig,
+  commentField,
+  marginRoomEffect,
+  marginRoomField,
+  openComment,
+} from './commentState'
+import { el } from './dom'
 import { activeNoteField, footnoteConfig, footnoteField, openNote } from './footnoteState'
 import type { NoteEditorHandle, NoteView, NotesLayout } from './footnoteState'
+import { icon } from './icons'
 
 /** Size of the margin column. The text column gives way for it, down to `MIN_TEXT` wide. Below
  * that there is no room, and the notes panel takes over. */
@@ -37,13 +49,21 @@ const SCREENS_AROUND = 1
 const remeasure = new Compartment()
 const THEMES = [EditorView.theme({}), EditorView.theme({})] as const
 
+/** What has a card: a footnote or a comment, by its order among its kind in the document. */
+type Entry =
+  | { kind: 'note'; key: string; index: number; from: number; note: NoteView }
+  | { kind: 'comment'; key: string; index: number; from: number; comment: Comment }
+
 interface Measure {
   layout: NotesLayout
+  /** Whether the pane is wide enough for the column, with cards to show or without. */
+  room: boolean
   textWidth: number
   left: number
-  /** Every note of the sheet, drawn or not: where a card stands depends on all the ones before it. */
-  items: { note: NoteView; index: number; wanted: number; height: number }[]
-  active: number | null
+  /** Every card of the sheet, drawn or not: where a card stands depends on all the ones before it. */
+  items: { entry: Entry; wanted: number; height: number }[]
+  activeNote: number | null
+  activeComment: number | null
   /** The visible part of the scrolled content. */
   scrollTop: number
   clientHeight: number
@@ -51,28 +71,30 @@ interface Measure {
 
 /**
  * The margin column: one card per footnote to the right of the text, level with its
- * marker. Positions come from the marker's coordinates and are recalculated in CodeMirror's
+ * marker, and one per comment while comments are shown beside the text, level with its symbol.
+ * Positions come from the marker's coordinates and are recalculated in CodeMirror's
  * measure cycle. Cards that would overlap are pushed down, and every note takes part in that, not
  * only those CodeMirror has drawn: a card must not jump when the notes above it scroll out of
- * sight. Only the cards near the visible part are made, but the column is as tall as all of them. When there are notes, the text column
- * moves left and narrows to make room; when there is not enough room, nothing is drawn and the
- * layout is reported as `panel`, so the notes panel can show the notes instead.
+ * sight. Only the cards near the visible part are made, but the column is as tall as all of them. When there are cards, the text column
+ * moves left and narrows to make room; when there is not enough room, nothing is drawn: the
+ * layout is reported as `panel`, so the notes panel can show the footnotes instead, and the
+ * comments are drawn in the text (`marginRoomField`).
  */
 class MarginPlugin implements PluginValue {
   private readonly container = document.createElement('div')
-  /** Cards by the note's order in the document, so typing above a note does not remake them. */
-  private readonly cards = new Map<number, HTMLElement>()
-  /** The note editors in cards: the open note is written in its card. */
-  private readonly editors = new Map<number, { host: HTMLElement; handle: NoteEditorHandle }>()
+  /** Cards by the kind and its order in the document, so typing above one does not remake them. */
+  private readonly cards = new Map<string, HTMLElement>()
+  /** The editors in cards: the open note or comment is written in its card. */
+  private readonly editors = new Map<string, { host: HTMLElement; handle: NoteEditorHandle }>()
   /** The drawn words of the notes, by the same order. */
-  private readonly texts = new Map<number, { destroy(): void; update(source: string): boolean }>()
+  private readonly texts = new Map<string, { destroy(): void; update(source: string): boolean }>()
   private layout: NotesLayout = 'none'
   private left = 0
   private textWidth = 0
-  /** The heights the cards of the notes had when they were drawn, by the same order. */
-  private readonly heights = new Map<number, number>()
+  /** The heights the cards had when they were drawn, by the same order. */
+  private readonly heights = new Map<string, number>()
   /** How far below the top of its line each marker was when last seen, by the same order. */
-  private readonly offsets = new Map<number, number>()
+  private readonly offsets = new Map<string, number>()
   private needsHeights = false
   private otherTheme = false
   private destroyed = false
@@ -98,13 +120,18 @@ class MarginPlugin implements PluginValue {
 
   update(update: ViewUpdate): void {
     const { state, startState } = update
+    followComments(update)
     if (
       update.docChanged ||
       update.viewportChanged ||
       update.geometryChanged ||
       state.field(footnoteField) !== startState.field(footnoteField) ||
       state.field(activeNoteField) !== startState.field(activeNoteField) ||
-      state.facet(footnoteConfig) !== startState.facet(footnoteConfig)
+      state.facet(footnoteConfig) !== startState.facet(footnoteConfig) ||
+      state.field(commentField, false) !== startState.field(commentField, false) ||
+      state.field(activeCommentField, false) !== startState.field(activeCommentField, false) ||
+      state.field(marginRoomField, false) !== startState.field(marginRoomField, false) ||
+      state.facet(commentConfig) !== startState.facet(commentConfig)
     ) {
       update.view.requestMeasure(this.request)
     }
@@ -114,7 +141,7 @@ class MarginPlugin implements PluginValue {
     this.destroyed = true
     this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)
-    for (const index of [...this.editors.keys()]) this.unmount(index)
+    for (const key of [...this.editors.keys()]) this.unmount(key)
     for (const text of this.texts.values()) text.destroy()
     this.texts.clear()
     this.container.remove()
@@ -122,13 +149,33 @@ class MarginPlugin implements PluginValue {
   }
 
   private read(view: EditorView): Measure {
-    const notes = view.state.field(footnoteField)
     const config = view.state.facet(footnoteConfig)
+    const notes = config.mode === 'margin' ? view.state.field(footnoteField) : []
+    // (Empty while comments show in the text.)
+    const comments = view.state.field(commentField, false) ?? []
+    const entries: Entry[] = [
+      ...notes.map((note, index): Entry => ({
+        kind: 'note',
+        key: `n${index}`,
+        index,
+        from: note.from,
+        note,
+      })),
+      ...comments.map((comment, index): Entry => ({
+        kind: 'comment',
+        key: `c${index}`,
+        index,
+        from: comment.from,
+        comment,
+      })),
+    ]
     const scroller = view.scrollDOM
     const room = scroller.clientWidth
-    let layout: NotesLayout = 'none'
     const needed = this.layout === 'margin' ? MIN_ROOM - HYSTERESIS : MIN_ROOM
-    if (notes.length > 0 && config.mode === 'margin') layout = room >= needed ? 'margin' : 'panel'
+    const fits = room >= needed
+    let layout: NotesLayout = 'none'
+    if (fits && entries.length > 0) layout = 'margin'
+    else if (notes.length > 0) layout = 'panel'
 
     // The text keeps the left edge it has without notes (centered in the pane), so it does not move
     // from one sheet to the next; the cards take their room from its right side. Only when that
@@ -152,36 +199,38 @@ class MarginPlugin implements PluginValue {
       // line has). A note that is not drawn has no marker to measure, so it keeps the offset it had
       // when it was last seen, and one never seen takes the offset of another.
       let offset: number | null = null
-      const exact = new Map<number, number>()
-      for (const [index, note] of notes.entries()) {
-        if (note.from < view.viewport.from || note.from > view.viewport.to) continue
-        const coords = view.coordsAtPos(note.from)
+      const exact = new Map<string, number>()
+      for (const { key, from } of entries) {
+        if (from < view.viewport.from || from > view.viewport.to) continue
+        const coords = view.coordsAtPos(from)
         if (!coords) continue
-        exact.set(index, coords.top - origin)
-        const below = coords.top - origin - lineTop(note.from)
-        this.offsets.set(index, below)
+        exact.set(key, coords.top - origin)
+        const below = coords.top - origin - lineTop(from)
+        this.offsets.set(key, below)
         offset ??= below
       }
       const fallback = this.heights.size
         ? [...this.heights.values()].reduce((sum, h) => sum + h, 0) / this.heights.size
         : GUESS_HEIGHT
-      for (const [index, note] of notes.entries()) {
-        const height = this.cards.get(index)?.offsetHeight
-        if (height) this.heights.set(index, height)
+      for (const entry of entries) {
+        const { key, from } = entry
+        const height = this.cards.get(key)?.offsetHeight
+        if (height) this.heights.set(key, height)
         items.push({
-          note,
-          index,
-          wanted: exact.get(index) ?? lineTop(note.from) + (this.offsets.get(index) ?? offset ?? 0),
-          height: height || this.heights.get(index) || fallback,
+          entry,
+          wanted: exact.get(key) ?? lineTop(from) + (this.offsets.get(key) ?? offset ?? 0),
+          height: height || this.heights.get(key) || fallback,
         })
       }
     }
     return {
       layout,
+      room: fits,
       textWidth,
       left,
       items,
-      active: view.state.field(activeNoteField),
+      activeNote: view.state.field(activeNoteField),
+      activeComment: view.state.field(activeCommentField, false) ?? null,
       scrollTop: scroller.scrollTop,
       clientHeight: scroller.clientHeight,
     }
@@ -206,6 +255,14 @@ class MarginPlugin implements PluginValue {
     } else this.restoreText()
     this.container.style.display = measure.layout === 'margin' ? '' : 'none'
 
+    // Comments are drawn in the text while the column has no room, and beside it again when it has.
+    if (view.state.field(marginRoomField, false) === !measure.room) {
+      queueMicrotask(() => {
+        if (this.destroyed || view.state.field(marginRoomField, false) === measure.room) return
+        view.dispatch({ effects: marginRoomEffect.of(measure.room) })
+      })
+    }
+
     if (layoutChanged) {
       // Not during this update: CodeMirror takes no transaction while it is measuring.
       queueMicrotask(() => {
@@ -227,22 +284,31 @@ class MarginPlugin implements PluginValue {
     }
 
     const cardLeft = measure.left + measure.textWidth + GAP
-    const seen = new Set<number>()
+    const seen = new Set<string>()
     const from = measure.scrollTop - SCREENS_AROUND * measure.clientHeight
     const to = measure.scrollTop + (1 + SCREENS_AROUND) * measure.clientHeight
     let bottom = -Infinity
-    for (const item of [...measure.items].sort((a, b) => a.wanted - b.wanted)) {
+    // Cards level with each other stand in the order of their places in the text.
+    const inOrder = [...measure.items].sort(
+      (a, b) => a.wanted - b.wanted || a.entry.from - b.entry.from,
+    )
+    for (const item of inOrder) {
+      const { entry } = item
       const top = Math.max(item.wanted, bottom + CARD_GAP)
       bottom = top + item.height
-      const active = measure.active === item.note.from
+      const active =
+        (entry.kind === 'note' ? measure.activeNote : measure.activeComment) === entry.from
       if (!active && (bottom < from || top > to)) continue
-      const card = this.card(view, item.note, item.index)
-      seen.add(item.index)
+      const card =
+        entry.kind === 'note'
+          ? this.card(view, entry.note, entry.index, entry.key)
+          : this.commentCard(view, entry.comment, entry.index, entry.key)
+      seen.add(entry.key)
       card.style.top = `${top}px`
       card.style.left = `${cardLeft}px`
       card.style.width = `${CARD_WIDTH}px`
       card.classList.toggle('active', active)
-      this.edit(view, card, item.index, active)
+      this.edit(view, card, entry, active)
     }
     // The column is as tall as all the cards, drawn or not, so the sheet scrolls as far as they go.
     this.container.style.height = `${Math.max(0, bottom)}px`
@@ -262,9 +328,9 @@ class MarginPlugin implements PluginValue {
   }
 
   /** The card of a note: made when first needed, and kept up to date. */
-  private card(view: EditorView, note: NoteView, index: number): HTMLElement {
+  private card(view: EditorView, note: NoteView, index: number, key: string): HTMLElement {
     const config = view.state.facet(footnoteConfig)
-    let card = this.cards.get(index)
+    let card = this.cards.get(key)
     if (!card) {
       card = document.createElement('div')
       card.className = 'cm-note-card'
@@ -296,7 +362,7 @@ class MarginPlugin implements PluginValue {
         }
       })
       this.container.append(card)
-      this.cards.set(index, card)
+      this.cards.set(key, card)
       this.needsHeights = true
     }
     const numberEl = card.firstElementChild as HTMLElement
@@ -305,12 +371,12 @@ class MarginPlugin implements PluginValue {
       numberEl.textContent = String(note.number)
       this.needsHeights = true
     }
-    const text = this.texts.get(index)
+    const text = this.texts.get(key)
     if (note.text === '') {
       // Nothing to draw: the word for an empty note.
       if (text) {
         text.destroy()
-        this.texts.delete(index)
+        this.texts.delete(key)
       }
       if (textEl.textContent !== config.labels.empty) {
         textEl.textContent = config.labels.empty
@@ -324,7 +390,7 @@ class MarginPlugin implements PluginValue {
       } else if (config.drawText) {
         textEl.textContent = ''
         this.texts.set(
-          index,
+          key,
           config.drawText(view, textEl, source, true, () => {
             this.needsHeights = true
             view.requestMeasure(this.request)
@@ -341,48 +407,101 @@ class MarginPlugin implements PluginValue {
     return card
   }
 
-  /** The open note is written in its card: a small editor takes the place of the text. */
-  private edit(view: EditorView, card: HTMLElement, index: number, active: boolean): void {
-    const open = this.editors.get(index)
-    const { mountEditor } = view.state.facet(footnoteConfig)
+  /**
+   * The card of a comment: its symbol, as in the text, and its words. A comment is not part of the
+   * text, so its card is set in the face of the interface, on the ground of a `//` line.
+   */
+  private commentCard(view: EditorView, comment: Comment, index: number, key: string): HTMLElement {
+    const { labels } = view.state.facet(commentConfig)
+    let card = this.cards.get(key)
+    if (!card) {
+      card = el('div', 'cm-note-card cm-comment-card')
+      card.tabIndex = 0
+      card.setAttribute('role', 'button')
+      const symbol = el('span', 'cm-comment-symbol')
+      symbol.append(icon('message', 14))
+      card.append(symbol, el('span', 'cm-note-text'))
+      // The card opens the comment that has its place in the document order right now.
+      const open = (): void => {
+        const target = (view.state.field(commentField, false) ?? [])[index]
+        if (target) openComment(view, target.from)
+      }
+      card.addEventListener('mousedown', (event) => {
+        if (!(event.target as HTMLElement).closest('.cm-note-edit')) event.preventDefault()
+      })
+      card.addEventListener('click', (event) => {
+        if ((event.target as HTMLElement).closest('.cm-note-edit')) return
+        open()
+      })
+      card.addEventListener('keydown', (event) => {
+        if ((event.target as HTMLElement).closest('.cm-note-edit')) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          open()
+        }
+      })
+      this.container.append(card)
+      this.cards.set(key, card)
+      this.needsHeights = true
+    }
+    const textEl = card.querySelector('.cm-note-text') as HTMLElement
+    const words = comment.text === '' ? labels.empty : comment.text
+    if (textEl.textContent !== words) {
+      textEl.textContent = words
+      this.needsHeights = true
+    }
+    textEl.classList.toggle('empty', comment.text === '')
+    card.setAttribute('aria-label', labels.card(comment.text))
+    return card
+  }
+
+  /** The open note or comment is written in its card: a small editor takes the place of the text. */
+  private edit(view: EditorView, card: HTMLElement, entry: Entry, active: boolean): void {
+    const { key } = entry
+    const open = this.editors.get(key)
+    const mountEditor =
+      entry.kind === 'note' ? view.state.facet(footnoteConfig).mountEditor : mountCommentEditor
     if (!active || !mountEditor) {
-      if (open) this.unmount(index)
+      if (open) this.unmount(key)
       card.classList.remove('editing')
       return
     }
     if (open) return
     const host = document.createElement('div')
-    host.className = 'cm-note-edit'
+    host.className = entry.kind === 'note' ? 'cm-note-edit' : 'cm-note-edit cm-comment-edit'
     card.append(host)
     card.classList.add('editing')
-    this.editors.set(index, { host, handle: mountEditor(host, view) })
-    this.editors.get(index)!.handle.focus()
+    this.editors.set(key, { host, handle: mountEditor(host, view) })
+    this.editors.get(key)!.handle.focus()
     this.needsHeights = true
   }
 
-  private unmount(index: number): void {
-    const open = this.editors.get(index)
+  private unmount(key: string): void {
+    const open = this.editors.get(key)
     if (!open) return
-    this.editors.delete(index)
+    this.editors.delete(key)
     open.handle.destroy()
     open.host.remove()
     this.needsHeights = true
   }
 
-  private prune(keep: Set<number>): void {
-    for (const [index, card] of this.cards) {
-      if (!keep.has(index)) {
-        this.unmount(index)
-        this.texts.get(index)?.destroy()
-        this.texts.delete(index)
+  private prune(keep: Set<string>): void {
+    for (const [key, card] of this.cards) {
+      if (!keep.has(key)) {
+        this.unmount(key)
+        this.texts.get(key)?.destroy()
+        this.texts.delete(key)
         card.remove()
-        this.cards.delete(index)
+        this.cards.delete(key)
       }
     }
   }
 }
 
-export const footnoteMargin: Extension = [
+export const marginNotes: Extension = [
+  commentField,
+  activeCommentField,
+  marginRoomField,
   ViewPlugin.fromClass(MarginPlugin),
   remeasure.of(THEMES[0]),
 ]

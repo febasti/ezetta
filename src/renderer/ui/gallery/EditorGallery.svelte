@@ -74,6 +74,33 @@
       <span class="cm-note-number">5</span>
       <span class="cm-note-text empty">(leer)</span>
     </div>
+    <div class="cm-note-card cm-comment-card">
+      <span class="cm-comment-symbol"><Icon name="comment" size={14} /></span>
+      <span class="cm-note-text">Ein Kommentar neben dem Text: Quelle noch suchen.</span>
+    </div>
+    <div class="cm-note-card cm-comment-card active editing">
+      <span class="cm-comment-symbol"><Icon name="comment" size={14} /></span>
+      <div class="cm-note-edit cm-comment-edit">
+        <textarea class="cm-comment-input" rows="1" aria-label="Kommentar"
+          >Wird gerade geschrieben.</textarea
+        >
+        <button
+          type="button"
+          class="k-icon-button k-icon-button-sm cm-comment-remove"
+          aria-label="Kommentar entfernen"><Icon name="trash" size={14} /></button
+        >
+      </div>
+    </div>
+  </div>
+  <div class="writing">
+    <p>
+      Die Stelle eines Kommentars am Rand<span class="cm-comment-marker" role="button"
+        ><Icon name="comment" size={14} /></span
+      >
+      und eine, deren Karte offen ist<span class="cm-comment-marker active" role="button"
+        ><Icon name="comment" size={14} /></span
+      >.
+    </p>
   </div>
 
   <h2>Popovers and bars (DOM kit)</h2>

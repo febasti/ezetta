@@ -41,6 +41,9 @@ function footnoteModeFromStore(): FootnoteMode {
   return stored('notesPanel', false) ? 'list' : 'margin'
 }
 
+/** Where comments are shown and written: in the text at their place, or beside it in the margin. */
+export type CommentMode = 'text' | 'margin'
+
 function stored<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(`ui.${key}`)
@@ -115,6 +118,10 @@ export const ui = $state({
   typewriter: stored('typewriter', false),
   /** Where footnotes show: in the margin, or in the text. */
   footnoteMode: footnoteModeFromStore(),
+  /** Where comments show: in the text, or beside it. */
+  commentMode: (stored<string>('commentMode', 'text') === 'margin'
+    ? 'margin'
+    : 'text') as CommentMode,
   /** Where the text column sits while the margin column is shown, for the header to line up with. */
   column: null as { left: number; width: number } | null,
 })
@@ -150,6 +157,11 @@ export function setShowSource(show: boolean): void {
 export function setFootnoteMode(mode: FootnoteMode): void {
   ui.footnoteMode = mode
   persist('footnoteMode', mode)
+}
+
+export function setCommentMode(mode: CommentMode): void {
+  ui.commentMode = mode
+  persist('commentMode', mode)
 }
 
 export function setRightSidebarVisible(visible: boolean): void {

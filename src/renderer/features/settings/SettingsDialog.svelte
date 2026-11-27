@@ -1,8 +1,8 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
   import { LOCALES } from '../../i18n/translate'
-  import { setFootnoteMode, setTypewriter, ui } from '../../lib/ui.svelte'
-  import type { FootnoteMode } from '../../lib/ui.svelte'
+  import { setCommentMode, setFootnoteMode, setTypewriter, ui } from '../../lib/ui.svelte'
+  import type { CommentMode, FootnoteMode } from '../../lib/ui.svelte'
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import NumberField from '../../ui/kit/NumberField.svelte'
   import Dialog from '../../ui/kit/Dialog.svelte'
@@ -27,6 +27,7 @@
    * then a form, labels on the left and the controls on the right. Changes apply at once.
    */
   const FOOTNOTE_MODES: readonly FootnoteMode[] = ['margin', 'list', 'cards']
+  const COMMENT_MODES: readonly CommentMode[] = ['text', 'margin']
 </script>
 
 {#if settings.open}
@@ -180,6 +181,23 @@
                   hint: i18n.t(`footnotes.mode.${mode}.hint`),
                 }))}
                 onchange={setFootnoteMode}
+              />
+            </FormRow>
+          </Form>
+        </Section>
+        <Section>
+          <Form>
+            <FormRow label={i18n.t('settings.commentsShort')}>
+              <RadioList
+                label={i18n.t('settings.comments')}
+                name="comment-mode"
+                value={ui.commentMode}
+                options={COMMENT_MODES.map((mode) => ({
+                  value: mode,
+                  label: i18n.t(`comments.mode.${mode}`),
+                  hint: i18n.t(`comments.mode.${mode}.hint`),
+                }))}
+                onchange={setCommentMode}
               />
             </FormRow>
           </Form>

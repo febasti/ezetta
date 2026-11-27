@@ -40,6 +40,7 @@ import {
   quoteToInline,
   toggleInlineQuote,
 } from '@core/typst/quotes'
+import { commentField, commentsBeside, openComment } from '../../editor/commentState'
 import { footnoteField, openNote } from '../../editor/footnoteState'
 import type { NoteView } from '../../editor/footnoteState'
 import { citeField } from '../../editor/citeState'
@@ -174,7 +175,18 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
     id: 'comment',
     label: () => i18n.t('cmd.comment'),
     shortcut: { key: 'm', shift: true },
-    run: (view) => apply(view, insertComment(inputOf(view))),
+    run: (view) => {
+      apply(view, insertComment(inputOf(view)))
+      // Beside the text a comment is written in its card: the caret steps out of it, and the
+      // symbol shows at its place.
+      const { head } = view.state.selection.main
+      const comment = commentsBeside(view.state)
+        ? view.state.field(commentField).find((c) => c.from < head && head < c.to)
+        : undefined
+      if (!comment) return
+      view.dispatch({ selection: { anchor: comment.to } })
+      openComment(view, comment.from)
+    },
   },
   {
     id: 'link',

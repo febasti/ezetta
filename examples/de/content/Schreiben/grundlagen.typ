@@ -24,6 +24,6 @@ Wie der Trenner gedruckt wird, als drei Sternchen, als Linie oder nur als Abstan
 
 == Anmerkungen und Kommentare <sec-anmerkungen>
 
-Zwei Hilfen kommen beim Schreiben nie ins fertige Dokument, solange du es nicht willst. Eine ::Anmerkung:: markiert Text, über den du später nachdenken willst. Ein Kommentar ist eine Notiz an dich selbst, hier direkt hinter diesem Satz./* Dieser Kommentar druckt nicht. Er steht als kleine Marke im Text und lässt sich anklicken. */ Im Export entscheidest du, ob Anmerkungen sichtbar sind und ob Kommentare als Fußnoten erscheinen, zum Beispiel für ein Exemplar zur Durchsicht.
+Zwei Hilfen kommen beim Schreiben nie ins fertige Dokument, solange du es nicht willst. Eine ::Anmerkung:: markiert Text, über den du später nachdenken willst. Ein Kommentar ist eine Notiz an dich selbst, hier direkt hinter diesem Satz./* Dieser Kommentar druckt nicht. Er steht als kleine Marke im Text oder, wenn du es in den Einstellungen wählst, als Karte am Rand. */ Im Export entscheidest du, ob Anmerkungen sichtbar sind und ob Kommentare als Fußnoten erscheinen, zum Beispiel für ein Exemplar zur Durchsicht.
 
 Texte in Typst-Schreibweise siehst du, wenn du „Quelltext“ unten in der Statusleiste einschaltest: Dann zeigt der Editor überall den reinen Text, zum Beispiel `_betonen_` für betont und `*hervorheben*` für wichtig.

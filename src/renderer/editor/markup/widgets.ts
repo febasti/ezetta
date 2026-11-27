@@ -1,6 +1,7 @@
 import { EditorSelection } from '@codemirror/state'
 import { WidgetType } from '@codemirror/view'
 import type { EditorView } from '@codemirror/view'
+import { openComment } from '../commentState'
 import { icon } from '../icons'
 import { openNote } from '../footnoteState'
 import type { NoteView } from '../footnoteState'
@@ -37,6 +38,49 @@ export class CommentPill extends WidgetType {
 
   override ignoreEvent(): boolean {
     return false
+  }
+}
+
+/**
+ * The place of a comment whose words stand beside the text: the comment symbol. A click opens the
+ * comment in its card.
+ */
+export class CommentMarker extends WidgetType {
+  constructor(
+    private readonly text: string,
+    private readonly label: string,
+    private readonly active: boolean,
+    private readonly selected: boolean,
+  ) {
+    super()
+  }
+
+  override eq(other: CommentMarker): boolean {
+    return (
+      other.text === this.text &&
+      other.label === this.label &&
+      other.active === this.active &&
+      other.selected === this.selected
+    )
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const marker = document.createElement('span')
+    marker.className =
+      'cm-comment-marker' + (this.active ? ' active' : '') + (this.selected ? ' selected' : '')
+    marker.setAttribute('role', 'button')
+    marker.setAttribute('aria-label', this.label)
+    marker.title = this.text
+    marker.append(icon('message', 14))
+    // Keep the selection where it is: the comment is written in its card.
+    marker.addEventListener('mousedown', (event) => event.preventDefault())
+    // The comment may have moved since this element was made, so ask where the symbol is now.
+    marker.addEventListener('click', () => openComment(view, view.posAtDOM(marker)))
+    return marker
+  }
+
+  override ignoreEvent(): boolean {
+    return true
   }
 }
 
