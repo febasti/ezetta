@@ -37,6 +37,7 @@ test('the renderer reaches main only through the typed IPC contract, and the bas
     expect(exposed.keys).toEqual([
       'app',
       'backup',
+      'conflicts',
       'export',
       'history',
       'on',
