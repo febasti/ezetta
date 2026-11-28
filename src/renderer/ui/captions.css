@@ -1,0 +1,60 @@
+/* The caption under a figure, a table and a code block in the editor: one look for the three
+ * (`editor/caption.ts`). Plain DOM inside the editor, so these classes are global. */
+
+/* The label and the caption, centred as one line in the writing face, as the PDF prints them. The
+ * size is taken from the text's, not from the widget the row is in. */
+.cm-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: var(--sp-4);
+  padding-top: var(--sp-8);
+  color: var(--color-label);
+  font-family: var(--font-writing);
+  font-size: calc(var(--text-writing) * 0.82);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+}
+/* The label is the quiet start of the line. */
+.cm-caption-label {
+  color: var(--color-label-secondary);
+  white-space: nowrap;
+}
+/* The caption is typed in place: a plain line as wide as its words, which shows its field on hover. */
+.cm-caption-input {
+  field-sizing: content;
+  min-width: 2em;
+  max-width: 100%;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.cm-caption-input::placeholder {
+  color: var(--color-label-tertiary);
+}
+.cm-caption-input:hover {
+  border-bottom-color: var(--color-separator);
+}
+.cm-caption-input:focus {
+  outline: none;
+  border-bottom-color: var(--color-accent);
+}
+.cm-caption-input[aria-invalid='true'] {
+  border-bottom-color: var(--color-danger);
+}
+.cm-caption-text {
+  padding: 0 var(--sp-4);
+}
+/* Without a caption the whole row is as faint as the placeholder: the place of a caption. */
+.cm-caption[data-empty] .cm-caption-label {
+  color: var(--color-label-tertiary);
+}
+/* Where nothing can be typed, a caption without words is not shown. */
+.cm-caption[data-empty]:not(:has(.cm-caption-input)) {
+  display: none;
+}

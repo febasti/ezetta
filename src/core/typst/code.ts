@@ -10,6 +10,7 @@ import {
 } from './edit'
 import type { EditInput, EditResult, TextChange } from './edit'
 import { balanced, parseArgs } from './args'
+import { hasWords } from './captions'
 import { plainText } from './footnotes'
 import { newId } from './ids'
 import { parseTypst } from './parser'
@@ -70,6 +71,8 @@ export interface Listing {
   label: string | null
   /** What is between the caption's brackets, and its text without markup. */
   caption: { from: number; to: number; text: string }
+  /** Its caption has words: it is numbered, and a reference can point at it. */
+  numbered: boolean
 }
 
 const FENCED = /^(`{3,})([^\s`]*)[ \t]*\r?\n/
@@ -155,6 +158,7 @@ function listingOf(doc: string, node: SyntaxNode): Listing | null {
     end,
     label: label ? label[1]! : null,
     caption: { from, to, text: plainText(parseTypst(inner), inner, 0, inner.length) },
+    numbered: hasWords(inner),
   }
 }
 

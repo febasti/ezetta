@@ -267,7 +267,8 @@ test('a table is created from a size, and its first cell is ready to type in', a
     await page.keyboard.type('x')
     await expect.poll(read).toContain('table.header[Name][Wert],')
     await expect.poll(read).toContain('[x], [],')
-    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle 1:')
+    // Without a caption it has no number yet: the word alone stands before the empty field.
+    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle')
     // The label is the table's id, made when it was placed: random, not a word of any caption.
     await expect.poll(read).toMatch(/\) <tbl-[a-z0-9]{6}>\s*$/)
   } finally {
@@ -323,9 +324,11 @@ test('the caption is edited under the table, and an empty one is taken out', asy
     await expect.poll(read).toContain('caption: [Neue Beschriftung],')
     await caption.fill('')
     await expect.poll(read).not.toContain('caption')
-    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle 1:')
+    // Without its caption the table has no number: the word alone is left.
+    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle')
     await caption.fill('Wieder da')
     await expect.poll(read).toContain('caption: [Wieder da],')
+    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle 1:')
   } finally {
     await app.close()
   }
@@ -358,8 +361,8 @@ test('markup and citations in a cell are drawn, and a table the grid cannot hold
     await expect(cell(page, 0, 0).locator('strong')).toHaveText('fett')
     await expect(cell(page, 0, 1).locator('.cm-cite')).toHaveText('smith2020')
     await expect(cell(page, 1, 0)).toHaveText('$x^2$') // shown as written
-    // A bare table has no number and no caption.
-    await expect(block(page).locator('.cm-table-number')).toHaveCount(0)
+    // A bare table has no number and no caption: the word alone stands before the empty field.
+    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle')
     // The second table has a merged cell: it stays as source.
     await expect(page.locator('.cm-content')).toContainText('table.cell(colspan: 2)')
   } finally {
@@ -370,11 +373,12 @@ test('markup and citations in a cell are drawn, and a table the grid cannot hold
 test('a bare table gets its id when a caption makes it a numbered table', async () => {
   const { app, page } = await open('#table(columns: 2, [a], [b])\n')
   try {
-    await expect(block(page).locator('.cm-table-number')).toHaveCount(0)
+    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle')
     expect(await read()).not.toContain('<tbl-')
     await cell(page, 0, 0).click()
     await toolbar(page).getByRole('button', { name: 'Beschriftung hinzufügen' }).click()
-    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle 1:')
+    // It is a figure now, with its id; its number comes with the words of the caption.
+    await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle')
     await expect.poll(read).toMatch(/\) <tbl-[a-z0-9]{6}>\s*$/)
     // The id is not shown in the text, and it is not written again by later changes.
     const id = /<(tbl-[a-z0-9]{6})>/.exec(await read())![1]!

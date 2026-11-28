@@ -1,0 +1,145 @@
+import { readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { createSandbox, launchAt } from './helpers'
+import type { Sandbox } from './helpers'
+
+const SHEET = 'content/methoden/design.typ'
+/** A figure, a table and a code block, each once with a caption and once without. */
+const SAMPLE = [
+  'Text davor.',
+  '#figure(\n  rect(width: 60%, height: 2cm),\n  caption: [Ein Bild],\n) <fig-a>',
+  '#figure(\n  rect(width: 60%, height: 2cm),\n  caption: [],\n) <fig-b>',
+  '#figure(\n  table(\n    columns: 2,\n    [A], [B],\n  ),\n  caption: [Werte],\n) <tbl-a>',
+  '#table(\n  columns: 2,\n  [A], [B],\n)',
+  '#figure(caption: [Der Mittelwert])[\n```python\nx = 1\n```\n] <lst-a>',
+  '```\ny = 2\n```',
+  'Siehe @fig-a und @fig-b.',
+  '',
+].join('\n\n')
+
+let sandbox: Sandbox
+test.beforeEach(async () => {
+  sandbox = await createSandbox({ [SHEET]: SAMPLE })
+})
+test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
+const read = () => readFile(join(sandbox.projectDir, SHEET), 'utf8')
+
+test('the captions of figures, tables and code blocks look the same, with a label that is always there', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const rows = page.locator('.cm-content .cm-caption')
+    // The label is always there: with its number for what has a caption, the word alone for what
+    // has none (which the export does not number).
+    await expect(rows.locator('.cm-caption-label')).toHaveText([
+      'Abbildung 1:',
+      'Abbildung',
+      'Tabelle 1:',
+      'Tabelle',
+      'Listing 1:',
+      'Listing',
+    ])
+    expect(
+      await rows
+        .locator('.cm-caption-input')
+        .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
+    ).toEqual(['Ein Bild', '', 'Werte', '', 'Der Mittelwert', ''])
+    // One look: the same face, size, weight and space for all, whatever they stand under.
+    const looks = await rows.evaluateAll((els) =>
+      els.map((el) => {
+        const row = getComputedStyle(el)
+        const label = getComputedStyle(el.querySelector('.cm-caption-label')!)
+        const input = getComputedStyle(el.querySelector('.cm-caption-input')!)
+        return {
+          look: [
+            row.fontFamily,
+            row.fontSize,
+            row.lineHeight,
+            row.paddingTop,
+            label.fontWeight,
+            input.fontSize,
+          ].join('|'),
+          label: label.color,
+          empty: el.hasAttribute('data-empty'),
+        }
+      }),
+    )
+    expect(new Set(looks.map((l) => l.look)).size).toBe(1)
+    expect(looks.map((l) => l.empty)).toEqual([false, true, false, true, false, true])
+    // The label is quieter than the caption, and without a caption as faint as the placeholder.
+    expect(new Set(looks.filter((l) => !l.empty).map((l) => l.label)).size).toBe(1)
+    expect(new Set(looks.filter((l) => l.empty).map((l) => l.label)).size).toBe(1)
+    expect(looks[0]!.label).not.toBe(looks[1]!.label)
+    // The line is centred under what it belongs to: the label and the caption as one.
+    const centres = await rows.evaluateAll((els) =>
+      els.map((el) => {
+        const row = el.getBoundingClientRect()
+        const first = el.querySelector('.cm-caption-label')!.getBoundingClientRect()
+        const last = el.querySelector('.cm-caption-input')!.getBoundingClientRect()
+        return Math.abs((first.left + last.right) / 2 - (row.left + row.right) / 2)
+      }),
+    )
+    for (const off of centres) expect(off).toBeLessThan(2)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a caption typed under a bare table makes it a numbered table, and the field keeps the focus', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const row = page.locator('.cm-content .cm-table-caption').nth(1)
+    await expect(row.locator('.cm-caption-label')).toHaveText('Tabelle')
+    await row.locator('input').click()
+    await page.keyboard.type('Zwei Spalten')
+    await expect(row.locator('.cm-caption-label')).toHaveText('Tabelle 2:')
+    await expect(row.locator('input')).toBeFocused()
+    await expect(row.locator('input')).toHaveValue('Zwei Spalten')
+    await expect(row).not.toHaveAttribute('data-empty', '')
+    await expect.poll(read).toMatch(/caption: \[Zwei Spalten\],\n\) <tbl-[a-z0-9]{6}>/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('where nothing can be typed, only what has a caption shows one', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    await page.locator('[role=treeitem][data-path="methoden"]').click()
+    const flow = page.locator('[data-testid=flow]')
+    await expect(flow.locator('.cm-caption:visible .cm-caption-label')).toHaveText([
+      'Abbildung 1:',
+      'Tabelle 1:',
+      'Listing 1:',
+    ])
+    await expect(flow.locator('.cm-caption-input')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('what has no caption has no number: the next one goes on without a gap, and a reference to it names nothing', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const chips = page.locator('.cm-content .cm-xref')
+    await expect(chips.nth(0)).toHaveText('Abbildung 1')
+    await expect(chips.nth(0)).not.toHaveClass(/missing/)
+    await expect(chips.nth(1)).toHaveClass(/missing/)
+    // The second figure gets its caption: it is Abbildung 2 now, and the reference finds it.
+    const second = page.locator('.cm-content .cm-figure-caption').nth(1)
+    await second.locator('input').click()
+    await page.keyboard.type('Noch ein Bild')
+    await expect(second.locator('.cm-caption-label')).toHaveText('Abbildung 2:')
+    await expect(chips.nth(1)).toHaveText('Abbildung 2')
+    await expect(chips.nth(1)).not.toHaveClass(/missing/)
+    // The first loses its words: the other is Abbildung 1, and nothing is left of the gap.
+    const first = page.locator('.cm-content .cm-figure-caption').nth(0)
+    await first.locator('input').fill('')
+    await expect(first.locator('.cm-caption-label')).toHaveText('Abbildung')
+    await expect(second.locator('.cm-caption-label')).toHaveText('Abbildung 1:')
+    await expect(chips.nth(0)).toHaveClass(/missing/)
+    await expect(chips.nth(1)).toHaveText('Abbildung 1')
+  } finally {
+    await app.close()
+  }
+})

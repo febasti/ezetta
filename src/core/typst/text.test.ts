@@ -147,10 +147,10 @@ describe('footnote summary', () => {
 })
 
 describe('figure count', () => {
-  it('counts figures with an image, not bare or inline images or tables', () => {
+  it('counts figures with an image and a caption that has words, not bare or inline images or tables', () => {
     const text =
-      '#figure(image("a.png"), caption: [x])\n\n#image("b.png")\n\nText #box(image("c.png"))\n\n#figure(table([a]), caption: [t])\n\n#figure(image("d.png"))'
-    expect(analyzeSheet(text).figures).toBe(2)
+      '#figure(image("a.png"), caption: [x])\n\n#image("b.png")\n\nText #box(image("c.png"))\n\n#figure(table([a]), caption: [t])\n\n#figure(image("d.png"))\n\n#figure(image("e.png"), caption: [ ])'
+    expect(analyzeSheet(text).figures).toBe(1)
     expect(analyzeSheet('Kein Bild').figures).toBe(0)
   })
 })
@@ -171,11 +171,12 @@ describe('title and preview', () => {
 })
 
 describe('analyzeSheet: tables', () => {
-  it('counts the tables that are numbered: those in a figure', () => {
+  it('counts the tables that are numbered: those in a figure whose caption has words', () => {
     const stats = analyzeSheet(
       '#figure(table(columns: 1, [a]), caption: [C]) <tbl-a>\n\n#table(columns: 1, [b])\n\n#figure(table(columns: 1, [c])) <tbl-b>\n',
     )
-    expect(stats.tables).toBe(2)
+    expect(stats.tables).toBe(1)
+    expect(stats.targets.map(([kind, label]) => [kind, label])).toEqual([['tbl', 'tbl-a']])
   })
 })
 

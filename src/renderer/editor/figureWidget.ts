@@ -4,6 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import { WidgetType } from '@codemirror/view'
 import { balanced } from '@core/typst/args'
 import { updateFigure } from '@core/typst/figures'
+import { CAPTION, captionLabel, paintCaption } from './caption'
 import { icon } from './icons'
 import { assetUrl, figureField } from './figureState'
 import type { FigureConfig, FigureView } from './figureState'
@@ -169,12 +170,15 @@ export class FigureWidget extends WidgetType {
     const { figure, config } = this
     root.classList.toggle('selected', this.selected)
     root.setAttribute('aria-label', this.ariaLabel())
-    const number = root.querySelector<HTMLElement>('.cm-figure-number')
-    if (number)
-      number.textContent =
-        figure.number !== null ? `${config.supplement} ${figure.number}${config.separator}` : ''
     const input = root.querySelector<HTMLInputElement>('.cm-figure-caption-input')
     const source = figure.caption ? view.state.sliceDoc(figure.caption.from, figure.caption.to) : ''
+    const row = root.querySelector<HTMLElement>('.cm-figure-caption')
+    if (row)
+      paintCaption(
+        row,
+        captionLabel(config.supplement, figure.number, config.separator),
+        source.trim() === '',
+      )
     // What is being typed is not overwritten, unless it is brackets that cannot be in the text yet.
     if (input && document.activeElement !== input && input.value !== source) {
       input.value = source
@@ -357,13 +361,13 @@ export class FigureWidget extends WidgetType {
   /** "Abbildung N:" and the caption: a field to type in, or plain text in the read-only view. */
   private captionRow(root: HTMLElement): HTMLElement {
     const { labels } = this.config
-    const bar = el('figcaption', 'cm-figure-caption')
-    bar.append(el('span', 'cm-figure-number'))
+    const bar = el('figcaption', `${CAPTION.row} cm-figure-caption`)
+    bar.append(el('span', `${CAPTION.label} cm-figure-number`))
     if (this.readOnly) {
-      bar.append(el('span', 'cm-figure-text'))
+      bar.append(el('span', `${CAPTION.text} cm-figure-text`))
       return bar
     }
-    const input = el('input', 'cm-figure-caption-input')
+    const input = el('input', `${CAPTION.input} cm-figure-caption-input`)
     input.type = 'text'
     input.placeholder = labels.captionPlaceholder
     input.setAttribute('autocomplete', 'off')

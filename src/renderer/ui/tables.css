@@ -89,22 +89,6 @@
 .cm-table-field[aria-invalid='true'] {
   color: var(--color-danger);
 }
-/* "Tabelle N:" and the caption, as for a figure (figures.css has the field). */
-.cm-table-caption {
-  display: flex;
-  justify-content: center;
-  align-items: baseline;
-  gap: var(--sp-8);
-  padding-top: var(--sp-12);
-  color: var(--color-label-secondary);
-  font-family: var(--font-writing);
-  font-size: 0.82em;
-}
-.cm-table-number {
-  color: var(--color-label);
-  font-weight: 600;
-}
-
 /* The toolbar above the table. */
 .cm-table-toolbar {
   max-width: min(640px, calc(100vw - var(--sp-32)));

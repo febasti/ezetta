@@ -2,6 +2,7 @@ import type { Tree } from '@lezer/common'
 import { DEFAULT_HEADING_NUMBERING, formatHeadingNumber } from '../export/numbering'
 import type { HeadingNumbering } from '../export/numbering'
 import type { SheetTarget } from '../project/tree'
+import { hasWords } from './captions'
 import { findCodeBlocks } from './code'
 import type { CodeBlock } from './code'
 import type { Figure, TextEdit } from './figures'
@@ -64,11 +65,14 @@ export interface FoundInSheet {
   code?: readonly CodeBlock[]
 }
 
-/** The numbered things of a sheet, in text order. */
+/**
+ * The numbered things of a sheet, in text order. A figure, a table and a listing are numbered only
+ * with a caption that has words (`captions.ts`).
+ */
 export function scanTargets(tree: Tree, doc: string, found: FoundInSheet = {}): Target[] {
   const out: Target[] = []
   for (const figure of found.figures ?? scanFigures(tree, doc)) {
-    if (figure.kind !== 'figure') continue
+    if (!figure.numbered) continue
     out.push({
       kind: 'fig',
       label: figure.label,
@@ -79,7 +83,7 @@ export function scanTargets(tree: Tree, doc: string, found: FoundInSheet = {}): 
     })
   }
   for (const table of found.tables ?? scanTables(tree, doc)) {
-    if (table.kind !== 'figure') continue
+    if (table.kind !== 'figure' || !hasWords(table.caption?.text)) continue
     out.push({
       kind: 'tbl',
       label: table.label,
@@ -101,7 +105,7 @@ export function scanTargets(tree: Tree, doc: string, found: FoundInSheet = {}): 
     })
   }
   for (const block of found.code ?? findCodeBlocks(tree, doc)) {
-    if (!block.listing) continue
+    if (!block.listing?.numbered) continue
     out.push({
       kind: 'lst',
       label: block.listing.label,

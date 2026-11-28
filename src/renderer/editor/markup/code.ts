@@ -3,6 +3,7 @@ import { codeLanguage } from '@core/typst/code'
 import type { CodeBlock } from '@core/typst/code'
 import type { SyntaxNode } from '@lezer/common'
 import type { AtomicUnit } from '../atomicKeys'
+import { captionLabel } from '../caption'
 import { codeConfig, codeField } from '../codeState'
 import type { CodeConfig } from '../codeState'
 import { highlightCode } from '../codeHighlight'
@@ -40,13 +41,19 @@ export class CodeMarkup {
     this.figures = new Set(blocks.flatMap((block) => (block.listing ? [block.listing.from] : [])))
     let count = this.settings.offset
     this.numbers = new Map(
-      blocks.flatMap((block) => (block.listing ? [[block.outerFrom, ++count] as const] : [])),
+      blocks.flatMap((block) =>
+        block.listing?.numbered ? [[block.outerFrom, ++count] as const] : [],
+      ),
     )
   }
 
-  /** "Listing 3", as a reference to it reads. */
-  private name(at: number): string {
-    return `${this.b.state.facet(refConfig).supplements.lst} ${this.numbers.get(at) ?? ''}`.trim()
+  /** "Listing 3:" for a listing, the word alone for a block without a caption. */
+  private label(at: number): string {
+    return captionLabel(
+      this.b.state.facet(refConfig).supplements.lst,
+      this.numbers.get(at) ?? null,
+      this.settings.separator,
+    )
   }
 
   /** The figure of a listing: its block draws it, so its source is not drawn as a call. */
@@ -131,7 +138,7 @@ export class CodeMarkup {
           widget: new CodeCaption(
             caption?.text ?? '',
             caption ? doc.sliceString(caption.from, caption.to) : '',
-            caption ? this.name(block.outerFrom) : '',
+            this.label(block.outerFrom),
             this.settings,
             b.state.readOnly,
           ),

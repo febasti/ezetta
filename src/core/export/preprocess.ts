@@ -1,4 +1,6 @@
 import type { Tree } from '@lezer/common'
+import { parseArgs } from '../typst/args'
+import { hasWords } from '../typst/captions'
 import { citationOverview } from '../typst/citations'
 import { DIVIDER_MARKER, scanDividers } from '../typst/dividers'
 import { scanFigures } from '../typst/figures'
@@ -18,6 +20,10 @@ import { scanCrossRefs } from '../typst/targets'
  *  - An image path is made absolute from the project (`/assets/a.png`), because the copy lives in
  *    another folder than the sheet.
  *  - A divider (`#divider()`) is not a function Typst knows: it becomes a marker the template draws.
+ *  - A figure (a picture, a table, a listing) whose caption has no words is not numbered and prints
+ *    no caption: it gets `numbering: none`, in place of its empty caption if it has one. A reference
+ *    to it has nothing to name: it is listed as a problem and printed as its label with a question
+ *    mark, like an unknown work.
  *  - A citation of a work the bibliography does not have becomes its key in brackets with a
  *    question mark, in the danger colour ("[unbekannt2000?]"): the compiler would stop the whole
  *    document at it, and the export lists it as a warning anyway.
@@ -30,10 +36,12 @@ export interface PreprocessOptions {
   headingText: (label: string) => string | null
   /** True for a citation key that names no work of the bibliography (and no label of the export). */
   unknownWork?: (key: string) => boolean
+  /** True for the label of a figure, a table or a listing whose caption has no words: it has no number. */
+  unnumbered?: (label: string) => boolean
 }
 
 export type Problem =
-  /** A reference to a heading that no sheet in the export has. */
+  /** A reference to a heading that no sheet in the export has, or to a figure without a caption. */
   { kind: 'reference'; label: string; line: number }
 
 export interface Preprocessed {
@@ -63,6 +71,13 @@ function commentText(raw: string): string {
     : raw.slice(2)
   return text.trim()
 }
+
+/** The line breaks of a part that is replaced: they stay, so the lines keep their numbers. */
+const breaksIn = (part: string): string => '\n'.repeat((part.match(/\n/g) ?? []).length)
+
+/** What is printed for a key or a label that names nothing: itself with a question mark, in the danger colour. */
+const unknown = (name: string): string =>
+  `#text(fill: rgb("#c9473b"))[\\[${escapeContent(name)}?\\]]`
 
 export function preprocessSheet(
   text: string,
@@ -116,6 +131,11 @@ export function preprocessSheet(
   })
 
   for (const reference of scanCrossRefs(parsed, text)) {
+    if (options.unnumbered?.(reference.label)) {
+      problems.push({ kind: 'reference', label: reference.label, line: lineOf(reference.from) })
+      edits.push({ from: reference.from, to: reference.to, insert: unknown(reference.label) })
+      continue
+    }
     if (!reference.label.startsWith('sec-')) continue
     const link = options.headingText(reference.label)
     if (link === null) {
@@ -140,10 +160,34 @@ export function preprocessSheet(
           from,
           to,
           // The line breaks of a `#cite(…)` over several lines stay, so the lines keep their numbers.
-          insert: `#text(fill: rgb("#c9473b"))[\\[${escapeContent(key)}?\\]]${'\n'.repeat(
-            (text.slice(from, to).match(/\n/g) ?? []).length,
-          )}`,
+          insert: `${unknown(key)}${breaksIn(text.slice(from, to))}`,
         })
+
+  // A figure of any kind whose caption has no words: not numbered, and without the empty caption.
+  parsed.iterate({
+    enter: (ref) => {
+      if (ref.name !== 'Expression') return undefined
+      const name = ref.node.getChild('FuncName')
+      const argsNode = ref.node.getChild('Args')
+      if (!name || !argsNode || text.slice(name.from, name.to) !== 'figure') return undefined
+      const args = parseArgs(text, argsNode.from, argsNode.to - 1)
+      if (args.some((arg) => arg.name === 'numbering')) return undefined
+      const caption = args.find((arg) => arg.name === 'caption')
+      if (!caption)
+        edits.push({ from: argsNode.from + 1, to: argsNode.from + 1, insert: 'numbering: none, ' })
+      else if (
+        text[caption.valueFrom] === '[' &&
+        text[caption.valueTo - 1] === ']' &&
+        !hasWords(text.slice(caption.valueFrom + 1, caption.valueTo - 1))
+      )
+        edits.push({
+          from: caption.from,
+          to: caption.to,
+          insert: `numbering: none${breaksIn(text.slice(caption.from, caption.to))}`,
+        })
+      return undefined
+    },
+  })
 
   for (const divider of scanDividers(parsed, text))
     edits.push({ from: divider.from, to: divider.to, insert: DIVIDER_MARKER })

@@ -3,6 +3,7 @@
 @import './foundation.css';
 @import './kit/dom.css';
 @import './notes.css';
+@import './captions.css';
 @import './figures.css';
 @import './dividers.css';
 @import './math.css';

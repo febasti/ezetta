@@ -529,14 +529,14 @@ describe('adding images', () => {
     expect(await session.addAsset('x.png', PNG)).toMatchObject({ ok: false, error: { code: 'io' } })
   })
 
-  it('sheets report their figure counts', async () => {
+  it('sheets report their figure counts: the figures whose caption has words', async () => {
     const fs = project()
     fs.put(
       'content/methoden/design.typ',
       '#figure(image("assets/a.png"), caption: [x])\n\n#figure(image("assets/b.png"))\n\n#image("assets/c.png")',
     )
     const session = await open(fs)
-    expect(findNode(session.snapshot().tree, 'methoden/design.typ')).toMatchObject({ figures: 2 })
+    expect(findNode(session.snapshot().tree, 'methoden/design.typ')).toMatchObject({ figures: 1 })
   })
 })
 

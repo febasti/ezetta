@@ -285,3 +285,29 @@ describe('the language of a code block', () => {
     expect(new Set(tags).size).toBe(tags.length)
   })
 })
+
+describe('what has no caption has no number', () => {
+  const targets = (doc: string) =>
+    scanTargets(parseTypst(doc), doc).map((t) => [t.kind, t.label, t.title])
+
+  it('only a figure, a table and a listing whose caption has words are targets', () => {
+    const doc = [
+      '#figure(\n  image("a.png"),\n  caption: [Ein Bild],\n) <fig-a>',
+      '#figure(\n  image("b.png"),\n  caption: [],\n) <fig-b>',
+      '#figure(\n  image("c.png"),\n) <fig-c>',
+      '#figure(\n  table(\n    columns: 1,\n    [a],\n  ),\n  caption: [Werte],\n) <tbl-a>',
+      '#figure(\n  table(\n    columns: 1,\n    [a],\n  ),\n) <tbl-b>',
+      '#figure(caption: [Code])[\n```\nx\n```\n] <lst-a>',
+      '#figure(caption: [ ])[\n```\ny\n```\n] <lst-b>',
+    ].join('\n\n')
+    expect(targets(doc)).toEqual([
+      ['fig', 'fig-a', 'Ein Bild'],
+      ['tbl', 'tbl-a', 'Werte'],
+      ['lst', 'lst-a', 'Code'],
+    ])
+    const numbered = numberTargets([
+      { path: 'a.typ', inExport: true, targets: scanTargets(parseTypst(doc), doc) },
+    ])
+    expect(numbered.map((t) => t.number)).toEqual(['1', '1', '1'])
+  })
+})

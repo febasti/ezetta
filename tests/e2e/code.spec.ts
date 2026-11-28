@@ -212,12 +212,12 @@ test('a paste into a code block stays as it is', async () => {
 test('a caption typed under a code block makes it a listing with its number, which a reference can point at', async () => {
   const { app, page } = await open()
   try {
-    // Under the box stands the caption's field, empty and without a number: a plain block.
+    // Under the box stands the caption's field, empty, behind the word alone: a plain block.
     const caption = page.locator('.cm-code-caption')
     await expect(caption).toHaveCount(1)
     await expect(caption.locator('input')).toHaveValue('')
     await expect(caption.locator('input')).toHaveAttribute('placeholder', 'Beschriftung')
-    await expect(caption.locator('.cm-code-caption-number')).toBeHidden()
+    await expect(caption.locator('.cm-code-caption-number')).toHaveText('Listing')
     expect(await read()).not.toContain('#figure')
     // What is typed there makes the block a listing, with its number; the field keeps the focus.
     await caption.locator('input').click()
@@ -259,7 +259,7 @@ test('a caption typed under a code block makes it a listing with its number, whi
     await page.keyboard.press('Backspace')
     await expect.poll(read).toContain('Mittelwert.\n\n```python\ndef mean')
     expect(await read()).not.toContain('#figure')
-    await expect(caption.locator('.cm-code-caption-number')).toBeHidden()
+    await expect(caption.locator('.cm-code-caption-number')).toHaveText('Listing')
 
     // A caption that is emptied and left goes too; one that is typed again in the field stays.
     await input.click()

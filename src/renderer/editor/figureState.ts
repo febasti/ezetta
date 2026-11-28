@@ -64,7 +64,7 @@ export const figureConfig = Facet.define<Partial<FigureConfig>, FigureConfig>({
   combine: (values) => Object.assign({}, DEFAULT_CONFIG, ...values) as FigureConfig,
 })
 
-/** A figure of the sheet, with the number it shows (only numbered figures have one). */
+/** A figure of the sheet, with the number it shows (only a figure whose caption has words has one). */
 export interface FigureView extends Figure {
   number: number | null
 }
@@ -75,7 +75,7 @@ function compute(state: EditorState): readonly FigureView[] {
   let count = offset
   return scanFigures(tree, sourceText(state)).map((figure) => ({
     ...figure,
-    number: figure.kind === 'figure' ? ++count : null,
+    number: figure.numbered ? ++count : null,
   }))
 }
 

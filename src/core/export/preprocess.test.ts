@@ -158,3 +158,44 @@ describe('translations', () => {
     )
   })
 })
+
+describe('figures without a caption', () => {
+  it('are not numbered: an empty caption is taken out, and one that is missing is said so', () => {
+    expect(run('#figure(\n  image("/a.png"),\n  caption: [],\n) <fig-a>\n').text).toBe(
+      '#figure(\n  image("/a.png"),\n  numbering: none,\n) <fig-a>\n',
+    )
+    expect(run('#figure(table(columns: 1, [a])) <tbl-a>').text).toBe(
+      '#figure(numbering: none, table(columns: 1, [a])) <tbl-a>',
+    )
+    expect(run('#figure(caption: [ ])[\n```\nx\n```\n] <lst-a>').text).toBe(
+      '#figure(numbering: none)[\n```\nx\n```\n] <lst-a>',
+    )
+  })
+
+  it('keep the lines of a caption that held only line breaks', () => {
+    const input = '#figure(\n  image("/a.png"),\n  caption: [\n  ],\n)\nText\n'
+    const { text } = run(input)
+    expect(text).toContain('numbering: none')
+    expect(text).not.toContain('caption')
+    expect(lines(text)).toBe(lines(input))
+  })
+
+  it('leave a figure whose caption has words, and one that says its numbering, as they are', () => {
+    for (const input of [
+      '#figure(\n  image("/a.png"),\n  caption: [Ein Bild],\n) <fig-a>',
+      '#figure(image("/a.png"), caption: [$x$])',
+      '#figure(image("/a.png"), caption: titel)',
+      '#figure(image("/a.png"), numbering: "I")',
+    ])
+      expect(run(input).text).toBe(input)
+  })
+
+  it('cannot be referred to: the reference is a problem, and prints as its label with a question mark', () => {
+    const { text, problems } = run('Text\nSiehe @fig-a und @fig-b.', {
+      unnumbered: (label) => label === 'fig-a',
+    })
+    expect(problems).toEqual([{ kind: 'reference', label: 'fig-a', line: 2 }])
+    expect(text).toContain('[\\[fig\\-a?\\]]')
+    expect(text).toContain('und @fig-b.')
+  })
+})

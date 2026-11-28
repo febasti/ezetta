@@ -1,51 +1,6 @@
-/* Code blocks in the editor: the caption under the box (the empty field of a block that has none),
- * the language in its corner, and the colours of the code. Plain DOM inside the editor, so these
+/* Code blocks in the editor: the language in the corner of the box, and the colours of the code
+ * (the caption under the box is `captions.css`). Plain DOM inside the editor, so these
  * classes are global. */
-
-/* "Listing N:" and the caption, in the writing face, as the PDF prints them: like a figure's. */
-.cm-code-caption {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: baseline;
-  gap: var(--sp-8);
-  padding-top: var(--sp-8);
-  color: var(--color-label-secondary);
-  font-family: var(--font-writing);
-  font-size: 0.82em;
-  line-height: 1.4;
-}
-.cm-code-caption-number {
-  color: var(--color-label);
-  font-weight: 600;
-}
-/* A block without a caption has no number: the empty field stands alone. */
-.cm-code-caption-number:empty {
-  display: none;
-}
-.cm-code-caption-input {
-  flex: 0 1 28em;
-  min-width: 8em;
-  padding: 0 var(--sp-4);
-  border: 0;
-  border-bottom: 1px solid transparent;
-  background: none;
-  color: var(--color-label);
-  font: inherit;
-}
-.cm-code-caption-input::placeholder {
-  color: var(--color-label-tertiary);
-}
-.cm-code-caption-input:hover {
-  border-bottom-color: var(--color-separator);
-}
-.cm-code-caption-input:focus {
-  outline: none;
-  border-bottom-color: var(--color-accent);
-}
-.cm-code-caption-input[aria-invalid='true'] {
-  border-bottom-color: var(--color-danger);
-}
 
 /* The language of the block: a small button in the interface's face, quiet until hovered. */
 .cm-code-language {

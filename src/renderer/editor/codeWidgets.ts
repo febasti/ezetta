@@ -4,6 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import { balanced } from '@core/typst/args'
 import { addCaption, removeCaption, setCaption, setLanguage } from '@core/typst/code'
 import type { CodeBlock } from '@core/typst/code'
+import { CAPTION, paintCaption } from './caption'
 import { blockEndingAt, codeField, codeStartingAt } from './codeState'
 import type { CodeConfig } from './codeState'
 
@@ -32,8 +33,9 @@ export function focusCaption(view: EditorView, contentFrom: number): void {
 
 /**
  * The caption of a code block, under its box: a field that is typed in directly, like the caption
- * of a table. A block without a caption has the empty field; what is typed in it makes the block a
- * listing (a figure around it, with a label), which shows its number before the field: "Listing N:".
+ * of a table (`caption.ts`). A block without a caption has the word "Listing" and the empty field;
+ * what is typed in it makes the block a listing (a figure around it, with a label), which has its
+ * number: "Listing N:".
  * What is typed goes into the file at once (one undo history). Enter and Escape leave the field. A
  * caption that was emptied is taken away when the field is left, and at once by Backspace in the
  * empty field: the block is a plain one again.
@@ -42,8 +44,8 @@ export class CodeCaption extends WidgetType {
   constructor(
     private readonly text: string,
     private readonly source: string,
-    /** "Listing 3"; '' for a block without a caption, which is not numbered. */
-    private readonly name: string,
+    /** "Listing 3:" for a listing; the word alone for a block without a caption, which has no number. */
+    private readonly label: string,
     private readonly config: CodeConfig,
     private readonly readOnly: boolean,
   ) {
@@ -54,7 +56,7 @@ export class CodeCaption extends WidgetType {
     return (
       other.text === this.text &&
       other.source === this.source &&
-      other.name === this.name &&
+      other.label === this.label &&
       other.config === this.config &&
       other.readOnly === this.readOnly
     )
@@ -64,20 +66,20 @@ export class CodeCaption extends WidgetType {
     return 32
   }
 
-  private label(): string {
-    return this.name ? `${this.name}${this.config.separator}` : ''
+  private get empty(): boolean {
+    return this.source.trim() === ''
   }
 
   override toDOM(view: EditorView): HTMLElement {
     const row = document.createElement('div')
-    row.className = 'cm-code-caption'
+    row.className = `${CAPTION.row} cm-code-caption`
     const number = document.createElement('span')
-    number.className = 'cm-code-caption-number'
-    number.textContent = this.label()
+    number.className = `${CAPTION.label} cm-code-caption-number`
     row.append(number)
+    paintCaption(row, this.label, this.empty)
     if (this.readOnly) {
       const text = document.createElement('span')
-      text.className = 'cm-code-caption-text'
+      text.className = `${CAPTION.text} cm-code-caption-text`
       text.textContent = this.text
       row.append(text)
       return row
@@ -85,7 +87,7 @@ export class CodeCaption extends WidgetType {
     const { labels } = this.config
     const input = document.createElement('input')
     input.type = 'text'
-    input.className = 'cm-code-caption-input'
+    input.className = `${CAPTION.input} cm-code-caption-input`
     input.placeholder = labels.captionPlaceholder
     input.setAttribute('aria-label', labels.captionPlaceholder)
     input.setAttribute('autocomplete', 'off')
@@ -172,8 +174,7 @@ export class CodeCaption extends WidgetType {
 
   /** What is being typed stays; the field follows the sheet otherwise (undo, an outside change). */
   override updateDOM(dom: HTMLElement): boolean {
-    const number = dom.querySelector<HTMLElement>('.cm-code-caption-number')
-    if (number) number.textContent = this.label()
+    paintCaption(dom, this.label, this.empty)
     const text = dom.querySelector<HTMLElement>('.cm-code-caption-text')
     const input = dom.querySelector<HTMLInputElement>('.cm-code-caption-input')
     if (this.readOnly !== (input === null)) return false

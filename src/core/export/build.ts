@@ -2,7 +2,10 @@ import { typstString } from '../typst/args'
 import { slotPath, TITELEI_SLOTS } from '../project/paths'
 import type { TiteleiSlot } from '../project/paths'
 import type { TiteleiFields } from '../project/manifest'
+import { findCodeBlocks } from '../typst/code'
+import { scanFigures } from '../typst/figures'
 import { parseTypst } from '../typst/parser'
+import { scanTables } from '../typst/tables'
 import { quoteStyleSetRule } from '../typst/quoteStyle'
 import type { QuoteStyle } from '../typst/quoteStyle'
 import { numberTargets, referenceText, scanTargets, supplementsFor } from '../typst/targets'
@@ -240,6 +243,23 @@ export function buildExport(input: BuildInput): BuildOutput {
       scanTargets(parseTypst(sheet.text), sheet.text).flatMap((t) => (t.label ? [t.label] : [])),
     ),
   )
+  // The labels of figures, tables and listings whose caption has no words: they have no number, so
+  // a reference to one names nothing.
+  const numbered = new Set<string>()
+  const unnumbered = new Set<string>()
+  for (const sheet of input.sheets) {
+    const tree = parseTypst(sheet.text)
+    for (const target of scanTargets(tree, sheet.text)) if (target.label) numbered.add(target.label)
+    const labelled = [
+      ...scanFigures(tree, sheet.text).filter((figure) => figure.kind === 'figure'),
+      ...scanTables(tree, sheet.text).filter((table) => table.kind === 'figure'),
+      ...findCodeBlocks(tree, sheet.text).flatMap((block) =>
+        block.listing ? [block.listing] : [],
+      ),
+    ]
+    for (const { label } of labelled) if (label && !numbered.has(label)) unnumbered.add(label)
+  }
+  for (const label of numbered) unnumbered.delete(label)
   const works = input.works
   const unknownWork = works ? (key: string) => !works.has(key) && !labels.has(key) : undefined
 
@@ -250,6 +270,7 @@ export function buildExport(input: BuildInput): BuildOutput {
       comments: profile.comments,
       headingText,
       ...(unknownWork ? { unknownWork } : {}),
+      unnumbered: (label) => unnumbered.has(label),
     })
     files.push({ path: `${BUILD_DIR}/content/${sheet.path}`, content: done.text })
     for (const problem of done.problems)
@@ -269,6 +290,7 @@ export function buildExport(input: BuildInput): BuildOutput {
       comments: profile.comments,
       headingText,
       ...(unknownWork ? { unknownWork } : {}),
+      unnumbered: (label) => unnumbered.has(label),
     })
     files.push({ path: `${BUILD_DIR}/content/${partFile(part.slot)}`, content: done.text })
     for (const problem of done.problems)

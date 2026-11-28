@@ -1,5 +1,6 @@
 import type { Tree } from '@lezer/common'
 import { balanced, callIn, parseArgs, stringValue, typstString } from './args'
+import { hasWords } from './captions'
 import { plainText } from './footnotes'
 import { newId } from './ids'
 import { parseTypst } from './parser'
@@ -43,6 +44,8 @@ export interface Figure {
   alt: string | null
   /** The caption's text without markup, and the extent of what is between its brackets. */
   caption: { from: number; to: number; text: string } | null
+  /** A figure whose caption has words: it is numbered, and a reference can point at it. */
+  numbered: boolean
 }
 
 const LABEL = /^[ \t]*<([\p{L}\p{N}_:.-]+)>/u
@@ -134,6 +137,11 @@ export function scanFigures(tree: Tree, doc: string): Figure[] {
         const inner = doc.slice(from, to)
         caption = { from, to, text: plainText(parseTypst(inner), inner, 0, inner.length) }
       }
+      // A caption that is not a content block (a variable, say) is taken to have words.
+      const numbered =
+        kind === 'figure' &&
+        captionArg !== undefined &&
+        (caption === null || hasWords(doc.slice(caption.from, caption.to)))
       const label = kind === 'inline' ? null : LABEL.exec(doc.slice(node.to, node.to + 120))
       out.push({
         kind,
@@ -144,6 +152,7 @@ export function scanFigures(tree: Tree, doc: string): Figure[] {
         empty,
         ...image,
         caption,
+        numbered,
       })
       return false
     },

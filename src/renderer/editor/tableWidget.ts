@@ -14,6 +14,7 @@ import {
   rewriteTable,
 } from '@core/typst/tables'
 import type { Align, CellSegment, TableModel } from '@core/typst/tables'
+import { CAPTION, captionLabel, paintCaption } from './caption'
 import { citeConfig } from './citeState'
 import { activeTableField, setActiveTable, tableAtPos } from './tableState'
 import type { TableConfig, TableView } from './tableState'
@@ -151,9 +152,11 @@ function fillCaption(root: HTMLElement, table: TableView): void {
   const ctx = contexts.get(root)!
   const caption = root.querySelector<HTMLElement>('.cm-table-caption')
   if (!caption) return
-  const number = caption.querySelector<HTMLElement>('.cm-table-number')!
-  number.textContent =
-    table.number !== null ? `${ctx.config.supplement} ${table.number}${ctx.config.separator}` : ''
+  paintCaption(
+    caption,
+    captionLabel(ctx.config.supplement, table.number, ctx.config.separator),
+    (table.caption?.text ?? '').trim() === '',
+  )
   const field = caption.querySelector<HTMLInputElement>('input')
   if (field && document.activeElement !== field) field.value = table.caption?.text ?? ''
   else if (!field)
@@ -445,14 +448,18 @@ export class TableWidget extends WidgetType {
     const scroll = el('div', 'cm-table-scroll')
     scroll.append(buildTable(root, this.table))
     root.append(scroll)
-    if (this.table.kind === 'figure') {
-      const caption = el('figcaption', 'cm-table-caption')
-      caption.append(el('span', 'cm-table-number'))
-      if (this.flags.readOnly) caption.append(el('span', 'cm-table-caption-text'))
+    // The caption stands under every table that can be typed in: a bare one has the word alone,
+    // and what is typed there makes it a numbered table. Where nothing can be typed, a bare table
+    // has none.
+    if (this.table.kind === 'figure' || !this.flags.readOnly) {
+      const caption = el('figcaption', `${CAPTION.row} cm-table-caption`)
+      caption.append(el('span', `${CAPTION.label} cm-table-number`))
+      if (this.flags.readOnly) caption.append(el('span', `${CAPTION.text} cm-table-caption-text`))
       else {
-        const input = el('input', 'cm-table-caption-input')
+        const input = el('input', `${CAPTION.input} cm-table-caption-input`)
         input.type = 'text'
         input.placeholder = this.config.labels.captionPlaceholder
+        input.setAttribute('aria-label', this.config.labels.captionPlaceholder)
         input.setAttribute('autocomplete', 'off')
         input.addEventListener('input', () => {
           const t = current(root)
@@ -488,7 +495,10 @@ export class TableWidget extends WidgetType {
 
   override updateDOM(dom: HTMLElement, view: EditorView): boolean {
     const ctx = contexts.get(dom)
-    if (!ctx || dom.dataset['shape']?.split(':')[0] !== this.table.kind) return false
+    // Where nothing can be typed only a numbered table has a caption: one that becomes numbered
+    // (or bare) is drawn again.
+    const kindChanged = dom.dataset['shape']?.split(':')[0] !== this.table.kind
+    if (!ctx || (kindChanged && (this.flags.readOnly || ctx.readOnly))) return false
     ctx.table = this.table
     ctx.config = this.config
     ctx.view = view

@@ -200,6 +200,33 @@ const VARIANTS: {
     },
   },
   { name: 'monographie-bindung', template: 'monographie', options: {}, binding: '1.5cm' },
+  // What has no caption has no number: a figure, a table and a listing without words in their
+  // caption print none and are not counted, so the next ones go on without a gap, in the lists too.
+  {
+    name: 'monographie-ohne-beschriftung',
+    template: 'monographie',
+    options: { list_of_figures: true, list_of_tables: true, list_of_listings: true },
+    extraSheets: {
+      'zusatz/ohne.typ': [
+        '= Zusatz',
+        '',
+        'Siehe @fig-mit, @tbl-mit und @lst-mit, nicht @fig-ohne.',
+        '',
+        '#figure(\n  rect(width: 30%, height: 1cm),\n  caption: [],\n) <fig-ohne>',
+        '',
+        '#figure(\n  rect(width: 30%, height: 1cm),\n  caption: [Mit Beschriftung],\n) <fig-mit>',
+        '',
+        '#figure(\n  table(\n    columns: 2,\n    [A], [B],\n  ),\n) <tbl-ohne>',
+        '',
+        '#figure(\n  table(\n    columns: 2,\n    [A], [B],\n  ),\n  caption: [Mit Beschriftung],\n) <tbl-mit>',
+        '',
+        '#figure(caption: [])[\n```\nx = 1\n```\n] <lst-ohne>',
+        '',
+        '#figure(caption: [Mit Beschriftung])[\n```\ny = 2\n```\n] <lst-mit>',
+        '',
+      ].join('\n'),
+    },
+  },
   // A code block with its lines numbered, plain and as a listing; code in the text has no number.
   {
     name: 'monographie-zeilennummern',
