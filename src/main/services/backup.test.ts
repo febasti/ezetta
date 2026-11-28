@@ -128,3 +128,78 @@ describe('ProjectBackup', () => {
     expect(left.filter((n) => n.startsWith('Dissertation '))).toHaveLength(10)
   })
 })
+
+describe('two computers that back the same project up', () => {
+  // The project lies in a folder that is synced: both computers see the same files, and each has
+  // its own settings (here: its own config).
+  const configs: Record<string, BackupConfig | null> = {}
+  const on = (id: string, name: string): ProjectBackup =>
+    new ProjectBackup({
+      root,
+      title: () => 'Dissertation',
+      config: () => configs[id] ?? null,
+      save: async (c) => void (configs[id] = c),
+      trash: async (p) => {
+        trashed.push(p)
+        await rm(p)
+      },
+      now: () => clock,
+      computer: { id, name },
+    })
+  beforeEach(() => {
+    for (const id of Object.keys(configs)) delete configs[id]
+  })
+
+  it('write two files into one folder in the same minute, each with its computer', async () => {
+    configs['aaaa1111'] = { folder, lastAt: null, lastFingerprint: null, lastFile: null }
+    configs['bbbb2222'] = { folder, lastAt: null, lastFingerprint: null, lastFile: null }
+    const desk = on('aaaa1111', 'Schreibtisch')
+    const laptop = on('bbbb2222', 'Laptop')
+    expect(await desk.run()).toMatchObject({ status: 'done' })
+    expect(await laptop.run()).toMatchObject({ status: 'done' })
+    expect((await readdir(folder)).sort()).toEqual([
+      'Dissertation 2026-10-12 14.30 (Laptop).zip',
+      'Dissertation 2026-10-12 14.30 (Schreibtisch).zip',
+    ])
+    // Either computer lists both, and says where each was made.
+    expect((await desk.list()).map((file) => file.computer).sort()).toEqual([
+      'Laptop',
+      'Schreibtisch',
+    ])
+  })
+
+  it("a computer without a backup of its own learns of the other's", async () => {
+    configs['aaaa1111'] = { folder, lastAt: null, lastFingerprint: null, lastFile: null }
+    const desk = on('aaaa1111', 'Schreibtisch')
+    const laptop = on('bbbb2222', 'Laptop')
+    expect(await laptop.elsewhere()).toBeNull()
+    await desk.run()
+    expect(await laptop.elsewhere()).toEqual({ computer: 'Schreibtisch', at: clock })
+    // A computer's own note is not another computer's backup.
+    expect(await desk.elsewhere()).toBeNull()
+    expect(await readdir(join(root, '.ezetta', 'backups'))).toEqual(['aaaa1111.json'])
+  })
+
+  it('the note is no change of the project and no part of a backup', async () => {
+    configs['aaaa1111'] = { folder, lastAt: null, lastFingerprint: null, lastFile: null }
+    const desk = on('aaaa1111', 'Schreibtisch')
+    const before = await desk.fingerprint()
+    await desk.run()
+    expect(await desk.fingerprint()).toBe(before)
+    clock += 2 * 60 * 60 * 1000
+    expect(await desk.run()).toEqual({ status: 'unchanged' })
+    // Another computer's note changes nothing either.
+    await write('.ezetta/backups/bbbb2222.json', JSON.stringify({ computer: 'Laptop', at: clock }))
+    expect(await desk.run()).toEqual({ status: 'unchanged' })
+    expect(await desk.elsewhere()).toEqual({ computer: 'Laptop', at: clock })
+  })
+
+  it('reads the newest note, and none that is broken', async () => {
+    const laptop = on('bbbb2222', 'Laptop')
+    await write('.ezetta/backups/aaaa1111.json', JSON.stringify({ computer: 'Alt', at: 1000 }))
+    await write('.ezetta/backups/cccc3333.json', JSON.stringify({ computer: 'Neu', at: 2000 }))
+    await write('.ezetta/backups/dddd4444.json', '{"computer": "Halb')
+    await write('.ezetta/backups/eeee5555.json', JSON.stringify({ computer: 7, at: 'gestern' }))
+    expect(await laptop.elsewhere()).toEqual({ computer: 'Neu', at: 2000 })
+  })
+})

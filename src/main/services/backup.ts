@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto'
-import { readdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
-import { backupFileName, backupsToDelete, parseBackupName } from '@core/history/backup'
+import {
+  BACKUP_NOTES_DIR,
+  backupFileName,
+  backupsToDelete,
+  readBackupName,
+} from '@core/history/backup'
 import type { BackupFile } from '@core/history/backup'
 import { isInside } from '../security/paths'
 import type { BackupConfig } from './settings'
@@ -25,6 +30,14 @@ export interface BackupDeps {
   trash: (absPath: string) => Promise<void>
   now?: () => number
   log?: (message: string, cause?: unknown) => void
+  /** The computer the app runs on: its name goes into a backup's name, its id names its note. */
+  computer?: { id: string; name: string }
+}
+
+/** What a computer says in the project of its backups: its name and when it last made one. */
+export interface BackupNote {
+  computer: string
+  at: number
 }
 
 /** Folders and files of the project that are not backed up: made again by the export, or from outside. */
@@ -36,6 +49,12 @@ const SKIPPED_TOP_LEVEL = new Set(['_build', 'node_modules'])
  * folder and renamed when it is complete, so the folder never holds a half-written backup. Old
  * backups of this project are thinned out (`backupsToDelete`), to the system trash. Runs are
  * queued, so two never write at once.
+ *
+ * The folder is this computer's (a path means nothing on another one), but that the project is
+ * backed up is worth knowing on every computer it is synced to. So after a backup the computer
+ * leaves a note in the project's hidden folder (`.ezetta/backups/<id>.json`), a file of its own
+ * that no other computer writes; the notes are no part of a backup and do not count as a change
+ * of the project.
  */
 export class ProjectBackup {
   private queue: Promise<unknown> = Promise.resolve()
@@ -63,6 +82,7 @@ export class ProjectBackup {
       for (const entry of entries) {
         const path = dir ? `${dir}/${entry.name}` : entry.name
         if (!dir && SKIPPED_TOP_LEVEL.has(entry.name)) continue
+        if (path === BACKUP_NOTES_DIR) continue
         if (entry.isSymbolicLink()) continue
         if (entry.isDirectory()) await walk(path)
         else if (entry.isFile()) {
@@ -116,10 +136,11 @@ export class ProjectBackup {
     const names = await readdir(folder).catch(() => [])
     const files: BackupFile[] = []
     for (const name of names) {
-      const time = parseBackupName(name, this.deps.title())
-      if (time === null) continue
+      const read = readBackupName(name, this.deps.title())
+      if (read === null) continue
       const info = await stat(join(folder, name)).catch(() => null)
-      if (info?.isFile()) files.push({ name, time, size: info.size })
+      if (info?.isFile())
+        files.push({ name, time: read.time, size: info.size, computer: read.computer })
     }
     return files.sort((a, b) => b.time - a.time)
   }
@@ -134,7 +155,7 @@ export class ProjectBackup {
       if (!options.force && fingerprint === config.lastFingerprint) return { status: 'unchanged' }
 
       const time = this.now()
-      const name = backupFileName(this.deps.title(), time)
+      const name = backupFileName(this.deps.title(), time, this.computerName())
       const target = join(config.folder, name)
       const temp = join(config.folder, `.${name}.tmp`)
       try {
@@ -150,9 +171,50 @@ export class ProjectBackup {
         lastFingerprint: fingerprint,
         lastFile: name,
       })
+      await this.leaveNote(time)
       await this.thin(time)
       return { status: 'done', file: name }
     })
+  }
+
+  private computerName(): string {
+    return this.deps.computer ? this.deps.computer.name || this.deps.computer.id : ''
+  }
+
+  private notesDir(): string {
+    return join(this.deps.root, ...BACKUP_NOTES_DIR.split('/'))
+  }
+
+  /** Says in the project that this computer backed it up. A failure is logged: the backup is made. */
+  private async leaveNote(at: number): Promise<void> {
+    const computer = this.deps.computer
+    if (!computer) return
+    try {
+      await mkdir(this.notesDir(), { recursive: true })
+      const file = join(this.notesDir(), `${computer.id}.json`)
+      const temp = `${file}.${process.pid}.tmp`
+      await writeFile(temp, JSON.stringify({ computer: this.computerName(), at }))
+      await renameRetrying(temp, file)
+    } catch (cause) {
+      this.deps.log?.('the note of the backup could not be written', cause)
+    }
+  }
+
+  /** The newest backup another computer says it made of this project, or null. */
+  async elsewhere(): Promise<BackupNote | null> {
+    let newest: BackupNote | null = null
+    for (const name of await readdir(this.notesDir()).catch(() => [] as string[])) {
+      if (!name.endsWith('.json') || name === `${this.deps.computer?.id ?? ''}.json`) continue
+      try {
+        const data: unknown = JSON.parse(await readFile(join(this.notesDir(), name), 'utf8'))
+        const { computer, at } = data as { computer?: unknown; at?: unknown }
+        if (typeof computer !== 'string' || typeof at !== 'number' || !Number.isFinite(at)) continue
+        if (newest === null || at > newest.at) newest = { computer: computer.slice(0, 80), at }
+      } catch {
+        // Not a note, or one that is still being synced: the next look reads it.
+      }
+    }
+    return newest
   }
 
   /** Moves the backups that are no longer needed to the trash. A failure is logged, never raised. */

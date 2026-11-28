@@ -354,6 +354,8 @@
   "conflicts.done.both": "The other version is now a sheet of its own.",
   "statusbar.conflicts": "{count, plural, one {# conflict} other {# conflicts}}",
   "statusbar.conflicts.open": "Look at the two versions",
+  "statusbar.backup.elsewhere": "Backed up {when} on {computer}",
+  "backup.noneHere": "The project is not backed up on this computer. Last backed up on {computer}: {when}.",
   "history.restoreFileDeleted": "Restore file",
   "backup.restore": "Open as project …",
   "backup.restoreHint": "A backup is unpacked into a new folder and opened as a project. Nothing that is already there is overwritten.",

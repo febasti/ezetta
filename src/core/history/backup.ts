@@ -19,6 +19,8 @@ export interface BackupFile {
   /** When the backup was made, read from its name (local time), in milliseconds. */
   time: number
   size: number
+  /** The computer that made it, as its name says; null for a backup from before names said so. */
+  computer?: string | null
 }
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -34,20 +36,39 @@ export function titleForFile(title: string): string {
   return (clean.replace(/^\.+/, '').replace(/\.+$/, '') || 'Projekt').slice(0, 80)
 }
 
-/** `Dissertation 2026-10-12 14.30.zip`: the title, then the local date and time to the minute. */
-export function backupFileName(title: string, time: number): string {
-  const d = new Date(time)
-  const date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
-  return `${titleForFile(title)} ${date} ${two(d.getHours())}.${two(d.getMinutes())}.zip`
+/** A computer's name as part of a file name, in the brackets at the end of a backup's name. */
+export function computerForFile(name: string): string {
+  const plain = name.replace(/[()]/g, ' ').trim()
+  return plain === '' ? '' : titleForFile(plain).slice(0, 40).trim()
 }
 
-/** The time in a backup's name, or null when the file is not one of this project's backups. */
-export function parseBackupName(name: string, title: string): number | null {
+/**
+ * `Dissertation 2026-10-12 14.30 (Laptop).zip`: the title, the local date and time to the minute,
+ * and the computer that made it, so that two computers which back the same project up into one
+ * folder never write the same file. Without a computer the brackets are left out.
+ */
+export function backupFileName(title: string, time: number, computer = ''): string {
+  const d = new Date(time)
+  const date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+  const on = computerForFile(computer)
+  return `${titleForFile(title)} ${date} ${two(d.getHours())}.${two(d.getMinutes())}${on ? ` (${on})` : ''}.zip`
+}
+
+/**
+ * The time in a backup's name and the computer that made it (null in a name from before the
+ * computer was part of it), or null when the file is not one of this project's backups.
+ */
+export function readBackupName(
+  name: string,
+  title: string,
+): { time: number; computer: string | null } | null {
   const prefix = `${titleForFile(title)} `
   if (!name.startsWith(prefix)) return null
-  const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.zip$/.exec(name.slice(prefix.length))
+  const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})(?: \(([^()]+)\))?\.zip$/.exec(
+    name.slice(prefix.length),
+  )
   if (!match) return null
-  const [year, month, day, hour, minute] = match.slice(1).map(Number) as [
+  const [year, month, day, hour, minute] = match.slice(1, 6).map(Number) as [
     number,
     number,
     number,
@@ -57,9 +78,23 @@ export function parseBackupName(name: string, title: string): number | null {
   const date = new Date(year, month - 1, day, hour, minute)
   // Reject dates that do not exist (month 13, the 31st of April).
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
-    ? date.getTime()
+    ? { time: date.getTime(), computer: match[6] ?? null }
     : null
 }
+
+/** The time in a backup's name, or null when the file is not one of this project's backups. */
+export function parseBackupName(name: string, title: string): number | null {
+  return readBackupName(name, title)?.time ?? null
+}
+
+/**
+ * A backup another computer made of the project counts for this long: after that the project is
+ * again said to have no backup on a computer that makes none itself.
+ */
+export const BACKUP_ELSEWHERE_FRESH_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Where a computer says in the project that it backs it up: one file per computer, written only by it. */
+export const BACKUP_NOTES_DIR = '.ezetta/backups'
 
 const dayKey = (d: Date): string => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 const monthKey = (d: Date): string => `${d.getFullYear()}-${d.getMonth()}`

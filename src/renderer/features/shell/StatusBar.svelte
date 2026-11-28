@@ -9,6 +9,7 @@
   import ToolbarButton from '../../ui/kit/ToolbarButton.svelte'
   import { paragraphLabel } from '../editor/editorCommands'
   import { editor } from '../editor/editorSession.svelte'
+  import { BACKUP_ELSEWHERE_FRESH_MS } from '@core/history/backup'
   import { backup } from '../history/backup.svelte'
   import { conflicts } from '../conflicts/conflicts.svelte'
   import { history } from '../history/history.svelte'
@@ -53,7 +54,19 @@
     const status = backup.status
     if (!status || !project.snapshot) return null
     if (status.running) return { text: i18n.t('statusbar.backup.running'), tone: 'ok' }
-    if (!status.configured) return { text: i18n.t('statusbar.backup.none'), tone: 'warn' }
+    if (!status.configured) {
+      // Another computer backs the project up: that is said, while its last backup is not old.
+      const other = status.elsewhere
+      if (other && now - other.at < BACKUP_ELSEWHERE_FRESH_MS)
+        return {
+          text: i18n.t('statusbar.backup.elsewhere', {
+            when: relativeTime(other.at, now, i18n.locale) ?? i18n.t('statusbar.backup.justNow'),
+            computer: other.computer,
+          }),
+          tone: 'ok',
+        }
+      return { text: i18n.t('statusbar.backup.none'), tone: 'warn' }
+    }
     if (!status.reachable || status.error)
       return { text: i18n.t('statusbar.backup.problem'), tone: 'bad' }
     const ago = status.lastAt === null ? null : relativeTime(status.lastAt, now, i18n.locale)

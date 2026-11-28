@@ -23,7 +23,16 @@
 
 <div class="backup" class:empty={!status?.configured}>
   {#if !status?.configured}
-    <EmptyState icon="archive" title={i18n.t('backup.none')} text={i18n.t('backup.intro')}>
+    <EmptyState
+      icon="archive"
+      title={status?.elsewhere
+        ? i18n.t('backup.noneHere', {
+            computer: status.elsewhere.computer,
+            when: when(status.elsewhere.at),
+          })
+        : i18n.t('backup.none')}
+      text={i18n.t('backup.intro')}
+    >
       {#snippet action()}
         <Button variant="primary" disabled={backup.busy} onclick={() => void backup.chooseFolder()}>
           {i18n.t('backup.choose')}
@@ -84,7 +93,9 @@
                 role={undefined}
                 aria-selected={undefined}
                 title={file.name}
-                subtitle="{when(file.time)} · {size(file.size)}"
+                subtitle="{when(file.time)} · {size(file.size)}{file.computer
+                  ? ` · ${file.computer}`
+                  : ''}"
               >
                 {#snippet accessory()}
                   <Button size="sm" variant="plain" onclick={() => void backup.reveal(file.name)}>

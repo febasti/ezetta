@@ -6,6 +6,7 @@ import {
   backupFileName,
   backupsToDelete,
   parseBackupName,
+  readBackupName,
   titleForFile,
 } from './backup'
 import type { BackupFile } from './backup'
@@ -28,6 +29,29 @@ describe('the name of a backup', () => {
     expect(parseBackupName('Dissertation notizen.zip', 'Dissertation')).toBeNull()
     expect(parseBackupName('Dissertation 2026-13-12 14.05.zip', 'Dissertation')).toBeNull()
     expect(parseBackupName('Dissertation 2026-04-31 14.05.zip', 'Dissertation')).toBeNull()
+  })
+
+  it('names the computer that made a backup, and reads names with and without one', () => {
+    const time = at(2026, 10, 12, 14, 5)
+    expect(backupFileName('Dissertation', time, 'Laptop')).toBe(
+      'Dissertation 2026-10-12 14.05 (Laptop).zip',
+    )
+    expect(backupFileName('Dissertation', time, 'Büro (oben): iMac')).toBe(
+      'Dissertation 2026-10-12 14.05 (Büro oben - iMac).zip',
+    )
+    expect(readBackupName('Dissertation 2026-10-12 14.05 (Laptop).zip', 'Dissertation')).toEqual({
+      time,
+      computer: 'Laptop',
+    })
+    expect(readBackupName('Dissertation 2026-10-12 14.05.zip', 'Dissertation')).toEqual({
+      time,
+      computer: null,
+    })
+    expect(parseBackupName('Dissertation 2026-10-12 14.05 (Laptop).zip', 'Dissertation')).toBe(time)
+    expect(
+      readBackupName('Dissertation 2026-10-12 14.05 (Laptop) Kopie.zip', 'Dissertation'),
+    ).toBeNull()
+    expect(readBackupName('Dissertation 2026-10-12 14.05 ().zip', 'Dissertation')).toBeNull()
   })
 
   it('makes a title safe for a file name', () => {

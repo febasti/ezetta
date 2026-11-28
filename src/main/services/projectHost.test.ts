@@ -498,7 +498,9 @@ describe('ProjectHost backup', () => {
     expect(await host.chooseBackupFolder('Sicherung')).toEqual({ chosen: true, problem: null })
     const status = await host.backupStatus()
     expect(status).toMatchObject({ configured: true, folder, reachable: true, running: false })
-    expect(status.lastFile).toMatch(/^Beispielprojekt \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.zip$/)
+    expect(status.lastFile).toMatch(
+      /^Beispielprojekt \d{4}-\d{2}-\d{2} \d{2}\.\d{2} \([^()]+\)\.zip$/,
+    )
     expect((await host.backups()).map((f) => f.name)).toEqual([status.lastFile])
     expect(backupEvents.map((e) => e.running)).toEqual([true, false])
     // The path of a backup is only given for one that is in the list.

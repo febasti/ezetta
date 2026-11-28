@@ -89,6 +89,8 @@ export class ProjectHost {
     backupRunning: boolean
     backupJob: Promise<BackupOutcome['status']> | null
     backupError: string | null
+    /** The other computers' newest backup, as the window was last told. */
+    backupElsewhere: string
   } | null = null
   private lastSent = ''
   /** The conflict copies the window was last told of. */
@@ -433,14 +435,15 @@ export class ProjectHost {
     const watcher = watch(root, (paths) => void this.onDiskChange(session, paths), {
       onError: (cause) => this.deps.log('watcher error', cause),
     })
+    const computer = {
+      id: await this.deps.settings.computerId(),
+      name: hostname().replace(/\.(local|lan|home|fritz\.box)$/i, ''),
+    }
     const history =
       this.deps.history?.(root) ??
       new ProjectHistory(root, {
         log: this.deps.log,
-        computer: {
-          id: await this.deps.settings.computerId(),
-          name: hostname().replace(/\.(local|lan|home|fritz\.box)$/i, ''),
-        },
+        computer,
         onSetAside: (folder) => this.deps.emitVersionsSetAside?.({ folder: basename(folder) }),
       })
     const backup = new ProjectBackup({
@@ -450,6 +453,7 @@ export class ProjectHost {
       save: (config) => this.deps.settings.setBackupConfig(root, config),
       trash: this.deps.trashItem,
       log: this.deps.log,
+      computer,
     })
     this.open_ = {
       session,
@@ -462,6 +466,7 @@ export class ProjectHost {
       backupRunning: false,
       backupJob: null,
       backupError: null,
+      backupElsewhere: 'null',
     }
     this.startVersions(this.open_)
     void this.tellConflicts(root)
@@ -494,6 +499,12 @@ export class ProjectHost {
   private startBackups(open: NonNullable<ProjectHost['open_']>): void {
     const tick = async (): Promise<void> => {
       if (this.open_ !== open || open.backupRunning) return
+      // Another computer's note of its backup arrives with the synced folder, which tells no one.
+      const elsewhere = JSON.stringify(await open.backup.elsewhere())
+      if (elsewhere !== open.backupElsewhere) {
+        open.backupElsewhere = elsewhere
+        void this.emitBackup()
+      }
       const config = this.deps.settings.backupConfig(open.root)
       if (!config) return
       const changed = (await open.backup.fingerprint()) !== config.lastFingerprint
@@ -605,6 +616,7 @@ export class ProjectHost {
       lastFile: config?.lastFile ?? null,
       running: open.backupRunning,
       error: open.backupError,
+      elsewhere: await open.backup.elsewhere(),
     }
   }
 

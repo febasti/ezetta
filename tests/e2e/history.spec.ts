@@ -310,7 +310,8 @@ test('the backup: not set up at first (the status bar says so), then a folder is
     await expect(dialog(page).locator('.files li')).toHaveCount(1)
     await expect(dialog(page).locator('.files li .title')).toContainText(/^Dissertation \d{4}-/)
     const [name] = await readdir(backupDir)
-    expect(name).toMatch(/^Dissertation \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.zip$/)
+    // The title, the time, and the computer that made it.
+    expect(name).toMatch(/^Dissertation \d{4}-\d{2}-\d{2} \d{2}\.\d{2} \([^()]+\)\.zip$/)
     await expect(page.locator('footer').getByRole('button', { name: /Gesichert/ })).toBeVisible()
     await expect(indicator).toHaveCount(0)
 

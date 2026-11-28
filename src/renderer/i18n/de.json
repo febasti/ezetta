@@ -354,6 +354,8 @@
   "conflicts.done.both": "Die andere Fassung ist jetzt ein eigener Abschnitt.",
   "statusbar.conflicts": "{count, plural, one {# Konflikt} other {# Konflikte}}",
   "statusbar.conflicts.open": "Die beiden Fassungen ansehen",
+  "statusbar.backup.elsewhere": "Gesichert {when} auf {computer}",
+  "backup.noneHere": "Auf diesem Computer wird das Projekt nicht gesichert. Zuletzt gesichert auf {computer}: {when}.",
   "history.restoreFileDeleted": "Datei wiederherstellen",
   "backup.restore": "Als Projekt öffnen …",
   "backup.restoreHint": "Eine Sicherung wird in einen neuen Ordner entpackt und als Projekt geöffnet. Nichts, was schon da ist, wird überschrieben.",
