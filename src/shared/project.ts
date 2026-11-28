@@ -35,7 +35,7 @@ export interface SheetNodeDto {
     at: number,
     labelAt: number,
   ][]
-  annotations: [kind: 'highlight' | 'comment', at: number, text: string, comment: string][]
+  annotations: [kind: 'highlight' | 'comment', at: number, text: string][]
 }
 export interface MissingNodeDto {
   kind: 'missing'
@@ -86,9 +86,7 @@ const sheetNode: z.ZodType<SheetNodeDto> = z.object({
       z.number(),
     ]),
   ),
-  annotations: z.array(
-    z.tuple([z.enum(['highlight', 'comment']), z.number(), z.string(), z.string()]),
-  ),
+  annotations: z.array(z.tuple([z.enum(['highlight', 'comment']), z.number(), z.string()])),
 })
 const missingNode: z.ZodType<MissingNodeDto> = z.object({
   kind: z.literal('missing'),

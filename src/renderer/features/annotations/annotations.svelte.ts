@@ -25,28 +25,24 @@ class AnnotationsStore {
     }))
   })
 
-  /**
-   * The sheets that have something of the kind the writer wants to see. A highlight with a comment
-   * is both: it is listed among the comments and among the highlights.
-   */
+  /** The sheets that have something of the kind the writer wants to see. */
   sheets = $derived.by((): SheetNotes[] => {
     const filter = ui.annotationFilter
-    const wanted = ([kind, , , comment]: SheetAnnotation): boolean =>
-      filter === 'all' ||
-      (filter === 'highlights' ? kind === 'highlight' : kind === 'comment' || comment !== '')
+    const wanted = ([kind]: SheetAnnotation): boolean =>
+      filter === 'all' || (filter === 'highlights' ? kind === 'highlight' : kind === 'comment')
     return this.all
       .map((sheet) => ({ path: sheet.path, items: sheet.items.filter(wanted) }))
       .filter((sheet) => sheet.items.length > 0)
   })
 
-  /** How many comments there are (a highlight's own comment counts as one) and how many highlights. */
+  /** How many comments there are and how many highlights. */
   counts = $derived.by(() => {
     let comments = 0
     let highlights = 0
     for (const sheet of this.all)
-      for (const [kind, , , comment] of sheet.items) {
+      for (const [kind] of sheet.items) {
         if (kind === 'highlight') highlights += 1
-        if (kind === 'comment' || comment !== '') comments += 1
+        else comments += 1
       }
     return { comments, highlights }
   })

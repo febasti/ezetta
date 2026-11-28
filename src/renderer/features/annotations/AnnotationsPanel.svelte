@@ -17,8 +17,8 @@
    * What the writer left in the text to come back to: the highlights and the comments of the open
    * sheet, the selected group, or the project, in the order of the text. The line that counts them
    * ends in a filter: its menu lists both kinds, or one of them.
-   * Every row is one line, cut where the pane ends (the whole text is its tooltip); a highlight with a
-   * comment has the comment on a line under its words. A click opens the sheet at the place.
+   * Every row is one line, cut where the pane ends (the whole text is its tooltip). A click opens
+   * the sheet at the place.
    */
   const SCOPES = ['sheet', 'group', 'project'] as const
 
@@ -102,7 +102,7 @@
           title={ui.annotationScope === 'sheet' ? undefined : project.sheetLabel(sheet.path)}
         >
           <ul aria-label={project.sheetLabel(sheet.path)}>
-            {#each sheet.items as [kind, at, text, comment] (at)}
+            {#each sheet.items as [kind, at, text] (at)}
               <li>
                 <ListRow
                   role="button"
@@ -110,10 +110,9 @@
                   aria-selected={undefined}
                   aria-label={i18n.t(
                     kind === 'highlight' ? 'annotations.openHighlight' : 'annotations.openComment',
-                    { text: text || comment },
+                    { text },
                   )}
                   icon={kind === 'highlight' ? 'highlighter' : 'comment'}
-                  align={comment ? 'top' : 'center'}
                   onclick={() => open(sheet.path, at)}
                   onkeydown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -123,16 +122,9 @@
                   }}
                 >
                   {#snippet content()}
-                    <span class="item" title={comment ? `${text}\n${comment}` : text}>
-                      {#if kind === 'highlight'}
-                        <span class="words">{text}</span>
-                        {#if comment}<span class="comment">{comment}</span>{/if}
-                      {:else}
-                        <span class="words" class:blank={text === ''}
-                          >{text || i18n.t('comment.empty')}</span
-                        >
-                      {/if}
-                    </span>
+                    <span class="words" class:blank={kind === 'comment' && text === ''} title={text}
+                      >{kind === 'comment' && !text ? i18n.t('comment.empty') : text}</span
+                    >
                   {/snippet}
                 </ListRow>
               </li>
@@ -191,23 +183,14 @@
     list-style: none;
   }
   /* One line each, cut where the pane ends: the list is for finding, the text for reading. */
-  .item {
-    display: flex;
+  .words {
     flex: 1;
-    flex-direction: column;
     min-width: 0;
-  }
-  .words,
-  .comment {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .words.blank {
     color: var(--color-label-tertiary);
-  }
-  .comment {
-    color: var(--color-label-secondary);
-    font: var(--type-caption);
   }
 </style>

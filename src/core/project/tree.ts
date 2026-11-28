@@ -46,13 +46,8 @@ export interface SheetStats {
   annotations: SheetAnnotation[]
 }
 
-/** A highlight or a comment of a sheet: kind, start, its words, and a highlight's comment ('' without one). */
-export type SheetAnnotation = [
-  kind: 'highlight' | 'comment',
-  at: number,
-  text: string,
-  comment: string,
-]
+/** A highlight or a comment of a sheet: kind, start, and its words. */
+export type SheetAnnotation = [kind: 'highlight' | 'comment', at: number, text: string]
 
 /** A numbered thing of a sheet: kind, label ('' without one), level, title, start, and label position. */
 export type SheetTarget = [

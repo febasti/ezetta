@@ -50,39 +50,36 @@ async function open() {
 test('the Notizen tab lists the comments and highlights of the sheet, and follows the typing', async () => {
   const { app, page } = await open()
   try {
-    // In the order of the text; a highlight has the comment right behind it under its words, and
-    // the mark of a missing citation is the citations', not a comment.
+    // In the order of the text; the comment right behind a highlight is a row of its own, and the
+    // mark of a missing citation is the citations', not a comment.
     await expect(rows(page)).toHaveText([
       'Begründung nachtragen',
-      'strukturierenden Inhaltsanalyse Kuckartz zitieren',
+      'strukturierenden Inhaltsanalyse',
+      'Kuckartz zitieren',
       'offene Frage',
       'Dieser Absatz fehlt noch.',
     ])
     await expect(summary(page)).toHaveText('3 Kommentare · 2 Anmerkungen')
-    // Every text is one line, cut where the pane ends; a highlight's comment is a line under it.
-    const lines = await rows(page).evaluateAll((els) =>
-      els.map((el) =>
-        Array.from(el.querySelectorAll('.words, .comment')).map(
-          (line) => line.getBoundingClientRect().height,
-        ),
-      ),
+    // Every text is one line, cut where the pane ends.
+    const heights = await rows(page).evaluateAll((els) =>
+      els.map((el) => el.querySelector('.words')!.getBoundingClientRect().height),
     )
-    expect(lines.map((row) => row.length)).toEqual([1, 2, 1, 1])
-    for (const height of lines.flat()) expect(height).toBeLessThanOrEqual(18)
+    expect(heights).toHaveLength(5)
+    for (const height of heights) expect(height).toBeLessThanOrEqual(18)
 
     // A click on a row puts the caret at its place in the text.
-    await rows(page).nth(2).click()
+    await rows(page).nth(3).click()
     await page.keyboard.type('X')
     await expect.poll(read).toContain('Eine X::offene Frage:: bleibt')
 
     // What is typed shows in the list, without saving first. A long text is cut, not broken.
     const long = 'ein sehr langer Kommentar, der in der Seitenleiste nicht in eine Zeile passt'
     await page.keyboard.type(` ==${long}==`)
-    await expect(rows(page)).toHaveCount(5)
-    await expect(rows(page).nth(2)).toHaveText(long)
+    await expect(rows(page)).toHaveCount(6)
+    await expect(rows(page).nth(3)).toHaveText(long)
     await expect(summary(page)).toHaveText('4 Kommentare · 2 Anmerkungen')
     const cut = await rows(page)
-      .nth(2)
+      .nth(3)
       .locator('.words')
       .evaluate((el) => ({
         height: el.getBoundingClientRect().height,
@@ -91,8 +88,8 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
     expect(cut.height).toBeLessThanOrEqual(18)
     expect(cut.cut).toBe(true)
 
-    // The filter at the end of that line: only the comments (a highlight's own among them), or
-    // only the highlights. The line counts what is listed, and the filter shows that it is on.
+    // The filter at the end of that line: only the comments (the one behind a highlight among
+    // them), or only the highlights. The line counts what is listed, and the filter shows that it is on.
     await expect(filter(page)).toHaveAttribute('aria-pressed', 'false')
     await filter(page).click()
     const items = page.getByRole('menu').getByRole('menuitem')
@@ -105,20 +102,17 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
     await items.nth(1).click()
     await expect(rows(page)).toHaveText([
       'Begründung nachtragen',
-      'strukturierenden Inhaltsanalyse Kuckartz zitieren',
+      'Kuckartz zitieren',
       long,
       'Dieser Absatz fehlt noch.',
     ])
     await expect(summary(page)).toHaveText('4 Kommentare')
     await expect(filter(page)).toHaveAttribute('aria-pressed', 'true')
     await show(page, 'Nur Anmerkungen')
-    await expect(rows(page)).toHaveText([
-      'strukturierenden Inhaltsanalyse Kuckartz zitieren',
-      'offene Frage',
-    ])
+    await expect(rows(page)).toHaveText(['strukturierenden Inhaltsanalyse', 'offene Frage'])
     await expect(summary(page)).toHaveText('2 Anmerkungen')
     await show(page, 'Kommentare und Anmerkungen')
-    await expect(rows(page)).toHaveCount(5)
+    await expect(rows(page)).toHaveCount(6)
     await expect(filter(page)).toHaveAttribute('aria-pressed', 'false')
   } finally {
     await app.close()
@@ -132,20 +126,20 @@ test('the Notizen tab looks at the group or the project, by sheet, and opens a s
     // The sheets of the group that have any, each under its name.
     const design = panel(page).getByRole('region', { name: 'Die Studie folgt einem' })
     const later = panel(page).getByRole('region', { name: 'Die Auswertung folgt später.' })
-    await expect(design.getByRole('button')).toHaveCount(4)
+    await expect(design.getByRole('button')).toHaveCount(5)
     await expect(later.getByRole('button')).toHaveText(['Zeitplan ergänzen'])
     await expect(summary(page)).toHaveText('4 Kommentare · 2 Anmerkungen')
 
     // The project: the same here, since the sheet of notes is not in the export.
     await scope(page, 'Projekt').click()
-    await expect(rows(page)).toHaveCount(5)
+    await expect(rows(page)).toHaveCount(6)
     await expect(panel(page)).not.toContainText('nur für mich')
 
     // A row of another sheet opens that sheet.
     await later.getByRole('button').click()
     await expect(page.locator('.cm-content')).toContainText('Die Auswertung folgt später.')
     await expect(page.locator('.cm-content')).not.toContainText('qualitativen Design')
-    await expect(rows(page)).toHaveCount(5)
+    await expect(rows(page)).toHaveCount(6)
 
     // The sheet alone: only its own.
     await scope(page, 'Abschnitt').click()

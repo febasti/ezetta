@@ -3,9 +3,7 @@ import { ANNOTATION_TEXT_MAX, scanAnnotations } from './annotations'
 import { parseTypst } from './parser'
 
 const scan = (doc: string) =>
-  scanAnnotations(parseTypst(doc), doc).map(({ kind, text, comment }) =>
-    comment ? [kind, text, comment] : [kind, text],
-  )
+  scanAnnotations(parseTypst(doc), doc).map(({ kind, text }) => [kind, text])
 
 describe('scanAnnotations', () => {
   it('lists highlights and comments in the order of the text', () => {
@@ -24,18 +22,14 @@ describe('scanAnnotations', () => {
     ])
   })
 
-  it('gives a highlight the comment right behind it', () => {
-    expect(scan('Die ::These:: /* belegen */ steht.')).toEqual([['highlight', 'These', 'belegen']])
-    expect(scan('Die ::These::/* belegen */ steht.')).toEqual([['highlight', 'These', 'belegen']])
-    // Words between them, or a new line: the comment stands alone.
-    expect(scan('Die ::These:: steht /* belegen */.')).toEqual([
+  it('lists a comment right behind a highlight by itself', () => {
+    const both = [
       ['highlight', 'These'],
       ['comment', 'belegen'],
-    ])
-    expect(scan('Die ::These::\n/* belegen */')).toEqual([
-      ['highlight', 'These'],
-      ['comment', 'belegen'],
-    ])
+    ]
+    expect(scan('Die ::These:: /* belegen */ steht.')).toEqual(both)
+    expect(scan('Die ::These::/* belegen */ steht.')).toEqual(both)
+    expect(scan('Die ::These::\n/* belegen */')).toEqual(both)
   })
 
   it('shows the words of a highlight without their markup', () => {
@@ -47,7 +41,8 @@ describe('scanAnnotations', () => {
 
   it('finds them in a footnote, a list and a block quote', () => {
     expect(scan('Text#footnote[Eine ::Notiz:: /* prüfen */]')).toEqual([
-      ['highlight', 'Notiz', 'prüfen'],
+      ['highlight', 'Notiz'],
+      ['comment', 'prüfen'],
     ])
     expect(scan('- Punkt /* in der Liste */')).toEqual([['comment', 'in der Liste']])
     expect(scan('#quote(block: true)[Wort ::im Zitat::]')).toEqual([['highlight', 'im Zitat']])
@@ -61,7 +56,7 @@ describe('scanAnnotations', () => {
       '$ a :: b $',
     ])
       expect(scan(doc), doc).toEqual([])
-    // A highlight followed by a mark of the citations has no comment.
+    // A mark of the citations behind a highlight is no comment either.
     expect(scan('::Zahl::/*#cite-needed*/')).toEqual([['highlight', 'Zahl']])
   })
 
