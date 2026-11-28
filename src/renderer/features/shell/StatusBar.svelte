@@ -10,6 +10,7 @@
   import { paragraphLabel } from '../editor/editorCommands'
   import { editor } from '../editor/editorSession.svelte'
   import { backup } from '../history/backup.svelte'
+  import { conflicts } from '../conflicts/conflicts.svelte'
   import { history } from '../history/history.svelte'
   import { project } from '../sidebar/project.svelte'
 
@@ -147,6 +148,15 @@
         menu
         label={i18n.t('statusbar.paragraph', { style: paragraphLabel(editor.paragraph) })}
         onclick={(e) => openDropdown(e.currentTarget as HTMLElement, editor.paragraphMenuItems())}
+      />
+    {/if}
+    {#if conflicts.conflicts.length > 0}
+      <ToolbarButton
+        size="sm"
+        tone="warning"
+        label={i18n.t('statusbar.conflicts', { count: conflicts.conflicts.length })}
+        title={i18n.t('statusbar.conflicts.open')}
+        onclick={() => void conflicts.show()}
       />
     {/if}
     {#if backupState}

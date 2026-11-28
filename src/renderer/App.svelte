@@ -17,6 +17,8 @@
   import { headingNumbering } from './features/export/numbering.svelte'
   import { backup } from './features/history/backup.svelte'
   import HistoryDialog from './features/history/HistoryDialog.svelte'
+  import ConflictsDialog from './features/conflicts/ConflictsDialog.svelte'
+  import { conflicts } from './features/conflicts/conflicts.svelte'
   import SynonymDialog from './features/editor/SynonymDialog.svelte'
   import SettingsDialog from './features/settings/SettingsDialog.svelte'
   import { settings } from './features/settings/settings.svelte'
@@ -34,8 +36,10 @@
     proof.init()
     backup.init()
     // The backup's state belongs to a project: on the welcome screen there is none to ask about.
+    conflicts.init()
     void project.init().then(() => {
       if (project.snapshot) void backup.refresh()
+      void conflicts.refresh()
     })
     window.api.on.app.settingsRequested(() => settings.show())
     // Versions that could no longer be read: said once, and it stays long enough to be read.
@@ -103,6 +107,7 @@
 <Dialogs />
 <Guarded onfail={() => void exporting.close()}><ExportDialog /></Guarded>
 <Guarded onfail={() => history.close()}><HistoryDialog /></Guarded>
+<Guarded onfail={() => conflicts.close()}><ConflictsDialog /></Guarded>
 <Guarded><SynonymDialog /></Guarded>
 <Guarded onfail={() => settings.close()}><SettingsDialog /></Guarded>
 <Toast />

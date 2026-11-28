@@ -28,6 +28,7 @@ import {
 import { synonymRequestSchema, synonymResultSchema } from './thesaurus'
 import { backupFileSchema, backupResultSchema, backupStatusSchema } from './backup'
 import { versionFileSchema, versionSchema } from './history'
+import { conflictChoiceSchema, conflictComparisonSchema, conflictCopySchema } from './conflicts'
 import {
   appMenuSchema,
   menuCommandSchema,
@@ -710,6 +711,26 @@ export const ipc = {
       withSnapshot,
     ),
   },
+  conflicts: {
+    /** The conflict copies in the project folder: files a sync service kept in two texts. */
+    list: defineInvoke(
+      'conflicts:list',
+      empty,
+      z.object({ conflicts: z.array(conflictCopySchema) }).strict(),
+    ),
+    /** A file and its conflict copy, for showing how they differ. */
+    compare: defineInvoke(
+      'conflicts:compare',
+      z.object({ path: relPath }).strict(),
+      conflictComparisonSchema,
+    ),
+    /** Decides a conflict: one text stays (the other goes to the trash, after a version is taken), or both do. */
+    resolve: defineInvoke(
+      'conflicts:resolve',
+      z.object({ path: relPath, keep: conflictChoiceSchema }).strict(),
+      z.object({ snapshot: snapshotSchema, conflicts: z.array(conflictCopySchema) }).strict(),
+    ),
+  },
   backup: {
     /** Where the project is backed up, and when it last was. */
     status: defineInvoke('backup:status', empty, backupStatusSchema),
@@ -804,6 +825,13 @@ export const events = {
   backup: {
     /** A backup started, finished, or failed. */
     changed: defineEvent('backup:changed', backupStatusSchema),
+  },
+  conflicts: {
+    /** Conflict copies appeared in the project folder, or went. */
+    changed: defineEvent(
+      'conflicts:changed',
+      z.object({ conflicts: z.array(conflictCopySchema) }).strict(),
+    ),
   },
   history: {
     /** The versions could not be read: they were set aside under this name, and new ones begun. */

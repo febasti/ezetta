@@ -298,6 +298,11 @@ export function createHandlers({
       restoreAll: ({ id, removeNew }) => host.restoreAllFromVersion(id, removeNew),
       setEnabled: async ({ enabled }) => ({ snapshot: await host.setHistoryEnabled(enabled) }),
     },
+    conflicts: {
+      list: async () => ({ conflicts: await host.conflicts() }),
+      compare: ({ path }) => host.compareConflict(path),
+      resolve: ({ path, keep }) => host.resolveConflict(path, keep),
+    },
     backup: {
       status: () => host.backupStatus(),
       chooseFolder: async ({ dialogTitle }) => ({

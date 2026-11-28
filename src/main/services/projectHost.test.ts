@@ -264,6 +264,97 @@ describe('ProjectHost versions', () => {
     expect((await again.versions()).versions).toHaveLength(3)
   })
 
+  describe('conflict copies (the project lies in a synced folder)', () => {
+    const SHEET = 'content/einleitung/einleitung.typ'
+    const COPY = 'content/einleitung/einleitung.sync-conflict-20261128-130501-ABCDEFG.typ'
+    const text = (path: string): Promise<string> => readFile(join(projectDir, path), 'utf8')
+    const sheets = (host: ProjectHost): string[] =>
+      JSON.stringify(host.snapshot()!.tree).match(/"path":"[^"]*\.typ"/g) ?? []
+
+    it('lists a copy with the file it belongs to, and keeps it out of the sheets', async () => {
+      await writeFile(join(projectDir, COPY), '= Einleitung\n\nVom anderen Computer.\n')
+      await writeFile(join(projectDir, 'project (conflicted copy 2026-11-28).toml'), 'x = 1\n')
+      const host = makeHost()
+      await host.pickAndOpen('x')
+      expect(sheets(host).some((sheet) => sheet.includes('sync-conflict'))).toBe(false)
+      expect(await host.conflicts()).toMatchObject([
+        { path: COPY, original: SHEET, sheet: 'einleitung/einleitung.typ', canKeepBoth: true },
+        {
+          path: 'project (conflicted copy 2026-11-28).toml',
+          original: 'project.toml',
+          sheet: null,
+          originalExists: true,
+          canKeepBoth: false,
+        },
+      ])
+      expect(await host.compareConflict(COPY)).toMatchObject({
+        original: await text(SHEET),
+        copy: '= Einleitung\n\nVom anderen Computer.\n',
+        binary: false,
+      })
+      // Only a conflict copy is read or moved through these calls.
+      await expect(host.compareConflict(SHEET)).rejects.toMatchObject({ code: 'not_found' })
+      await expect(
+        host.resolveConflict('../x.sync-conflict-20261128-130501.typ', 'copy'),
+      ).rejects.toMatchObject({ code: 'not_found' })
+    })
+
+    it('keeps the file: the copy goes to the trash', async () => {
+      await writeFile(join(projectDir, COPY), 'Anders.\n')
+      const host = makeHost()
+      await host.pickAndOpen('x')
+      const before = await text(SHEET)
+      const { conflicts } = await host.resolveConflict(COPY, 'original')
+      expect(await text(SHEET)).toBe(before)
+      expect(trashed).toEqual([join(projectDir, COPY)])
+      // The test's trash moves nothing, so the copy is still listed; the app's takes it away.
+      expect(conflicts).toHaveLength(1)
+    })
+
+    it("takes the copy: its text becomes the file's, and the text before is in a version", async () => {
+      await writeFile(join(projectDir, COPY), 'Vom anderen Computer.\n')
+      const host = makeHost()
+      await host.pickAndOpen('x')
+      const before = await text(SHEET)
+      await host.resolveConflict(COPY, 'copy')
+      expect(await text(SHEET)).toBe('Vom anderen Computer.\n')
+      expect(trashed).toEqual([join(projectDir, COPY)])
+      const kept = (await host.versions()).versions.find((v) => v.kind === 'restore')!
+      expect((await host.compareVersion(kept.id, SHEET)).version).toBe(before)
+    })
+
+    it('keeps both: the copy becomes a sheet of its own in the same group', async () => {
+      await writeFile(join(projectDir, COPY), 'Vom anderen Computer.\n')
+      const host = makeHost()
+      await host.pickAndOpen('x')
+      const { conflicts, snapshot } = await host.resolveConflict(COPY, 'both')
+      expect(conflicts).toEqual([])
+      expect(trashed).toEqual([])
+      const added =
+        JSON.stringify(snapshot.tree).match(/"path":"einleitung\/s-[a-z0-9]{6}\.typ"/g) ?? []
+      expect(added).toHaveLength(1)
+      const path = `content/${/einleitung\/s-[a-z0-9]{6}\.typ/.exec(added[0]!)![0]}`
+      expect(await text(path)).toBe('Vom anderen Computer.\n')
+      // A file that is not among the sheets cannot become one.
+      await writeFile(join(projectDir, 'project (conflicted copy 2026-11-28).toml'), 'x = 1\n')
+      await expect(
+        host.resolveConflict('project (conflicted copy 2026-11-28).toml', 'both'),
+      ).rejects.toMatchObject({ code: 'invalid_request' })
+    })
+
+    it('a copy whose file is gone can be brought back as the file', async () => {
+      const gone = 'content/einleitung/weg.sync-conflict-20261128-130501-ABCDEFG.typ'
+      await writeFile(join(projectDir, gone), '= Weg\n\nNoch da.\n')
+      const host = makeHost()
+      await host.pickAndOpen('x')
+      expect(await host.conflicts()).toMatchObject([
+        { path: gone, originalExists: false, title: 'Weg' },
+      ])
+      await host.resolveConflict(gone, 'copy')
+      expect(await text('content/einleitung/weg.typ')).toBe('= Weg\n\nNoch da.\n')
+    })
+  })
+
   it('brings a sheet back as it was, after saving the state it had', async () => {
     const host = makeHost()
     await host.pickAndOpen('x')

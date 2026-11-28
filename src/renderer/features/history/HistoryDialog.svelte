@@ -13,6 +13,7 @@
   import Tabs from '../../ui/kit/Tabs.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
   import BackupPanel from './BackupPanel.svelte'
+  import DiffText from './DiffText.svelte'
   import { backup } from './backup.svelte'
   import { history } from './history.svelte'
   import { scrollbar } from '../../ui/scrollbar'
@@ -314,20 +315,12 @@
                           lost: comparison.lost,
                         })}
                       </p>
-                      <div class="legend">
-                        <span class="lost">{i18n.t('history.legendLost')}</span>
-                        <span class="back">{i18n.t('history.legendBack')}</span>
-                      </div>
-                      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                      <pre
-                        class="text selectable"
-                        use:scrollbar
-                        tabindex="0"
-                        aria-label={i18n.t(
-                          'history.diff',
-                        )}>{#each comparison.pieces as piece, i (i)}<span class={piece.kind}
-                            >{piece.text}</span
-                          >{/each}</pre>
+                      <DiffText
+                        pieces={comparison.pieces}
+                        label={i18n.t('history.diff')}
+                        lost={i18n.t('history.legendLost')}
+                        back={i18n.t('history.legendBack')}
+                      />
                       <div class="actions">
                         <span class="hint">{i18n.t('history.restoreHint')}</span>
                         <Button
@@ -543,41 +536,6 @@
   .summary {
     margin: 0;
     color: var(--color-label-secondary);
-  }
-  .legend {
-    display: flex;
-    gap: var(--sp-16);
-    font: var(--type-caption);
-  }
-  /* The comparison, in the writing face: what a restore removes, struck through; what comes back. */
-  .text {
-    flex: 1;
-    min-height: 8em;
-    margin: 0;
-    /* A clear border as deep as the rounded corner keeps the scrollbar's ends out of the corners. */
-    padding: calc(var(--sp-12) - var(--r-md)) calc(var(--sp-16) - var(--r-md));
-    overflow: auto;
-    border: var(--r-md) solid transparent;
-    border-radius: var(--r-md);
-    background: var(--color-panel);
-    color: var(--color-label);
-    font-family: var(--font-writing);
-    font-size: 14px;
-    line-height: 1.55;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .text:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px var(--color-focus);
-  }
-  .lost {
-    background: color-mix(in srgb, var(--color-danger) 16%, transparent);
-    color: var(--color-danger);
-    text-decoration: line-through;
-  }
-  .back {
-    background: color-mix(in srgb, var(--color-success) 22%, transparent);
   }
   .actions {
     display: flex;

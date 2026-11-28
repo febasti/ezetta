@@ -1,3 +1,4 @@
+import { conflictOrigin } from './conflicts'
 import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
@@ -190,7 +191,9 @@ async function scanDir(fs: FileSystem, path: string): Promise<DiskDir> {
   }
   for (const entry of entries) {
     if (entry.kind === 'dir') dir.dirs.set(entry.name, await scanDir(fs, join(path, entry.name)))
-    else if (isSheetFile(entry.name)) dir.files.push(entry.name)
+    // A conflict copy of a sheet is a second text of that sheet, not a sheet (see `conflicts.ts`).
+    else if (isSheetFile(entry.name) && conflictOrigin(entry.name) === null)
+      dir.files.push(entry.name)
   }
   return dir
 }

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MAX_ASSET_BYTES } from '@core/project/assets'
+import { SHEET_EXT, newSheetName } from '@core/project/paths'
 import { ProjectSession } from '@core/project/session'
 import type { OpError, Outcome, ProjectSnapshot } from '@core/project/session'
 import { IpcFailure } from '@shared/ipc'
@@ -13,6 +14,8 @@ import type { SettingsStore } from './settings'
 import { ProjectBackup } from './backup'
 import { ZipError, commonTopFolder, extractZip, listZip } from './unzip'
 import type { BackupOutcome } from './backup'
+import { compareConflictCopy, findConflictCopies } from './conflictCopies'
+import type { ConflictCopy } from './conflictCopies'
 import { ProjectHistory } from './history'
 import type { VersionEntry, VersionFile } from './history'
 import { prepareExample } from './exampleProject'
@@ -44,6 +47,8 @@ export interface ProjectHostDeps {
   emitChanged: (payload: ProjectChangedDto) => void
   /** The versions could not be read: they were set aside as `folder`, and new ones begun. */
   emitVersionsSetAside?: (payload: { folder: string }) => void
+  /** Conflict copies appeared in the project folder, or went. */
+  emitConflicts?: (payload: { conflicts: ConflictCopy[] }) => void
   log: (message: string, cause?: unknown) => void
   watch?: typeof watchProject
   /** The versions of a project folder. Tests pass a fake. */
@@ -86,6 +91,8 @@ export class ProjectHost {
     backupError: string | null
   } | null = null
   private lastSent = ''
+  /** The conflict copies the window was last told of. */
+  private lastConflicts = ''
   /**
    * Opening and closing run one after the other. Two openings at once (a double click on a recent
    * project, a restore while another opens) would otherwise both close the same project and both
@@ -281,6 +288,7 @@ export class ProjectHost {
     }
     this.open_ = null
     this.lastSent = ''
+    this.lastConflicts = ''
     await current?.watcher.close()
   }
 
@@ -456,6 +464,7 @@ export class ProjectHost {
       backupError: null,
     }
     this.startVersions(this.open_)
+    void this.tellConflicts(root)
     this.startBackups(this.open_)
     this.syncExternalWatch()
     const snapshot = this.snapshot()!
@@ -507,6 +516,81 @@ export class ProjectHost {
     } catch (cause) {
       this.deps.log('backup at close failed', cause)
     }
+  }
+
+  /** The conflict copies in the project folder (see `conflictCopies.ts`). */
+  async conflicts(): Promise<ConflictCopy[]> {
+    const open = this.open_
+    if (!open) throw new IpcFailure('no_project', 'No project is open')
+    return findConflictCopies(open.root)
+  }
+
+  /** The copy at `path`, which must be one that is there now: no other file is read or moved. */
+  private async conflictAt(root: string, path: string): Promise<ConflictCopy> {
+    const copy = (await findConflictCopies(root)).find((c) => c.path === path)
+    if (!copy) throw new IpcFailure('not_found', 'No such conflict copy')
+    return copy
+  }
+
+  async compareConflict(path: string): ReturnType<typeof compareConflictCopy> {
+    const open = this.open_
+    if (!open) throw new IpcFailure('no_project', 'No project is open')
+    const copy = await this.conflictAt(open.root, path)
+    return compareConflictCopy(open.root, copy.path, copy.original)
+  }
+
+  /**
+   * Decides a conflict. `original`: the file stays as it is. `copy`: the copy's text becomes the
+   * file's. In both cases the text that does not stay goes to the system trash, and the state
+   * before is saved as a version first, so the step can be undone. `both`: the copy becomes a sheet
+   * of its own (or the sheet itself, when that is gone). Nothing is deleted.
+   */
+  async resolveConflict(
+    path: string,
+    keep: 'original' | 'copy' | 'both',
+  ): Promise<{ snapshot: ProjectSnapshot; conflicts: ConflictCopy[] }> {
+    const open = this.open_
+    if (!open) throw new IpcFailure('no_project', 'No project is open')
+    const copy = await this.conflictAt(open.root, path)
+    if (keep === 'both' && !copy.canKeepBoth)
+      throw new IpcFailure('invalid_request', 'This copy cannot become a sheet')
+    await open.history.snapshot('restore').catch((cause) => this.deps.log('version failed', cause))
+    const fs = createRootedFs(open.root, this.deps.trashItem)
+    const touched = [copy.path, copy.original]
+    try {
+      if (keep === 'both') {
+        let target = copy.original
+        if (copy.originalExists) {
+          const folder = copy.original.slice(0, copy.original.lastIndexOf('/'))
+          const taken = new Set((await fs.readDir(folder)).map((entry) => entry.name))
+          target = `${folder}/${newSheetName((name) => taken.has(name + SHEET_EXT))}${SHEET_EXT}`
+          touched.push(target)
+        }
+        await fs.rename(copy.path, target)
+      } else {
+        if (keep === 'copy')
+          await fs.writeBytesAtomic(
+            copy.original,
+            await readFile(join(open.root, ...copy.path.split('/'))),
+          )
+        await fs.trash(copy.path)
+      }
+    } catch (cause) {
+      throw new IpcFailure('io', String(cause))
+    }
+    await this.onDiskChange(open.session, touched)
+    return { snapshot: this.snapshot()!, conflicts: await this.conflicts() }
+  }
+
+  /** Tells the window when the conflict copies are not the ones it was last told of. */
+  private async tellConflicts(root: string): Promise<void> {
+    if (!this.deps.emitConflicts) return
+    const conflicts = await findConflictCopies(root).catch(() => null)
+    if (conflicts === null || this.open_?.root !== root) return
+    const print = JSON.stringify(conflicts)
+    if (print === this.lastConflicts) return
+    this.lastConflicts = print
+    this.deps.emitConflicts({ conflicts })
   }
 
   async backupStatus(): Promise<BackupStatusDto> {
@@ -663,6 +747,7 @@ export class ProjectHost {
     try {
       const { snapshot, externallyChanged } = await session.refresh(paths)
       if (this.open_?.session !== session) return // a different project was opened meanwhile
+      void this.tellConflicts(this.open_.root)
       this.syncExternalWatch() // the manifest may name another bibliography file
       const print = fingerprint(snapshot)
       if (print === this.lastSent && externallyChanged.length === 0) return

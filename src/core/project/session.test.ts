@@ -119,6 +119,21 @@ describe('reading and writing sheets', () => {
     expect(findNode(session.snapshot().tree, 'methoden/design.typ')).toMatchObject({ words: 5 })
   })
 
+  it('does not take the conflict copy of a sheet for a sheet', async () => {
+    const fs = project()
+    fs.files.set(
+      'content/methoden/design.sync-conflict-20261128-130501-ABCDEFG.typ',
+      'Design vom anderen Computer.',
+    )
+    const session = await open(fs)
+    const before = session.snapshot().totalSheets
+    expect(JSON.stringify(session.snapshot().tree)).not.toContain('sync-conflict')
+    // It is not added to the order either, and stays on disk as it is.
+    expect(fs.files.get('project.toml')).not.toContain('sync-conflict')
+    fs.files.delete('content/methoden/design.sync-conflict-20261128-130501-ABCDEFG.typ')
+    expect((await session.refresh(['content/methoden'])).snapshot.totalSheets).toBe(before)
+  })
+
   it('reads several sheets in the order asked, leaving out invalid and missing ones', async () => {
     const session = await open(project())
     const result = expectOk(
