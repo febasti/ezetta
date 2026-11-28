@@ -170,10 +170,10 @@ describe('referenceStyleOf', () => {
 
   it('reads the words, the mark after a caption number and the numbering', () => {
     const { style } = parseStyle(
-      '[element.references]\nsupplement_section = "Kap."\nsupplement_figure = "Abb."\nsupplement_table = " Tab. "\n[element.figure_caption]\ncaption_separator = "period"\n[element.heading]\nnumber_depth = "2"',
+      '[element.references]\nsupplement_section = "Kap."\nsupplement_figure = "Abb."\nsupplement_table = " Tab. "\nsupplement_listing = "Code"\n[element.figure_caption]\ncaption_separator = "period"\n[element.heading]\nnumber_depth = "2"',
     )
     const read = referenceStyleOf(style)
-    expect(read.supplements).toEqual({ sec: 'Kap.', fig: 'Abb.', tbl: 'Tab.' })
+    expect(read.supplements).toEqual({ sec: 'Kap.', fig: 'Abb.', tbl: 'Tab.', lst: 'Code' })
     expect(read.captionSeparator).toBe('period')
     expect(read.numbering.depth).toBe(2)
   })

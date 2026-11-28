@@ -83,6 +83,8 @@ class EditorStore {
   })
   /** The caret is in an inline quote, for the pressed state of the quote tool. */
   inlineQuote = $state(false)
+  /** The code the caret is in (code in the text, or a code block), for the code tool. */
+  code = $state<'inline' | 'block' | null>(null)
   /** What the open sheet cites right now, for the list of works. Null without a sheet. */
   liveCitations = $state.raw<CitationOverview | null>(null)
   /** The sheet's footnotes in order, for the notes panel. */
@@ -347,10 +349,12 @@ class EditorStore {
   setToolState(
     formats: Record<InlineKind, boolean>,
     inlineQuote: boolean,
+    code: 'inline' | 'block' | null,
     canUndo: boolean,
     canRedo: boolean,
   ): void {
     this.inlineQuote = inlineQuote
+    this.code = code
     if (
       formats.emphasis !== this.formats.emphasis ||
       formats.strong !== this.formats.strong ||

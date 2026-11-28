@@ -60,6 +60,15 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     /@fig-[a-z]+[\s\S]*@tbl-[a-z]+[\s\S]*@eq-[a-z]+/,
   ],
   ['source in the text', /`[^`\n]+`/],
+  [
+    'a code block with a caption',
+    /^#figure\(caption: \[[^\]]+\]\)\[\n```[a-z]+\n[\s\S]+?\n```\n\] <lst-[a-z]+>$/m,
+  ],
+  ['a cross-reference to a listing', /@lst-[a-z]+/],
+  [
+    'the language of a code block, which colours it',
+    /(Liste der Sprachen|list of languages)[\s\S]*```python\n/,
+  ],
   ['two sheets side by side, with the shortcut', /Cmd\+\\\\ /],
   [
     "the document's own settings, also on the element pages",

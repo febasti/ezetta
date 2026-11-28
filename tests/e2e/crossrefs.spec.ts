@@ -292,6 +292,7 @@ test('a dropdown in front of the field limits the list to one kind, and every ro
       'Bilder',
       'Tabellen',
       'Gleichungen',
+      'Listings',
     ])
     // All: headings, the table, the equation, each with an icon.
     await expect(rows.first()).toBeVisible()

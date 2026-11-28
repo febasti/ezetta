@@ -1518,6 +1518,7 @@ test('the elements are in groups that open and close: the headings under one ent
       'Inhaltsverzeichnis',
       'Abbildungsverzeichnis',
       'Tabellenverzeichnis',
+      'Listingverzeichnis',
       'Literaturverzeichnis',
     ])
     await group('Seite').click()

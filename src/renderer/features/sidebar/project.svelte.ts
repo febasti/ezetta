@@ -749,6 +749,14 @@ class ProjectStore {
     return this.exportedBefore(path).reduce((sum, node) => sum + node.tables, 0)
   }
 
+  /** The listings (code blocks with a caption) in the sheets before this one. */
+  listingOffset(path: string): number {
+    return this.exportedBefore(path).reduce(
+      (sum, node) => sum + node.targets.filter(([kind]) => kind === 'lst').length,
+      0,
+    )
+  }
+
   /** All sheets in tree order, for quick open. */
   allSheets(): { path: string; name: string; text: string; folder: string }[] {
     const out: { path: string; name: string; text: string; folder: string }[] = []

@@ -20,6 +20,7 @@
   import { drawSelection, EditorView, keymap } from '@codemirror/view'
   import { citationOverview } from '@core/typst/citations'
   import { blockQuoteWords, inlineQuoteAt, quoteInputRule, quoteMarks } from '@core/typst/quotes'
+  import { codeAt } from '@core/typst/code'
   import { commentInputRule, formatsAt, paragraphStyleAt, urlAt } from '@core/typst/edit'
   import { typeOnGap } from '@core/typst/paragraphs'
   import { onMount } from 'svelte'
@@ -29,6 +30,8 @@
   import { tableConfig, tableField } from '../../editor/tableState'
   import { mathConfig, mathField } from '../../editor/mathState'
   import { quoteConfig, quoteField } from '../../editor/quoteState'
+  import { codeConfig } from '../../editor/codeState'
+  import { codeSettings } from './codeSettings'
   import { footnoteConfig, footnoteField } from '../../editor/footnoteState'
   import { marginNotes } from '../../editor/marginNotes'
   import { commentConfig } from '../../editor/commentState'
@@ -44,7 +47,13 @@
   import { keybindings } from '../../lib/keybindings.svelte'
   import { proofActive, ui } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
-  import { editorKeymap, listKeymap, paragraphKeymap, quoteKeymap } from './editorCommands'
+  import {
+    codeKeymap,
+    editorKeymap,
+    listKeymap,
+    paragraphKeymap,
+    quoteKeymap,
+  } from './editorCommands'
   import { bibliography } from '../bibliography/bibliography.svelte'
   import { tableLabelsFacet, tableToolbar } from './tableToolbar'
   import { editorCompletion } from './completion'
@@ -93,6 +102,7 @@
   const figures = new Compartment()
   const tables = new Compartment()
   const quotes = new Compartment()
+  const codes = new Compartment()
   const cites = new Compartment()
   const refs = new Compartment()
   const proofC = new Compartment()
@@ -287,6 +297,16 @@
     quoteSettings,
   )
 
+  reconfigureWhen(
+    codes,
+    () => [
+      i18n.locale,
+      headingNumbering.captionSeparator,
+      editor.path ? project.listingOffset(editor.path) : 0,
+    ],
+    () => codeConfig.of(codeSettings(editor.path)),
+  )
+
   /** How tables are numbered and labelled here (the word follows the language of the text). */
   function tableSettings() {
     return tableConfig.of({
@@ -357,6 +377,7 @@
     editor.setToolState(
       formatsAt({ doc, tree, from, to }),
       inlineQuoteAt(target.state.field(quoteField), from, to) !== null,
+      codeAt({ doc, tree, from, to }),
       undoDepth(target.state) > 0,
       redoDepth(target.state) > 0,
     )
@@ -396,6 +417,7 @@
       Prec.high(shortcuts.of(keymap.of(editorKeymap()))),
       Prec.high(keymap.of(listKeymap())),
       Prec.high(keymap.of(quoteKeymap())),
+      Prec.high(keymap.of(codeKeymap())),
       // Below the markup's own keys (a heading's hidden label, atomic units), above the defaults.
       keymap.of(paragraphKeymap()),
       skipGaps,
@@ -426,6 +448,7 @@
           fig: i18n.t('xref.kind.fig'),
           tbl: i18n.t('xref.kind.tbl'),
           eq: i18n.t('xref.kind.eq'),
+          lst: i18n.t('xref.kind.lst'),
         },
         goTo: i18n.t('xref.goTo'),
         remove: i18n.t('xref.remove'),
@@ -468,6 +491,7 @@
       }),
       quoteField,
       quotes.of(quoteSettings()),
+      codes.of(codeConfig.of(codeSettings(editor.path))),
       tableField,
       tables.of(tableSettings()),
       tableToolbar,

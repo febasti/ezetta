@@ -156,6 +156,13 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     words: 'formel formula math mathe gleichung equation display block',
   },
   {
+    command: 'code-block',
+    section: 'insert',
+    icon: 'code-block',
+    label: () => i18n.t('code.insertBlock'),
+    words: 'code codeblock quelltext programm listing source raw',
+  },
+  {
     command: 'divider',
     section: 'insert',
     icon: 'separator',

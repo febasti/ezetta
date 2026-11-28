@@ -28,7 +28,7 @@ export interface SheetNodeDto {
   missingCitations: number[]
   citationChecks: number[]
   targets: [
-    kind: 'sec' | 'fig' | 'tbl' | 'eq',
+    kind: 'sec' | 'fig' | 'tbl' | 'eq' | 'lst',
     label: string,
     level: number,
     title: string,
@@ -78,7 +78,7 @@ const sheetNode: z.ZodType<SheetNodeDto> = z.object({
   citationChecks: z.array(z.number()),
   targets: z.array(
     z.tuple([
-      z.enum(['sec', 'fig', 'tbl', 'eq']),
+      z.enum(['sec', 'fig', 'tbl', 'eq', 'lst']),
       z.string(),
       z.number(),
       z.string(),

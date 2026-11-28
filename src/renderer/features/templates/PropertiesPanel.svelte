@@ -277,6 +277,7 @@
     contents: ['option:contents'],
     list_of_figures: ['option:list_of_figures'],
     list_of_tables: ['option:list_of_tables'],
+    list_of_listings: ['option:list_of_listings'],
     citations: ['citationStyle'],
   }
   /** The template the export uses, whose options the document can change. */

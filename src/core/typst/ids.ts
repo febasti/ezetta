@@ -1,11 +1,11 @@
 /**
  * The identity of a numbered thing: its label, made when the thing is placed. A figure,
- * a table, and a block formula get `fig-`, `tbl-`, and `eq-` and six random letters and digits, such
+ * a table, a block formula, and a listing get `fig-`, `tbl-`, `eq-`, and `lst-` and six random letters and digits, such
  * as `tbl-k4x9tm`. It has nothing to do with the image file, the caption, or the source, so those
  * can change later without a cross-reference losing its target.
  */
 
-export type IdPrefix = 'fig' | 'tbl' | 'eq'
+export type IdPrefix = 'fig' | 'tbl' | 'eq' | 'lst'
 
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 

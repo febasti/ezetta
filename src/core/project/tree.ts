@@ -51,7 +51,7 @@ export type SheetAnnotation = [kind: 'highlight' | 'comment', at: number, text: 
 
 /** A numbered thing of a sheet: kind, label ('' without one), level, title, start, and label position. */
 export type SheetTarget = [
-  kind: 'sec' | 'fig' | 'tbl' | 'eq',
+  kind: 'sec' | 'fig' | 'tbl' | 'eq' | 'lst',
   label: string,
   level: number,
   title: string,

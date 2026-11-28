@@ -275,9 +275,22 @@
   show math.equation.where(block: true): set block(below: eq.below) if eq.below != none
   let code = style.code
   show raw: set text(..text-args(code))
-  // A code block can be a box with a background.
+  // A code block can be a box with a background, and can have its lines numbered: the numbers in
+  // a column wide enough for the last of them, in a lighter shade of the code's colour.
   show raw.where(block: true): it => {
-    if code.fill != none or code.padding != 0pt { block(width: 100%, fill: code.fill, inset: code.padding, radius: code.radius, it) } else { it }
+    let numbered = if not code.line_numbers { it } else {
+      let width = calc.max(2, str(it.lines.len()).len()) * 0.62em
+      show raw.line: line => {
+        box(width: width, align(right, context {
+          let shade = text.fill
+          text(fill: if type(shade) == color { shade.transparentize(50%) } else { shade }, str(line.number))
+        }))
+        h(1em)
+        line.body
+      }
+      it
+    }
+    if code.fill != none or code.padding != 0pt { block(width: 100%, fill: code.fill, inset: code.padding, radius: code.radius, numbered) } else { numbered }
   }
 
   // Quotes, figures, tables, footnotes.
@@ -405,6 +418,11 @@
   let (fc, tc) = (style.figure_caption, style.table_caption)
   show figure.where(kind: image): set figure.caption(position: caption-side(fc), separator: caption-mark(fc))
   show figure.where(kind: table): set figure.caption(position: caption-side(tc), separator: caption-mark(tc))
+  // A listing (a code block with a caption) has its caption as a figure has it. Its code starts at
+  // the left like any code block; a figure would centre it.
+  show figure.where(kind: raw): it => { show raw.where(block: true): code => block(width: 100%, align(start, code)); it }
+  show figure.where(kind: raw): set figure.caption(position: caption-side(fc), separator: caption-mark(fc))
+  show figure.where(kind: raw): set figure(gap: fc.caption_gap) if fc.caption_gap != none
   show figure.where(kind: image): set figure(gap: fc.caption_gap) if fc.caption_gap != none
   show figure.where(kind: table): set figure(gap: tc.caption_gap) if tc.caption_gap != none
   // The label of a caption ("Abbildung 1:") may have a typeface, a weight, a style and a colour of its
@@ -426,7 +444,7 @@
   show figure.caption: it => {
     let c = if it.kind == table { tc } else { fc }
     set text(..text-args(c))
-    let caption = if it.kind == image or it.kind == table { with-label(it, c) } else { it }
+    let caption = if it.kind == image or it.kind == table or it.kind == raw { with-label(it, c) } else { it }
     spaced(c.line_height, if c.align != none { set align(align-of(c.align)); caption } else { caption })
   }
   // A caption may be limited to the width of what it belongs to. A width in percent is of the space there is.
@@ -441,6 +459,7 @@
   show figure.where(kind: image): set figure(supplement: if rf.supplement_figure == none { auto } else { rf.supplement_figure })
   show figure.where(kind: table): set figure(supplement: if rf.supplement_table == none { auto } else { rf.supplement_table })
   set math.equation(supplement: if rf.supplement_equation == none { auto } else { rf.supplement_equation })
+  show figure.where(kind: raw): set figure(supplement: if rf.supplement_listing == none { auto } else { rf.supplement_listing })
   show figure: set block(above: style.figure.above, below: style.figure.below)
   // A table is a figure too: it keeps the figure's space around it unless it has its own.
   show figure.where(kind: table): set block(
@@ -680,7 +699,7 @@
   } else {
     (abstract: "Abstract", preface: "Preface", acknowledgements: "Acknowledgements")
   }
-  let lists = meta.at("list_of_figures", default: false) or meta.at("list_of_tables", default: false)
+  let lists = meta.at("list_of_figures", default: false) or meta.at("list_of_tables", default: false) or meta.at("list_of_listings", default: false)
   let front = parts.len() > 0 or contents or lists
   if front {
     set page(numbering: page-numbering.front, header: none, footer: footer-bar)
@@ -711,7 +730,7 @@
       show outline.entry.where(level: 1): set text(weight: if toc.chapter_weight == none { toc.weight } else { toc.chapter_weight })
       outline(..args)
     }
-    // A list of figures or of tables: its own text and title, and the leader of the contents unless it says another.
+    // A list of figures, of tables or of listings: its own text and title, and the leader of the contents unless it says another.
     let list-of(c, title, kind) = {
       set text(..text-args(c))
       set outline.entry(fill: if c.leader == "none" { none } else { repeat(gap: 0.15em)[.] })
@@ -719,6 +738,7 @@
     }
     if meta.at("list_of_figures", default: false) { list-of(style.list_of_figures, if meta.lang == "de" { "Abbildungsverzeichnis" } else { "List of figures" }, image) }
     if meta.at("list_of_tables", default: false) { list-of(style.list_of_tables, if meta.lang == "de" { "Tabellenverzeichnis" } else { "List of tables" }, table) }
+    if meta.at("list_of_listings", default: false) { list-of(style.list_of_listings, if meta.lang == "de" { "Listingverzeichnis" } else { "List of listings" }, raw) }
     counter(page).update(0)
     pagebreak()
   }

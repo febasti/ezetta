@@ -163,3 +163,21 @@ test('a citation without a work in the bibliography is listed before the export,
     await app.close()
   }
 })
+
+test('code, a code block and a listing with a reference to it are exported', async () => {
+  const { writeFile } = await import('node:fs/promises')
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    '= Design <sec-design>\n\nDie Funktion `mean` steht in @lst-mean.\n\n```python\nx = [1, 2]\n```\n\n#figure(caption: [Der Mittelwert])[\n```python\ndef mean(xs):\n    return sum(xs) / len(xs)\n```\n] <lst-mean>\n',
+  )
+  const { app, page } = await open()
+  try {
+    await openDialog(page)
+    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
+    const pdf = await readFile(target())
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  } finally {
+    await app.close()
+  }
+})

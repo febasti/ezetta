@@ -392,6 +392,11 @@ class MarkupParser {
     const at = this.pos
     let run = 1
     while (text[at + run] === '`') run += 1
+    // Two backticks are raw text with nothing in it, as Typst reads them.
+    if (run === 2) {
+      this.pos = at + 2
+      return node('Raw', at, at + 2)
+    }
     const fence = '`'.repeat(run)
     let from = at + run
     for (;;) {
@@ -603,6 +608,7 @@ class MarkupParser {
     const { text } = this
     let run = 1
     while (text[from + run] === '`') run += 1
+    if (run === 2) return from + 1
     const fence = '`'.repeat(run)
     let search = from + run
     for (;;) {

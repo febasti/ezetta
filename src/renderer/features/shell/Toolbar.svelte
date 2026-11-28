@@ -296,6 +296,44 @@
             },
           ])}
       />
+      <ToolButton
+        icon="code"
+        label={i18n.t('toolbar.code')}
+        title={tip('code')}
+        menu
+        disabled={!canEdit}
+        pressed={canEdit && editor.code !== null}
+        onclick={(event) =>
+          openDropdown(event.currentTarget as HTMLElement, [
+            {
+              icon: 'code',
+              label: i18n.t('code.insertInline'),
+              checked: editor.code === 'inline',
+              shortcut: editorCommands.find((c) => c.id === 'code')?.shortcut,
+              onselect: () => editor.run('code'),
+            },
+            {
+              icon: 'code-block',
+              label: i18n.t('code.insertBlock'),
+              checked: editor.code === 'block',
+              onselect: () => editor.run('code-block'),
+            },
+            ...(editor.code === 'block'
+              ? [
+                  {
+                    icon: 'text-caption' as const,
+                    label: i18n.t('code.caption'),
+                    onselect: () => editor.run('code-caption'),
+                  },
+                  {
+                    icon: 'tag' as const,
+                    label: i18n.t('code.language'),
+                    onselect: () => editor.run('code-language'),
+                  },
+                ]
+              : []),
+          ])}
+      />
     </div>
     <div class="group" role="group" aria-label={i18n.t('toolbar.check')}>
       <ToolButton

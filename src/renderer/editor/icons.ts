@@ -180,6 +180,11 @@ const OUTLINE = {
     'M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463',
   ],
   separator: ['M3 12l0 .01', 'M7 12l10 0', 'M21 12l0 .01'],
+  'code-block': [
+    'M14.5 4h2.5a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-5',
+    'M6 5l-2 2l2 2',
+    'M10 9l2 -2l-2 -2',
+  ],
   'corner-down-left': ['M18 6v6a3 3 0 0 1 -3 3h-10l4 -4m0 8l-4 -4'],
 } as const
 
@@ -197,6 +202,7 @@ export const TARGET_ICONS = {
   fig: 'photo',
   tbl: 'table',
   eq: 'math-function',
+  lst: 'code-block',
 } as const satisfies Record<string, IconName>
 
 /** An icon in `currentColor`, hidden from screen readers (the control around it has the label). */

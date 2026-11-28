@@ -411,6 +411,7 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('divider_mark', 'enum', 'Zeichen', 'Mark', ['asterisks', 'asterism', 'line', 'space']),
     prop('number_side', 'enum', 'Nummernstellung', 'Number position', ['right', 'left']),
     prop('radius', 'length', 'Eckenradius', 'Corner radius'),
+    prop('line_numbers', 'bool', 'Zeilennummern', 'Line numbers'),
     prop('accent', 'color', 'Akzentfarbe', 'Accent colour'),
     prop('accent_secondary', 'color', 'Zweitfarbe', 'Second colour'),
     prop('caption_position', 'enum', 'Stellung', 'Position', ['below', 'above']),
@@ -426,6 +427,7 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('supplement_figure', 'text', 'Wort für Abbildungen', 'Word for figures'),
     prop('supplement_table', 'text', 'Wort für Tabellen', 'Word for tables'),
     prop('supplement_equation', 'text', 'Wort für Gleichungen', 'Word for equations'),
+    prop('supplement_listing', 'text', 'Wort für Listings', 'Word for listings'),
     prop('hanging_indent', 'length', 'Einzug ab Zeile 2', 'Hanging indent'),
     prop('entry_spacing', 'length', 'Eintragsabstand', 'Entry spacing'),
     prop('slot_left', 'enum', 'Links', 'Left', SLOTS),
@@ -648,6 +650,7 @@ const DEFAULT_WORDS: Readonly<
   bibliography: { title_text: { de: 'Literaturverzeichnis', en: 'Bibliography' } },
   list_of_figures: { list_title: { de: 'Abbildungsverzeichnis', en: 'List of figures' } },
   list_of_tables: { list_title: { de: 'Tabellenverzeichnis', en: 'List of tables' } },
+  list_of_listings: { list_title: { de: 'Listingverzeichnis', en: 'List of listings' } },
 }
 
 /** The word printed for an unset word or title, in a document language (`de`, `en-GB`, …); null when there is none. */
@@ -659,11 +662,12 @@ export const defaultWord = (element: string, prop: string, language: string): st
 }
 
 /** The word of a cross-reference each property sets, as the references name their kinds. */
-const SUPPLEMENT_KINDS: Readonly<Record<string, 'sec' | 'fig' | 'tbl' | 'eq'>> = {
+const SUPPLEMENT_KINDS: Readonly<Record<string, 'sec' | 'fig' | 'tbl' | 'eq' | 'lst'>> = {
   supplement_section: 'sec',
   supplement_figure: 'fig',
   supplement_table: 'tbl',
   supplement_equation: 'eq',
+  supplement_listing: 'lst',
 }
 
 /** The name of a property in the editor, for one element. */
@@ -832,6 +836,7 @@ export const PROP_SECTIONS: readonly {
     props: ['marker_font', 'marker_weight', 'marker_color'],
   },
   { id: 'box', de: 'Fläche', en: 'Box', props: ['fill', 'padding', 'radius'] },
+  { id: 'code_lines', de: 'Zeilen', en: 'Lines', props: ['line_numbers'] },
   {
     id: 'frame',
     de: 'Rahmen',
@@ -843,7 +848,13 @@ export const PROP_SECTIONS: readonly {
     id: 'words',
     de: 'Wörter',
     en: 'Words',
-    props: ['supplement_section', 'supplement_figure', 'supplement_table', 'supplement_equation'],
+    props: [
+      'supplement_section',
+      'supplement_figure',
+      'supplement_table',
+      'supplement_equation',
+      'supplement_listing',
+    ],
   },
   {
     id: 'list',
@@ -1313,6 +1324,7 @@ export const ELEMENTS: readonly ElementDef[] = [
       'supplement_figure',
       'supplement_table',
       'supplement_equation',
+      'supplement_listing',
     ],
     { underline: false },
   ),
@@ -1379,11 +1391,12 @@ export const ELEMENTS: readonly ElementDef[] = [
       indent: '1.2em',
     },
   ),
-  // The lists of figures and of tables look as the contents do, except for their own title.
+  // The lists of figures, of tables and of listings look as the contents do, except for their own title.
   ...(
     [
       ['list_of_figures', 'Abbildungsverzeichnis', 'List of figures'],
       ['list_of_tables', 'Tabellenverzeichnis', 'List of tables'],
+      ['list_of_listings', 'Listingverzeichnis', 'List of listings'],
     ] as const
   ).map(([id, de, en]) => el(id, 'contents', 'indexes', de, en, [...TEXT, 'list_title', 'leader'])),
   el(
@@ -1401,12 +1414,13 @@ export const ELEMENTS: readonly ElementDef[] = [
     'code',
     'Code',
     'Code',
-    ['font', 'size', 'color', 'fill', 'padding', 'radius'],
+    ['font', 'size', 'color', 'fill', 'padding', 'radius', 'line_numbers'],
     {
       font: 'DejaVu Sans Mono',
       size: '0.9em',
       padding: '0em',
       radius: '0pt',
+      line_numbers: false,
     },
   ),
   el('palette', null, 'page', 'Farben', 'Colours', ['accent', 'accent_secondary'], {

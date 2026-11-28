@@ -101,6 +101,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         { command: 'editor-subscript' },
         { command: 'editor-superscript' },
         { command: 'editor-smallcaps' },
+        { command: 'editor-code' },
         'separator',
         { command: 'editor-link' },
         'separator',

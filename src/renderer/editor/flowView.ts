@@ -3,6 +3,8 @@ import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { Extension } from '@codemirror/state'
 import { buildFlow, segmentAt } from './flowDoc'
 import type { FlowDoc, FlowSegment } from './flowDoc'
+import { codeConfig } from './codeState'
+import type { CodeConfig } from './codeState'
 import { figureConfig, figureField } from './figureState'
 import type { FigureConfig } from './figureState'
 import { footnoteConfig, footnoteField } from './footnoteState'
@@ -133,6 +135,7 @@ export function createFlowView(options: {
   footnotes: Pick<FootnoteConfig, 'restart' | 'offsets' | 'labels'>
   /** Numbering and labels for images. Opening an image opens its sheet. */
   figures: Pick<FigureConfig, 'offset' | 'supplement' | 'separator' | 'labels'>
+  code: CodeConfig
   /** Tables are drawn as in the sheet; a click opens the sheet. */
   tables: Pick<TableConfig, 'offset' | 'supplement' | 'separator' | 'labels'>
   /** Cross-references are chips as in the sheet; opening one opens its sheet. */
@@ -182,6 +185,7 @@ export function createFlowView(options: {
     typstLanguage.extension,
     markup.of(markupExtension({ showSource: options.showSource, labels: options.markupLabels })),
     figureField,
+    codeConfig.of(options.code),
     figureConfig.of({
       ...options.figures,
       onOpen: (_view, from) => openAt(from),

@@ -2,6 +2,8 @@ import type { Tree } from '@lezer/common'
 import { DEFAULT_HEADING_NUMBERING, formatHeadingNumber } from '../export/numbering'
 import type { HeadingNumbering } from '../export/numbering'
 import type { SheetTarget } from '../project/tree'
+import { findCodeBlocks } from './code'
+import type { CodeBlock } from './code'
 import type { Figure, TextEdit } from './figures'
 import { scanFigures } from './figures'
 import { plainText } from './footnotes'
@@ -11,9 +13,9 @@ import { scanTables } from './tables'
 import type { Table } from './tables'
 
 /**
- * Cross-references: `@fig-stichprobe`, `@tbl-…`, `@eq-…`, `@sec-…`. A reference
+ * Cross-references: `@fig-stichprobe`, `@tbl-…`, `@eq-…`, `@lst-…`, `@sec-…`. A reference
  * points at a numbered thing with a `<label>` right behind it: a figure, a table, a block formula,
- * or a heading. Things without a label are still counted, because they take a number; the label is
+ * a listing (a code block with a caption), or a heading. Things without a label are still counted, because they take a number; the label is
  * written when the first reference to them is made.
  *
  * The numbers follow what Typst prints with plain numbering (figures and tables by their own
@@ -22,9 +24,9 @@ import type { Table } from './tables'
  * export profiles.
  */
 
-export type TargetKind = 'sec' | 'fig' | 'tbl' | 'eq'
+export type TargetKind = 'sec' | 'fig' | 'tbl' | 'eq' | 'lst'
 
-export const TARGET_KINDS: readonly TargetKind[] = ['sec', 'fig', 'tbl', 'eq']
+export const TARGET_KINDS: readonly TargetKind[] = ['sec', 'fig', 'tbl', 'eq', 'lst']
 
 /** A thing a reference can point at. */
 export interface Target {
@@ -50,7 +52,7 @@ const shorten = (text: string): string => {
 }
 
 /** A reserved prefix tells a cross-reference from a citation. */
-export const RESERVED_PREFIX = /^(?:fig|tbl|eq|sec)-/
+export const RESERVED_PREFIX = /^(?:fig|tbl|eq|sec|lst)-/
 
 const COMMENTS = new Set(['LineComment', 'BlockComment'])
 
@@ -59,6 +61,7 @@ export interface FoundInSheet {
   figures?: readonly Figure[]
   tables?: readonly Table[]
   formulas?: readonly Formula[]
+  code?: readonly CodeBlock[]
 }
 
 /** The numbered things of a sheet, in text order. */
@@ -95,6 +98,17 @@ export function scanTargets(tree: Tree, doc: string, found: FoundInSheet = {}): 
       labelAt: formula.to,
       level: 0,
       title: shorten(formula.source),
+    })
+  }
+  for (const block of found.code ?? findCodeBlocks(tree, doc)) {
+    if (!block.listing) continue
+    out.push({
+      kind: 'lst',
+      label: block.listing.label,
+      at: block.outerFrom,
+      labelAt: block.listing.to,
+      level: 0,
+      title: shorten(block.listing.caption.text),
     })
   }
   tree.iterate({
@@ -218,7 +232,7 @@ export function numberTargets(
   numbering: HeadingNumbering = DEFAULT_HEADING_NUMBERING,
 ): NumberedTarget[] {
   const out: NumberedTarget[] = []
-  const counts: Record<Exclude<TargetKind, 'sec'>, number> = { fig: 0, tbl: 0, eq: 0 }
+  const counts: Record<Exclude<TargetKind, 'sec'>, number> = { fig: 0, tbl: 0, eq: 0, lst: 0 }
   const headings: number[] = []
   for (const sheet of sheets) {
     sheet.targets.forEach((target, index) => {
@@ -270,12 +284,27 @@ export interface Supplements {
   fig: string
   tbl: string
   eq: string
+  lst: string
 }
 
 export function supplementsFor(language: string): Supplements {
   return language.toLowerCase().startsWith('de')
-    ? { quotes: ['„', '“'], sec: 'Abschnitt', fig: 'Abbildung', tbl: 'Tabelle', eq: 'Gleichung' }
-    : { quotes: ['“', '”'], sec: 'Section', fig: 'Figure', tbl: 'Table', eq: 'Equation' }
+    ? {
+        quotes: ['„', '“'],
+        sec: 'Abschnitt',
+        fig: 'Abbildung',
+        tbl: 'Tabelle',
+        eq: 'Gleichung',
+        lst: 'Listing',
+      }
+    : {
+        quotes: ['“', '”'],
+        sec: 'Section',
+        fig: 'Figure',
+        tbl: 'Table',
+        eq: 'Equation',
+        lst: 'Listing',
+      }
 }
 
 /**
@@ -308,6 +337,7 @@ const FALLBACK: Record<TargetKind, string> = {
   fig: 'bild',
   tbl: 'tabelle',
   eq: 'gleichung',
+  lst: 'listing',
 }
 
 /** A label for a target, like `sec-methoden`, that is not in `taken`. */

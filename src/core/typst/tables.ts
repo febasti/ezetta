@@ -502,7 +502,7 @@ export function cellSegments(text: string, depth = 0): CellSegment[] {
     } else if (node.name === 'Ref') {
       const supplement = node.getChild('Supplement')
       const key = text.slice(node.from + 1, supplement ? supplement.from : node.to)
-      if (/^(?:fig|tbl|eq|sec)-/.test(key)) push({ kind: 'text', text: raw })
+      if (/^(?:fig|tbl|eq|sec|lst)-/.test(key)) push({ kind: 'text', text: raw })
       else
         push({
           kind: 'cite',

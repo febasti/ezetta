@@ -20,6 +20,7 @@
   import IconChevronLeft from '@tabler/icons-svelte/icons/chevron-left'
   import IconChevronRight from '@tabler/icons-svelte/icons/chevron-right'
   import IconCode from '@tabler/icons-svelte/icons/code'
+  import IconSourceCode from '@tabler/icons-svelte/icons/source-code'
   import IconEyeOff from '@tabler/icons-svelte/icons/eye-off'
   import IconFlipHorizontal from '@tabler/icons-svelte/icons/flip-horizontal'
   import IconHash from '@tabler/icons-svelte/icons/hash'
@@ -144,6 +145,7 @@
     filter: IconFilter,
     comment: IconMessage,
     code: IconCode,
+    'code-block': IconSourceCode,
     bold: IconBold,
     italic: IconItalic,
     underline: IconUnderline,

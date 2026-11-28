@@ -181,6 +181,7 @@ export const headingNumberingSchema = z
         fig: z.string().max(60).optional(),
         tbl: z.string().max(60).optional(),
         eq: z.string().max(60).optional(),
+        lst: z.string().max(60).optional(),
       })
       .strict(),
     /** What stands between the label of a caption and its text. */

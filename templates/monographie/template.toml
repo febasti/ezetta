@@ -42,6 +42,12 @@ default = false
 label = { de = "Tabellenverzeichnis", en = "List of tables" }
 
 [[options]]
+id = "list_of_listings"
+type = "bool"
+default = false
+label = { de = "Listingverzeichnis", en = "List of listings" }
+
+[[options]]
 id = "chapter_new_page"
 type = "bool"
 default = true

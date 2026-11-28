@@ -33,3 +33,16 @@ Formeln schreibst du in der Schreibweise von Typst. Ein Klick darauf öffnet das
 $ overline(x) = 1/n sum_(i=1)^n x_i $ <eq-mittel>
 
 Aus @eq-mittel folgt, wie der Mittelwert aus den Einzelwerten entsteht.
+
+== Code <sec-code>
+
+Programmcode steht in einer Schrift mit festen Zeichenbreiten: im Text, wie `mean(xs)`, über „Code“ in der Leiste, und als Codeblock auf eigenen Zeilen. Im Block ist nichts Auszeichnung; Enter beginnt eine neue Zeile, Tab rückt ein, und Enter auf einer leeren letzten Zeile führt wieder in den Text. Die Zeilen des Codes sind nummeriert. Steht der Cursor im Block, zeigt seine obere Ecke die Sprache: Ein Klick darauf öffnet die Liste der Sprachen, und der Code wird nach der gewählten gefärbt, hier wie im PDF. Mit einer Beschriftung, im Feld unter dem Block geschrieben, wird der Block zu einem nummerierten Listing, auf das ein Querverweis zeigen kann:
+
+#figure(caption: [Der Mittelwert einer Liste])[
+```python
+def mean(xs):
+    return sum(xs) / len(xs)
+```
+] <lst-mittel>
+
+@lst-mittel rechnet, was @eq-mittel beschreibt.

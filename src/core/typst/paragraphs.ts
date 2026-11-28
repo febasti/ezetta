@@ -1,4 +1,5 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
+import { codeBlockOf } from './code'
 import { insideOpaque } from './edit'
 import type { EditInput, EditResult } from './edit'
 
@@ -154,10 +155,21 @@ function startsBlock(tree: Tree, doc: string, line: Line): boolean {
   const start = line.from + (line.text.length - line.text.trimStart().length)
   let node: SyntaxNode | null = tree.resolve(start, 1)
   while (node?.parent && node.parent.name !== 'Document') node = node.parent
-  if (!node || node.from !== start || !BLOCKS.includes(node.name)) return false
+  if (!node || node.from !== start) return false
+  if (node.name === 'Raw') return isCodeBlock(doc, node)
+  if (!BLOCKS.includes(node.name)) return false
   if (node.to >= line.to) return true
   return /^\s*(<[^<>\s]+>\s*)?$/.test(doc.slice(node.to, line.to))
 }
+
+/** Whether raw text is a code block: fenced, on lines of its own. */
+const isCodeBlock = (doc: string, node: SyntaxNode): boolean =>
+  codeBlockOf(
+    node,
+    (from, to) => doc.slice(from, to),
+    lineAt(doc, node.from).from,
+    lineAt(doc, node.to).to,
+  ) !== null
 
 /** A list item's line: its text after a marker, which a join would run into the paragraph. */
 const isListLine = (text: string): boolean => /^\s*([-+]|\d+\.)\s/.test(text)
@@ -198,6 +210,7 @@ function endsBlock(tree: Tree, doc: string, line: Line): boolean {
   while (node?.parent && node.parent.name !== 'Document') node = node.parent
   if (!node || node.name === 'Document') return false
   if (node.name === 'Label') node = node.prevSibling
+  if (node?.name === 'Raw' && node.to <= end) return isCodeBlock(doc, node)
   if (
     !node ||
     node.to > end ||

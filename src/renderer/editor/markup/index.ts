@@ -4,6 +4,7 @@ import type { Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { atomicKeys } from '../atomicKeys'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
+import { codeConfig, codeField } from '../codeState'
 import { activeCommentField, commentConfig, commentField, marginRoomField } from '../commentState'
 import { figureConfig, figureField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
@@ -26,6 +27,8 @@ export type { MarkupLabels }
  *
  * - Headings, emphasis, and strong keep their markers visible, dimmed. Only the text is styled.
  * - Subscript, superscript, and small caps hide their wrapper like the marks of an inline quote.
+ * - Code in the text hides its backticks like a highlight its marks; a code block is a box of lines
+ *   in the mono face whose fences are hidden for good (`code.ts`).
  * - Highlights and list markers hide their syntax and show the styled result. A link and a block
  *   quote hide their wrapper for good (atomic, never revealed by touch).
  * - Block comments become small pills, or, while comments are shown beside the text, the comment
@@ -66,6 +69,7 @@ const FIELDS: readonly StateField<unknown>[] = [
   commentField,
   activeCommentField,
   marginRoomField,
+  codeField,
 ]
 
 /** Every facet `build` reads (a reconfiguration gives it a new value). */
@@ -80,6 +84,7 @@ const FACETS: readonly Facet<never, unknown>[] = [
   tableConfig,
   refConfig,
   commentConfig,
+  codeConfig,
 ]
 
 const decorations = StateField.define<Built>({
@@ -160,11 +165,70 @@ export const markupTheme = EditorView.theme({
   '.cm-args': { color: 'var(--color-label-tertiary)' },
   '.cm-label, .cm-ref': { color: 'var(--color-accent)' },
   '.cm-math': { color: 'var(--color-label-secondary)' },
-  '.cm-raw, .cm-code': {
+  '.cm-code': {
     fontFamily: 'var(--font-mono)',
     fontSize: '0.88em',
     color: 'var(--color-label-secondary)',
   },
+  // Code in the text: the mono face on a faint ground.
+  '.cm-raw': {
+    padding: '1px var(--sp-4)',
+    borderRadius: 'var(--r-sm)',
+    backgroundColor: 'var(--color-control)',
+    fontFamily: 'var(--font-mono)',
+    fontSize: '0.88em',
+  },
+  // A code block: its lines are one box in the mono face. The space inside the box is on its first
+  // and last line, where its corners are rounded.
+  '.cm-line.cm-code-block': {
+    position: 'relative',
+    padding: '0 var(--sp-16) 0 var(--code-gutter)',
+    // The numbers of the lines stand in a column of their own, wide enough for three digits.
+    '--code-gutter': 'calc(var(--sp-16) + 2.4em)',
+    backgroundColor: 'var(--color-panel)',
+    fontFamily: 'var(--font-mono)',
+    fontSize: '0.84em',
+    lineHeight: '1.6',
+    fontVariantLigatures: 'none',
+    tabSize: '4',
+    // A line's height is a fraction of a pixel, which would show as a hairline between two lines.
+    boxShadow: '0 1px 0 var(--color-panel)',
+  },
+  '.cm-line.cm-code-block.cm-code-last': { boxShadow: 'none' },
+  // The number of a line of code, at the left of its first row; not part of the text.
+  '.cm-line.cm-code-block[data-code-line]::before': {
+    content: 'attr(data-code-line)',
+    position: 'absolute',
+    left: '0',
+    width: 'calc(var(--code-gutter) - var(--sp-12))',
+    color: 'var(--color-label-tertiary)',
+    fontVariantNumeric: 'tabular-nums',
+    textAlign: 'right',
+    userSelect: 'none',
+    pointerEvents: 'none',
+  },
+  // The editor draws its selection behind the text, where the ground of the box would hide it: in
+  // a code block the selection is the system's own, on top of the ground.
+  '.cm-content .cm-line.cm-code-block::selection, .cm-content .cm-line.cm-code-block ::selection': {
+    backgroundColor: 'var(--color-selection) !important',
+  },
+  '.cm-line.cm-code-block .cm-raw': {
+    padding: '0',
+    backgroundColor: 'transparent',
+    fontSize: 'inherit',
+  },
+  '.cm-line.cm-code-first': {
+    paddingTop: 'var(--sp-12)',
+    borderTopLeftRadius: 'var(--r-md)',
+    borderTopRightRadius: 'var(--r-md)',
+  },
+  '.cm-line.cm-code-last': {
+    paddingBottom: 'var(--sp-12)',
+    borderBottomLeftRadius: 'var(--r-md)',
+    borderBottomRightRadius: 'var(--r-md)',
+  },
+  // Chosen whole by Backspace or Delete next to its edge: on the selection's ground.
+  '.cm-line.cm-code-selected': { backgroundColor: 'var(--color-selection)' },
   // A block quote has the faint ground of a quote in the text, so the two read as the same element,
   // and its rule.
   '.cm-line.cm-quote': {
@@ -212,6 +276,7 @@ export function markupExtension(options: { showSource: boolean; labels: MarkupLa
   return [
     showSourceFacet.of(options.showSource),
     labelsFacet.of(options.labels),
+    codeField,
     decorations,
     atomicKeys((state) => state.field(decorations, false)?.atomic),
     markupTheme,

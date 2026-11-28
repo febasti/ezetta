@@ -39,6 +39,7 @@ describe('the taster of a template', () => {
         contents: false,
         list_of_figures: false,
         list_of_tables: false,
+        list_of_listings: false,
       })
     }
   })

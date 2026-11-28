@@ -20,6 +20,7 @@ import type {
   Supplements,
   Target,
 } from '@core/typst/targets'
+import { codeField } from './codeState'
 import { figureField } from './figureState'
 import { mathField } from './mathState'
 import { fullTree, sourceText } from './source'
@@ -92,6 +93,7 @@ function compute(state: EditorState, previous?: RefIndex): RefIndex {
     figures: state.field(figureField, false),
     tables: state.field(tableField, false),
     formulas: state.field(mathField, false),
+    code: state.field(codeField, false),
   })
   const refs = scanCrossRefs(tree, doc)
   if (config.livePath === null)

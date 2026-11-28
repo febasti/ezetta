@@ -107,7 +107,7 @@ function result(
   }
 }
 
-const noChange = (input: EditInput): EditResult => ({
+export const noChange = (input: EditInput): EditResult => ({
   changes: [],
   anchor: input.from,
   head: input.to,
@@ -120,7 +120,7 @@ function ancestorsEitherSide(tree: Tree, pos: number): SyntaxNode[] {
   return [...ancestors(tree, pos, 1), ...ancestors(tree, pos, -1)]
 }
 
-function ancestors(tree: Tree, pos: number, side: 1 | -1 = 1): SyntaxNode[] {
+export function ancestors(tree: Tree, pos: number, side: 1 | -1 = 1): SyntaxNode[] {
   const out: SyntaxNode[] = []
   for (let node: SyntaxNode | null = tree.resolve(pos, side); node; node = node.parent)
     out.push(node)
@@ -198,11 +198,11 @@ function quoteLabel(
   return label ? { kind: label[1] as 'epigraph' | 'translation', end: to + label[0].length } : null
 }
 
-function lineStartOf(doc: string, pos: number): number {
+export function lineStartOf(doc: string, pos: number): number {
   return doc.lastIndexOf('\n', pos - 1) + 1
 }
 
-function lineEndOf(doc: string, pos: number): number {
+export function lineEndOf(doc: string, pos: number): number {
   const nl = doc.indexOf('\n', pos)
   const end = nl < 0 ? doc.length : nl
   return end > pos && doc[end - 1] === '\r' ? end - 1 : end
@@ -872,7 +872,7 @@ export function insertFigure(
  * line after it when text follows), otherwise after the paragraph the caret is in. The caret ends
  * up after what was inserted.
  */
-function insertBlock(input: EditInput, source: string): EditResult {
+export function insertBlock(input: EditInput, source: string): EditResult {
   const { doc } = input
   const lineStart = lineStartOf(doc, input.to)
   const lineEnd = lineEndOf(doc, input.to)

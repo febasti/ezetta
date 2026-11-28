@@ -5,6 +5,7 @@ import type { DecorationSet } from '@codemirror/view'
 import { Builder, mark, readCall } from './builder'
 import type { Call } from './builder'
 import { ChipMarkup } from './chips'
+import { CodeMarkup } from './code'
 import { EllipsisMarkup } from './ellipsis'
 import { EmbedMarkup } from './embeds'
 import { keepTogether, lineSpacing } from './layout'
@@ -42,9 +43,11 @@ export function build(state: EditorState): Built {
   const quotes = new QuoteMarkup(b, chips)
   const embeds = new EmbedMarkup(b)
   const ellipsis = new EllipsisMarkup(b)
+  const code = new CodeMarkup(b)
 
   const call = (c: Call): void => {
     if (chips.longRef(c) || chips.longCite(c)) return
+    if (code.listing(c)) return
     if (embeds.table(c) || embeds.figure(c) || embeds.footnote(c) || embeds.divider(c)) return
     if (quotes.inline(c) || quotes.block(c)) return
     if (text.link(c) || text.format(c)) return
@@ -85,14 +88,9 @@ export function build(state: EditorState): Built {
         case 'Escape':
           text.escape(node)
           break
-        case 'Raw': {
-          // Raw text in the mono face, its backticks faint like the other marks of the markup.
-          const run = /^`+/.exec(b.doc.sliceString(node.from, node.to))![0].length
-          b.add(mark('cm-raw'), node.from, node.to)
-          b.add(mark('cm-marker'), node.from, node.from + run)
-          if (node.to - run > node.from + run) b.add(mark('cm-marker'), node.to - run, node.to)
+        case 'Raw':
+          code.raw(node)
           return false
-        }
         case 'CodeLine':
         case 'CodeBlock':
           b.add(mark('cm-code'), node.from, node.to)
@@ -119,6 +117,7 @@ export function build(state: EditorState): Built {
         headings: b.headingLines,
         quotes: b.quoteLines,
         lists: b.listLines,
+        code: b.codeLines,
       },
       b.showSource,
     ),

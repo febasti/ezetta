@@ -249,6 +249,12 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
   return {
     sheet,
     sets,
-    options: { title_page: false, contents: false, list_of_figures: false, list_of_tables: false },
+    options: {
+      title_page: false,
+      contents: false,
+      list_of_figures: false,
+      list_of_tables: false,
+      list_of_listings: false,
+    },
   }
 }

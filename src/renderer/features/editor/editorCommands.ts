@@ -23,6 +23,13 @@ import {
   toggleInline,
 } from '@core/typst/edit'
 import type { EditInput, EditResult, InlineKind, ParagraphStyle } from '@core/typst/edit'
+import {
+  codeBlockAt,
+  indentCode,
+  insertCodeBlock,
+  leaveCodeBlock,
+  toggleInlineCode,
+} from '@core/typst/code'
 import { footnoteAt } from '@core/typst/footnotes'
 import {
   joinBackward,
@@ -41,6 +48,7 @@ import {
   toggleInlineQuote,
 } from '@core/typst/quotes'
 import { commentField, commentsBeside, openComment } from '../../editor/commentState'
+import { focusCaption, openLanguages } from '../../editor/codeWidgets'
 import { footnoteField, openNote } from '../../editor/footnoteState'
 import type { NoteView } from '../../editor/footnoteState'
 import { citeField } from '../../editor/citeState'
@@ -83,6 +91,10 @@ export type EditorCommandId =
   | 'formula'
   | 'formula-display'
   | 'divider'
+  | 'code'
+  | 'code-block'
+  | 'code-caption'
+  | 'code-language'
   | 'line-break'
   | 'style-text'
   | 'style-heading-1'
@@ -274,6 +286,34 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
     id: 'divider',
     label: () => i18n.t('cmd.divider'),
     run: (view) => apply(view, insertDivider(inputOf(view))),
+  },
+  {
+    id: 'code',
+    label: () => i18n.t('cmd.code'),
+    shortcut: { key: 'e' },
+    run: (view) => apply(view, toggleInlineCode(inputOf(view))),
+  },
+  {
+    id: 'code-block',
+    label: () => i18n.t('cmd.codeBlock'),
+    run: (view) => apply(view, insertCodeBlock(inputOf(view))),
+  },
+  // The caption of the code block the caret is in: the focus goes into its field.
+  {
+    id: 'code-caption',
+    label: () => i18n.t('cmd.codeCaption'),
+    run: (view) => {
+      const block = codeBlockAt(inputOf(view))
+      if (block) focusCaption(view, block.contentFrom)
+    },
+  },
+  // The languages of the code block the caret is in.
+  {
+    id: 'code-language',
+    label: () => i18n.t('cmd.codeLanguage'),
+    run: (view) => {
+      openLanguages(view)
+    },
   },
   // Shift+Enter is its key in the text (`paragraphKeymap`); as a command (the slash menu, the palette)
   // it also works at the start of a paragraph, which it makes the next line of the one above.
@@ -484,6 +524,33 @@ export function quoteKeymap(): KeyBinding[] {
         return true
       },
     },
+  ]
+}
+
+/**
+ * In a code block Enter is a line break of the code, and on its empty last line it leaves the block;
+ * Tab and Shift+Tab indent. With Quelltext on the block is lines as written.
+ */
+export function codeKeymap(): KeyBinding[] {
+  const handle =
+    (compute: (input: EditInput) => EditResult | null) =>
+    (view: EditorView): boolean => {
+      if (view.state.selection.ranges.length !== 1 || view.state.facet(showSourceFacet))
+        return false
+      const result = compute(inputOf(view))
+      if (!result) return false
+      view.dispatch({
+        changes: result.changes,
+        selection: EditorSelection.single(result.anchor, result.head),
+        scrollIntoView: true,
+        userEvent: 'input',
+      })
+      return true
+    }
+  return [
+    { key: 'Enter', run: handle(leaveCodeBlock) },
+    { key: 'Tab', run: handle((input) => indentCode(input, 1)) },
+    { key: 'Shift-Tab', run: handle((input) => indentCode(input, -1)) },
   ]
 }
 

@@ -52,7 +52,7 @@ export interface Citation {
   attributionOf?: number
 }
 
-const RESERVED = /^(?:fig|tbl|eq|sec)-/
+const RESERVED = /^(?:fig|tbl|eq|sec|lst)-/
 const KEY = /^[\p{L}\p{N}_-][\p{L}\p{N}_:.-]*$/u
 const LABEL_ARG = /^<([\p{L}\p{N}_:.-]+)>$/u
 const SKIP = new Set([

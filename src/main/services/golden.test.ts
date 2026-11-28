@@ -200,6 +200,63 @@ const VARIANTS: {
     },
   },
   { name: 'monographie-bindung', template: 'monographie', options: {}, binding: '1.5cm' },
+  // A code block with its lines numbered, plain and as a listing; code in the text has no number.
+  {
+    name: 'monographie-zeilennummern',
+    template: 'monographie',
+    options: {},
+    sets: { code: { line_numbers: true, fill: '#f2f2f2', padding: '0.8em' } },
+    extraSheets: {
+      'zusatz/code.typ': [
+        '= Zusatz',
+        '',
+        'Im Text steht `mean(xs)` ohne Nummer.',
+        '',
+        '```python',
+        ...Array.from({ length: 11 }, (_, i) => `x${i} = ${i}`),
+        '```',
+        '',
+        '#figure(caption: [Die Summe])[',
+        '```r',
+        's <- sum(x)',
+        'print(s)',
+        '```',
+        '] <lst-sum>',
+        '',
+      ].join('\n'),
+    },
+  },
+  // Listings (code blocks with a caption): their list, its title, and the template's word for them.
+  {
+    name: 'monographie-listings',
+    template: 'monographie',
+    options: { list_of_listings: true },
+    sets: {
+      list_of_listings: { list_title: 'Quelltexte' },
+      references: { supplement_listing: 'Quelltext' },
+    },
+    extraSheets: {
+      'zusatz/code.typ': [
+        '= Zusatz',
+        '',
+        'Der Mittelwert steht in @lst-mean, die Summe in @lst-sum.',
+        '',
+        '#figure(caption: [Der Mittelwert])[',
+        '```python',
+        'def mean(xs):',
+        '    return sum(xs) / len(xs)',
+        '```',
+        '] <lst-mean>',
+        '',
+        '#figure(caption: [Die Summe])[',
+        '```r',
+        's <- sum(x)',
+        '```',
+        '] <lst-sum>',
+        '',
+      ].join('\n'),
+    },
+  },
   // The source of a block quote on a line of its own; in the second the citations are footnotes, and
   // the source follows the quote's last word all the same.
   {

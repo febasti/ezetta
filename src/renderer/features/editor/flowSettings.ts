@@ -8,6 +8,7 @@ import { project } from '../sidebar/project.svelte'
 import { citeLabels } from './citeLabels'
 import { crossRefSettings } from './crossRefs'
 import { figureLabels } from './figureLabels'
+import { codeSettings } from './codeSettings'
 import { footnoteLabels } from './footnoteLabels'
 import { mathLabels } from './mathLabels'
 import { mathService } from './mathService'
@@ -29,6 +30,7 @@ export function flowSettings(
     lang: language,
     markupLabels,
     showSource: ui.showSource,
+    code: codeSettings(first),
     figures: {
       offset: project.figureOffset(first),
       supplement: headingNumbering.captionSupplement('fig', language),

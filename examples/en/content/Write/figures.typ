@@ -33,3 +33,16 @@ You write formulas in Typst notation. A click opens the field with the source an
 $ overline(x) = 1/n sum_(i=1)^n x_i $ <eq-mean>
 
 @eq-mean shows how the mean comes from the single values.
+
+== Code <sec-code>
+
+Program code is set in a face with characters of one width: in the text, like `mean(xs)`, with "Code" in the bar, and as a code block on lines of its own. Nothing in a block is markup; Enter starts a new line, Tab indents, and Enter on an empty last line leads back into the text. The lines of the code are numbered. While the cursor is in the block, its top corner shows the language: a click on it opens the list of languages, and the code is coloured by the one chosen, here as in the PDF. With a caption, typed in the field under the block, the block becomes a numbered listing that a cross-reference can point at:
+
+#figure(caption: [The mean of a list])[
+```python
+def mean(xs):
+    return sum(xs) / len(xs)
+```
+] <lst-mean>
+
+@lst-mean computes what @eq-mean describes.

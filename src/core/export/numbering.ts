@@ -133,6 +133,7 @@ export interface SupplementOverrides {
   fig?: string
   tbl?: string
   eq?: string
+  lst?: string
 }
 
 /** What the editor needs from the template to say what the PDF prints: how headings are numbered, how things are called, and the caption separator. */
@@ -147,6 +148,7 @@ const SUPPLEMENT_PROPS: Record<keyof SupplementOverrides, string> = {
   fig: 'supplement_figure',
   tbl: 'supplement_table',
   eq: 'supplement_equation',
+  lst: 'supplement_listing',
 }
 
 export function referenceStyleOf(

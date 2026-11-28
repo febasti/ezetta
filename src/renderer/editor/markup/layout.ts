@@ -59,6 +59,7 @@ export interface LineKinds {
   headings: ReadonlySet<number>
   quotes: ReadonlySet<number>
   lists: ReadonlySet<number>
+  code: ReadonlySet<number>
 }
 
 /**
@@ -70,7 +71,9 @@ export interface LineKinds {
  * their own however they are written, so a line next to one is set off from it (`cm-spaced`, but
  * not one list item from the next), and a heading always is. A line that is drawn with nothing on it although it has text (all of it hidden) is as
  * tall as the gap (`cm-blank`), and a line followed by a block quote carries the space below it
- * (`cm-before-quote`), so the rule beside the quote does not reach up into it. A block widget (a
+ * (`cm-before-quote`), so the rule beside the quote does not reach up into it. The lines of a code
+ * block are left as they are (an empty one is a line of the code), and the box is set off from a line
+ * that touches it. A block widget (a
  * figure, a table, a formula on its own lines, the source of an epigraph) ends the run. With
  * Quelltext on (`showSource`) an empty line is a line like any other: it is not drawn as a gap.
  *
@@ -91,7 +94,7 @@ export function lineSpacing(
   kinds: LineKinds,
   showSource: boolean,
 ): Range<Decoration>[] {
-  const { headings, quotes, lists } = kinds
+  const { headings, quotes, lists, code } = kinds
   /** Lines replaced by a block widget: not drawn as lines. */
   const replaced = new Set<number>()
   /** Lines with a block widget drawn just before them. */
@@ -150,6 +153,13 @@ export function lineSpacing(
       previous = null
       continue
     }
+    if (code.has(n)) {
+      // The box has its ground on its lines, so the gap before it belongs to the line above.
+      if (previous && !code.has(previous.n) && !previous.empty && !previous.blank)
+        give(previous.n, 'cm-before-quote')
+      previous = { n, blank: false, empty: false }
+      continue
+    }
     const isBlank = blank(n)
     const isEmpty = !isBlank && empty(n)
     if (isBlank) give(n, 'cm-blank')
@@ -160,7 +170,10 @@ export function lineSpacing(
         if (!previous.empty && !showSource) give(n, 'cm-gap')
       } else if (quotes.has(n) && !quotes.has(previous.n) && !headings.has(n)) {
         if (!previous.empty) give(previous.n, 'cm-before-quote')
-      } else if (!isBlank && (headings.has(n) || (!previous.empty && starts(n, previous.n)))) {
+      } else if (
+        !isBlank &&
+        (headings.has(n) || code.has(previous.n) || (!previous.empty && starts(n, previous.n)))
+      ) {
         give(n, 'cm-spaced')
       }
     }
