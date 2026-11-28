@@ -1,7 +1,18 @@
-import { chmod, mkdir, mkdtemp, readdir, rm, truncate, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  truncate,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import fs from 'node:fs'
 import git from 'isomorphic-git'
 import { ProjectHistory } from './history'
 
@@ -227,19 +238,25 @@ describe('a store that can no longer be read', () => {
     expect(await aside()).toHaveLength(1)
   })
 
-  it('is set aside too when HEAD is empty or its objects are gone', async () => {
+  it('goes on, and is not set aside, when HEAD is empty or objects are gone', async () => {
     await history().snapshot('auto')
     await truncate(join(store(), 'HEAD'), 0)
     await write('content/a/eins.typ', 'zwei\n')
     expect(await history().snapshot('auto')).not.toBeNull()
-    expect(await aside()).toHaveLength(1)
+    expect(await readFile(join(store(), 'HEAD'), 'utf8')).toBe('ref: refs/heads/main\n')
+    expect(await history().list()).toHaveLength(2)
 
+    // Objects that are not there may be on their way from another computer: the next version is
+    // written whole, and reads back.
     const objects = join(store(), 'objects')
     for (const dir of await readdir(objects))
       if (dir.length === 2) await rm(join(objects, dir), { recursive: true })
     await write('content/a/eins.typ', 'drei\n')
-    expect(await history().snapshot('auto')).not.toBeNull()
-    expect(await aside()).toHaveLength(2)
+    const next = await history().snapshot('auto')
+    expect(await history().read(next!.id, 'content/a/eins.typ')).toBe('drei\n')
+    expect(await history().read(next!.id, 'project.toml')).toContain('version = 1')
+    expect(await history().list()).toHaveLength(1)
+    expect(await aside()).toEqual([])
   })
 
   it('a sound store is left alone when a version fails for another reason', async () => {
@@ -280,5 +297,125 @@ describe('a store that can no longer be read', () => {
     const next = await h.snapshot('auto')
     expect(await history().read(next!.id, 'content/a/eins.typ')).toBe('eins\n')
     expect(await aside()).toEqual([])
+  })
+})
+
+describe('a store that two computers share (the project lies in a synced folder)', () => {
+  const store = (): string => join(root, '.ezetta', 'history.git')
+  const on = (id: string, name: string, options: { packAfter?: number } = {}): ProjectHistory =>
+    new ProjectHistory(root, {
+      now: () => (clock += 60_000),
+      computer: { id, name },
+      ...options,
+    })
+  const looseObjects = async (): Promise<string[]> => {
+    const out: string[] = []
+    const objects = join(store(), 'objects')
+    for (const dir of await readdir(objects))
+      if (dir.length === 2)
+        for (const file of await readdir(join(objects, dir))) out.push(dir + file)
+    return out.sort()
+  }
+
+  it('each computer keeps its own line, and all versions are listed together', async () => {
+    const desk = on('aaaa1111', 'Schreibtisch')
+    const laptop = on('bbbb2222', 'Laptop')
+    const first = await desk.snapshot('named', 'Am Schreibtisch')
+    // The laptop got the same files: it has nothing to take.
+    expect(await laptop.snapshot('auto')).toBeNull()
+    await write('content/a/eins.typ', '= Eins\n\nUnterwegs.\n')
+    const second = await laptop.snapshot('auto')
+    await write('content/a/eins.typ', '= Eins\n\nWieder daheim.\n')
+    const third = await desk.snapshot('auto')
+
+    expect((await git.listBranches({ fs, gitdir: store() })).sort()).toEqual([
+      'computer-aaaa1111',
+      'computer-bbbb2222',
+    ])
+    expect(await desk.list()).toEqual([
+      { ...third, computer: null },
+      { ...second, computer: 'Laptop' },
+      { ...first, computer: null },
+    ])
+    expect((await laptop.list()).map((v) => v.computer)).toEqual([
+      'Schreibtisch',
+      null,
+      'Schreibtisch',
+    ])
+    expect(await desk.read(second!.id, 'content/a/eins.typ')).toContain('Unterwegs.')
+  })
+
+  it('both take a version before the folder is synced: neither is lost', async () => {
+    const desk = on('aaaa1111', 'Schreibtisch')
+    const laptop = on('bbbb2222', 'Laptop')
+    await desk.snapshot('auto')
+    await write('content/a/eins.typ', 'Laptop\n')
+    await laptop.snapshot('auto')
+    // What the desk wrote meanwhile, as if the laptop's file had not arrived there yet.
+    await write('content/a/eins.typ', 'Schreibtisch\n')
+    await desk.snapshot('auto')
+    const all = await on('cccc3333', 'Dritter').list()
+    expect(all).toHaveLength(3)
+    const texts = await Promise.all(all.map((v) => desk.read(v.id, 'content/a/eins.typ')))
+    expect(texts).toEqual(['Schreibtisch\n', 'Laptop\n', '= Eins\n\nText.\n'])
+  })
+
+  it('goes on from the versions of a store from before, and leaves its line as it is', async () => {
+    const old = on('aaaa1111', '')
+    const before = await old.snapshot('named', 'Von früher')
+    await rename(
+      join(store(), 'refs', 'heads', 'computer-aaaa1111'),
+      join(store(), 'refs', 'heads', 'main'),
+    )
+    await rm(join(store(), 'computers'), { recursive: true })
+
+    const now = on('bbbb2222', 'Laptop')
+    expect(await now.snapshot('auto')).toBeNull()
+    expect((await now.list()).map((v) => v.name)).toEqual(['Von früher'])
+    const written = (await looseObjects()).length
+    await write('content/a/eins.typ', 'neu\n')
+    const next = await now.snapshot('auto')
+    expect((await now.list()).map((v) => v.id)).toEqual([next!.id, before!.id])
+    expect(await git.resolveRef({ fs, gitdir: store(), ref: 'refs/heads/main' })).toBe(before!.id)
+    // Only the sheet, the trees of `content/a`, `content` and the top, and the version were
+    // written, not the whole project again.
+    expect((await looseObjects()).length - written).toBe(5)
+  })
+
+  it('a version of the other computer that has not arrived yet is not damage', async () => {
+    const desk = on('aaaa1111', 'Schreibtisch')
+    await desk.snapshot('auto')
+    // The laptop's line arrived, its objects did not.
+    await writeFile(join(store(), 'refs', 'heads', 'computer-bbbb2222'), `${'ab'.repeat(20)}\n`)
+    const told: string[] = []
+    const again = new ProjectHistory(root, {
+      now: () => (clock += 60_000),
+      computer: { id: 'aaaa1111', name: 'Schreibtisch' },
+      onSetAside: (folder) => told.push(folder),
+    })
+    await write('content/a/eins.typ', 'weiter\n')
+    expect(await again.snapshot('auto')).not.toBeNull()
+    expect(await again.list()).toHaveLength(2)
+    // And a computer that has no line yet starts one beside it.
+    const third = on('cccc3333', 'Dritter')
+    await write('content/a/eins.typ', 'noch weiter\n')
+    expect(await third.snapshot('auto')).not.toBeNull()
+    expect(await third.list()).toHaveLength(3)
+    expect(told).toEqual([])
+    expect((await readdir(join(root, '.ezetta'))).sort()).toEqual(['history.git'])
+  })
+
+  it('a computer packs what it wrote and leaves the objects of the other alone', async () => {
+    const desk = on('aaaa1111', 'Schreibtisch')
+    await desk.snapshot('auto')
+    const theirs = await looseObjects()
+    expect(theirs.length).toBeGreaterThan(0)
+    const laptop = on('bbbb2222', 'Laptop', { packAfter: 1 })
+    await write('content/a/eins.typ', 'Laptop\n')
+    const mine = await laptop.snapshot('auto')
+    // The laptop's objects went into a pack; the desk's are where the desk wrote them.
+    expect(await looseObjects()).toEqual(theirs)
+    expect(await desk.read(mine!.id, 'content/a/eins.typ')).toBe('Laptop\n')
+    expect(await desk.list()).toHaveLength(2)
   })
 })

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFileAtomic } from './rootedFs'
@@ -44,6 +45,8 @@ export class SettingsStore {
   private theme: AppTheme | null = null
   /** Whether the next start opens the project that was open last (off: the welcome screen). */
   private reopenLast = false
+  /** What names this computer in the versions of a project (see `ProjectHistory`). */
+  private computer: string | null = null
   private readonly file: string
 
   constructor(userDataDir: string) {
@@ -93,6 +96,9 @@ export class SettingsStore {
       const theme = (data as { theme?: unknown }).theme
       this.theme = THEMES.includes(theme as AppTheme) ? (theme as AppTheme) : null
       this.reopenLast = (data as { reopenLast?: unknown }).reopenLast === true
+      const computer = (data as { computer?: unknown }).computer
+      this.computer =
+        typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
     } catch {
       this.recent = []
       this.words = []
@@ -101,6 +107,15 @@ export class SettingsStore {
       this.theme = null
       this.reopenLast = false
     }
+  }
+
+  /** This computer's id, made up at first use. It never leaves the computer except in the versions it takes. */
+  async computerId(): Promise<string> {
+    if (this.computer === null) {
+      this.computer = randomBytes(4).toString('hex')
+      await this.save().catch(() => undefined)
+    }
+    return this.computer
   }
 
   windowState(): WindowState | null {
@@ -185,6 +200,7 @@ export class SettingsStore {
             window: this.window,
             theme: this.theme,
             reopenLast: this.reopenLast,
+            computer: this.computer,
           },
           null,
           2,

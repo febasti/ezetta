@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
+import { hostname } from 'node:os'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MAX_ASSET_BYTES } from '@core/project/assets'
 import { ProjectSession } from '@core/project/session'
@@ -428,6 +429,10 @@ export class ProjectHost {
       this.deps.history?.(root) ??
       new ProjectHistory(root, {
         log: this.deps.log,
+        computer: {
+          id: await this.deps.settings.computerId(),
+          name: hostname().replace(/\.(local|lan|home|fritz\.box)$/i, ''),
+        },
         onSetAside: (folder) => this.deps.emitVersionsSetAside?.({ folder: basename(folder) }),
       })
     const backup = new ProjectBackup({

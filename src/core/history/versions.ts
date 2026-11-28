@@ -34,18 +34,41 @@ export function isVersioned(path: string): boolean {
   return parts[0] !== '_build' && parts[0] !== 'node_modules'
 }
 
-/** A version's message: the writer's name for it (if any), and its kind as a trailer. */
-export function encodeMessage(kind: VersionKind, name: string | null): string {
-  const title = (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
-  return `${title}\n\nEzetta-Kind: ${kind}\n`
+/** The computer a version was taken on: an id the app gave it, and the name it has. */
+export interface VersionComputer {
+  id: string
+  name: string
 }
 
-export function decodeMessage(message: string): { kind: VersionKind; name: string | null } {
+/**
+ * A version's message: the writer's name for it (if any), then its kind and the computer it was
+ * taken on as trailers.
+ */
+export function encodeMessage(
+  kind: VersionKind,
+  name: string | null,
+  computer: VersionComputer | null = null,
+): string {
+  const title = (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  const on = computer
+    ? `Ezetta-Computer: ${computer.id} ${computer.name.replace(/\s+/g, ' ').trim().slice(0, 80)}`.trimEnd() +
+      '\n'
+    : ''
+  return `${title}\n\nEzetta-Kind: ${kind}\n${on}`
+}
+
+export function decodeMessage(message: string): {
+  kind: VersionKind
+  name: string | null
+  computer: VersionComputer | null
+} {
   const kind = /^Ezetta-Kind: (\w+)\s*$/m.exec(message)?.[1]
+  const on = /^Ezetta-Computer: (\S+)(?: (.*))?$/m.exec(message)
   const first = message.split('\n')[0]?.trim() ?? ''
   return {
     kind: VERSION_KINDS.find((k) => k === kind) ?? 'auto',
-    name: first === '' || first.startsWith('Ezetta-Kind:') ? null : first,
+    name: first === '' || first.startsWith('Ezetta-') ? null : first,
+    computer: on ? { id: on[1]!, name: (on[2] ?? '').trim() } : null,
   }
 }
 

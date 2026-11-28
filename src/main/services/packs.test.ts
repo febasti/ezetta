@@ -41,7 +41,11 @@ const hasGit = (() => {
   }
 })()
 const fsck = (): void => {
-  if (hasGit) execFileSync('git', ['--git-dir', gitdir, 'fsck', '--strict', '--no-progress'])
+  // Git's note that HEAD names a line without versions (each computer writes its own) is not shown.
+  if (hasGit)
+    execFileSync('git', ['--git-dir', gitdir, 'fsck', '--strict', '--no-progress'], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
 }
 
 /** Takes `n` versions, each with a changed sheet. */
@@ -68,7 +72,7 @@ describe('packing the version store', () => {
     const ids = await versions(h, 6)
     const before = (await loose()).length
     expect(before).toBeGreaterThan(20)
-    expect(await packLoose(gitdir, 1)).toBe(true)
+    expect(await packLoose(gitdir, 1)).not.toBeNull()
     expect(await loose()).toEqual([])
     expect(await packs()).toHaveLength(1)
     fsck()
@@ -80,7 +84,7 @@ describe('packing the version store', () => {
 
   it('does nothing below the threshold', async () => {
     await versions(history({ packAfter: 1_000_000 }), 2)
-    expect(await packLoose(gitdir, 1000)).toBe(false)
+    expect(await packLoose(gitdir, 1000)).toBeNull()
     expect(await packs()).toEqual([])
   })
 
@@ -104,8 +108,8 @@ describe('packing the version store', () => {
     ids.push(...(await versions(h, 3, 3)))
     await packLoose(gitdir, 1)
     expect(await packs()).toHaveLength(2)
-    expect(await mergePacks(gitdir, 2)).toBe(false)
-    expect(await mergePacks(gitdir, 1)).toBe(true)
+    expect(await mergePacks(gitdir, 2)).toBeNull()
+    expect(await mergePacks(gitdir, 1)).not.toBeNull()
     expect(await packs()).toHaveLength(1)
     expect(await loose()).toEqual([])
     fsck()
@@ -122,7 +126,7 @@ describe('packing the version store', () => {
     const theirs = await packs()
     await versions(h, 3, 4)
     await packLoose(gitdir, 1)
-    expect(await mergePacks(gitdir, 1)).toBe(false)
+    expect(await mergePacks(gitdir, 1)).toBeNull()
     expect(await packs()).toEqual(expect.arrayContaining(theirs))
     fsck()
   })

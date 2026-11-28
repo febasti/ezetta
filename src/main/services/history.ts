@@ -16,8 +16,8 @@ import {
   sheetOfPath,
   sheetTitle,
 } from '@core/history/versions'
-import type { VersionKind } from '@core/history/versions'
-import { mergePacks, packLoose } from './packs'
+import type { VersionComputer, VersionKind } from '@core/history/versions'
+import { PACK_AFTER, PACK_MAX_OBJECT, looseIds, mergePacks, packLoose, packNames } from './packs'
 import { renameRetrying } from './rootedFs'
 
 export interface VersionEntry {
@@ -27,6 +27,8 @@ export interface VersionEntry {
   time: number
   kind: VersionKind
   name: string | null
+  /** The name of the computer it was taken on, when that is not this one. */
+  computer: string | null
 }
 
 export interface VersionFile {
@@ -44,6 +46,24 @@ export interface VersionFile {
 
 const AUTHOR = { name: 'Ezetta', email: 'versions@ezetta.invalid' }
 
+/** What a store has no object for (yet). */
+const isMissing = (cause: unknown): boolean =>
+  (cause as { code?: unknown } | null)?.code === 'NotFoundError'
+
+/** An error of the file system (no permission, a drive that is gone), not of the store. */
+const isFileError = (cause: unknown): boolean => {
+  const code = (cause as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^E[A-Z]+$/.test(code)
+}
+
+/** What a computer wrote into a store and may tidy up: its loose objects and its packs. */
+interface Own {
+  loose: string[]
+  packs: string[]
+}
+
+type Tree = { files: Map<string, string>; trees: Map<string, string> }
+
 const decoder = new TextDecoder('utf-8')
 const deflate = promisify(zlib.deflate)
 
@@ -53,6 +73,13 @@ const deflate = promisify(zlib.deflate)
  * project folder. A `.git` the writer has of their own is not touched. Nothing here writes to the
  * project's files: restoring is the host's job. Calls are queued, so two never work on the store at
  * once.
+ *
+ * The project may lie in a folder that is synced between computers, and the store with it. So
+ * each computer keeps its own line of versions (the branch `computer-<id>`) and changes or removes
+ * no file of the store that another computer wrote: the files of two computers never collide, and
+ * the versions of all of them are listed together. An object that is not there may be on its way,
+ * so a missing object is never taken for damage. A store from before that has one branch, `main`,
+ * which is read and no longer written.
  */
 export class ProjectHistory {
   private readonly gitdir: string
@@ -65,6 +92,10 @@ export class ProjectHistory {
   private cache: object = {}
   /** While above zero, nothing in the store is removed (a backup is reading it). */
   private holds = 0
+  private readonly computer: VersionComputer
+  /** This computer's line of versions. */
+  private readonly ref: string
+  private own: Own = { loose: [], packs: [] }
 
   constructor(
     private readonly root: string,
@@ -76,9 +107,14 @@ export class ProjectHistory {
       mergeAfter?: number
       /** A store that could not be read was set aside as `folder`, and a new one begun. */
       onSetAside?: (folder: string) => void
+      /** The computer the app runs on. Its id names its line of versions. */
+      computer?: VersionComputer
     } = {},
   ) {
     this.gitdir = join(root, ...HISTORY_DIR.split('/'))
+    const id = (options.computer?.id ?? 'local').toLowerCase().replace(/[^0-9a-z]+/g, '') || 'local'
+    this.computer = { id, name: options.computer?.name ?? '' }
+    this.ref = `refs/heads/computer-${id}`
   }
 
   private base(): { fs: typeof fs; dir: string; gitdir: string; cache: object } {
@@ -94,7 +130,73 @@ export class ProjectHistory {
   private async init(): Promise<void> {
     if (this.ready) return
     await git.init({ ...this.base(), defaultBranch: 'main' })
+    // HEAD is written once and names no line that is written to. One that a crash left empty is
+    // written again, so that git reads the store.
+    const head = join(this.gitdir, 'HEAD')
+    const names = await readFile(head, 'utf8').catch(() => '')
+    if (!names.startsWith('ref: ')) await writeFile(head, 'ref: refs/heads/main\n')
+    this.own = await this.readOwn()
     this.ready = true
+  }
+
+  private ownFile(): string {
+    return join(this.gitdir, 'computers', `${this.computer.id}.json`)
+  }
+
+  /**
+   * What this computer wrote into the store. A store that no computer has such a list for is
+   * from before the lists: all of it is taken as this computer's, so that it is packed as before.
+   */
+  private async readOwn(): Promise<Own> {
+    const strings = (value: unknown): string[] =>
+      Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+    try {
+      const data: unknown = JSON.parse(await readFile(this.ownFile(), 'utf8'))
+      return {
+        loose: strings((data as { loose?: unknown }).loose),
+        packs: strings((data as { packs?: unknown }).packs),
+      }
+    } catch {
+      const known = await readdir(dirname(this.ownFile())).catch(() => null)
+      if (known !== null) return { loose: [], packs: [] }
+      return { loose: await looseIds(this.gitdir), packs: await packNames(this.gitdir) }
+    }
+  }
+
+  /** A list that is lost costs nothing but tidiness: its objects stay loose. */
+  private async writeOwn(): Promise<void> {
+    try {
+      const file = this.ownFile()
+      await mkdir(dirname(file), { recursive: true })
+      const temp = `${file}.${process.pid}.tmp`
+      this.own.loose = [...new Set(this.own.loose)]
+      await writeFile(temp, JSON.stringify({ name: this.computer.name, ...this.own }))
+      await renameRetrying(temp, file)
+    } catch (cause) {
+      this.options.log?.("the list of this computer's objects could not be written", cause)
+    }
+  }
+
+  /** The newest version of a line, or null when the line has none. */
+  private tipOf(ref: string): Promise<string | null> {
+    return git.resolveRef({ ...this.base(), ref }).then(
+      (oid) => oid,
+      () => null,
+    )
+  }
+
+  /** The newest versions of the other lines (other computers, and `main` from before), newest first. */
+  private async otherTips(): Promise<string[]> {
+    const tips: { oid: string; time: number }[] = []
+    for (const branch of await git.listBranches(this.base()).catch(() => [] as string[])) {
+      const ref = `refs/heads/${branch}`
+      if (ref === this.ref) continue
+      const oid = await this.tipOf(ref)
+      if (oid === null) continue
+      const commit = await git.readCommit({ ...this.base(), oid }).catch(() => null)
+      if (commit) tips.push({ oid, time: commit.commit.committer.timestamp })
+    }
+    return tips.sort((a, b) => b.time - a.time).map((tip) => tip.oid)
   }
 
   /**
@@ -119,22 +221,19 @@ export class ProjectHistory {
   }
 
   /**
-   * Whether the newest version can still be read: where HEAD points, and every folder of its tree.
-   * A crash of the computer can leave files of the store empty, since they are not flushed to disk
-   * one by one. A store that cannot be reached at all (no permission, a drive that is gone) is not
-   * damaged: that passes.
+   * Whether this computer's newest version is there and cannot be read. A crash of the computer
+   * can leave files of the store empty, since they are not flushed to disk one by one. A store
+   * that cannot be reached at all (no permission, a drive that is gone) is not damaged, and
+   * neither is one that lacks an object: in a synced folder it may still arrive.
    */
   private async damaged(): Promise<boolean> {
     this.cache = {}
     try {
-      const head = await readFile(join(this.gitdir, 'HEAD'), 'utf8')
-      if (!head.startsWith('ref: ')) return true
-      await this.headTree()
+      const tip = await this.tipOf(this.ref)
+      if (tip !== null) await this.treeOf(tip)
       return false
     } catch (cause) {
-      const code = (cause as { code?: unknown } | null)?.code
-      // No HEAD: there is no store yet. Other errors of the file system are not damage.
-      return !(typeof code === 'string' && /^E[A-Z]+$/.test(code))
+      return !isFileError(cause) && !isMissing(cause)
     }
   }
 
@@ -166,7 +265,8 @@ export class ProjectHistory {
 
   private async take(kind: VersionKind, name: string | null): Promise<VersionEntry | null> {
     await this.init()
-    const { files: head, trees } = await this.headTree()
+    const { parent, base } = await this.startingPoint()
+    const { files: head, trees } = base
     const files = new Map<string, string>() // path -> blob id
     const dirty = new Set<string>() // the folders with a change somewhere inside
     const touch = (path: string): void => {
@@ -197,12 +297,52 @@ export class ProjectHistory {
     const time = this.options.now?.() ?? Date.now()
     const id = await git.commit({
       ...this.base(),
+      ref: this.ref,
+      parent: parent === null ? [] : [parent],
       tree,
-      message: encodeMessage(kind, name),
+      message: encodeMessage(kind, name, this.computer),
       author: { ...AUTHOR, timestamp: Math.floor(time / 1000) },
     })
+    this.own.loose.push(id)
     await this.tidy()
-    return { id, time: Math.floor(time / 1000) * 1000, kind, name: name?.trim() || null }
+    await this.writeOwn()
+    return {
+      id,
+      time: Math.floor(time / 1000) * 1000,
+      kind,
+      name: name?.trim() || null,
+      computer: null,
+    }
+  }
+
+  /**
+   * What the next version follows and is compared with: this computer's newest version. Its first
+   * version follows the newest one that can be read of another line (the versions from before the
+   * lines, or another computer's), so that it does not write the whole project again.
+   *
+   * When this computer's newest version lacks an object (another computer packed it, and the pack
+   * has not arrived), the next one still follows it but is compared with nothing: everything is
+   * written, which costs time once and loses nothing.
+   */
+  private async startingPoint(): Promise<{ parent: string | null; base: Tree }> {
+    const empty: Tree = { files: new Map(), trees: new Map() }
+    const tip = await this.tipOf(this.ref)
+    if (tip !== null) {
+      try {
+        return { parent: tip, base: await this.treeOf(tip) }
+      } catch (cause) {
+        if (!isMissing(cause)) throw cause
+        this.cache = {}
+        this.options.log?.('the newest version lacks an object: the next one is written whole')
+        return { parent: tip, base: empty }
+      }
+    }
+    for (const other of await this.otherTips()) {
+      const base = await this.treeOf(other).catch(() => null)
+      if (base) return { parent: other, base }
+      this.cache = {}
+    }
+    return { parent: null, base: empty }
   }
 
   /**
@@ -223,6 +363,8 @@ export class ProjectHistory {
       return
     const raw = Buffer.concat([Buffer.from(`blob ${bytes.length}\0`), bytes])
     const packed = await deflate(raw, { level: isCompressedAlready(path) ? 0 : 6 })
+    // Only what is small enough for a pack is listed as this computer's to tidy up.
+    if (packed.length <= PACK_MAX_OBJECT) this.own.loose.push(oid)
     // Written under a temporary name and renamed, so a half-written object is never read, but not
     // flushed to disk: git does not either, and a flush for each of hundreds of small files is slow.
     await mkdir(dirname(file), { recursive: true })
@@ -232,16 +374,30 @@ export class ProjectHistory {
   }
 
   /**
-   * Moves the loose objects into packs once there are enough, and merges the packs once there are
-   * many (see `packs.ts`). Not while something holds the store. A failure is logged and changes
-   * nothing: the objects stay where they were.
+   * Moves this computer's loose objects into a pack once there are enough, and merges its packs
+   * once there are many (see `packs.ts`). Not while something holds the store. A failure is logged
+   * and changes nothing: the objects stay where they were.
    */
   private async tidy(): Promise<void> {
     if (this.holds > 0) return
     try {
-      const packed = await packLoose(this.gitdir, this.options.packAfter)
-      const merged = await mergePacks(this.gitdir, this.options.mergeAfter)
-      if (packed || merged) this.cache = {}
+      const after = this.options.packAfter ?? PACK_AFTER
+      if (this.own.loose.length >= after) {
+        const pack = await packLoose(this.gitdir, after, new Set(this.own.loose))
+        if (pack !== null) {
+          this.own.packs.push(pack)
+          this.cache = {}
+        }
+        // What was packed is gone from the list, and so is what was not there any more.
+        const there = new Set(await looseIds(this.gitdir))
+        this.own.loose = [...new Set(this.own.loose)].filter((oid) => there.has(oid))
+      }
+      const merged = await mergePacks(this.gitdir, this.options.mergeAfter, new Set(this.own.packs))
+      if (merged) {
+        const gone = new Set(merged.removed)
+        this.own.packs = [...this.own.packs.filter((name) => !gone.has(name)), merged.name]
+        this.cache = {}
+      }
     } catch (cause) {
       this.cache = {}
       this.options.log?.('packing the versions failed', cause)
@@ -285,16 +441,14 @@ export class ProjectHistory {
   }
 
   /**
-   * The newest version: its files as path -> blob id, and its folders as path -> tree id (the top
-   * one as ''). Both empty before the first version.
+   * A version's files as path -> blob id, and its folders as path -> tree id (the top one as '').
    */
-  private async headTree(): Promise<{ files: Map<string, string>; trees: Map<string, string> }> {
+  private async treeOf(id: string): Promise<Tree> {
     const files = new Map<string, string>()
     const trees = new Map<string, string>()
-    if (!(await this.hasHead())) return { files, trees }
     await git.walk({
       ...this.base(),
-      trees: [git.TREE({ ref: 'HEAD' })],
+      trees: [git.TREE({ ref: id })],
       map: async (filepath, [entry]) => {
         const type = await entry?.type()
         if (type === 'blob') files.set(filepath, (await entry!.oid())!)
@@ -341,33 +495,48 @@ export class ProjectHistory {
           oid: await write(sub, at ? `${at}/${path}` : path),
           type: 'tree',
         })
-      return git.writeTree({ ...this.base(), tree })
+      const oid = await git.writeTree({ ...this.base(), tree })
+      this.own.loose.push(oid)
+      return oid
     }
     return write(root, '')
   }
 
-  private async hasHead(): Promise<boolean> {
-    return git.resolveRef({ ...this.base(), ref: 'HEAD' }).then(
-      () => true,
-      () => false,
-    )
-  }
-
-  /** The newest versions first: all of them, or the newest `limit`. */
+  /**
+   * The newest versions first, of every computer's line together: all of them, or the newest
+   * `limit`. A version that cannot be read (its object has not arrived from the other computer, or
+   * is lost) is left out, with those that only it leads to.
+   */
   list(limit?: number): Promise<VersionEntry[]> {
     return this.serial(async () => {
       await this.init()
-      const log = await git
-        .log({ ...this.base(), depth: limit })
-        .catch((cause: { code?: string }) => {
-          if (cause?.code === 'NotFoundError') return []
-          throw cause
+      const next: string[] = []
+      for (const branch of await git.listBranches(this.base()).catch(() => [] as string[])) {
+        const tip = await this.tipOf(`refs/heads/${branch}`)
+        if (tip !== null) next.push(tip)
+      }
+      const seen = new Set<string>()
+      const versions: VersionEntry[] = []
+      while (next.length > 0) {
+        const oid = next.pop()!
+        if (seen.has(oid)) continue
+        seen.add(oid)
+        const entry = await git.readCommit({ ...this.base(), oid }).catch(() => null)
+        if (!entry) continue
+        const { kind, name, computer } = decodeMessage(entry.commit.message)
+        versions.push({
+          id: oid,
+          time: entry.commit.committer.timestamp * 1000,
+          kind,
+          name,
+          computer:
+            computer && computer.id !== this.computer.id ? computer.name || computer.id : null,
         })
-      return log.map((entry) => ({
-        id: entry.oid,
-        time: entry.commit.committer.timestamp * 1000,
-        ...decodeMessage(entry.commit.message),
-      }))
+        next.push(...entry.commit.parent)
+      }
+      // Stable: of two versions of the same second, the later one of a line stays first.
+      versions.sort((a, b) => b.time - a.time)
+      return limit === undefined ? versions : versions.slice(0, limit)
     })
   }
 

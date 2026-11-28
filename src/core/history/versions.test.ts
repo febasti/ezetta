@@ -29,16 +29,38 @@ describe('the message of a version', () => {
     expect(decodeMessage(encodeMessage('named', 'Abgabe an Betreuer'))).toEqual({
       kind: 'named',
       name: 'Abgabe an Betreuer',
+      computer: null,
     })
-    expect(decodeMessage(encodeMessage('auto', null))).toEqual({ kind: 'auto', name: null })
-    expect(decodeMessage(encodeMessage('restore', ''))).toEqual({ kind: 'restore', name: null })
+    expect(decodeMessage(encodeMessage('auto', null))).toMatchObject({
+      kind: 'auto',
+      name: null,
+      computer: null,
+    })
+    expect(decodeMessage(encodeMessage('restore', ''))).toMatchObject({
+      kind: 'restore',
+      name: null,
+    })
+  })
+
+  it('carries the computer the version was taken on', () => {
+    const computer = { id: 'a1b2c3d4', name: 'Schreibtisch im  Büro' }
+    expect(decodeMessage(encodeMessage('named', 'Abgabe', computer))).toEqual({
+      kind: 'named',
+      name: 'Abgabe',
+      computer: { id: 'a1b2c3d4', name: 'Schreibtisch im Büro' },
+    })
+    expect(decodeMessage(encodeMessage('auto', null, { id: 'a1b2c3d4', name: '' }))).toEqual({
+      kind: 'auto',
+      name: null,
+      computer: { id: 'a1b2c3d4', name: '' },
+    })
   })
 
   it('keeps a name on one line, and reads a plain commit message as an automatic version', () => {
     expect(decodeMessage(encodeMessage('named', 'zwei\nZeilen  hier')).name).toBe(
       'zwei Zeilen hier',
     )
-    expect(decodeMessage('Fix typo')).toEqual({ kind: 'auto', name: 'Fix typo' })
+    expect(decodeMessage('Fix typo')).toMatchObject({ kind: 'auto', name: 'Fix typo' })
   })
 })
 

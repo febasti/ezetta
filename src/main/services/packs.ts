@@ -213,11 +213,32 @@ async function entryHolds(bytes: Buffer, oid: string): Promise<boolean> {
   return sha1(Buffer.from(`${name} ${size}\0`), content).toString('hex') === oid
 }
 
-/** Packs the loose objects of a store once there are enough of them. True when it did. */
-export async function packLoose(gitdir: string, after = PACK_AFTER): Promise<boolean> {
-  if ((await looseObjects(gitdir, false)).length < after) return false
-  const loose = (await looseObjects(gitdir, true)).filter((o) => o.size <= PACK_MAX_OBJECT)
-  if (loose.length < after) return false
+/** The ids of the loose objects of a store. */
+export async function looseIds(gitdir: string): Promise<string[]> {
+  return (await looseObjects(gitdir, false)).map((object) => object.oid)
+}
+
+/** The names of the packs of a store (`pack-<checksum>`). */
+export function packNames(gitdir: string): Promise<string[]> {
+  return packFiles(gitdir)
+}
+
+/**
+ * Packs the loose objects of a store once there are enough of them, and returns the name of the
+ * pack, or null when it made none. With `only`, no other object is packed or removed: a store in a
+ * folder that is synced between computers holds the objects of each, and a computer removes only
+ * what it wrote itself (the others may be reading theirs).
+ */
+export async function packLoose(
+  gitdir: string,
+  after = PACK_AFTER,
+  only?: ReadonlySet<string>,
+): Promise<string | null> {
+  const mine = (objects: LooseObject[]): LooseObject[] =>
+    only ? objects.filter((o) => only.has(o.oid)) : objects
+  if (mine(await looseObjects(gitdir, false)).length < after) return null
+  const loose = mine(await looseObjects(gitdir, true)).filter((o) => o.size <= PACK_MAX_OBJECT)
+  if (loose.length < after) return null
   const entries: PackEntry[] = []
   for (const object of loose) {
     const raw = await readFile(object.path)
@@ -235,20 +256,28 @@ export async function packLoose(gitdir: string, after = PACK_AFTER): Promise<boo
       bytes: Buffer.concat([entryHeader(TYPE_NUMBER[type!]!, content.length), packed]),
     })
   }
-  if (entries.length === 0) return false
+  if (entries.length === 0) return null
   const name = await writePack(gitdir, entries)
   const written = await readPack(gitdir, name)
   if (!written || written.length !== entries.length)
     throw new Error(`pack ${name} did not read back`)
   const packed = new Set(written.map((e) => e.oid))
   for (const object of loose) if (packed.has(object.oid)) await rm(object.path, { force: true })
-  return true
+  return name
 }
 
-/** Merges the packs of a store into one once there are more than `after`. True when it did. */
-export async function mergePacks(gitdir: string, after = MERGE_AFTER): Promise<boolean> {
-  const names = await packFiles(gitdir)
-  if (names.length <= after) return false
+/**
+ * Merges the packs of a store into one once there are more than `after`. Returns the new pack and
+ * the packs it replaced, or null when it merged none. With `only`, no other pack is read or
+ * removed (see `packLoose`).
+ */
+export async function mergePacks(
+  gitdir: string,
+  after = MERGE_AFTER,
+  only?: ReadonlySet<string>,
+): Promise<{ name: string; removed: string[] } | null> {
+  const names = (await packFiles(gitdir)).filter((name) => !only || only.has(name))
+  if (names.length <= after) return null
   const merged = new Map<string, PackEntry>()
   const used: string[] = []
   for (const name of names) {
@@ -257,7 +286,7 @@ export async function mergePacks(gitdir: string, after = MERGE_AFTER): Promise<b
     used.push(name)
     for (const entry of entries) if (!merged.has(entry.oid)) merged.set(entry.oid, entry)
   }
-  if (used.length < 2) return false
+  if (used.length < 2) return null
   const name = await writePack(gitdir, [...merged.values()])
   const written = await readPack(gitdir, name)
   if (!written || written.length !== merged.size) throw new Error(`pack ${name} did not read back`)
@@ -268,5 +297,5 @@ export async function mergePacks(gitdir: string, after = MERGE_AFTER): Promise<b
     await rm(join(dir, `${old}.idx`), { force: true })
     await rm(join(dir, `${old}.pack`), { force: true })
   }
-  return true
+  return { name, removed: used.filter((old) => old !== name) }
 }

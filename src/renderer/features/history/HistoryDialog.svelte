@@ -208,6 +208,8 @@
                           <span class="what" class:named={version.kind === 'named'}
                             >{kindLabel(version)}</span
                           >
+                          {#if version.computer}<span class="computer">{version.computer}</span
+                            >{/if}
                         {/snippet}
                       </ListRow>
                     </li>
@@ -460,6 +462,15 @@
   }
   .what.named {
     font: var(--type-emphasis);
+  }
+  /* The computer a version was taken on, when it is another one. */
+  .computer {
+    flex: none;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-label-tertiary);
   }
   .detail {
     display: flex;

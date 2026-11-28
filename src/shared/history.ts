@@ -10,6 +10,8 @@ export const versionSchema = z
     time: z.number(),
     kind: versionKindSchema,
     name: z.string().nullable(),
+    /** The computer it was taken on, when that is not this one. */
+    computer: z.string().nullable(),
   })
   .strict()
 export type VersionDto = z.infer<typeof versionSchema>
