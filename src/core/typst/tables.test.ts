@@ -3,7 +3,6 @@ import { parseTypst } from './parser'
 import {
   MAX_COLUMNS,
   captionEdit,
-  cellSegments,
   cellEdit,
   columnWidth,
   deleteColumn,
@@ -491,40 +490,6 @@ describe('a new table', () => {
 
   it('is given a label by whoever places it: its id', () => {
     expect(newTable(2, 2, 'tbl-k4x9tm').label).toBe('tbl-k4x9tm')
-  })
-})
-
-describe('cellSegments', () => {
-  it('splits plain text, emphasis, strong, and citations', () => {
-    expect(cellSegments('a _b_ *c* @k[S. 1] d')).toEqual([
-      { kind: 'text', text: 'a ' },
-      { kind: 'emphasis', children: [{ kind: 'text', text: 'b' }] },
-      { kind: 'text', text: ' ' },
-      { kind: 'strong', children: [{ kind: 'text', text: 'c' }] },
-      { kind: 'text', text: ' ' },
-      { kind: 'cite', key: 'k', supplement: 'S. 1' },
-      { kind: 'text', text: ' d' },
-    ])
-  })
-
-  it('nests emphasis in strong, and shows everything else as written', () => {
-    expect(cellSegments('*a _b_*')).toEqual([
-      {
-        kind: 'strong',
-        children: [
-          { kind: 'text', text: 'a ' },
-          { kind: 'emphasis', children: [{ kind: 'text', text: 'b' }] },
-        ],
-      },
-    ])
-    expect(cellSegments('$x^2$ und #link("u")[t] @fig-a')).toEqual([
-      { kind: 'text', text: '$x^2$ und #link("u")[t] @fig-a' },
-    ])
-  })
-
-  it('shows an escaped character without its backslash, and an empty cell as nothing', () => {
-    expect(cellSegments('50 \\% und \\_')).toEqual([{ kind: 'text', text: '50 % und _' }])
-    expect(cellSegments('')).toEqual([])
   })
 })
 

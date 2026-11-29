@@ -13,6 +13,15 @@
   font: var(--type-caption);
   pointer-events: none;
 }
+/* A card with buttons (an issue of the spelling check on a word in a table): the pointer goes into
+ * it, and the card brings its own inset and type. */
+.cm-chip-tooltip.card {
+  max-width: none;
+  padding: 0;
+  border-radius: var(--r-lg);
+  font: var(--type-body);
+  pointer-events: auto;
+}
 .cm-chip-tip-body {
   display: flex;
   flex-direction: column;

@@ -19,6 +19,9 @@ import { citeConfig } from '../../editor/citeState'
 import { footnoteField } from '../../editor/footnoteState'
 import { refConfig, refField, resolve } from '../../editor/refState'
 import { fullTree, sourceText } from '../../editor/source'
+import { hideChipTooltip } from '../../editor/chipTooltip'
+import { cellMarkCard, cellMarksField, setCellMarks, tableField } from '../../editor/tableState'
+import type { CellMark } from '../../editor/tableState'
 import { RecentMap } from '../../lib/recentMap'
 import { proofTip } from './proofTip'
 import type { ProofLabels } from './proofTip'
@@ -250,9 +253,41 @@ class ProofPlugin {
     if (signature === this.shown && view.state.doc === this.shownDoc) return
     this.shown = signature
     this.shownDoc = view.state.doc
-    view.dispatch({ effects: setIssuesEffect.of(issues) })
+    view.dispatch({
+      effects: [
+        setIssuesEffect.of(issues),
+        setCellMarks.of(marksInTables(view.state, issues, view.state.field(focusField, false))),
+      ],
+    })
     config.onIssues(issues)
   }
+}
+
+/**
+ * The marks a table draws in its cells: the issues that lie in a table, and the one the list in
+ * the sidebar has open. A table is a widget over its source, so the underlines and the background
+ * the editor draws on text do not show in it.
+ */
+function marksInTables(
+  state: EditorState,
+  issues: readonly { from: number; to: number; category: string; message: string }[],
+  focus: { from: number; to: number } | null | undefined,
+): CellMark[] {
+  const tables = state.field(tableField, false) ?? []
+  const inTable = (from: number, to: number): boolean =>
+    tables.some((table) => table.from <= from && to <= table.end)
+  const marks: CellMark[] = []
+  for (const issue of issues)
+    if (issue.to > issue.from && inTable(issue.from, issue.to))
+      marks.push({
+        from: issue.from,
+        to: issue.to,
+        kind: `cm-proof cm-proof-${issue.category}`,
+        title: issue.message,
+      })
+  if (focus && inTable(focus.from, focus.to))
+    marks.push({ from: focus.from, to: focus.to, kind: 'cm-proof-focus', title: '' })
+  return marks
 }
 
 /** The issues of the sheet, drawn as underlines coloured by kind; each mark carries its issue. */
@@ -293,49 +328,59 @@ function issueAt(
 }
 
 /**
- * Hovering an underline shows the issue as a card like an open entry of the Prüfung tab: its kind,
- * the explanation, the suggestions, and the other actions. A suggestion replaces the words where
- * they are now; the card closes with any change.
+ * The card of the issue at a place: its kind, the explanation, the suggestions, and the other
+ * actions, like an open entry of the Prüfung tab. A suggestion replaces the words where they are
+ * now. `done` closes the card.
  */
+function issueCard(view: EditorView, pos: number, done: () => void): HTMLElement | null {
+  const hit = issueAt(view.state, pos)
+  if (!hit) return null
+  const config = view.state.facet(proofConfig)
+  const { issue } = hit
+  return proofTip(issue, config.labels, {
+    apply: (value) => {
+      const now = issueAt(view.state, hit.from)
+      done()
+      if (!now || now.issue !== issue) return
+      view.dispatch({
+        changes: { from: now.from, to: now.to, insert: value },
+        userEvent: 'input.complete',
+      })
+    },
+    addWord: (scope) => {
+      config.act.addWord(scope, issue.text)
+      done()
+    },
+    ignore: () => {
+      config.act.ignore(issue)
+      done()
+    },
+    disableRule: () => {
+      config.act.disableRule(issue.ruleId)
+      done()
+    },
+  })
+}
+
+/** Hovering an underline in the text shows the issue's card; it closes with any change. */
 const proofHover = hoverTooltip(
   (view, pos) => {
     const hit = issueAt(view.state, pos)
     if (!hit) return null
-    const config = view.state.facet(proofConfig)
-    const { issue } = hit
-    const done = (): void => view.dispatch({ effects: closeHoverTooltips })
     return {
       pos: hit.from,
       end: hit.to,
       above: false,
       create: () => ({
-        dom: proofTip(issue, config.labels, {
-          apply: (value) => {
-            const now = issueAt(view.state, hit.from)
-            if (!now || now.issue !== issue) return done()
-            view.dispatch({
-              changes: { from: now.from, to: now.to, insert: value },
-              userEvent: 'input.complete',
-            })
-          },
-          addWord: (scope) => {
-            config.act.addWord(scope, issue.text)
-            done()
-          },
-          ignore: () => {
-            config.act.ignore(issue)
-            done()
-          },
-          disableRule: () => {
-            config.act.disableRule(issue.ruleId)
-            done()
-          },
-        }),
+        dom: issueCard(view, pos, () => view.dispatch({ effects: closeHoverTooltips }))!,
       }),
     }
   },
   { hideOnChange: true },
 )
+
+/** The same card for a marked word in a cell of a table, which draws its marks itself. */
+const proofCellCard = cellMarkCard.of((view, pos) => issueCard(view, pos, hideChipTooltip))
 
 /** Marks the issue the list in the sidebar has open: its words get a background. */
 const focusEffect = StateEffect.define<{ from: number; to: number } | null>()
@@ -363,18 +408,36 @@ const focusField = StateField.define<{ from: number; to: number } | null>({
  */
 export function showIssue(view: EditorView, issue: ProofIssue | null): void {
   if (!issue) {
-    view.dispatch({ effects: focusEffect.of(null) })
+    view.dispatch({ effects: [focusEffect.of(null), setCellMarks.of(withFocus(view.state, null))] })
     return
   }
   const note = view.state
     .field(footnoteField, false)
     ?.find((n) => n.contentFrom <= issue.from && issue.to <= n.contentTo)
+  const focus = note ? null : { from: issue.from, to: issue.to }
   view.dispatch({
     effects: [
-      focusEffect.of(note ? null : { from: issue.from, to: issue.to }),
+      focusEffect.of(focus),
+      setCellMarks.of(withFocus(view.state, focus)),
       EditorView.scrollIntoView(note ? note.from : issue.from, { y: 'center' }),
     ],
   })
+}
+
+/** The marks of the tables with another issue open in the list, or none. */
+function withFocus(
+  state: EditorState,
+  focus: { from: number; to: number } | null,
+): readonly CellMark[] {
+  const marks = (state.field(cellMarksField, false) ?? []).filter(
+    (mark) => mark.kind !== 'cm-proof-focus',
+  )
+  const table = focus
+    ? (state.field(tableField, false) ?? []).find((t) => t.from <= focus.from && focus.to <= t.end)
+    : undefined
+  return focus && table
+    ? [...marks, { from: focus.from, to: focus.to, kind: 'cm-proof-focus', title: '' }]
+    : marks
 }
 
 /** Puts a suggestion in the place of an issue, if the words are still where the issue says. */
@@ -400,4 +463,6 @@ export const proofing: Extension = [
   issueField,
   proofHover,
   focusField,
+  cellMarksField,
+  proofCellCard,
 ]

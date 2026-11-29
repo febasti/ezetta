@@ -121,11 +121,38 @@ describe('proofUnits', () => {
     expect(units(doc).map(read)).toEqual(['Erste Zeile.', 'Zweite Zeile.'])
   })
 
-  it('does not cut inside a comment that has a blank line, nor read figures and tables', () => {
+  it('does not cut inside a comment that has a blank line, nor read what a figure is called', () => {
     const doc =
-      'Vorher /* a\n\nb */ nachher.\n\n#figure(table(columns: 1, [Nicht prüfen]), caption: [Auch nicht]) <tbl-a>\n'
+      'Vorher /* a\n\nb */ nachher.\n\n#figure(image("bild.png", alt: "Nicht prüfen")) <fig-a>\n'
     const found = units(doc)
     expect(found.map(read)).toEqual(['Vorher  nachher.'])
+  })
+
+  it('reads the caption of a figure and of a listing, each as a unit of its own', () => {
+    const doc = [
+      'Ein Satz davor.',
+      '',
+      '#figure(',
+      '  image("assets/bild.png", width: 60%),',
+      '  caption: [Die _Verteilung_ nach @smith2020],',
+      ') <fig-a>',
+      '',
+      '#figure(caption: [Der Mittelwert einer Liste])[',
+      '```python',
+      'def mean(xs): pass',
+      '```',
+      '] <lst-a>',
+      '',
+      '#figure(image("leer.png"), caption: []) <fig-b>',
+      '',
+    ].join('\n')
+    const found = units(doc)
+    for (const unit of found) expect(source(unit)).toBe(doc.slice(unit.from, unit.to))
+    expect(found.map((unit) => [read(unit), unit.fragment])).toEqual([
+      ['Ein Satz davor.', false],
+      ['Die Verteilung nach smith2020', true],
+      ['Der Mittelwert einer Liste', true],
+    ])
   })
 
   it('gives no unit to a text that has no prose', () => {
@@ -135,5 +162,69 @@ describe('proofUnits', () => {
   it('never lets a unit break the offsets, whatever the markup', () => {
     const doc = '= A <sec-a>\n\nText #strong[fett #footnote[N]] *x*\n\n- a $b$ @c\n'
     for (const unit of units(doc)) expect(source(unit)).toBe(doc.slice(unit.from, unit.to))
+  })
+})
+
+describe('proofUnits: tables', () => {
+  const TABLE = `Davor ein Satz.
+
+#figure(
+  table(
+    columns: 3,
+    table.header[Gruppe][n][Anteil],
+    table.header(level: 2, table.cell(colspan: 3)[Erste _Hälfte_]),
+    [Die Kontrolle @smith2020], [12], [40 %],
+    [Siehe @fig-a und $x^2$], [18], [mit \`mean\`],
+    table.footer[Summe][30][],
+  ),
+  caption: [Teilnehmende nach Gruppe],
+) <tbl-a>
+
+Danach ein Satz.
+`
+
+  it('reads every cell with a word and the caption, each as a unit of its own', () => {
+    const found = units(TABLE)
+    for (const unit of found) expect(source(unit)).toBe(TABLE.slice(unit.from, unit.to))
+    expect(found.map(read)).toEqual([
+      'Davor ein Satz.',
+      'Gruppe',
+      'Anteil',
+      'Erste Hälfte',
+      'Die Kontrolle smith2020',
+      'Siehe <fig-a> und x',
+      'mit Code',
+      'Summe',
+      'Teilnehmende nach Gruppe',
+      'Danach ein Satz.',
+    ])
+  })
+
+  it('marks the units of a table as fragments, and leaves numbers and single letters alone', () => {
+    const found = units(TABLE)
+    expect(found.filter((unit) => unit.fragment).map(read)).toEqual([
+      'Gruppe',
+      'Anteil',
+      'Erste Hälfte',
+      'Die Kontrolle smith2020',
+      'Siehe <fig-a> und x',
+      'mit Code',
+      'Summe',
+      'Teilnehmende nach Gruppe',
+    ])
+    expect(found.some((unit) => ['n', '12', '40 %', '18', '30'].includes(read(unit)))).toBe(false)
+    expect(found.every((unit) => !unit.footnote)).toBe(true)
+  })
+
+  it('reads a note in a cell as a note, and a table the grid cannot hold not at all', () => {
+    const doc = '#table(columns: 1, [Ein Wert#footnote[Eine Anmerkung dazu.]])\n'
+    const found = units(doc)
+    expect(found.map((unit) => [read(unit), unit.footnote, unit.fragment])).toEqual([
+      ['Ein Wert', false, true],
+      ['Eine Anmerkung dazu.', true, false],
+    ])
+    expect(
+      units('#table(columns: 2, ..range(4).map(str))\n\n#table(columns: 1, [a], table.vline())\n'),
+    ).toEqual([])
   })
 })

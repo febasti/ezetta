@@ -1,7 +1,5 @@
 import type { Tree } from '@lezer/common'
 import { balanced, callIn, parseArgs, skipGroup } from './args'
-import type { TextEdit } from './figures'
-import { parseTypst } from './parser'
 
 /**
  * Tables: `#figure(table(columns: 3, table.header[A][B][C], [a], [b], [c]),
@@ -15,6 +13,13 @@ import { parseTypst } from './parser'
  * no field for (stroke, inset, the fill of one cell, …) are kept as written when the table is
  * changed.
  */
+
+/** One change of the text (the shape of `TextEdit` in `figures.ts`, which this file must not import: the footnotes read the tables, and the figures the footnotes). */
+interface TextEdit {
+  from: number
+  to: number
+  insert: string
+}
 
 export type Align = 'left' | 'center' | 'right' | 'auto'
 
@@ -1153,51 +1158,4 @@ export function newTable(rows: number, columns: number, label: string): TableMod
     caption: null,
     label,
   }
-}
-
-// --- what a cell shows ----------------------------------------------------------------------------
-
-/** The text of a cell as the table draws it: plain text, emphasis, strong, and citations. */
-export type CellSegment =
-  | { kind: 'text'; text: string }
-  | { kind: 'emphasis' | 'strong'; children: CellSegment[] }
-  | { kind: 'cite'; key: string; supplement: string | null }
-
-/**
- * Splits the source of a cell into what is drawn. Everything that is not emphasis, strong, or a
- * citation (formulas, links, code) is shown as written, so nothing is hidden that cannot be edited.
- */
-export function cellSegments(text: string, depth = 0): CellSegment[] {
-  const out: CellSegment[] = []
-  const push = (segment: CellSegment): void => {
-    const last = out[out.length - 1]
-    if (segment.kind === 'text' && last?.kind === 'text') last.text += segment.text
-    else out.push(segment)
-  }
-  const tree = parseTypst(text)
-  let at = 0
-  const top = tree.topNode
-  for (let node = top.firstChild; node; node = node.nextSibling) {
-    if (node.from > at) push({ kind: 'text', text: text.slice(at, node.from) })
-    const raw = text.slice(node.from, node.to)
-    if ((node.name === 'Emphasis' || node.name === 'Strong') && depth < 3 && raw.length > 2) {
-      push({
-        kind: node.name === 'Emphasis' ? 'emphasis' : 'strong',
-        children: cellSegments(raw.slice(1, -1), depth + 1),
-      })
-    } else if (node.name === 'Ref') {
-      const supplement = node.getChild('Supplement')
-      const key = text.slice(node.from + 1, supplement ? supplement.from : node.to)
-      if (/^(?:fig|tbl|eq|sec|lst)-/.test(key)) push({ kind: 'text', text: raw })
-      else
-        push({
-          kind: 'cite',
-          key,
-          supplement: supplement ? text.slice(supplement.from + 1, supplement.to - 1) : null,
-        })
-    } else push({ kind: 'text', text: node.name === 'Escape' ? raw.slice(1) : raw })
-    at = node.to
-  }
-  if (at < text.length) push({ kind: 'text', text: text.slice(at) })
-  return out
 }

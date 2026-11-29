@@ -11,7 +11,7 @@ Pictures, tables and formulas get a number, and in the text you point to them wi
 
 == Tables <sec-tables>
 
-You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted. A column is as wide as its content. With "Stretch column" it takes the room the others leave, and the table is as wide as the text, like the first column here.
+You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted. A column is as wide as its content. With "Stretch column" it takes the room the others leave, and the table is as wide as the text, like the first column here. You write in a cell as in the text: citations, cross-references and footnotes are inserted with the bar, and they look and behave as they do there. The spelling and grammar check reads the cells too.
 
 #figure(
   table(
@@ -21,7 +21,7 @@ You write tables straight into the cells; you add rows and columns with the bar,
     [A], [8], [23 %],
     [B], [12], [34 %],
     [C], [10], [29 %],
-    [D], [5], [14 %],
+    [D, with $n < 10$ (see @fig-sample)], [5], [14 %],
   ),
   caption: [Participants by group],
 ) <tbl-groups>

@@ -1,0 +1,116 @@
+import type { SyntaxNode } from '@lezer/common'
+import { scanCitations } from './citations'
+import { parseTypst } from './parser'
+import { scanCrossRefs } from './targets'
+
+/**
+ * The text of a cell as the table draws it: plain text, emphasis, strong, a highlight, citations,
+ * cross-references, formulas, code and footnotes. A piece of plain text, a citation, a reference
+ * and a note say where they start in the cell's source, so that a place in the source (a word the
+ * spelling check marks, the note a mark opens) is found from the drawing.
+ */
+export type CellSegment =
+  | { kind: 'text'; text: string; from: number }
+  | { kind: 'emphasis' | 'strong' | 'highlight'; children: CellSegment[] }
+  | { kind: 'cite'; key: string; supplement: string | null; form: string | null; from: number }
+  | { kind: 'ref'; label: string; supplement: string | null; from: number }
+  | { kind: 'math'; source: string; display: boolean }
+  | { kind: 'code'; text: string }
+  | { kind: 'note'; text: string; from: number }
+
+/** The marks around emphasis, strong and a highlight, by the name of the node. */
+const WRAPPED: Readonly<
+  Record<string, { kind: 'emphasis' | 'strong' | 'highlight'; mark: number }>
+> = {
+  Emphasis: { kind: 'emphasis', mark: 1 },
+  Strong: { kind: 'strong', mark: 1 },
+  Highlight: { kind: 'highlight', mark: 2 },
+}
+
+/**
+ * Splits the source of a cell into what is drawn. Everything else (links, other calls) is shown
+ * as written, so nothing is hidden that cannot be edited. `base` is where `text` starts in the
+ * cell's source.
+ */
+export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
+  const out: CellSegment[] = []
+  const push = (segment: CellSegment): void => {
+    const last = out[out.length - 1]
+    // Pieces of text that follow each other in the source are one piece; after an escaped
+    // character the source is a character ahead, so the next piece starts anew.
+    if (
+      segment.kind === 'text' &&
+      last?.kind === 'text' &&
+      last.from + last.text.length === segment.from
+    )
+      last.text += segment.text
+    else out.push(segment)
+  }
+  const plain = (from: number, to: number): void => {
+    if (to > from) push({ kind: 'text', text: text.slice(from, to), from: base + from })
+  }
+  const tree = parseTypst(text)
+  // Citations and cross-references in both their forms (`@key` and `#cite(<key>)`, `@label` and
+  // `#ref(<label>)`), as the text has them: each claims its whole extent.
+  const claims = new Map<number, { to: number; segment: CellSegment }>()
+  for (const c of scanCitations(tree, text))
+    claims.set(c.from, {
+      to: c.to,
+      segment: {
+        kind: 'cite',
+        key: c.key,
+        supplement: c.supplement,
+        form: c.form,
+        from: base + c.from,
+      },
+    })
+  for (const r of scanCrossRefs(tree, text))
+    claims.set(r.from, {
+      to: r.to,
+      segment: { kind: 'ref', label: r.label, supplement: r.supplement, from: base + r.from },
+    })
+  let at = 0
+  const top = tree.topNode
+  for (let node = top.firstChild; node; node = node.nextSibling) {
+    if (node.from < at) continue // inside what a citation or a reference claimed
+    plain(at, node.from)
+    const raw = text.slice(node.from, node.to)
+    const wrapped = WRAPPED[node.name]
+    const claim = claims.get(node.from)
+    const note = node.name === 'Expression' ? footnoteIn(node, text) : null
+    if (claim) {
+      push(claim.segment)
+      at = claim.to
+      continue
+    }
+    if (note !== null) push({ kind: 'note', text: note, from: base + node.from })
+    else if (wrapped && depth < 3 && raw.length > 2 * wrapped.mark) {
+      push({
+        kind: wrapped.kind,
+        children: cellSegments(
+          raw.slice(wrapped.mark, -wrapped.mark),
+          depth + 1,
+          base + node.from + wrapped.mark,
+        ),
+      })
+    } else if (node.name === 'Math' && raw.length > 2 && raw.slice(1, -1).trim() !== '') {
+      const inner = raw.slice(1, -1)
+      push({ kind: 'math', source: inner.trim(), display: /^\s/.test(inner) && /\s$/.test(inner) })
+    } else if (node.name === 'Raw' && /^`[^`\n]+`$/.test(raw)) {
+      push({ kind: 'code', text: raw.slice(1, -1) })
+    } else if (node.name === 'Escape') {
+      push({ kind: 'text', text: raw.slice(1), from: base + node.from + 1 })
+    } else plain(node.from, node.to)
+    at = node.to
+  }
+  plain(at, text.length)
+  return out
+}
+
+/** The words of `#footnote[words]`, or null for any other call. */
+function footnoteIn(node: SyntaxNode, text: string): string | null {
+  const name = node.getChild('FuncName')
+  const content = node.getChild('Content')
+  if (!name || !content || text.slice(name.from, name.to) !== 'footnote') return null
+  return content.to === node.to ? text.slice(content.from + 1, content.to - 1) : null
+}

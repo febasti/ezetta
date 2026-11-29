@@ -1,13 +1,15 @@
+import { completionStatus } from '@codemirror/autocomplete'
 import { redo, undo } from '@codemirror/commands'
 import { WidgetType } from '@codemirror/view'
 import type { EditorView } from '@codemirror/view'
 import { chipText } from '@core/bib/cite'
+import { cellSegments } from '@core/typst/cells'
+import type { CellSegment } from '@core/typst/cells'
 import { newId } from '@core/typst/ids'
 import {
   captionEdit,
   cellAt,
   cellEdit,
-  cellSegments,
   clearCells,
   columnWidth,
   gridText,
@@ -22,11 +24,16 @@ import {
   spanGrid,
   stepCell,
 } from '@core/typst/tables'
-import type { Align, CellRange, CellSegment, Step, TableModel } from '@core/typst/tables'
+import type { Align, CellRange, Step, TableModel } from '@core/typst/tables'
 import { CAPTION, captionLabel, paintCaption } from './caption'
-import { citeConfig } from './citeState'
-import { activeTableField, setActiveTable, tableAtPos } from './tableState'
-import type { TableConfig, TableView } from './tableState'
+import { citeConfig, openCite } from './citeState'
+import { footnoteField, openNote } from './footnoteState'
+import { activeTableField, cellMarkCard, setActiveTable, tableAtPos } from './tableState'
+import { attachChipTooltip } from './chipTooltip'
+import type { CellEditorHandle, CellMark, TableConfig, TableView } from './tableState'
+import { drawOutcome, drawSource } from './mathDraw'
+import { mathConfig } from './mathState'
+import { chipText as refChipText, refConfig, refField, resolve } from './refState'
 import { el } from './dom'
 import { sameData } from './sameData'
 
@@ -42,13 +49,27 @@ import { sameData } from './sameData'
  */
 
 /** What the handlers of one drawn table need, kept up to date when it is redrawn. */
+/**
+ * What a table draws besides its own text, so that it is drawn again when one of them changes:
+ * the marks that lie in it, and what its cross-references print (one string for all of them).
+ */
+export interface TableExtras {
+  marks: readonly CellMark[]
+  refs: string
+  /** The numbers of the footnotes in the table, as one string. */
+  notes: string
+}
+
 interface Context {
   table: TableView
   config: TableConfig
   view: EditorView
   readOnly: boolean
-  /** The cell that is a text field right now. */
+  extras: TableExtras
+  /** The cell that is being typed in right now. */
   active: { row: number; column: number } | null
+  /** The small editor of that cell. */
+  editor: CellEditorHandle | null
   /** The pointer is down on a cell: moving it onto another chooses the cells between. */
   dragging: boolean
 }
@@ -70,35 +91,211 @@ function current(root: HTMLElement): TableView | null {
 
 // --- drawing a cell -------------------------------------------------------------------------------
 
-function drawSegments(parent: HTMLElement, segments: CellSegment[], view: EditorView): void {
+/** What a cell is drawn with besides its text: where it starts in the sheet, and the marks in it. */
+interface Drawing {
+  view: EditorView
+  /** Where the cell's text starts in the sheet; null for a cell that is not in the text. */
+  from: number | null
+  marks: readonly CellMark[]
+}
+
+/**
+ * A piece of plain text, with the marks that lie in it: the marked words are wrapped, with the
+ * classes the editor gives the same marks in the text.
+ */
+function drawText(parent: HTMLElement, text: string, start: number, drawing: Drawing): void {
+  const at = drawing.from === null ? null : drawing.from + start
+  const marks =
+    at === null ? [] : drawing.marks.filter((m) => m.from < at + text.length && m.to > at)
+  if (at === null || marks.length === 0) {
+    parent.append(document.createTextNode(text))
+    return
+  }
+  // The places where a mark starts or ends cut the text into runs that are each marked alike.
+  const cuts = new Set([0, text.length])
+  for (const mark of marks) {
+    cuts.add(Math.max(0, mark.from - at))
+    cuts.add(Math.min(text.length, mark.to - at))
+  }
+  const points = [...cuts].sort((x, y) => x - y)
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const [from, to] = [points[i]!, points[i + 1]!]
+    const here = marks.filter((m) => m.from - at <= from && m.to - at >= to)
+    const node = document.createTextNode(text.slice(from, to))
+    if (here.length === 0) parent.append(node)
+    else {
+      const span = el('span', here.map((m) => m.kind).join(' '))
+      const title = here.find((m) => m.title !== '')?.title
+      const card = drawing.view.state.facet(cellMarkCard)
+      // What the mark is about: a card with what can be done, or else its words as a tooltip. The
+      // card asks for the place where the word is now, since the text above may have moved.
+      if (title && card) {
+        const offset = start + from
+        attachChipTooltip(
+          span,
+          () => {
+            const at = placeOf(span, offset)
+            return at === null ? null : card(drawing.view, at)
+          },
+          true,
+        )
+      } else if (title) span.title = title
+      span.append(node)
+      parent.append(span)
+    }
+  }
+}
+
+/**
+ * Where a place of a cell's text is in the sheet now, asked from an element that is drawn in the
+ * cell: the text above the table may have moved since the cell was drawn.
+ */
+function placeOf(element: HTMLElement, offset: number): number | null {
+  const cell = element.closest<HTMLElement>('td, th')
+  const root = element.closest<HTMLElement>('.cm-table-block')
+  const table = root && current(root)
+  const at = table?.rows[Number(cell?.dataset['row'])]?.[Number(cell?.dataset['column'])]
+  return at ? at.from + offset : null
+}
+
+/**
+ * A footnote in a cell: its mark with the number it has in the sheet, as in the text. A click opens
+ * the note where the notes are written (in the margin, below the text, or in a card), not the cell.
+ */
+function noteMark(segment: { text: string; from: number }, drawing: Drawing): HTMLElement {
+  const { view } = drawing
+  const at = drawing.from === null ? null : drawing.from + segment.from
+  const note = view.state.field(footnoteField, false)?.find((n) => n.from === at)
+  const mark = el('sup', 'cm-footnote-marker')
+  mark.dataset['noteMark'] = ''
+  mark.textContent = note ? String(note.number) : '*'
+  mark.title = segment.text
+  mark.setAttribute('role', 'button')
+  mark.setAttribute('aria-label', segment.text)
+  mark.addEventListener('mousedown', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+  })
+  mark.addEventListener('click', (event) => {
+    event.stopPropagation()
+    const now = placeOf(mark, segment.from)
+    if (now !== null) openNote(view, now)
+  })
+  return mark
+}
+
+/**
+ * Where the mark of a footnote in a table is on the screen, for the note beside it in the margin:
+ * the table is a widget over its source, so the place of the note in the text has no place of its
+ * own on the screen. Null for a note that is in no table, or whose table is not drawn.
+ */
+export function noteMarkAt(view: EditorView, from: number): DOMRect | null {
+  const table = tableAtPos(view.state, from)
+  if (!table) return null
+  const notes = (view.state.field(footnoteField, false) ?? []).filter(
+    (note) => note.from >= table.from && note.to <= table.end,
+  )
+  const index = notes.findIndex((note) => note.from === from)
+  for (const root of view.contentDOM.querySelectorAll<HTMLElement>('.cm-table-block')) {
+    if (current(root)?.from !== table.from) continue
+    // The cell that is being typed in has its marks twice: in its editor, and in its drawing,
+    // which is out of sight meanwhile and has no place.
+    const mark = [...root.querySelectorAll<HTMLElement>('[data-note-mark]')].filter(
+      (element) => !element.closest('[hidden]'),
+    )[index]
+    return mark ? mark.getBoundingClientRect() : null
+  }
+  return null
+}
+
+/** A cross-reference as the chip the text has for it: what the PDF prints, marked when it points at nothing. */
+function refChip(label: string, supplement: string | null, view: EditorView): HTMLElement {
+  const index = view.state.field(refField, false)
+  const resolved = index ? resolve(index, label) : ({ state: 'missing' } as const)
+  const chip = el('span', 'cm-xref' + (resolved.state === 'ok' ? '' : ` ${resolved.state}`))
+  chip.textContent = refChipText(
+    { from: 0, to: 0, label, supplement, long: false },
+    resolved,
+    view.state.facet(refConfig),
+  )
+  return chip
+}
+
+/** A formula as the compiler draws it: at once if the drawing is known, its source until it comes. */
+function formula(source: string, display: boolean, view: EditorView): HTMLElement {
+  const node = el('span', 'cm-math-widget')
+  node.dataset['block'] = 'false'
+  node.setAttribute('role', 'math')
+  node.setAttribute('aria-label', source)
+  const { service } = view.state.facet(mathConfig)
+  const options = { source, inline: true }
+  const known = service?.peek(source, display)
+  if (known) drawOutcome(node, known, options)
+  else {
+    drawSource(node, `$${source}$`)
+    void service?.get(source, display).then((outcome) => {
+      if (!node.isConnected) return
+      drawOutcome(node, outcome, options)
+      view.requestMeasure()
+    })
+  }
+  return node
+}
+
+function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Drawing): void {
+  const { view } = drawing
   for (const segment of segments) {
-    if (segment.kind === 'text') parent.append(document.createTextNode(segment.text))
+    if (segment.kind === 'text') drawText(parent, segment.text, segment.from, drawing)
     else if (segment.kind === 'cite') {
       const config = view.state.facet(citeConfig)
       const entry = config.lookup(segment.key)
       const chip = el('span', 'cm-cite' + (entry ? '' : ' missing'))
       chip.textContent = entry
-        ? chipText(entry, { language: config.language, supplement: segment.supplement })
+        ? chipText(entry, {
+            language: config.language,
+            supplement: segment.supplement,
+            form: segment.form,
+          })
         : segment.key
+      // A press on the chip opens the citation's own editor, in the cell's editor: the cell is
+      // typed in with the caret at the citation, and its window opens on it.
+      chip.addEventListener('mousedown', (event) => {
+        const cell = chip.closest<HTMLElement>('td, th')
+        const root = chip.closest<HTMLElement>('.cm-table-block')
+        const ctx = root && contexts.get(root)
+        if (event.button !== 0 || event.shiftKey || !cell || !root || !ctx || ctx.readOnly) return
+        event.preventDefault()
+        event.stopPropagation()
+        activate(root, Number(cell.dataset['row']), Number(cell.dataset['column']), {
+          from: segment.from,
+          to: segment.from,
+        })
+        if (ctx.editor) openCite(ctx.editor.view, segment.from)
+      })
       parent.append(chip)
+    } else if (segment.kind === 'note') parent.append(noteMark(segment, drawing))
+    else if (segment.kind === 'ref') parent.append(refChip(segment.label, segment.supplement, view))
+    else if (segment.kind === 'math') parent.append(formula(segment.source, segment.display, view))
+    else if (segment.kind === 'code') {
+      const code = el('code', 'cm-raw')
+      code.textContent = segment.text
+      parent.append(code)
     } else {
-      const node = el(segment.kind === 'emphasis' ? 'em' : 'strong')
-      drawSegments(node, segment.children, view)
+      const node =
+        segment.kind === 'highlight'
+          ? el('span', 'cm-highlight')
+          : el(segment.kind === 'emphasis' ? 'em' : 'strong')
+      drawSegments(node, segment.children, drawing)
       parent.append(node)
     }
   }
 }
 
 /** The cell as it is read: its source with the markup drawn. */
-function drawCell(shown: HTMLElement, text: string, view: EditorView): void {
+function drawCell(shown: HTMLElement, text: string, drawing: Drawing): void {
   shown.replaceChildren()
-  drawSegments(shown, cellSegments(text), view)
+  drawSegments(shown, cellSegments(text), drawing)
   shown.classList.toggle('empty', text.trim() === '')
-}
-
-function autosize(field: HTMLTextAreaElement): void {
-  field.style.height = 'auto'
-  field.style.height = `${field.scrollHeight}px`
 }
 
 // --- building and updating the DOM ----------------------------------------------------------------
@@ -159,11 +356,9 @@ function buildTable(root: HTMLElement, table: TableView): HTMLTableElement {
       const shown = el('div', 'cm-table-shown')
       cell.append(shown)
       if (!ctx.readOnly) {
-        const field = el('textarea', 'cm-table-field')
-        field.rows = 1
+        // Where the cell's small editor is mounted while the cell is being typed in.
+        const field = el('div', 'cm-table-field')
         field.hidden = true
-        field.spellcheck = false
-        field.setAttribute('aria-label', ctx.config.labels.cell(r + 1, c + 1))
         cell.append(field)
         wireCell(root, cell, field, r, c)
       }
@@ -188,20 +383,28 @@ function fillTable(root: HTMLElement, table: TableView): void {
     for (const [name, className] of Object.entries(ALIGN_CLASS))
       if (className) cell.classList.toggle(className, align[c] === name)
     const shown = cell.querySelector<HTMLElement>('.cm-table-shown')!
-    if (shown.dataset['text'] !== text) {
-      drawCell(shown, text, ctx.view)
-      shown.dataset['text'] = text
+    // A cell is drawn again when its text changed, or what is drawn over it: the marks in it, and
+    // what its cross-references print.
+    const at = table.rows[r]?.[c] ?? null
+    const marks = at ? ctx.extras.marks.filter((m) => m.from < at.to && m.to > at.from) : []
+    const key = [
+      text,
+      ctx.extras.refs,
+      ctx.extras.notes,
+      ...marks.map((m) => `${m.from - at!.from}:${m.to - at!.from}:${m.kind}:${m.title}`),
+    ].join('\u0000')
+    if (shown.dataset['text'] !== key) {
+      drawCell(shown, text, { view: ctx.view, from: at?.from ?? null, marks })
+      shown.dataset['text'] = key
     }
-    const field = cell.querySelector<HTMLTextAreaElement>('.cm-table-field')
+    const field = cell.querySelector<HTMLElement>('.cm-table-field')
     if (field) {
       field.classList.toggle('align-right', align[c] === 'right')
       field.classList.toggle('align-center', align[c] === 'center')
-      // Undo or an outside change: the field shows the text of the document, unless it holds text
-      // the document cannot (brackets that do not match yet).
-      if (!field.hidden && field.value !== text && field.getAttribute('aria-invalid') !== 'true') {
-        field.value = text
-        autosize(field)
-      }
+      // Undo or an outside change: the cell's editor shows the text of the document, unless it
+      // holds text the document cannot (brackets that do not match yet).
+      const editing = ctx.active?.row === r && ctx.active.column === c ? ctx.editor : null
+      if (editing && field.getAttribute('aria-invalid') !== 'true') editing.setText(text)
     }
   }
 }
@@ -269,11 +472,12 @@ function label(table: TableView, ctx: Context): string {
 // --- editing a cell -------------------------------------------------------------------------------
 
 /** Where the caret goes in a cell that takes the editing; `keep` leaves it where it is in a cell that has it. */
-type Caret = 'start' | 'end' | 'all' | 'keep'
+type Caret = 'start' | 'end' | 'all' | 'keep' | { from: number; to: number }
 
 /**
- * Makes a cell a text field, with the focus in it. A place a merged cell covers stands for that
- * cell. While the editor is being updated (`later`), the state hears of the cell afterwards.
+ * Makes a cell the one that is typed in: its small editor is mounted in it and has the focus. A
+ * place a merged cell covers stands for that cell. While the editor is being updated (`later`),
+ * the state hears of the cell afterwards.
  */
 function activate(
   root: HTMLElement,
@@ -284,29 +488,42 @@ function activate(
 ): void {
   const ctx = contexts.get(root)
   const table = current(root)
-  if (!ctx || !table || ctx.readOnly) return
+  const mount = ctx?.config.mountEditor
+  if (!ctx || !table || ctx.readOnly || !mount) return
   const { row, column } = cellAt(table.model, atRow, atColumn)
   const cell = root.querySelector<HTMLElement>(`[data-row="${row}"][data-column="${column}"]`)
-  const field = cell?.querySelector<HTMLTextAreaElement>('.cm-table-field')
+  const field = cell?.querySelector<HTMLElement>('.cm-table-field')
   if (!cell || !field) return
-  if (ctx.active && (ctx.active.row !== row || ctx.active.column !== column))
-    deactivateCell(root, ctx.active.row, ctx.active.column)
+  const same = ctx.active?.row === row && ctx.active.column === column && ctx.editor !== null
+  if (ctx.active && !same) deactivateCell(root, ctx.active.row, ctx.active.column)
   ctx.active = { row, column }
   const text = table.model.rows[row]?.[column] ?? ''
   // The cell is being typed in and holds the text already: its caret stays where the writer has it.
   const kept =
-    caret === 'keep' && !field.hidden && field.value === text
-      ? ([field.selectionStart, field.selectionEnd] as const)
-      : null
+    caret === 'keep' && same && ctx.editor!.text() === text ? ctx.editor!.selection() : null
+  if (!same) {
+    ctx.editor = mount(field, ctx.view, {
+      text,
+      label: ctx.config.labels.cell(row + 1, column + 1),
+      // Where the cell is now: the text above it may have moved since.
+      at: () => {
+        const now = current(root)
+        return now?.rows[row]?.[column]?.from ?? null
+      },
+      onInput: (value) => typed(root, field, row, column, value),
+    })
+  } else ctx.editor!.setText(text)
+  const editor = ctx.editor!
   field.hidden = false
   cell.querySelector<HTMLElement>('.cm-table-shown')!.hidden = true
-  if (field.value !== text) field.value = text
   field.removeAttribute('aria-invalid')
-  autosize(field)
-  field.focus()
-  const at = caret === 'start' ? 0 : field.value.length
-  if (kept) field.setSelectionRange(kept[0], kept[1])
-  else field.setSelectionRange(caret === 'all' ? 0 : at, at)
+  field.removeAttribute('title')
+  editor.focus()
+  const end = editor.text().length
+  if (kept) editor.select(kept.from, kept.to)
+  else if (typeof caret === 'object') editor.select(caret.from, caret.to)
+  else if (caret === 'start') editor.select(0, 0)
+  else editor.select(caret === 'all' ? 0 : end, end)
   cell.classList.add('editing')
   const mark = (): void => {
     const now = current(root)
@@ -321,13 +538,64 @@ function activate(
   else mark()
 }
 
+/** Takes the small editor out of a cell, which is drawn again. */
 function deactivateCell(root: HTMLElement, row: number, column: number): void {
+  const ctx = contexts.get(root)
   const cell = root.querySelector<HTMLElement>(`[data-row="${row}"][data-column="${column}"]`)
-  const field = cell?.querySelector<HTMLTextAreaElement>('.cm-table-field')
+  const field = cell?.querySelector<HTMLElement>('.cm-table-field')
+  closeEditor(ctx)
   if (!cell || !field) return
   field.hidden = true
+  field.removeAttribute('aria-invalid')
+  field.removeAttribute('title')
   cell.querySelector<HTMLElement>('.cm-table-shown')!.hidden = false
   cell.classList.remove('editing')
+}
+
+/**
+ * Ends the small editor of a table. It may be in the middle of telling what was typed (a key that
+ * made the table write itself anew), so it is taken away once that is done.
+ */
+function closeEditor(ctx: Context | undefined): void {
+  const editor = ctx?.editor
+  if (!ctx || !editor) return
+  ctx.editor = null
+  queueMicrotask(() => {
+    editor.view.dom.remove()
+    editor.destroy()
+  })
+}
+
+/**
+ * What was typed in a cell goes into the sheet at once: only the text of that cell changes. Text
+ * with brackets that do not match is held back, and the cell says so.
+ */
+function typed(
+  root: HTMLElement,
+  field: HTMLElement,
+  row: number,
+  column: number,
+  value: string,
+): void {
+  const ctx = contexts.get(root)
+  const table = current(root)
+  if (!ctx || !table) return
+  if (!isCellText(value)) {
+    field.setAttribute('aria-invalid', 'true')
+    field.title = ctx.config.labels.invalid
+    return
+  }
+  field.removeAttribute('aria-invalid')
+  field.removeAttribute('title')
+  const edit = cellEdit(table, row, column, value)
+  if (edit) ctx.view.dispatch({ changes: edit, userEvent: 'input.type' })
+  else if (table.ragged || table.model.rows[row]?.[column] !== value) {
+    // A cell that is not in the text yet: the table is written out in full, and the typing goes on.
+    const model = { ...table.model, rows: table.model.rows.map((r) => [...r]) }
+    model.rows[row]![column] = value
+    applyModel(ctx.view, table, model, { row, column }, 'keep')
+  }
+  ctx.view.requestMeasure()
 }
 
 function deactivateAll(root: HTMLElement): void {
@@ -406,14 +674,47 @@ export function focusTableCell(
   }
 }
 
+/** The cell that is being typed in: its small editor, which cell it is, and where its text is in the sheet. */
+export interface EditedCell {
+  /** The cell's own editor. */
+  editor: CellEditorHandle
+  /** Where the table starts. */
+  table: number
+  row: number
+  column: number
+  /** Where the cell's text starts in the sheet. */
+  from: number
+}
+
+/** The cell of the sheet that is being typed in, if one is. */
+export function editedCell(view: EditorView): EditedCell | null {
+  for (const root of view.contentDOM.querySelectorAll<HTMLElement>('.cm-table-block')) {
+    const ctx = contexts.get(root)
+    const table = current(root)
+    if (!ctx?.active || !ctx.editor || !table) continue
+    const { row, column } = ctx.active
+    const cell = table.rows[row]?.[column]
+    return cell ? { editor: ctx.editor, table: table.from, row, column, from: cell.from } : null
+  }
+  return null
+}
+
 function wireCell(
   root: HTMLElement,
   cell: HTMLElement,
-  field: HTMLTextAreaElement,
+  field: HTMLElement,
   row: number,
   column: number,
 ): void {
   const ctxOf = () => contexts.get(root)!
+  /** The small editor, if this is the cell being typed in and the event is from its text. */
+  const editorFor = (event: Event): CellEditorHandle | null => {
+    const ctx = contexts.get(root)
+    const editor = ctx?.active?.row === row && ctx.active.column === column ? ctx.editor : null
+    return editor && event.target instanceof Node && editor.view.contentDOM.contains(event.target)
+      ? editor
+      : null
+  }
   // The click does not move the caret of the text: the cell takes the editing. With Shift it
   // chooses the cells from the one being edited to this one.
   cell.addEventListener('mousedown', (event) => {
@@ -431,7 +732,8 @@ function wireCell(
       if (now) now.dragging = false
     }
     window.addEventListener('mouseup', up, { once: true })
-    if (event.target === field) {
+    // A press in the cell's own editor is the editor's: it puts the caret, opens a chip.
+    if (event.target instanceof Node && field.contains(event.target)) {
       if (chosen(root)) chooseTo(root, row, column)
       return
     }
@@ -447,130 +749,131 @@ function wireCell(
     chooseTo(root, row, column)
   })
 
-  field.addEventListener('input', () => {
-    const ctx = ctxOf()
-    const table = current(root)
-    if (!table) return
-    autosize(field)
-    if (!isCellText(field.value)) {
-      field.setAttribute('aria-invalid', 'true')
-      field.title = ctx.config.labels.invalid
-      return
-    }
-    field.removeAttribute('aria-invalid')
-    field.removeAttribute('title')
-    const edit = cellEdit(table, row, column, field.value)
-    if (edit) ctx.view.dispatch({ changes: edit, userEvent: 'input.type' })
-    else if (table.ragged || table.model.rows[row]?.[column] !== field.value) {
-      // A cell that is not in the text yet: the table is written out in full, and the typing goes on.
-      const model = { ...table.model, rows: table.model.rows.map((r) => [...r]) }
-      model.rows[row]![column] = field.value
-      applyModel(ctx.view, table, model, { row, column }, 'keep')
-    }
-    ctx.view.requestMeasure()
-  })
-
-  field.addEventListener('keydown', (event) => {
-    const ctx = ctxOf()
-    const table = current(root)
-    if (!table) return
-    const { model } = table
-    const mod = event.metaKey || event.ctrlKey
-    const atStart = field.selectionStart === 0 && field.selectionEnd === 0
-    const atEnd =
-      field.selectionStart === field.value.length && field.selectionEnd === field.value.length
-    const firstLine = !field.value.slice(0, field.selectionStart).includes('\n')
-    const lastLine = !field.value.slice(field.selectionEnd).includes('\n')
-    const arrow = ARROWS[event.key]
-    const to = chosen(root) ? ctx.view.state.field(activeTableField)!.to : null
-    /** Goes to the cell a step away; false at the edge of the table. */
-    const go = (step: Step, caret: 'start' | 'end' | 'all' = 'all'): boolean => {
-      const next = stepCell(model, row, column, step)
-      if (next) activate(root, next.row, next.column, caret)
-      return next !== null
-    }
-    if (arrow && event.shiftKey && !mod) {
-      // Shift and an arrow key where the text of the cell ends: the cells are chosen, from this
-      // one on. Inside the text they choose text, as in every field.
-      const edge = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? atStart : atEnd
-      if (!to && !edge) return
-      event.preventDefault()
-      const far = to ?? { row, column }
-      const next = stepCell(model, far.row, far.column, arrow)
-      if (next) chooseTo(root, next.row, next.column)
-      return
-    }
-    if (to) {
-      const modifier = ['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)
-      if (event.key === 'Escape') {
+  // The keys that move between the cells are heard before the cell's editor hears them; every
+  // other key is the editor's.
+  field.addEventListener(
+    'keydown',
+    (event) => {
+      const editor = editorFor(event)
+      const ctx = ctxOf()
+      const table = current(root)
+      if (!editor || !table) return
+      // A menu of the editor is open (the works after `@`): its keys choose in it.
+      if (completionStatus(editor.view.state) === 'active') return
+      const taken = (): void => {
         event.preventDefault()
-        chooseTo(root, row, column)
+        event.stopPropagation()
+      }
+      const { model } = table
+      const mod = event.metaKey || event.ctrlKey
+      const value = editor.text()
+      const { from: start, to: end } = editor.selection()
+      const atStart = start === 0 && end === 0
+      const atEnd = start === value.length && end === value.length
+      const firstLine = !value.slice(0, start).includes('\n')
+      const lastLine = !value.slice(end).includes('\n')
+      const arrow = ARROWS[event.key]
+      const to = chosen(root) ? ctx.view.state.field(activeTableField)!.to : null
+      /** Goes to the cell a step away; false at the edge of the table. */
+      const go = (step: Step, caret: 'start' | 'end' | 'all' = 'all'): boolean => {
+        const next = stepCell(model, row, column, step)
+        if (next) activate(root, next.row, next.column, caret)
+        return next !== null
+      }
+      if (arrow && event.shiftKey && !mod) {
+        // Shift and an arrow key where the text of the cell ends: the cells are chosen, from this
+        // one on. Inside the text they choose text, as in every field.
+        const edge = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? atStart : atEnd
+        if (!to && !edge) return
+        taken()
+        const far = to ?? { row, column }
+        const next = stepCell(model, far.row, far.column, arrow)
+        if (next) chooseTo(root, next.row, next.column)
         return
       }
-      if (event.key === 'Backspace' || event.key === 'Delete') {
-        event.preventDefault()
-        applyModel(ctx.view, table, clearCells(model, chosen(root)!), { row, column })
-        return
+      if (to) {
+        const modifier = ['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)
+        if (event.key === 'Escape') {
+          taken()
+          chooseTo(root, row, column)
+          return
+        }
+        if (event.key === 'Backspace' || event.key === 'Delete') {
+          taken()
+          applyModel(ctx.view, table, clearCells(model, chosen(root)!), { row, column })
+          return
+        }
+        // Any other key is for the one cell again (but a shortcut, as for copying, keeps the cells).
+        if (!modifier && !mod) chooseTo(root, row, column)
       }
-      // Any other key is for the one cell again (but a shortcut, as for copying, keeps the cells).
-      if (!modifier && !mod) chooseTo(root, row, column)
-    }
-    if (mod && event.key.toLowerCase() === 'z') {
-      // One undo history: the sheet's, not the field's own.
-      event.preventDefault()
-      if (event.shiftKey) redo(ctx.view)
-      else undo(ctx.view)
-      paintRange(root)
-    } else if (mod && event.key.toLowerCase() === 'y') {
-      event.preventDefault()
-      redo(ctx.view)
-      paintRange(root)
-    } else if (event.key === 'Tab') {
-      event.preventDefault()
-      if (!go(event.shiftKey ? 'previous' : 'next')) exit(root)
-    } else if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      if (!go('down')) {
-        // Enter in the last row adds a row: typing a table in goes on without the mouse. The
-        // footer closes the table, so Enter in its last row leaves it.
-        if (model.footerRows > 0) exit(root)
-        else
-          applyModel(ctx.view, table, insertRow(model, model.rows.length), {
-            row: model.rows.length,
-            column,
-          })
+      if (mod && event.key.toLowerCase() === 'z') {
+        // One undo history: the sheet's, not the cell's own.
+        taken()
+        if (event.shiftKey) redo(ctx.view)
+        else undo(ctx.view)
+        paintRange(root)
+      } else if (mod && event.key.toLowerCase() === 'y') {
+        taken()
+        redo(ctx.view)
+        paintRange(root)
+      } else if (event.key === 'Tab') {
+        taken()
+        if (!go(event.shiftKey ? 'previous' : 'next')) exit(root)
+      } else if (event.key === 'Enter' && !event.shiftKey) {
+        taken()
+        if (!go('down')) {
+          // Enter in the last row adds a row: typing a table in goes on without the mouse. The
+          // footer closes the table, so Enter in its last row leaves it.
+          if (model.footerRows > 0) exit(root)
+          else
+            applyModel(ctx.view, table, insertRow(model, model.rows.length), {
+              row: model.rows.length,
+              column,
+            })
+        }
+      } else if (event.key === 'Escape') {
+        taken()
+        exit(root)
+      } else if (event.key === 'ArrowUp' && firstLine && !event.shiftKey) {
+        if (go('up')) taken()
+      } else if (event.key === 'ArrowDown' && lastLine && !event.shiftKey) {
+        if (go('down')) taken()
+      } else if (event.key === 'ArrowLeft' && atStart && !mod && !event.shiftKey) {
+        if (go('left', 'end')) taken()
+      } else if (event.key === 'ArrowRight' && atEnd && !mod && !event.shiftKey) {
+        if (go('right', 'start')) taken()
       }
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      exit(root)
-    } else if (event.key === 'ArrowUp' && firstLine && !event.shiftKey) {
-      if (go('up')) event.preventDefault()
-    } else if (event.key === 'ArrowDown' && lastLine && !event.shiftKey) {
-      if (go('down')) event.preventDefault()
-    } else if (event.key === 'ArrowLeft' && atStart && !mod && !event.shiftKey) {
-      if (go('left', 'end')) event.preventDefault()
-    } else if (event.key === 'ArrowRight' && atEnd && !mod && !event.shiftKey) {
-      if (go('right', 'start')) event.preventDefault()
-    }
-  })
+    },
+    true,
+  )
 
   // Several chosen cells are copied as a spreadsheet takes them: lines, and tabs between the cells.
-  field.addEventListener('copy', (event) => {
-    const table = current(root)
-    const range = chosen(root)
-    if (!table || !range || !event.clipboardData) return
-    event.preventDefault()
-    event.clipboardData.setData('text/plain', gridText(table.model, range))
-  })
+  field.addEventListener(
+    'copy',
+    (event) => {
+      const table = current(root)
+      const range = chosen(root)
+      if (!editorFor(event) || !table || !range || !event.clipboardData) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.clipboardData.setData('text/plain', gridText(table.model, range))
+    },
+    true,
+  )
 
   // Several cells copied from a spreadsheet fill the table from here, which grows if it must.
-  field.addEventListener('paste', (event) => {
-    const grid = parseGrid(event.clipboardData?.getData('text/plain') ?? '')
-    const table = current(root)
-    if (!grid || !table) return
-    event.preventDefault()
-    applyModel(ctxOf().view, table, pasteGrid(table.model, row, column, grid), { row, column })
-  })
+  field.addEventListener(
+    'paste',
+    (event) => {
+      const grid = parseGrid(event.clipboardData?.getData('text/plain') ?? '')
+      const table = current(root)
+      if (!editorFor(event) || !grid || !table) return
+      event.preventDefault()
+      event.stopPropagation()
+      applyModel(ctxOf().view, table, pasteGrid(table.model, row, column, grid), { row, column })
+    },
+    true,
+  )
 
   field.addEventListener('focusout', (event) => {
     const next = event.relatedTarget as Node | null
@@ -593,6 +896,7 @@ export class TableWidget extends WidgetType {
     private readonly table: TableView,
     private readonly config: TableConfig,
     private readonly flags: { selected: boolean; readOnly: boolean },
+    private readonly extras: TableExtras = { marks: [], refs: '', notes: '' },
   ) {
     super()
   }
@@ -603,6 +907,10 @@ export class TableWidget extends WidgetType {
     return (
       a.number === b.number &&
       sameData(a.model, b.model) &&
+      a.from === b.from &&
+      other.extras.refs === this.extras.refs &&
+      other.extras.notes === this.extras.notes &&
+      sameData(other.extras.marks, this.extras.marks) &&
       other.flags.selected === this.flags.selected &&
       other.config.labels === this.config.labels &&
       other.config.supplement === this.config.supplement &&
@@ -631,7 +939,9 @@ export class TableWidget extends WidgetType {
       config: this.config,
       view,
       readOnly: this.flags.readOnly,
+      extras: this.extras,
       active: null,
+      editor: null,
       dragging: false,
     })
     const scroll = el('div', 'cm-table-scroll')
@@ -692,6 +1002,7 @@ export class TableWidget extends WidgetType {
     ctx.config = this.config
     ctx.view = view
     ctx.readOnly = this.flags.readOnly
+    ctx.extras = this.extras
     const shape = shapeOf(this.table)
     if (dom.dataset['shape'] !== shape) {
       // Rows or columns came or went: the grid is drawn again, and the editing goes on in the
@@ -699,6 +1010,8 @@ export class TableWidget extends WidgetType {
       dom.dataset['shape'] = shape
       const active = ctx.active
       const old = dom.querySelector('table')!
+      // The cell's editor goes with the old grid; the cell gets a new one below.
+      closeEditor(ctx)
       old.replaceWith(buildTable(dom, this.table))
       ctx.active = null
       this.paint(dom)
@@ -722,6 +1035,7 @@ export class TableWidget extends WidgetType {
   }
 
   override destroy(dom: HTMLElement): void {
+    closeEditor(contexts.get(dom))
     contexts.delete(dom)
   }
 }

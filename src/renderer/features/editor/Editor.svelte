@@ -77,6 +77,7 @@
   import { footnoteLabels } from './footnoteLabels'
   import { quoteLabels } from './quoteLabels'
   import { tableLabels } from './tableLabels'
+  import { mountCellEditor } from './cellEditor'
   import { chooseAndReplace, imageFilesOf, importFiles } from './images'
   import { pasteText, rememberCopies } from './pasteText'
   import { skipGaps } from '../../editor/paragraphCaret'
@@ -314,6 +315,7 @@
       supplement: headingNumbering.captionSupplement('tbl', project.snapshot?.language ?? 'de'),
       separator: headingNumbering.captionMark('tbl'),
       labels: tableLabels(),
+      mountEditor: mountCellEditor,
     })
   }
 

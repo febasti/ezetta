@@ -99,6 +99,16 @@ function markupRanges(unit: ProofUnit): [number, number][] {
 }
 
 /** The issues of one unit, with positions in the source. */
+/**
+ * What the checker says about the start and the end of a sentence. A cell of a table is often a
+ * word or two and no sentence, so these do not count there.
+ */
+const SENTENCE_RULES: ReadonlySet<string> = new Set([
+  'UPPERCASE_SENTENCE_START',
+  'PUNCTUATION_PARAGRAPH_END',
+  'PUNCTUATION_PARAGRAPH_END2',
+])
+
 export function issuesOf(
   unit: ProofUnit,
   matches: readonly CheckerMatch[],
@@ -107,6 +117,7 @@ export function issuesOf(
   const markup = markupRanges(unit)
   const out: ProofIssue[] = []
   for (const match of matches) {
+    if (unit.fragment && SENTENCE_RULES.has(match.rule.id)) continue
     const start = match.offset
     const end = match.offset + match.length
     if (match.length <= 0 || end > unit.to - unit.from) continue
@@ -114,8 +125,13 @@ export function issuesOf(
     if (markup.some(([a, b]) => a <= start && end <= b)) continue
     const from = unit.from + start
     const to = unit.from + end
-    const lineStart = doc.lastIndexOf('\n', from - 1) + 1
-    const lineEndAt = doc.indexOf('\n', to)
+    // What is around the words in the list of issues: their line, or for a cell of a table and a
+    // caption only its own words, not the calls and brackets beside them.
+    const lineStart = Math.max(doc.lastIndexOf('\n', from - 1) + 1, unit.fragment ? unit.from : 0)
+    const lineBreak = doc.indexOf('\n', to)
+    const lineEndAt = unit.fragment
+      ? Math.min(lineBreak < 0 ? doc.length : lineBreak, unit.to)
+      : lineBreak
     out.push({
       from,
       to,

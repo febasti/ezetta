@@ -9,8 +9,8 @@ import type { FootnoteConfig, NoteView } from '../footnoteState'
 import { activeMathField, isBlockWidget, mathConfig, mathField } from '../mathState'
 import type { ActiveMath, MathConfig } from '../mathState'
 import { MathWidget } from '../mathWidget'
-import { refConfig, refField } from '../refState'
-import { tableConfig, tableField } from '../tableState'
+import { chipText as refChipText, refConfig, refField, resolve } from '../refState'
+import { cellMarksIn, tableConfig, tableField } from '../tableState'
 import type { TableConfig, TableView } from '../tableState'
 import { TableWidget } from '../tableWidget'
 import { mark } from './builder'
@@ -85,6 +85,37 @@ export class EmbedMarkup {
     )
   }
 
+  /** The numbers of the footnotes in a table: the table is drawn again when one of them changes. */
+  private noteNumbersIn(table: { from: number; end: number }): string {
+    const out: number[] = []
+    for (const note of this.notesByStart.values())
+      if (note.from >= table.from && note.to <= table.end) out.push(note.number)
+    return out.join(',')
+  }
+
+  /**
+   * What the cross-references in a table print, as one string: the table is drawn again when a
+   * number they show changes, or a target comes or goes. Empty for a table without one.
+   */
+  private refsIn(table: { from: number; to: number }): string {
+    const source = this.b.doc.sliceString(table.from, table.to)
+    if (!source.includes('@')) return ''
+    const index = this.b.state.field(refField, false)
+    const config = this.b.state.facet(refConfig)
+    const out: string[] = []
+    for (const match of source.matchAll(
+      /@((?:fig|tbl|eq|sec|lst)-[\p{L}\p{N}_:.-]*[\p{L}\p{N}_])/gu,
+    )) {
+      const label = match[1]!
+      const resolved = index ? resolve(index, label) : ({ state: 'missing' } as const)
+      out.push(
+        resolved.state +
+          refChipText({ from: 0, to: 0, label, supplement: null, long: false }, resolved, config),
+      )
+    }
+    return out.join('|')
+  }
+
   /** A table is drawn as a table and edited in place, if it is alone on its lines. */
   table({ node }: Call): boolean {
     const { b } = this
@@ -93,10 +124,16 @@ export class EmbedMarkup {
     const from = b.doc.lineAt(table.from).from
     const to = b.doc.lineAt(table.end).to
     b.addWidget(
-      new TableWidget(table, this.tableSettings, {
-        selected: b.selected(from, to),
-        readOnly: b.state.readOnly,
-      }),
+      new TableWidget(
+        table,
+        this.tableSettings,
+        { selected: b.selected(from, to), readOnly: b.state.readOnly },
+        {
+          marks: cellMarksIn(b.state, table.from, table.end),
+          refs: this.refsIn(table),
+          notes: this.noteNumbersIn(table),
+        },
+      ),
       from,
       to,
       { from, to, block: true },

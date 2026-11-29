@@ -23,6 +23,43 @@ export interface TableConfig {
   }
   /** Opens a table. Without it a table is edited in place; the continuous view opens the sheet. */
   onOpen?: (view: EditorView, from: number) => void
+  /**
+   * Mounts the small editor of the cell that is being typed in, in `host`. Without it the cells
+   * of a table cannot be typed in.
+   */
+  mountEditor?: (
+    host: HTMLElement,
+    view: EditorView,
+    options: CellEditorOptions,
+  ) => CellEditorHandle
+}
+
+/** What the editor of a cell is given. */
+export interface CellEditorOptions {
+  /** The cell's text. */
+  text: string
+  /** The name of the cell, for screen readers. */
+  label: string
+  /** Where the cell's text starts in the sheet now; null while the cell is not in the text. */
+  at: () => number | null
+  /** The text of the cell after something was typed. */
+  onInput: (text: string) => void
+}
+
+/**
+ * The small editor of a cell: an editor of its own with the look and the tools of the text, which
+ * holds the cell's text and nothing else.
+ */
+export interface CellEditorHandle {
+  view: EditorView
+  text: () => string
+  /** What is chosen, as places of the cell's text. */
+  selection: () => { from: number; to: number }
+  select: (from: number, to: number) => void
+  focus: () => void
+  /** The sheet has another text for the cell (undo, a tool): the editor shows it. */
+  setText: (text: string) => void
+  destroy: () => void
 }
 
 const DEFAULT_CONFIG: TableConfig = {
@@ -104,6 +141,53 @@ export function activeRange(state: EditorState): CellRange | null {
   const active = state.field(activeTableField)
   const table = activeTable(state)
   return table && active?.to ? rangeOver(table.model, active, active.to) : null
+}
+
+/**
+ * A stretch of the sheet that is marked in a table's cell: a word the spelling and grammar check
+ * found, or the one the list of issues has open. `kind` is the classes the editor gives the same
+ * mark in the text. A table is a widget over its source, so the marks the editor draws on text do
+ * not show in it: the table draws them itself from this list.
+ */
+export interface CellMark {
+  from: number
+  to: number
+  kind: string
+  /** What is wrong, as a tooltip. */
+  title: string
+}
+
+export const setCellMarks = StateEffect.define<readonly CellMark[]>()
+
+/**
+ * The card a marked word in a cell shows while the pointer rests on it: what the mark at this
+ * place of the sheet is about, with buttons. Null for nothing to show. Without it the word has
+ * its mark's `title` as a plain tooltip.
+ */
+export const cellMarkCard = Facet.define<
+  (view: EditorView, pos: number) => HTMLElement | null,
+  ((view: EditorView, pos: number) => HTMLElement | null) | undefined
+>({ combine: (values) => values[0] })
+
+/** The marks of the sheet, moved along with every change of the text. */
+export const cellMarksField = StateField.define<readonly CellMark[]>({
+  create: () => [],
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setCellMarks)) return effect.value
+    if (!tr.docChanged || value.length === 0) return value
+    return value
+      .map((mark) => ({
+        ...mark,
+        from: tr.changes.mapPos(mark.from, 1),
+        to: tr.changes.mapPos(mark.to, -1),
+      }))
+      .filter((mark) => mark.to > mark.from)
+  },
+})
+
+/** The marks that lie in a stretch of the sheet. */
+export function cellMarksIn(state: EditorState, from: number, to: number): readonly CellMark[] {
+  return (state.field(cellMarksField, false) ?? []).filter((m) => m.from < to && m.to > from)
 }
 
 /** The table at a position of the document. */

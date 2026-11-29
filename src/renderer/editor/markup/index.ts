@@ -12,7 +12,7 @@ import { activeMathField, mathConfig, mathField } from '../mathState'
 import { armedQuoteField, quoteConfig, quoteField } from '../quoteState'
 import { activeRefField, refConfig, refField } from '../refState'
 import { searchField } from '../search'
-import { tableConfig, tableField } from '../tableState'
+import { cellMarksField, tableConfig, tableField } from '../tableState'
 import { build } from './build'
 import type { Built } from './build'
 import { labelsFacet, showSourceFacet } from './facets'
@@ -64,6 +64,7 @@ const FIELDS: readonly StateField<unknown>[] = [
   missingField,
   activeCiteField,
   tableField,
+  cellMarksField,
   refField,
   activeRefField,
   commentField,

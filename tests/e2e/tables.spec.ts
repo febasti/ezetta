@@ -2,7 +2,16 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { createSandbox, launch, launchAt, MOD, openSheet, POINTER } from './helpers'
+import {
+  createSandbox,
+  launch,
+  launchAt,
+  MOD,
+  openSheet,
+  pastMenuGuard,
+  POINTER,
+  TYPST,
+} from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -38,8 +47,9 @@ const block = (page: Page) => page.locator('.cm-content .cm-table-block')
 /** The cell of the row and column, counted from 0, header row included. */
 const cell = (page: Page, row: number, column: number): Locator =>
   block(page).locator(`[data-row="${row}"][data-column="${column}"]`)
+/** The text of the small editor of a cell that is being typed in. */
 const field = (page: Page, row: number, column: number): Locator =>
-  cell(page, row, column).locator('textarea')
+  cell(page, row, column).locator('.cm-table-field .cm-content')
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tabelle bearbeiten' })
 
 test('draws the table with its number and caption, and the source stays out of sight', async () => {
@@ -68,22 +78,22 @@ test('a cell is edited in place: only its text changes in the sheet, and the foc
   try {
     await cell(page, 1, 1).click()
     await expect(field(page, 1, 1)).toBeFocused()
-    await expect(field(page, 1, 1)).toHaveValue('12')
+    await expect(field(page, 1, 1)).toHaveText('12')
     await page.keyboard.press(`${MOD}+a`)
     // One key after the other: each one goes into the sheet, the table is redrawn under the
     // field, and the field must keep the focus and the caret.
     await page.keyboard.type('1957', { delay: 40 })
     await expect(field(page, 1, 1)).toBeFocused()
-    await expect(field(page, 1, 1)).toHaveValue('1957')
+    await expect(field(page, 1, 1)).toHaveText('1957')
     await expect.poll(read).toBe(SAMPLE.replace('[12]', '[1957]'))
     // Typing in the middle keeps the caret where it is.
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.type('_', { delay: 40 })
-    await expect(field(page, 1, 1)).toHaveValue('19_57')
+    await expect(field(page, 1, 1)).toHaveText('19_57')
     await expect.poll(read).toContain('[19_57]')
     await page.keyboard.type('x', { delay: 40 })
-    await expect(field(page, 1, 1)).toHaveValue('19_x57')
+    await expect(field(page, 1, 1)).toHaveText('19_x57')
   } finally {
     await app.close()
   }
@@ -95,17 +105,17 @@ test('typing in a table whose last row is not full writes the table out, and the
   )
   try {
     await cell(page, 1, 0).click()
-    await expect(field(page, 1, 0)).toHaveValue('C')
+    await expect(field(page, 1, 0)).toHaveText('C')
     // The first key writes the whole table, with the cell that was missing; the caret stays
     // behind what was typed, so the next keys add to it.
     await page.keyboard.type('xyz', { delay: 40 })
     await expect(field(page, 1, 0)).toBeFocused()
-    await expect(field(page, 1, 0)).toHaveValue('Cxyz')
+    await expect(field(page, 1, 0)).toHaveText('Cxyz')
     await expect.poll(read).toContain('[Cxyz], [],')
     // In the middle of the text too.
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.type('_', { delay: 40 })
-    await expect(field(page, 1, 0)).toHaveValue('Cxy_z')
+    await expect(field(page, 1, 0)).toHaveText('Cxy_z')
   } finally {
     await app.close()
   }
@@ -156,10 +166,10 @@ test('undo goes through the sheet: it takes typing back, and the field shows the
     await expect.poll(read).toContain('[Neu]')
     await page.keyboard.press(`${MOD}+z`)
     await expect.poll(read).toBe(SAMPLE)
-    await expect(field(page, 1, 0)).toHaveValue('A')
+    await expect(field(page, 1, 0)).toHaveText('A')
     await page.keyboard.press(`${MOD}+Shift+z`)
     await expect.poll(read).toContain('[Neu]')
-    await expect(field(page, 1, 0)).toHaveValue('Neu')
+    await expect(field(page, 1, 0)).toHaveText('Neu')
   } finally {
     await app.close()
   }
@@ -171,10 +181,16 @@ test('brackets that do not match are not written, and the cell says so', async (
     await cell(page, 1, 0).click()
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('a [ b')
-    await expect(field(page, 1, 0)).toHaveAttribute('aria-invalid', 'true')
+    await expect(cell(page, 1, 0).locator('.cm-table-field')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
     expect(await read()).toBe(SAMPLE)
     await page.keyboard.type(']')
-    await expect(field(page, 1, 0)).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(cell(page, 1, 0).locator('.cm-table-field')).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
     await expect.poll(read).toContain('[a [ b]]')
   } finally {
     await app.close()
@@ -190,7 +206,7 @@ test('the toolbar is centered above the table, which is centered in the text', a
       const b = (await box())!
       return b.x + b.width / 2
     }
-    const text = () => page.locator('.cm-content').boundingBox()
+    const text = () => page.locator('.cm-content').first().boundingBox()
     const bar = () => toolbar(page).boundingBox()
     const table = () => block(page).locator('table').first().boundingBox()
     await expect
@@ -382,7 +398,8 @@ test('markup and citations in a cell are drawn, and a table the grid cannot hold
     await expect(cell(page, 0, 0).locator('em')).toHaveText('kursiv')
     await expect(cell(page, 0, 0).locator('strong')).toHaveText('fett')
     await expect(cell(page, 0, 1).locator('.cm-cite')).toHaveText('smith2020')
-    await expect(cell(page, 1, 0)).toHaveText('$x^2$') // shown as written
+    // A formula is a formula: drawn by the compiler, or its source where there is none.
+    await expect(cell(page, 1, 0).locator('.cm-math-widget')).toHaveAttribute('aria-label', 'x^2')
     // A bare table has no number and no caption: the word alone stands before the empty field.
     await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle')
     // The second table has a line between two columns: it stays as source.
@@ -528,7 +545,7 @@ test('cells chosen with Shift are merged from the toolbar, and a merged cell is 
     await expect(block(page).locator('td')).toHaveCount(3)
     await expect(block(page).locator('.in-range')).toHaveCount(0)
     await expect(field(page, 1, 0)).toBeFocused()
-    await expect(field(page, 1, 0)).toHaveValue('A 12 B 18')
+    await expect(field(page, 1, 0)).toHaveText('A 12 B 18')
 
     await expect(split).toBeEnabled()
     await split.click()
@@ -932,6 +949,291 @@ test('widths that are written in the sheet are drawn: shares, and a width of its
     await cell(page, 0, 0).click()
     await toolbar(page).getByRole('button', { name: 'Spalte rechts' }).click()
     await expect.poll(read).toContain('  columns: (1fr, auto, 2fr, 20%),')
+  } finally {
+    await app.close()
+  }
+})
+
+const ELEMENTS = `= Design <sec-design>
+
+#table(
+  columns: 2,
+  [Siehe @sec-design], [und @fig-fehlt],
+  [Code \`mean(x)\`], [ein ::wichtiger:: Wert],
+  [$x^2$], [50 \\% davon],
+)
+`
+
+test('cross-references, code and a highlight in a cell are drawn as in the text', async () => {
+  const { app, page } = await open(ELEMENTS)
+  try {
+    await expect(block(page)).toHaveCount(1)
+    // A cross-reference is the chip the text has for it: what the PDF prints.
+    await expect(cell(page, 0, 0).locator('.cm-xref')).toHaveText('Abschnitt 2')
+    await expect(cell(page, 0, 0)).toHaveText('Siehe Abschnitt 2')
+    // One that points at nothing is marked, as in the text.
+    await expect(cell(page, 0, 1).locator('.cm-xref.missing')).toHaveText('fig-fehlt')
+    await expect(cell(page, 1, 0).locator('code')).toHaveText('mean(x)')
+    await expect(cell(page, 1, 0)).toHaveText('Code mean(x)')
+    await expect(cell(page, 1, 1).locator('.cm-highlight')).toHaveText('wichtiger')
+    await expect(cell(page, 1, 1)).toHaveText('ein wichtiger Wert')
+    await expect(cell(page, 2, 1)).toHaveText('50 % davon')
+    // The cell that is typed in shows the chip too, and the caret steps over it whole.
+    await cell(page, 0, 0).click()
+    await expect(field(page, 0, 0).locator('.cm-xref')).toHaveText('Abschnitt 2')
+    await expect(field(page, 0, 0)).toHaveText('Siehe Abschnitt 2')
+    // The chip follows its target: a heading before this one moves it one section on.
+    await page.keyboard.press('Escape')
+    await page.locator('.cm-content .cm-line').first().click()
+    await page.keyboard.press(`${MOD}+ArrowUp`)
+    await page.keyboard.press('Home')
+    await page.keyboard.type('= Davor')
+    await page.keyboard.press('Enter')
+    await expect(cell(page, 0, 0).locator('.cm-xref')).toHaveText('Abschnitt 3')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a formula in a cell is drawn by the compiler', async () => {
+  test.skip(!TYPST, 'needs the typst command')
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({ [SHEET]: ELEMENTS })
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
+    env: { EZETTA_TYPST: TYPST! },
+  })
+  try {
+    const math = cell(page, 2, 0).locator('.cm-math-widget')
+    await expect(math.locator('svg')).toBeVisible({ timeout: 20_000 })
+    await expect(math).toHaveAttribute('aria-label', 'x^2')
+    // In the cell's field it is its source again.
+    await cell(page, 2, 0).click()
+    await expect(field(page, 2, 0)).toHaveText('$x^2$')
+  } finally {
+    await app.close()
+  }
+})
+
+/** A project with one work in its literature, for the citations of a cell. */
+async function openWithLibrary(content = SAMPLE) {
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({
+    [SHEET]: content,
+    'library.bib':
+      '@article{smith2020, author = {Smith, John}, title = {Eine Studie}, journal = {Zeitschrift}, year = {2020}}\n',
+  })
+  return launchAt(sandbox, 'methoden/design.typ')
+}
+
+test('the tools of the toolbar work in the cell that is being typed in, not at the caret of the text', async () => {
+  const { app, page } = await openWithLibrary()
+  try {
+    const tools = page.locator('.toolbar')
+    // A word chosen in a cell is set in italics, and taken out of them again.
+    await cell(page, 2, 0).click()
+    await page.keyboard.press(`${MOD}+a`)
+    await tools.getByRole('button', { name: /^Betont/ }).click()
+    await expect.poll(read).toContain('    [_B_], [18], [60 %],')
+    await expect(field(page, 2, 0)).toBeFocused()
+    await tools.getByRole('button', { name: /^Betont/ }).click()
+    await expect.poll(read).toContain('    [B], [18], [60 %],')
+    // Nothing went to the text before the table, where its caret is.
+    await expect.poll(read).toContain('Vor der Tabelle.\n\n#figure(')
+
+    // A tool that has no place in a cell does nothing: no heading somewhere else in the sheet.
+    await cell(page, 1, 1).click()
+    const before = await read()
+    await page.keyboard.press(`${MOD}+Alt+1`)
+    await tools
+      .getByRole('button', { name: /^Tabelle/ })
+      .first()
+      .hover()
+    expect(await read()).toBe(before)
+    await expect(block(page)).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a citation in a cell is a chip while the cell is typed in, with its own window', async () => {
+  const { app, page } = await openWithLibrary()
+  try {
+    const cite = page.getByRole('dialog', { name: 'Beleg bearbeiten' })
+    await cell(page, 2, 0).click()
+    await page.keyboard.press('End')
+    await page.locator('.toolbar').getByRole('button', { name: 'Beleg' }).click()
+    await cite.locator('input.cm-cite-search').fill('smith')
+    // A fixed first row for a place that still needs a citation, then the work.
+    await expect(cite.getByRole('listbox').getByRole('option')).toHaveCount(2)
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('    [B @smith2020], [18], [60 %],')
+    // The window goes on with the citation, as in the text: its work is a chip in the field, and
+    // a page reference is written from it.
+    await expect(cite.locator('.cm-cite-token')).toHaveCount(1)
+    await expect(field(page, 2, 0).locator('.cm-cite')).toHaveText(/Smith 2020/)
+    await cite.getByRole('textbox', { name: /Seite/ }).fill('S. 4')
+    await expect.poll(read).toContain('    [B @smith2020[S. 4]], [18], [60 %],')
+    await page.keyboard.press('Escape')
+    await expect(cite).toHaveCount(0)
+    // The cell is still typed in, and the citation is its chip, not its source.
+    await expect(field(page, 2, 0)).toBeFocused()
+    await expect(field(page, 2, 0)).toHaveText(/^B\s*\(?Smith 2020, S\. 4\)?$/)
+
+    // Out of the cell a press on the chip opens its window again, in the cell.
+    await page.keyboard.press('Escape')
+    await expect(field(page, 2, 0)).toHaveCount(0)
+    await cell(page, 2, 0).locator('.cm-cite').click()
+    await expect(cite).toBeVisible()
+    await expect(cite.locator('.cm-cite-token')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+
+    // `@` offers the works in a cell, as in the text.
+    await cell(page, 1, 0).click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' @smi')
+    const menu = page.locator('.cm-tooltip-autocomplete')
+    await expect(menu.getByRole('option')).toHaveCount(1)
+    await pastMenuGuard(page)
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('    [A @smith2020], [12], [40 %],')
+    await expect(field(page, 1, 0).locator('.cm-cite')).toHaveCount(1)
+    await expect(field(page, 1, 0)).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a footnote in a cell is a note of the sheet: its mark has the number, and it is written beside the table', async () => {
+  const { app, page } = await open(
+    `Davor.#footnote[Die erste Notiz.]\n\n${TABLE}\n\nDanach.#footnote[Die letzte Notiz.]\n`,
+  )
+  try {
+    const cards = page.locator('.cm-note-card')
+    await expect(cards).toHaveCount(2)
+    // The numbers go on from the sheets before this one.
+    const marks = page.locator('.cm-content .cm-footnote-marker')
+    const first = Number(await marks.first().textContent())
+    await cell(page, 1, 0).click()
+    await page.keyboard.press('End')
+    await page.locator('.toolbar').getByRole('button', { name: 'Fußnote' }).click()
+    // The note is written in its card in the margin, like every note, not in the cell.
+    const editing = page.locator('.cm-note-card.editing')
+    await expect(editing).toBeVisible()
+    await page.keyboard.type('Eine Notiz zur Gruppe')
+    await expect.poll(read).toContain('    [A#footnote[Eine Notiz zur Gruppe]], [12], [40 %],')
+    // It is the second note of the sheet, and the one after the table is the third.
+    const mark = cell(page, 1, 0).locator('.cm-footnote-marker')
+    await expect(mark).toHaveText(String(first + 1))
+    await expect(marks.last()).toHaveText(String(first + 2))
+    await expect(cards).toHaveCount(3)
+    await expect(cell(page, 1, 0)).toHaveText(`A${first + 1}`)
+    // Its card stands beside the row of its mark.
+    const markBox = (await mark.boundingBox())!
+    const cardBox = (await editing.boundingBox())!
+    expect(Math.abs(cardBox.y - markBox.y)).toBeLessThan(30)
+    await page.keyboard.press('Escape')
+    await expect(editing).toHaveCount(0)
+    // The card shows the note's words, as every card does (not "(leer)": the words are in a cell,
+    // where the sheet's syntax does not go).
+    const card = cards.nth(1)
+    await expect(card).toContainText('Eine Notiz zur Gruppe')
+    await expect(card).not.toContainText('(leer)')
+
+    // A press on the mark opens the note again, not the cell.
+    await mark.click()
+    await expect(page.locator('.cm-note-card.editing')).toContainText('Eine Notiz zur Gruppe')
+    await expect(field(page, 1, 0)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // A press on the card opens it too, and what is typed there goes on into the cell.
+    await card.click()
+    await expect(editing).toBeVisible()
+    await page.keyboard.type(' und mehr')
+    await expect
+      .poll(read)
+      .toContain('    [A#footnote[Eine Notiz zur Gruppe und mehr]], [12], [40 %],')
+    await page.keyboard.press('Escape')
+    await expect(card).toContainText('Eine Notiz zur Gruppe und mehr')
+
+    // A second note in another cell, while the first is there: its card is beside its own row
+    // at once, also while its cell is the one being typed in.
+    await cell(page, 2, 0).click()
+    await page.locator('.toolbar').getByRole('button', { name: 'Fußnote' }).click()
+    await expect(editing).toBeVisible()
+    const second = cell(page, 2, 0).locator('.cm-footnote-marker')
+    await expect(second).toHaveText(String(first + 2))
+    await expect
+      .poll(async () =>
+        Math.abs((await editing.boundingBox())!.y - (await second.boundingBox())!.y),
+      )
+      .toBeLessThan(30)
+    await page.keyboard.type('Zweite')
+    await expect.poll(read).toContain('    [B#footnote[Zweite]], [18], [60 %],')
+    await page.keyboard.press('Escape')
+    // The cell with the first note is typed in: its card stays beside it.
+    await cell(page, 1, 0).click()
+    await expect(field(page, 1, 0)).toBeFocused()
+    const inCell = field(page, 1, 0).locator('.cm-footnote-marker')
+    await expect
+      .poll(async () => Math.abs((await card.boundingBox())!.y - (await inCell.boundingBox())!.y))
+      .toBeLessThan(30)
+    // The second note goes again, so the rest of the test counts as before.
+    await cell(page, 2, 0).click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Backspace')
+    await expect.poll(read).toContain('    [B], [18], [60 %],')
+    await page.keyboard.press('Escape')
+
+    // While the cell is typed in, the note is its mark too, and the caret steps over it whole.
+    await cell(page, 1, 0).click()
+    await expect(field(page, 1, 0).locator('.cm-footnote-marker')).toHaveText(String(first + 1))
+    await expect(field(page, 1, 0)).toHaveText(`A${first + 1}`)
+    await page.keyboard.press('End')
+    await page.keyboard.press('Backspace')
+    await expect.poll(read).toContain('    [A], [12], [40 %],')
+    await expect(cards).toHaveCount(2)
+    await expect(marks.last()).toHaveText(String(first + 1))
+  } finally {
+    await app.close()
+  }
+})
+
+test('a cross-reference is picked for a cell and written into it', async () => {
+  const { app, page } = await open()
+  try {
+    await cell(page, 1, 0).click()
+    await page.locator('.toolbar').getByRole('button', { name: 'Querverweis', exact: true }).click()
+    const picker = page.getByRole('dialog', { name: 'Querverweis' })
+    await expect(picker).toBeVisible()
+    await picker.getByRole('listbox').getByRole('option').first().click()
+    await expect(picker).toHaveCount(0)
+    await expect.poll(read).toMatch(/ {4}\[A @sec-[a-z0-9-]+\], \[12\], \[40 %\],/)
+    await expect(cell(page, 1, 0).locator('.cm-xref')).toHaveCount(1)
+    await expect(block(page)).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
+test('End and Home at the end of a cell stay in the cell and do not scroll the sheet away', async () => {
+  const long = Array.from({ length: 60 }, (_, i) => `Absatz ${i + 1}.`).join('\n\n')
+  const { app, page } = await open(`${TABLE}\n\n${long}\n`)
+  try {
+    const top = () =>
+      page
+        .locator('.cm-scroller')
+        .first()
+        .evaluate((e) => e.scrollTop)
+    await cell(page, 1, 0).click()
+    const before = await top()
+    await page.keyboard.press('End')
+    await page.keyboard.press('End')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Home')
+    await page.keyboard.type('x')
+    await expect.poll(read).toContain('    [xA], [12], [40 %],')
+    expect(await top()).toBe(before)
+    await expect(field(page, 1, 0)).toBeFocused()
   } finally {
     await app.close()
   }

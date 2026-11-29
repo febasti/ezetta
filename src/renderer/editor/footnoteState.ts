@@ -2,8 +2,10 @@ import { syntaxTree } from '@codemirror/language'
 import { Facet, StateEffect, StateField } from '@codemirror/state'
 import type { EditorState, Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import type { Tree } from '@lezer/common'
 import { numberFootnotes, plainText, scanFootnotes } from '@core/typst/footnotes'
 import type { Footnote, FootnoteOffsets, FootnoteRestart } from '@core/typst/footnotes'
+import { parseTypst } from '@core/typst/parser'
 import { fullTree, sourceText } from './source'
 
 /**
@@ -91,13 +93,23 @@ function compute(
   const known = new Map<string, string>()
   for (const note of previous?.notes ?? [])
     known.set(previous!.doc.sliceString(note.contentFrom, note.contentTo), note.text)
-  return notes.map((note, index) => ({
-    ...note,
-    number: numbers[index]!,
-    text:
-      known.get(doc.slice(note.contentFrom, note.contentTo)) ??
-      plainText(tree, doc, note.contentFrom, note.contentTo),
-  }))
+  return notes.map((note, index) => {
+    const source = doc.slice(note.contentFrom, note.contentTo)
+    return { ...note, number: numbers[index]!, text: known.get(source) ?? wordsOf(tree, doc, note) }
+  })
+}
+
+/**
+ * A note's words without markup. A note in a cell of a table is in the arguments of a call, which
+ * the sheet's syntax does not go into: read from the sheet's tree it has no words at all, so its
+ * own text is parsed.
+ */
+function wordsOf(tree: Tree, doc: string, note: Footnote): string {
+  const words = plainText(tree, doc, note.contentFrom, note.contentTo)
+  const source = doc.slice(note.contentFrom, note.contentTo)
+  return words === '' && source.trim() !== ''
+    ? plainText(parseTypst(source), source, 0, source.length)
+    : words
 }
 
 /** The footnotes of the document, rebuilt when the text, the syntax, or the numbering changes. */

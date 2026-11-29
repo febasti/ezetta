@@ -102,11 +102,9 @@
 .cm-table .in-range {
   background: var(--color-selection);
 }
-.cm-table-block.ranging .cm-table-field {
-  caret-color: transparent;
-}
-.cm-table-block.ranging .cm-table-field::selection {
-  background: transparent;
+.cm-table-block.ranging .cm-table-field .cm-cursorLayer,
+.cm-table-block.ranging .cm-table-field .cm-selectionLayer {
+  visibility: hidden;
 }
 .cm-table-shown {
   min-height: 1.45em;
@@ -116,22 +114,12 @@
 .cm-table-field[hidden] {
   display: none;
 }
-/* The field is as wide and as high as its text, so a cell that is clicked in keeps its size, and
- * the column grows only with what is typed. */
+/* The cell's small editor while the cell is being typed in: as wide and as high as its text, so a
+ * cell that is clicked in keeps its size, and the column grows only with what is typed. */
 .cm-table-field {
   display: block;
-  field-sizing: content;
-  width: 100%;
   min-height: 1.45em;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--color-label);
-  font: inherit;
-  resize: none;
-  overflow: hidden;
-  outline: none;
 }
 .cm-table-field.align-center {
   text-align: center;
@@ -141,6 +129,11 @@
 }
 .cm-table-field[aria-invalid='true'] {
   color: var(--color-danger);
+}
+/* In a table with a stretched column, a column as wide as its content keeps to one line while it
+ * is typed in too. */
+.cm-table.fills .fit .cm-table-field .cm-content {
+  white-space: pre;
 }
 /* The toolbar above the table. */
 .cm-table-toolbar {

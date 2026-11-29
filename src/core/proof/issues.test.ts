@@ -39,6 +39,24 @@ describe('issuesOf', () => {
     expect(issue!.context).toBe('Ein Tesst und @smith2020 hier.')
   })
 
+  it('does not say of a cell of a table that it is no sentence', () => {
+    const doc = '#table(columns: 1, [mittelwert der Tesst])\n'
+    const [unit] = proofUnits(parseTypst(doc), doc, stand)
+    expect(unit).toMatchObject({ fragment: true })
+    const found = issuesOf(
+      unit!,
+      [match(0, 10, 'UPPERCASE_SENTENCE_START', 'typographical'), match(15, 5)],
+      doc,
+    )
+    expect(found.map((issue) => issue.text)).toEqual(['Tesst'])
+    // The list shows the cell's own words around it, not the call it stands in.
+    expect(found[0]!.context).toBe('mittelwert der Tesst')
+    // In a paragraph the same rule counts.
+    const text = 'mittelwert der Tesst.\n'
+    const [paragraph] = proofUnits(parseTypst(text), text, stand)
+    expect(issuesOf(paragraph!, [match(0, 10, 'UPPERCASE_SENTENCE_START')], text)).toHaveLength(1)
+  })
+
   it('drops a match that lies wholly in a stand-in', () => {
     const doc = 'Wie @smith2020 zeigt.\n'
     const unit = proofUnits(parseTypst(doc), doc, stand)[0]!

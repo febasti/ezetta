@@ -1,13 +1,17 @@
-import type { Tree } from '@lezer/common'
+import type { SyntaxNodeRef, Tree } from '@lezer/common'
+import { parseArgs, skipGroup } from '../typst/args'
 import { citationGroups, scanCitations } from '../typst/citations'
 import { originalOf, scanQuotes } from '../typst/quotes'
+import { scanTables } from '../typst/tables'
+import type { Table } from '../typst/tables'
+import { parseTypst } from '../typst/parser'
 import { RESERVED_PREFIX, scanCrossRefs } from '../typst/targets'
 import type { CrossRef } from '../typst/targets'
 
 /**
  * The checker's input, built from the parsed source. A sheet is cut into units (a
- * paragraph, a heading, a list item, the text of one footnote), and each unit is sent as an
- * annotation: runs of text, and runs of markup that the checker skips. Markup may stand in for
+ * paragraph, a heading, a list item, the text of one footnote, the text of one cell of a table,
+ * the caption of a figure, a table or a listing), and each unit is sent as an annotation: runs of text, and runs of markup that the checker skips. Markup may stand in for
  * words with `interpretAs`, so the grammar around a citation, a cross-reference, or a formula stays
  * right. The runs cover the unit's source exactly, so the checker's offsets are offsets in the
  * source and need no mapping.
@@ -22,6 +26,11 @@ export interface ProofUnit {
   annotation: AnnotationPart[]
   /** The unit is the text of a footnote. */
   footnote: boolean
+  /**
+   * The unit is a cell of a table or a caption: often a word or two and no sentence, so what
+   * the checker says about the start and the end of a sentence does not count.
+   */
+  fragment: boolean
 }
 
 export interface StandIns {
@@ -66,7 +75,12 @@ interface Region {
   to: number
   /** The text of the note between its brackets. */
   inner: [number, number]
+  /** A cell of a table or a caption, not a note. */
+  cell?: boolean
 }
+
+/** A cell is read by the checker when it has a word: two letters in a row. Numbers are left alone. */
+const HAS_WORD = /\p{L}\p{L}/u
 
 /** The longest unit sent to the checker, in characters, and the shortest piece a long one is cut into. */
 export const MAX_UNIT = 1500
@@ -97,66 +111,130 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
     if (original) atoms.push({ from: original.from, to: original.end, as: null })
   }
 
-  tree.iterate({
-    enter: (ref) => {
-      const { name, from, to } = ref
-      if (name === 'Heading' || name === 'ListItem') {
-        boundaries.add(from)
-        boundaries.add(to)
-        return undefined
-      }
-      if (name === 'Expression') {
-        const fn = ref.node.getChild('FuncName')
-        if (fn && doc.slice(fn.from, fn.to) === 'footnote') {
-          const content = ref.node.getChild('Content')
-          // The note is markup in the text around it, and a stretch of its own inside.
-          if (content) regions.push({ from, to, inner: [content.from + 1, content.to - 1] })
-        }
-        return undefined
-      }
-      if (MARKUP_NODES.has(name)) {
-        atoms.push({ from, to, as: null })
+  // A table the editor draws as a grid: its cells and its caption are text of their own, and
+  // everything between them (the calls, the arguments, the brackets) is markup.
+  const tables = new Map<number, Table>(scanTables(tree, doc).map((table) => [table.from, table]))
+  /**
+   * Text of its own inside a call: the pieces are read like any text, each as a stream of its
+   * own, and everything between them (the call, its arguments, the brackets) is markup.
+   */
+  const claimPieces = (from: number, to: number, pieces: { from: number; to: number }[]): void => {
+    pieces.sort((a, b) => a.from - b.from)
+    let at = from
+    for (const piece of pieces) {
+      if (piece.from < at || !HAS_WORD.test(doc.slice(piece.from, piece.to))) continue
+      if (piece.from > at) atoms.push({ from: at, to: piece.from, as: null })
+      regions.push({ from: piece.from, to: piece.to, inner: [piece.from, piece.to], cell: true })
+      // The arguments of a call are not parsed with the sheet, so the cell's text is parsed here
+      // and read like any text, its places counted from where the cell starts.
+      parseTypst(doc.slice(piece.from, piece.to)).iterate({
+        enter: (ref) => visit(ref, piece.from),
+      })
+      at = piece.to
+    }
+    if (to > at) atoms.push({ from: at, to, as: null })
+  }
+  const claimTable = (table: Table): void => {
+    const pieces = table.rows
+      .flat()
+      .filter((cell) => cell !== null)
+      .map((cell) => ({ from: cell.from, to: cell.to }))
+    if (table.caption) pieces.push({ from: table.caption.from, to: table.caption.to })
+    claimPieces(table.from, table.to, pieces)
+  }
+  /** The caption among the arguments of a figure (an image, a listing): `caption: [words]`. */
+  const captionIn = (from: number, to: number): { from: number; to: number } | null => {
+    for (const arg of parseArgs(doc, from, to - 1))
+      if (
+        arg.name === 'caption' &&
+        doc[arg.valueFrom] === '[' &&
+        skipGroup(doc, arg.valueFrom, arg.valueTo) === arg.valueTo
+      )
+        return { from: arg.valueFrom + 1, to: arg.valueTo - 1 }
+    return null
+  }
+
+  tree.iterate({ enter: (ref) => visit(ref, 0) })
+
+  /**
+   * What a node is to the checker: markup, a stand-in, or text to go into. `base` is where the
+   * text the node was parsed from starts in the sheet: 0 for the sheet itself.
+   */
+  function visit(ref: SyntaxNodeRef, base: number): boolean | undefined {
+    const { name } = ref
+    const from = base + ref.from
+    const to = base + ref.to
+    if (name === 'Heading' || name === 'ListItem') {
+      boundaries.add(from)
+      boundaries.add(to)
+      return undefined
+    }
+    if (name === 'Expression') {
+      const table = base === 0 ? tables.get(from) : undefined
+      if (table) {
+        claimTable(table)
         return false
       }
-      switch (name) {
-        case 'Url':
-          atoms.push({ from, to, as: LINK_STAND_IN })
-          return false
-        case 'Math': {
-          const inner = doc.slice(from + 1, to - 1)
-          const display = inner.trim() !== '' && /^\s/.test(inner) && /\s$/.test(inner)
-          atoms.push({ from, to, as: display ? null : FORMULA_STAND_IN })
-          return false
-        }
-        case 'Raw':
-          atoms.push({
-            from,
-            to,
-            as: doc.slice(from, to).includes('\n') ? null : CODE_STAND_IN,
-          })
-          return false
-        case 'Escape':
-          atoms.push({ from, to, as: doc.slice(from + 1, to) })
-          return false
-        case 'Ref': {
-          // Citations and references in the text are claimed above; this is one in a note, which
-          // the scan of the text leaves out.
-          const supplement = ref.node.getChild('Supplement')
-          const key = doc.slice(from + 1, supplement ? supplement.from : to)
-          atoms.push({
-            from,
-            to,
-            as: RESERVED_PREFIX.test(key)
-              ? standIns.reference({ from, to, label: key, supplement: null, long: false })
-              : standIns.citation([key]),
-          })
-          return false
-        }
-        default:
-          return undefined
+      const fn = ref.node.getChild('FuncName')
+      if (fn && doc.slice(base + fn.from, base + fn.to) === 'footnote') {
+        const content = ref.node.getChild('Content')
+        // The note is markup in the text around it, and a stretch of its own inside.
+        if (content)
+          regions.push({ from, to, inner: [base + content.from + 1, base + content.to - 1] })
       }
-    },
-  })
+      return undefined
+    }
+    if (name === 'Args' && base === 0) {
+      // The arguments of a figure are markup but for its caption, which is text of its own.
+      const fn = ref.node.parent?.getChild('FuncName')
+      const caption = fn && doc.slice(fn.from, fn.to) === 'figure' ? captionIn(from, to) : null
+      if (caption) {
+        claimPieces(from, to, [caption])
+        return false
+      }
+    }
+    if (MARKUP_NODES.has(name)) {
+      atoms.push({ from, to, as: null })
+      return false
+    }
+    switch (name) {
+      case 'Url':
+        atoms.push({ from, to, as: LINK_STAND_IN })
+        return false
+      case 'Math': {
+        const inner = doc.slice(from + 1, to - 1)
+        const display = inner.trim() !== '' && /^\s/.test(inner) && /\s$/.test(inner)
+        atoms.push({ from, to, as: display ? null : FORMULA_STAND_IN })
+        return false
+      }
+      case 'Raw':
+        atoms.push({
+          from,
+          to,
+          as: doc.slice(from, to).includes('\n') ? null : CODE_STAND_IN,
+        })
+        return false
+      case 'Escape':
+        atoms.push({ from, to, as: doc.slice(from + 1, to) })
+        return false
+      case 'Ref': {
+        // Citations and references in the text are claimed above; this is one in a note, which
+        // the scan of the text leaves out.
+        const supplement = ref.node.getChild('Supplement')
+        const key = doc.slice(from + 1, supplement ? base + supplement.from : to)
+        atoms.push({
+          from,
+          to,
+          as: RESERVED_PREFIX.test(key)
+            ? standIns.reference({ from, to, label: key, supplement: null, long: false })
+            : standIns.citation([key]),
+        })
+        return false
+      }
+      default:
+        return undefined
+    }
+  }
 
   // Larger claims win over what lies inside them.
   atoms.sort((a, b) => a.from - b.from || b.to - a.to)
@@ -169,11 +247,11 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
   regions.sort((a, b) => a.from - b.from || b.to - a.to)
 
   const out: ProofUnit[] = []
-  streamUnits(0, doc.length, false)
+  streamUnits(0, doc.length, false, false)
   return out.sort((a, b) => a.from - b.from)
 
-  /** The units of one stretch of the source: the text, or the inside of one footnote. */
-  function streamUnits(start: number, end: number, footnote: boolean): void {
+  /** The units of one stretch of the source: the text, the inside of one footnote, or one cell. */
+  function streamUnits(start: number, end: number, footnote: boolean, fragment: boolean): void {
     // The notes directly inside this stretch: they are markup here, and streams of their own.
     const nested: Region[] = []
     for (const region of regions) {
@@ -213,11 +291,13 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
       here,
     )
     for (let i = 0; i + 1 < points.length; i += 1) {
-      const unit = unitBetween(here, points[i]!, points[i + 1]!, footnote)
+      const unit = unitBetween(here, points[i]!, points[i + 1]!, footnote, fragment)
       if (unit) out.push(unit)
     }
+    // A note in a cell is a note; a cell is no note, whatever it is in.
     for (const region of nested)
-      if (region.inner[1] > region.inner[0]) streamUnits(region.inner[0], region.inner[1], true)
+      if (region.inner[1] > region.inner[0])
+        streamUnits(region.inner[0], region.inner[1], !region.cell, region.cell === true)
   }
 
   /**
@@ -256,6 +336,7 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
     from: number,
     to: number,
     footnote: boolean,
+    fragment: boolean,
   ): ProofUnit | null {
     // White space at the edges is not part of the unit (unless it is inside a run of markup).
     const covered = (pos: number): boolean => here.some((a) => a.from <= pos && pos < a.to)
@@ -290,6 +371,6 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
     }
     addText(at, to)
     if (!prose) return null
-    return { from, to, annotation, footnote }
+    return { from, to, annotation, footnote, fragment }
   }
 }

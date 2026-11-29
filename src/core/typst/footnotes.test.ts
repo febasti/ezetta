@@ -138,3 +138,48 @@ describe('numbering', () => {
     expect(offsetsAfter([b, a])).toEqual({ offset: 5, chapterOffset: 4 })
   })
 })
+
+describe('footnotes in a table', () => {
+  const doc = [
+    '= Eins',
+    '',
+    'Davor.#footnote[Die erste.]',
+    '',
+    '= Zwei',
+    '',
+    '#figure(',
+    '  table(',
+    '    columns: 2,',
+    '    table.header[Gruppe][n],',
+    '    [A#footnote[In einer _Zelle_.]], [12],',
+    '    table.footer[Summe#footnote[In der Fußzeile.]][12],',
+    '  ),',
+    '  caption: [Werte#footnote[In der Beschriftung.]],',
+    ') <tbl-a>',
+    '',
+    'Danach.#footnote[Die letzte.]',
+    '',
+  ].join('\n')
+
+  it('finds the notes in the cells and in the caption, in the order of the text', () => {
+    const { notes } = scanFootnotes(parseTypst(doc), doc)
+    expect(notes.map((note) => doc.slice(note.contentFrom, note.contentTo))).toEqual([
+      'Die erste.',
+      'In einer _Zelle_.',
+      'In der Fußzeile.',
+      'In der Beschriftung.',
+      'Die letzte.',
+    ])
+    for (const note of notes) {
+      expect(doc.slice(note.from, note.from + 10)).toBe('#footnote[')
+      expect(doc[note.to - 1]).toBe(']')
+    }
+    // A note in a table is in the chapter the table is in.
+    expect(notes.map((note) => note.chapters)).toEqual([1, 2, 2, 2, 2])
+  })
+
+  it('leaves a table without notes, and a sheet without tables, as they were', () => {
+    const plain = 'Text.#footnote[Eine.]\n\n#table(columns: 1, [a])\n'
+    expect(scanFootnotes(parseTypst(plain), plain).notes).toHaveLength(1)
+  })
+})

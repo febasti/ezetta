@@ -14,6 +14,8 @@ import {
 } from './commentState'
 import { el } from './dom'
 import { activeNoteField, footnoteConfig, footnoteField, openNote } from './footnoteState'
+import { activeTableField } from './tableState'
+import { noteMarkAt } from './tableWidget'
 import type { NoteEditorHandle, NoteView, NotesLayout } from './footnoteState'
 import { icon } from './icons'
 
@@ -127,6 +129,8 @@ class MarginPlugin implements PluginValue {
       update.geometryChanged ||
       state.field(footnoteField) !== startState.field(footnoteField) ||
       state.field(activeNoteField) !== startState.field(activeNoteField) ||
+      // A cell of a table takes or leaves the editing: the marks of its notes are other elements.
+      state.field(activeTableField, false) !== startState.field(activeTableField, false) ||
       state.facet(footnoteConfig) !== startState.facet(footnoteConfig) ||
       state.field(commentField, false) !== startState.field(commentField, false) ||
       state.field(activeCommentField, false) !== startState.field(activeCommentField, false) ||
@@ -202,7 +206,8 @@ class MarginPlugin implements PluginValue {
       const exact = new Map<string, number>()
       for (const { key, from } of entries) {
         if (from < view.viewport.from || from > view.viewport.to) continue
-        const coords = view.coordsAtPos(from)
+        // A note in a table stands beside its mark in the cell, which the table draws.
+        const coords = noteMarkAt(view, from) ?? view.coordsAtPos(from)
         if (!coords) continue
         exact.set(key, coords.top - origin)
         const below = coords.top - origin - lineTop(from)

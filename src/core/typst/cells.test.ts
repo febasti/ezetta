@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { cellSegments } from './cells'
+
+describe('cellSegments', () => {
+  it('splits plain text, emphasis, strong, and citations, and says where the text starts', () => {
+    expect(cellSegments('a _b_ *c* @k[S. 1] d')).toEqual([
+      { kind: 'text', text: 'a ', from: 0 },
+      { kind: 'emphasis', children: [{ kind: 'text', text: 'b', from: 3 }] },
+      { kind: 'text', text: ' ', from: 5 },
+      { kind: 'strong', children: [{ kind: 'text', text: 'c', from: 7 }] },
+      { kind: 'text', text: ' ', from: 9 },
+      { kind: 'cite', key: 'k', supplement: 'S. 1', form: null, from: 10 },
+      { kind: 'text', text: ' d', from: 18 },
+    ])
+  })
+
+  it('nests emphasis in strong, and shows what it cannot draw as written', () => {
+    expect(cellSegments('*a _b_*')).toEqual([
+      {
+        kind: 'strong',
+        children: [
+          { kind: 'text', text: 'a ', from: 1 },
+          { kind: 'emphasis', children: [{ kind: 'text', text: 'b', from: 4 }] },
+        ],
+      },
+    ])
+    expect(cellSegments('#link("u")[t] und #strong[x]')).toEqual([
+      { kind: 'text', text: '#link("u")[t] und #strong[x]', from: 0 },
+    ])
+  })
+
+  it('reads cross-references, formulas, code and a highlight', () => {
+    expect(cellSegments('@fig-a und @tbl-b[oben]')).toEqual([
+      { kind: 'ref', label: 'fig-a', supplement: null, from: 0 },
+      { kind: 'text', text: ' und ', from: 6 },
+      { kind: 'ref', label: 'tbl-b', supplement: 'oben', from: 11 },
+    ])
+    expect(cellSegments('$x^2$, $ sum_i a_i $ und `mean(x)`')).toEqual([
+      { kind: 'math', source: 'x^2', display: false },
+      { kind: 'text', text: ', ', from: 5 },
+      { kind: 'math', source: 'sum_i a_i', display: true },
+      { kind: 'text', text: ' und ', from: 20 },
+      { kind: 'code', text: 'mean(x)' },
+    ])
+    expect(cellSegments('ein ::wichtiger:: Wert')).toEqual([
+      { kind: 'text', text: 'ein ', from: 0 },
+      { kind: 'highlight', children: [{ kind: 'text', text: 'wichtiger', from: 6 }] },
+      { kind: 'text', text: ' Wert', from: 17 },
+    ])
+    // An empty formula and code over several backticks stay as written.
+    expect(cellSegments('$$')).toEqual([{ kind: 'text', text: '$$', from: 0 }])
+  })
+
+  it('shows an escaped character without its backslash, and an empty cell as nothing', () => {
+    // After the backslash the source is one character ahead of what is drawn.
+    expect(cellSegments('50 \\% und \\_')).toEqual([
+      { kind: 'text', text: '50 ', from: 0 },
+      { kind: 'text', text: '% und ', from: 4 },
+      { kind: 'text', text: '_', from: 11 },
+    ])
+    expect(cellSegments('')).toEqual([])
+  })
+
+  it('reads a citation and a cross-reference in their long form, and a footnote', () => {
+    expect(
+      cellSegments('#cite(<kant1784>)Text und #cite(<k>, form: "prose", supplement: [S. 3])'),
+    ).toEqual([
+      { kind: 'cite', key: 'kant1784', supplement: null, form: null, from: 0 },
+      { kind: 'text', text: 'Text und ', from: 17 },
+      { kind: 'cite', key: 'k', supplement: 'S. 3', form: 'prose', from: 26 },
+    ])
+    expect(cellSegments('#ref(<fig-a>)s')).toEqual([
+      { kind: 'ref', label: 'fig-a', supplement: null, from: 0 },
+      { kind: 'text', text: 's', from: 13 },
+    ])
+    expect(cellSegments('Wert#footnote[Eine _Notiz_ dazu.] hier')).toEqual([
+      { kind: 'text', text: 'Wert', from: 0 },
+      { kind: 'note', text: 'Eine _Notiz_ dazu.', from: 4 },
+      { kind: 'text', text: ' hier', from: 33 },
+    ])
+  })
+})

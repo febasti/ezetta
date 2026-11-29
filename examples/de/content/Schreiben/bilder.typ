@@ -11,7 +11,7 @@ Bilder, Tabellen und Formeln bekommen eine Nummer, und im Text verweist du mit e
 
 == Tabellen <sec-tabellen>
 
-Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte.
+Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte. In einer Zelle schreibst du wie im Text: Belege, Querverweise und Fußnoten fügst du über die Leiste ein, und sie sehen aus und verhalten sich wie dort. Die Prüfung liest die Zellen mit.
 
 #figure(
   table(
@@ -21,7 +21,7 @@ Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über d
     [A], [8], [23 %],
     [B], [12], [34 %],
     [C], [10], [29 %],
-    [D], [5], [14 %],
+    [D, mit $n < 10$ (siehe @fig-stichprobe)], [5], [14 %],
   ),
   caption: [Teilnehmende nach Gruppe],
 ) <tbl-gruppen>

@@ -19,6 +19,9 @@ import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { isSameOrBelow, rebase } from '@core/project/paths'
 import { paragraphMenu, runEditorCommand } from './editorCommands'
+import { editedCell } from '../../editor/tableWidget'
+import type { EditedCell } from '../../editor/tableWidget'
+import { IN_A_CELL, insertNoteInCell } from './cellElements'
 import type { EditorCommandId } from './editorCommands'
 
 /** A footnote as the notes panel lists it. */
@@ -339,11 +342,34 @@ class EditorStore {
     if (!this.handle) return
     // While a note is open for writing, what the tools do is done in the note.
     const note = noteEditorOf(this.handle.view)
+    // While a cell of a table is being typed in, what the tools do is done in the cell.
+    const cell = note ? null : editedCell(this.handle.view)
+    if (cell) return this.runInCell(this.handle.view, cell, id)
     // A menu gives focus back to its button: typing goes on in the editor, and a command that
     // opens a popover moves the focus there itself, after this.
     if (note) note.focus()
     else this.handle.focus()
     runEditorCommand(note ?? this.handle.view, id)
+  }
+
+  /**
+   * A tool while a cell of a table is being typed in. The cell has a small editor of its own, as a
+   * note has: what stands in a line of text is done there. Undo and redo are the sheet's. A
+   * cross-reference is picked in the sheet's window, which writes at the sheet's caret, so that is
+   * put where the cell's is. A tool that has no place in a cell (a heading, a figure, a code
+   * block) does nothing: at the sheet's caret, which is somewhere else, it would change another
+   * place.
+   */
+  private runInCell(view: EditorView, cell: EditedCell, id: EditorCommandId): void {
+    if (!IN_A_CELL.has(id)) return
+    if (id === 'undo' || id === 'redo') return runEditorCommand(view, id)
+    if (id === 'cross-reference') {
+      view.dispatch({ selection: { anchor: cell.from + cell.editor.selection().to } })
+      return runEditorCommand(view, id)
+    }
+    if (id === 'footnote') return insertNoteInCell(view, cell)
+    cell.editor.focus()
+    runEditorCommand(cell.editor.view, id)
   }
 
   setToolState(

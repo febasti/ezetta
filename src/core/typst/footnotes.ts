@@ -1,10 +1,14 @@
 import type { SyntaxNode, SyntaxNodeRef, Tree } from '@lezer/common'
+import { parseTypst } from './parser'
+import { scanTables } from './tables'
 
 /**
  * Footnotes. A note is stored inline, as `#footnote[…]`, at its marker. Their extents
  * come from the parser, never from regular expressions, so notes with nested brackets, code, and
  * citations are found correctly. Notes inside comments, raw text, or math are not notes at all (the
- * parser does not look inside those), and a note inside another note is part of the outer one.
+ * parser does not look inside those), and a note inside another note is part of the outer one. A
+ * note in a cell of a table or in its caption is a note of the sheet like any other; the sheet's
+ * syntax does not go into the arguments of a call, so those texts are parsed on their own.
  */
 
 export interface Footnote {
@@ -39,11 +43,16 @@ function noteOf(node: SyntaxNode, doc: string): Omit<Footnote, 'chapters'> | nul
 export function scanFootnotes(tree: Tree, doc: string): FootnoteScan {
   const notes: Footnote[] = []
   let chapters = 0
+  /** Where the level-1 headings start, for the notes that are found afterwards. */
+  const headings: number[] = []
   tree.iterate({
     enter: (ref) => {
       if (ref.name === 'Heading') {
         const mark = ref.node.getChild('HeadingMark')
-        if (mark && mark.to - mark.from === 1) chapters += 1
+        if (mark && mark.to - mark.from === 1) {
+          chapters += 1
+          headings.push(ref.from)
+        }
       } else if (ref.name === 'Expression') {
         const note = noteOf(ref.node, doc)
         if (note) {
@@ -54,6 +63,31 @@ export function scanFootnotes(tree: Tree, doc: string): FootnoteScan {
       return undefined
     },
   })
+  if (doc.includes('#footnote') && doc.includes('table(')) {
+    const before = notes.length
+    for (const table of scanTables(tree, doc)) {
+      const pieces = table.rows.flat().filter((cell) => cell !== null)
+      if (table.caption) pieces.push(table.caption)
+      for (const piece of pieces) {
+        if (!piece.text.includes('#footnote')) continue
+        parseTypst(piece.text).iterate({
+          enter: (ref) => {
+            const note = ref.name === 'Expression' ? noteOf(ref.node, piece.text) : null
+            if (!note) return undefined
+            notes.push({
+              from: piece.from + note.from,
+              to: piece.from + note.to,
+              contentFrom: piece.from + note.contentFrom,
+              contentTo: piece.from + note.contentTo,
+              chapters: headings.filter((at) => at < table.from).length,
+            })
+            return false
+          },
+        })
+      }
+    }
+    if (notes.length > before) notes.sort((a, b) => a.from - b.from)
+  }
   return { notes, chapters }
 }
 
