@@ -15,15 +15,16 @@ const together = Decoration.mark({ class: 'cm-together', inclusive: true })
  * No line break where syntax that is drawn as a widget touches the text without a space: a quotation
  * mark stays with the word it opens or closes, a footnote marker or a citation with the word or the
  * full stop before or after it. Hidden syntax has no width, so a break next to it only shows where
- * it splits a word (`H#sub[2]O`); only there is it kept with its neighbours. (A highlight's hidden
- * `::` is therefore never covered, and the highlight is not cut into pieces.)
+ * it splits a word (`H#sub[2]O`) or parts a word from the mark that follows it (code in the text or
+ * a highlight before a full stop); only there is it kept with its neighbours.
  *
  * CodeMirror draws such a piece as a widget with an empty image on each side (`cm-widgetBuffer`,
  * for the caret), and the browser may break a line before or after any image. It may not break
  * inside an element with `white-space: nowrap`, so each piece is covered by such a mark together
  * with the character it touches on either side; pieces that meet are covered as one. The mark wraps
  * the widget only from a set of lower precedence than the widget's, so it is the outer element and
- * cuts a mark around it (the ground of an inline quote) into pieces, which look the same.
+ * cuts a mark around it (the ground of an inline quote) into pieces, which look the same. A ground
+ * with a shape of its own would not: see `splitGrounds`.
  */
 export function keepTogether(doc: Text, ranges: readonly Range<Decoration>[]): Range<Decoration>[] {
   const spans: { from: number; to: number }[] = []
@@ -49,6 +50,123 @@ export function keepTogether(doc: Text, ranges: readonly Range<Decoration>[]): R
   }
   if (current) result.push(together.range(current.from, current.to))
   return result
+}
+
+/** The marks whose ground has a shape: rounded ends, and for code in the text space inside them. */
+const GROUNDS = ['cm-raw', 'cm-highlight'] as const
+
+/**
+ * A piece of a ground that was cut: `before` and `after` say where the ground goes on. There it
+ * takes in a widget that stands at its edge (a footnote marker), as the whole ground would.
+ */
+const piece = (ground: string, before: boolean, after: boolean): Decoration =>
+  Decoration.mark({
+    class: `${ground}${before ? ' cm-cut-before' : ''}${after ? ' cm-cut-after' : ''}`,
+    inclusiveStart: before,
+    inclusiveEnd: after,
+  })
+
+const PIECES = new Map<string, readonly [Decoration, Decoration, Decoration]>(
+  GROUNDS.map((ground) => [
+    ground,
+    [piece(ground, false, true), piece(ground, true, false), piece(ground, true, true)] as const,
+  ]),
+)
+
+/** The first of `spans` (in order, no two of them meet) that ends after `pos`. */
+function firstAfter(spans: readonly { from: number; to: number }[], pos: number): number {
+  let low = 0
+  let high = spans.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (spans[mid]!.to <= pos) low = mid + 1
+    else high = mid
+  }
+  return low
+}
+
+/**
+ * Takes the grounds of code in the text and of highlights out of the decorations, to be drawn from
+ * a set of their own (`grounds`), and joins what `keepTogether` cuts.
+ *
+ * The browser draws each piece of a cut mark as a box of its own, with rounded ends and its own
+ * space inside, so a part of a word would stand apart from the rest. Two things cut a ground:
+ *
+ * - A mark from a set of lower precedence, which is the outer element: a match of the search or an
+ *   underline of the spelling check on some of the words. The grounds are therefore a set below
+ *   those, and such a mark is drawn inside the ground. From there a ground also wraps the widgets
+ *   in it, so a highlight goes on behind a footnote marker or a citation.
+ * - A mark of `keepTogether`, which must be the outer one (the letter it keeps with a full stop is
+ *   inside the ground, the full stop is not). Here the ground is drawn as the pieces it is cut
+ *   into, each one knowing where the ground goes on (`cm-cut-before`, `cm-cut-after`: no rounding
+ *   and no space there), and they read as one box. A piece with nothing to draw (the hidden
+ *   backtick before the only letter of some code) is no piece.
+ *
+ * `together` is what `keepTogether` returned: in order, and no two of them meet.
+ */
+export function splitGrounds(
+  ranges: readonly Range<Decoration>[],
+  together: readonly Range<Decoration>[],
+): { rest: Range<Decoration>[]; grounds: Range<Decoration>[] } {
+  const rest: Range<Decoration>[] = []
+  const grounds: Range<Decoration>[] = []
+  /** What is hidden or drawn as a widget in the text, merged where it touches: made when asked. */
+  let replaced: { from: number; to: number }[] | null = null
+  const nothingDrawn = (from: number, to: number): boolean => {
+    if (!replaced) {
+      replaced = []
+      const spans = ranges
+        .filter(({ from: a, to: b, value }) => {
+          const spec = value.spec as { widget?: WidgetType }
+          return b > a && (value === hidden || !!spec.widget)
+        })
+        .map(({ from: a, to: b }) => ({ from: a, to: b }))
+        .sort((a, b) => a.from - b.from)
+      for (const span of spans) {
+        const last = replaced[replaced.length - 1]
+        if (last && span.from <= last.to) last.to = Math.max(last.to, span.to)
+        else replaced.push(span)
+      }
+    }
+    const cover = replaced[firstAfter(replaced, from)]
+    return !!cover && cover.from <= from && cover.to >= to
+  }
+  for (const range of ranges) {
+    const { from, to, value } = range
+    const pieces = PIECES.get((value.spec as { class?: string }).class ?? '')
+    if (!pieces) {
+      rest.push(range)
+      continue
+    }
+    const cuts: number[] = []
+    for (
+      let i = firstAfter(together, from);
+      i < together.length && together[i]!.from < to;
+      i += 1
+    ) {
+      const span = together[i]!
+      if (span.from > from) cuts.push(span.from)
+      if (span.to < to) cuts.push(span.to)
+    }
+    // The pieces with something to draw: the first of them starts the ground, the last ends it.
+    const drawn: { from: number; to: number }[] = []
+    let start = from
+    for (const end of [...cuts, to]) {
+      if (!nothingDrawn(start, end)) drawn.push({ from: start, to: end })
+      start = end
+    }
+    if (drawn.length < 2) {
+      grounds.push(range)
+      continue
+    }
+    const [first, last, middle] = pieces
+    drawn.forEach((part, i) => {
+      const mark = i === 0 ? first : i === drawn.length - 1 ? last : middle
+      // A piece reaches to the next one, over what is not drawn between them.
+      grounds.push(mark.range(i === 0 ? from : part.from, drawn[i + 1]?.from ?? to))
+    })
+  }
+  return { rest, grounds }
 }
 
 /** Covers the text of a short line that has space above or below it (see `lineSpacing`). */

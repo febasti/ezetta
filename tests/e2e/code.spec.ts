@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -470,6 +470,75 @@ test('a code block with one line is a whole box: the space inside it above and b
     expect(fresh.bottom).toBe(fresh.top)
     expect(fresh.bottom).toBeGreaterThan(0)
     await shot(page, 'one-line')
+  } finally {
+    await app.close()
+  }
+})
+
+test('code in the text and a highlight stay one box where a mark follows them or the search finds a part', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    'Das Wort ::ezetta::. Der Befehl `ezetta`. Dann (`ezetta`) und der Wert `a`.\n',
+  )
+  const { app, page } = await open()
+  try {
+    // The last letter is kept on the line of the full stop, in an element of its own; the pieces
+    // of the ground meet, with no rounding and no space between them.
+    const grounds = () =>
+      page.locator('.cm-content :is(.cm-raw, .cm-highlight)').evaluateAll((els) =>
+        els.map((el) => {
+          const rect = el.getBoundingClientRect()
+          const style = getComputedStyle(el)
+          return {
+            text: el.textContent,
+            left: rect.left,
+            right: rect.right,
+            padding: [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)],
+            radius: [parseFloat(style.borderTopLeftRadius), parseFloat(style.borderTopRightRadius)],
+          }
+        }),
+      )
+    await expect(page.locator('.cm-content .cm-highlight')).toHaveText(['ezett', 'a'])
+    await expect(page.locator('.cm-content .cm-raw')).toHaveText([
+      'ezett',
+      'a',
+      'e',
+      'zett',
+      'a',
+      'a',
+    ])
+    const drawn = await grounds()
+    const joined = (first: number, last: number): void => {
+      for (let i = first; i < last; i += 1) {
+        expect(Math.abs(drawn[i + 1]!.left - drawn[i]!.right)).toBeLessThan(0.5)
+        expect(drawn[i]!.padding[1]).toBe(0)
+        expect(drawn[i]!.radius[1]).toBe(0)
+        expect(drawn[i + 1]!.padding[0]).toBe(0)
+        expect(drawn[i + 1]!.radius[0]).toBe(0)
+      }
+      // The ends of the box are the ground's own.
+      expect(drawn[first]!.radius[0]).toBeGreaterThan(0)
+      expect(drawn[last]!.radius[1]).toBeGreaterThan(0)
+    }
+    joined(0, 1)
+    joined(2, 3)
+    joined(4, 6)
+    // Code of one letter is a whole box, with its space at both ends.
+    expect(drawn[7]!.padding[0]).toBeGreaterThan(0)
+    expect(drawn[7]!.padding[1]).toBe(drawn[7]!.padding[0])
+    expect(drawn[4]!.padding[0]).toBe(drawn[7]!.padding[0])
+
+    // What the search finds in a word is marked inside the ground, which stays whole.
+    await page.locator('.cm-content').click()
+    await page.keyboard.press(`${MOD}+f`)
+    await page
+      .getByRole('search')
+      .getByRole('textbox', { name: 'Suchen', exact: true })
+      .fill('zett')
+    await expect(page.locator('.cm-search-match')).toHaveCount(3)
+    await expect(page.locator('.cm-highlight .cm-search-match')).toHaveCount(1)
+    await expect(page.locator('.cm-raw .cm-search-match')).toHaveCount(2)
+    await expect(page.locator('.cm-content .cm-highlight')).toHaveText(['ezett', 'a'])
   } finally {
     await app.close()
   }

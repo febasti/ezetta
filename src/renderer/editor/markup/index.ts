@@ -102,6 +102,9 @@ const decorations = StateField.define<Built>({
   },
   provide: (field) => [
     EditorView.decorations.from(field, (built) => built.decorations),
+    // Lower precedence than the marks of the search and the spelling check, which are then drawn
+    // inside a ground and do not cut it (`splitGrounds`).
+    Prec.low(EditorView.decorations.from(field, (built) => built.grounds)),
     // Lower precedence, so the marks wrap the widgets (and the images beside them).
     Prec.low(EditorView.decorations.from(field, (built) => built.together)),
     EditorView.atomicRanges.of((view) => view.state.field(field).atomic),
@@ -178,6 +181,18 @@ export const markupTheme = EditorView.theme({
     backgroundColor: 'var(--color-control)',
     fontFamily: 'var(--font-mono)',
     fontSize: '0.88em',
+  },
+  // A ground cut into pieces where a letter is kept with the mark after it (`splitGrounds`): the
+  // pieces are one box, without rounding or space where the ground goes on.
+  '.cm-cut-before': {
+    paddingLeft: '0',
+    borderTopLeftRadius: '0',
+    borderBottomLeftRadius: '0',
+  },
+  '.cm-cut-after': {
+    paddingRight: '0',
+    borderTopRightRadius: '0',
+    borderBottomRightRadius: '0',
   },
   // A code block: its lines are one box in the mono face. The space inside the box is on its first
   // and last line, where its corners are rounded.

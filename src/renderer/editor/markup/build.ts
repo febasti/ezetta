@@ -8,13 +8,15 @@ import { ChipMarkup } from './chips'
 import { CodeMarkup } from './code'
 import { EllipsisMarkup } from './ellipsis'
 import { EmbedMarkup } from './embeds'
-import { keepTogether, lineSpacing } from './layout'
+import { keepTogether, lineSpacing, splitGrounds } from './layout'
 import { QuoteMarkup } from './quotes'
 import { TextMarkup } from './text'
 import { fullTree } from '../source'
 
 export interface Built {
   decorations: DecorationSet
+  /** The grounds of code in the text and of highlights, in a set below the others (`splitGrounds`). */
+  grounds: DecorationSet
   /** Kept apart from `decorations`: a mark wraps a widget only from a set of its own (`keepTogether`). */
   together: DecorationSet
   atomic: RangeSet<Decoration>
@@ -122,9 +124,12 @@ export function build(state: EditorState): Built {
       b.showSource,
     ),
   )
+  const together = keepTogether(doc, ranges)
+  const { rest, grounds } = splitGrounds(ranges, together)
   return {
-    decorations: Decoration.set(ranges, true),
-    together: Decoration.set(keepTogether(doc, ranges), true),
+    decorations: Decoration.set(rest, true),
+    grounds: Decoration.set(grounds, true),
+    together: Decoration.set(together, true),
     atomic: RangeSet.of(b.atomic, true),
   }
 }
