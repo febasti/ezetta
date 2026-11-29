@@ -837,6 +837,22 @@ export function deleteRow(model: TableModel, index: number): TableModel | null {
   return tidy(next)
 }
 
+/** Takes `count` rows out from `index` on. Null when they are all the rows, or none of them. */
+export function deleteRows(model: TableModel, index: number, count: number): TableModel | null {
+  if (count < 1 || index < 0 || index + count > model.rows.length) return null
+  let next: TableModel | null = model
+  for (let i = 0; i < count && next; i += 1) next = deleteRow(next, index)
+  return next
+}
+
+/** Takes `count` columns out from `index` on. Null when they are all the columns, or none. */
+export function deleteColumns(model: TableModel, index: number, count: number): TableModel | null {
+  if (count < 1 || index < 0 || index + count > columnsOf(model)) return null
+  let next: TableModel | null = model
+  for (let i = 0; i < count && next; i += 1) next = deleteColumn(next, index)
+  return next
+}
+
 export function deleteColumn(model: TableModel, index: number): TableModel | null {
   if (columnsOf(model) <= 1 || index < 0 || index >= columnsOf(model)) return null
   const next = copy(model)
@@ -854,10 +870,11 @@ export function deleteColumn(model: TableModel, index: number): TableModel | nul
   return tidy(next)
 }
 
-export function setAlign(model: TableModel, column: number, align: Align): TableModel {
+/** Sets the alignment of a column, or of `count` columns from it on. */
+export function setAlign(model: TableModel, column: number, align: Align, count = 1): TableModel {
   const next = copy(model)
   const list = next.align ?? Array<Align>(columnsOf(model)).fill('auto')
-  list[column] = align
+  for (let c = column; c < column + count && c < list.length; c += 1) list[c] = align
   next.align = list
   next.alignRaw = null
   return next

@@ -800,3 +800,48 @@ test('a click in a cell moves nothing, and shows where the columns end', async (
     await app.close()
   }
 })
+
+test('with several cells chosen the toolbar is for all their rows and columns', async () => {
+  const { app, page } = await open()
+  try {
+    await cell(page, 1, 1).click()
+    await cell(page, 2, 2).click({ modifiers: ['Shift'] })
+    await expect(block(page).locator('.in-range')).toHaveCount(4)
+    // The alignment that shows is the one all chosen columns have, and a new one is for all.
+    await expect(toolbar(page).getByRole('radio', { name: 'Rechtsbündig' })).toBeChecked()
+    await toolbar(page).getByRole('radio', { name: 'Zentriert' }).click()
+    await expect.poll(read).toContain('align: (left, center, center),')
+
+    // A new column goes beside the whole of them.
+    await cell(page, 1, 1).click()
+    await cell(page, 2, 2).click({ modifiers: ['Shift'] })
+    await toolbar(page).getByRole('button', { name: 'Spalte rechts' }).click()
+    await expect.poll(read).toContain('    [A], [12], [40 %], [],')
+    await expect(field(page, 1, 3)).toBeFocused()
+
+    // Deleting says how much goes, and takes all of it.
+    await cell(page, 1, 2).click()
+    await cell(page, 2, 3).click({ modifiers: ['Shift'] })
+    const columns = toolbar(page).getByRole('button', { name: '2 Spalten löschen' })
+    await columns.click()
+    await expect
+      .poll(read)
+      .toContain('    table.header[Gruppe][n],\n    [A], [12],\n    [B], [18],')
+    // One cell again: the button is for one column.
+    await expect(toolbar(page).getByRole('button', { name: 'Spalte löschen' })).toBeEnabled()
+
+    await cell(page, 1, 0).click()
+    await cell(page, 2, 1).click({ modifiers: ['Shift'] })
+    // All columns are chosen: they are not deleted, that is what removing the table is for.
+    await expect(toolbar(page).getByRole('button', { name: '2 Spalten löschen' })).toBeDisabled()
+    await toolbar(page).getByRole('button', { name: '2 Zeilen löschen' }).click()
+    await expect(block(page).locator('tr')).toHaveCount(1)
+    await expect.poll(read).not.toContain('[A]')
+    await expect(field(page, 0, 0)).toBeFocused()
+    // Undo brings both rows back in one step.
+    await page.keyboard.press(`${MOD}+z`)
+    await expect(block(page).locator('tr')).toHaveCount(3)
+  } finally {
+    await app.close()
+  }
+})

@@ -5,7 +5,9 @@ import {
   cellSegments,
   cellEdit,
   deleteColumn,
+  deleteColumns,
   deleteRow,
+  deleteRows,
   insertColumn,
   insertRow,
   insertSubhead,
@@ -591,6 +593,23 @@ describe('a footer and subheadings', () => {
     // The header and the footer do not share a row.
     const one = deleteRow(deleteRow(plain, 2)!, 1)!
     expect(setFooter(one, true).footerRows).toBe(0)
+  })
+
+  it('takes several rows or columns out at once, but not all of them', () => {
+    const { model } = parts()
+    const fewer = deleteRows(model, 2, 3)! // "A", "B" and the subheading "Kontrolle"
+    expect(fewer.rows.map((row) => row[0])).toEqual(['Gruppe', 'Übung', 'C', 'Summe'])
+    expect(fewer).toMatchObject({ headerRows: 1, footerRows: 1, subheads: [1] })
+    expect(deleteRows(model, 5, 2)!.footerRows).toBe(0) // the last row of the text and the footer
+    expect(deleteRows(model, 0, 7)).toBeNull()
+    expect(deleteRows(model, 5, 3)).toBeNull() // more rows than there are
+    expect(deleteRows(model, 2, 0)).toBeNull()
+    const narrow = deleteColumns(model, 1, 2)!
+    expect(narrow.rows.map((row) => row.length)).toEqual([1, 1, 1, 1, 1, 1, 1])
+    expect(narrow.spans).toEqual([]) // a subheading over one column is a plain cell
+    expect(deleteColumns(model, 0, 3)).toBeNull()
+    expect(setAlign(model, 1, 'right', 2).align).toEqual(['auto', 'right', 'right'])
+    expect(setAlign(model, 2, 'center', 5).align).toEqual(['auto', 'auto', 'center'])
   })
 
   it('gives the header and the footer the number of rows that is asked', () => {

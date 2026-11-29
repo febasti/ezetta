@@ -3,8 +3,8 @@ import type { Extension } from '@codemirror/state'
 import { showTooltip } from '@codemirror/view'
 import type { EditorView, TooltipView } from '@codemirror/view'
 import {
-  deleteColumn,
-  deleteRow,
+  deleteColumns,
+  deleteRows,
   extentOf,
   insertColumn,
   insertRow,
@@ -20,7 +20,7 @@ import {
   splitCell,
   subheadAt,
 } from '@core/typst/tables'
-import type { Align, TableModel } from '@core/typst/tables'
+import type { Align, CellRange, TableModel } from '@core/typst/tables'
 import { icon } from '../../editor/icons'
 import { centered } from '../../editor/popover'
 import type { IconName } from '../../editor/icons'
@@ -42,6 +42,9 @@ export interface TableToolbarLabels {
   columnRight: string
   deleteRow: string
   deleteColumn: string
+  /** The same for the rows and the columns of several chosen cells. */
+  deleteRows: (count: number) => string
+  deleteColumns: (count: number) => string
   /** The name of the group of the three alignments. */
   align: string
   alignLeft: string
@@ -159,8 +162,10 @@ function countField(text: string, onchange: (value: number, from: 'keys' | 'butt
  * The toolbar above a table while one of its cells is being edited: rows, columns, alignment of the
  * column, merging the chosen cells and splitting a merged one, the header row, the footer row, a
  * subheading, a caption, and removing the table, as icons with the names as tooltips. While the
- * header or the footer is on, a small field beside its button says how many rows it has. Each
- * change rewrites the table in the sheet as one transaction, so undo takes it back.
+ * header or the footer is on, a small field beside its button says how many rows it has. With
+ * several cells chosen, the buttons are for all of them: their rows and columns are deleted and
+ * aligned together, and a new row or column goes beside the whole of them. Each change rewrites
+ * the table in the sheet as one transaction, so undo takes it back.
  */
 function createToolbar(view: EditorView): TooltipView {
   const labels = view.state.facet(tableLabelsFacet)!
@@ -200,6 +205,24 @@ function createToolbar(view: EditorView): TooltipView {
     if (result) applyModel(view, table, result.model, { row: result.row, column: result.column })
   }
 
+  /**
+   * The rows and columns a button is for: those of the chosen cells, or of the cell being edited
+   * with all a merged cell covers. Deleting and aligning take the one row and column of a single
+   * cell (`chosen` is null then), so that a merged cell does not take more with it than was meant.
+   */
+  const reach = (model: TableModel, row: number, column: number): CellRange => {
+    const { rowspan, colspan } = extentOf(model, row, column)
+    return activeRange(view.state) ?? { row, column, rows: rowspan, columns: colspan }
+  }
+  const chosen = (): CellRange | null => activeRange(view.state)
+  /** The part of the table a new row at `index` is one of: it has rows of the part on both sides. */
+  const partAt = (model: TableModel, index: number): 'header' | 'body' | 'footer' =>
+    index < model.headerRows
+      ? 'header'
+      : index > model.rows.length - model.footerRows
+        ? 'footer'
+        : 'body'
+
   const group = (...items: HTMLElement[]): HTMLElement => {
     const box = document.createElement('div')
     box.className = 'k-bar-group'
@@ -220,12 +243,14 @@ function createToolbar(view: EditorView): TooltipView {
     ['right', labels.alignRight],
   ] as const) {
     const b = button(`align-${align}`, text, () =>
-      run((model, row, column) =>
+      run((model, row, column) => {
+        const range = chosen()
+        const from = range?.column ?? column
+        const count = range?.columns ?? 1
         // One of the three is chosen, as with radio buttons: the chosen one stays.
-        model.align?.[column] === align
-          ? null
-          : { model: setAlign(model, column, align), row, column },
-      ),
+        const all = model.align?.slice(from, from + count).every((a) => a === align)
+        return all ? null : { model: setAlign(model, from, align, count), row, column }
+      }),
     )
     b.setAttribute('role', 'radio')
     aligns.set(align, b)
@@ -267,11 +292,38 @@ function createToolbar(view: EditorView): TooltipView {
   // In a row of the text: a new subheading above it, ready to be typed in. In a subheading: it is
   // a row of the text again.
   const subhead = button('heading', labels.subhead, () =>
-    run((model, row, column) =>
-      rowKind(model, row) === 'subhead'
-        ? { model: removeSubhead(model, row), row, column }
-        : { model: insertSubhead(model, row), row: subheadAt(model, row), column: 0 },
-    ),
+    run((model, row, column) => {
+      if (rowKind(model, row) === 'subhead')
+        return { model: removeSubhead(model, row), row, column }
+      const top = reach(model, row, column).row
+      return { model: insertSubhead(model, top), row: subheadAt(model, top), column: 0 }
+    }),
+  )
+  const rowRemove = button(
+    'row-remove',
+    labels.deleteRow,
+    () =>
+      run((model, row, column) => {
+        const range = chosen()
+        const from = range?.row ?? row
+        const next = deleteRows(model, from, range?.rows ?? 1)
+        return next ? { model: next, row: Math.min(from, next.rows.length - 1), column } : null
+      }),
+    'danger',
+  )
+  const columnRemove = button(
+    'column-remove',
+    labels.deleteColumn,
+    () =>
+      run((model, row, column) => {
+        const range = chosen()
+        const from = range?.column ?? column
+        const next = deleteColumns(model, from, range?.columns ?? 1)
+        return next
+          ? { model: next, row, column: Math.min(from, (next.rows[0]?.length ?? 1) - 1) }
+          : null
+      }),
+    'danger',
   )
   const caption = button('text-caption', labels.caption, () =>
     run((model, row, column) => ({ model: { ...model, kind: 'figure' }, row, column })),
@@ -297,66 +349,35 @@ function createToolbar(view: EditorView): TooltipView {
       // A row beside a header row that has header rows on both sides of it is a header row too,
       // and so with the footer: above a header row and below a footer row the part grows.
       button('row-insert-top', labels.rowAbove, () =>
-        run((model, row, column) => ({
-          model: insertRow(
-            model,
-            row,
-            row < model.headerRows
-              ? 'header'
-              : row > model.rows.length - model.footerRows
-                ? 'footer'
-                : 'body',
-          ),
-          row,
-          column,
-        })),
+        run((model, row, column) => {
+          const at = reach(model, row, column).row
+          return { model: insertRow(model, at, partAt(model, at)), row: at, column }
+        }),
       ),
       button('row-insert-bottom', labels.rowBelow, () =>
         run((model, row, column) => {
-          const at = row + extentOf(model, row, column).rowspan
-          const part =
-            at < model.headerRows
-              ? 'header'
-              : at > model.rows.length - model.footerRows
-                ? 'footer'
-                : 'body'
-          return { model: insertRow(model, at, part), row: at, column }
+          const range = reach(model, row, column)
+          const at = range.row + range.rows
+          return { model: insertRow(model, at, partAt(model, at)), row: at, column }
         }),
       ),
-      button(
-        'row-remove',
-        labels.deleteRow,
-        () =>
-          run((model, row, column) => {
-            const next = deleteRow(model, row)
-            return next ? { model: next, row: Math.min(row, next.rows.length - 1), column } : null
-          }),
-        'danger',
-      ),
+      rowRemove,
     ),
     group(
       button('column-insert-left', labels.columnLeft, () =>
-        run((model, row, column) => ({ model: insertColumn(model, column), row, column })),
+        run((model, row, column) => {
+          const at = reach(model, row, column).column
+          return { model: insertColumn(model, at), row, column: at }
+        }),
       ),
       button('column-insert-right', labels.columnRight, () =>
-        run((model, row, column) => ({
-          model: insertColumn(model, column + 1),
-          row,
-          column: column + 1,
-        })),
+        run((model, row, column) => {
+          const range = reach(model, row, column)
+          const at = range.column + range.columns
+          return { model: insertColumn(model, at), row, column: at }
+        }),
       ),
-      button(
-        'column-remove',
-        labels.deleteColumn,
-        () =>
-          run((model, row, column) => {
-            const next = deleteColumn(model, column)
-            return next
-              ? { model: next, row, column: Math.min(column, (next.rows[0]?.length ?? 1) - 1) }
-              : null
-          }),
-        'danger',
-      ),
+      columnRemove,
     ),
     alignGroup([...aligns.values()]),
     group(merge, split),
@@ -368,10 +389,27 @@ function createToolbar(view: EditorView): TooltipView {
     const table = activeTable(view.state)
     const at = view.state.field(activeTableField)
     if (!table || !at) return
-    const align = table.model.align?.[at.column] ?? 'auto'
-    for (const [name, b] of aligns) b.setAttribute('aria-checked', String(align === name))
-    header.setAttribute('aria-pressed', String(table.model.headerRows > 0))
     const range = activeRange(view.state)
+    // The alignment that every chosen column has is the one that shows as chosen.
+    const columns = (table.model.align ?? []).slice(
+      range?.column ?? at.column,
+      (range?.column ?? at.column) + (range?.columns ?? 1),
+    )
+    for (const [name, b] of aligns)
+      b.setAttribute('aria-checked', String(columns.length > 0 && columns.every((a) => a === name)))
+    // Deleting says how much goes when it is more than one, and is off for the whole table: that
+    // is what "Tabelle entfernen" is for.
+    const name = (b: HTMLButtonElement, text: string): void => {
+      b.title = text
+      b.setAttribute('aria-label', text)
+    }
+    const rowCount = range?.rows ?? 1
+    const columnCount = range?.columns ?? 1
+    name(rowRemove, rowCount > 1 ? labels.deleteRows(rowCount) : labels.deleteRow)
+    name(columnRemove, columnCount > 1 ? labels.deleteColumns(columnCount) : labels.deleteColumn)
+    rowRemove.disabled = rowCount >= table.model.rows.length
+    columnRemove.disabled = columnCount >= (table.model.rows[0]?.length ?? 1)
+    header.setAttribute('aria-pressed', String(table.model.headerRows > 0))
     const span = extentOf(table.model, at.row, at.column)
     merge.disabled = !range || mergeCells(table.model, range) === null
     split.disabled = span.rowspan === 1 && span.colspan === 1
