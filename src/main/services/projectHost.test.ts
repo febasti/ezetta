@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_VERSIONED_BYTES } from '@core/history/versions'
 import type { BackupStatusDto } from '@shared/backup'
 import type { ProjectChangedDto } from '@shared/project'
 import { ProjectHost } from './projectHost'
@@ -321,6 +322,20 @@ describe('ProjectHost versions', () => {
       expect(trashed).toEqual([join(projectDir, COPY)])
       const kept = (await host.versions()).versions.find((v) => v.kind === 'restore')!
       expect((await host.compareVersion(kept.id, SHEET)).version).toBe(before)
+    })
+
+    it("takes the copy of a file too large for the versions: the file's own bytes go to the trash", async () => {
+      const big = 'assets/film.bin'
+      const copy = 'assets/film.sync-conflict-20261128-130501-ABCDEFG.bin'
+      await mkdir(join(projectDir, 'assets'), { recursive: true })
+      await writeFile(join(projectDir, big), Buffer.alloc(MAX_VERSIONED_BYTES + 1, 7))
+      await writeFile(join(projectDir, copy), 'vom anderen Computer')
+      const host = makeHost()
+      await host.pickAndOpen('x')
+      await host.resolveConflict(copy, 'copy')
+      expect(await text(big)).toBe('vom anderen Computer')
+      // No version holds what was replaced, so it is not overwritten before it is in the trash.
+      expect(trashed).toEqual([join(projectDir, big), join(projectDir, copy)])
     })
 
     it('keeps both: the copy becomes a sheet of its own in the same group', async () => {

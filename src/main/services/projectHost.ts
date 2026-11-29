@@ -22,7 +22,7 @@ import { prepareExample } from './exampleProject'
 import type { ExampleLanguage } from './exampleProject'
 import { watchProject } from './watcher'
 import type { ProjectWatcher } from './watcher'
-import { AUTO_INTERVAL_MS, isBinary } from '@core/history/versions'
+import { AUTO_INTERVAL_MS, MAX_VERSIONED_BYTES, isBinary } from '@core/history/versions'
 import { backupDue } from '@core/history/backup'
 import type { BackupFile } from '@core/history/backup'
 import type { BackupStatusDto } from '@shared/backup'
@@ -95,6 +95,8 @@ export class ProjectHost {
   private lastSent = ''
   /** The conflict copies the window was last told of. */
   private lastConflicts = ''
+  /** How often the folder was searched for conflict copies: only the newest search tells the window. */
+  private conflictLooks = 0
   /**
    * Opening and closing run one after the other. Two openings at once (a double click on a recent
    * project, a restore while another opens) would otherwise both close the same project and both
@@ -551,10 +553,12 @@ export class ProjectHost {
   }
 
   /**
-   * Decides a conflict. `original`: the file stays as it is. `copy`: the copy's text becomes the
-   * file's. In both cases the text that does not stay goes to the system trash, and the state
-   * before is saved as a version first, so the step can be undone. `both`: the copy becomes a sheet
-   * of its own (or the sheet itself, when that is gone). Nothing is deleted.
+   * Decides a conflict. `original`: the file stays as it is, and the copy goes to the system trash.
+   * `copy`: the copy's text becomes the file's. The state before is saved as a version first, so
+   * the step can be undone; where the file's own text is in no version (none could be taken, or the
+   * file is too large for the versions), it goes to the system trash before the copy takes its
+   * place. `both`: the copy becomes a sheet of its own (or the sheet itself, when that is gone).
+   * Nothing is deleted.
    */
   async resolveConflict(
     path: string,
@@ -565,7 +569,13 @@ export class ProjectHost {
     const copy = await this.conflictAt(open.root, path)
     if (keep === 'both' && !copy.canKeepBoth)
       throw new IpcFailure('invalid_request', 'This copy cannot become a sheet')
-    await open.history.snapshot('restore').catch((cause) => this.deps.log('version failed', cause))
+    const saved = await open.history.snapshot('restore').then(
+      () => true,
+      (cause) => {
+        this.deps.log('version failed', cause)
+        return false
+      },
+    )
     const fs = createRootedFs(open.root, this.deps.trashItem)
     const touched = [copy.path, copy.original]
     try {
@@ -579,11 +589,16 @@ export class ProjectHost {
         }
         await fs.rename(copy.path, target)
       } else {
-        if (keep === 'copy')
-          await fs.writeBytesAtomic(
-            copy.original,
-            await readFile(join(open.root, ...copy.path.split('/'))),
-          )
+        if (keep === 'copy') {
+          const abs = (path: string): string => join(open.root, ...path.split('/'))
+          const bytes = await readFile(abs(copy.path))
+          // The text that is replaced must not be lost: it is in the version just taken, or else
+          // it goes to the trash.
+          const size = copy.originalExists ? (await stat(abs(copy.original))).size : 0
+          if (copy.originalExists && !(saved && size <= MAX_VERSIONED_BYTES))
+            await fs.trash(copy.original)
+          await fs.writeBytesAtomic(copy.original, bytes)
+        }
         await fs.trash(copy.path)
       }
     } catch (cause) {
@@ -593,11 +608,15 @@ export class ProjectHost {
     return { snapshot: this.snapshot()!, conflicts: await this.conflicts() }
   }
 
-  /** Tells the window when the conflict copies are not the ones it was last told of. */
+  /**
+   * Tells the window when the conflict copies are not the ones it was last told of. A look that a
+   * later one has overtaken says nothing: what it found may be the state before.
+   */
   private async tellConflicts(root: string): Promise<void> {
     if (!this.deps.emitConflicts) return
+    const look = ++this.conflictLooks
     const conflicts = await findConflictCopies(root).catch(() => null)
-    if (conflicts === null || this.open_?.root !== root) return
+    if (conflicts === null || this.open_?.root !== root || look !== this.conflictLooks) return
     const print = JSON.stringify(conflicts)
     if (print === this.lastConflicts) return
     this.lastConflicts = print
