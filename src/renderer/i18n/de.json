@@ -831,6 +831,7 @@
   "templates.unset.text": "Wie im Text",
   "templates.unset.none": "Keiner",
   "templates.unset.caption": "Wie die Beschriftung",
+  "templates.unset.code": "Wie der Codeblock",
   "templates.pageNumber.where": "Wo die Seitenzahl steht, legst du in der Kopf- oder Fußzeile fest:",
   "templates.section.text": "Text",
   "templates.document.title": "Für dieses Dokument",

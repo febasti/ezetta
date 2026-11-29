@@ -275,6 +275,11 @@
   show math.equation.where(block: true): set block(below: eq.below) if eq.below != none
   let code = style.code
   show raw: set text(..text-args(code))
+  // Code in the text has the code block's font and size, and may have a colour and a ground of its
+  // own: the ground follows the words over a line break, a little wider than they are.
+  let inline-code = style.code_inline
+  show raw.where(block: false): set text(fill: inline-code.color) if inline-code.color != none
+  show raw.where(block: false): it => if inline-code.fill == none { it } else { highlight(fill: inline-code.fill, extent: 0.12em, radius: 0.15em, it) }
   // A code block can be a box with a background and a border (all around, or a line above and one
   // below, which have no corners), and can have its lines numbered: the numbers in a column wide
   // enough for the last of them, in a lighter shade of the code's colour.

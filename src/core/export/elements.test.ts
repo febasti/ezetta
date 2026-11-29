@@ -317,7 +317,7 @@ describe('the entries of the editor', () => {
     expect(SUB_ELEMENTS['epigraph']).toEqual(['epigraph_source'])
     expect(SUB_ELEMENTS['figure']).toEqual(['figure_caption'])
     expect(SUB_ELEMENTS['table']).toEqual(['table_caption'])
-    expect(SUB_ELEMENTS['code']).toEqual(['code_caption'])
+    expect(SUB_ELEMENTS['code']).toEqual(['code_inline', 'code_caption'])
     expect(SUB_ELEMENTS['title_page']).toEqual([
       'title_page_title',
       'title_page_subtitle',

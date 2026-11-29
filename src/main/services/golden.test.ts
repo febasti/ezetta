@@ -298,6 +298,27 @@ const VARIANTS: {
       ].join('\n'),
     },
   },
+  // Code in the text with a colour and a ground of its own, also over a line break; the code block
+  // keeps the code's colour and has no ground.
+  {
+    name: 'monographie-code-im-text',
+    template: 'monographie',
+    options: {},
+    sets: { code: { color: '#333333' }, code_inline: { color: '#8a1c1c', fill: '#f0f0f0' } },
+    extraSheets: {
+      'zusatz/code.typ': [
+        '= Zusatz',
+        '',
+        'Der Mittelwert steht in `mean(xs)`, und ein langer Aufruf wie `summarise(group_by(daten, gruppe), mittel = mean(wert), streuung = sd(wert))` bricht um.',
+        '',
+        '```python',
+        'def mean(xs):',
+        '    return sum(xs) / len(xs)',
+        '```',
+        '',
+      ].join('\n'),
+    },
+  },
   // A code block with a border all around (with rounded corners, a colour and a weight), and with
   // a line above and one below, which have no corners whatever the radius says.
   {

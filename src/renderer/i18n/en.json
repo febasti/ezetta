@@ -831,6 +831,7 @@
   "templates.unset.text": "As in the text",
   "templates.unset.none": "None",
   "templates.unset.caption": "As the caption",
+  "templates.unset.code": "As the code block",
   "templates.pageNumber.where": "Where the page number stands is set in the header or the footer:",
   "templates.section.text": "Text",
   "templates.document.title": "For this document",

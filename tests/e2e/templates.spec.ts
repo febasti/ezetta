@@ -1277,6 +1277,15 @@ test('lists, footnotes, equations and code blocks can be set', async () => {
     await expect.poll(toml).toContain('box_border = "ends"')
     await expect(radius).toHaveCount(0)
     await expect(thickness).toBeVisible()
+    // Code in the text is a part of the entry, with a colour and a ground of its own: unset, it is
+    // as the code block and has no ground.
+    await expect(editor(page).getByRole('heading', { name: 'Code im Text' })).toBeVisible()
+    await expect(editor(page).locator('#prop-code_inline-color')).toContainText('Wie der Codeblock')
+    await expect(editor(page).locator('#prop-code_inline-fill')).toContainText('Keiner')
+    await setColor(page, 'prop-code_inline-color', '#8a1c1c')
+    await setColor(page, 'prop-code_inline-fill', '#f0f0f0')
+    await expect.poll(toml).toMatch(/\[element\.code_inline\][^[]*color = "#8a1c1c"/)
+    await expect.poll(toml).toMatch(/\[element\.code_inline\][^[]*fill = "#f0f0f0"/)
     await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
   } finally {

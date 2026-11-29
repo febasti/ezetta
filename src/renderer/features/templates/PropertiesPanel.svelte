@@ -344,6 +344,8 @@
   }
   /** What an unset value is called in its field. */
   const unsetText = (el: ElementDef, prop: string): string => {
+    // Code in the text is as the code block where it sets no colour of its own.
+    if (el.id === 'code_inline' && prop === 'color') return i18n.t('templates.unset.code')
     const kind = UNSET[prop] ?? (IN_TEXT.has(el.id) ? 'text' : null)
     return kind === 'none'
       ? i18n.t('templates.unset.none')

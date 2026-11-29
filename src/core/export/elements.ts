@@ -561,7 +561,8 @@ export const GROUPS: readonly { id: string; de: string; en: string }[] = [
 
 /**
  * Elements the editor shows inside another's entry, below its own properties: the source of an
- * epigraph with the epigraph, a caption with its figure, table or code, the parts of the title page with
+ * epigraph with the epigraph, a caption with its figure, table or code, code in the text with the
+ * code block, the parts of the title page with
  * the title page. They are elements of their own in the style (so a template that sets them keeps
  * working); only the list of entries is shorter.
  */
@@ -569,7 +570,7 @@ export const SUB_ELEMENTS: Readonly<Record<string, readonly string[]>> = {
   epigraph: ['epigraph_source'],
   figure: ['figure_caption'],
   table: ['table_caption'],
-  code: ['code_caption'],
+  code: ['code_inline', 'code_caption'],
   title_page: ['title_page_title', 'title_page_subtitle', 'title_page_author', 'title_page_date'],
 }
 
@@ -935,6 +936,12 @@ export const PROP_SECTIONS: readonly {
     props: ['header_fill', 'header_bold', 'stripe_fill'],
   },
   {
+    id: 'tableparts',
+    de: 'Zwischenüberschrift und Fußzeile',
+    en: 'Subheading and footer',
+    props: ['subhead_fill', 'subhead_bold', 'subhead_italic', 'footer_fill', 'footer_bold'],
+  },
+  {
     id: 'toc',
     de: 'Verzeichnis',
     en: 'List',
@@ -954,12 +961,6 @@ export const PROP_SECTIONS: readonly {
     de: 'Format',
     en: 'Format',
     props: ['paper', 'orientation', 'page_width', 'page_height', 'facing'],
-  },
-  {
-    id: 'tableparts',
-    de: 'Zwischenüberschrift und Fußzeile',
-    en: 'Subheading and footer',
-    props: ['subhead_fill', 'subhead_bold', 'subhead_italic', 'footer_fill', 'footer_bold'],
   },
   {
     id: 'margins',
@@ -1477,6 +1478,10 @@ export const ELEMENTS: readonly ElementDef[] = [
       line_numbers: false,
     },
   ),
+  // Code in the text is in the font and the size of the code block, and has a colour and a ground of
+  // its own. It has no parent: unset, its colour is the code block's (the engine leaves it), and it
+  // has no ground, whatever the box of a code block has.
+  el('code_inline', null, 'code', 'Code im Text', 'Code in the text', ['color', 'fill']),
   // The caption of a listing (a code block with a caption). Its code is as wide as the text, so
   // there is no width to limit the caption to.
   el('code_caption', 'figure_caption', 'code', 'Beschriftung des Listings', 'Listing caption', [
