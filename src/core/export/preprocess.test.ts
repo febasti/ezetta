@@ -58,6 +58,14 @@ describe('comments', () => {
     expect(text.endsWith('\nC\n')).toBe(true)
   })
 
+  it('keep the lines their numbers when a comment opens and closes on lines of its own', () => {
+    const input = 'A\n/*\neins\n*/\nB @sec-fehlt\n'
+    const { text, problems } = run(input, { comments: 'footnote' })
+    expect(lines(text)).toBe(lines(input))
+    expect(text).toBe('A\n#footnote[eins]/*\n\n*/\nB @sec-fehlt\n')
+    expect(problems).toMatchObject([{ label: 'sec-fehlt', line: 5 }])
+  })
+
   it('do not become a footnote inside a footnote, and the markers never do', () => {
     const input = 'A #footnote[Note /* innen */ Text] B /*#cite-needed*/\n'
     expect(run(input, { comments: 'footnote' }).text).toBe(input)

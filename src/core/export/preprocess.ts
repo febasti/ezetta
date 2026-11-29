@@ -122,8 +122,16 @@ export function preprocessSheet(
         }
         counts.comments += 1
         const body = commentText(raw)
-        if (options.comments === 'footnote' && body !== '' && !inNote(ref.from))
-          edits.push({ from: ref.from, to: ref.to, insert: `#footnote[${escapeContent(body)}]` })
+        if (options.comments === 'footnote' && body !== '' && !inNote(ref.from)) {
+          // The line breaks around the words (a comment that opens or closes on a line of its own)
+          // are not part of the note: they stay in a comment behind it, so the lines keep their numbers.
+          const around = breaksIn(raw).slice(breaksIn(body).length)
+          edits.push({
+            from: ref.from,
+            to: ref.to,
+            insert: `#footnote[${escapeContent(body)}]${around ? `/*${around}*/` : ''}`,
+          })
+        }
         return false
       }
       return undefined
