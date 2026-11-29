@@ -763,3 +763,40 @@ test('a field beside the header and the footer button sets how many rows they ha
     await app.close()
   }
 })
+
+test('a click in a cell moves nothing, and shows where the columns end', async () => {
+  const { app, page } = await open()
+  try {
+    const widths = () =>
+      block(page)
+        .locator('td, th')
+        .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().width))
+    const line = (at: Locator) => at.evaluate((e) => getComputedStyle(e).borderLeftColor)
+    const before = await widths()
+    // At rest the table has no lines between its columns, as most templates print it.
+    expect(await line(cell(page, 1, 1))).toBe('rgba(0, 0, 0, 0)')
+    await cell(page, 1, 1).click()
+    await expect(field(page, 1, 1)).toBeFocused()
+    // The field is as wide as its text: the cell keeps its size, and so does every other.
+    expect(await widths()).toEqual(before)
+    // While a cell is being edited a hairline stands between the columns.
+    expect(await line(cell(page, 1, 1))).not.toBe('rgba(0, 0, 0, 0)')
+    expect(await line(cell(page, 2, 2))).toBe(await line(cell(page, 1, 1)))
+    // The first column has the table's own side.
+    expect(await line(block(page).locator('table'))).toBe(await line(cell(page, 1, 1)))
+    // The column grows with what is typed, and only then.
+    await page.keyboard.type('zwölf Teilnehmende')
+    await expect.poll(async () => (await widths())[4]! > before[4]!).toBe(true)
+    // An empty cell is still a place to click in.
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.press('Backspace')
+    await cell(page, 2, 2).click()
+    await cell(page, 1, 1).click()
+    await expect(field(page, 1, 1)).toBeFocused()
+    // Leaving the table takes the lines away.
+    await page.keyboard.press('Escape')
+    await expect.poll(() => line(cell(page, 1, 1))).toBe('rgba(0, 0, 0, 0)')
+  } finally {
+    await app.close()
+  }
+})

@@ -34,6 +34,21 @@
   text-align: left;
   vertical-align: top;
 }
+/* Where the columns end is shown while a cell of the table is being edited: a hairline between
+ * the columns and at the table's sides, which the PDF of most templates does not print. The lines
+ * have their room at all times, so nothing moves when they show. */
+.cm-table {
+  border-right: 1px solid transparent;
+  border-left: 1px solid transparent;
+}
+.cm-table [data-column]:not([data-column='0']) {
+  border-left: 1px solid transparent;
+}
+.cm-table-block:has(.editing) .cm-table,
+.cm-table-block:has(.editing) .cm-table [data-column]:not([data-column='0']) {
+  border-right-color: var(--color-separator);
+  border-left-color: var(--color-separator);
+}
 .cm-table th {
   border-bottom: 1px solid var(--color-label-tertiary);
   font-weight: 600;
@@ -92,8 +107,11 @@
 .cm-table-field[hidden] {
   display: none;
 }
+/* The field is as wide and as high as its text, so a cell that is clicked in keeps its size, and
+ * the column grows only with what is typed. */
 .cm-table-field {
   display: block;
+  field-sizing: content;
   width: 100%;
   min-height: 1.45em;
   margin: 0;
