@@ -36,9 +36,9 @@ describe('cellSegments', () => {
       { kind: 'ref', label: 'tbl-b', supplement: 'oben', from: 11 },
     ])
     expect(cellSegments('$x^2$, $ sum_i a_i $ und `mean(x)`')).toEqual([
-      { kind: 'math', source: 'x^2', display: false },
+      { kind: 'math', source: 'x^2', display: false, from: 0 },
       { kind: 'text', text: ', ', from: 5 },
-      { kind: 'math', source: 'sum_i a_i', display: true },
+      { kind: 'math', source: 'sum_i a_i', display: true, from: 7 },
       { kind: 'text', text: ' und ', from: 20 },
       { kind: 'code', text: 'mean(x)' },
     ])
@@ -77,6 +77,33 @@ describe('cellSegments', () => {
       { kind: 'text', text: 'Wert', from: 0 },
       { kind: 'note', text: 'Eine _Notiz_ dazu.', from: 4 },
       { kind: 'text', text: ' hier', from: 33 },
+    ])
+  })
+
+  it('reads a quote in the text with what is in it, and a code block with its language', () => {
+    expect(cellSegments('Sie sagt #quote[das _ist_ so] dazu')).toEqual([
+      { kind: 'text', text: 'Sie sagt ', from: 0 },
+      {
+        kind: 'quote',
+        children: [
+          { kind: 'text', text: 'das ', from: 16 },
+          { kind: 'emphasis', children: [{ kind: 'text', text: 'ist', from: 21 }] },
+          { kind: 'text', text: ' so', from: 25 },
+        ],
+      },
+      { kind: 'text', text: ' dazu', from: 29 },
+    ])
+    // A block quote is not a quote in the line: it stays as written.
+    expect(cellSegments('#quote(block: true)[x]')).toEqual([
+      { kind: 'text', text: '#quote(block: true)[x]', from: 0 },
+    ])
+    expect(cellSegments('Aufruf:\n\n```python\ndef f(x):\n    return x[0]\n```\n')).toEqual([
+      { kind: 'text', text: 'Aufruf:\n\n', from: 0 },
+      { kind: 'codeblock', lang: 'python', text: 'def f(x):\n    return x[0]' },
+      { kind: 'text', text: '\n', from: 48 },
+    ])
+    expect(cellSegments('```\nx = 1\n```')).toEqual([
+      { kind: 'codeblock', lang: '', text: 'x = 1' },
     ])
   })
 })

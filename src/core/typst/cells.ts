@@ -5,17 +5,18 @@ import { scanCrossRefs } from './targets'
 
 /**
  * The text of a cell as the table draws it: plain text, emphasis, strong, a highlight, citations,
- * cross-references, formulas, code and footnotes. A piece of plain text, a citation, a reference
- * and a note say where they start in the cell's source, so that a place in the source (a word the
+ * cross-references, formulas, code in the text and as a block, quotes and footnotes. A piece of
+ * plain text, a citation, a reference, a formula and a note say where they start in the cell's source, so that a place in the source (a word the
  * spelling check marks, the note a mark opens) is found from the drawing.
  */
 export type CellSegment =
   | { kind: 'text'; text: string; from: number }
-  | { kind: 'emphasis' | 'strong' | 'highlight'; children: CellSegment[] }
+  | { kind: 'emphasis' | 'strong' | 'highlight' | 'quote'; children: CellSegment[] }
   | { kind: 'cite'; key: string; supplement: string | null; form: string | null; from: number }
   | { kind: 'ref'; label: string; supplement: string | null; from: number }
-  | { kind: 'math'; source: string; display: boolean }
+  | { kind: 'math'; source: string; display: boolean; from: number }
   | { kind: 'code'; text: string }
+  | { kind: 'codeblock'; lang: string; text: string }
   | { kind: 'note'; text: string; from: number }
 
 /** The marks around emphasis, strong and a highlight, by the name of the node. */
@@ -78,12 +79,20 @@ export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
     const wrapped = WRAPPED[node.name]
     const claim = claims.get(node.from)
     const note = node.name === 'Expression' ? footnoteIn(node, text) : null
+    const quoted = node.name === 'Expression' ? quoteIn(node, text) : null
+    const block = node.name === 'Raw' ? /^(`{3,})([^\s`]*)\n([\s\S]*?)\n?[ \t]*\1$/.exec(raw) : null
     if (claim) {
       push(claim.segment)
       at = claim.to
       continue
     }
     if (note !== null) push({ kind: 'note', text: note, from: base + node.from })
+    else if (quoted && depth < 3)
+      push({
+        kind: 'quote',
+        children: cellSegments(text.slice(quoted.from, quoted.to), depth + 1, base + quoted.from),
+      })
+    else if (block) push({ kind: 'codeblock', lang: block[2]!, text: block[3]! })
     else if (wrapped && depth < 3 && raw.length > 2 * wrapped.mark) {
       push({
         kind: wrapped.kind,
@@ -95,7 +104,12 @@ export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
       })
     } else if (node.name === 'Math' && raw.length > 2 && raw.slice(1, -1).trim() !== '') {
       const inner = raw.slice(1, -1)
-      push({ kind: 'math', source: inner.trim(), display: /^\s/.test(inner) && /\s$/.test(inner) })
+      push({
+        kind: 'math',
+        source: inner.trim(),
+        display: /^\s/.test(inner) && /\s$/.test(inner),
+        from: base + node.from,
+      })
     } else if (node.name === 'Raw' && /^`[^`\n]+`$/.test(raw)) {
       push({ kind: 'code', text: raw.slice(1, -1) })
     } else if (node.name === 'Escape') {
@@ -105,6 +119,16 @@ export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
   }
   plain(at, text.length)
   return out
+}
+
+/** Where the words of a quote in the text are, `#quote[words]`; null for a block quote or any other call. */
+function quoteIn(node: SyntaxNode, text: string): { from: number; to: number } | null {
+  const name = node.getChild('FuncName')
+  const content = node.getChild('Content')
+  if (!name || !content || text.slice(name.from, name.to) !== 'quote') return null
+  // A quote with arguments (a block quote, one with a source) is not a quote in the line.
+  if (node.getChild('Args') || content.to !== node.to) return null
+  return { from: content.from + 1, to: content.to - 1 }
 }
 
 /** The words of `#footnote[words]`, or null for any other call. */

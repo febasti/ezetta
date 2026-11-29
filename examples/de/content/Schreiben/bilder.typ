@@ -11,7 +11,7 @@ Bilder, Tabellen und Formeln bekommen eine Nummer, und im Text verweist du mit e
 
 == Tabellen <sec-tabellen>
 
-Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte. In einer Zelle schreibst du wie im Text: Belege, Querverweise und Fußnoten fügst du über die Leiste ein, und sie sehen aus und verhalten sich wie dort. Die Prüfung liest die Zellen mit.
+Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte. In einer Zelle schreibst du wie im Text: Belege, Querverweise, Fußnoten, Formeln, Zitate und Code fügst du über die Leiste ein, und sie sehen aus und verhalten sich wie dort. Die Prüfung liest die Zellen mit.
 
 #figure(
   table(

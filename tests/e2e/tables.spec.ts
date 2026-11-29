@@ -1006,9 +1006,12 @@ test('a formula in a cell is drawn by the compiler', async () => {
     const math = cell(page, 2, 0).locator('.cm-math-widget')
     await expect(math.locator('svg')).toBeVisible({ timeout: 20_000 })
     await expect(math).toHaveAttribute('aria-label', 'x^2')
-    // In the cell's field it is its source again.
-    await cell(page, 2, 0).click()
-    await expect(field(page, 2, 0)).toHaveText('$x^2$')
+    // A press on it opens its window with its source, and the cell that is typed in draws it too.
+    await math.click()
+    const editor = page.getByRole('dialog', { name: 'Formel bearbeiten' })
+    await expect(editor.getByRole('textbox')).toHaveValue('x^2')
+    await page.keyboard.press('Escape')
+    await expect(field(page, 2, 0).locator('.cm-math-widget svg')).toBeVisible()
   } finally {
     await app.close()
   }
@@ -1234,6 +1237,99 @@ test('End and Home at the end of a cell stay in the cell and do not scroll the s
     await expect.poll(read).toContain('    [xA], [12], [40 %],')
     expect(await top()).toBe(before)
     await expect(field(page, 1, 0)).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a formula is put in a cell from the toolbar, drawn there, and opened again by a press on it', async () => {
+  const { app, page } = await open()
+  try {
+    const math = page.getByRole('dialog', { name: 'Formel bearbeiten' })
+    await cell(page, 1, 0).click()
+    await page.keyboard.press('End')
+    // The menu takes the focus while it is open; the cell is still the one the tool works on.
+    await page
+      .locator('.toolbar')
+      .getByRole('button', { name: /^Formel/ })
+      .first()
+      .click()
+    await page.getByRole('menuitem', { name: 'Formel im Text' }).click()
+    await expect(math).toBeVisible()
+    await page.keyboard.type('a^2')
+    await expect.poll(read).toContain('    [A$a^2$], [12], [40 %],')
+    // Nothing went to the text before the table, where its caret is.
+    await expect.poll(read).toContain('Vor der Tabelle.\n\n#figure(')
+    await page.keyboard.press('Escape')
+    await expect(math).toHaveCount(0)
+    // The cell is still typed in, and the formula is a formula in it, not its source.
+    await expect(field(page, 1, 0)).toBeFocused()
+    await expect(field(page, 1, 0).locator('.cm-math-widget')).toHaveAttribute('aria-label', /a\^2/)
+    await expect(field(page, 1, 0)).not.toContainText('$')
+
+    // Out of the cell a press on the formula opens its window again, in the cell.
+    await page.keyboard.press('Escape')
+    await expect(field(page, 1, 0)).toHaveCount(0)
+    await cell(page, 1, 0).locator('.cm-math-widget').click()
+    await expect(math).toBeVisible()
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.type('b_1')
+    await expect.poll(read).toContain('    [A$b_1$], [12], [40 %],')
+    await page.keyboard.press('Escape')
+
+    // A click in the text leaves the cell.
+    await page.locator('.cm-content').first().getByText('Nach der Tabelle.').click()
+    await expect(field(page, 1, 0)).toHaveCount(0)
+    await expect(cell(page, 1, 0).locator('.cm-math-widget')).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a quote and code are put in a cell from the toolbar, in the text and as a block', async () => {
+  const { app, page } = await open()
+  try {
+    const tools = page.locator('.toolbar')
+    // A quote in the text: the cell shows the quotation marks, the sheet holds none.
+    await cell(page, 1, 0).click()
+    await page.keyboard.press(`${MOD}+a`)
+    await tools.getByRole('button', { name: 'Zitat', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Zitat im Text' }).click()
+    await expect.poll(read).toContain('    [#quote[A]], [12], [40 %],')
+    await expect(field(page, 1, 0)).toBeFocused()
+    await expect(field(page, 1, 0)).toHaveText('„A“')
+
+    // Code in the text.
+    await cell(page, 2, 0).click()
+    await page.keyboard.press(`${MOD}+a`)
+    await tools.getByRole('button', { name: 'Code', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Code im Text' }).click()
+    await expect.poll(read).toContain('    [`B`], [18], [60 %],')
+    await expect(field(page, 2, 0)).toBeFocused()
+
+    // A code block: Enter is a line of the code and Tab indents it, as in the text; the keys of
+    // the table do not take them there.
+    await cell(page, 2, 1).click()
+    await page.keyboard.press('End')
+    await tools.getByRole('button', { name: 'Code', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Codeblock' }).click()
+    await expect(field(page, 2, 1)).toBeFocused()
+    await page.keyboard.type('if x:')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('y = [2]')
+    await expect.poll(read).toContain('[18\n\n```\nif x:\n  y = [2]\n```], [60 %],')
+    await expect(field(page, 2, 1).locator('.cm-code-block')).not.toHaveCount(0)
+    // A block in a cell has no caption field: it is no listing.
+    await expect(cell(page, 2, 1).locator('.cm-code-caption')).toHaveCount(0)
+    await expect(block(page).locator('tbody tr')).toHaveCount(2)
+
+    // Out of the cell they are drawn as in the text: the marks, the code, the box of the block.
+    await page.keyboard.press('Escape')
+    await expect(cell(page, 1, 0)).toHaveText('„A“')
+    await expect(cell(page, 2, 0).locator('code')).toHaveText('B')
+    await expect(cell(page, 2, 1).locator('pre.cm-table-code')).toHaveText('if x:\n  y = [2]')
+    await expect(block(page)).toHaveCount(1)
   } finally {
     await app.close()
   }

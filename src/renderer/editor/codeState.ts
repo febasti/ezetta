@@ -21,6 +21,11 @@ export interface CodeConfig {
     current: string,
     anchor: HTMLElement,
   ) => void
+  /**
+   * A code block has the field of its caption under it, which makes it a listing. Not in a cell of
+   * a table, where a block is only a block.
+   */
+  captions: boolean
   labels: {
     /** The language button of a block that has none, and its name for screen readers. */
     language: string
@@ -34,6 +39,7 @@ const DEFAULT_CONFIG: CodeConfig = {
   offset: 0,
   separator: ':',
   pickLanguage: () => undefined,
+  captions: true,
   labels: { language: '', captionPlaceholder: '', captionInvalid: '' },
 }
 

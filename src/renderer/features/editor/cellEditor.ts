@@ -3,6 +3,9 @@ import { Annotation, EditorState, Prec } from '@codemirror/state'
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
 import type { KeyBinding } from '@codemirror/view'
 import { activeCiteField, citeConfig, citeField, missingField } from '../../editor/citeState'
+import { codeConfig, codeField } from '../../editor/codeState'
+import { mathConfig, mathField } from '../../editor/mathState'
+import { quoteConfig, quoteField } from '../../editor/quoteState'
 import { labelsFacet, markupExtension, showSourceFacet } from '../../editor/markup'
 import type { CellEditorHandle, CellEditorOptions } from '../../editor/tableState'
 import { cspNonceExtension, noBrowserProofing } from '../../editor/theme'
@@ -11,7 +14,8 @@ import { cellElements, IN_A_CELL } from './cellElements'
 import { citeEditor, citeLabelsFacet } from './citeEditor'
 import { noteCompletion } from './completion'
 import { toCodeMirrorKey } from '../../lib/shortcut'
-import { editorCommands } from './editorCommands'
+import { codeKeymap, editorCommands } from './editorCommands'
+import { mathEditor } from './mathEditor'
 import { editor } from './editorSession.svelte'
 
 /** Marks a change the sheet sent to the cell's editor, which is not typing. */
@@ -64,6 +68,7 @@ function cellKeymap(): KeyBinding[] {
 /**
  * Mounts a small editor on a cell of a table in `host`, with the look and the tools of the text:
  * citations are chips with their editor, `@` offers the works, the marks of emphasis are hidden,
+ * formulas are drawn and have their window, quotes have their marks, code is a box of lines, and
  * cross-references and footnotes show as in the text. It holds the cell's text and nothing else;
  * what is typed is told to the table (`onInput`), which writes it into the sheet, so there is one
  * undo history: the sheet's. The keys that move between cells are the table's (it hears them
@@ -99,6 +104,17 @@ export function mountCellEditor(
         ...(labels ? [citeLabelsFacet.of(labels)] : []),
         citeEditor,
         noteCompletion,
+        // Formulas are drawn and have their window, as in the text.
+        mathField,
+        mathConfig.of({ ...view.state.facet(mathConfig), onOpen: undefined }),
+        mathEditor,
+        // A quote in the text has its marks drawn. A cell has no block quotes to offer.
+        quoteField,
+        quoteConfig.of({ ...view.state.facet(quoteConfig), blockFromWords: Infinity }),
+        // A code block is a box of lines, with its language in the corner and no caption of its own.
+        codeField,
+        codeConfig.of({ ...view.state.facet(codeConfig), captions: false }),
+        Prec.high(keymap.of(codeKeymap())),
         markupExtension({
           showSource: view.state.facet(showSourceFacet),
           labels: view.state.facet(labelsFacet),

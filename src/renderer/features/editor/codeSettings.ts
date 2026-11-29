@@ -15,6 +15,7 @@ export function codeSettings(first: string | null): CodeConfig {
   return {
     offset: first ? project.listingOffset(first) : 0,
     separator: headingNumbering.captionMark('lst'),
+    captions: true,
     pickLanguage: (view, contentFrom, current, anchor) => {
       const box = anchor.getBoundingClientRect()
       void popupContextMenu(

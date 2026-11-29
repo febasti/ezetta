@@ -32,7 +32,10 @@ import { activeTableField, cellMarkCard, setActiveTable, tableAtPos } from './ta
 import { attachChipTooltip } from './chipTooltip'
 import type { CellEditorHandle, CellMark, TableConfig, TableView } from './tableState'
 import { drawOutcome, drawSource } from './mathDraw'
-import { mathConfig } from './mathState'
+import { mathConfig, openMath } from './mathState'
+import { codeField } from './codeState'
+import { highlightCode } from './codeHighlight'
+import { quoteConfig } from './quoteState'
 import { chipText as refChipText, refConfig, refField, resolve } from './refState'
 import { el } from './dom'
 import { sameData } from './sameData'
@@ -74,6 +77,8 @@ interface Context {
   dragging: boolean
 }
 const contexts = new WeakMap<HTMLElement, Context>()
+/** What a table listens to outside its own element, to be taken off when the table goes. */
+const watchers = new WeakMap<HTMLElement, () => void>()
 
 const ALIGN_CLASS: Record<Align, string> = {
   auto: '',
@@ -221,6 +226,38 @@ function refChip(label: string, supplement: string | null, view: EditorView): HT
   return chip
 }
 
+/**
+ * A press on something drawn in a cell that has a window of its own (a citation, a formula): the
+ * cell takes the editing with the caret there, and `open` opens the window in the cell's editor.
+ */
+function opensInCell(element: HTMLElement, from: number, open: (editor: EditorView) => void): void {
+  element.addEventListener('mousedown', (event) => {
+    const cell = element.closest<HTMLElement>('td, th')
+    const root = element.closest<HTMLElement>('.cm-table-block')
+    const ctx = root && contexts.get(root)
+    if (event.button !== 0 || event.shiftKey || !cell || !root || !ctx || ctx.readOnly) return
+    event.preventDefault()
+    event.stopPropagation()
+    activate(root, Number(cell.dataset['row']), Number(cell.dataset['column']), { from, to: from })
+    if (ctx.editor) open(ctx.editor.view)
+  })
+}
+
+/** A code block as the text draws it: a box in the mono face, coloured by its language. */
+function codeBlock(lang: string, code: string): HTMLElement {
+  const box = el('pre', 'cm-table-code')
+  let at = 0
+  for (const token of highlightCode(lang, code)) {
+    if (token.from > at) box.append(document.createTextNode(code.slice(at, token.from)))
+    const span = el('span', token.className)
+    span.textContent = code.slice(token.from, token.to)
+    box.append(span)
+    at = token.to
+  }
+  box.append(document.createTextNode(code.slice(at)))
+  return box
+}
+
 /** A formula as the compiler draws it: at once if the drawing is known, its source until it comes. */
 function formula(source: string, display: boolean, view: EditorView): HTMLElement {
   const node = el('span', 'cm-math-widget')
@@ -244,9 +281,17 @@ function formula(source: string, display: boolean, view: EditorView): HTMLElemen
 
 function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Drawing): void {
   const { view } = drawing
-  for (const segment of segments) {
-    if (segment.kind === 'text') drawText(parent, segment.text, segment.from, drawing)
-    else if (segment.kind === 'cite') {
+  for (const [index, segment] of segments.entries()) {
+    if (segment.kind === 'text') {
+      // A code block is a box of its own: the empty lines that set it apart in the source are not
+      // drawn as empty lines beside it.
+      const before = segments[index - 1]?.kind === 'codeblock'
+      const after = segments[index + 1]?.kind === 'codeblock'
+      const lead = before ? (/^\s*\n/.exec(segment.text)?.[0].length ?? 0) : 0
+      const text = segment.text.slice(lead)
+      const kept = after ? text.replace(/\n\s*$/, '') : text
+      if (kept !== '') drawText(parent, kept, segment.from + lead, drawing)
+    } else if (segment.kind === 'cite') {
       const config = view.state.facet(citeConfig)
       const entry = config.lookup(segment.key)
       const chip = el('span', 'cm-cite' + (entry ? '' : ' missing'))
@@ -257,29 +302,31 @@ function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Dra
             form: segment.form,
           })
         : segment.key
-      // A press on the chip opens the citation's own editor, in the cell's editor: the cell is
-      // typed in with the caret at the citation, and its window opens on it.
-      chip.addEventListener('mousedown', (event) => {
-        const cell = chip.closest<HTMLElement>('td, th')
-        const root = chip.closest<HTMLElement>('.cm-table-block')
-        const ctx = root && contexts.get(root)
-        if (event.button !== 0 || event.shiftKey || !cell || !root || !ctx || ctx.readOnly) return
-        event.preventDefault()
-        event.stopPropagation()
-        activate(root, Number(cell.dataset['row']), Number(cell.dataset['column']), {
-          from: segment.from,
-          to: segment.from,
-        })
-        if (ctx.editor) openCite(ctx.editor.view, segment.from)
-      })
+      // A press on the chip opens the citation's own window, in the cell's editor.
+      opensInCell(chip, segment.from, (editor) => openCite(editor, segment.from))
       parent.append(chip)
     } else if (segment.kind === 'note') parent.append(noteMark(segment, drawing))
     else if (segment.kind === 'ref') parent.append(refChip(segment.label, segment.supplement, view))
-    else if (segment.kind === 'math') parent.append(formula(segment.source, segment.display, view))
-    else if (segment.kind === 'code') {
+    else if (segment.kind === 'math') {
+      const drawn = formula(segment.source, segment.display, view)
+      // A press on the formula opens its window, with its source and the drawing that follows it.
+      opensInCell(drawn, segment.from, (editor) => openMath(editor, segment.from + 1))
+      parent.append(drawn)
+    } else if (segment.kind === 'code') {
       const code = el('code', 'cm-raw')
       code.textContent = segment.text
       parent.append(code)
+    } else if (segment.kind === 'codeblock') parent.append(codeBlock(segment.lang, segment.text))
+    else if (segment.kind === 'quote') {
+      // A quote in the text has the quotation marks of the project's language, as the text draws
+      // them; the sheet holds none.
+      const { marks } = view.state.facet(quoteConfig)
+      const depth = parent.closest('.cm-table-quote') ? 1 : 0
+      const quote = el('span', 'cm-table-quote')
+      quote.append(document.createTextNode(marks.open[depth]!))
+      drawSegments(quote, segment.children, drawing)
+      quote.append(document.createTextNode(marks.close[depth]!))
+      parent.append(quote)
     } else {
       const node =
         segment.kind === 'highlight'
@@ -768,6 +815,11 @@ function wireCell(
       const mod = event.metaKey || event.ctrlKey
       const value = editor.text()
       const { from: start, to: end } = editor.selection()
+      // In a code block of the cell, Enter is a line of the code and Tab indents it.
+      const inCode = (editor.view.state.field(codeField, false) ?? []).some(
+        (block) => block.outerFrom <= start && end <= block.outerTo,
+      )
+      if (inCode && (event.key === 'Enter' || event.key === 'Tab') && !mod) return
       const atStart = start === 0 && end === 0
       const atEnd = start === value.length && end === value.length
       const firstLine = !value.slice(0, start).includes('\n')
@@ -875,18 +927,24 @@ function wireCell(
     true,
   )
 
-  field.addEventListener('focusout', (event) => {
-    const next = event.relatedTarget as Node | null
-    if (next && (root.contains(next) || (next as HTMLElement).closest?.('.cm-table-toolbar')))
-      return
-    queueMicrotask(() => {
-      const ctx = contexts.get(root)
-      if (!ctx?.active) return
-      const focus = document.activeElement
-      if (focus && (root.contains(focus) || focus.closest('.cm-table-toolbar'))) return
-      deactivateAll(root)
-    })
+  field.addEventListener('focusout', () => {
+    queueMicrotask(() => leftFor(root, document.activeElement))
   })
+}
+
+/**
+ * The cell that is typed in stays that cell until the writer goes somewhere else in the sheet: to
+ * its text, a note, another table. The focus in the table's own toolbar, or outside the sheet's
+ * editor altogether (the toolbar of the window and its menus, the command palette, another
+ * window), leaves it the cell the tools work on; a menu takes the focus while it is open, and its
+ * command must still find the cell.
+ */
+function leftFor(root: HTMLElement, focus: Element | null): void {
+  const ctx = contexts.get(root)
+  if (!ctx?.active || !focus) return
+  if (root.contains(focus) || focus.closest('.cm-table-toolbar')) return
+  if (!ctx.view.dom.contains(focus)) return
+  deactivateAll(root)
 }
 
 // --- the widget -----------------------------------------------------------------------------------
@@ -987,6 +1045,12 @@ export class TableWidget extends WidgetType {
         const t = current(root)
         if (t) this.config.onOpen?.(view, t.from)
       })
+    } else {
+      // The focus comes back into the sheet's editor somewhere else than this table (from a menu,
+      // from the palette): the cell that was typed in is left.
+      const onFocus = (event: FocusEvent): void => leftFor(root, event.target as Element | null)
+      view.dom.addEventListener('focusin', onFocus)
+      watchers.set(root, () => view.dom.removeEventListener('focusin', onFocus))
     }
     this.paint(root)
     return root
@@ -1037,5 +1101,7 @@ export class TableWidget extends WidgetType {
   override destroy(dom: HTMLElement): void {
     closeEditor(contexts.get(dom))
     contexts.delete(dom)
+    watchers.get(dom)?.()
+    watchers.delete(dom)
   }
 }

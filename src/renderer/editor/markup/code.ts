@@ -132,7 +132,7 @@ export class CodeMarkup {
     // The caption stands under the box: of a listing, and the empty field of a block that has none
     // (not where nothing can be typed).
     const caption = block.listing?.caption
-    if (caption || !b.state.readOnly)
+    if (caption || (!b.state.readOnly && this.settings.captions))
       b.ranges.push(
         Decoration.widget({
           widget: new CodeCaption(
