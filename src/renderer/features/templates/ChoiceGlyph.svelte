@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * A choice of the template editor as a small picture, 22 × 16, in the colour of the text: where a
-   * caption stands, where a figure stands, where the source of a block quote stands, the side of a block quote that has a line, where a translation stands, the rules of a table, the line above the footnotes, the
+   * caption stands, where a figure stands, the border of a code block, where the source of a block quote stands, the side of a block quote that has a line, where a translation stands, the rules of a table, the line above the footnotes, the
    * mark of a divider. The choices of the page (a
    * page upright or across, one page or two, the columns) are the app's icons instead, as wide. The
    * segmented control around it says the choice's name.
@@ -73,6 +73,14 @@
         <path class="stroke heavy" d="M4 2h14" />
       {:else}
         <path class="stroke heavy" d="M4 14h14" />
+      {/if}
+    {:else if prop === 'box_border'}
+      <!-- The lines of a code block (faint) and its border: none, all around, above and below. -->
+      <path class="stroke thin" d="M6.5 5.5h7M6.5 8h9M6.5 10.5h5" />
+      {#if value === 'around'}
+        <rect class="stroke" x="3.5" y="2.5" width="15" height="11" rx="1" />
+      {:else if value === 'ends'}
+        <path class="stroke" d="M3.5 2.5h15M3.5 13.5h15" />
       {/if}
     {:else if prop === 'translation_position'}
       <!-- The original and its translation (faint): one under the other, or side by side. -->

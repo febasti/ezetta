@@ -275,8 +275,12 @@
   show math.equation.where(block: true): set block(below: eq.below) if eq.below != none
   let code = style.code
   show raw: set text(..text-args(code))
-  // A code block can be a box with a background, and can have its lines numbered: the numbers in
-  // a column wide enough for the last of them, in a lighter shade of the code's colour.
+  // A code block can be a box with a background and a border (all around, or a line above and one
+  // below, which have no corners), and can have its lines numbered: the numbers in a column wide
+  // enough for the last of them, in a lighter shade of the code's colour.
+  let code-line = code.border_thickness + (if code.border_color == none { black } else { code.border_color })
+  let code-stroke = if code.box_border == "around" { code-line } else if code.box_border == "ends" { (top: code-line, bottom: code-line) } else { none }
+  let code-radius = if code.box_border == "ends" { 0pt } else { code.radius }
   show raw.where(block: true): it => {
     let numbered = if not code.line_numbers { it } else {
       let width = calc.max(2, str(it.lines.len()).len()) * 0.62em
@@ -290,7 +294,7 @@
       }
       it
     }
-    if code.fill != none or code.padding != 0pt { block(width: 100%, fill: code.fill, inset: code.padding, radius: code.radius, numbered) } else { numbered }
+    if code.fill != none or code.padding != 0pt or code-stroke != none { block(width: 100%, fill: code.fill, stroke: code-stroke, inset: code.padding, radius: code-radius, numbered) } else { numbered }
   }
 
   // Quotes, figures, tables, footnotes.

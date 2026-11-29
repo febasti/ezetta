@@ -186,6 +186,11 @@ const VALUE_LABELS: Record<string, Record<string, { de: string; en: string }>> =
     after: { de: 'Nach dem Zitat', en: 'After the quote' },
     line: { de: 'Eigene Zeile rechts', en: 'Own line, at the right' },
   },
+  box_border: {
+    none: { de: 'Kein Rahmen', en: 'No border' },
+    around: { de: 'Rundum', en: 'All around' },
+    ends: { de: 'Oben und unten', en: 'Top and bottom' },
+  },
   caption_position: {
     below: { de: 'Unter dem Objekt', en: 'Below' },
     above: { de: 'Über dem Objekt', en: 'Above' },
@@ -416,6 +421,7 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('divider_mark', 'enum', 'Zeichen', 'Mark', ['asterisks', 'asterism', 'line', 'space']),
     prop('number_side', 'enum', 'Nummernstellung', 'Number position', ['right', 'left']),
     prop('radius', 'length', 'Eckenradius', 'Corner radius'),
+    prop('box_border', 'enum', 'Rahmen', 'Border', ['none', 'around', 'ends']),
     prop('line_numbers', 'bool', 'Zeilennummern', 'Line numbers'),
     prop('accent', 'color', 'Akzentfarbe', 'Accent colour'),
     prop('accent_secondary', 'color', 'Zweitfarbe', 'Second colour'),
@@ -571,7 +577,9 @@ const hasFrame = (v: Readonly<Record<string, unknown>>): boolean =>
   typeof v['frame_width'] === 'string' && !/^0*\.?0*[a-z%]*$/.test(v['frame_width'])
 
 const hasBorder = (v: Readonly<Record<string, unknown>>): boolean =>
-  ['border_top', 'border_bottom', 'border_left', 'border_right'].some((side) => v[side] === true)
+  ['border_top', 'border_bottom', 'border_left', 'border_right'].some((side) => v[side] === true) ||
+  v['box_border'] === 'around' ||
+  v['box_border'] === 'ends'
 
 /**
  * Properties shown only when the other values of their element allow them: the width and height of
@@ -605,7 +613,9 @@ const SHOWN_WHEN: Readonly<Record<string, (values: Readonly<Record<string, unkno
     frame_color: hasFrame,
     frame_radius: hasFrame,
     frame_distance: hasFrame,
-    // The look of the lines of a block quote: only with a line on at least one side.
+    // The look of the lines of a block quote: only with a line on at least one side. So with the
+    // border of a code block: only once it has one. Lines above and below a box have no corners.
+    radius: (v) => v['box_border'] !== 'ends',
     border_color: hasBorder,
     border_thickness: hasBorder,
     border_gap: hasBorder,
@@ -845,6 +855,13 @@ export const PROP_SECTIONS: readonly {
     props: ['marker_font', 'marker_weight', 'marker_color'],
   },
   { id: 'box', de: 'Fläche', en: 'Box', props: ['fill', 'padding', 'radius'] },
+  {
+    id: 'box_border',
+    de: 'Rahmen',
+    en: 'Border',
+    props: ['box_border', 'border_thickness', 'border_color'],
+    only: ['code'],
+  },
   { id: 'code_lines', de: 'Zeilen', en: 'Lines', props: ['line_numbers'] },
   {
     id: 'frame',
@@ -1437,12 +1454,26 @@ export const ELEMENTS: readonly ElementDef[] = [
     'code',
     'Code',
     'Code',
-    ['font', 'size', 'color', 'fill', 'padding', 'radius', 'line_numbers'],
+    [
+      'font',
+      'size',
+      'color',
+      'fill',
+      'padding',
+      'radius',
+      'box_border',
+      'border_thickness',
+      'border_color',
+      'line_numbers',
+    ],
     {
       font: 'DejaVu Sans Mono',
       size: '0.9em',
       padding: '0em',
       radius: '0pt',
+      box_border: 'none',
+      border_thickness: '0.5pt',
+      border_color: '#000000',
       line_numbers: false,
     },
   ),

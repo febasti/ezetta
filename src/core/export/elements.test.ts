@@ -255,6 +255,15 @@ describe('the break before a heading', () => {
     expect(isShown('frame_color', { frame_width: '0.5pt' })).toBe(true)
   })
 
+  it('shows the look of the border of a code block only once it has one, and no corners for lines', () => {
+    expect(isShown('border_color', { box_border: 'none' })).toBe(false)
+    expect(isShown('border_thickness', { box_border: 'around' })).toBe(true)
+    expect(isShown('border_color', { box_border: 'ends' })).toBe(true)
+    expect(isShown('radius', { box_border: 'around' })).toBe(true)
+    expect(isShown('radius', { box_border: 'ends' })).toBe(false)
+    expect(isShown('radius', {})).toBe(true)
+  })
+
   it('shows the look of the lines of a block quote only with a line on some side', () => {
     expect(isShown('border_color', { border_top: false, border_left: false })).toBe(false)
     expect(isShown('border_color', { border_right: true })).toBe(true)

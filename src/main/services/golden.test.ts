@@ -298,6 +298,62 @@ const VARIANTS: {
       ].join('\n'),
     },
   },
+  // A code block with a border all around (with rounded corners, a colour and a weight), and with
+  // a line above and one below, which have no corners whatever the radius says.
+  {
+    name: 'monographie-code-rahmen',
+    template: 'monographie',
+    options: {},
+    sets: {
+      code: {
+        box_border: 'around',
+        border_thickness: '1pt',
+        border_color: '#1a56b0',
+        padding: '0.6em',
+        radius: '3pt',
+      },
+    },
+    extraSheets: {
+      'zusatz/code.typ': [
+        '= Zusatz',
+        '',
+        '```python',
+        'def mean(xs):',
+        '    return sum(xs) / len(xs)',
+        '```',
+        '',
+        '#figure(caption: [Die Summe])[',
+        '```r',
+        's <- sum(x)',
+        '```',
+        '] <lst-sum>',
+        '',
+      ].join('\n'),
+    },
+  },
+  {
+    name: 'monographie-code-linien',
+    template: 'monographie',
+    options: {},
+    sets: { code: { box_border: 'ends', padding: '0.6em', radius: '3pt', line_numbers: true } },
+    extraSheets: {
+      'zusatz/code.typ': [
+        '= Zusatz',
+        '',
+        '```python',
+        'def mean(xs):',
+        '    return sum(xs) / len(xs)',
+        '```',
+        '',
+        '#figure(caption: [Die Summe])[',
+        '```r',
+        's <- sum(x)',
+        '```',
+        '] <lst-sum>',
+        '',
+      ].join('\n'),
+    },
+  },
   // The caption of a listing has values of its own: above the code, at the left, upright, with a
   // dash and a bold label, while the caption of the project's figure stays as the template has it.
   {
