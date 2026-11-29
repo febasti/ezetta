@@ -188,6 +188,7 @@ test('the code tool writes code in the text and a code block', async () => {
     await page.keyboard.press('Enter')
     await page.keyboard.type('/codeb')
     await expect(page.locator('.cm-tooltip-autocomplete li')).toHaveText(['Codeblock'])
+    await pastMenuGuard(page)
     await page.keyboard.press('Enter')
     await page.keyboard.type('y = 2')
     await expect.poll(read).toContain('```\nx = 1\n```\n\n```\ny = 2\n```')
