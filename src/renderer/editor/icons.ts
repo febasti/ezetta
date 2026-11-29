@@ -74,6 +74,7 @@ const OUTLINE = {
     'M10 10l4 4',
     'M14 10l-4 4',
   ],
+  'arrow-bar-both': ['M8 12h-6', 'M5 15l-3 -3l3 -3', 'M22 12h-6', 'M19 15l3 -3l-3 -3', 'M12 4v16'],
   'align-left': ['M4 6l16 0', 'M4 12l10 0', 'M4 18l14 0'],
   'align-center': ['M4 6l16 0', 'M8 12l8 0', 'M6 18l12 0'],
   'align-right': ['M4 6l16 0', 'M10 12l10 0', 'M6 18l14 0'],

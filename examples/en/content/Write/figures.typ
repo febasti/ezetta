@@ -11,11 +11,11 @@ Pictures, tables and formulas get a number, and in the text you point to them wi
 
 == Tables <sec-tables>
 
-You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted.
+You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted. A column is as wide as its content. With "Stretch column" it takes the room the others leave, and the table is as wide as the text, like the first column here.
 
 #figure(
   table(
-    columns: 3,
+    columns: (1fr, auto, auto),
     align: (left, right, right),
     table.header[Group][n][Share],
     [A], [8], [23 %],

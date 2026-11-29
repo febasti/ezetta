@@ -34,6 +34,15 @@
   text-align: left;
   vertical-align: top;
 }
+/* A table with a column that shares the room the others leave is as wide as the text. Its columns
+ * that are as wide as their content keep to one line, so the sharing ones get all that is left. */
+.cm-table.fills {
+  width: 100%;
+}
+.cm-table.fills .fit,
+.cm-table.fills .fit .cm-table-shown {
+  white-space: pre;
+}
 /* Where the columns end is shown while a cell of the table is being edited: a hairline between
  * the columns and at the table's sides, which the PDF of most templates does not print. The lines
  * have their room at all times, so nothing moves when they show. */

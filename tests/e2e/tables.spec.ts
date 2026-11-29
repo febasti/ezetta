@@ -845,3 +845,72 @@ test('with several cells chosen the toolbar is for all their rows and columns', 
     await app.close()
   }
 })
+
+test('a stretched column takes the room the others leave, and the table is as wide as the text', async () => {
+  const { app, page } = await open()
+  try {
+    const width = (at: Locator) => at.evaluate((e) => e.getBoundingClientRect().width)
+    const table = block(page).locator('table')
+    const room = () => width(block(page).locator('.cm-table-scroll'))
+    await cell(page, 1, 0).click()
+    const narrow = [await width(cell(page, 1, 1)), await width(cell(page, 1, 2))]
+    expect(await width(table)).toBeLessThan((await room()) - 50)
+
+    const stretch = toolbar(page).getByRole('button', { name: 'Spalte dehnen' })
+    await expect(stretch).toHaveAttribute('aria-pressed', 'false')
+    await stretch.click()
+    await expect.poll(read).toContain('    columns: (1fr, auto, auto),')
+    await expect(stretch).toHaveAttribute('aria-pressed', 'true')
+    await expect(field(page, 1, 0)).toBeFocused()
+    // The table is as wide as the text, the other columns as wide as their content, as before.
+    expect(Math.abs((await width(table)) - (await room()))).toBeLessThan(1.5)
+    expect(Math.abs((await width(cell(page, 1, 1))) - narrow[0]!)).toBeLessThan(1.5)
+    expect(Math.abs((await width(cell(page, 1, 2))) - narrow[1]!)).toBeLessThan(1.5)
+    expect(await width(cell(page, 1, 0))).toBeGreaterThan(narrow[0]! * 2)
+
+    // Two stretched columns share what is left, half each.
+    await cell(page, 1, 1).click()
+    await expect(stretch).toHaveAttribute('aria-pressed', 'false')
+    await stretch.click()
+    await expect.poll(read).toContain('    columns: (1fr, 1fr, auto),')
+    expect(
+      Math.abs((await width(cell(page, 1, 0))) - (await width(cell(page, 1, 1)))),
+    ).toBeLessThan(1.5)
+    expect(Math.abs((await width(cell(page, 1, 2))) - narrow[1]!)).toBeLessThan(1.5)
+
+    // Both chosen: the button is for both, and without a stretched column the list of widths goes.
+    await cell(page, 1, 0).click()
+    await cell(page, 2, 1).click({ modifiers: ['Shift'] })
+    await expect(stretch).toHaveAttribute('aria-pressed', 'true')
+    await stretch.click()
+    await expect.poll(read).toContain('    columns: 3,')
+    await expect.poll(async () => (await width(table)) < (await room()) - 50).toBe(true)
+  } finally {
+    await app.close()
+  }
+})
+
+test('widths that are written in the sheet are drawn: shares, and a width of its own', async () => {
+  const { app, page } = await open(
+    '#table(\n  columns: (1fr, 2fr, 20%),\n  [a], [b], [c],\n  [d], [e], [f],\n)\n',
+  )
+  try {
+    const width = (at: Locator) => at.evaluate((e) => e.getBoundingClientRect().width)
+    const all = await width(block(page).locator('table'))
+    expect(Math.abs(all - (await width(block(page).locator('.cm-table-scroll'))))).toBeLessThan(1.5)
+    const [a, b, c] = [
+      await width(cell(page, 0, 0)),
+      await width(cell(page, 0, 1)),
+      await width(cell(page, 0, 2)),
+    ]
+    // The third column has its fifth of the table, the other two share the rest one to two.
+    expect(Math.abs(c! / all - 0.2)).toBeLessThan(0.01)
+    expect(Math.abs(b! / a! - 2)).toBeLessThan(0.05)
+    // A change in the grid keeps the widths as they are written.
+    await cell(page, 0, 0).click()
+    await toolbar(page).getByRole('button', { name: 'Spalte rechts' }).click()
+    await expect.poll(read).toContain('  columns: (1fr, auto, 2fr, 20%),')
+  } finally {
+    await app.close()
+  }
+})

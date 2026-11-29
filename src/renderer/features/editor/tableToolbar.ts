@@ -3,6 +3,7 @@ import type { Extension } from '@codemirror/state'
 import { showTooltip } from '@codemirror/view'
 import type { EditorView, TooltipView } from '@codemirror/view'
 import {
+  columnWidth,
   deleteColumns,
   deleteRows,
   extentOf,
@@ -13,6 +14,7 @@ import {
   removeSubhead,
   rowKind,
   setAlign,
+  setColumnShare,
   setFooter,
   setFooterRows,
   setHeader,
@@ -45,6 +47,8 @@ export interface TableToolbarLabels {
   /** The same for the rows and the columns of several chosen cells. */
   deleteRows: (count: number) => string
   deleteColumns: (count: number) => string
+  /** The column takes the room the others leave, so the table is as wide as the text. */
+  stretch: string
   /** The name of the group of the three alignments. */
   align: string
   alignLeft: string
@@ -299,6 +303,24 @@ function createToolbar(view: EditorView): TooltipView {
       return { model: insertSubhead(model, top), row: subheadAt(model, top), column: 0 }
     }),
   )
+  // A stretched column shares the room the other columns leave; the table is then as wide as the
+  // text. Off, the column is as wide as its content again.
+  const stretched = (model: TableModel, from: number, count: number): boolean =>
+    Array.from({ length: count }, (_, i) => columnWidth(model, from + i)).every(
+      (width) => width.kind === 'share',
+    )
+  const stretch = button('arrow-bar-both', labels.stretch, () =>
+    run((model, row, column) => {
+      const range = chosen()
+      const from = range?.column ?? column
+      const count = range?.columns ?? 1
+      return {
+        model: setColumnShare(model, from, !stretched(model, from, count), count),
+        row,
+        column,
+      }
+    }),
+  )
   const rowRemove = button(
     'row-remove',
     labels.deleteRow,
@@ -377,6 +399,7 @@ function createToolbar(view: EditorView): TooltipView {
           return { model: insertColumn(model, at), row, column: at }
         }),
       ),
+      stretch,
       columnRemove,
     ),
     alignGroup([...aligns.values()]),
@@ -407,6 +430,10 @@ function createToolbar(view: EditorView): TooltipView {
     const columnCount = range?.columns ?? 1
     name(rowRemove, rowCount > 1 ? labels.deleteRows(rowCount) : labels.deleteRow)
     name(columnRemove, columnCount > 1 ? labels.deleteColumns(columnCount) : labels.deleteColumn)
+    stretch.setAttribute(
+      'aria-pressed',
+      String(stretched(table.model, range?.column ?? at.column, columnCount)),
+    )
     rowRemove.disabled = rowCount >= table.model.rows.length
     columnRemove.disabled = columnCount >= (table.model.rows[0]?.length ?? 1)
     header.setAttribute('aria-pressed', String(table.model.headerRows > 0))

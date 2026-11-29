@@ -9,6 +9,7 @@ import {
   cellEdit,
   cellSegments,
   clearCells,
+  columnWidth,
   gridText,
   inRange,
   insertRow,
@@ -111,6 +112,29 @@ function buildTable(root: HTMLElement, table: TableView): HTMLTableElement {
   const body = el('tbody')
   const foot = model.footerRows > 0 ? el('tfoot') : null
   const footerAt = model.rows.length - model.footerRows
+  // The widths of the columns as the sheet has them. With a column that shares the room the others
+  // leave, the table is as wide as the text: the shares are parts of what is left, and a column as
+  // wide as its content keeps to one line, as it does in the PDF while there is room. What is left
+  // is the table less the columns with a percentage of their own; the browser takes the others
+  // (as wide as their content, or a length) off before it gives the shares their part.
+  const widths = (model.rows[0] ?? []).map((_, c) => columnWidth(model, c))
+  const parts = widths.reduce((sum, w) => sum + (w.kind === 'share' ? w.parts : 0), 0)
+  const taken = widths.reduce(
+    (sum, w) => sum + (w.kind === 'fixed' && w.width.endsWith('%') ? parseFloat(w.width) : 0),
+    0,
+  )
+  const left = Math.max(0, 100 - taken)
+  element.classList.toggle('fills', parts > 0)
+  if (widths.some((w) => w.kind !== 'content')) {
+    const group = el('colgroup')
+    for (const width of widths) {
+      const col = el('col')
+      if (width.kind === 'share') col.style.width = `${(width.parts / parts) * left}%`
+      if (width.kind === 'fixed') col.style.width = width.width
+      group.append(col)
+    }
+    element.append(group)
+  }
   // The rows with a rule above them: a line the writer drew, a subheading, and the footer.
   const ruled = new Set([...model.rules, ...model.subheads, ...(foot ? [footerAt] : [])])
   model.rows.forEach((row, r) => {
@@ -125,6 +149,8 @@ function buildTable(root: HTMLElement, table: TableView): HTMLTableElement {
         cell.rowSpan = span.rowspan
         cell.colSpan = span.colspan
       }
+      if (parts > 0 && widths[c]!.kind === 'content' && (span?.colspan ?? 1) === 1)
+        cell.classList.add('fit')
       // A rule is under the cells that end at it: of two cells that meet, the upper one's border
       // is the one that shows.
       if (ruled.has(r + (span?.rowspan ?? 1))) cell.classList.add('rule-under')
@@ -230,6 +256,7 @@ function shapeOf(table: TableView): string {
     spans.join(','),
     model.rules.join(','),
     model.subheads.join(','),
+    model.widths?.join(',') ?? '',
   ].join(':')
 }
 

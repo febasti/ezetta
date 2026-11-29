@@ -781,6 +781,7 @@
   "table.deleteColumn": "Delete column",
   "table.deleteRows": "Delete {count} rows",
   "table.deleteColumns": "Delete {count} columns",
+  "table.stretch": "Stretch column",
   "table.align": "Alignment",
   "table.alignLeft": "Align left",
   "table.alignCenter": "Center",

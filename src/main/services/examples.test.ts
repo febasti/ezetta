@@ -57,6 +57,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     'a table with merged cells and a header of two rows',
     /table\.header\(\n[^\n]*table\.cell\(rowspan: 2\)[^\n]*table\.cell\(colspan: 2\)/,
   ],
+  ['a table with a column that takes the room the others leave', /^ +columns: \(1fr, /m],
   ['a subheading in a table', /^ +table\.header\(level: 2, /m],
   ['a footer row of a table', /^ +table\.footer\[/m],
   ['a formula in the text', /\$[a-z] = \d+\$/],

@@ -4,6 +4,7 @@ import {
   captionEdit,
   cellSegments,
   cellEdit,
+  columnWidth,
   deleteColumn,
   deleteColumns,
   deleteRow,
@@ -22,6 +23,7 @@ import {
   scanTables,
   setAlign,
   setCaption,
+  setColumnShare,
   setFooter,
   setFooterRows,
   setHeader,
@@ -706,5 +708,49 @@ describe('a footer and subheadings', () => {
       'Summe',
     ])
     expect(pasteGrid(model, 6, 0, [['Summe'], ['Anmerkung']]).footerRows).toBe(2)
+  })
+})
+
+describe('the widths of the columns', () => {
+  const plain = () => scan(SAMPLE_TABLE)[0]!.model
+
+  it('reads what a column is: as wide as its content, a share, or a width of its own', () => {
+    const [t] = scan(
+      '#table(columns: (auto, 1fr, 2.5fr, 30%, 3cm, 2em, 1fr + 2pt, 0fr), [a], [b], [c], [d], [e], [f], [g], [h])',
+    )
+    const kinds = t!.model.rows[0]!.map((_, c) => columnWidth(t!.model, c))
+    expect(kinds).toEqual([
+      { kind: 'content' },
+      { kind: 'share', parts: 1 },
+      { kind: 'share', parts: 2.5 },
+      { kind: 'fixed', width: '30%' },
+      { kind: 'fixed', width: '3cm' },
+      { kind: 'fixed', width: '2em' },
+      { kind: 'content' }, // not a width the grid can draw
+      { kind: 'content' },
+    ])
+    expect(columnWidth(plain(), 0)).toEqual({ kind: 'content' })
+  })
+
+  it('makes a column share the room the others leave, and as wide as its content again', () => {
+    const one = setColumnShare(plain(), 0, true)
+    expect(one.widths).toEqual(['1fr', 'auto', 'auto'])
+    expect(tableSource(one)).toContain('    columns: (1fr, auto, auto),')
+    expect(scan(tableSource(one))[0]!.model.widths).toEqual(one.widths)
+    expect(setColumnShare(one, 1, true, 5).widths).toEqual(['1fr', '1fr', '1fr'])
+    // Without a width that is written the table has a plain number of columns again.
+    const none = setColumnShare(one, 0, false)
+    expect(none.widths).toBeNull()
+    expect(tableSource(none)).toBe(tableSource(plain()))
+    // A width of its own gives way to the share, and other widths stay.
+    const [t] = scan('#table(columns: (3cm, 2fr, 20%), [a], [b], [c])')
+    expect(setColumnShare(t!.model, 0, true).widths).toEqual(['1fr', '2fr', '20%'])
+    expect(setColumnShare(t!.model, 1, false).widths).toEqual(['3cm', 'auto', '20%'])
+  })
+
+  it('keeps the widths with their columns when one comes or goes', () => {
+    const one = setColumnShare(plain(), 1, true)
+    expect(insertColumn(one, 0).widths).toEqual(['auto', 'auto', '1fr', 'auto'])
+    expect(deleteColumn(one, 0)!.widths).toEqual(['1fr', 'auto'])
   })
 })

@@ -511,6 +511,41 @@ export function tableAt(tables: readonly Table[], from: number, to = from): Tabl
 
 const columnsOf = (model: TableModel): number => model.rows[0]?.length ?? 1
 
+/**
+ * How wide a column is: as wide as its content (`auto`, and what the grid cannot read), a share of
+ * the room the other columns leave (`1fr`: with one such column the table is as wide as the text),
+ * or a width that is written (`30%`, `3cm`, `2em`; the units are those of CSS too).
+ */
+export type ColumnWidth =
+  { kind: 'content' } | { kind: 'share'; parts: number } | { kind: 'fixed'; width: string }
+
+export function columnWidth(model: TableModel, column: number): ColumnWidth {
+  const text = model.widths?.[column] ?? 'auto'
+  const share = /^(\d+(?:\.\d+)?)fr$/.exec(text)
+  if (share && Number(share[1]) > 0) return { kind: 'share', parts: Number(share[1]) }
+  return /^\d+(?:\.\d+)?(?:pt|mm|cm|in|em|%)$/.test(text)
+    ? { kind: 'fixed', width: text }
+    : { kind: 'content' }
+}
+
+/**
+ * Makes a column (or `count` columns from it on) share the room the others leave, or as wide as
+ * its content again. A table whose columns are all as wide as their content has no list of widths.
+ */
+export function setColumnShare(
+  model: TableModel,
+  column: number,
+  share: boolean,
+  count = 1,
+): TableModel {
+  const next = copy(model)
+  const widths = next.widths ?? Array<string>(columnsOf(model)).fill('auto')
+  for (let c = column; c < column + count && c < widths.length; c += 1)
+    widths[c] = share ? '1fr' : 'auto'
+  next.widths = widths.every((width) => width === 'auto') ? null : widths
+  return next
+}
+
 /** What a row is: a row of the header or the footer, a subheading, or a row of the text. */
 export type RowKind = 'header' | 'subhead' | 'footer' | 'body'
 

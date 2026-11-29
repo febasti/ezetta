@@ -11,11 +11,11 @@ Bilder, Tabellen und Formeln bekommen eine Nummer, und im Text verweist du mit e
 
 == Tabellen <sec-tabellen>
 
-Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen.
+Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte.
 
 #figure(
   table(
-    columns: 3,
+    columns: (1fr, auto, auto),
     align: (left, right, right),
     table.header[Gruppe][n][Anteil],
     [A], [8], [23 %],

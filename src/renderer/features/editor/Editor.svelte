@@ -505,6 +505,7 @@
         deleteColumn: i18n.t('table.deleteColumn'),
         deleteRows: (count) => i18n.t('table.deleteRows', { count }),
         deleteColumns: (count) => i18n.t('table.deleteColumns', { count }),
+        stretch: i18n.t('table.stretch'),
         align: i18n.t('table.align'),
         alignLeft: i18n.t('table.alignLeft'),
         alignCenter: i18n.t('table.alignCenter'),

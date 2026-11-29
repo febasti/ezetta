@@ -781,6 +781,7 @@
   "table.deleteColumn": "Spalte löschen",
   "table.deleteRows": "{count} Zeilen löschen",
   "table.deleteColumns": "{count} Spalten löschen",
+  "table.stretch": "Spalte dehnen",
   "table.align": "Ausrichtung",
   "table.alignLeft": "Linksbündig",
   "table.alignCenter": "Zentriert",
