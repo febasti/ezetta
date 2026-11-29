@@ -1,0 +1,400 @@
+import { describe, expect, it } from 'vitest'
+import { parseBibtex } from '../../bib/bibtex'
+import { EMPTY_TITELEI } from '../build'
+import { textOf } from './ast'
+import type { Block, Inline } from './ast'
+import { buildPandoc, formulaKey } from './document'
+import type { PandocInput, Resolved } from './document'
+
+const BIB = [
+  '@book{kant1784, author = {Kant, Immanuel}, title = {Aufklärung}, year = {1784}}',
+  '@book{eco1977, author = {Eco, Umberto}, title = {Tesi}, year = {1977}}',
+].join('\n')
+
+const input = (text: string, more: Partial<PandocInput> = {}): PandocInput => ({
+  title: 'Meine Arbeit',
+  language: 'de',
+  sheets: [{ path: 'a.typ', text }],
+  titelei: EMPTY_TITELEI,
+  marks: 'hide',
+  comments: 'remove',
+  works: new Map(parseBibtex(BIB).entries.map((entry) => [entry.key, entry])),
+  bibliography: '/tmp/library.bib',
+  csl: null,
+  blockQuoteMarks: false,
+  quoteStyle: 'auto',
+  numberHeadings: true,
+  ...more,
+})
+
+const build = (text: string, more: Partial<PandocInput> = {}, resolved?: Resolved) =>
+  buildPandoc(input(text, more), resolved)
+
+const blocks = (text: string, more: Partial<PandocInput> = {}, resolved?: Resolved): Block[] =>
+  build(text, more, resolved).document.blocks
+
+/** The inlines of the first paragraph. */
+const first = (text: string, more: Partial<PandocInput> = {}, resolved?: Resolved): Inline[] => {
+  const block = blocks(text, more, resolved)[0]
+  if (block?.t !== 'Para') throw new Error(`not a paragraph: ${block?.t}`)
+  return block.c
+}
+
+/** The inlines of a kind (some kinds share a shape, as a link and an image do). */
+type OfKind<I, T> = I extends { t: infer K } ? (T extends K ? I : never) : never
+
+/** Every inline of some blocks that is of a kind, at any depth. */
+function find<T extends Inline['t']>(nodes: unknown, kind: T): OfKind<Inline, T>[] {
+  const out: OfKind<Inline, T>[] = []
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(walk)
+    else if (value && typeof value === 'object') {
+      if ((value as { t?: unknown }).t === kind) out.push(value as OfKind<Inline, T>)
+      walk((value as { c?: unknown }).c)
+      for (const key of ['citationSuffix', 'citationPrefix'])
+        walk((value as Record<string, unknown>)[key])
+    }
+  }
+  walk(nodes)
+  return out
+}
+
+describe('text', () => {
+  it('makes paragraphs of what empty lines part, and a line end a soft break', () => {
+    const made = blocks('Eins\nzwei.\n\nDrei.')
+    expect(made.map((b) => b.t)).toEqual(['Para', 'Para'])
+    expect(made[0]).toEqual({
+      t: 'Para',
+      c: [{ t: 'Str', c: 'Eins' }, { t: 'SoftBreak' }, { t: 'Str', c: 'zwei.' }],
+    })
+  })
+
+  it('sets what Typst makes of plain characters: dashes, the ellipsis, quotation marks', () => {
+    expect(textOf(first('Er sagte "ja" -- oder ... nein, 3~cm, Peters\' und Peter\'s.'))).toBe(
+      'Er sagte „ja“ – oder … nein, 3\u00A0cm, Peters‘ und Peter’s.',
+    )
+    expect(textOf(first('He said "yes".', { language: 'en' }))).toBe('He said “yes”.')
+  })
+
+  it('reads emphasis, strong text, escapes, a line break, a link and code in the text', () => {
+    const inlines = first('_leise_ und *laut*, \\*kein\\* \\\nneu https://typst.app und `x = 1`.')
+    expect(inlines.map((i) => i.t)).toContain('Emph')
+    expect(inlines.map((i) => i.t)).toContain('Strong')
+    expect(inlines.map((i) => i.t)).toContain('LineBreak')
+    expect(find(inlines, 'Link')[0]!.c[2][0]).toBe('https://typst.app')
+    expect(find(inlines, 'Code')[0]!.c[1]).toBe('x = 1')
+    expect(textOf(inlines)).toContain('*kein*')
+  })
+
+  it('shows a highlight only when the export shows them', () => {
+    expect(find(first('Ein ::Wort:: hier.'), 'Span')).toHaveLength(0)
+    expect(textOf(first('Ein ::Wort:: hier.'))).toBe('Ein Wort hier.')
+    const shown = find(first('Ein ::Wort:: hier.', { marks: 'show' }), 'Span')
+    expect(shown[0]!.c[0][1]).toEqual(['mark'])
+  })
+
+  it('leaves a comment out, or makes it a comment of the Word file', () => {
+    expect(textOf(first('Satz. /* prüfen */ Weiter.'))).toBe('Satz. Weiter.')
+    const spans = find(first('Satz. /* prüfen */ Weiter.', { comments: 'word' }), 'Span')
+    expect(spans.map((s) => s.c[0][1])).toEqual([['comment-start'], ['comment-end']])
+    expect(spans[0]!.c[0][0]).toBe('1')
+    expect(textOf(spans[0]!.c[1])).toBe('prüfen')
+    // The marks of the citations are never shown.
+    expect(find(first('Offen/*#cite-needed*/.', { comments: 'word' }), 'Span')).toHaveLength(0)
+  })
+
+  it('puts a footnote where it stands, with what it holds', () => {
+    const note = find(first('Text#footnote[Eine _Notiz_ mit @kant1784.] weiter.'), 'Note')[0]!
+    expect(note.c[0]!.t).toBe('Para')
+    expect(find(note.c, 'Emph')).toHaveLength(1)
+    expect(find(note.c, 'Cite')).toHaveLength(1)
+  })
+})
+
+describe('blocks', () => {
+  it('numbers headings and names them by their label', () => {
+    const made = blocks('= Eins <sec-eins>\n\n== Zwei\n\n= Drei')
+    expect(
+      made.map((b) => (b.t === 'Header' ? [b.c[0], b.c[1][0], textOf(b.c[2])] : null)),
+    ).toEqual([
+      [1, 'sec-eins', '1 Eins'],
+      [2, '', '1.1 Zwei'],
+      [1, '', '2 Drei'],
+    ])
+    const plain = blocks('= Eins <sec-eins>', { numberHeadings: false })[0]
+    expect(plain?.t === 'Header' && textOf(plain.c[2])).toBe('Eins')
+  })
+
+  it('makes lists, one inside another by its indent', () => {
+    const made = blocks('- Eins\n- Zwei\n  - Tiefer\n\n+ Erstens\n+ Zweitens')
+    expect(made.map((b) => b.t)).toEqual(['BulletList', 'OrderedList'])
+    const bullets = made[0]!
+    if (bullets.t !== 'BulletList') throw new Error('no list')
+    expect(bullets.c).toHaveLength(2)
+    expect(bullets.c[1]!.map((b) => b.t)).toEqual(['Plain', 'BulletList'])
+  })
+
+  it('sets a block quote with its citation after the last word, a source in words under it', () => {
+    const cited = blocks('#quote(block: true, attribution: [@kant1784[S. 3]])[Habe Mut.]')[0]!
+    if (cited.t !== 'BlockQuote') throw new Error('no quote')
+    expect(cited.c).toHaveLength(1)
+    expect(find(cited.c, 'Cite')).toHaveLength(1)
+    const said = blocks('#quote(block: true, attribution: [Goethe, _Faust_])[Zwei Seelen.]')[0]!
+    if (said.t !== 'BlockQuote') throw new Error('no quote')
+    expect(said.c).toHaveLength(2)
+    expect(textOf((said.c[1] as { c: Inline[] }).c)).toBe('— Goethe, Faust')
+  })
+
+  it('sets an epigraph in styles of its own, and a quote in the text in marks', () => {
+    const made = blocks('#quote(block: true, attribution: [Kant])[Sapere aude.] <epigraph>')
+    expect(made.map((b) => (b.t === 'Div' ? b.c[0][2][0]![1] : b.t))).toEqual([
+      'Epigraph',
+      'Epigraph Source',
+    ])
+    expect(textOf(first('Er nennt es #quote[Mut, #quote[wirklich] Mut] @kant1784.'))).toContain(
+      '„Mut, ‚wirklich‘ Mut“',
+    )
+  })
+
+  it('makes a figure with its number in the caption, and a bare image a paragraph', () => {
+    const made = blocks(
+      '#figure(image("assets/a.png", width: 80%), caption: [Ein _Bild_]) <fig-a>\n\n#image("assets/b.png")',
+    )
+    const figure = made[0]!
+    if (figure.t !== 'Figure') throw new Error('no figure')
+    expect(textOf((figure.c[1][1][0] as { c: Inline[] }).c)).toBe('Abbildung\u00A01: Ein Bild')
+    const picture = find(figure.c[2], 'Image')[0]!
+    expect(picture.c[0][2]).toEqual([['width', '80%']])
+    expect(picture.c[2][0]).toBe('assets/a.png')
+    expect(made[1]!.t).toBe('Para')
+    expect(build('#image("assets/b.png")').needs.images).toEqual(['assets/b.png'])
+  })
+
+  it('names an image that cannot be used, and leaves it out', () => {
+    const built = build(
+      '#figure(image("assets/a.svg"), caption: [Bild]) <fig-a>',
+      {},
+      {
+        images: new Map(),
+      },
+    )
+    expect(built.problems).toEqual([
+      { kind: 'image', sheet: 'a.typ', line: 1, path: 'assets/a.svg' },
+    ])
+    expect(find(built.document.blocks, 'Image')).toHaveLength(0)
+  })
+
+  it('makes a table with its header, merged cells, alignment and caption', () => {
+    const table = blocks(
+      [
+        '#figure(',
+        '  table(',
+        '    columns: 2,',
+        '    align: (left, right),',
+        '    table.header[Gruppe][n],',
+        '    table.cell(colspan: 2)[Alle],',
+        '    [A], [8],',
+        '  ),',
+        '  caption: [Werte],',
+        ') <tbl-werte>',
+      ].join('\n'),
+    )[0]!
+    if (table.t !== 'Table') throw new Error('no table')
+    const [, caption, columns, head, bodies] = table.c
+    expect(textOf((caption[1][0] as { c: Inline[] }).c)).toBe('Tabelle\u00A01: Werte')
+    expect(columns.map((c) => c[0].t)).toEqual(['AlignLeft', 'AlignRight'])
+    expect(head[1]).toHaveLength(1)
+    const body = bodies[0]![3]
+    expect(body).toHaveLength(2)
+    expect(body[0]![1]).toHaveLength(1)
+    expect(body[0]![1][0]![3]).toBe(2)
+  })
+
+  it('makes a code block, and a listing of one with a caption', () => {
+    const made = blocks(
+      '```python\nx = 1\n```\n\n#figure(caption: [Der Wert])[\n```python\ny = 2\n```\n] <lst-wert>',
+    )
+    expect(made[0]).toEqual({ t: 'CodeBlock', c: [['', ['python'], []], 'x = 1'] })
+    const listing = made[1]!
+    if (listing.t !== 'Figure') throw new Error('no listing')
+    expect(textOf((listing.c[1][1][0] as { c: Inline[] }).c)).toBe('Listing\u00A01: Der Wert')
+    expect(listing.c[2][0]).toEqual({ t: 'CodeBlock', c: [['', ['python'], []], 'y = 2'] })
+  })
+
+  it('makes a divider a rule', () => {
+    expect(blocks('Davor.\n\n#divider()\n\nDanach.').map((b) => b.t)).toEqual([
+      'Para',
+      'HorizontalRule',
+      'Para',
+    ])
+  })
+})
+
+describe('formulas', () => {
+  const resolved: Resolved = {
+    formulas: new Map([
+      [formulaKey('E = m c^2', true), { tex: 'E = mc^{2}' }],
+      [formulaKey('x^2', false), { tex: 'x^{2}' }],
+    ]),
+  }
+
+  it('lists the formulas, and shows one as its source while it is not converted', () => {
+    const built = build('Mit $x^2$ gilt:\n\n$ E = m c^2 $ <eq-e>')
+    expect(built.needs.formulas).toEqual([
+      { source: 'x^2', display: false },
+      { source: 'E = m c^2', display: true },
+    ])
+    expect(built.problems.map((p) => p.kind)).toEqual(['formula', 'formula'])
+    expect(find(built.document.blocks, 'Code').map((c) => c.c[1])).toEqual(['x^2', 'E = m c^2'])
+  })
+
+  it('sets a converted formula as math, a block formula with its number', () => {
+    const built = build('Mit $x^2$ gilt:\n\n$ E = m c^2 $ <eq-e>\n\nSiehe @eq-e.', {}, resolved)
+    expect(built.problems).toEqual([])
+    const formulas = find(built.document.blocks, 'Math')
+    expect(formulas.map((m) => [m.c[0].t, m.c[1]])).toEqual([
+      ['InlineMath', 'x^{2}'],
+      ['DisplayMath', 'E = mc^{2} \\qquad (1)'],
+    ])
+    expect(find(built.document.blocks, 'Span')[0]!.c[0][0]).toBe('eq-e')
+    const reference = find(built.document.blocks, 'Link')[0]!
+    expect(textOf(reference.c[1])).toBe('Gleichung\u00A0(1)')
+    expect(reference.c[2][0]).toBe('#eq-e')
+  })
+
+  it('sets a formula that is a picture as an image', () => {
+    const built = build(
+      '$ E = m c^2 $',
+      {},
+      {
+        formulas: new Map([[formulaKey('E = m c^2', true), { image: '/tmp/f.png' }]]),
+      },
+    )
+    expect(find(built.document.blocks, 'Image')[0]!.c[2][0]).toBe('/tmp/f.png')
+  })
+})
+
+describe('references and citations', () => {
+  it('names what a reference points at, across sheets', () => {
+    const built = buildPandoc({
+      ...input('= Eins <sec-eins>\n\nSiehe @fig-b und @sec-zwei[Kap.].'),
+      sheets: [
+        { path: 'a.typ', text: '= Eins <sec-eins>\n\nSiehe @fig-b und @sec-zwei[Kap.].' },
+        {
+          path: 'b.typ',
+          text: '= Zwei <sec-zwei>\n\n#figure(image("b.png"), caption: [B]) <fig-b>\n\nZurück zu #ref(<sec-eins>).',
+        },
+      ],
+    })
+    const links = find(built.document.blocks, 'Link')
+    expect(links.map((l) => [textOf(l.c[1]), l.c[2][0]])).toEqual([
+      ['Abbildung\u00A01', '#fig-b'],
+      ['Kap.\u00A02', '#sec-zwei'],
+      ['Abschnitt\u00A01', '#sec-eins'],
+    ])
+  })
+
+  it('names a heading by its title when headings carry no numbers', () => {
+    const links = find(
+      blocks('= Eins <sec-eins>\n\nSiehe @sec-eins.', { numberHeadings: false }),
+      'Link',
+    )
+    expect(textOf(links[0]!.c[1])).toBe('„Eins“')
+  })
+
+  it('marks a reference to nothing', () => {
+    const built = build('Siehe @fig-nichts.')
+    expect(textOf(first('Siehe @fig-nichts.'))).toBe('Siehe [fig-nichts?].')
+    expect(built.problems).toEqual([
+      { kind: 'reference', sheet: 'a.typ', line: 1, label: 'fig-nichts' },
+    ])
+  })
+
+  it('makes citations that stand together one, each with its page reference', () => {
+    const cites = find(first('Wie gesagt @kant1784[S. 3] @eco1977.'), 'Cite')
+    expect(cites).toHaveLength(1)
+    expect(
+      cites[0]!.c[0].map((c) => [c.citationId, c.citationMode.t, textOf(c.citationSuffix)]),
+    ).toEqual([
+      ['kant1784', 'NormalCitation', ', S. 3'],
+      ['eco1977', 'NormalCitation', ''],
+    ])
+  })
+
+  it('knows the forms: in the text, the year, the author, and listed only', () => {
+    const built = build(
+      '#cite(<kant1784>, form: "prose") sagt es, im Jahr #cite(<eco1977>, form: "year"), so #cite(<eco1977>, form: "author", supplement: [S. 9]). #cite(<kant1784>, form: none)',
+    )
+    const inlines = (built.document.blocks[0] as { c: Inline[] }).c
+    const cites = find(inlines, 'Cite')
+    expect(cites.map((c) => c.c[0][0]!.citationMode.t)).toEqual(['AuthorInText'])
+    expect(textOf(inlines.filter((i) => i.t !== 'Cite'))).toContain('im Jahr 1977, so Eco, S. 9.')
+    const nocite = built.document.meta['nocite']
+    expect(
+      nocite?.t === 'MetaInlines' && find(nocite.c, 'Cite').map((c) => c.c[0][0]!.citationId),
+    ).toEqual(['eco1977', 'kant1784'])
+  })
+
+  it('marks a citation of a work the bibliography does not have', () => {
+    const built = build('Siehe @niemand2000.')
+    expect(textOf((built.document.blocks[0] as { c: Inline[] }).c)).toBe('Siehe [niemand2000?].')
+    expect(built.problems).toEqual([
+      { kind: 'citation', sheet: 'a.typ', line: 1, key: 'niemand2000' },
+    ])
+  })
+
+  it('gives the bibliography a heading and a place, only when something is cited', () => {
+    const cited = build('Text @kant1784.').document
+    expect(cited.blocks.slice(-2).map((b) => b.t)).toEqual(['Header', 'Div'])
+    expect(cited.meta['bibliography']).toEqual({ t: 'MetaString', c: '/tmp/library.bib' })
+    const none = build('Text.').document
+    expect(none.blocks.map((b) => b.t)).toEqual(['Para'])
+    expect(none.meta['bibliography']).toBeUndefined()
+  })
+})
+
+describe('what the export does not know', () => {
+  it('keeps the words of a function it does not know, and lists it', () => {
+    const built = build('Ein #neu(1)[Wort] hier.\n\n#set text(red)\n\nEnde.')
+    expect(textOf((built.document.blocks[0] as { c: Inline[] }).c)).toBe('Ein Wort hier.')
+    expect(built.problems).toEqual([
+      { kind: 'function', sheet: 'a.typ', line: 1, name: 'neu' },
+      { kind: 'code', sheet: 'a.typ', line: 3 },
+    ])
+    expect(built.document.blocks.map((b) => b.t)).toEqual(['Para', 'Para'])
+  })
+})
+
+describe('the document', () => {
+  it('carries the title page fields and the texts of the Titelei', () => {
+    const { document } = build('= Text', {
+      titelei: {
+        subtitle: 'Ein Versuch',
+        authors: [
+          { name: 'Ada Beispiel', affiliation: 'Uni' },
+          { name: '', affiliation: '' },
+        ],
+        date: '2026-10-31',
+        version: '',
+        parts: [
+          { slot: 'abstract', text: 'Kurz gesagt.' },
+          { slot: 'preface', text: 'Vorab.' },
+          { slot: 'dedication', text: 'Für alle.' },
+        ],
+      },
+    })
+    expect(document['pandoc-api-version']).toEqual([1, 23, 1])
+    expect(document.meta['title']).toEqual({
+      t: 'MetaInlines',
+      c: [{ t: 'Str', c: 'Meine' }, { t: 'Space' }, { t: 'Str', c: 'Arbeit' }],
+    })
+    expect(document.meta['lang']).toEqual({ t: 'MetaString', c: 'de' })
+    expect(document.meta['author']?.t === 'MetaList' && document.meta['author'].c).toHaveLength(1)
+    expect(document.meta['date']).toEqual({ t: 'MetaInlines', c: [{ t: 'Str', c: '31.10.2026' }] })
+    expect(document.meta['abstract']?.t).toBe('MetaBlocks')
+    // The dedication, then the preface under its word, then the text.
+    expect(document.blocks.map((b) => b.t)).toEqual(['Div', 'Header', 'Para', 'Header'])
+    const preface = document.blocks[1]!
+    expect(preface.t === 'Header' && textOf(preface.c[2])).toBe('Vorwort')
+  })
+})

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron'
 import { events } from '@shared/ipc'
@@ -26,6 +27,8 @@ import {
   stopCompilers,
 } from './services/exporter'
 import { createTemplateStore } from './services/templateStore'
+import { createPandocExporter } from './services/pandocExporter'
+import { pandocCandidates } from '@core/export/pandoc/program'
 import { createLogFile } from './services/logFile'
 import type { LogFile } from './services/logFile'
 import { createMorph, launchMorph, prepareMorph } from './services/morph'
@@ -352,6 +355,26 @@ void app.whenReady().then(async () => {
       ),
     log,
   })
+  // Pandoc is the writer's own installation; development and tests can name one.
+  const pandoc = createPandocExporter({
+    host,
+    candidates: () =>
+      pandocCandidates({
+        platform: process.platform,
+        home: homedir(),
+        override: devEnv('EZETTA_PANDOC'),
+        env: process.env,
+      }),
+    typst: typstBinary,
+    pickSavePath: (title, filterName, extension, fileName) =>
+      savePath(
+        { title, defaultPath: fileName, filters: [{ name: filterName, extensions: [extension] }] },
+        'EZETTA_TEST_PANDOC_EXPORT',
+      ),
+    pickReference: (title, filterName) =>
+      openPath(file(title, filterName, ['docx']), 'EZETTA_TEST_PANDOC_REFERENCE'),
+    log,
+  })
   proof.onState((state) => sendEvent(contents(), events.proof.statusChanged, { state }))
   app.on('will-quit', () => void proof.stop())
   registerIpc(
@@ -361,6 +384,7 @@ void app.whenReady().then(async () => {
       math,
       proof,
       exporter,
+      pandoc,
       templates,
       synonyms: (request) => lookupSynonyms({ morph, thesaurus }, request),
       flushDone: (unsaved) => resolveFlush?.(unsaved),

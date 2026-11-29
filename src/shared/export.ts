@@ -165,6 +165,59 @@ export const exportResultSchema = z.discriminatedUnion('ok', [
     .strict(),
 ])
 
+/** Whether Pandoc is installed (`old`: a version before 3.0), and the Word file with the styles, by its name. */
+export const pandocInfoSchema = z
+  .object({
+    state: z.enum(['ready', 'missing', 'old']),
+    version: z.string().max(40).nullable(),
+    reference: z.string().max(300).nullable(),
+  })
+  .strict()
+
+/** An export through Pandoc: the format, and what the document shows of the writer's notes. */
+export const pandocRequestSchema = z
+  .object({
+    format: z.enum(['docx']),
+    marks: z.enum(['hide', 'show']),
+    comments: z.enum(['remove', 'footnote']),
+    /** Headings carry their number, and a reference names it. */
+    numberHeadings: z.boolean(),
+    dialogTitle: z.string().max(200),
+    filterName: z.string().max(100),
+    fileName: z.string().max(200),
+  })
+  .strict()
+
+/** Something of a sheet the document could not take as it is. `detail`: the label, key, function or path. */
+export const pandocProblemSchema = z
+  .object({
+    kind: z.enum(['reference', 'citation', 'function', 'code', 'formula', 'image']),
+    sheet: z.string(),
+    line: z.number(),
+    detail: z.string().max(500),
+  })
+  .strict()
+
+/** `message`: what Pandoc printed (its warnings, or why it failed). */
+export const pandocResultSchema = z.discriminatedUnion('ok', [
+  z
+    .object({
+      ok: z.literal(true),
+      path: z.string(),
+      problems: z.array(pandocProblemSchema),
+      message: z.string().max(2000),
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      reason: z.enum(['cancelled', 'no_pandoc', 'failed']),
+      problems: z.array(pandocProblemSchema),
+      message: z.string().max(2000),
+    })
+    .strict(),
+])
+
 /** How the template of the saved profile numbers headings. */
 export const headingNumberingSchema = z
   .object({

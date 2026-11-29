@@ -1,0 +1,884 @@
+import type { SyntaxNode, Tree } from '@lezer/common'
+import { authorText, yearText } from '../../bib/cite'
+import type { BibEntry } from '../../bib/bibtex'
+import { parseArgs, stringValue } from '../../typst/args'
+import { hasWords } from '../../typst/captions'
+import { scanCitations } from '../../typst/citations'
+import type { Citation as SheetCitation } from '../../typst/citations'
+import { findCodeBlocks } from '../../typst/code'
+import type { CodeBlock } from '../../typst/code'
+import { scanComments } from '../../typst/comments'
+import type { Comment } from '../../typst/comments'
+import { isDivider } from '../../typst/dividers'
+import { lineStartOf } from '../../typst/edit'
+import { scanFigures } from '../../typst/figures'
+import type { Figure } from '../../typst/figures'
+import { scanFormulas } from '../../typst/math'
+import type { Formula } from '../../typst/math'
+import { parseTypst } from '../../typst/parser'
+import type { QuoteMarks } from '../../typst/quoteStyle'
+import { scanQuotes } from '../../typst/quotes'
+import type { Quote } from '../../typst/quotes'
+import { rowKind, scanTables, spanGrid } from '../../typst/tables'
+import type { Table } from '../../typst/tables'
+import { referenceText, scanCrossRefs } from '../../typst/targets'
+import type { CrossRef, NumberedTarget, Supplements } from '../../typst/targets'
+import {
+  LINE_BREAK,
+  SOFT_BREAK,
+  SPACE,
+  attr,
+  code,
+  image,
+  link,
+  math,
+  para,
+  plain,
+  span,
+  str,
+  styled,
+  tidy,
+  words,
+} from './ast'
+import type { Alignment, Block, Caption, Cell, Citation, Inline, Row } from './ast'
+
+/**
+ * A sheet as blocks of Pandoc's document. The sheet is read with the app's own parser and scanners,
+ * the ones the editor draws its widgets from, so every element is what the editor shows it as: a
+ * citation with its page reference, a block quote with its source, a figure with its number.
+ *
+ * Text the parser has no node for is the words of the text. A function the export does not know
+ * keeps the words between its brackets and is listed as a problem; Typst code (`#set`, `#let`, a
+ * code block) is left out and listed.
+ */
+
+/** What a formula became: TeX for Pandoc's own math, or a picture of it. */
+export type FormulaResult = { tex: string } | { image: string }
+
+export type PandocProblem =
+  /** A reference to something no sheet of the export has, or that has no number. */
+  | { kind: 'reference'; sheet: string; line: number; label: string }
+  /** A citation of a work the bibliography does not have. */
+  | { kind: 'citation'; sheet: string; line: number; key: string }
+  /** A function the export does not know: the words in its brackets are kept, the rest is not. */
+  | { kind: 'function'; sheet: string; line: number; name: string }
+  /** Typst code, which only the compiler can run: left out. */
+  | { kind: 'code'; sheet: string; line: number }
+  /** A formula that could not be converted: its source stands in its place. */
+  | { kind: 'formula'; sheet: string; line: number }
+  /** An image that is not there or cannot be put in the document. */
+  | { kind: 'image'; sheet: string; line: number; path: string }
+
+/** What every sheet of one export shares. */
+export interface Shared {
+  language: string
+  /** Highlights: left as plain text, or marked. */
+  marks: 'hide' | 'show'
+  /** Comments: left out, as footnotes, or as comments of a Word document. */
+  comments: 'remove' | 'note' | 'word'
+  /** Who a Word comment is by. */
+  commentAuthor: string
+  quotes: QuoteMarks
+  blockQuoteMarks: boolean
+  supplements: Supplements
+  /** The numbered thing with a label, in any sheet of the export. */
+  target: (label: string) => NumberedTarget | undefined
+  /** The work with a key; null when the works are not known (every citation is then left to Pandoc). */
+  work: ((key: string) => BibEntry | undefined) | null
+  formula: (source: string, display: boolean) => FormulaResult | null
+  /** The path Pandoc reads an image from, or null when the image cannot be used. */
+  image: (path: string) => string | null
+  numberHeadings: boolean
+  problems: PandocProblem[]
+  /** Works that are listed in the bibliography without a citation in the text. */
+  nocite: Set<string>
+  /** Every work that is cited. */
+  cited: Set<string>
+  counter: { comments: number }
+}
+
+const MARKS = new Set(['EmphasisMark', 'StrongMark', 'HighlightMark', 'ContentMark', 'HeadingMark'])
+const COMMENTS = new Set(['LineComment', 'BlockComment'])
+const BLANK_LINE = /\r?\n[ \t]*\r?\n\s*/g
+/** What may stand between two citations of one group: spaces, or one line break. */
+const GROUP_GAP = /^[ \t]*(?:\r?\n[ \t]*)?$/
+const WORD = /[\p{L}\p{N}]/u
+const WRAPPERS: Readonly<Record<string, Extract<Inline, { c: Inline[] }>['t']>> = {
+  emph: 'Emph',
+  strong: 'Strong',
+  underline: 'Underline',
+  strike: 'Strikeout',
+  sub: 'Subscript',
+  super: 'Superscript',
+  smallcaps: 'SmallCaps',
+}
+/** Functions that print their content as it is, for this export. */
+const TRANSPARENT = new Set(['text', 'upper', 'lower', 'box', 'block', 'align', 'par'])
+/** Functions that only space or break the page: nothing of them is kept, and nothing is missing. */
+const SILENT = new Set(['h', 'v', 'pagebreak', 'colbreak', 'parbreak', 'divider'])
+const ALIGN: Readonly<Record<string, Alignment>> = {
+  left: 'AlignLeft',
+  center: 'AlignCenter',
+  right: 'AlignRight',
+  auto: 'AlignDefault',
+}
+
+/** A length Pandoc understands as the size of an image, from one written in Typst. */
+function dimension(value: string | null): string | null {
+  const match = /^(\d+(?:\.\d+)?)(%|cm|mm|in|pt)$/.exec(value?.trim() ?? '')
+  if (!match) return null
+  // Points are not a unit every version of Pandoc reads.
+  return match[2] === 'pt' ? `${(Number(match[1]) / 72).toFixed(3)}in` : match[0]
+}
+
+/** The inlines of blocks that are only paragraphs, joined by a space: a caption, a source. */
+function inlineOnly(blocks: readonly Block[]): Inline[] {
+  const out: Inline[] = []
+  for (const block of blocks) {
+    if (block.t !== 'Para' && block.t !== 'Plain') continue
+    if (out.length > 0) out.push(SPACE)
+    out.push(...block.c)
+  }
+  return out
+}
+
+const byStart = <T extends { from: number }>(items: readonly T[]): Map<number, T> =>
+  new Map(items.map((item) => [item.from, item]))
+
+export class SheetConverter {
+  private readonly tree: Tree
+  private readonly figures: Map<number, Figure>
+  private readonly tables: Map<number, Table>
+  private readonly quotes: Map<number, Quote>
+  private readonly formulas: Map<number, Formula>
+  private readonly codeBlocks: Map<number, CodeBlock>
+  private readonly listings: Map<number, CodeBlock>
+  private readonly citations: Map<number, SheetCitation>
+  private readonly crossRefs: Map<number, CrossRef>
+  private readonly comments: Map<number, Comment>
+
+  /**
+   * `numbers`: the numbered things of this text by where they start. `origin`: the sheet the text
+   * is of, and where in it the text starts, for the lines of the problems.
+   */
+  constructor(
+    private readonly shared: Shared,
+    private readonly text: string,
+    private readonly numbers: ReadonlyMap<number, NumberedTarget>,
+    private readonly origin: { sheet: string; source: string; base: number },
+  ) {
+    const tree = parseTypst(text)
+    this.tree = tree
+    this.figures = byStart(scanFigures(tree, text))
+    this.tables = byStart(scanTables(tree, text))
+    this.quotes = byStart(scanQuotes(tree, text))
+    this.formulas = byStart(scanFormulas(tree, text))
+    const blocks = findCodeBlocks(tree, text)
+    this.codeBlocks = byStart(blocks)
+    this.listings = new Map(blocks.flatMap((b) => (b.listing ? [[b.outerFrom, b] as const] : [])))
+    this.citations = byStart(scanCitations(tree, text))
+    this.crossRefs = byStart(scanCrossRefs(tree, text))
+    this.comments = byStart(scanComments(tree, text))
+  }
+
+  blocks(): Block[] {
+    return this.blocksIn(this.tree.topNode, 0, this.text.length)
+  }
+
+  inlines(): Inline[] {
+    return inlineOnly(this.blocks())
+  }
+
+  // --- helpers ------------------------------------------------------------------------------------
+
+  private read = (from: number, to: number): string => this.text.slice(from, to)
+
+  private lineOf(pos: number): number {
+    return this.origin.source.slice(0, this.origin.base + pos).split('\n').length
+  }
+
+  /** A part of this text, read on its own: a note, a caption, a cell. Nothing in it is numbered. */
+  private child(from: number, to: number): SheetConverter {
+    return new SheetConverter(this.shared, this.text.slice(from, to), new Map(), {
+      ...this.origin,
+      base: this.origin.base + from,
+    })
+  }
+
+  private children(parent: SyntaxNode, from: number, to: number): SyntaxNode[] {
+    const out: SyntaxNode[] = []
+    for (let kid = parent.firstChild; kid; kid = kid.nextSibling)
+      if (kid.from >= from && kid.to <= to && !MARKS.has(kid.name)) out.push(kid)
+    return out
+  }
+
+  private functionName(node: SyntaxNode): string {
+    const name = node.getChild('FuncName')
+    return name ? this.read(name.from, name.to) : ''
+  }
+
+  /** What is between the brackets of a content block. */
+  private contentRange(content: SyntaxNode): [number, number] {
+    const marks = content.getChildren('ContentMark')
+    const open = marks[0]
+    const close = marks.length > 1 ? marks[marks.length - 1] : undefined
+    return [open ? open.to : content.from, close ? close.from : content.to]
+  }
+
+  // --- text ---------------------------------------------------------------------------------------
+
+  /** Whether the quotation mark at `at` opens: after a space, a bracket or a dash, or at the start. */
+  private opens(at: number): boolean {
+    let before = at - 1
+    while (before >= 0 && (this.text[before] === '*' || this.text[before] === '_')) before -= 1
+    const c = this.text[before]
+    return c === undefined || /[\s([{–—/]/.test(c) || c === '"' || c === "'"
+  }
+
+  /** The words of plain text, with what Typst makes of its characters: dashes, the ellipsis, quotation marks. */
+  private plainText(from: number, to: number): Inline[] {
+    const { text } = this
+    const { quotes } = this.shared
+    const out: Inline[] = []
+    let word = ''
+    const flush = (): void => {
+      if (word !== '') out.push(str(word))
+      word = ''
+    }
+    for (let i = from; i < to; i += 1) {
+      const c = text[i]!
+      if (/\s/.test(c)) {
+        flush()
+        let lineEnd = false
+        let j = i
+        while (j < to && /\s/.test(text[j]!)) {
+          if (text[j] === '\n') lineEnd = true
+          j += 1
+        }
+        out.push(lineEnd ? SOFT_BREAK : SPACE)
+        i = j - 1
+      } else if (c === '~') word += '\u00A0'
+      else if (c === '-' && text.startsWith('---', i) && i + 3 <= to) {
+        word += '—'
+        i += 2
+      } else if (c === '-' && text.startsWith('--', i) && i + 2 <= to) {
+        word += '–'
+        i += 1
+      } else if (c === '-' && text[i + 1] === '?' && i + 2 <= to) {
+        word += '­'
+        i += 1
+      } else if (c === '.' && text.startsWith('...', i) && i + 3 <= to) {
+        word += '…'
+        i += 2
+      } else if (c === '"') word += this.opens(i) ? quotes.open[0] : quotes.close[0]
+      else if (c === "'") {
+        const apostrophe = WORD.test(text[i - 1] ?? '') && WORD.test(text[i + 1] ?? '')
+        word += apostrophe ? '’' : this.opens(i) ? quotes.open[1] : quotes.close[1]
+      } else word += c
+    }
+    flush()
+    return out
+  }
+
+  // --- blocks -------------------------------------------------------------------------------------
+
+  private blocksIn(parent: SyntaxNode, from: number, to: number): Block[] {
+    const kids = this.children(parent, from, to)
+    const out: Block[] = []
+    let run: Inline[] = []
+    const flush = (): void => {
+      const inlines = tidy(run)
+      if (inlines.length > 0) out.push(para(inlines))
+      run = []
+    }
+    /** The text between two nodes: an empty line in it ends the paragraph. */
+    const gap = (start: number, end: number): void => {
+      const between = this.text.slice(start, end)
+      let last = 0
+      for (const match of between.matchAll(BLANK_LINE)) {
+        run.push(...this.plainText(start + last, start + match.index))
+        flush()
+        last = match.index + match[0].length
+      }
+      run.push(...this.plainText(start + last, end))
+    }
+    let pos = from
+    for (let i = 0; i < kids.length; i += 1) {
+      const kid = kids[i]!
+      gap(pos, kid.from)
+      pos = kid.to
+      if (kid.name === 'Heading') {
+        flush()
+        out.push(this.heading(kid))
+        continue
+      }
+      if (kid.name === 'ListItem') {
+        flush()
+        const items = [kid]
+        while (
+          kids[i + 1]?.name === 'ListItem' &&
+          this.text.slice(kids[i]!.to, kids[i + 1]!.from).trim() === ''
+        ) {
+          i += 1
+          items.push(kids[i]!)
+        }
+        pos = kids[i]!.to
+        out.push(...this.lists(items))
+        continue
+      }
+      const block = this.blockOf(kid)
+      if (block) {
+        flush()
+        out.push(...block)
+        continue
+      }
+      if (this.citations.has(kid.from)) {
+        const group = this.citationGroup(kids, i)
+        run.push(...this.cite(group.citations))
+        i = group.last
+        pos = kids[i]!.to
+        continue
+      }
+      run.push(...this.inline(kid))
+    }
+    gap(pos, to)
+    flush()
+    return out
+  }
+
+  /** A node that is a block of its own, or null for one that is part of the paragraph. */
+  private blockOf(node: SyntaxNode): Block[] | null {
+    if (node.name === 'Math') {
+      const formula = this.formulas.get(node.from)
+      return formula?.display ? [this.displayFormula(formula)] : null
+    }
+    if (node.name === 'Raw') {
+      const block = this.codeBlocks.get(node.from)
+      return block ? [this.codeBlock(block)] : null
+    }
+    if (node.name !== 'Expression') return null
+    if (isDivider(node, this.read)) return [{ t: 'HorizontalRule' }]
+    const quote = this.quotes.get(node.from)
+    if (quote?.block) return this.blockQuote(node, quote)
+    const figure = this.figures.get(node.from)
+    if (figure && figure.kind !== 'inline') return this.figure(figure)
+    const table = this.tables.get(node.from)
+    if (table) return [this.table(table)]
+    const listing = this.listings.get(node.from)
+    if (listing) return [this.listing(listing)]
+    return null
+  }
+
+  private heading(node: SyntaxNode): Block {
+    const mark = node.getChild('HeadingMark')
+    const start = mark ? mark.to : node.from
+    // The label of a heading is the last thing on its line (a comment may follow it).
+    let label = ''
+    for (let kid = node.lastChild; kid; kid = kid.prevSibling) {
+      if (COMMENTS.has(kid.name)) continue
+      if (kid.name === 'Label') label = this.read(kid.from + 1, kid.to - 1)
+      break
+    }
+    const title = tidy(this.inlinesIn(node, start, node.to))
+    const number = this.shared.numberHeadings ? (this.numbers.get(node.from)?.number ?? '') : ''
+    return {
+      t: 'Header',
+      c: [
+        Math.max(1, mark ? mark.to - mark.from : 1),
+        attr(label),
+        number === '' ? title : [str(number), SPACE, ...title],
+      ],
+    }
+  }
+
+  /** The lists a run of items makes: an item indented deeper is a list inside the item before it. */
+  private lists(nodes: readonly SyntaxNode[]): Block[] {
+    const items = nodes.map((node) => {
+      const mark = node.getChild('ListMark')
+      return {
+        indent: node.from - lineStartOf(this.text, node.from),
+        ordered: mark ? this.read(mark.from, mark.to) === '+' : false,
+        inlines: tidy(this.inlinesIn(node, mark ? mark.to : node.from, node.to)),
+      }
+    })
+    const listFrom = (start: number): [Block, number] => {
+      const { indent, ordered } = items[start]!
+      const entries: Block[][] = []
+      let i = start
+      while (i < items.length && items[i]!.indent >= indent) {
+        const item = items[i]!
+        if (item.indent > indent) {
+          const [nested, next] = listFrom(i)
+          if (entries.length === 0) entries.push([])
+          entries[entries.length - 1]!.push(nested)
+          i = next
+        } else if (item.ordered !== ordered) break
+        else {
+          entries.push([plain(item.inlines)])
+          i += 1
+        }
+      }
+      const list: Block = ordered
+        ? { t: 'OrderedList', c: [[1, { t: 'Decimal' }, { t: 'Period' }], entries] }
+        : { t: 'BulletList', c: entries }
+      return [list, i]
+    }
+    const out: Block[] = []
+    for (let i = 0; i < items.length;) {
+      const [list, next] = listFrom(i)
+      out.push(list)
+      i = next
+    }
+    return out
+  }
+
+  private blockQuote(node: SyntaxNode, quote: Quote): Block[] {
+    const content = node.getChild('Content')
+    const blocks = content ? this.blocksIn(content, quote.openTo, quote.closeFrom) : []
+    const source = quote.attribution
+      ? tidy(this.child(quote.attribution.innerFrom, quote.attribution.innerTo).inlines())
+      : []
+    if (quote.epigraph)
+      return [
+        styled('Epigraph', blocks),
+        ...(source.length > 0 ? [styled('Epigraph Source', [para(source)])] : []),
+      ]
+    const first = blocks[0]
+    const last = blocks[blocks.length - 1]
+    if (this.shared.blockQuoteMarks && first?.t === 'Para' && last?.t === 'Para') {
+      first.c.unshift(str(this.shared.quotes.open[0]))
+      last.c.push(str(this.shared.quotes.close[0]))
+    }
+    if (source.length > 0) {
+      // Citations follow the last word of the quote; a source in words stands on a line of its own.
+      const cited = source.every((inline) => inline.t === 'Cite' || inline.t === 'Space')
+      if (cited && last?.t === 'Para') last.c.push(SPACE, ...source)
+      else blocks.push(para(cited ? source : [str('—'), SPACE, ...source]))
+    }
+    return [{ t: 'BlockQuote', c: blocks }]
+  }
+
+  /** The start of a caption: "Abbildung 3:", which a reference points at. */
+  private captionLabel(kind: 'fig' | 'tbl' | 'lst', label: string | null, number: string): Inline {
+    return span(attr(label ?? ''), [str(`${this.shared.supplements[kind]}\u00A0${number}:`)])
+  }
+
+  private figure(figure: Figure): Block[] {
+    const number = figure.numbered ? this.numbers.get(figure.from)?.number : undefined
+    const source = figure.empty ? null : this.shared.image(figure.path)
+    if (!figure.empty && source === null)
+      this.shared.problems.push({
+        kind: 'image',
+        sheet: this.origin.sheet,
+        line: this.lineOf(figure.from),
+        path: figure.path,
+      })
+    const size: [string, string][] = []
+    const width = dimension(figure.width)
+    const height = dimension(figure.height)
+    if (width) size.push(['width', width])
+    if (height && !height.endsWith('%')) size.push(['height', height])
+    const picture =
+      source === null ? null : image(attr('', [], size), words(figure.alt ?? ''), source)
+    if (!figure.numbered || !figure.caption) return picture ? [para([picture])] : []
+    const caption = [
+      ...(number ? [this.captionLabel('fig', figure.label, number), SPACE] : []),
+      ...tidy(this.child(figure.caption.from, figure.caption.to).inlines()),
+    ]
+    // A figure whose image is not chosen yet is its caption alone.
+    if (!picture) return [styled('Image Caption', [para(caption)])]
+    return [{ t: 'Figure', c: [attr(), [null, [plain(caption)]], [plain([picture])]] }]
+  }
+
+  private table(table: Table): Block {
+    const { model } = table
+    const grid = spanGrid(model)
+    const rows = model.rows.length
+    const headEnd = Math.min(model.headerRows, rows)
+    const footStart = Math.max(headEnd, rows - model.footerRows)
+    const sectionEnd = (row: number): number =>
+      row < headEnd ? headEnd : row < footStart ? footStart : rows
+    const row = (r: number): Row => {
+      const cells: Cell[] = []
+      model.rows[r]!.forEach((cellText, c) => {
+        const merged = grid[r]![c]
+        // A place a merged cell covers has no cell of its own.
+        if (merged && (merged.row !== r || merged.column !== c)) return
+        const place = table.rows[r]?.[c]
+        const content = place
+          ? this.child(place.from, place.to)
+          : new SheetConverter(this.shared, cellText, new Map(), {
+              ...this.origin,
+              base: this.origin.base + table.from,
+            })
+        let blocks = content.blocks()
+        if (rowKind(model, r) === 'subhead')
+          blocks = blocks.map((block) =>
+            block.t === 'Para' ? para([{ t: 'Strong', c: block.c }]) : block,
+          )
+        const only = blocks.length === 1 ? blocks[0]! : null
+        cells.push([
+          attr(),
+          { t: 'AlignDefault' },
+          Math.max(1, Math.min(merged?.rowspan ?? 1, sectionEnd(r) - r)),
+          Math.max(1, Math.min(merged?.colspan ?? 1, table.columns - c)),
+          only?.t === 'Para' ? [plain(only.c)] : blocks,
+        ])
+      })
+      return [attr(), cells]
+    }
+    const range = (start: number, end: number): Row[] =>
+      Array.from({ length: Math.max(0, end - start) }, (_, i) => row(start + i))
+    const number = this.numbers.get(table.from)?.number
+    const caption: Caption =
+      table.kind === 'figure' && table.caption && hasWords(table.caption.text)
+        ? [
+            null,
+            [
+              plain([
+                ...(number ? [this.captionLabel('tbl', table.label, number), SPACE] : []),
+                ...tidy(this.child(table.caption.from, table.caption.to).inlines()),
+              ]),
+            ],
+          ]
+        : [null, []]
+    return {
+      t: 'Table',
+      c: [
+        attr(),
+        caption,
+        Array.from({ length: table.columns }, (_, c) => [
+          { t: ALIGN[model.align?.[c] ?? 'auto'] ?? 'AlignDefault' },
+          { t: 'ColWidthDefault' as const },
+        ]),
+        [attr(), range(0, headEnd)],
+        [[attr(), 0, [], range(headEnd, footStart)]],
+        [attr(), range(footStart, rows)],
+      ],
+    }
+  }
+
+  private codeBlock(block: CodeBlock): Block {
+    return {
+      t: 'CodeBlock',
+      c: [attr('', block.lang ? [block.lang] : []), this.read(block.contentFrom, block.contentTo)],
+    }
+  }
+
+  private listing(block: CodeBlock): Block {
+    const listing = block.listing!
+    const number = listing.numbered ? this.numbers.get(block.outerFrom)?.number : undefined
+    if (!listing.numbered) return this.codeBlock(block)
+    const caption = [
+      ...(number ? [this.captionLabel('lst', listing.label, number), SPACE] : []),
+      ...tidy(this.child(listing.caption.from, listing.caption.to).inlines()),
+    ]
+    return { t: 'Figure', c: [attr(), [null, [plain(caption)]], [this.codeBlock(block)]] }
+  }
+
+  private formula(formula: Formula, number: string | undefined): Inline[] {
+    const result = this.shared.formula(formula.source, formula.display)
+    if (result === null) {
+      this.shared.problems.push({
+        kind: 'formula',
+        sheet: this.origin.sheet,
+        line: this.lineOf(formula.from),
+      })
+      return [code(formula.source), ...(number ? [SPACE, str(`(${number})`)] : [])]
+    }
+    if ('image' in result)
+      return [
+        image(attr(), words(formula.source), result.image),
+        ...(number ? [SPACE, str(`(${number})`)] : []),
+      ]
+    // The number is part of the formula: the output has no numbered equations of its own.
+    return [math(formula.display, number ? `${result.tex} \\qquad (${number})` : result.tex)]
+  }
+
+  private displayFormula(formula: Formula): Block {
+    const inlines = this.formula(formula, this.numbers.get(formula.from)?.number)
+    return para(formula.label ? [span(attr(formula.label), inlines)] : inlines)
+  }
+
+  // --- inlines ------------------------------------------------------------------------------------
+
+  private inlinesIn(parent: SyntaxNode, from: number, to: number): Inline[] {
+    const kids = this.children(parent, from, to)
+    const out: Inline[] = []
+    let pos = from
+    for (let i = 0; i < kids.length; i += 1) {
+      const kid = kids[i]!
+      out.push(...this.plainText(pos, kid.from))
+      if (this.citations.has(kid.from)) {
+        const group = this.citationGroup(kids, i)
+        out.push(...this.cite(group.citations))
+        i = group.last
+      } else out.push(...this.inline(kid))
+      pos = kids[i]!.to
+    }
+    out.push(...this.plainText(pos, to))
+    return out
+  }
+
+  /** What is between a node's marks: `_…_`, `*…*`, `::…::`. */
+  private inside(node: SyntaxNode): Inline[] {
+    const first = node.firstChild
+    const last = node.lastChild
+    const from = first && MARKS.has(first.name) ? first.to : node.from
+    const to = last && last !== first && MARKS.has(last.name) ? last.from : node.to
+    return tidy(this.inlinesIn(node, from, to))
+  }
+
+  private highlighted(inlines: Inline[]): Inline[] {
+    return this.shared.marks === 'show' ? [span(attr('', ['mark']), inlines)] : inlines
+  }
+
+  private inline(node: SyntaxNode): Inline[] {
+    switch (node.name) {
+      case 'Emphasis':
+        return [{ t: 'Emph', c: this.inside(node) }]
+      case 'Strong':
+        return [{ t: 'Strong', c: this.inside(node) }]
+      case 'Highlight':
+        return this.highlighted(this.inside(node))
+      case 'BlockComment':
+        return this.comment(node)
+      case 'Url': {
+        const url = this.read(node.from, node.to)
+        return [link([str(url)], url)]
+      }
+      case 'Math': {
+        const formula = this.formulas.get(node.from)
+        return formula ? this.formula(formula, undefined) : [code(this.read(node.from, node.to))]
+      }
+      case 'Raw':
+        return [code(this.rawText(node))]
+      case 'Ref':
+        return this.reference(node)
+      case 'Escape':
+        return [str(this.read(node.from + 1, node.to))]
+      case 'Linebreak':
+        return [LINE_BREAK]
+      case 'Expression':
+        return this.expression(node)
+      case 'CodeLine':
+      case 'CodeBlock':
+        this.shared.problems.push({
+          kind: 'code',
+          sheet: this.origin.sheet,
+          line: this.lineOf(node.from),
+        })
+        return []
+      default:
+        // A label names what stands before it, and a line comment is no text.
+        return []
+    }
+  }
+
+  /** The code of raw text in a line: without its backticks, and without the language of a fenced run. */
+  private rawText(node: SyntaxNode): string {
+    const source = this.read(node.from, node.to)
+    const fence = /^`+/.exec(source)![0].length
+    if (fence === 2) return ''
+    const inner = source.slice(fence, source.length - fence)
+    return fence >= 3 ? inner.replace(/^[^\s`]*\s?/, '').trim() : inner
+  }
+
+  private comment(node: SyntaxNode): Inline[] {
+    const comment = this.comments.get(node.from)
+    // The marks of the citations (`#cite-needed`, `#check`) are not for the reader.
+    if (!comment || comment.text === '' || this.shared.comments === 'remove') return []
+    if (this.shared.comments === 'note') return [{ t: 'Note', c: [para(words(comment.text))] }]
+    this.shared.counter.comments += 1
+    // Word numbers its comments.
+    const id = String(this.shared.counter.comments)
+    return [
+      span(
+        attr(id, ['comment-start'], [['author', this.shared.commentAuthor]]),
+        words(comment.text),
+      ),
+      span(attr(id, ['comment-end']), []),
+    ]
+  }
+
+  private expression(node: SyntaxNode): Inline[] {
+    const name = this.functionName(node)
+    const contents = node.getChildren('Content')
+    const inner = (): Inline[] =>
+      tidy(contents.flatMap((content) => this.inlinesIn(content, ...this.contentRange(content))))
+    if (name === 'footnote') {
+      const content = contents[0]
+      const blocks = content ? this.child(...this.contentRange(content)).blocks() : []
+      return [{ t: 'Note', c: blocks.length > 0 ? blocks : [para([])] }]
+    }
+    const quote = this.quotes.get(node.from)
+    if (quote) {
+      const level = quote.depth % 2 === 0 ? 0 : 1
+      const { open, close } = this.shared.quotes
+      return [str(open[level]), ...inner(), str(close[level])]
+    }
+    const crossRef = this.crossRefs.get(node.from)
+    if (crossRef) return this.crossReference(crossRef)
+    const figure = this.figures.get(node.from)
+    if (figure) {
+      const source = figure.empty ? null : this.shared.image(figure.path)
+      if (source === null) return []
+      const height = dimension(figure.height)
+      const size: [string, string][] = height && !height.endsWith('%') ? [['height', height]] : []
+      return [image(attr('', [], size), words(figure.alt ?? ''), source)]
+    }
+    const wrapper = WRAPPERS[name]
+    if (wrapper) return [{ t: wrapper, c: inner() }]
+    if (name === 'highlight') return this.highlighted(inner())
+    if (name === 'linebreak') return [LINE_BREAK]
+    if (name === 'link') {
+      const args = node.getChild('Args')
+      const first = args
+        ? parseArgs(this.text, args.from, args.to - 1).find((arg) => arg.name === null)
+        : undefined
+      const url = first ? stringValue(this.text, first.valueFrom, first.valueTo) : null
+      if (url !== null) return [link(contents.length > 0 ? inner() : [str(url)], url)]
+    }
+    if (TRANSPARENT.has(name)) return inner()
+    if (SILENT.has(name)) return []
+    this.shared.problems.push({
+      kind: 'function',
+      sheet: this.origin.sheet,
+      line: this.lineOf(node.from),
+      name,
+    })
+    return inner()
+  }
+
+  // --- references and citations -------------------------------------------------------------------
+
+  private reference(node: SyntaxNode): Inline[] {
+    const crossRef = this.crossRefs.get(node.from)
+    if (crossRef) return this.crossReference(crossRef)
+    const citation = this.citations.get(node.from)
+    return citation ? this.cite([citation]) : [str(this.read(node.from, node.to))]
+  }
+
+  private crossReference(ref: Pick<CrossRef, 'from' | 'label' | 'supplement'>): Inline[] {
+    const target = this.shared.target(ref.label)
+    if (!target || (target.number === '' && target.kind !== 'sec')) {
+      this.shared.problems.push({
+        kind: 'reference',
+        sheet: this.origin.sheet,
+        line: this.lineOf(ref.from),
+        label: ref.label,
+      })
+      return [str(`[${ref.label}?]`)]
+    }
+    const number = target.kind === 'eq' ? `(${target.number})` : target.number
+    const own = ref.supplement?.trim()
+    const text =
+      own !== undefined && target.number !== ''
+        ? own === ''
+          ? number
+          : `${own} ${number}`
+        : referenceText(target, this.shared.supplements)
+    // The word and its number stay on one line.
+    const inlines = target.number === '' ? words(text) : [str(text.replace(/ (?=\S+$)/, '\u00A0'))]
+    return [link(inlines, `#${ref.label}`)]
+  }
+
+  /** The citations that stand together from `kids[start]` on, as Typst groups them. */
+  private citationGroup(
+    kids: readonly SyntaxNode[],
+    start: number,
+  ): { citations: SheetCitation[]; last: number } {
+    const citations = [this.citations.get(kids[start]!.from)!]
+    let last = start
+    for (let i = start + 1; i < kids.length; i += 1) {
+      const kid = kids[i]!
+      const previous = citations[citations.length - 1]!
+      // A check mark right behind a citation belongs to it.
+      if (kid.name === 'BlockComment' && previous.check?.from === kid.from) {
+        last = i
+        continue
+      }
+      const next = this.citations.get(kid.from)
+      if (!next || !GROUP_GAP.test(this.text.slice(previous.end, kid.from))) break
+      citations.push(next)
+      last = i
+    }
+    return { citations, last }
+  }
+
+  private cite(group: readonly SheetCitation[]): Inline[] {
+    const { shared } = this
+    const out: Inline[] = []
+    let together: Citation[] = []
+    const flush = (): void => {
+      if (together.length === 0) return
+      if (out.length > 0) out.push(SPACE)
+      const fallback = together.map((c) => `@${c.citationId}`).join('; ')
+      out.push({ t: 'Cite', c: [together, [str(`[${fallback}]`)]] })
+      together = []
+    }
+    const text = (inlines: Inline[]): void => {
+      flush()
+      if (out.length > 0) out.push(SPACE)
+      out.push(...inlines)
+    }
+    for (const citation of group) {
+      // A key that is a label of the export is a reference, written like a citation.
+      if (shared.target(citation.key)) {
+        text(
+          this.crossReference({
+            from: citation.from,
+            label: citation.key,
+            supplement: citation.supplement,
+          }),
+        )
+        continue
+      }
+      const work = shared.work ? shared.work(citation.key) : undefined
+      if (shared.work && !work) {
+        shared.problems.push({
+          kind: 'citation',
+          sheet: this.origin.sheet,
+          line: this.lineOf(citation.from),
+          key: citation.key,
+        })
+        text([str(`[${citation.key}?]`)])
+        continue
+      }
+      shared.cited.add(citation.key)
+      const supplement = citation.supplement?.trim() ?? ''
+      const suffix = supplement === '' ? [] : [str(','), SPACE, ...words(supplement)]
+      if (citation.form === 'none') {
+        shared.nocite.add(citation.key)
+        continue
+      }
+      // Pandoc has no form for the name or the year alone: the words are written here, and the work
+      // is listed in the bibliography all the same.
+      if (work && (citation.form === 'year' || citation.form === 'author')) {
+        shared.nocite.add(citation.key)
+        const said =
+          citation.form === 'year'
+            ? yearText(work, shared.language)
+            : authorText(work, shared.language)
+        text([...words(said), ...suffix])
+        continue
+      }
+      const entry: Citation = {
+        citationId: citation.key,
+        citationPrefix: [],
+        citationSuffix: suffix,
+        citationMode: { t: citation.form === 'prose' ? 'AuthorInText' : 'NormalCitation' },
+        citationNoteNum: 0,
+        citationHash: 0,
+      }
+      // Citations in the text ("Kuhn (1962)") each stand for themselves.
+      if (citation.form === 'prose') {
+        flush()
+        together = [entry]
+        flush()
+      } else together.push(entry)
+    }
+    flush()
+    return out
+  }
+}

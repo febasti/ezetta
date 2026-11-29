@@ -11,6 +11,7 @@ import type { MathRenderer } from '../services/mathRenderer'
 import type { ProofService } from '../services/languageTool'
 import type { SettingsStore } from '../services/settings'
 import type { createExporter } from '../services/exporter'
+import type { createPandocExporter } from '../services/pandocExporter'
 import type { createTemplateStore } from '../services/templateStore'
 
 /** What the renderer asks when unsaved text could not be written and the window is closing. */
@@ -27,6 +28,7 @@ export interface HandlerDeps {
   math: MathRenderer
   proof: ProofService
   exporter: ReturnType<typeof createExporter>
+  pandoc: ReturnType<typeof createPandocExporter>
   templates: ReturnType<typeof createTemplateStore>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer reports that unsaved text was written, or could not be (`unsaved`). */
@@ -60,6 +62,7 @@ export function createHandlers({
   math,
   proof,
   exporter,
+  pandoc,
   templates,
   synonyms,
   flushDone,
@@ -259,6 +262,15 @@ export function createHandlers({
       run: async (request) => {
         await host.takeVersion('export')
         return exporter.run(request)
+      },
+    },
+    pandoc: {
+      info: () => pandoc.info(),
+      reference: (request) => pandoc.reference(request),
+      // The project as it is when it is exported is kept as a version.
+      run: async (request) => {
+        await host.takeVersion('export')
+        return pandoc.run(request)
       },
     },
     templates: {

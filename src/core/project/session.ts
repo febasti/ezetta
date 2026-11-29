@@ -2,7 +2,7 @@ import { conflictOrigin } from './conflicts'
 import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
-import type { BuildInput, BuildOutput } from '../export/build'
+import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
 import { resolveOptions } from '../export/template'
 import type { ExportProfile } from '../export/profile'
@@ -45,7 +45,7 @@ import type { TiteleiSlot } from './paths'
 import type { DiskDir, GroupNode, SheetNode, SheetStats, Warning } from './tree'
 import { exportOrder, findNode, NO_STATS, outsideGroups, reconcile } from './tree'
 import { parseBibtex } from '../bib/bibtex'
-import type { BibLibrary } from '../bib/bibtex'
+import type { BibEntry, BibLibrary } from '../bib/bibtex'
 import type { FootnoteRestart } from '../typst/footnotes'
 import { withWord } from '../proof/issues'
 import { contentHash } from './contentHash'
@@ -130,6 +130,19 @@ export type PreparedExport = BuildOutput & {
   emptyImages: { sheet: string; line: number }[]
   /** The title page is printed, and no author is named for it. */
   noAuthors: boolean
+}
+
+/** The texts and settings an export through Pandoc is made from. */
+export interface PandocSources {
+  title: string
+  language: string
+  sheets: BuildInput['sheets']
+  titelei: TiteleiInput
+  works: Map<string, BibEntry>
+  /** The text of a bibliography file with only the cited works, or null for none. */
+  bibliography: string | null
+  blockQuoteMarks: boolean
+  quoteStyle: QuoteStyle
 }
 
 /** The Titelei: the title page fields, and the sheet of each slot (null while the slot is empty). */
@@ -774,6 +787,96 @@ export class ProjectSession {
   }
 
   /**
+   * The texts of an export as they are on disk: the sheets in export order, the Titelei's sheets,
+   * and every citation in them.
+   */
+  private async exportTexts(): Promise<{
+    sheets: BuildInput['sheets']
+    parts: { slot: TiteleiSlot; text: string }[]
+    /** The sheets and the Titelei's, for what is checked in an export. */
+    checked: { path: string; text: string }[]
+    cited: { sheet: { path: string; text: string }; spans: [string, number, number][] }[]
+    /** The keys of the works the bibliography has, and of those that are cited. */
+    known: Set<string>
+    citedKeys: Set<string>
+  }> {
+    const sheets: BuildInput['sheets'] = []
+    for (const sheet of exportOrder(this.reconciled().root)) {
+      let text = ''
+      try {
+        text = await this.fs.readFile(projectFile(sheet.path))
+      } catch {
+        // A sheet that vanished since the tree was read counts as empty.
+      }
+      sheets.push({ path: sheet.path, text })
+    }
+    // The Titelei's sheets are part of the export too, for what is checked in it.
+    const parts: { slot: TiteleiSlot; text: string }[] = []
+    for (const slot of TITELEI_SLOTS) {
+      if (!this.slotFiles.has(slot)) continue
+      try {
+        parts.push({ slot, text: await this.fs.readFile(projectFile(slotPath(slot))) })
+      } catch {
+        // gone since the last scan: the slot counts as empty
+      }
+    }
+    const checked = [
+      ...sheets,
+      ...parts.map((part) => ({ path: slotPath(part.slot), text: part.text })),
+    ]
+    // Every citation of the export, in the text, in notes and in captions.
+    const cited = checked.map((sheet) => ({
+      sheet,
+      spans: citationOverview(sheet.text).spans,
+    }))
+    const known = new Set(this.bibliography.library.entries.map((e) => e.key))
+    const citedKeys = new Set(cited.flatMap((c) => c.spans.map(([key]) => key)))
+    return { sheets, parts, checked, cited, known, citedKeys }
+  }
+
+  /**
+   * A clean copy of the bibliography with only the cited works, or null when nothing that is cited
+   * is in it. Several files are one text for the copy, in their order: it keeps the first entry of
+   * a key, as the editor does, so no key is in it twice.
+   */
+  private async bibliographyCopy(
+    known: ReadonlySet<string>,
+    citedKeys: ReadonlySet<string>,
+  ): Promise<string | null> {
+    if (![...citedKeys].some((key) => known.has(key))) return null
+    const sources: string[] = []
+    for (const path of this.manifest.project.bibliography) {
+      const text = await this.readBibliographyText(path)
+      if (text !== null) sources.push(text)
+    }
+    return bibliographyForTypst(sources.join('\n\n'), citedKeys)
+  }
+
+  /**
+   * What an export through Pandoc is made from: the sheets in export order, the Titelei, the works
+   * of the bibliography and a clean copy of it. Nothing is written.
+   */
+  async pandocSources(): Promise<Outcome<PandocSources>> {
+    return this.serial(async () => {
+      try {
+        const { sheets, parts, known, citedKeys } = await this.exportTexts()
+        return ok({
+          title: this.manifest.project.title,
+          language: this.manifest.project.language,
+          sheets,
+          titelei: { ...this.manifest.titelei, parts },
+          works: new Map(this.bibliography.library.entries.map((entry) => [entry.key, entry])),
+          bibliography: await this.bibliographyCopy(known, citedKeys),
+          blockQuoteMarks: this.manifest.quotes.blockMarks,
+          quoteStyle: this.manifest.quotes.style,
+        })
+      } catch (cause) {
+        return fail('io', String(cause))
+      }
+    })
+  }
+
+  /**
    * Prepares an export: reads the sheets that are in the export, in order,
    * preprocesses them, and builds the generated files. With `write` the files go into `_build/`
    * (the compiler may only read inside the project, so a bibliography file outside it is copied
@@ -787,56 +890,17 @@ export class ProjectSession {
   ): Promise<Outcome<PreparedExport>> {
     return this.serial(async () => {
       try {
-        const sheets: BuildInput['sheets'] = []
-        for (const sheet of exportOrder(this.reconciled().root)) {
-          let text = ''
-          try {
-            text = await this.fs.readFile(projectFile(sheet.path))
-          } catch {
-            // A sheet that vanished since the tree was read counts as empty.
-          }
-          sheets.push({ path: sheet.path, text })
-        }
-        // The Titelei's sheets are part of the export too, for what is checked in it.
-        const parts: { slot: TiteleiSlot; text: string }[] = []
-        for (const slot of TITELEI_SLOTS) {
-          if (!this.slotFiles.has(slot)) continue
-          try {
-            parts.push({ slot, text: await this.fs.readFile(projectFile(slotPath(slot))) })
-          } catch {
-            // gone since the last scan: the slot counts as empty
-          }
-        }
-        const checked = [
-          ...sheets,
-          ...parts.map((part) => ({ path: slotPath(part.slot), text: part.text })),
-        ]
-        // Every citation of the export, in the text, in notes and in captions.
-        const cited = checked.map((sheet) => ({
-          sheet,
-          spans: citationOverview(sheet.text).spans,
-        }))
-        const known = new Set(this.bibliography.library.entries.map((e) => e.key))
-        const citedKeys = new Set(cited.flatMap((c) => c.spans.map(([key]) => key)))
+        const { sheets, parts, checked, cited, known, citedKeys } = await this.exportTexts()
         // The compiler gets a clean copy of the bibliography (bib/forTypst.ts): only the cited works,
         // each once, with readable dates, so one flaw elsewhere in the writer's file does not stop
         // the whole document. It is written into `_build/`, which the compiler may read; the
         // writer's file is never changed. With nothing cited that the file has, there is none (the
         // compiler would still print its heading).
         let bibliography: string | null = null
-        if ([...citedKeys].some((key) => known.has(key))) {
-          // Several files are one text for the copy, in their order: it keeps the first entry of a
-          // key, as the editor does, and the compiler never sees a key twice.
-          const sources: string[] = []
-          for (const path of this.manifest.project.bibliography) {
-            const text = await this.readBibliographyText(path)
-            if (text !== null) sources.push(text)
-          }
-          const copy = bibliographyForTypst(sources.join('\n\n'), citedKeys)
-          if (copy !== null) {
-            if (options.write) await this.fs.writeFileAtomic(`${BUILD_DIR}/bibliography.bib`, copy)
-            bibliography = `/${BUILD_DIR}/bibliography.bib`
-          }
+        const copy = await this.bibliographyCopy(known, citedKeys)
+        if (copy !== null) {
+          if (options.write) await this.fs.writeFileAtomic(`${BUILD_DIR}/bibliography.bib`, copy)
+          bibliography = `/${BUILD_DIR}/bibliography.bib`
         }
         const output = buildExport({
           title: this.manifest.project.title,

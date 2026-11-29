@@ -15,6 +15,9 @@ import {
   exportPreviewSchema,
   exportRequestSchema,
   exportResultSchema,
+  pandocInfoSchema,
+  pandocRequestSchema,
+  pandocResultSchema,
   profileSchema,
   thumbnailSchema,
 } from './export'
@@ -570,6 +573,24 @@ export const ipc = {
         })
         .strict(),
     ),
+  },
+  pandoc: {
+    /** Whether Pandoc is installed, and the Word file whose styles the export takes. */
+    info: defineInvoke('pandoc:info', empty, pandocInfoSchema),
+    /** Asks for a Word file whose styles the export takes (`choose`), or goes back to Pandoc's own. */
+    reference: defineInvoke(
+      'pandoc:reference',
+      z
+        .object({
+          choose: z.boolean(),
+          dialogTitle: z.string().max(200),
+          filterName: z.string().max(100),
+        })
+        .strict(),
+      z.object({ reference: z.string().max(300).nullable() }).strict(),
+    ),
+    /** Asks where to save, then exports the project through Pandoc. */
+    run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),
   },
   export: {
     /** What the export dialog shows: the templates, the styles, the profile in use, and what is open in the sheets. */
