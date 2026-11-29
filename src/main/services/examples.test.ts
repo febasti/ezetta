@@ -53,6 +53,12 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['a block quotation with its translation', /\] <translation>/],
   ['a figure with an image', /#figure\(\s*image\("assets\/[^"]+"/],
   ['a table', /table\.header/],
+  [
+    'a table with merged cells and a header of two rows',
+    /table\.header\(\n[^\n]*table\.cell\(rowspan: 2\)[^\n]*table\.cell\(colspan: 2\)/,
+  ],
+  ['a subheading in a table', /^ +table\.header\(level: 2, /m],
+  ['a footer row of a table', /^ +table\.footer\[/m],
   ['a formula in the text', /\$[a-z] = \d+\$/],
   ['a numbered formula', /^\$ .+ \$ <eq-[a-z]+>$/m],
   [

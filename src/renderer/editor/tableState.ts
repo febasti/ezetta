@@ -3,8 +3,8 @@ import { syntaxTree } from '@codemirror/language'
 import { Facet, StateEffect, StateField } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { scanTables, tableAt } from '@core/typst/tables'
-import type { Table } from '@core/typst/tables'
+import { rangeOver, scanTables, tableAt } from '@core/typst/tables'
+import type { CellRange, Table } from '@core/typst/tables'
 import { fullTree, sourceText } from './source'
 
 export interface TableConfig {
@@ -69,11 +69,15 @@ export const tableField = StateField.define<readonly TableView[]>({
   },
 })
 
-/** The cell being edited: which table (where it starts), and the row and column in it. */
+/**
+ * The cell being edited: which table (where it starts), and the row and column in it. With `to`
+ * several cells are chosen: the rectangle from the cell to that one.
+ */
 export interface ActiveTable {
   from: number
   row: number
   column: number
+  to: { row: number; column: number } | null
 }
 
 export const setActiveTable = StateEffect.define<ActiveTable | null>()
@@ -83,15 +87,23 @@ export const activeTableField = StateField.define<ActiveTable | null>({
   create: () => null,
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(setActiveTable)) return effect.value
+    // A change of the text leaves the one cell chosen: the rectangle was of the table before it.
     return value === null || !tr.docChanged
       ? value
-      : { ...value, from: tr.changes.mapPos(value.from, -1) }
+      : { ...value, from: tr.changes.mapPos(value.from, -1), to: null }
   },
 })
 
 export function activeTable(state: EditorState): TableView | undefined {
   const active = state.field(activeTableField)
   return active === null ? undefined : state.field(tableField).find((t) => t.from === active.from)
+}
+
+/** The cells that are chosen in the table being edited, when they are more than the one cell. */
+export function activeRange(state: EditorState): CellRange | null {
+  const active = state.field(activeTableField)
+  const table = activeTable(state)
+  return table && active?.to ? rangeOver(table.model, active, active.to) : null
 }
 
 /** The table at a position of the document. */

@@ -26,6 +26,27 @@ Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über d
   caption: [Teilnehmende nach Gruppe],
 ) <tbl-gruppen>
 
+Zellen lassen sich verbinden: Wähle mehrere aus, indem du über sie ziehst oder mit gedrückter Umschalttaste klickst, und klicke in der Leiste auf „Zellen verbinden“. Eine Zeile oberhalb der Kopfzeile wird eine zweite Kopfzeile. Eine „Zwischenüberschrift“ benennt die Zeilen, die auf sie folgen, und „Fußzeile“ macht die letzte Zeile zum Abschluss der Tabelle, etwa für eine Summe, wie in @tbl-werte. Welche Linien dazu gehören, bestimmt die Vorlage. Eine Tabelle, die länger ist als eine Seite, läuft im PDF über die Seiten weiter, mit ihrer Kopfzeile oben und ihrer Fußzeile unten auf jeder.
+
+#figure(
+  table(
+    columns: 5,
+    align: (left, right, right, right, right),
+    table.header(
+      table.cell(rowspan: 2)[Durchgang], table.cell(colspan: 2)[Vorher], table.cell(colspan: 2)[Nachher],
+      [M], [SD], [M], [SD],
+    ),
+    table.header(level: 2, table.cell(colspan: 5)[Übung]),
+    [1], [3,1], [0,8], [4,2], [0,7],
+    [2], [2,9], [0,9], [3,8], [0,6],
+    table.header(level: 2, table.cell(colspan: 5)[Kontrolle]),
+    [1], [3,0], [0,7], [3,1], [0,8],
+    [2], [3,2], [0,8], [3,2], [0,9],
+    table.footer[Gesamt][3,1][0,8][3,6][0,8],
+  ),
+  caption: [Mittelwerte und Standardabweichungen vor und nach der Übung, je zwei Durchgänge],
+) <tbl-werte>
+
 == Formeln <sec-formeln>
 
 Formeln schreibst du in der Schreibweise von Typst. Ein Klick darauf öffnet das Feld mit dem Quelltext und einer Vorschau. Im Text steht etwa $n = 35$, und eine abgesetzte Formel bekommt eine Nummer:

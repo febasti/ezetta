@@ -26,6 +26,27 @@ You write tables straight into the cells; you add rows and columns with the bar,
   caption: [Participants by group],
 ) <tbl-groups>
 
+Cells can be merged: choose several by dragging over them or by clicking with Shift held down, and click "Merge cells" in the bar. A row above the header row is a second header row. A "Subheading" names the rows that follow it, and "Footer row" makes the last row the close of the table, for a sum, say, as in @tbl-scores. Which lines go with them is the template's. A table that is longer than a page goes on over the pages in the PDF, with its header row at the top and its footer row at the foot of each.
+
+#figure(
+  table(
+    columns: 5,
+    align: (left, right, right, right, right),
+    table.header(
+      table.cell(rowspan: 2)[Run], table.cell(colspan: 2)[Before], table.cell(colspan: 2)[After],
+      [M], [SD], [M], [SD],
+    ),
+    table.header(level: 2, table.cell(colspan: 5)[Practice]),
+    [1], [3.1], [0.8], [4.2], [0.7],
+    [2], [2.9], [0.9], [3.8], [0.6],
+    table.header(level: 2, table.cell(colspan: 5)[Control]),
+    [1], [3.0], [0.7], [3.1], [0.8],
+    [2], [3.2], [0.8], [3.2], [0.9],
+    table.footer[All][3.1][0.8][3.6][0.8],
+  ),
+  caption: [Means and standard deviations before and after the practice, two runs each],
+) <tbl-scores>
+
 == Formulas <sec-formulas>
 
 You write formulas in Typst notation. A click opens the field with the source and a preview. In the text there is, say, $n = 35$, and a display formula gets a number:

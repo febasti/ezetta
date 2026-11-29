@@ -1,6 +1,6 @@
 /* The kit for plain DOM: what the editor draws inside CodeMirror (popovers, pickers, the tooltip of
  * a chip) cannot use the Svelte blocks, so it uses these classes, which draw exactly what the blocks
- * draw (Popover, Button, IconButton, TextField, ListRow). Change both together. */
+ * draw (Popover, Button, IconButton, TextField, NumberField, ListRow). Change both together. */
 
 /* Popover (kit/Popover.svelte). `k-bar` makes it a row of tools (the toolbar of a table, the tools
  * over an image): a smaller inset, the tools side by side. Inside the editor it is a CodeMirror tooltip, whose own theme is
@@ -162,6 +162,69 @@
 }
 .k-field[aria-invalid='true'] {
   border-color: var(--color-danger);
+}
+/* NumberField (kit/NumberField.svelte), for a count: no unit. `k-number-sm` is as wide as two
+ * digits, for a bar of tools. */
+.k-number {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 96px;
+  height: var(--control-md);
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--r-sm);
+  background: var(--color-field);
+  box-sizing: border-box;
+}
+.k-number-sm {
+  width: 44px;
+}
+.k-number:focus-within {
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+.k-number input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 var(--sp-8);
+  border: 0;
+  background: none;
+  color: var(--color-label);
+  font: var(--type-body);
+  outline: none;
+}
+/* The steppers: a narrow column at the end, set off by a hairline. */
+.k-number-steppers {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: stretch;
+  width: var(--sp-16);
+  border-left: 1px solid var(--color-field-border);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--color-control);
+}
+.k-number-steppers button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-label-secondary);
+  cursor: default;
+}
+.k-number-steppers button:hover:not(:disabled) {
+  background: var(--color-control-hover);
+}
+.k-number-steppers button:active:not(:disabled) {
+  background: var(--color-control-pressed);
+}
+.k-number-steppers button:disabled {
+  color: var(--color-label-tertiary);
 }
 /* A field of several lines (a textarea): as high as its rows. */
 .k-field-multiline {

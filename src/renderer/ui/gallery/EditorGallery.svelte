@@ -197,6 +197,22 @@
             aria-label="Rechts"><Icon name="align-right" size={16} /></button
           >
         </div>
+        <div class="k-bar-group">
+          <button type="button" class="k-icon-button" aria-pressed="true" aria-label="Kopfzeile"
+            ><Icon name="table" size={16} /></button
+          >
+          <span class="k-number k-number-sm">
+            <input type="text" inputmode="numeric" value="2" aria-label="Anzahl der Kopfzeilen" />
+            <span class="k-number-steppers">
+              <button type="button" tabindex="-1" aria-label="+"
+                ><Icon name="chevron-up" size={12} /></button
+              >
+              <button type="button" tabindex="-1" aria-label="−"
+                ><Icon name="chevron-down" size={12} /></button
+              >
+            </span>
+          </span>
+        </div>
       </div>
     </div>
   </div>

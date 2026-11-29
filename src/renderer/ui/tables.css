@@ -38,8 +38,23 @@
   border-bottom: 1px solid var(--color-label-tertiary);
   font-weight: 600;
 }
-.cm-table tr:last-child td {
+.cm-table > :last-child > tr:last-child > td {
   border-bottom: 0;
+}
+/* The rule above the footer and above a subheading, and a line the writer drew in the source: the
+ * header's rule again, under the cells that end at it (where two cells meet, the upper one's
+ * border shows). Under the last row the table's own strong rule stands. */
+.cm-table tr > .rule-under {
+  border-bottom: 1px solid var(--color-label-tertiary);
+}
+/* A subheading names the rows after it. */
+.cm-table tr.subhead > td {
+  font-style: italic;
+}
+/* A merged cell over several rows stands in the middle of them, as the PDF sets it apart. */
+.cm-table td[rowspan],
+.cm-table th[rowspan] {
+  vertical-align: middle;
 }
 .cm-table .align-center {
   text-align: center;
@@ -57,6 +72,17 @@
 .cm-table th.editing {
   background: var(--color-selection);
   box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+/* Several cells chosen: the selection's ground on each. The field of the cell being edited keeps
+ * the focus for the keys, but shows no caret and no selection of its own. */
+.cm-table .in-range {
+  background: var(--color-selection);
+}
+.cm-table-block.ranging .cm-table-field {
+  caret-color: transparent;
+}
+.cm-table-block.ranging .cm-table-field::selection {
+  background: transparent;
 }
 .cm-table-shown {
   min-height: 1.45em;
@@ -91,7 +117,11 @@
 }
 /* The toolbar above the table. */
 .cm-table-toolbar {
-  max-width: min(640px, calc(100vw - var(--sp-32)));
+  max-width: min(720px, calc(100vw - var(--sp-32)));
+}
+/* A press on a button that is off goes to the toolbar, which leaves the focus in the cell. */
+.cm-table-toolbar .k-icon-button:disabled {
+  pointer-events: none;
 }
 /* What deletes something is in the danger colour. */
 .cm-table-toolbar .danger,

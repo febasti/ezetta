@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { createSandbox, launch, launchAt, MOD, openSheet } from './helpers'
+import { createSandbox, launch, launchAt, MOD, openSheet, POINTER } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -353,7 +353,7 @@ test('a table is atomic: Backspace from the line below selects it, a second pres
 
 test('markup and citations in a cell are drawn, and a table the grid cannot hold stays source', async () => {
   const { app, page } = await open(
-    '#table(columns: 2, [_kursiv_ und *fett*], [Siehe @smith2020], [$x^2$], [b])\n\n#table(columns: 2, [a], table.cell(colspan: 2)[breit])\n',
+    '#table(columns: 2, [_kursiv_ und *fett*], [Siehe @smith2020], [$x^2$], [b])\n\n#table(columns: 2, [a], [b], table.vline(x: 1))\n',
   )
   try {
     await expect(block(page)).toHaveCount(1)
@@ -363,8 +363,8 @@ test('markup and citations in a cell are drawn, and a table the grid cannot hold
     await expect(cell(page, 1, 0)).toHaveText('$x^2$') // shown as written
     // A bare table has no number and no caption: the word alone stands before the empty field.
     await expect(block(page).locator('.cm-table-number')).toHaveText('Tabelle')
-    // The second table has a merged cell: it stays as source.
-    await expect(page.locator('.cm-content')).toContainText('table.cell(colspan: 2)')
+    // The second table has a line between two columns: it stays as source.
+    await expect(page.locator('.cm-content')).toContainText('table.vline(x: 1)')
   } finally {
     await app.close()
   }
@@ -405,6 +405,360 @@ test('tables are numbered across the sheets, in the continuous view too', async 
     await expect(block(page).first().locator('textarea')).toHaveCount(0)
     await block(page).nth(1).locator('td').first().click()
     await expect(page.locator('.cm-content .cm-table-block textarea:visible')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+/** A header of two rows with merged cells, a cell over two rows, and a line between two groups. */
+const MERGED = `#figure(
+  table(
+    columns: 5,
+    align: (left, right, right, right, right),
+    table.header(
+      table.cell(rowspan: 2)[Gruppe], table.cell(colspan: 2)[Vorher], table.cell(colspan: 2)[Nachher],
+      [M], [SD], [M], [SD],
+    ),
+    table.cell(rowspan: 2)[Kontrolle], [1,2], [0,4], [1,3], [0,5],
+    [1,1], [0,3], [1,2], [0,4],
+    table.hline(),
+    [Versuch], [1,4], [0,6], [2,3], [0,7],
+  ),
+  caption: [Mittelwerte],
+) <tbl-werte>`
+
+test('merged cells, a header of two rows and a line are drawn, and the keys step over what is covered', async () => {
+  const { app, page } = await open(`${MERGED}\n`)
+  try {
+    await expect(block(page)).toHaveCount(1)
+    await expect(block(page).locator('thead tr')).toHaveCount(2)
+    await expect(block(page).locator('th')).toHaveCount(7)
+    await expect(cell(page, 0, 0)).toHaveAttribute('rowspan', '2')
+    await expect(cell(page, 0, 1)).toHaveAttribute('colspan', '2')
+    await expect(cell(page, 0, 2)).toHaveCount(0) // covered by "Vorher"
+    await expect(cell(page, 2, 0)).toHaveAttribute('rowspan', '2')
+    // The line is under the cells that end at it, the merged one too, and is the header's rule: a
+    // line the eye tells from the hairline between two rows.
+    await expect(block(page).locator('.rule-under')).toHaveCount(5)
+    await expect(cell(page, 2, 0)).toHaveClass(/rule-under/)
+    const under = (at: Locator) => at.evaluate((e) => getComputedStyle(e).borderBottomColor)
+    expect(await under(cell(page, 3, 1))).toBe(await under(cell(page, 1, 1)))
+    expect(await under(cell(page, 3, 1))).not.toBe(await under(cell(page, 2, 1)))
+    // A merged cell takes the whole width of its columns.
+    const wide = (await cell(page, 0, 1).boundingBox())!
+    const m = (await cell(page, 1, 1).boundingBox())!
+    const sd = (await cell(page, 1, 2).boundingBox())!
+    expect(Math.abs(wide.width - (m.width + sd.width))).toBeLessThan(2)
+
+    // Tab goes from "Vorher" to "Nachher" and on to "M": the places they cover are no stops.
+    await cell(page, 0, 1).click()
+    await page.keyboard.press('Tab')
+    await expect(field(page, 0, 3)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(field(page, 1, 1)).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(field(page, 0, 3)).toBeFocused()
+    // Down from "Gruppe", which is two rows high, is "Kontrolle"; up from "1,1" beside it too.
+    await cell(page, 0, 0).click()
+    await page.keyboard.press('ArrowDown')
+    await expect(field(page, 2, 0)).toBeFocused()
+    await cell(page, 3, 1).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowLeft')
+    await expect(field(page, 2, 0)).toBeFocused()
+
+    // The text of a merged cell is typed in place: only it changes.
+    await cell(page, 0, 1).click()
+    await page.keyboard.type('!')
+    await expect
+      .poll(read)
+      .toContain('table.cell(colspan: 2)[Vorher!], table.cell(colspan: 2)[Nachher],')
+    // The cell keeps its ring while it is typed in.
+    await expect(cell(page, 0, 1)).toHaveClass(/editing/)
+    expect(await read()).toContain('table.cell(rowspan: 2)[Kontrolle], [1,2], [0,4], [1,3], [0,5],')
+  } finally {
+    await app.close()
+  }
+})
+
+test('cells chosen with Shift are merged from the toolbar, and a merged cell is split again', async () => {
+  const { app, page } = await open()
+  try {
+    const merge = toolbar(page).getByRole('button', { name: 'Zellen verbinden' })
+    const split = toolbar(page).getByRole('button', { name: 'Zelle teilen' })
+    await cell(page, 1, 0).click()
+    await expect(merge).toBeDisabled()
+    await expect(split).toBeDisabled()
+    // A press on a button that is off leaves the cell and its toolbar as they are.
+    await merge.click({ force: true })
+    await expect(field(page, 1, 0)).toBeFocused()
+    await expect(toolbar(page)).toBeVisible()
+
+    await cell(page, 2, 1).click({ modifiers: ['Shift'] })
+    await expect(block(page).locator('.in-range')).toHaveCount(4)
+    await expect(field(page, 1, 0)).toBeFocused()
+    await expect(merge).toBeEnabled()
+    await merge.click()
+    await expect
+      .poll(read)
+      .toContain('    table.cell(colspan: 2, rowspan: 2)[A 12 B 18], [40 %],\n    [60 %],')
+    await expect(cell(page, 1, 0)).toHaveAttribute('colspan', '2')
+    await expect(block(page).locator('td')).toHaveCount(3)
+    await expect(block(page).locator('.in-range')).toHaveCount(0)
+    await expect(field(page, 1, 0)).toBeFocused()
+    await expect(field(page, 1, 0)).toHaveValue('A 12 B 18')
+
+    await expect(split).toBeEnabled()
+    await split.click()
+    await expect.poll(read).toContain('    [A 12 B 18], [], [40 %],\n    [], [], [60 %],')
+    await expect(block(page).locator('td')).toHaveCount(6)
+
+    // Each is one step for undo.
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(read).toContain('table.cell(colspan: 2, rowspan: 2)[A 12 B 18]')
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(read).toContain('[A], [12], [40 %],')
+
+    // A cell of the header and one below it are not one cell: the header ends between them.
+    await cell(page, 0, 0).click()
+    await cell(page, 1, 0).click({ modifiers: ['Shift'] })
+    await expect(block(page).locator('.in-range')).toHaveCount(2)
+    await expect(merge).toBeDisabled()
+  } finally {
+    await app.close()
+  }
+})
+
+test('Shift and the arrow keys choose cells from the edge of the text, and Backspace empties them', async () => {
+  const { app, page } = await open()
+  try {
+    await cell(page, 1, 1).click() // the caret is behind "12"
+    await page.keyboard.press('Shift+ArrowLeft') // inside the text: the text is chosen
+    await expect(block(page).locator('.in-range')).toHaveCount(0)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect(block(page).locator('.in-range')).toHaveCount(2)
+    await page.keyboard.press('Shift+ArrowDown')
+    await expect(block(page).locator('.in-range')).toHaveCount(4)
+    await page.keyboard.press('Shift+ArrowUp')
+    await expect(block(page).locator('.in-range')).toHaveCount(2)
+    // Escape is the one cell again, and the table is not left.
+    await page.keyboard.press('Escape')
+    await expect(block(page).locator('.in-range')).toHaveCount(0)
+    await expect(field(page, 1, 1)).toBeFocused()
+
+    await page.keyboard.press('Shift+ArrowRight')
+    await page.keyboard.press('Shift+ArrowDown')
+    await page.keyboard.press('Backspace')
+    await expect.poll(read).toContain('    [A], [], [],\n    [B], [], [],')
+    await expect(block(page).locator('.in-range')).toHaveCount(0)
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(read).toContain('[A], [12], [40 %],')
+  } finally {
+    await app.close()
+  }
+})
+
+test('dragging from a cell to another chooses the cells between them', POINTER, async () => {
+  const { app, page } = await open()
+  try {
+    const from = (await cell(page, 1, 0).boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    // The cell under the pointer is a field now, which may move the columns a little.
+    await expect(field(page, 1, 0)).toBeFocused()
+    const to = (await cell(page, 2, 2).boundingBox())!
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+    await expect(block(page).locator('.in-range')).toHaveCount(6)
+    await page.mouse.up()
+    await expect(block(page).locator('.in-range')).toHaveCount(6)
+    await expect(field(page, 1, 0)).toBeFocused()
+    // A click on a cell is that cell alone again.
+    await cell(page, 2, 2).click()
+    await expect(block(page).locator('.in-range')).toHaveCount(0)
+    await expect(field(page, 2, 2)).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a row above the header row is a second header row', async () => {
+  const { app, page } = await open()
+  try {
+    await cell(page, 0, 0).click()
+    await toolbar(page).getByRole('button', { name: 'Zeile oberhalb' }).click()
+    await expect(block(page).locator('thead tr')).toHaveCount(2)
+    await expect
+      .poll(read)
+      .toContain('    table.header(\n      [], [], [],\n      [Gruppe], [n], [Anteil],\n    ),')
+    await expect(field(page, 0, 0)).toBeFocused()
+    // A row below the last header row is a row of the text, as before.
+    await cell(page, 1, 0).click()
+    await toolbar(page).getByRole('button', { name: 'Zeile unterhalb' }).click()
+    await expect(block(page).locator('thead tr')).toHaveCount(2)
+    await expect(block(page).locator('tbody tr')).toHaveCount(3)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the last row is made the footer, and a row below it is a footer row too', async () => {
+  const { app, page } = await open()
+  try {
+    await cell(page, 1, 0).click()
+    const footer = toolbar(page).getByRole('button', { name: 'Fußzeile' })
+    await expect(footer).toHaveAttribute('aria-pressed', 'false')
+    await footer.click()
+    await expect.poll(read).toContain('    [A], [12], [40 %],\n    table.footer[B][18][60 %],')
+    await expect(footer).toHaveAttribute('aria-pressed', 'true')
+    await expect(block(page).locator('tfoot tr')).toHaveCount(1)
+    await expect(field(page, 1, 0)).toBeFocused()
+    // The rule above the footer is the header's rule, under the cells of the row before it.
+    await expect(block(page).locator('.rule-under')).toHaveCount(3)
+    const under = (at: Locator) => at.evaluate((e) => getComputedStyle(e).borderBottomColor)
+    expect(await under(cell(page, 1, 1))).toBe(await under(cell(page, 0, 1)))
+
+    // Enter in the last row of the text goes on into the footer, and Enter there leaves the table.
+    await page.keyboard.press('Enter')
+    await expect(field(page, 2, 0)).toBeFocused()
+    // A row above the footer is a row of the text, a row below it one more row of the footer.
+    await toolbar(page).getByRole('button', { name: 'Zeile oberhalb' }).click()
+    await expect(block(page).locator('tbody tr')).toHaveCount(2)
+    await expect(block(page).locator('tfoot tr')).toHaveCount(1)
+    await cell(page, 3, 0).click()
+    await toolbar(page).getByRole('button', { name: 'Zeile unterhalb' }).click()
+    await expect(block(page).locator('tfoot tr')).toHaveCount(2)
+    await expect
+      .poll(read)
+      .toContain('    table.footer(\n      [B], [18], [60 %],\n      [], [], [],\n    ),')
+    await expect(field(page, 4, 0)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(toolbar(page)).toHaveCount(0)
+
+    await cell(page, 4, 0).click()
+    await toolbar(page).getByRole('button', { name: 'Fußzeile' }).click()
+    await expect.poll(read).not.toContain('table.footer')
+    await expect(block(page).locator('tfoot')).toHaveCount(0)
+    await expect(block(page).locator('tbody tr')).toHaveCount(4)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a subheading is put above a row, typed in, and made a row of the text again', async () => {
+  const { app, page } = await open()
+  try {
+    const subhead = toolbar(page).getByRole('button', { name: 'Zwischenüberschrift' })
+    await cell(page, 0, 0).click()
+    await expect(subhead).toBeDisabled() // not in the header
+    await cell(page, 2, 1).click()
+    await expect(subhead).toHaveAttribute('aria-pressed', 'false')
+    await subhead.click()
+    // One cell over all columns, ready to be typed in.
+    await expect(cell(page, 2, 0)).toHaveAttribute('colspan', '3')
+    await expect(field(page, 2, 0)).toBeFocused()
+    await expect(subhead).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.type('Kontrolle')
+    await expect
+      .poll(read)
+      .toContain(
+        '    [A], [12], [40 %],\n    table.header(level: 2, table.cell(colspan: 3)[Kontrolle]),\n    [B], [18], [60 %],',
+      )
+    await expect(block(page).locator('tr.subhead')).toHaveCount(1)
+    await expect(cell(page, 2, 0)).toHaveCSS('font-style', 'italic')
+    // The rule above it is under the cells of the row before.
+    await expect(cell(page, 1, 0)).toHaveClass(/rule-under/)
+    // A subheading and the rows beside it are not merged.
+    await cell(page, 3, 0).click({ modifiers: ['Shift'] })
+    await expect(toolbar(page).getByRole('button', { name: 'Zellen verbinden' })).toBeDisabled()
+
+    await cell(page, 2, 0).click()
+    await subhead.click()
+    await expect.poll(read).not.toContain('level: 2')
+    await expect.poll(read).toContain('    table.cell(colspan: 3)[Kontrolle],\n')
+    await expect(block(page).locator('tr.subhead')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+const PARTS = `#figure(
+  table(
+    columns: 3,
+    table.header[Gruppe][n][Anteil],
+    table.header(level: 2, table.cell(colspan: 3)[Übung]),
+    [A], [12], [40 %],
+    table.footer[Summe][12][40 %],
+  ),
+  caption: [Teilnehmende],
+) <tbl-teile>`
+
+test('a footer and a subheading written in the sheet are drawn as parts of the table', async () => {
+  const { app, page } = await open(`${PARTS}\n`)
+  try {
+    await expect(block(page)).toHaveCount(1)
+    await expect(block(page).locator('thead tr')).toHaveCount(1)
+    await expect(block(page).locator('tbody tr')).toHaveCount(2)
+    await expect(block(page).locator('tfoot tr')).toHaveCount(1)
+    await expect(block(page).locator('tr.subhead')).toHaveText('Übung')
+    await expect(cell(page, 3, 0)).toHaveText('Summe')
+    // Typing in the footer changes only its text.
+    await cell(page, 3, 1).click()
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.type('13')
+    await expect.poll(read).toContain('    table.footer[Summe][13][40 %],')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a field beside the header and the footer button sets how many rows they have', async () => {
+  const { app, page } = await open()
+  try {
+    await cell(page, 1, 0).click()
+    const headerRows = toolbar(page).getByRole('textbox', { name: 'Anzahl der Kopfzeilen' })
+    const footerRows = toolbar(page).getByRole('textbox', { name: 'Anzahl der Fußzeilen' })
+    // The field is there while its part is.
+    await expect(headerRows).toHaveValue('1')
+    await expect(footerRows).toBeHidden()
+    // The small button counts one up; the focus stays in the cell.
+    await toolbar(page).locator('.k-number').first().getByRole('button', { name: '+' }).click()
+    await expect(headerRows).toHaveValue('2')
+    await expect(block(page).locator('thead tr')).toHaveCount(2)
+    await expect
+      .poll(read)
+      .toContain(
+        '    table.header(\n      [Gruppe], [n], [Anteil],\n      [A], [12], [40 %],\n    ),',
+      )
+    await expect(field(page, 1, 0)).toBeFocused()
+    // A number typed into the field counts at once, and the field keeps the focus.
+    await headerRows.click()
+    await page.keyboard.type('1')
+    await expect(block(page).locator('thead tr')).toHaveCount(1)
+    await expect.poll(read).toContain('    table.header[Gruppe][n][Anteil],')
+    await expect(headerRows).toBeFocused()
+    // Return gives the focus back to the cell.
+    await page.keyboard.press('Enter')
+    await expect(field(page, 1, 0)).toBeFocused()
+
+    await toolbar(page).getByRole('button', { name: 'Fußzeile' }).click()
+    await expect(footerRows).toHaveValue('1')
+    // The arrow keys count in the field: up to the rows the header leaves, and no further.
+    await footerRows.click()
+    await page.keyboard.press('ArrowUp')
+    await expect(footerRows).toHaveValue('2')
+    await expect(block(page).locator('tfoot tr')).toHaveCount(2)
+    await expect(footerRows).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(footerRows).toHaveValue('2')
+    await page.keyboard.press('ArrowDown')
+    await expect(block(page).locator('tfoot tr')).toHaveCount(1)
+    await expect.poll(read).toContain('    table.footer[B][18][60 %],')
+    // Turning the footer off takes the field away.
+    await page.keyboard.press('Escape')
+    await toolbar(page).getByRole('button', { name: 'Fußzeile' }).click()
+    await expect(footerRows).toBeHidden()
+    await expect.poll(read).not.toContain('table.footer')
   } finally {
     await app.close()
   }

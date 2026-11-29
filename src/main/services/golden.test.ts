@@ -130,6 +130,51 @@ const TRANSLATED = [
   'Danach geht der Text weiter.',
 ].join('\n')
 
+/**
+ * A sheet with tables: one whose header has two rows and merged cells, with two subheadings and a
+ * footer, and one that is longer than a page, with a subheading, a line and a footer.
+ */
+const TABELLEN = [
+  '= Zusatz',
+  '',
+  '#figure(',
+  '  table(',
+  '    columns: 5,',
+  '    align: (left, right, right, right, right),',
+  '    table.header(',
+  '      table.cell(rowspan: 2)[Durchgang], table.cell(colspan: 2)[Vorher], table.cell(colspan: 2)[Nachher],',
+  '      [M], [SD], [M], [SD],',
+  '    ),',
+  '    table.header(level: 2, table.cell(colspan: 5)[Kontrolle]),',
+  '    [1], [1,2], [0,4], [1,3], [0,5],',
+  '    [2], [1,1], [0,3], [1,2], [0,4],',
+  '    table.header(level: 2, table.cell(colspan: 5)[Versuch]),',
+  '    [1], [1,4], [0,6], [2,3], [0,7],',
+  '    [2], [1,5], [0,5], [2,6], [0,8],',
+  '    table.footer[Gesamt][1,3][0,5][1,9][0,6],',
+  '  ),',
+  '  caption: [Mittelwerte vor und nach der Übung],',
+  ') <tbl-mittel>',
+  '',
+  `${LONG}`,
+  '',
+  '#figure(',
+  '  table(',
+  '    columns: 3,',
+  '    table.header[Nr.][Wert][Anmerkung],',
+  ...Array.from({ length: 70 }, (_, i) => [
+    ...(i === 30 ? ['    table.header(level: 2, table.cell(colspan: 3)[Zweiter Teil]),'] : []),
+    ...(i === 3 ? ['    table.hline(),'] : []),
+    `    [${i + 1}], [${(i * 37) % 101}], [Zeile ${i + 1}],`,
+  ]).flat(),
+  '    table.footer[Summe][3478][70 Zeilen],',
+  '  ),',
+  '  caption: [Eine Tabelle über mehrere Seiten],',
+  ') <tbl-lang>',
+  '',
+  `${LONG}`,
+].join('\n')
+
 const VARIANTS: {
   name: string
   template: string
@@ -954,6 +999,14 @@ const VARIANTS: {
     template,
     options: {},
     extraSheets: { 'zusatz/trenner.typ': TRENNER },
+  })),
+  // Tables with merged cells, a header of two rows, subheadings and a footer, and a table longer
+  // than a page: with three rules, with a rule under every row, and in a grid.
+  ...(['monographie', 'zeitschrift', 'bericht', 'manuskript'] as const).map((template) => ({
+    name: `${template}-tabellen`,
+    template,
+    options: {},
+    extraSheets: { 'zusatz/tabellen.typ': TABELLEN },
   })),
   ...(['line', 'space'] as const).map((mark) => ({
     name: `monographie-trenner-${mark === 'line' ? 'linie' : 'abstand'}`,

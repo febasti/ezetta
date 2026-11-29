@@ -5,15 +5,23 @@ import { chipText } from '@core/bib/cite'
 import { newId } from '@core/typst/ids'
 import {
   captionEdit,
+  cellAt,
   cellEdit,
   cellSegments,
+  clearCells,
+  gridText,
+  inRange,
   insertRow,
   isCellText,
   pasteGrid,
   parseGrid,
+  rangeOver,
+  rowKind,
   rewriteTable,
+  spanGrid,
+  stepCell,
 } from '@core/typst/tables'
-import type { Align, CellSegment, TableModel } from '@core/typst/tables'
+import type { Align, CellRange, CellSegment, Step, TableModel } from '@core/typst/tables'
 import { CAPTION, captionLabel, paintCaption } from './caption'
 import { citeConfig } from './citeState'
 import { activeTableField, setActiveTable, tableAtPos } from './tableState'
@@ -25,8 +33,11 @@ import { sameData } from './sameData'
  * A table in the editor: drawn as a table with its number and caption, and edited in place. A click
  * on a cell turns it into a text field with the cell's source; what is typed goes into the sheet at
  * once, as a normal transaction (so undo works), and only the text of that cell changes. Changes of
- * structure (rows, columns, alignment) come from the toolbar above the table (`tableToolbar.ts`) and
- * rewrite the table. The widget is atomic like the others: the caret cannot enter it from the text.
+ * structure (rows, columns, alignment, merged cells) come from the toolbar above the table
+ * (`tableToolbar.ts`) and rewrite the table. Several cells are chosen by dragging over them, by a
+ * click with Shift, or by Shift and an arrow key at the edge of a cell's text: the toolbar merges
+ * them, Backspace empties them, and copying takes them as a spreadsheet does. The widget is atomic
+ * like the others: the caret cannot enter it from the text.
  */
 
 /** What the handlers of one drawn table need, kept up to date when it is redrawn. */
@@ -37,6 +48,8 @@ interface Context {
   readOnly: boolean
   /** The cell that is a text field right now. */
   active: { row: number; column: number } | null
+  /** The pointer is down on a cell: moving it onto another chooses the cells between. */
+  dragging: boolean
 }
 const contexts = new WeakMap<HTMLElement, Context>()
 
@@ -91,13 +104,30 @@ function autosize(field: HTMLTextAreaElement): void {
 
 function buildTable(root: HTMLElement, table: TableView): HTMLTableElement {
   const ctx = contexts.get(root)!
+  const { model } = table
+  const grid = spanGrid(model)
   const element = el('table', 'cm-table')
-  const head = table.header ? el('thead') : null
+  const head = model.headerRows > 0 ? el('thead') : null
   const body = el('tbody')
-  table.model.rows.forEach((row, r) => {
+  const foot = model.footerRows > 0 ? el('tfoot') : null
+  const footerAt = model.rows.length - model.footerRows
+  // The rows with a rule above them: a line the writer drew, a subheading, and the footer.
+  const ruled = new Set([...model.rules, ...model.subheads, ...(foot ? [footerAt] : [])])
+  model.rows.forEach((row, r) => {
     const tr = el('tr')
+    const kind = rowKind(model, r)
+    if (kind === 'subhead') tr.classList.add('subhead')
     row.forEach((_, c) => {
-      const cell = el(table.header && r === 0 ? 'th' : 'td')
+      const span = grid[r]![c]
+      if (span && (span.row !== r || span.column !== c)) return // covered by a merged cell
+      const cell = el(r < model.headerRows ? 'th' : 'td')
+      if (span) {
+        cell.rowSpan = span.rowspan
+        cell.colSpan = span.colspan
+      }
+      // A rule is under the cells that end at it: of two cells that meet, the upper one's border
+      // is the one that shows.
+      if (ruled.has(r + (span?.rowspan ?? 1))) cell.classList.add('rule-under')
       cell.dataset['row'] = String(r)
       cell.dataset['column'] = String(c)
       const shown = el('div', 'cm-table-shown')
@@ -113,10 +143,11 @@ function buildTable(root: HTMLElement, table: TableView): HTMLTableElement {
       }
       tr.append(cell)
     })
-    ;(head && r === 0 ? head : body).append(tr)
+    ;(kind === 'header' ? head! : kind === 'footer' ? foot! : body).append(tr)
   })
   if (head) element.append(head)
   element.append(body)
+  if (foot) element.append(foot)
   return element
 }
 
@@ -128,7 +159,8 @@ function fillTable(root: HTMLElement, table: TableView): void {
     const r = Number(cell.dataset['row'])
     const c = Number(cell.dataset['column'])
     const text = table.model.rows[r]?.[c] ?? ''
-    cell.className = ALIGN_CLASS[align[c] ?? 'auto']
+    for (const [name, className] of Object.entries(ALIGN_CLASS))
+      if (className) cell.classList.toggle(className, align[c] === name)
     const shown = cell.querySelector<HTMLElement>('.cm-table-shown')!
     if (shown.dataset['text'] !== text) {
       drawCell(shown, text, ctx.view)
@@ -148,6 +180,29 @@ function fillTable(root: HTMLElement, table: TableView): void {
   }
 }
 
+/**
+ * The cells that are chosen in this table, when they are more than the one being edited. While the
+ * editor draws the table again it says which table this is; the place in the text cannot be asked then.
+ */
+function chosen(root: HTMLElement, table = current(root)): CellRange | null {
+  const ctx = contexts.get(root)
+  const active = ctx?.view.state.field(activeTableField, false)
+  return table && active?.to && active.from === table.from
+    ? rangeOver(table.model, active, active.to)
+    : null
+}
+
+/** Marks the chosen cells. */
+function paintRange(root: HTMLElement, table = current(root)): void {
+  const range = chosen(root, table)
+  root.classList.toggle('ranging', range !== null)
+  for (const cell of root.querySelectorAll<HTMLElement>('td, th'))
+    cell.classList.toggle(
+      'in-range',
+      range !== null && inRange(range, Number(cell.dataset['row']), Number(cell.dataset['column'])),
+    )
+}
+
 function fillCaption(root: HTMLElement, table: TableView): void {
   const ctx = contexts.get(root)!
   const caption = root.querySelector<HTMLElement>('.cm-table-caption')
@@ -163,8 +218,19 @@ function fillCaption(root: HTMLElement, table: TableView): void {
     caption.querySelector('.cm-table-caption-text')!.textContent = table.caption?.text ?? ''
 }
 
+/** What decides the elements of the grid: its size, the header rows, the merged cells, the lines. */
 function shapeOf(table: TableView): string {
-  return `${table.kind}:${table.model.rows.length}x${table.model.rows[0]?.length ?? 0}:${table.header}`
+  const { model } = table
+  const spans = model.spans.map((s) => `${s.row}.${s.column}.${s.rowspan}.${s.colspan}`)
+  return [
+    table.kind,
+    `${model.rows.length}x${model.rows[0]?.length ?? 0}`,
+    model.headerRows,
+    model.footerRows,
+    spans.join(','),
+    model.rules.join(','),
+    model.subheads.join(','),
+  ].join(':')
 }
 
 function label(table: TableView, ctx: Context): string {
@@ -175,16 +241,21 @@ function label(table: TableView, ctx: Context): string {
 
 // --- editing a cell -------------------------------------------------------------------------------
 
-/** Makes a cell a text field, with the focus in it. */
+/**
+ * Makes a cell a text field, with the focus in it. A place a merged cell covers stands for that
+ * cell. While the editor is being updated (`later`), the state hears of the cell afterwards.
+ */
 function activate(
   root: HTMLElement,
-  row: number,
-  column: number,
+  atRow: number,
+  atColumn: number,
   caret: 'start' | 'end' | 'all' = 'end',
+  later = false,
 ): void {
   const ctx = contexts.get(root)
   const table = current(root)
   if (!ctx || !table || ctx.readOnly) return
+  const { row, column } = cellAt(table.model, atRow, atColumn)
   const cell = root.querySelector<HTMLElement>(`[data-row="${row}"][data-column="${column}"]`)
   const field = cell?.querySelector<HTMLTextAreaElement>('.cm-table-field')
   if (!cell || !field) return
@@ -201,10 +272,17 @@ function activate(
   const at = caret === 'start' ? 0 : field.value.length
   field.setSelectionRange(caret === 'all' ? 0 : at, at)
   cell.classList.add('editing')
-  const marked = ctx.view.state.field(activeTableField)
-  if (marked?.from !== table.from || marked.row !== row || marked.column !== column)
-    ctx.view.dispatch({ effects: setActiveTable.of({ from: table.from, row, column }) })
-  ctx.view.requestMeasure()
+  const mark = (): void => {
+    const now = current(root)
+    const marked = ctx.view.state.field(activeTableField)
+    if (!now || ctx.active?.row !== row || ctx.active.column !== column) return
+    if (marked?.from !== now.from || marked.row !== row || marked.column !== column || marked.to)
+      ctx.view.dispatch({ effects: setActiveTable.of({ from: now.from, row, column, to: null }) })
+    paintRange(root)
+    ctx.view.requestMeasure()
+  }
+  if (later) queueMicrotask(mark)
+  else mark()
 }
 
 function deactivateCell(root: HTMLElement, row: number, column: number): void {
@@ -222,6 +300,7 @@ function deactivateAll(root: HTMLElement): void {
   deactivateCell(root, ctx.active.row, ctx.active.column)
   ctx.active = null
   ctx.view.dispatch({ effects: setActiveTable.of(null) })
+  paintRange(root)
   ctx.view.requestMeasure()
 }
 
@@ -235,23 +314,27 @@ function exit(root: HTMLElement): void {
   ctx.view.focus()
 }
 
-function move(
-  root: HTMLElement,
-  row: number,
-  column: number,
-  caret: 'start' | 'end' | 'all' = 'all',
-): void {
+/** Chooses the cells from the one being edited to another; that cell itself chooses it alone. */
+function chooseTo(root: HTMLElement, row: number, column: number): void {
+  const ctx = contexts.get(root)
   const table = current(root)
-  if (!table) return
-  const rows = table.model.rows.length
-  const columns = table.model.rows[0]?.length ?? 1
-  if (row < 0 || column < 0) return
-  if (column >= columns) {
-    row += 1
-    column = 0
-  }
-  if (row >= rows) return exit(root)
-  activate(root, row, column, caret)
+  if (!ctx?.active || !table) return
+  const alone = ctx.active.row === row && ctx.active.column === column
+  ctx.view.dispatch({
+    effects: setActiveTable.of({
+      from: table.from,
+      ...ctx.active,
+      to: alone ? null : { row, column },
+    }),
+  })
+  paintRange(root)
+}
+
+const ARROWS: Record<string, Step> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
 }
 
 /** Writes a changed structure into the sheet, then puts the focus back in the cell. */
@@ -285,11 +368,37 @@ function wireCell(
   column: number,
 ): void {
   const ctxOf = () => contexts.get(root)!
-  // The click does not move the caret of the text: the cell takes the editing.
+  // The click does not move the caret of the text: the cell takes the editing. With Shift it
+  // chooses the cells from the one being edited to this one.
   cell.addEventListener('mousedown', (event) => {
-    if (event.target === field) return
+    const ctx = ctxOf()
+    if (event.button !== 0) return
+    const other = ctx.active && (ctx.active.row !== row || ctx.active.column !== column)
+    if (event.shiftKey && other) {
+      event.preventDefault()
+      chooseTo(root, row, column)
+      return
+    }
+    ctx.dragging = true
+    const up = (): void => {
+      const now = contexts.get(root)
+      if (now) now.dragging = false
+    }
+    window.addEventListener('mouseup', up, { once: true })
+    if (event.target === field) {
+      if (chosen(root)) chooseTo(root, row, column)
+      return
+    }
     event.preventDefault()
     activate(root, row, column)
+  })
+  // The pointer is dragged from a cell onto this one: the cells between them are chosen.
+  cell.addEventListener('mouseenter', (event) => {
+    const ctx = ctxOf()
+    if (!ctx.dragging || !(event.buttons & 1) || !ctx.active) return
+    const alone = ctx.active.row === row && ctx.active.column === column
+    if (alone && !chosen(root)) return
+    chooseTo(root, row, column)
   })
 
   field.addEventListener('input', () => {
@@ -319,59 +428,93 @@ function wireCell(
     const ctx = ctxOf()
     const table = current(root)
     if (!table) return
+    const { model } = table
     const mod = event.metaKey || event.ctrlKey
     const atStart = field.selectionStart === 0 && field.selectionEnd === 0
     const atEnd =
       field.selectionStart === field.value.length && field.selectionEnd === field.value.length
     const firstLine = !field.value.slice(0, field.selectionStart).includes('\n')
     const lastLine = !field.value.slice(field.selectionEnd).includes('\n')
-    const columns = table.model.rows[0]?.length ?? 1
+    const arrow = ARROWS[event.key]
+    const to = chosen(root) ? ctx.view.state.field(activeTableField)!.to : null
+    /** Goes to the cell a step away; false at the edge of the table. */
+    const go = (step: Step, caret: 'start' | 'end' | 'all' = 'all'): boolean => {
+      const next = stepCell(model, row, column, step)
+      if (next) activate(root, next.row, next.column, caret)
+      return next !== null
+    }
+    if (arrow && event.shiftKey && !mod) {
+      // Shift and an arrow key where the text of the cell ends: the cells are chosen, from this
+      // one on. Inside the text they choose text, as in every field.
+      const edge = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? atStart : atEnd
+      if (!to && !edge) return
+      event.preventDefault()
+      const far = to ?? { row, column }
+      const next = stepCell(model, far.row, far.column, arrow)
+      if (next) chooseTo(root, next.row, next.column)
+      return
+    }
+    if (to) {
+      const modifier = ['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        chooseTo(root, row, column)
+        return
+      }
+      if (event.key === 'Backspace' || event.key === 'Delete') {
+        event.preventDefault()
+        applyModel(ctx.view, table, clearCells(model, chosen(root)!), { row, column })
+        return
+      }
+      // Any other key is for the one cell again (but a shortcut, as for copying, keeps the cells).
+      if (!modifier && !mod) chooseTo(root, row, column)
+    }
     if (mod && event.key.toLowerCase() === 'z') {
       // One undo history: the sheet's, not the field's own.
       event.preventDefault()
       if (event.shiftKey) redo(ctx.view)
       else undo(ctx.view)
+      paintRange(root)
     } else if (mod && event.key.toLowerCase() === 'y') {
       event.preventDefault()
       redo(ctx.view)
+      paintRange(root)
     } else if (event.key === 'Tab') {
       event.preventDefault()
-      if (event.shiftKey) {
-        if (column > 0) move(root, row, column - 1)
-        else if (row > 0) move(root, row - 1, columns - 1)
-        else exit(root)
-      } else move(root, row, column + 1)
+      if (!go(event.shiftKey ? 'previous' : 'next')) exit(root)
     } else if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      if (row === table.model.rows.length - 1) {
-        // Enter in the last row adds a row: typing a table in goes on without the mouse.
-        const model = insertRow(table.model, table.model.rows.length)
-        applyModel(ctx.view, table, model, { row: row + 1, column })
-      } else move(root, row + 1, column)
+      if (!go('down')) {
+        // Enter in the last row adds a row: typing a table in goes on without the mouse. The
+        // footer closes the table, so Enter in its last row leaves it.
+        if (model.footerRows > 0) exit(root)
+        else
+          applyModel(ctx.view, table, insertRow(model, model.rows.length), {
+            row: model.rows.length,
+            column,
+          })
+      }
     } else if (event.key === 'Escape') {
       event.preventDefault()
       exit(root)
     } else if (event.key === 'ArrowUp' && firstLine && !event.shiftKey) {
-      if (row > 0) {
-        event.preventDefault()
-        move(root, row - 1, column)
-      }
+      if (go('up')) event.preventDefault()
     } else if (event.key === 'ArrowDown' && lastLine && !event.shiftKey) {
-      if (row < table.model.rows.length - 1) {
-        event.preventDefault()
-        move(root, row + 1, column)
-      }
+      if (go('down')) event.preventDefault()
     } else if (event.key === 'ArrowLeft' && atStart && !mod && !event.shiftKey) {
-      if (column > 0) {
-        event.preventDefault()
-        move(root, row, column - 1, 'end')
-      }
+      if (go('left', 'end')) event.preventDefault()
     } else if (event.key === 'ArrowRight' && atEnd && !mod && !event.shiftKey) {
-      if (column < columns - 1) {
-        event.preventDefault()
-        move(root, row, column + 1, 'start')
-      }
+      if (go('right', 'start')) event.preventDefault()
     }
+  })
+
+  // Several chosen cells are copied as a spreadsheet takes them: lines, and tabs between the cells.
+  field.addEventListener('copy', (event) => {
+    const table = current(root)
+    const range = chosen(root)
+    if (!table || !range || !event.clipboardData) return
+    event.preventDefault()
+    event.clipboardData.setData('text/plain', gridText(table.model, range))
   })
 
   // Several cells copied from a spreadsheet fill the table from here, which grows if it must.
@@ -413,7 +556,6 @@ export class TableWidget extends WidgetType {
     const b = other.table
     return (
       a.number === b.number &&
-      sameData(a.header, b.header) &&
       sameData(a.model, b.model) &&
       other.flags.selected === this.flags.selected &&
       other.config.labels === this.config.labels &&
@@ -444,6 +586,7 @@ export class TableWidget extends WidgetType {
       view,
       readOnly: this.flags.readOnly,
       active: null,
+      dragging: false,
     })
     const scroll = el('div', 'cm-table-scroll')
     scroll.append(buildTable(root, this.table))
@@ -513,12 +656,17 @@ export class TableWidget extends WidgetType {
       old.replaceWith(buildTable(dom, this.table))
       ctx.active = null
       this.paint(dom)
+      paintRange(dom, this.table)
       if (active) {
         const rows = this.table.model.rows.length
         const columns = this.table.model.rows[0]?.length ?? 1
-        activate(dom, Math.min(active.row, rows - 1), Math.min(active.column, columns - 1), 'all')
+        const row = Math.min(active.row, rows - 1)
+        activate(dom, row, Math.min(active.column, columns - 1), 'all', true)
       }
-    } else this.paint(dom)
+    } else {
+      this.paint(dom)
+      paintRange(dom, this.table)
+    }
     view.requestMeasure()
     return true
   }

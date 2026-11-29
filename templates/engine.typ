@@ -466,6 +466,31 @@
     above: if style.table.above != none { style.table.above } else { style.figure.above },
     below: if style.table.below != none { style.table.below } else { style.figure.below },
   )
+  // A table too long for a page goes on over the pages, with its header rows at the top of each;
+  // any other stays in one piece. The height is taken at the width the table has (a `layout`
+  // around the figure would give that width, but nothing in it breaks).
+  show figure.where(kind: table): it => context {
+    let abs(l) = if type(l) == length { l.to-absolute() } else { 0pt }
+    let whole = page.width != auto and page.height != auto
+    let notes = if notes-in-margin { abs(fn.margin_width) + abs(fn.margin_gap) } else { 0pt }
+    let cols = int(style.page.columns)
+    let floats = it.placement != none
+    let width = if whole {
+      let text = page.width - abs(inside) - abs(style.page.margin_outside) - notes
+      if floats and it.scope == "parent" { text } else { (text - (cols - 1) * abs(style.page.column_gap)) / cols }
+    }
+    let height = if whole { page.height - abs(style.page.margin_top) - abs(style.page.margin_bottom) }
+    if not whole or width <= 0pt or measure(it, width: width).height <= height { it }
+    else if not floats {
+      set block(breakable: true)
+      it
+    } else {
+      // A table that floats cannot break. It is set in the text instead: a figure without a number
+      // of its own holds the table and this one's caption, so the count and the references stay.
+      let parts = if it.caption == none { (it.body,) } else if caption-side(tc) == top { (it.caption, it.body) } else { (it.body, it.caption) }
+      figure(kind: table, numbering: none, outlined: false, placement: none, scope: "column", parts.join(v(it.gap, weak: true)))
+    }
+  }
   // A picture, as a figure or on its own, stands where the template says, and its caption follows
   // unless it has an alignment of its own. It may have a border. An image in the line of the text (in
   // a box) or in a table has neither. A corner radius rounds the picture too when it touches the
@@ -504,45 +529,99 @@
   // The rules of a table: between the rows (the usual), three (above, under the header, under the
   // last row), a grid, or none.
   let border = tb.border_style
-  let rows-of(it) = {
-    let n = 0
+  // Where the parts of a table are: how many rows its header has, the rows that are subheadings
+  // (a header of the second level, which names the rows after it), and the row its footer starts
+  // at. The cells are put into the grid as Typst puts them, each into the next free place, a merged
+  // cell taking the places beside and below it; a header and a footer start a row and end one.
+  let subheading(c) = c.func() == table.header and c.at("level", default: 1) > 1
+  let table-parts(it) = {
+    let n = it.columns.len()
+    let (row, col) = (0, 0)
+    let below = ()
+    let (head, subs, foot) = (0, (), none)
     for c in it.children {
-      if c.func() == table.header or c.func() == table.footer { n += c.children.len() }
-      else if c.func() == table.cell { n += 1 }
+      let part = c.func() == table.header or c.func() == table.footer
+      let cells = if part { c.children } else { (c,) }
+      if part and col > 0 { (row, col) = (row + 1, 0) }
+      let (start, end) = (row, row)
+      for cell in cells {
+        if cell.func() != table.cell { continue }
+        while col >= n or (row * n + col) in below {
+          if col >= n { (row, col) = (row + 1, 0) } else { col += 1 }
+        }
+        let (w, h) = (cell.at("colspan", default: 1), cell.at("rowspan", default: 1))
+        for dy in range(1, h) { for dx in range(w) { below.push((row + dy) * n + col + dx) } }
+        end = calc.max(end, row + h)
+        col += w
+      }
+      if part { (row, col) = (end, 0) }
+      if subheading(c) { subs += range(start, end) }
+      else if c.func() == table.header { head = calc.max(head, end) }
+      else if c.func() == table.footer { foot = start }
     }
-    calc.ceil(n / it.columns.len())
+    (head: head, subs: subs, foot: foot)
   }
-  let strokes(rows) = (x, y) => if border == "rows" {
+  // `head` is the number of rows that have the header's rule under them. With three rules every
+  // cell of the header has it, so a cell over several columns has a rule of its own width under it.
+  let strokes(head) = (x, y) => if border == "rows" {
     (top: if y == 0 { tb.rule_strong_width } else { none }, bottom: tb.rule_width)
   } else if border == "booktabs" {
-    (
-      top: if y == 0 { tb.rule_strong_width } else { none },
-      bottom: if y == 0 { tb.rule_width } else if y == rows - 1 { tb.rule_strong_width } else { none },
-    )
+    (top: if y == 0 { tb.rule_strong_width } else { none }, bottom: if y < head { tb.rule_width } else { none })
   } else if border == "grid" { tb.rule_width } else { none }
   set table(
     inset: tb.inset,
-    stroke: strokes(0),
+    stroke: strokes(1),
     align: if tb.cell_align == none { auto } else { align-of(tb.cell_align) },
   )
-  // What depends on the table itself (whether it has a header, how many rows): such a table is made
-  // again with that known. The new one is labelled, so this does not run on it a second time.
+  // A line the writer drew between two groups of rows shows in every look: the table's rule, and
+  // the strong one where every row has a rule under it already.
+  set table.hline(stroke: if border in ("rows", "grid") { tb.rule_strong_width } else { tb.rule_width })
+  // The rule above the footer and above a subheading: the table's rule with three rules, the
+  // strong one where every row has a rule under it already, and none in a table without rules.
+  let part-rule = if border == "booktabs" { (table.hline(stroke: tb.rule_width),) }
+    else if border in ("rows", "grid") { (table.hline(stroke: tb.rule_strong_width),) }
+    else { () }
+  // What depends on the table itself (how many rows its header has, where it ends, its footer and
+  // subheadings): such a table is made again with that known. The new one is labelled, so this
+  // does not run on it a second time.
   let instance-styles = border == "booktabs" or tb.header_bold or tb.header_fill != none or tb.stripe_fill != none
   show table: it => {
-    if not instance-styles or it.at("label", default: none) == <wm-table> { return it }
-    let header = it.children.any(c => c.func() == table.header)
+    let parted = it.children.any(c => c.func() == table.footer or subheading(c))
+    if not (instance-styles or parted) or it.at("label", default: none) == <wm-table> { return it }
+    let (head, subs, foot) = table-parts(it)
     let fields = it.fields()
     let children = fields.remove("children")
     let _ = fields.remove("stroke", default: none)
     let _ = fields.remove("fill", default: none)
+    // The stripes are for the rows of the text: not for a subheading or the footer, and they start
+    // anew after a subheading, so that every group of rows looks the same.
     let fills = (x, y) => {
-      let body = if header { y - 1 } else { y }
-      if header and y == 0 and tb.header_fill != none { tb.header_fill }
-      else if body >= 0 and tb.stripe_fill != none and calc.odd(body) { tb.stripe_fill }
+      if y < head { tb.header_fill }
+      else if tb.stripe_fill == none or y in subs or (foot != none and y >= foot) { none }
+      else if calc.odd(y - subs.filter(s => s < y).at(-1, default: head - 1) - 1) { tb.stripe_fill }
       else { none }
     }
-    show table.cell.where(y: 0): set text(weight: if header and tb.header_bold { "bold" } else { tb.weight })
-    [#table(..fields, stroke: strokes(rows-of(it)), fill: fills, ..children) <wm-table>]
+    // The strong rule under the table is a line after its last row, so that it is whole under a
+    // merged cell that ends there too. With a footer it is the footer's last line, and so under
+    // the table on every page the table runs over.
+    let closing = if border == "booktabs" { (table.hline(stroke: tb.rule_strong_width),) } else { () }
+    let footers = children.filter(c => c.func() == table.footer).map(c => table.footer(
+      repeat: c.at("repeat", default: true), ..part-rule, ..c.children, ..closing,
+    ))
+    if footers.len() > 0 { closing = () }
+    // A subheading has the rule above it, but not right under the header, which has its own.
+    let rows = ()
+    let after-header = false
+    for c in children {
+      if c.func() == table.footer { continue }
+      if subheading(c) and not after-header { rows += part-rule }
+      rows.push(c)
+      if c.func() != table.hline { after-header = c.func() == table.header and not subheading(c) }
+    }
+    let bold = if tb.header_bold { range(head) } else { () }
+    show table.cell.where(y: -1).or(..bold.map(y => table.cell.where(y: y))): set text(weight: "bold")
+    show table.cell.where(y: -1).or(..subs.map(y => table.cell.where(y: y))): set text(style: "italic")
+    [#table(..fields, stroke: strokes(calc.max(head, 1)), fill: fills, ..rows, ..closing, ..footers) <wm-table>]
   }
   // The number of a footnote: its format, how the marker in the text is set, the number in the
   // note, and its colour. Typst's own marker and entry stay where nothing differs from them.
