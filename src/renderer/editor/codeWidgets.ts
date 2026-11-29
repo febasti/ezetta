@@ -19,7 +19,7 @@ function leave(view: EditorView, block: CodeBlock | undefined): void {
 }
 
 /** Puts the focus in the caption field of the block whose code starts at `contentFrom`, at its end. */
-export function focusCaption(view: EditorView, contentFrom: number): void {
+function focusCaption(view: EditorView, contentFrom: number): void {
   const block = view.state.field(codeField).find((b) => b.contentFrom === contentFrom)
   if (!block) return
   const end = view.state.doc.lineAt(block.outerTo).to
@@ -200,13 +200,6 @@ export function languageBlock(view: EditorView, contentFrom: number, lang: strin
   const change = block && setLanguage(block, lang)
   if (change) view.dispatch({ changes: change, userEvent: 'input' })
   view.focus()
-}
-
-/** Opens the list of languages of the block the caret is in. False if its button is not shown. */
-export function openLanguages(view: EditorView): boolean {
-  const button = view.dom.querySelector<HTMLElement>('.cm-code-language')
-  button?.click()
-  return button !== null
 }
 
 /**

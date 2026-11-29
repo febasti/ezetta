@@ -298,8 +298,6 @@ const GROUP_OF: Record<string, CommandGroup> = {
   'editor-divider': 'insert',
   'editor-code': 'text',
   'editor-code-block': 'insert',
-  'editor-code-caption': 'insert',
-  'editor-code-language': 'insert',
   'editor-line-break': 'paragraph',
   'editor-quote-inline': 'insert',
   'editor-quote-translation': 'insert',

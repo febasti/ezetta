@@ -318,20 +318,6 @@
               checked: editor.code === 'block',
               onselect: () => editor.run('code-block'),
             },
-            ...(editor.code === 'block'
-              ? [
-                  {
-                    icon: 'text-caption' as const,
-                    label: i18n.t('code.caption'),
-                    onselect: () => editor.run('code-caption'),
-                  },
-                  {
-                    icon: 'tag' as const,
-                    label: i18n.t('code.language'),
-                    onselect: () => editor.run('code-language'),
-                  },
-                ]
-              : []),
           ])}
       />
     </div>

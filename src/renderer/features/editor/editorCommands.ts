@@ -23,13 +23,7 @@ import {
   toggleInline,
 } from '@core/typst/edit'
 import type { EditInput, EditResult, InlineKind, ParagraphStyle } from '@core/typst/edit'
-import {
-  codeBlockAt,
-  indentCode,
-  insertCodeBlock,
-  leaveCodeBlock,
-  toggleInlineCode,
-} from '@core/typst/code'
+import { indentCode, insertCodeBlock, leaveCodeBlock, toggleInlineCode } from '@core/typst/code'
 import { footnoteAt } from '@core/typst/footnotes'
 import {
   joinBackward,
@@ -48,7 +42,6 @@ import {
   toggleInlineQuote,
 } from '@core/typst/quotes'
 import { commentField, commentsBeside, openComment } from '../../editor/commentState'
-import { focusCaption, openLanguages } from '../../editor/codeWidgets'
 import { footnoteField, openNote } from '../../editor/footnoteState'
 import type { NoteView } from '../../editor/footnoteState'
 import { citeField } from '../../editor/citeState'
@@ -93,8 +86,6 @@ export type EditorCommandId =
   | 'divider'
   | 'code'
   | 'code-block'
-  | 'code-caption'
-  | 'code-language'
   | 'line-break'
   | 'style-text'
   | 'style-heading-1'
@@ -297,23 +288,6 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
     id: 'code-block',
     label: () => i18n.t('cmd.codeBlock'),
     run: (view) => apply(view, insertCodeBlock(inputOf(view))),
-  },
-  // The caption of the code block the caret is in: the focus goes into its field.
-  {
-    id: 'code-caption',
-    label: () => i18n.t('cmd.codeCaption'),
-    run: (view) => {
-      const block = codeBlockAt(inputOf(view))
-      if (block) focusCaption(view, block.contentFrom)
-    },
-  },
-  // The languages of the code block the caret is in.
-  {
-    id: 'code-language',
-    label: () => i18n.t('cmd.codeLanguage'),
-    run: (view) => {
-      openLanguages(view)
-    },
   },
   // Shift+Enter is its key in the text (`paragraphKeymap`); as a command (the slash menu, the palette)
   // it also works at the start of a paragraph, which it makes the next line of the one above.
