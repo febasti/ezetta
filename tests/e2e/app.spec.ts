@@ -41,6 +41,7 @@ test('the renderer reaches main only through the typed IPC contract, and the bas
       'export',
       'history',
       'on',
+      'pandoc',
       'project',
       'proof',
       'templates',

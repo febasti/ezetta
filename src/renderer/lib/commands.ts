@@ -4,6 +4,7 @@ import { project } from '../features/sidebar/project.svelte'
 import { editor } from '../features/editor/editorSession.svelte'
 import { split } from '../features/editor/split.svelte'
 import { exporting } from '../features/export/export.svelte'
+import { pandoc } from '../features/pandoc/pandoc.svelte'
 import { history } from '../features/history/history.svelte'
 import { settings } from '../features/settings/settings.svelte'
 import { search } from '../features/editor/search.svelte'
@@ -223,6 +224,12 @@ function defaultCommands(): Command[] {
       run: () => void exporting.show(),
     },
     {
+      id: 'exportWord',
+      label: () => i18n.t('project.exportWord'),
+      available: hasProject,
+      run: () => void pandoc.show(),
+    },
+    {
       id: 'titelei',
       label: () => i18n.t('titelei.menu'),
       available: hasProject,
@@ -277,6 +284,7 @@ const GROUP_OF: Record<string, CommandGroup> = {
   findPrevious: 'search',
   proofShow: 'check',
   export: 'export',
+  exportWord: 'export',
   'editor-undo': 'text',
   'editor-redo': 'text',
   'editor-emphasis': 'text',

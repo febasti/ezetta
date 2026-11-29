@@ -1,0 +1,99 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { createSandbox, launch, openSheet } from './helpers'
+import type { Sandbox } from './helpers'
+
+/** The Pandoc of this machine, where one is installed. */
+const PANDOC: string | null = (() => {
+  const named = process.env['EZETTA_PANDOC']
+  const found = [
+    ...(named ? [named] : []),
+    '/opt/homebrew/bin/pandoc',
+    '/usr/local/bin/pandoc',
+    '/usr/bin/pandoc',
+  ]
+  return found.find((path) => existsSync(path)) ?? null
+})()
+
+test.describe.configure({ timeout: 90_000 })
+
+const SHEET = 'content/methoden/design.typ'
+let sandbox: Sandbox
+test.beforeEach(async () => {
+  sandbox = await createSandbox({
+    [SHEET]:
+      '= Design <sec-design>\n\nEin Text mit ::Markierung:: und /* offen */ Kommentar, belegt @smith2020[S. 4].\n',
+    'content/methoden/auswertung.typ': '= Auswertung\n\nSiehe @sec-design und #neu[etwas].\n',
+    'library.bib':
+      '@book{smith2020, author = {Smith, Anna}, title = {Eine Studie}, year = {2020}}\n',
+  })
+})
+test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
+
+const target = () => join(sandbox.base, 'Arbeit.docx')
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Als Word exportieren' })
+
+async function openDialog(page: Page) {
+  await page.getByRole('button', { name: 'Projektmenü' }).click()
+  await page.getByRole('menuitem', { name: 'Als Word exportieren …' }).click()
+  await expect(dialog(page)).toBeVisible()
+}
+
+test('says that Pandoc is missing, and how to get it', async () => {
+  const { app, page } = await launch(sandbox, {
+    env: { EZETTA_PANDOC: join(sandbox.base, 'no-pandoc-here') },
+  })
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    await expect(dialog(page)).toContainText('Pandoc wurde auf diesem Computer nicht gefunden.')
+    await expect(dialog(page).getByRole('button', { name: 'Erneut prüfen' })).toBeVisible()
+    await expect(
+      dialog(page).getByRole('button', { name: 'Zur Installation von Pandoc' }),
+    ).toBeVisible()
+    // Nothing can be exported.
+    await expect(dialog(page).getByRole('button', { name: 'Exportieren …' })).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('exports a Word file to the place asked for, and says what it could not take', async () => {
+  test.skip(!PANDOC, 'Pandoc is not installed')
+  const { app, page } = await launch(sandbox, {
+    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_EXPORT: target() },
+  })
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    await expect(dialog(page)).toContainText('nicht das Layout einer Vorlage')
+    await expect(dialog(page)).toContainText(/Pandoc \d+\.\d+/)
+    // Headings are numbered unless the writer says otherwise.
+    await expect(
+      dialog(page).getByRole('checkbox', { name: 'Überschriften nummerieren' }),
+    ).toBeChecked()
+    await dialog(page).getByRole('checkbox', { name: 'Markierungen zeigen' }).check()
+    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await expect(dialog(page)).toContainText('Word-Datei gespeichert:')
+    // A function the export does not know is named, with the way to its place.
+    await expect(dialog(page)).toContainText('Die Funktion „neu“ kennt der Export nicht')
+    expect(existsSync(target())).toBe(true)
+    const text = execFileSync(
+      PANDOC!,
+      ['--from', 'docx', '--to', 'plain', '--wrap=none', target()],
+      {
+        encoding: 'utf8',
+      },
+    )
+    expect(text).toContain('2 Design')
+    expect(text).toContain('Siehe Abschnitt\u00A02 und etwas.')
+    expect(text).toMatch(/belegt \(Smith 2020, 4\)/)
+    expect(text).toContain('Smith, Anna. 2020. Eine Studie.')
+  } finally {
+    await app.close()
+  }
+})

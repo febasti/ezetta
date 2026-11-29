@@ -1,0 +1,189 @@
+<script lang="ts">
+  import { i18n } from '../../i18n/i18n.svelte'
+  import Icon from '../../ui/Icon.svelte'
+  import Button from '../../ui/kit/Button.svelte'
+  import Callout from '../../ui/kit/Callout.svelte'
+  import Checkbox from '../../ui/kit/Checkbox.svelte'
+  import Dialog from '../../ui/kit/Dialog.svelte'
+  import Form from '../../ui/kit/Form.svelte'
+  import FormRow from '../../ui/kit/FormRow.svelte'
+  import Link from '../../ui/kit/Link.svelte'
+  import { project } from '../sidebar/project.svelte'
+  import { pandoc } from './pandoc.svelte'
+  import type { PandocResult } from './pandoc.svelte'
+
+  const info = $derived(pandoc.info)
+  const result = $derived(pandoc.result)
+
+  /** What the document could not take as it is, in the writer's words. */
+  const said = (problem: PandocResult['problems'][number]): string =>
+    i18n.t(`pandoc.problem.${problem.kind}`, { detail: problem.detail })
+</script>
+
+{#snippet actions()}
+  <span class="version">{i18n.t('pandoc.version', { version: pandoc.info?.version ?? '' })}</span>
+  <Button variant="primary" disabled={pandoc.busy} onclick={() => void pandoc.run()}>
+    {pandoc.busy ? i18n.t('export.running') : i18n.t('export.run')}
+  </Button>
+{/snippet}
+
+{#if pandoc.open && info}
+  <Dialog
+    title={i18n.t('pandoc.title')}
+    closeLabel={i18n.t('export.close')}
+    width="medium"
+    footer={info.state === 'ready' ? actions : undefined}
+    onclose={() => pandoc.close()}
+  >
+    <div class="body">
+      {#if info.state !== 'ready'}
+        <Callout tone="warning">
+          {info.state === 'missing'
+            ? i18n.t('pandoc.missing')
+            : i18n.t('pandoc.old', { version: info.version ?? '' })}
+        </Callout>
+        <p class="note">{i18n.t('pandoc.install')}</p>
+        <div class="actions">
+          <Button onclick={() => void pandoc.openInstallPage()}>
+            {i18n.t('pandoc.install.open')}
+          </Button>
+          <Button onclick={() => void pandoc.check()}>{i18n.t('pandoc.check')}</Button>
+        </div>
+      {:else}
+        <p class="note">{i18n.t('pandoc.intro')}</p>
+
+        {#if result}
+          <div class="result" role="status" aria-live="polite">
+            {#if result.ok}
+              <p class="done">
+                <span class="mark"><Icon name="circle-check" size={16} /></span>
+                <span>{i18n.t('pandoc.done', { path: result.path })}</span>
+              </p>
+            {:else if result.reason === 'no_pandoc'}
+              <Callout tone="danger">{i18n.t('pandoc.missing')}</Callout>
+            {:else if result.reason === 'failed'}
+              <Callout tone="danger">{i18n.t('pandoc.failed')}</Callout>
+              {#if result.message}<p class="message selectable">{result.message}</p>{/if}
+            {/if}
+            {#if result.problems.length > 0}
+              <p class="note">{i18n.t('pandoc.problems')}</p>
+              <ul class="problems">
+                {#each result.problems as problem, index (index)}
+                  <li>
+                    <Link onclick={() => void pandoc.goTo(problem.sheet, problem.line)}>
+                      {project.sheetLabel(problem.sheet)} · {i18n.t('export.line', {
+                        line: problem.line,
+                      })}
+                    </Link>
+                    <span>{said(problem)}</span>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+
+        <Form labelWidth="wide">
+          <FormRow label={i18n.t('pandoc.reference')} hint={i18n.t('pandoc.reference.hint')}>
+            <div class="reference">
+              <span class="name">{info.reference ?? i18n.t('pandoc.reference.standard')}</span>
+              <Button size="sm" onclick={() => void pandoc.chooseReference(true)}>
+                {i18n.t('pandoc.reference.choose')}
+              </Button>
+              {#if info.reference}
+                <Button
+                  size="sm"
+                  variant="plain"
+                  onclick={() => void pandoc.chooseReference(false)}
+                >
+                  {i18n.t('pandoc.reference.reset')}
+                </Button>
+              {/if}
+            </div>
+          </FormRow>
+          <FormRow label={i18n.t('pandoc.content')}>
+            <div class="checks">
+              <Checkbox bind:checked={pandoc.numberHeadings}>
+                {i18n.t('pandoc.numberHeadings')}
+              </Checkbox>
+              <Checkbox bind:checked={pandoc.marks}>{i18n.t('pandoc.marks')}</Checkbox>
+              <Checkbox bind:checked={pandoc.comments}>{i18n.t('pandoc.comments')}</Checkbox>
+            </div>
+          </FormRow>
+        </Form>
+      {/if}
+    </div>
+  </Dialog>
+{/if}
+
+<style>
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-16);
+  }
+  .note {
+    margin: 0;
+    color: var(--color-label-secondary);
+    font: var(--type-body);
+  }
+  .actions,
+  .reference {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-8);
+  }
+  .name {
+    overflow-wrap: anywhere;
+  }
+  .checks {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-8);
+  }
+  .result {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-12);
+    padding-bottom: var(--sp-16);
+    border-bottom: 1px solid var(--color-separator);
+  }
+  .done {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-8);
+    margin: 0;
+    font: var(--type-body);
+    overflow-wrap: anywhere;
+  }
+  .done .mark {
+    padding-top: 1px;
+    color: var(--color-success);
+  }
+  .message {
+    margin: 0;
+    color: var(--color-label-secondary);
+    font: var(--type-caption);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .problems {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .problems li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+  }
+  .version {
+    margin-right: auto;
+    color: var(--color-label-tertiary);
+    font: var(--type-caption);
+  }
+</style>

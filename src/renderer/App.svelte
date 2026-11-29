@@ -14,6 +14,8 @@
   import { i18n } from './i18n/i18n.svelte'
   import RightSidebar from './features/shell/RightSidebar.svelte'
   import ExportDialog from './features/export/ExportDialog.svelte'
+  import PandocDialog from './features/pandoc/PandocDialog.svelte'
+  import { pandoc } from './features/pandoc/pandoc.svelte'
   import { headingNumbering } from './features/export/numbering.svelte'
   import { backup } from './features/history/backup.svelte'
   import HistoryDialog from './features/history/HistoryDialog.svelte'
@@ -106,6 +108,7 @@
 <MenuHost />
 <Dialogs />
 <Guarded onfail={() => void exporting.close()}><ExportDialog /></Guarded>
+<Guarded onfail={() => pandoc.close()}><PandocDialog /></Guarded>
 <Guarded onfail={() => history.close()}><HistoryDialog /></Guarded>
 <Guarded onfail={() => conflicts.close()}><ConflictsDialog /></Guarded>
 <Guarded><SynonymDialog /></Guarded>

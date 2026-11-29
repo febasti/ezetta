@@ -355,16 +355,16 @@ void app.whenReady().then(async () => {
       ),
     log,
   })
-  // Pandoc is the writer's own installation; development and tests can name one.
+  // Pandoc is the writer's own installation; development and tests can name another.
   const pandoc = createPandocExporter({
     host,
-    candidates: () =>
-      pandocCandidates({
-        platform: process.platform,
-        home: homedir(),
-        override: devEnv('EZETTA_PANDOC'),
-        env: process.env,
-      }),
+    // A named one is the only one looked at, so a test can also have none.
+    candidates: () => {
+      const named = devEnv('EZETTA_PANDOC')
+      return named
+        ? [named]
+        : pandocCandidates({ platform: process.platform, home: homedir(), env: process.env })
+    },
     typst: typstBinary,
     pickSavePath: (title, filterName, extension, fileName) =>
       savePath(

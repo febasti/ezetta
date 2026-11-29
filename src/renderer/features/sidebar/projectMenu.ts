@@ -3,6 +3,7 @@ import { commandShortcut } from '../../lib/commands'
 import { formatNumber } from '../../lib/format'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { exporting } from '../export/export.svelte'
+import { pandoc } from '../pandoc/pandoc.svelte'
 import { backup } from '../history/backup.svelte'
 import { history } from '../history/history.svelte'
 import { settings } from '../settings/settings.svelte'
@@ -48,6 +49,11 @@ export function projectMenuItems(): MenuItem[] {
       label: i18n.t('project.export'),
       shortcut: commandShortcut('export'),
       onselect: () => void exporting.show(),
+    },
+    {
+      icon: 'file-export',
+      label: i18n.t('project.exportWord'),
+      onselect: () => void pandoc.show(),
     },
     {
       icon: 'history',
