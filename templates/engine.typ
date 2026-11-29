@@ -415,14 +415,14 @@
   // Captions: above or below, with a mark after the number, aligned as the template says.
   let caption-mark(c) = if c.caption_separator == "period" { [. ] } else if c.caption_separator == "dash" { [ – ] } else if c.caption_separator == "space" { [ ] } else { [: ] }
   let caption-side(c) = if c.caption_position == "above" { top } else { bottom }
-  let (fc, tc) = (style.figure_caption, style.table_caption)
+  let (fc, tc, lc) = (style.figure_caption, style.table_caption, style.code_caption)
   show figure.where(kind: image): set figure.caption(position: caption-side(fc), separator: caption-mark(fc))
   show figure.where(kind: table): set figure.caption(position: caption-side(tc), separator: caption-mark(tc))
-  // A listing (a code block with a caption) has its caption as a figure has it. Its code starts at
-  // the left like any code block; a figure would centre it.
+  // A listing (a code block with a caption) has a caption of its own. Its code starts at the left
+  // like any code block; a figure would centre it.
   show figure.where(kind: raw): it => { show raw.where(block: true): code => block(width: 100%, align(start, code)); it }
-  show figure.where(kind: raw): set figure.caption(position: caption-side(fc), separator: caption-mark(fc))
-  show figure.where(kind: raw): set figure(gap: fc.caption_gap) if fc.caption_gap != none
+  show figure.where(kind: raw): set figure.caption(position: caption-side(lc), separator: caption-mark(lc))
+  show figure.where(kind: raw): set figure(gap: lc.caption_gap) if lc.caption_gap != none
   show figure.where(kind: image): set figure(gap: fc.caption_gap) if fc.caption_gap != none
   show figure.where(kind: table): set figure(gap: tc.caption_gap) if tc.caption_gap != none
   // The label of a caption ("Abbildung 1:") may have a typeface, a weight, a style and a colour of its
@@ -442,7 +442,7 @@
     it.body
   }
   show figure.caption: it => {
-    let c = if it.kind == table { tc } else { fc }
+    let c = if it.kind == table { tc } else if it.kind == raw { lc } else { fc }
     set text(..text-args(c))
     let caption = if it.kind == image or it.kind == table or it.kind == raw { with-label(it, c) } else { it }
     spaced(c.line_height, if c.align != none { set align(align-of(c.align)); caption } else { caption })

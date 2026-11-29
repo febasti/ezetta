@@ -298,6 +298,37 @@ const VARIANTS: {
       ].join('\n'),
     },
   },
+  // The caption of a listing has values of its own: above the code, at the left, upright, with a
+  // dash and a bold label, while the caption of the project's figure stays as the template has it.
+  {
+    name: 'monographie-listing-beschriftung',
+    template: 'monographie',
+    options: {},
+    sets: {
+      code_caption: {
+        caption_position: 'above',
+        caption_separator: 'dash',
+        align: 'left',
+        italic: false,
+        size: '0.8em',
+        caption_gap: '0.3em',
+        label_weight: 'bold',
+      },
+    },
+    extraSheets: {
+      'zusatz/code.typ': [
+        '= Zusatz',
+        '',
+        '#figure(caption: [Der Mittelwert])[',
+        '```python',
+        'def mean(xs):',
+        '    return sum(xs) / len(xs)',
+        '```',
+        '] <lst-mean>',
+        '',
+      ].join('\n'),
+    },
+  },
   // Listings (code blocks with a caption): their list, its title, and the template's word for them.
   {
     name: 'monographie-listings',

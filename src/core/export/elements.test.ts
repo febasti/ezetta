@@ -304,10 +304,11 @@ describe('the entries of the editor', () => {
       ELEMENTS.filter((e) => isListed(e.id)).length + below.length + SETUP_ELEMENTS.length,
     ).toBe(ELEMENTS.length)
   })
-  it('keep the caption of a figure and of a table, the epigraph source and the title page parts below their parents', () => {
+  it('keep the captions, the epigraph source and the title page parts below their parents', () => {
     expect(SUB_ELEMENTS['epigraph']).toEqual(['epigraph_source'])
     expect(SUB_ELEMENTS['figure']).toEqual(['figure_caption'])
     expect(SUB_ELEMENTS['table']).toEqual(['table_caption'])
+    expect(SUB_ELEMENTS['code']).toEqual(['code_caption'])
     expect(SUB_ELEMENTS['title_page']).toEqual([
       'title_page_title',
       'title_page_subtitle',

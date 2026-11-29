@@ -184,7 +184,13 @@ export const headingNumberingSchema = z
         lst: z.string().max(60).optional(),
       })
       .strict(),
-    /** What stands between the label of a caption and its text. */
-    captionSeparator: z.enum(['colon', 'period', 'dash', 'space']),
+    /** What stands between the label of a caption and its text: of a figure, a table, a listing. */
+    captionSeparators: z
+      .object({
+        fig: z.enum(['colon', 'period', 'dash', 'space']),
+        tbl: z.enum(['colon', 'period', 'dash', 'space']),
+        lst: z.enum(['colon', 'period', 'dash', 'space']),
+      })
+      .strict(),
   })
   .strict()

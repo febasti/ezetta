@@ -94,6 +94,9 @@ size = "0.95em"
 caption_position = "above"
 italic = true
 
+[element.code_caption]
+italic = true
+
 [element.footnote]
 placement = "margin"
 margin_width = "5.6cm"

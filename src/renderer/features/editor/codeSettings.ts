@@ -3,7 +3,7 @@ import type { CodeConfig } from '../../editor/codeState'
 import { languageBlock } from '../../editor/codeWidgets'
 import { popupContextMenu } from '../../lib/menu.svelte'
 import type { MenuItem } from '../../lib/menu.svelte'
-import { CAPTION_MARKS, headingNumbering } from '../export/numbering.svelte'
+import { headingNumbering } from '../export/numbering.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
 import { project } from '../sidebar/project.svelte'
 
@@ -14,7 +14,7 @@ import { project } from '../sidebar/project.svelte'
 export function codeSettings(first: string | null): CodeConfig {
   return {
     offset: first ? project.listingOffset(first) : 0,
-    separator: CAPTION_MARKS[headingNumbering.captionSeparator],
+    separator: headingNumbering.captionMark('lst'),
     pickLanguage: (view, contentFrom, current, anchor) => {
       const box = anchor.getBoundingClientRect()
       void popupContextMenu(

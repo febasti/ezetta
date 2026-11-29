@@ -1086,11 +1086,16 @@ test('the bibliography has a title of its own, an indent and a space between ent
 })
 
 test('captions have a position and a mark, and references can use other words that the chips follow', async () => {
-  await writeFile(join(sandbox.projectDir, SHEET), '= Design <sec-design>\n\nSiehe @sec-design.\n')
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    '= Design <sec-design>\n\nSiehe @sec-design.\n\n#figure(caption: [Die Summe])[\n```r\nsum(x)\n```\n] <lst-sum>\n',
+  )
   const { app, page } = await open({ EZETTA_TEST_EXPORT: join(sandbox.base, 'Arbeit.pdf') })
   try {
     const chips = page.locator('.cm-content .cm-xref')
+    const listing = page.locator('.cm-content .cm-code-caption-number')
     await expect(chips).toHaveText(['Abschnitt 2'])
+    await expect(listing).toHaveText('Listing 1:')
     await openEditor(page)
     await makeCopy(page, 'Beschriftung')
     const toml = () => readFile(style('beschriftung'), 'utf8').catch(() => '')
@@ -1133,6 +1138,20 @@ test('captions have a position and a mark, and references can use other words th
     await expect.poll(toml).toContain('caption_position = "above"')
     await expect.poll(toml).toContain('caption_separator = "period"')
 
+    // So has the caption of a listing, under the code's own values. Its code is as wide as the
+    // text, so there is no width to limit it to.
+    await choose(page, 'Code')
+    await expect(
+      editor(page).getByRole('heading', { name: 'Beschriftung des Listings' }),
+    ).toBeVisible()
+    await expect(editor(page).locator('#prop-code_caption-caption_fit')).toHaveCount(0)
+    const codeDistance = editor(page).getByLabel('Abstand zum Code')
+    await codeDistance.fill('0.4em')
+    await codeDistance.press('Tab')
+    await expect.poll(toml).toContain('caption_gap = "0.4em"')
+    await editor(page).locator('#prop-code_caption-caption_separator').selectOption('dash')
+    await expect.poll(toml).toMatch(/\[element\.code_caption\][^[]*caption_separator = "dash"/)
+
     await choose(page, 'Querverweise')
     const word = editor(page).getByLabel('Wort für Abschnitte')
     await word.fill('Kap.')
@@ -1147,6 +1166,8 @@ test('captions have a position and a mark, and references can use other words th
     await expect(dialog).toContainText('PDF gespeichert', { timeout: 60_000 })
     await dialog.getByRole('button', { name: 'Schließen' }).click()
     await expect(chips).toHaveText(['Kap. 2'])
+    // And the caption of the listing has its own mark after the number, not the figure's.
+    await expect(listing).toHaveText('Listing 1 –')
   } finally {
     await app.close()
   }

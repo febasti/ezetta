@@ -64,7 +64,7 @@
   import { unifyCitationGroups } from './citeGroups'
   import { citeEditor, citeLabelsFacet } from './citeEditor'
   import { crossRefSettings } from './crossRefs'
-  import { CAPTION_MARKS, headingNumbering } from '../export/numbering.svelte'
+  import { headingNumbering } from '../export/numbering.svelte'
   import { refEditor, refLabelsFacet } from './refEditor'
   import { mathEditor } from './mathEditor'
   import { mathLabels } from './mathLabels'
@@ -165,7 +165,7 @@
     return figureConfig.of({
       offset: editor.path ? project.figureOffset(editor.path) : 0,
       supplement: headingNumbering.captionSupplement('fig', project.snapshot?.language ?? 'de'),
-      separator: CAPTION_MARKS[headingNumbering.captionSeparator],
+      separator: headingNumbering.captionMark('fig'),
       labels: figureLabels(),
       pick: (target, from) => void chooseAndReplace(target, from),
     })
@@ -301,7 +301,7 @@
     codes,
     () => [
       i18n.locale,
-      headingNumbering.captionSeparator,
+      headingNumbering.captionSeparators,
       editor.path ? project.listingOffset(editor.path) : 0,
     ],
     () => codeConfig.of(codeSettings(editor.path)),
@@ -312,7 +312,7 @@
     return tableConfig.of({
       offset: editor.path ? project.tableOffset(editor.path) : 0,
       supplement: headingNumbering.captionSupplement('tbl', project.snapshot?.language ?? 'de'),
-      separator: CAPTION_MARKS[headingNumbering.captionSeparator],
+      separator: headingNumbering.captionMark('tbl'),
       labels: tableLabels(),
     })
   }
@@ -324,7 +324,7 @@
       editor.path ? project.tableOffset(editor.path) : 0,
       i18n.locale,
       headingNumbering.supplements,
-      headingNumbering.captionSeparator,
+      headingNumbering.captionSeparators,
     ],
     tableSettings,
   )
@@ -335,7 +335,7 @@
       project.snapshot?.language,
       editor.path ? project.figureOffset(editor.path) : 0,
       headingNumbering.supplements,
-      headingNumbering.captionSeparator,
+      headingNumbering.captionSeparators,
     ],
     figureSettings,
   )

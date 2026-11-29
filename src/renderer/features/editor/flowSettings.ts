@@ -3,7 +3,7 @@ import type { createFlowView } from '../../editor/flowView'
 import { markupLabels } from '../../lib/markupLabels'
 import { ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
-import { CAPTION_MARKS, headingNumbering } from '../export/numbering.svelte'
+import { headingNumbering } from '../export/numbering.svelte'
 import { project } from '../sidebar/project.svelte'
 import { citeLabels } from './citeLabels'
 import { crossRefSettings } from './crossRefs'
@@ -34,13 +34,13 @@ export function flowSettings(
     figures: {
       offset: project.figureOffset(first),
       supplement: headingNumbering.captionSupplement('fig', language),
-      separator: CAPTION_MARKS[headingNumbering.captionSeparator],
+      separator: headingNumbering.captionMark('fig'),
       labels: figureLabels(),
     },
     tables: {
       offset: project.tableOffset(first),
       supplement: headingNumbering.captionSupplement('tbl', language),
-      separator: CAPTION_MARKS[headingNumbering.captionSeparator],
+      separator: headingNumbering.captionMark('tbl'),
       labels: tableLabels(),
     },
     refs: crossRefSettings({ livePath: null }),

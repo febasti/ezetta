@@ -136,11 +136,29 @@ export interface SupplementOverrides {
   lst?: string
 }
 
-/** What the editor needs from the template to say what the PDF prints: how headings are numbered, how things are called, and the caption separator. */
+/** The kinds of thing that have a caption, as the references name them: figure, table, listing. */
+export type CaptionKind = 'fig' | 'tbl' | 'lst'
+
+/** The mark after the number of a caption, for each kind of caption. */
+export type CaptionSeparators = Readonly<Record<CaptionKind, CaptionSeparator>>
+
+export const DEFAULT_CAPTION_SEPARATORS: CaptionSeparators = {
+  fig: 'colon',
+  tbl: 'colon',
+  lst: 'colon',
+}
+
+/** What the editor needs from the template to say what the PDF prints: how headings are numbered, how things are called, and the mark after the number of each caption. */
 export interface ReferenceStyle {
   numbering: HeadingNumbering
   supplements: SupplementOverrides
-  captionSeparator: CaptionSeparator
+  captionSeparators: CaptionSeparators
+}
+
+const CAPTION_ELEMENTS: Record<CaptionKind, string> = {
+  fig: 'figure_caption',
+  tbl: 'table_caption',
+  lst: 'code_caption',
 }
 
 const SUPPLEMENT_PROPS: Record<keyof SupplementOverrides, string> = {
@@ -159,11 +177,19 @@ export function referenceStyleOf(
     const value = style['references']?.[SUPPLEMENT_PROPS[key]]
     if (typeof value === 'string' && value.trim() !== '') supplements[key] = value.trim()
   }
-  const separator = style['figure_caption']?.['caption_separator']
+  const separatorOf = (kind: CaptionKind): CaptionSeparator => {
+    const separator = style[CAPTION_ELEMENTS[kind]]?.['caption_separator']
+    return separator === 'period' || separator === 'dash' || separator === 'space'
+      ? separator
+      : 'colon'
+  }
   return {
     numbering: headingNumberingOf(style),
     supplements,
-    captionSeparator:
-      separator === 'period' || separator === 'dash' || separator === 'space' ? separator : 'colon',
+    captionSeparators: {
+      fig: separatorOf('fig'),
+      tbl: separatorOf('tbl'),
+      lst: separatorOf('lst'),
+    },
   }
 }

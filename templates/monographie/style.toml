@@ -118,6 +118,9 @@ size = "0.95em"
 caption_position = "above"
 italic = true
 
+[element.code_caption]
+italic = true
+
 [element.footnote]
 size = "0.85em"
 rule_width = "0.4pt"

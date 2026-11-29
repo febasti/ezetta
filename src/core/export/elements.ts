@@ -555,7 +555,7 @@ export const GROUPS: readonly { id: string; de: string; en: string }[] = [
 
 /**
  * Elements the editor shows inside another's entry, below its own properties: the source of an
- * epigraph with the epigraph, a caption with its figure or table, the parts of the title page with
+ * epigraph with the epigraph, a caption with its figure, table or code, the parts of the title page with
  * the title page. They are elements of their own in the style (so a template that sets them keeps
  * working); only the list of entries is shorter.
  */
@@ -563,6 +563,7 @@ export const SUB_ELEMENTS: Readonly<Record<string, readonly string[]>> = {
   epigraph: ['epigraph_source'],
   figure: ['figure_caption'],
   table: ['table_caption'],
+  code: ['code_caption'],
   title_page: ['title_page_title', 'title_page_subtitle', 'title_page_author', 'title_page_date'],
 }
 
@@ -642,6 +643,9 @@ const LABELS_FOR: Readonly<Record<string, Readonly<Record<string, { de: string; 
     caption_gap: { de: 'Abstand zur Tabelle', en: 'Distance to the table' },
     caption_fit: { de: 'Auf Tabellenbreite begrenzen', en: 'Limit to the width of the table' },
   },
+  code_caption: {
+    caption_gap: { de: 'Abstand zum Code', en: 'Distance to the code' },
+  },
 }
 
 /**
@@ -702,7 +706,7 @@ const el = (
 
 const TEXT = ['font', 'size', 'weight', 'italic', 'color'] as const
 
-/** What the caption of a figure and of a table have beyond their text. */
+/** What a caption (of a figure, a table, a listing) has beyond its text. */
 const CAPTION_LOOK = [
   'caption_gap',
   'caption_fit',
@@ -1442,6 +1446,16 @@ export const ELEMENTS: readonly ElementDef[] = [
       line_numbers: false,
     },
   ),
+  // The caption of a listing (a code block with a caption). Its code is as wide as the text, so
+  // there is no width to limit the caption to.
+  el('code_caption', 'figure_caption', 'code', 'Beschriftung des Listings', 'Listing caption', [
+    ...TEXT,
+    'line_height',
+    'caption_position',
+    'caption_separator',
+    'align',
+    ...CAPTION_LOOK.filter((id) => id !== 'caption_fit'),
+  ]),
   el('palette', null, 'page', 'Farben', 'Colours', ['accent', 'accent_secondary'], {
     accent: '#1a56b0',
     accent_secondary: '#666666',

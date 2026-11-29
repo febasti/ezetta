@@ -164,7 +164,7 @@ describe('referenceStyleOf', () => {
   it('has the language\u2019s own words and a colon for a style that sets none', () => {
     const style = referenceStyleOf(parseStyle('').style)
     expect(style.supplements).toEqual({})
-    expect(style.captionSeparator).toBe('colon')
+    expect(style.captionSeparators).toEqual({ fig: 'colon', tbl: 'colon', lst: 'colon' })
     expect(style.numbering).toEqual(DEFAULT_HEADING_NUMBERING)
   })
 
@@ -174,7 +174,19 @@ describe('referenceStyleOf', () => {
     )
     const read = referenceStyleOf(style)
     expect(read.supplements).toEqual({ sec: 'Kap.', fig: 'Abb.', tbl: 'Tab.', lst: 'Code' })
-    expect(read.captionSeparator).toBe('period')
+    // A table and a listing have the figure's mark unless they set their own.
+    expect(read.captionSeparators).toEqual({ fig: 'period', tbl: 'period', lst: 'period' })
     expect(read.numbering.depth).toBe(2)
+  })
+
+  it('reads the mark of each kind of caption', () => {
+    const { style } = parseStyle(
+      '[element.figure_caption]\ncaption_separator = "period"\n[element.table_caption]\ncaption_separator = "dash"\n[element.code_caption]\ncaption_separator = "space"',
+    )
+    expect(referenceStyleOf(style).captionSeparators).toEqual({
+      fig: 'period',
+      tbl: 'dash',
+      lst: 'space',
+    })
   })
 })
