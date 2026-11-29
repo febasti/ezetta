@@ -758,6 +758,15 @@ test('tables have rules, a header and stripes; a block quote can have lines on i
     await expect.poll(toml).toContain('stripe_fill = "#f0f0f0"')
     await expect.poll(toml).toContain('border_style = "grid"')
     await expect.poll(toml).toContain('header_bold = true')
+    // A subheading and the footer of a table have values of their own.
+    await editor(page).getByLabel('Zwischenüberschrift fett').check()
+    await editor(page).getByLabel('Zwischenüberschrift kursiv').uncheck()
+    await editor(page).getByLabel('Fußzeile fett').check()
+    await setColor(page, 'prop-table-footer_fill', '#e0e0e0')
+    await expect.poll(toml).toContain('subhead_bold = true')
+    await expect.poll(toml).toContain('subhead_italic = false')
+    await expect.poll(toml).toContain('footer_bold = true')
+    await expect.poll(toml).toContain('footer_fill = "#e0e0e0"')
 
     await choose(page, 'Blockzitat')
     // The look of the lines is there as soon as one side has a line.

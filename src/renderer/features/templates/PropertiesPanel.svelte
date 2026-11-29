@@ -332,6 +332,8 @@
     fill: 'none',
     header_fill: 'none',
     stripe_fill: 'none',
+    subhead_fill: 'none',
+    footer_fill: 'none',
     label_font: 'caption',
     label_weight: 'caption',
     label_color: 'caption',

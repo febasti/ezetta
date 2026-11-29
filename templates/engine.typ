@@ -530,15 +530,15 @@
   // last row), a grid, or none.
   let border = tb.border_style
   // Where the parts of a table are: how many rows its header has, the rows that are subheadings
-  // (a header of the second level, which names the rows after it), and the row its footer starts
-  // at. The cells are put into the grid as Typst puts them, each into the next free place, a merged
-  // cell taking the places beside and below it; a header and a footer start a row and end one.
+  // (a header of the second level, which names the rows after it), and the rows of its footer. The
+  // cells are put into the grid as Typst puts them, each into the next free place, a merged cell
+  // taking the places beside and below it; a header and a footer start a row and end one.
   let subheading(c) = c.func() == table.header and c.at("level", default: 1) > 1
   let table-parts(it) = {
     let n = it.columns.len()
     let (row, col) = (0, 0)
     let below = ()
-    let (head, subs, foot) = (0, (), none)
+    let (head, subs, foot, rows) = (0, (), none, 0)
     for c in it.children {
       let part = c.func() == table.header or c.func() == table.footer
       let cells = if part { c.children } else { (c,) }
@@ -555,11 +555,12 @@
         col += w
       }
       if part { (row, col) = (end, 0) }
+      rows = calc.max(rows, end)
       if subheading(c) { subs += range(start, end) }
       else if c.func() == table.header { head = calc.max(head, end) }
       else if c.func() == table.footer { foot = start }
     }
-    (head: head, subs: subs, foot: foot)
+    (head: head, subs: subs, feet: if foot == none { () } else { range(foot, rows) })
   }
   // `head` is the number of rows that have the header's rule under them. With three rules every
   // cell of the header has it, so a cell over several columns has a rule of its own width under it.
@@ -588,16 +589,19 @@
   show table: it => {
     let parted = it.children.any(c => c.func() == table.footer or subheading(c))
     if not (instance-styles or parted) or it.at("label", default: none) == <wm-table> { return it }
-    let (head, subs, foot) = table-parts(it)
+    let (head, subs, feet) = table-parts(it)
     let fields = it.fields()
     let children = fields.remove("children")
     let _ = fields.remove("stroke", default: none)
     let _ = fields.remove("fill", default: none)
-    // The stripes are for the rows of the text: not for a subheading or the footer, and they start
-    // anew after a subheading, so that every group of rows looks the same.
+    // The header, a subheading and the footer have the ground the template gives each. The stripes
+    // are for the rows of the text, and they start anew after a subheading, so that every group of
+    // rows looks the same.
     let fills = (x, y) => {
       if y < head { tb.header_fill }
-      else if tb.stripe_fill == none or y in subs or (foot != none and y >= foot) { none }
+      else if y in subs { tb.subhead_fill }
+      else if y in feet { tb.footer_fill }
+      else if tb.stripe_fill == none { none }
       else if calc.odd(y - subs.filter(s => s < y).at(-1, default: head - 1) - 1) { tb.stripe_fill }
       else { none }
     }
@@ -618,9 +622,12 @@
       rows.push(c)
       if c.func() != table.hline { after-header = c.func() == table.header and not subheading(c) }
     }
-    let bold = if tb.header_bold { range(head) } else { () }
+    // What is bold and what is italic: the header, a subheading and the footer, as the template
+    // says of each.
+    let bold = (if tb.header_bold { range(head) } else { () }) + (if tb.subhead_bold { subs } else { () }) + (if tb.footer_bold { feet } else { () })
+    let italic = if tb.subhead_italic { subs } else { () }
     show table.cell.where(y: -1).or(..bold.map(y => table.cell.where(y: y))): set text(weight: "bold")
-    show table.cell.where(y: -1).or(..subs.map(y => table.cell.where(y: y))): set text(style: "italic")
+    show table.cell.where(y: -1).or(..italic.map(y => table.cell.where(y: y))): set text(style: "italic")
     [#table(..fields, stroke: strokes(calc.max(head, 1)), fill: fills, ..rows, ..closing, ..footers) <wm-table>]
   }
   // The number of a footnote: its format, how the marker in the text is set, the number in the

@@ -1008,6 +1008,22 @@ const VARIANTS: {
     options: {},
     extraSheets: { 'zusatz/tabellen.typ': TABELLEN },
   })),
+  // The look of a subheading and of the footer is the template's: bold, upright and on a ground.
+  {
+    name: 'monographie-tabellenteile',
+    template: 'monographie',
+    options: {},
+    sets: {
+      table: {
+        subhead_bold: true,
+        subhead_italic: false,
+        subhead_fill: '#eeeeee',
+        footer_bold: true,
+        footer_fill: '#e0e0e0',
+      },
+    },
+    extraSheets: { 'zusatz/tabellen.typ': TABELLEN },
+  },
   ...(['line', 'space'] as const).map((mark) => ({
     name: `monographie-trenner-${mark === 'line' ? 'linie' : 'abstand'}`,
     template: 'monographie',

@@ -10,7 +10,8 @@
    * The editor of a table and its caption: a page with the table between two pieces of text, its
    * caption above or below it, as the template has them. The table is drawn as the template sets it: its
    * rules by their kind and weight, the ground of its header and of every second row, a bold header,
-   * the alignment of the cells, and the room in them. The distance of the caption to the table is the
+   * a subheading (one cell over all columns, slanted while it is italic) and a footer with their
+   * ground, weight and the rule above them, the alignment of the cells, and the room in them. The distance of the caption to the table is the
    * row between them, its span as high as the row. How the rules are drawn, how the cells are aligned and
    * where the caption stands are the choices over the page; the rest of the values are under it.
    */
@@ -41,21 +42,34 @@
   )
   const rule = (on: boolean, weight: string): string =>
     on ? `${weight} solid var(--color-label-secondary)` : 'none'
+  /** The rows of the drawn table: the header, two rows, a subheading, a row, and the footer. */
+  const ROWS = ['header', 'row', 'stripe', 'subhead', 'row', 'footer'] as const
+  const LAST = ROWS.length - 1
+  /** A subheading and the footer have a rule above them. */
+  const part = (row: number): boolean => ROWS[row] === 'subhead' || ROWS[row] === 'footer'
   /** The rules above and below a row, and between its cells, as the kind of rules has them. */
   const edges = (row: number): { top: string; bottom: string } => {
     if (kind === 'none') return { top: 'none', bottom: 'none' }
     if (kind === 'booktabs')
       return {
-        top: row === 0 ? rule(true, strong) : 'none',
-        bottom: row === 0 ? rule(true, thin) : row === 3 ? rule(true, strong) : 'none',
+        top: row === 0 ? rule(true, strong) : part(row) ? rule(true, thin) : 'none',
+        bottom: row === 0 ? rule(true, thin) : row === LAST ? rule(true, strong) : 'none',
       }
-    if (kind === 'grid')
-      return { top: row === 0 ? rule(true, thin) : 'none', bottom: rule(true, thin) }
-    return {
-      top: row === 0 ? rule(true, thin) : 'none',
-      bottom: rule(true, row === 0 ? strong : thin),
-    }
+    // Where every row has a rule under it, the one above a subheading and the footer is the
+    // strong one, in place of the rule of the row before.
+    const top = row === 0 ? rule(true, thin) : part(row) ? rule(true, strong) : 'none'
+    if (kind === 'grid') return { top, bottom: rule(!part(row + 1), thin) }
+    return { top, bottom: rule(!part(row + 1), row === 0 ? strong : thin) }
   }
+  const tinted = (row: number): boolean =>
+    (ROWS[row] === 'header' && filled('header_fill')) ||
+    (ROWS[row] === 'stripe' && filled('stripe_fill')) ||
+    (ROWS[row] === 'subhead' && filled('subhead_fill')) ||
+    (ROWS[row] === 'footer' && filled('footer_fill'))
+  const bold = (row: number): boolean =>
+    (ROWS[row] === 'header' && values['header_bold'] === true) ||
+    (ROWS[row] === 'subhead' && values['subhead_bold'] === true) ||
+    (ROWS[row] === 'footer' && values['footer_bold'] === true)
 </script>
 
 {#snippet between(owner: ElementDef, id: string)}
@@ -91,26 +105,41 @@
         {@render between(caption, 'caption_gap')}
       {/if}
       <div class="table" aria-hidden="true">
-        {#each [0, 1, 2, 3] as row (row)}
+        {#each ROWS as name, row (row)}
           <div
             class="tr"
-            class:tint={(row === 0 && filled('header_fill')) ||
-              (row === 2 && filled('stripe_fill'))}
+            class:tint={tinted(row)}
             style:border-top={edges(row).top}
             style:border-bottom={edges(row).bottom}
           >
-            {#each [0, 1, 2] as col (col)}
+            {#if name === 'subhead'}
+              <!-- A subheading: one cell over all columns. -->
               <span
-                class="td"
+                class="td wide"
                 style:justify-content={place(values['cell_align'])}
                 style:padding-block="{room}px"
                 style:border-left={kind === 'grid' ? rule(true, thin) : 'none'}
-                style:border-right={kind === 'grid' && col === 2 ? rule(true, thin) : 'none'}
+                style:border-right={kind === 'grid' ? rule(true, thin) : 'none'}
               >
-                <span class="cell" class:strong={row === 0 && values['header_bold'] === true}
+                <span
+                  class="cell"
+                  class:strong={bold(row)}
+                  class:slanted={values['subhead_italic'] === true}
                 ></span>
               </span>
-            {/each}
+            {:else}
+              {#each [0, 1, 2] as col (col)}
+                <span
+                  class="td"
+                  style:justify-content={place(values['cell_align'])}
+                  style:padding-block="{room}px"
+                  style:border-left={kind === 'grid' ? rule(true, thin) : 'none'}
+                  style:border-right={kind === 'grid' && col === 2 ? rule(true, thin) : 'none'}
+                >
+                  <span class="cell" class:strong={bold(row)}></span>
+                </span>
+              {/each}
+            {/if}
           </div>
         {/each}
       </div>
@@ -180,7 +209,8 @@
     display: flex;
     flex-direction: column;
   }
-  /* The table: four rows of three cells, each row's rules and ground as the template sets them. */
+  /* The table: rows of three cells and a subheading over all of them, each row's rules and ground
+   * as the template sets them. */
   .table {
     display: flex;
     flex-direction: column;
@@ -207,6 +237,16 @@
   }
   .cell.strong {
     background: var(--color-label-tertiary);
+  }
+  /* A subheading is one cell as wide as the table, its bar a fifth of it; italic, the bar leans. */
+  .td.wide {
+    grid-column: 1 / -1;
+  }
+  .td.wide .cell {
+    width: 20%;
+  }
+  .cell.slanted {
+    transform: skewX(-24deg);
   }
   /* The caption: two lines. */
   .caption {
