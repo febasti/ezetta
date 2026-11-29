@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseTypst } from './parser'
 import {
+  MAX_COLUMNS,
   captionEdit,
   cellSegments,
   cellEdit,
@@ -752,5 +753,55 @@ describe('the widths of the columns', () => {
     const one = setColumnShare(plain(), 1, true)
     expect(insertColumn(one, 0).widths).toEqual(['auto', 'auto', '1fr', 'auto'])
     expect(deleteColumn(one, 0)!.widths).toEqual(['1fr', 'auto'])
+  })
+})
+
+describe('the limits of what is read as a table', () => {
+  const wide = (columns: number) => newTable(2, columns, 'tbl-x')
+  const read = (source: string) => scanTables(parseTypst(source), source)
+
+  it('adds no column to a table that has as many as are read', () => {
+    const full = insertColumn(wide(MAX_COLUMNS - 1), 0)
+    expect(full.rows[0]).toHaveLength(MAX_COLUMNS)
+    expect(read(tableSource(full))).toHaveLength(1)
+    const more = insertColumn(full, 0)
+    expect(more.rows[0]).toHaveLength(MAX_COLUMNS)
+    expect(more).toEqual(full)
+  })
+
+  it('leaves out what a paste would put past the last column', () => {
+    const line = Array.from({ length: 70 }, (_, i) => `c${i}`)
+    const pasted = pasteGrid(wide(3), 0, 1, [line, line])
+    expect(pasted.rows[0]).toHaveLength(MAX_COLUMNS)
+    expect(pasted.rows[1]!.slice(0, 3)).toEqual(['', 'c0', 'c1'])
+    expect(pasted.rows[1]![MAX_COLUMNS - 1]).toBe(`c${MAX_COLUMNS - 2}`)
+    const [table] = read(tableSource(pasted))
+    expect(table).toMatchObject({ columns: MAX_COLUMNS, ragged: false })
+  })
+
+  it('reads a number of columns in brackets as the number, as Typst does', () => {
+    const [table] = read('#table(\n  columns: (2),\n  [A], [B],\n  [C], [D],\n)')
+    expect(table).toMatchObject({ columns: 2, ragged: false })
+    expect(table!.model.widths).toBeNull()
+    expect(table!.model.rows).toEqual([
+      ['A', 'B'],
+      ['C', 'D'],
+    ])
+    // A width in brackets is still one column of that width.
+    expect(read('#table(\n  columns: (1fr),\n  [A],\n  [B],\n)')[0]!.model.widths).toEqual(['1fr'])
+  })
+
+  it('drops a line that a merged cell over all columns covers, which Typst would draw under it', () => {
+    const [table] = read(
+      '#table(\n  columns: 2,\n  [A], [B],\n  table.hline(),\n  [C], [D],\n  [E], [F],\n)',
+    )
+    expect(table!.model.rules).toEqual([1])
+    const merged = mergeCells(table!.model, { row: 0, column: 0, rows: 2, columns: 2 })!
+    expect(merged.rules).toEqual([])
+    expect(read(tableSource(merged))[0]!.model).toMatchObject({ rules: [], spans: merged.spans })
+    // A line that only some of the cells reach over stays.
+    const part = mergeCells(table!.model, { row: 0, column: 0, rows: 2, columns: 1 })!
+    expect(part.rules).toEqual([1])
+    expect(read(tableSource(part))[0]!.model.rules).toEqual([1])
   })
 })

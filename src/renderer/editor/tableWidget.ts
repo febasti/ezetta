@@ -268,6 +268,9 @@ function label(table: TableView, ctx: Context): string {
 
 // --- editing a cell -------------------------------------------------------------------------------
 
+/** Where the caret goes in a cell that takes the editing; `keep` leaves it where it is in a cell that has it. */
+type Caret = 'start' | 'end' | 'all' | 'keep'
+
 /**
  * Makes a cell a text field, with the focus in it. A place a merged cell covers stands for that
  * cell. While the editor is being updated (`later`), the state hears of the cell afterwards.
@@ -276,7 +279,7 @@ function activate(
   root: HTMLElement,
   atRow: number,
   atColumn: number,
-  caret: 'start' | 'end' | 'all' = 'end',
+  caret: Caret = 'end',
   later = false,
 ): void {
   const ctx = contexts.get(root)
@@ -290,6 +293,11 @@ function activate(
     deactivateCell(root, ctx.active.row, ctx.active.column)
   ctx.active = { row, column }
   const text = table.model.rows[row]?.[column] ?? ''
+  // The cell is being typed in and holds the text already: its caret stays where the writer has it.
+  const kept =
+    caret === 'keep' && !field.hidden && field.value === text
+      ? ([field.selectionStart, field.selectionEnd] as const)
+      : null
   field.hidden = false
   cell.querySelector<HTMLElement>('.cm-table-shown')!.hidden = true
   if (field.value !== text) field.value = text
@@ -297,7 +305,8 @@ function activate(
   autosize(field)
   field.focus()
   const at = caret === 'start' ? 0 : field.value.length
-  field.setSelectionRange(caret === 'all' ? 0 : at, at)
+  if (kept) field.setSelectionRange(kept[0], kept[1])
+  else field.setSelectionRange(caret === 'all' ? 0 : at, at)
   cell.classList.add('editing')
   const mark = (): void => {
     const now = current(root)
@@ -364,24 +373,34 @@ const ARROWS: Record<string, Step> = {
   ArrowRight: 'right',
 }
 
-/** Writes a changed structure into the sheet, then puts the focus back in the cell. */
+/**
+ * Writes a changed structure into the sheet, then puts the focus back in the cell, with all its
+ * text chosen (or, while it is being typed in, with the caret where it is: `keep`).
+ */
 export function applyModel(
   view: EditorView,
   table: TableView,
   model: TableModel,
   focus?: { row: number; column: number },
+  caret: Caret = 'all',
 ): void {
   // A bare table that becomes a figure is numbered, so it gets its id (a label) now.
   const id = newId('tbl', view.state.doc.toString())
   view.dispatch({ changes: rewriteTable(table, model, id), userEvent: 'input.type' })
-  if (focus) focusTableCell(view, table.from, focus.row, focus.column)
+  if (focus) focusTableCell(view, table.from, focus.row, focus.column, caret)
 }
 
 /** Puts the editing in a cell of the table that starts at `from`. */
-export function focusTableCell(view: EditorView, from: number, row: number, column: number): void {
+export function focusTableCell(
+  view: EditorView,
+  from: number,
+  row: number,
+  column: number,
+  caret: Caret = 'all',
+): void {
   for (const root of view.contentDOM.querySelectorAll<HTMLElement>('.cm-table-block')) {
     if (view.posAtDOM(root) === from) {
-      activate(root, row, column, 'all')
+      activate(root, row, column, caret)
       return
     }
   }
@@ -443,10 +462,10 @@ function wireCell(
     const edit = cellEdit(table, row, column, field.value)
     if (edit) ctx.view.dispatch({ changes: edit, userEvent: 'input.type' })
     else if (table.ragged || table.model.rows[row]?.[column] !== field.value) {
-      // A cell that is not in the text yet: the table is written out in full.
+      // A cell that is not in the text yet: the table is written out in full, and the typing goes on.
       const model = { ...table.model, rows: table.model.rows.map((r) => [...r]) }
       model.rows[row]![column] = field.value
-      applyModel(ctx.view, table, model, { row, column })
+      applyModel(ctx.view, table, model, { row, column }, 'keep')
     }
     ctx.view.requestMeasure()
   })

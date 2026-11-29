@@ -89,6 +89,28 @@ test('a cell is edited in place: only its text changes in the sheet, and the foc
   }
 })
 
+test('typing in a table whose last row is not full writes the table out, and the typing goes on', async () => {
+  const { app, page } = await open(
+    'Vor der Tabelle.\n\n#table(\n  columns: 2,\n  [A], [B],\n  [C],\n)\n\nNach der Tabelle.\n',
+  )
+  try {
+    await cell(page, 1, 0).click()
+    await expect(field(page, 1, 0)).toHaveValue('C')
+    // The first key writes the whole table, with the cell that was missing; the caret stays
+    // behind what was typed, so the next keys add to it.
+    await page.keyboard.type('xyz', { delay: 40 })
+    await expect(field(page, 1, 0)).toBeFocused()
+    await expect(field(page, 1, 0)).toHaveValue('Cxyz')
+    await expect.poll(read).toContain('[Cxyz], [],')
+    // In the middle of the text too.
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.type('_', { delay: 40 })
+    await expect(field(page, 1, 0)).toHaveValue('Cxy_z')
+  } finally {
+    await app.close()
+  }
+})
+
 test('the keyboard moves between cells: Tab, Shift+Tab, Enter, and the arrow keys at the edges', async () => {
   const { app, page } = await open()
   try {

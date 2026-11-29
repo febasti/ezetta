@@ -3,6 +3,7 @@ import type { Extension } from '@codemirror/state'
 import { showTooltip } from '@codemirror/view'
 import type { EditorView, TooltipView } from '@codemirror/view'
 import {
+  MAX_COLUMNS,
   columnWidth,
   deleteColumns,
   deleteRows,
@@ -347,6 +348,19 @@ function createToolbar(view: EditorView): TooltipView {
       }),
     'danger',
   )
+  const columnLeft = button('column-insert-left', labels.columnLeft, () =>
+    run((model, row, column) => {
+      const at = reach(model, row, column).column
+      return { model: insertColumn(model, at), row, column: at }
+    }),
+  )
+  const columnRight = button('column-insert-right', labels.columnRight, () =>
+    run((model, row, column) => {
+      const range = reach(model, row, column)
+      const at = range.column + range.columns
+      return { model: insertColumn(model, at), row, column: at }
+    }),
+  )
   const caption = button('text-caption', labels.caption, () =>
     run((model, row, column) => ({ model: { ...model, kind: 'figure' }, row, column })),
   )
@@ -385,23 +399,7 @@ function createToolbar(view: EditorView): TooltipView {
       ),
       rowRemove,
     ),
-    group(
-      button('column-insert-left', labels.columnLeft, () =>
-        run((model, row, column) => {
-          const at = reach(model, row, column).column
-          return { model: insertColumn(model, at), row, column: at }
-        }),
-      ),
-      button('column-insert-right', labels.columnRight, () =>
-        run((model, row, column) => {
-          const range = reach(model, row, column)
-          const at = range.column + range.columns
-          return { model: insertColumn(model, at), row, column: at }
-        }),
-      ),
-      stretch,
-      columnRemove,
-    ),
+    group(columnLeft, columnRight, stretch, columnRemove),
     alignGroup([...aligns.values()]),
     group(merge, split),
     group(header, headerRows.dom, footer, footerRows.dom, subhead),
@@ -436,6 +434,10 @@ function createToolbar(view: EditorView): TooltipView {
     )
     rowRemove.disabled = rowCount >= table.model.rows.length
     columnRemove.disabled = columnCount >= (table.model.rows[0]?.length ?? 1)
+    // A table with more columns than this would not be read as a table again.
+    const full = (table.model.rows[0]?.length ?? 1) >= MAX_COLUMNS
+    columnLeft.disabled = full
+    columnRight.disabled = full
     header.setAttribute('aria-pressed', String(table.model.headerRows > 0))
     const span = extentOf(table.model, at.row, at.column)
     merge.disabled = !range || mergeCells(table.model, range) === null

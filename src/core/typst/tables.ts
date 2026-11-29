@@ -93,6 +93,11 @@ const LABEL = /^[ \t]*<([\p{L}\p{N}_:.-]+)>/u
 const ALIGN = /^(left|center|right|auto|start|end)$/
 /** More rows or columns than this in one merged cell is not a table someone wrote. */
 const MAX_SPAN = 200
+/**
+ * The most columns a table has. One with more is not read as a table, so the editor never makes
+ * one: a column or a paste that would go past it is left out.
+ */
+export const MAX_COLUMNS = 60
 
 /** True if the text can stand between the brackets of a cell or a caption. */
 export const isCellText = balanced
@@ -200,12 +205,16 @@ function readColumns(
   const text = doc.slice(from, to).trim()
   if (/^\d+$/.test(text)) {
     const count = Number(text)
-    return count > 0 && count <= 60 ? { count, widths: null } : null
+    return count > 0 && count <= MAX_COLUMNS ? { count, widths: null } : null
   }
   if (doc[from] !== '(' || skipGroup(doc, from, to) !== to) return null
   const args = parseArgs(doc, from, to - 1)
-  if (args.length === 0 || args.length > 60 || args.some((a) => a.name !== null)) return null
+  if (args.length === 0 || args.length > MAX_COLUMNS || args.some((a) => a.name !== null))
+    return null
   const widths = args.map((a) => doc.slice(a.valueFrom, a.valueTo).trim())
+  // `(3)` is the number 3 in brackets, not a list of one width: Typst reads three columns.
+  if (widths.length === 1 && /^\d+$/.test(widths[0]!) && !/,\s*\)$/.test(text))
+    return readColumns(widths[0]!, 0, widths[0]!.length)
   return widths.every((w) => w !== '' && !/[()[\]{}"]/.test(w))
     ? { count: widths.length, widths }
     : null
@@ -754,7 +763,8 @@ const copy = (model: TableModel): TableModel => ({
  * down as the merged cells that start in it, the footer and the subheadings are below it, a merged
  * cell of the text ends before the next subheading and before the footer, a cell that is plain
  * again is no span, a covered place has no text, and a line stands below the header, above the end
- * of the footer, and once.
+ * of the footer, above a row in which a cell starts (in a row that cells from above cover whole it
+ * cannot show, and Typst would draw it under them), and once.
  */
 function tidy(model: TableModel): TableModel {
   const rows = model.rows.length
@@ -798,8 +808,11 @@ function tidy(model: TableModel): TableModel {
       if (!startsAt(grid[r]![c], r, c)) row[c] = ''
     }),
   )
+  const startsCell = (r: number): boolean =>
+    model.rows[r]!.some((_, c) => startsAt(grid[r]![c], r, c))
   model.rules = [...new Set(model.rules)]
     .filter((row) => row >= header && row <= (model.footerRows > 0 ? footerAt : rows))
+    .filter((row) => row === rows || startsCell(row))
     .sort((a, b) => a - b)
   return model
 }
@@ -836,8 +849,10 @@ export function insertRow(
   return tidy(next)
 }
 
+/** A new, empty column at `index`. A table that has `MAX_COLUMNS` columns stays as it is. */
 export function insertColumn(model: TableModel, index: number): TableModel {
   const next = copy(model)
+  if (columnsOf(model) >= MAX_COLUMNS) return next
   const at = Math.max(0, Math.min(index, columnsOf(model)))
   for (const row of next.rows) row.splice(at, 0, '')
   next.widths?.splice(at, 0, 'auto')
@@ -1053,7 +1068,8 @@ export function setCaption(model: TableModel, caption: string | null): TableMode
 
 /**
  * Puts a block of text (rows of cells, as copied from a spreadsheet) in at a cell, growing the
- * table. Merged cells it falls on are single cells again, so that every text has its place.
+ * table. Merged cells it falls on are single cells again, so that every text has its place. What
+ * would stand past the last column a table can have (`MAX_COLUMNS`) is left out.
  */
 export function pasteGrid(
   model: TableModel,
@@ -1062,13 +1078,14 @@ export function pasteGrid(
   data: readonly (readonly string[])[],
 ): TableModel {
   let next = copy(model)
-  const width = Math.max(0, ...data.map((line) => line.length))
+  const width = Math.min(Math.max(0, ...data.map((line) => line.length)), MAX_COLUMNS - column)
   // A paste that starts in the footer makes the footer longer; any other adds rows of the text
   // above the footer, which keeps its own.
   const inFooter = row >= model.rows.length - model.footerRows
   const room = (): number => next.rows.length - (inFooter ? 0 : next.footerRows)
   while (row + data.length > room()) next = insertRow(next, room(), inFooter ? 'footer' : 'body')
-  while (column + width > columnsOf(next)) next = insertColumn(next, columnsOf(next))
+  for (let missing = column + width - columnsOf(next); missing > 0; missing -= 1)
+    next = insertColumn(next, columnsOf(next))
   const area = { row, column, rows: data.length, columns: width }
   for (const span of next.spans) {
     const cut =
@@ -1082,7 +1099,7 @@ export function pasteGrid(
     }
   }
   data.forEach((line, dr) => {
-    line.forEach((text, dc) => {
+    line.slice(0, width).forEach((text, dc) => {
       next.rows[row + dr]![column + dc] = text
     })
   })
