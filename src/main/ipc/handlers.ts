@@ -3,6 +3,7 @@ import type { Handlers } from '@shared/ipc'
 import type { AppMenu, MenuSpecItem } from '@shared/menu'
 import type { LookupRequest, LookupResult } from '@core/thesaurus/lookup'
 import { IpcFailure } from '@shared/ipc'
+import type { UnsavedQuestion } from '../flush'
 import { isAllowedExternalUrl } from '../security/external'
 import { unwrap } from '../services/projectHost'
 import type { ProjectHost } from '../services/projectHost'
@@ -14,14 +15,6 @@ import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
 import type { createTemplateStore } from '../services/templateStore'
 
-/** What the renderer asks when unsaved text could not be written and the window is closing. */
-export interface UnsavedQuestion {
-  message: string
-  detail: string
-  cancel: string
-  discard: string
-}
-
 export interface HandlerDeps {
   host: ProjectHost
   settings: SettingsStore
@@ -31,6 +24,8 @@ export interface HandlerDeps {
   pandoc: ReturnType<typeof createPandocExporter>
   templates: ReturnType<typeof createTemplateStore>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
+  /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
+  flushStarted: (pending: UnsavedQuestion | null) => void
   /** Called when the renderer reports that unsaved text was written, or could not be (`unsaved`). */
   flushDone: (unsaved: UnsavedQuestion | null) => void
   openExternal: (url: string) => Promise<void>
@@ -65,6 +60,7 @@ export function createHandlers({
   pandoc,
   templates,
   synonyms,
+  flushStarted,
   flushDone,
   openExternal,
   reveal,
@@ -119,6 +115,10 @@ export function createHandlers({
         return {}
       },
       windowChrome: () => windowChrome(),
+      flushStarted: ({ pending }) => {
+        flushStarted(pending)
+        return {}
+      },
       flushDone: ({ unsaved }) => {
         flushDone(unsaved ?? null)
         return {}

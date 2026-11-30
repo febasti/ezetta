@@ -158,6 +158,19 @@ class ProjectStore {
     // The window is closing: write what is unsaved. What could not be written (a full disk, a
     // folder that is gone) is not given up silently: the question goes back with the answer.
     window.api.on.app.flushRequested(() => {
+      const path = editor.path
+      // Said at once, so the main process knows the page is at it and waits for a slow disk; the
+      // question is the one to ask if the writing does not end.
+      const pending =
+        editor.hasUnsaved && path !== null
+          ? {
+              message: i18n.t('quit.saving.message'),
+              detail: i18n.t('quit.saving.detail', { name: this.sheetLabel(path) }),
+              cancel: i18n.t('quit.unsaved.cancel'),
+              discard: i18n.t('quit.saving.close'),
+            }
+          : null
+      void window.api.app.flushStarted({ pending })
       void editor.flush().finally(() => {
         const path = editor.path
         const unsaved =

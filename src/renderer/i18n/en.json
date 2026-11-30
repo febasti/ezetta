@@ -1136,5 +1136,8 @@
   "quit.unsaved.message": "Your latest changes could not be saved.",
   "quit.unsaved.detail": "The sheet “{name}” could not be written. The disk may be full, or the folder out of reach. If you close now, the changes are lost.",
   "quit.unsaved.cancel": "Back to the text",
+  "quit.saving.message": "Your latest changes are not saved yet.",
+  "quit.saving.detail": "The sheet “{name}” is still being written, and the disk does not answer. If you close now, the changes may be lost.",
+  "quit.saving.close": "Close anyway",
   "quit.unsaved.discard": "Discard changes"
 }

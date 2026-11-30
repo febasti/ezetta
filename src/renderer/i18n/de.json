@@ -1136,5 +1136,8 @@
   "quit.unsaved.message": "Deine letzten Änderungen konnten nicht gespeichert werden.",
   "quit.unsaved.detail": "Der Abschnitt „{name}“ ließ sich nicht schreiben. Vielleicht ist der Datenträger voll oder der Ordner nicht erreichbar. Wenn du jetzt schließt, gehen die Änderungen verloren.",
   "quit.unsaved.cancel": "Zurück zum Text",
+  "quit.saving.message": "Deine letzten Änderungen sind noch nicht gespeichert.",
+  "quit.saving.detail": "Der Abschnitt „{name}“ wird noch geschrieben, und der Datenträger antwortet nicht. Wenn du jetzt schließt, können die Änderungen verloren gehen.",
+  "quit.saving.close": "Trotzdem schließen",
   "quit.unsaved.discard": "Änderungen verwerfen"
 }

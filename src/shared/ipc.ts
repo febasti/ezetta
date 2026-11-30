@@ -205,6 +205,15 @@ const bibliographySchema = z
     ),
   })
   .strict()
+/** A question the main process asks before a window closes with text that is not on disk, in the writer's language. */
+const unsavedQuestion = z
+  .object({
+    message: z.string().max(300),
+    detail: z.string().max(1000),
+    cancel: z.string().max(100),
+    discard: z.string().max(100),
+  })
+  .strict()
 /**
  * The drawing of one formula, or why there is none. A formula that does not compile is not an IPC
  * failure: it comes back as data, to show next to the text field.
@@ -238,26 +247,24 @@ export const ipc = {
       empty,
     ),
     /**
+     * The renderer's first answer to `app.flushRequested`, sent at once: it has begun to write
+     * unsaved text. The main process then waits for the writing as long as a slow disk takes.
+     * `pending` is the question it asks if the writing does not end in that time; null when
+     * nothing is unsaved.
+     */
+    flushStarted: defineInvoke(
+      'app:flush-started',
+      z.object({ pending: unsavedQuestion.nullable() }).strict(),
+      empty,
+    ),
+    /**
      * The renderer answers `app.flushRequested` with this once unsaved text is written. When some
      * could not be written, `unsaved` holds the question the main process asks before the window
      * closes (in the writer's language): go back to the text, or close and lose the changes.
      */
     flushDone: defineInvoke(
       'app:flush-done',
-      z
-        .object({
-          unsaved: z
-            .object({
-              message: z.string().max(300),
-              detail: z.string().max(1000),
-              cancel: z.string().max(100),
-              discard: z.string().max(100),
-            })
-            .strict()
-            .nullable()
-            .optional(),
-        })
-        .strict(),
+      z.object({ unsaved: unsavedQuestion.nullable().optional() }).strict(),
       empty,
     ),
     /** Shows a context menu as the system's own, and answers with the item chosen (null if none). */
@@ -850,7 +857,7 @@ export const ipc = {
 
 export const events = {
   app: {
-    /** The window is closing: write unsaved text, then call `app.flushDone`. */
+    /** The window is closing: call `app.flushStarted`, write unsaved text, then call `app.flushDone`. */
     flushRequested: defineEvent('app:flush-requested', empty),
     /** The application menu's "Settings …" (macOS): the renderer opens its settings window. */
     settingsRequested: defineEvent('app:settings-requested', empty),

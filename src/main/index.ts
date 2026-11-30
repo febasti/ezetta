@@ -14,7 +14,8 @@ import {
   launchServer,
 } from './services/languageTool'
 import { createHandlers } from './ipc/handlers'
-import type { UnsavedQuestion } from './ipc/handlers'
+import { awaitFlush } from './flush'
+import type { FlushWait } from './flush'
 import { registerIpc } from './ipc/register'
 import { installApplicationMenu, setApplicationMenu } from './menu'
 import { popupNativeMenu } from './services/nativeMenu'
@@ -79,28 +80,25 @@ const pageReloads = reloadLimit()
 /** The window's page, while there is one: a closed window's `webContents` throws when read. */
 const contents = (): Electron.WebContents | undefined =>
   mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined
-let resolveFlush: ((unsaved: UnsavedQuestion | null) => void) | null = null
+/** The wait for the page that is writing unsaved text, while there is one. */
+let flushWait: FlushWait | null = null
 /** Set once the quit sequence has written unsaved text, so quitting can go ahead. */
 let quitFlushed = false
 /** The flush that is running: a quit while a window is closing waits for the same answer. */
 let flushing: Promise<boolean> | null = null
 
 /**
- * Asks the renderer to write unsaved text, and waits for its answer (at most a few seconds: a page
- * that does not answer cannot save anything either). When some text could not be written, the
- * writer is asked whether to go back to it or to close and lose it. Resolves true when the window
- * may close.
+ * Asks the renderer to write unsaved text, and waits for it (`flush.ts`: briefly for a page that
+ * does not answer, which cannot save anything either; as long as a slow disk takes for one that
+ * says it is writing). When some text could not be written, or is still not written at the end of
+ * the wait, the writer is asked whether to go back to it or to close and lose it. Resolves true
+ * when the window may close.
  */
 function requestFlush(window: BrowserWindow): Promise<boolean> {
-  flushing ??= new Promise<UnsavedQuestion | null>((resolve) => {
-    const timer = setTimeout(() => resolve(null), 3000)
-    resolveFlush = (unsaved) => {
-      clearTimeout(timer)
-      resolveFlush = null
-      resolve(unsaved)
-    }
-    sendEvent(window.webContents, events.app.flushRequested, {})
-  })
+  if (flushing) return flushing
+  const wait = awaitFlush(() => sendEvent(window.webContents, events.app.flushRequested, {}))
+  flushWait = wait
+  flushing = wait.answer
     .then(async (unsaved) => {
       if (!unsaved || window.isDestroyed()) return true
       const { response } = await dialog.showMessageBox(window, {
@@ -118,7 +116,10 @@ function requestFlush(window: BrowserWindow): Promise<boolean> {
       log('could not ask about unsaved text', cause)
       return true
     })
-    .finally(() => (flushing = null))
+    .finally(() => {
+      flushing = null
+      if (flushWait === wait) flushWait = null
+    })
   return flushing
 }
 
@@ -200,6 +201,8 @@ void app.whenReady().then(async () => {
   })
   app.on('render-process-gone', (_event, page, details) => {
     log(`page process gone: ${details.reason} (exit code ${details.exitCode})`)
+    // A page that was asked to write before its window closes will not answer any more.
+    flushWait?.done(null)
     // The window would stay empty: its page is loaded again. What was typed is on disk up to the
     // last autosave, and the project is still open here.
     if (details.reason === 'clean-exit' || page.isDestroyed()) return
@@ -389,7 +392,8 @@ void app.whenReady().then(async () => {
       pandoc,
       templates,
       synonyms: (request) => lookupSynonyms({ morph, thesaurus }, request),
-      flushDone: (unsaved) => resolveFlush?.(unsaved),
+      flushStarted: (pending) => flushWait?.started(pending),
+      flushDone: (unsaved) => flushWait?.done(unsaved),
       openExternal: (url) => shell.openExternal(url),
       reveal: (absPath) => shell.showItemInFolder(absPath),
       revealLog: () => {
