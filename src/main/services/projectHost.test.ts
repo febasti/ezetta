@@ -643,6 +643,24 @@ describe('ProjectHost backup', () => {
     expect((await again.backupStatus()).lastAt).not.toBeNull()
   })
 
+  it('stops a backup that is still running when the project closes, and leaves nothing half-written', async () => {
+    const host = makeHost({ backupCloseMs: 0 })
+    await host.pickAndOpen('x')
+    pickedBackup = folder
+    await host.chooseBackupFolder('x')
+    const made = await readdir(folder)
+    expect(made).toHaveLength(1)
+    // Enough to copy that the backup is at work when the project closes.
+    await mkdir(join(projectDir, 'assets'), { recursive: true })
+    for (let i = 0; i < 40; i += 1)
+      await writeFile(join(projectDir, 'assets', `bild-${i}.png`), Buffer.alloc(400_000, i))
+    const running = host.runBackup(true)
+    await host.close()
+    expect(await running).toBe('unreachable')
+    // Its hidden file is gone, and the backup made before is all there is.
+    expect(await readdir(folder)).toEqual(made)
+  })
+
   it('reports a folder that is not there (a drive that is unplugged) without failing', async () => {
     const host = makeHost()
     await host.pickAndOpen('x')

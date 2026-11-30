@@ -99,6 +99,28 @@ describe('ProjectBackup', () => {
     expect(await readdir(folder)).toEqual([])
   })
 
+  it('removes what a backup left half-written long ago, and nothing else', async () => {
+    const left = '.Dissertation 2026-10-11 09.00.zip.tmp'
+    const beingWritten = '.Dissertation 2026-10-12 14.20 (Laptop).zip.tmp'
+    const ofAnother = '.Roman 2026-10-01 09.00.zip.tmp'
+    const notOurs = '.notizen.tmp'
+    const hoursAgo: [string, number][] = [
+      [left, 5],
+      [beingWritten, 0.2],
+      [ofAnother, 50],
+      [notOurs, 50],
+    ]
+    for (const [name, hours] of hoursAgo) {
+      const when = new Date(clock - hours * 3_600_000)
+      await writeFile(join(folder, name), 'half')
+      await utimes(join(folder, name), when, when)
+    }
+    await backup().run()
+    expect((await readdir(folder)).sort()).toEqual(
+      [beingWritten, ofAnother, notOurs, 'Dissertation 2026-10-12 14.30.zip'].sort(),
+    )
+  })
+
   it('still finds its backups after the project was renamed, and thins them out with the new ones', async () => {
     const b = backup()
     await b.run()

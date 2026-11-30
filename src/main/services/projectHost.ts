@@ -69,6 +69,8 @@ export interface ProjectHostDeps {
   /** Milliseconds between the checks whether a backup is due, and before the first (tests change them). */
   backupCheckMs?: number
   firstBackupDelayMs?: number
+  /** Milliseconds a backup may take while the project closes, before it is stopped (tests change it). */
+  backupCloseMs?: number
 }
 
 /** Turns a failed core outcome into the typed failure the IPC layer sends to the renderer. */
@@ -94,6 +96,8 @@ export class ProjectHost {
     backupTimer: NodeJS.Timeout | null
     backupRunning: boolean
     backupJob: Promise<BackupOutcome['status']> | null
+    /** Stops the backup that is running (the project is closing). */
+    backupAbort: AbortController | null
     backupError: string | null
     /** The other computers' newest backup, as the window was last told. */
     backupElsewhere: string
@@ -286,15 +290,21 @@ export class ProjectHost {
   private async closeNow(): Promise<void> {
     const current = this.open_
     if (current) {
-      // The last state of the project is kept as a version, before anything else lets go of it.
       if (current.timer) clearInterval(current.timer)
       if (current.backupTimer) clearInterval(current.backupTimer)
+      // What the editor sent to be written is on disk before anything lets go of the project: the
+      // last version holds it, and quitting does not cut a save short.
+      await current.session.idle()
+      // A backup that is running is not left to be cut off in the middle by the quit.
+      const stopped = await this.settleBackup(current)
+      // The last state of the project is kept as a version, before anything else lets go of it.
       if (current.session.historyEnabled())
         await current.history
           .snapshot('auto')
           .catch((cause) => this.deps.log('version failed', cause))
-      // The last state is backed up too, if it changed; a big project must not hold the closing up.
-      await this.backupAtClose(current)
+      // The last state is backed up too, if it changed; a big project must not hold the closing up
+      // (one that had to be stopped a moment ago would not finish now either).
+      if (!stopped) await this.backupAtClose(current)
     }
     this.open_ = null
     this.lastSent = ''
@@ -510,6 +520,7 @@ export class ProjectHost {
       backupTimer: null,
       backupRunning: false,
       backupJob: null,
+      backupAbort: null,
       backupError: null,
       backupElsewhere: 'null',
     }
@@ -568,10 +579,40 @@ export class ProjectHost {
     if (!config || open.backupRunning) return
     try {
       if ((await open.backup.fingerprint()) === config.lastFingerprint) return
-      await open.history.hold(() => open.backup.run({ signal: AbortSignal.timeout(8000) }))
+      await open.history.hold(() =>
+        open.backup.run({ signal: AbortSignal.timeout(this.deps.backupCloseMs ?? 8000) }),
+      )
     } catch (cause) {
       this.deps.log('backup at close failed', cause)
     }
+  }
+
+  /**
+   * A backup that is running while the project closes: it gets as long as the one made at closing
+   * and is stopped then, which removes the file it was writing. Left alone it would be cut off by
+   * the quit, and its half-written file would stay in the backup folder. True when it was stopped.
+   */
+  private async settleBackup(open: NonNullable<ProjectHost['open_']>): Promise<boolean> {
+    const job = open.backupJob
+    if (!job) return false
+    const limit = this.deps.backupCloseMs ?? 8000
+    let stopped = false
+    const stop = setTimeout(() => {
+      stopped = true
+      open.backupAbort?.abort()
+    }, limit)
+    // Told to stop, it has a moment to remove its file. A disk that does not answer at all must
+    // not keep the project from closing: then the wait ends without it.
+    let giveUp: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      job.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        giveUp = setTimeout(resolve, limit + 2000)
+      }),
+    ])
+    clearTimeout(stop)
+    clearTimeout(giveUp)
+    return stopped
   }
 
   /** The conflict copies in the project folder (see `conflictCopies.ts`). */
@@ -698,18 +739,25 @@ export class ProjectHost {
   ): Promise<BackupOutcome['status']> {
     open.backupRunning = true
     open.backupError = null
+    const stop = new AbortController()
+    open.backupAbort = stop
     await this.emitBackup()
     let status: BackupOutcome['status']
     try {
       // The store's files stay where they are while the backup copies them (no packing).
-      status = (await open.history.hold(() => open.backup.run({ force }))).status
+      status = (await open.history.hold(() => open.backup.run({ force, signal: stop.signal })))
+        .status
       if (status === 'unreachable') open.backupError = 'unreachable'
     } catch (cause) {
-      this.deps.log('backup failed', cause)
-      open.backupError = cause instanceof Error ? cause.message : String(cause)
       status = 'unreachable'
+      if (stop.signal.aborted) this.deps.log('the backup was stopped: the project is closing')
+      else {
+        this.deps.log('backup failed', cause)
+        open.backupError = cause instanceof Error ? cause.message : String(cause)
+      }
     } finally {
       open.backupRunning = false
+      open.backupAbort = null
     }
     await this.emitBackup()
     return status

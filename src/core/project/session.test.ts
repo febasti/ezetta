@@ -229,6 +229,21 @@ describe('reading and writing sheets', () => {
     expect(fs.files.get('content/methoden/design.typ')).toBe('Meins.')
   })
 
+  it('says when everything asked of it so far is done, for closing after a save', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const path = 'methoden/design.typ'
+    const saving = session.writeSheet(path, 'Der letzte Satz.')
+    expect(fs.files.get(`content/${path}`)).toBe('Design der Studie hier.')
+    await session.idle()
+    expect(fs.files.get(`content/${path}`)).toBe('Der letzte Satz.')
+    expect((await saving).ok).toBe(true)
+    // A save that fails does not keep the session from saying so.
+    fs.failWrite = () => true
+    void session.writeSheet(path, 'Nicht zu schreiben.')
+    await expect(session.idle()).resolves.toBeUndefined()
+  })
+
   it('reports a failed write as an error and keeps the old file', async () => {
     const fs = project()
     const session = await open(fs)

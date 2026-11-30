@@ -1173,6 +1173,14 @@ export class ProjectSession {
 
   // --- internals ----------------------------------------------------------------------------
 
+  /**
+   * Resolves once everything asked of the session so far is done: a save that is still being
+   * written is on disk then (or has failed, which its caller hears). Never rejects.
+   */
+  idle(): Promise<void> {
+    return this.queue.then(() => undefined)
+  }
+
   /** Runs `fn` after all earlier operations finished, so commands never interleave. */
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.then(fn, fn)

@@ -40,6 +40,13 @@ export interface BackupNote {
   at: number
 }
 
+/**
+ * A half-written backup that nothing has written to for this long is left over from an app that was
+ * ended in the middle of it, and is removed. One that another computer is writing into the same
+ * folder is younger: a backup that runs touches its file all the time.
+ */
+const STALE_TEMP_MS = 60 * 60 * 1000
+
 /** Folders and files of the project that are not backed up: made again by the export, or from outside. */
 const SKIPPED_TOP_LEVEL = new Set(['_build', 'node_modules'])
 
@@ -168,6 +175,7 @@ export class ProjectBackup {
       const config = this.deps.config()
       if (!config) return { status: 'no_folder' }
       if ((await this.folderProblem(config.folder)) !== null) return { status: 'unreachable' }
+      await this.sweep(config.folder)
       const fingerprint = await this.fingerprint()
       if (!options.force && fingerprint === config.lastFingerprint) return { status: 'unchanged' }
 
@@ -193,6 +201,24 @@ export class ProjectBackup {
       await this.thin(time)
       return { status: 'done', file: name }
     })
+  }
+
+  /**
+   * Removes what backups of this project left half-written in the folder (the hidden file a backup
+   * is written to before it gets its name), when the app was ended while one was being made.
+   * Nothing else in the folder is looked at, and nothing that is still being written.
+   */
+  private async sweep(folder: string): Promise<void> {
+    for (const name of await readdir(folder).catch(() => [] as string[])) {
+      const backup = /^\.(.+\.zip)\.tmp$/.exec(name)?.[1]
+      if (!backup || this.readName(backup) === null) continue
+      const file = join(folder, name)
+      const info = await stat(file).catch(() => null)
+      if (info?.isFile() && this.now() - info.mtimeMs > STALE_TEMP_MS)
+        await unlink(file).catch((cause) =>
+          this.deps.log?.('a half-written backup could not be removed', cause),
+        )
+    }
   }
 
   private computerName(): string {
