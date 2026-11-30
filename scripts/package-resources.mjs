@@ -3,7 +3,8 @@
 //
 //   typst/typst     the Typst compiler (the one in EZETTA_TYPST, else on the PATH; 0.15.1, the
 //                   version the golden tests pin); `typst.exe` on Windows
-//   languagetool/   LanguageTool from `.dev/languagetool`, with the data of German and English only
+//   languagetool/   LanguageTool from `.dev/languagetool`, with the data of German and English only,
+//                   and the settings the app starts its server with (tools/languagetool)
 //   java/           a Java runtime trimmed with jlink, from the JDK in EZETTA_JDK, else the one
 //                   `java_home` finds on macOS (17+), else JAVA_HOME
 //   morph/          the synonyms' morphology helper, compiled against that LanguageTool, and the
@@ -147,6 +148,11 @@ function languageTool() {
     recursive: true,
     filter: (path) => !unused(relative(from, path)),
   })
+  // The settings the app starts the server with (what it keeps between requests).
+  copyFileSync(
+    join(root, 'tools', 'languagetool', 'server.properties'),
+    join(out, 'languagetool', 'server.properties'),
+  )
   step(`LanguageTool: ${name}, with the data of German and English only`)
 }
 
@@ -222,6 +228,8 @@ async function smokeTest() {
       'Guard',
       '--port',
       String(port),
+      '--config',
+      join(out, 'languagetool', 'server.properties'),
     ],
     { cwd: join(out, 'languagetool'), stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true },
   )

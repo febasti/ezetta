@@ -282,8 +282,46 @@ describe('the LanguageTool service', () => {
 })
 
 // With LanguageTool in `.dev/languagetool` and Java installed, one real check goes all the way.
-import { freePort, launchServer } from './languageTool'
+import { readFileSync } from 'node:fs'
+import { CONCURRENCY, freePort, launchServer, serverArguments } from './languageTool'
 import { prepareMorph } from './morph'
+
+const SERVER_CONFIG = resolve('tools/languagetool/server.properties')
+
+describe('how the server is started', () => {
+  it('through the guard and with its settings, when they are there', () => {
+    const args = serverArguments(8123, '/app/morph', '/app/languagetool/server.properties')
+    expect(args.slice(-6)).toEqual([
+      ['/app/morph', 'languagetool-server.jar'].join(process.platform === 'win32' ? ';' : ':'),
+      'Guard',
+      '--port',
+      '8123',
+      '--config',
+      '/app/languagetool/server.properties',
+    ])
+    expect(serverArguments(8123, null, null).slice(-4)).toEqual([
+      'languagetool-server.jar',
+      'org.languagetool.server.HTTPServer',
+      '--port',
+      '8123',
+    ])
+  })
+
+  it('keeps as many rule sets as requests go out at a time, and the sentences it checked', () => {
+    const settings = new Map(
+      readFileSync(SERVER_CONFIG, 'utf8')
+        .split('\n')
+        .filter((line) => line.trim() !== '' && !line.startsWith('#'))
+        .map((line) => line.split('=') as [string, string]),
+    )
+    expect(settings.get('pipelineCaching')).toBe('true')
+    expect(Number(settings.get('maxPipelinePoolSize'))).toBe(CONCURRENCY)
+    expect(Number(settings.get('cacheSize'))).toBeGreaterThan(0)
+    // Both are kept for longer than the server sits unused before it is stopped.
+    expect(Number(settings.get('pipelineExpireTimeInSeconds'))).toBeGreaterThanOrEqual(600)
+    expect(Number(settings.get('cacheTTLSeconds'))).toBeGreaterThanOrEqual(600)
+  })
+})
 
 const installation = findInstallation({
   appPath: process.cwd(),
@@ -301,7 +339,7 @@ describe.skipIf(!installation)('with the real LanguageTool server', () => {
     })
     const service = createLanguageTool({
       find: () => installation,
-      launch: (found, port) => launchServer(found, port, classes),
+      launch: (found, port) => launchServer(found, port, classes, SERVER_CONFIG),
       freePort,
       fetch,
       log: () => undefined,
@@ -326,6 +364,39 @@ describe.skipIf(!installation)('with the real LanguageTool server', () => {
       const source = 'Wie @smith2020 zeigt, ist das ein Tesst.'
       const found = result.results[0]!.map((m) => source.slice(m.offset, m.offset + m.length))
       expect(found).toContain('Tesst')
+    } finally {
+      await service.stop()
+    }
+  }, 60_000)
+
+  it('answers a sheet the same when it is asked again, from what it kept', async () => {
+    const service = createLanguageTool({
+      find: () => installation,
+      launch: (found, port) => launchServer(found, port, undefined, SERVER_CONFIG),
+      freePort,
+      fetch,
+      log: () => undefined,
+    })
+    try {
+      const request = {
+        language: 'de-DE',
+        level: 'default' as const,
+        disabledRules: [],
+        disabledCategories: [],
+        units: [
+          'Das ist ein Tesst mit einem Fehler.',
+          'Hier steht steht ein Wort doppelt.',
+          'Dieser Satz ist in Ordnung.',
+          'Er isst gerne, den er hat Hunger.',
+          'Noch ein Absatz, der der Prüfung dient.',
+        ].map((text) => [{ text }]),
+      }
+      const first = await service.check(request)
+      const again = await service.check(request)
+      expect(first.ok && first.results.every((unit) => unit !== null)).toBe(true)
+      // The misspelt word and the doubled one, at the least.
+      expect(first.ok && first.results.filter((unit) => unit!.length > 0).length).toBeGreaterThan(1)
+      expect(again).toEqual(first)
     } finally {
       await service.stop()
     }

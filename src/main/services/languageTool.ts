@@ -106,7 +106,8 @@ export interface LanguageToolDeps {
   /**
    * The server is stopped after this long without a check, because it holds several hundred
    * megabytes (the Java process is by far the largest part of the app's memory), and started again
-   * by the next check, which takes about a second. To everyone else it stays "ready".
+   * by the next check: about a second until it answers, and five more until it has read a
+   * language's rules for the first check. To everyone else it stays "ready".
    */
   idleStopMs?: number
 }
@@ -114,7 +115,13 @@ export interface LanguageToolDeps {
 /** How long the server may sit unused before it gives its memory back. */
 const IDLE_STOP_MS = 3 * 60 * 1000
 const MAX_RESTARTS = 3
-const CONCURRENCY = 4
+/**
+ * Requests to the server at a time. The server keeps the rule sets it has set up, one for each
+ * request that runs at a time (`tools/languagetool/server.properties` says how many it keeps, and
+ * a test holds the two together). With them kept, two at a time check a sheet as fast as four,
+ * and each one kept is memory.
+ */
+export const CONCURRENCY = 2
 const responseSchema = z.object({ matches: z.array(checkerMatchSchema) })
 
 export function createLanguageTool(deps: LanguageToolDeps): ProofService {
@@ -320,29 +327,51 @@ export const jvmFlags = (heapMb: number): string[] => [
 const GUARD = 'Guard'
 
 /**
+ * What Java is started with for the server on `port`: through the guard when its classes are
+ * given, and with the server's settings (`--config`) when the file is.
+ */
+export function serverArguments(
+  port: number,
+  guardClasses: string | null,
+  configFile: string | null,
+): string[] {
+  return [
+    ...jvmFlags(768),
+    '-cp',
+    guardClasses !== null
+      ? [guardClasses, 'languagetool-server.jar'].join(delimiter)
+      : 'languagetool-server.jar',
+    guardClasses !== null ? GUARD : 'org.languagetool.server.HTTPServer',
+    '--port',
+    String(port),
+    ...(configFile !== null ? ['--config', configFile] : []),
+  ]
+}
+
+/**
  * Starts `java -cp languagetool-server.jar org.languagetool.server.HTTPServer`. With the guard's
  * class in `guardClasses` the server is started through it and ends when this process does, even
  * one that crashed or was forced to quit: the guard waits for the end of its standard input, which
  * is held open here and never written to. Without the class the server is started as it is.
+ *
+ * `configFile` is the file of the server's settings (`tools/languagetool/server.properties`): with
+ * it the server keeps what it set up and what it checked between requests, which makes a request
+ * some eight times faster. Without the file it runs as it comes.
  */
 export function launchServer(
   installation: Installation,
   port: number,
   guardClasses?: string,
+  configFile?: string,
 ): ServerProcess {
   const guarded = guardClasses !== undefined && existsSync(join(guardClasses, `${GUARD}.class`))
   const child: ChildProcess = spawn(
     installation.java,
-    [
-      ...jvmFlags(768),
-      '-cp',
-      guarded
-        ? [guardClasses, 'languagetool-server.jar'].join(delimiter)
-        : 'languagetool-server.jar',
-      guarded ? GUARD : 'org.languagetool.server.HTTPServer',
-      '--port',
-      String(port),
-    ],
+    serverArguments(
+      port,
+      guarded ? guardClasses : null,
+      configFile !== undefined && existsSync(configFile) ? configFile : null,
+    ),
     {
       cwd: installation.home,
       stdio: [guarded ? 'pipe' : 'ignore', 'ignore', 'ignore'],

@@ -250,6 +250,9 @@ export function startLanguageTool(home: string): {
         'org.languagetool.server.HTTPServer',
         '--port',
         String(port),
+        // With the settings the app starts its own server with.
+        '--config',
+        resolve('tools/languagetool/server.properties'),
       ],
       { cwd: home, stdio: 'ignore' },
     )

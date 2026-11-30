@@ -273,12 +273,17 @@ void app.whenReady().then(async () => {
   // that happened. Packaging ships the class; development compiles it (it needs `javac`), and
   // until it is there the server starts without it.
   const guardClasses = resourceDir('morph', '.dev/morph')
+  // The server's settings: what it keeps between requests (a file of the app, read where it is).
+  const serverConfig = resourceDir(
+    join('languagetool', 'server.properties'),
+    join('tools', 'languagetool', 'server.properties'),
+  )
   const guardSource = app.isPackaged ? null : join(app.getAppPath(), 'tools', 'morph', 'Guard.java')
   const proof = createLanguageTool({
     find: findLanguageTool,
     launch: (installation, port) => {
       if (guardSource) void prepareMorph({ source: guardSource, out: guardClasses, installation })
-      return launchServer(installation, port, guardClasses)
+      return launchServer(installation, port, guardClasses, serverConfig)
     },
     freePort,
     ...(runningPort > 0 ? attachedServer(runningPort) : {}),
