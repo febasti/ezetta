@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { writeFileAtomic } from './rootedFs'
+import { dirname, join } from 'node:path'
+import { renameRetrying, writeFileAtomic } from './rootedFs'
 
 export interface RecentProject {
   path: string
@@ -37,8 +37,12 @@ export interface WindowState {
 export type AppTheme = 'light' | 'dark' | 'sepia' | 'system'
 const THEMES: readonly AppTheme[] = ['light', 'dark', 'sepia', 'system']
 
-/** App-level settings in the user data folder. Corrupt or missing files are replaced by defaults,
- * because nothing in here is the writer's text. */
+/**
+ * App-level settings in the user data folder. A missing file means the defaults. A file that can no
+ * longer be read as settings (cut off by a crash of the computer, half synced) means the defaults
+ * too, but it is moved aside first and never written over: the personal dictionary and the backup
+ * folders are the writer's, and may still be got out of it by hand.
+ */
 export class SettingsStore {
   private recent: RecentProject[] = []
   /** The personal dictionary: words the spelling check accepts in every project. */
@@ -54,13 +58,24 @@ export class SettingsStore {
   private computer: string | null = null
   private readonly file: string
 
-  constructor(userDataDir: string) {
+  constructor(
+    userDataDir: string,
+    private readonly log?: (message: string, cause?: unknown) => void,
+  ) {
     this.file = join(userDataDir, 'settings.json')
   }
 
   async load(): Promise<void> {
+    let text: string
     try {
-      const data: unknown = JSON.parse(await readFile(this.file, 'utf8'))
+      text = await readFile(this.file, 'utf8')
+    } catch {
+      return // no settings yet: the defaults stand
+    }
+    try {
+      const data: unknown = JSON.parse(text)
+      if (typeof data !== 'object' || data === null || Array.isArray(data))
+        throw new Error('not a table of settings')
       const stored = (data as { words?: unknown }).words
       this.words = Array.isArray(stored)
         ? stored.filter((w): w is string => typeof w === 'string')
@@ -107,13 +122,31 @@ export class SettingsStore {
       const computer = (data as { computer?: unknown }).computer
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
-    } catch {
+    } catch (cause) {
       this.recent = []
       this.words = []
       this.backups = {}
       this.window = null
       this.theme = null
       this.reopenLast = false
+      this.computer = null
+      // An empty file holds nothing to keep.
+      if (text.trim() !== '') await this.setAside(cause)
+    }
+  }
+
+  /**
+   * Moves the settings file that could not be read out of the way (`settings-damaged-<when>.json`
+   * beside it), so that the next save starts a new file instead of writing over this one.
+   */
+  private async setAside(cause: unknown): Promise<void> {
+    const when = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
+    const aside = join(dirname(this.file), `settings-damaged-${when}.json`)
+    try {
+      await renameRetrying(this.file, aside)
+      this.log?.(`the settings could not be read and were set aside: ${aside}`, cause)
+    } catch (failed) {
+      this.log?.('the settings could not be read, and could not be set aside', failed)
     }
   }
 

@@ -213,7 +213,7 @@ void app.whenReady().then(async () => {
     log(`${details.type} process gone: ${details.reason} (exit code ${details.exitCode})`),
   )
 
-  const settings = new SettingsStore(app.getPath('userData'))
+  const settings = new SettingsStore(app.getPath('userData'), log)
   await settings.load()
 
   const host = new ProjectHost({
