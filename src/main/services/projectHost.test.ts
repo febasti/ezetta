@@ -1,10 +1,21 @@
-import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_VERSIONED_BYTES } from '@core/history/versions'
 import type { BackupStatusDto } from '@shared/backup'
 import type { ProjectChangedDto } from '@shared/project'
+import { ProjectHistory } from './history'
 import { ProjectHost } from './projectHost'
 import { SettingsStore } from './settings'
 
@@ -29,8 +40,18 @@ const backupEvents: BackupStatusDto[] = []
 /** One store for the test, as the app has one for all projects (a host made later sees what an earlier one saved). */
 let settings: SettingsStore
 
-function makeHost(options: { versions?: boolean; backups?: boolean } = {}): ProjectHost {
+function makeHost(
+  options: {
+    versions?: boolean
+    backups?: boolean
+    /** The versions of the project, when a test needs its own (one that fails, say). */
+    history?: (root: string) => ProjectHistory
+    backupCloseMs?: number
+  } = {},
+): ProjectHost {
   return new ProjectHost({
+    ...(options.history ? { history: options.history } : {}),
+    ...(options.backupCloseMs !== undefined ? { backupCloseMs: options.backupCloseMs } : {}),
     backupCheckMs: options.backups ? 50 : 3_600_000,
     firstBackupDelayMs: options.backups ? 10 : 3_600_000,
     emitBackup: (status) => void backupEvents.push(status),
@@ -395,6 +416,63 @@ describe('ProjectHost versions', () => {
     expect((await host.compareVersion(restoreVersion.id, path)).version).toBe(
       '= Neu\n\nNeuer Text.\n',
     )
+  })
+
+  it('compares only files of the project, whatever path it is asked for', async () => {
+    const host = makeHost()
+    await host.pickAndOpen('x')
+    const saved = await host.takeVersion('named', 'X')
+    await writeFile(join(base, 'geheim.txt'), 'nicht für die App')
+    for (const path of ['../geheim.txt', 'content/../../geheim.txt', '/etc/hosts', ''])
+      await expect(host.compareVersion(saved!.id, path), path).rejects.toMatchObject({
+        code: 'invalid_path',
+      })
+    // A link in the project that leads out of it is not followed either.
+    await symlink(join(base, 'geheim.txt'), join(projectDir, 'content', 'link.typ'))
+    expect(await host.compareVersion(saved!.id, 'content/link.typ')).toMatchObject({
+      version: null,
+      current: null,
+    })
+  })
+
+  it('puts a file into the trash before a restore writes over it, when no version holds it', async () => {
+    const path = 'content/neu.typ'
+    const sheet = join(projectDir, path)
+    // No version can be taken of the state before (the store cannot be written, say).
+    const host = makeHost({
+      history: (root) => {
+        const history = new ProjectHistory(root)
+        const take = history.snapshot.bind(history)
+        history.snapshot = (kind, name) =>
+          kind === 'restore' ? Promise.reject(new Error('no room')) : take(kind, name)
+        return history
+      },
+    })
+    await host.pickAndOpen('x')
+    await writeFile(sheet, '= Alt\n')
+    const saved = await host.takeVersion('named', 'Alt')
+    await writeFile(sheet, '= Neu, in keiner Fassung\n')
+    await host.restoreVersion(saved!.id, path)
+    expect(await readFile(sheet, 'utf8')).toBe('= Alt\n')
+    expect(trashed).toEqual([sheet])
+    // The same for the whole project.
+    trashed.length = 0
+    await writeFile(sheet, '= Wieder neu\n')
+    expect(await host.restoreAllFromVersion(saved!.id, false)).toMatchObject({ restored: 1 })
+    expect(trashed).toEqual([sheet])
+  })
+
+  it('puts a file too large for the versions into the trash before a restore writes over it', async () => {
+    const host = makeHost()
+    await host.pickAndOpen('x')
+    const path = 'assets/bild.png'
+    await mkdir(join(projectDir, 'assets'), { recursive: true })
+    await writeFile(join(projectDir, path), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]))
+    const saved = await host.takeVersion('named', 'Kleines Bild')
+    await writeFile(join(projectDir, path), Buffer.alloc(MAX_VERSIONED_BYTES + 1, 7))
+    await host.restoreVersion(saved!.id, path)
+    expect((await readFile(join(projectDir, path))).length).toBe(5)
+    expect(trashed).toEqual([join(projectDir, path)])
   })
 
   it('brings back a sheet that was deleted', async () => {

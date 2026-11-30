@@ -3,12 +3,13 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MAX_ASSET_BYTES } from '@core/project/assets'
-import { SHEET_EXT, newSheetName } from '@core/project/paths'
+import { SHEET_EXT, isSafeRelativePath, newSheetName } from '@core/project/paths'
+import type { FileSystem } from '@core/ports'
 import { ProjectSession } from '@core/project/session'
 import type { OpError, Outcome, ProjectSnapshot } from '@core/project/session'
 import { IpcFailure } from '@shared/ipc'
 import type { ProjectChangedDto } from '@shared/project'
-import { isInside } from '../security/paths'
+import { isInside, realFileInside } from '../security/paths'
 import { createRootedFs, renameRetrying } from './rootedFs'
 import type { SettingsStore } from './settings'
 import { ProjectBackup } from './backup'
@@ -22,7 +23,12 @@ import { prepareExample } from './exampleProject'
 import type { ExampleLanguage } from './exampleProject'
 import { watchProject } from './watcher'
 import type { ProjectWatcher } from './watcher'
-import { AUTO_INTERVAL_MS, MAX_VERSIONED_BYTES, isBinary } from '@core/history/versions'
+import {
+  AUTO_INTERVAL_MS,
+  MAX_VERSIONED_BYTES,
+  isBinary,
+  isVersioned,
+} from '@core/history/versions'
 import { backupDue } from '@core/history/backup'
 import type { BackupFile } from '@core/history/backup'
 import type { BackupStatusDto } from '@shared/backup'
@@ -303,7 +309,7 @@ export class ProjectHost {
     return this.open_.history
   }
 
-  /** Takes a version now, if the project changed and versions are on. `force` for a version the writer asked for. */
+  /** Takes a version now, if the project changed and versions are on; `name` for one the writer named. */
   async takeVersion(kind: VersionKind, name: string | null = null): Promise<VersionEntry | null> {
     const open = this.open_
     if (!open || !open.session.historyEnabled()) return null
@@ -346,8 +352,12 @@ export class ProjectHost {
   }> {
     const open = this.open_
     if (!open) throw new IpcFailure('no_project', 'No project is open')
+    // The path is the renderer's word: only a file of the project is read, also through a link.
+    if (!isSafeRelativePath(path) || path === '')
+      throw new IpcFailure('invalid_path', 'This path is not allowed')
     const version = await open.history.readBytes(id, path)
-    const current = await readFile(join(open.root, ...path.split('/'))).catch(() => null)
+    const file = await realFileInside(open.root, path)
+    const current = file === null ? null : await readFile(file).catch(() => null)
     const binary =
       (version !== null && isBinary(version)) || (current !== null && isBinary(current))
     const text = (bytes: Uint8Array | null): string | null =>
@@ -372,9 +382,11 @@ export class ProjectHost {
     if (!open) throw new IpcFailure('no_project', 'No project is open')
     const content = await open.history.readBytes(id, path)
     if (content === null) throw new IpcFailure('not_found', 'The version has no such file')
-    await open.history.snapshot('restore').catch((cause) => this.deps.log('version failed', cause))
+    const saved = await this.takeStateBefore(open)
     try {
-      await createRootedFs(open.root, this.deps.trashItem).writeBytesAtomic(path, content)
+      const fs = createRootedFs(open.root, this.deps.trashItem)
+      await this.keepReplaced(open, fs, path, saved)
+      await fs.writeBytesAtomic(path, content)
     } catch (cause) {
       throw new IpcFailure('io', String(cause))
     }
@@ -394,13 +406,14 @@ export class ProjectHost {
     const open = this.open_
     if (!open) throw new IpcFailure('no_project', 'No project is open')
     const { files, newSince } = await open.history.differences(id)
-    await open.history.snapshot('restore').catch((cause) => this.deps.log('version failed', cause))
+    const saved = await this.takeStateBefore(open)
     const fs = createRootedFs(open.root, this.deps.trashItem)
     const touched: string[] = []
     try {
       for (const file of files) {
         const bytes = await open.history.readBytes(id, file.path)
         if (bytes === null) continue
+        await this.keepReplaced(open, fs, file.path, saved)
         await fs.writeBytesAtomic(file.path, bytes)
         touched.push(file.path)
       }
@@ -417,9 +430,39 @@ export class ProjectHost {
     if (touched.length > 0) await this.onDiskChange(open.session, touched)
     return {
       snapshot: this.snapshot()!,
-      restored: files.length,
+      restored: touched.length - (removeNew ? newSince.length : 0),
       removed: removeNew ? newSince.length : 0,
     }
+  }
+
+  /**
+   * Takes the state of the project as a version before files of it are written over (a restore,
+   * the copy of a conflict), so that the step can be undone. False when none could be taken.
+   */
+  private takeStateBefore(open: NonNullable<ProjectHost['open_']>): Promise<boolean> {
+    return open.history.snapshot('restore').then(
+      () => true,
+      (cause) => {
+        this.deps.log('version failed', cause)
+        return false
+      },
+    )
+  }
+
+  /**
+   * Before the file at `path` is written over: what it holds must not be lost. It is in the
+   * version just taken (`saved`), or else (none could be taken, or the file is too large or of a
+   * kind the versions leave out) it goes to the system trash first.
+   */
+  private async keepReplaced(
+    open: NonNullable<ProjectHost['open_']>,
+    fs: FileSystem,
+    path: string,
+    saved: boolean,
+  ): Promise<void> {
+    const info = await stat(join(open.root, ...path.split('/'))).catch(() => null)
+    if (!info?.isFile()) return
+    if (!(saved && isVersioned(path) && info.size <= MAX_VERSIONED_BYTES)) await fs.trash(path)
   }
 
   async setHistoryEnabled(enabled: boolean): Promise<ProjectSnapshot> {
@@ -569,13 +612,7 @@ export class ProjectHost {
     const copy = await this.conflictAt(open.root, path)
     if (keep === 'both' && !copy.canKeepBoth)
       throw new IpcFailure('invalid_request', 'This copy cannot become a sheet')
-    const saved = await open.history.snapshot('restore').then(
-      () => true,
-      (cause) => {
-        this.deps.log('version failed', cause)
-        return false
-      },
-    )
+    const saved = await this.takeStateBefore(open)
     const fs = createRootedFs(open.root, this.deps.trashItem)
     const touched = [copy.path, copy.original]
     try {
@@ -590,13 +627,10 @@ export class ProjectHost {
         await fs.rename(copy.path, target)
       } else {
         if (keep === 'copy') {
-          const abs = (path: string): string => join(open.root, ...path.split('/'))
-          const bytes = await readFile(abs(copy.path))
+          const bytes = await readFile(join(open.root, ...copy.path.split('/')))
           // The text that is replaced must not be lost: it is in the version just taken, or else
           // it goes to the trash.
-          const size = copy.originalExists ? (await stat(abs(copy.original))).size : 0
-          if (copy.originalExists && !(saved && size <= MAX_VERSIONED_BYTES))
-            await fs.trash(copy.original)
+          await this.keepReplaced(open, fs, copy.original, saved)
           await fs.writeBytesAtomic(copy.original, bytes)
         }
         await fs.trash(copy.path)
