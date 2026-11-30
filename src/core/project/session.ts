@@ -804,16 +804,6 @@ export class ProjectSession {
     })
   }
 
-  async setGoal(words: number | null): Promise<Outcome<null>> {
-    return this.mutate(async () => {
-      const goals = { ...this.manifest.goals }
-      if (words === null || words <= 0) delete goals.words
-      else goals.words = Math.floor(words)
-      this.manifest = { ...this.manifest, goals }
-      return ok(null)
-    })
-  }
-
   // --- export -------------------------------------------------------------------------------
 
   /** The project's title, without building a snapshot. */

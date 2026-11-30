@@ -52,8 +52,9 @@ import { writeFileAtomic } from './rootedFs'
 
 /**
  * The export: the project's files are prepared by the core, the bundled Typst compiles
- * them (a child process, `spawn`, fixed arguments, `--root` at the project, system fonts ignored so
- * the output is the same on every machine), and the PDF is put where the writer said.
+ * them (a child process, `spawn`, fixed arguments, `--root` at the project; it reads the fonts of
+ * the system too, so a template can name any the writer has installed), and the PDF is put where
+ * the writer said.
  */
 
 export type ExportInfo = z.infer<typeof exportInfoSchema>

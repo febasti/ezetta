@@ -533,7 +533,7 @@ export class SheetConverter {
    * Whether a reference to the label can be a key of Quarto's, which knows what a label is of by
    * how it begins (`fig-`, `tbl-`, `sec-`, `eq-`, `lst-`), as the labels the app writes do.
    */
-  private keyed(kind: string, label: string | null | undefined): label is string {
+  private keyed(kind: string, label: string | null | undefined): boolean {
     return this.shared.numbers === 'quarto' && !!label && label.startsWith(`${kind}-`)
   }
 
@@ -679,7 +679,7 @@ export class SheetConverter {
         latexBlock('\\end{listing}'),
       ]
     // Quarto has the caption of a listing at the code itself.
-    if (this.keyed('lst', listing.label)) {
+    if (listing.label && this.keyed('lst', listing.label)) {
       const code = this.codeBlock(block, listing.label)
       if (code.t === 'CodeBlock') code.c[0][2].push(['lst-cap', textOf(caption)])
       return [code]

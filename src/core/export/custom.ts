@@ -258,9 +258,6 @@ export function newTemplateId(name: string, taken: readonly string[]): string {
 /** The font files Typst reads. */
 export const FONT_EXTENSIONS: readonly string[] = ['.ttf', '.otf', '.ttc', '.otc']
 
-/** The most a font file may weigh: a family with its styles is a few MB, so this stops a wrong file, not a big font. */
-export const MAX_FONT_BYTES = 40_000_000
-
 /** A file name for a font copied into a template: the name without any path, in plain characters; null when it is not a font file. */
 export function fontFileName(name: string): string | null {
   const base = name.split(/[\\/]/).pop() ?? ''

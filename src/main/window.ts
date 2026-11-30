@@ -40,8 +40,7 @@ export function setLauncherMode(
     )
     window.setBounds(place.bounds)
     if (place.bounds.x === undefined) window.center()
-    launchers.set(window, launcher)
-    if (place.maximized && !launcher) window.maximize()
+    if (place.maximized) window.maximize()
   }
 }
 

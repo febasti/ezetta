@@ -112,7 +112,6 @@ const treeNode: z.ZodType<TreeNodeDto> = z.lazy(() => z.union([sheetNode, missin
 
 export const TITELEI_SLOTS = ['abstract', 'dedication', 'preface', 'acknowledgements'] as const
 export const titeleiSlotSchema = z.enum(TITELEI_SLOTS)
-export type TiteleiSlotDto = z.infer<typeof titeleiSlotSchema>
 
 export const authorSchema = z
   .object({ name: z.string().max(300), affiliation: z.string().max(300) })
