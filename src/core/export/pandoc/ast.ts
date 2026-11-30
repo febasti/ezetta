@@ -108,6 +108,16 @@ export const div = (a: Attr, blocks: Block[]): Block => ({ t: 'Div', c: [a, bloc
 export const styled = (style: string, blocks: Block[]): Block =>
   div(attr('', [], [['custom-style', style]]), blocks)
 
+/** What a format has for a named paragraph style: Word's styles, a class for a stylesheet, nothing. */
+export type Styles = 'word' | 'class' | 'none'
+
+/** Blocks in a named style, as the format has it: "Epigraph Source" is the class `epigraph-source`. */
+export function styledAs(styles: Styles, style: string, blocks: Block[]): Block[] {
+  if (styles === 'word') return [styled(style, blocks)]
+  if (styles === 'none') return blocks
+  return [div(attr('', [style.toLowerCase().replace(/\s+/g, '-')]), blocks)]
+}
+
 /** Words as inlines: the words apart, a space between them. */
 export function words(text: string): Inline[] {
   const out: Inline[] = []

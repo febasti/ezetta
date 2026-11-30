@@ -1,5 +1,6 @@
 import type { z } from 'zod'
-import { PANDOC_URL } from '@core/export/pandoc/program'
+import { PANDOC_TRAITS, PANDOC_URL } from '@core/export/pandoc/program'
+import type { PandocFormat } from '@core/export/pandoc/program'
 import type { pandocInfoSchema, pandocResultSchema } from '@shared/export'
 import { call } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -10,16 +11,18 @@ export type PandocInfo = z.infer<typeof pandocInfoSchema>
 export type PandocResult = z.infer<typeof pandocResultSchema>
 
 /**
- * The export as a Word file. Pandoc writes the file, and the writer installs Pandoc: the dialog
- * says when it is missing. The export takes the text and its structure, not the look of a
- * template; what it shows of highlights and comments is the project's choice, the same as for the
- * PDF.
+ * The export through Pandoc, in the format the writer chooses (Word, LaTeX, Markdown, HTML, EPUB).
+ * Pandoc writes the file, and the writer installs Pandoc: the dialog says when it is missing. The
+ * export takes the text and its structure, not the look of a template; what it shows of highlights
+ * and comments is the project's choice, the same as for the PDF.
  */
 class PandocStore {
   open = $state(false)
   info = $state.raw<PandocInfo | null>(null)
   busy = $state(false)
   result = $state.raw<PandocResult | null>(null)
+  /** The format, kept while the app runs. */
+  format = $state<PandocFormat>('docx')
   marks = $state(false)
   comments = $state(false)
   numberHeadings = $state(true)
@@ -53,16 +56,35 @@ class PandocStore {
     await call(window.api.app.openExternal({ url: PANDOC_URL }))
   }
 
-  /** Asks for a Word file whose styles the export takes, or goes back to Pandoc's own. */
-  async chooseReference(choose: boolean): Promise<void> {
+  /** The name of the file that sets the look of the chosen format, or null for Pandoc's own. */
+  get look(): string | null {
+    return this.info?.looks[this.format] ?? null
+  }
+
+  /** Another format: what the last export said was about the other one. */
+  setFormat(format: PandocFormat): void {
+    this.format = format
+    this.result = null
+  }
+
+  /** Asks for the file that sets the look of the chosen format, or goes back to Pandoc's own. */
+  async chooseLook(choose: boolean): Promise<void> {
+    const format = this.format
+    const kind = PANDOC_TRAITS[format].look?.kind
+    if (!kind) return
     const answer = await call(
-      window.api.pandoc.reference({
+      window.api.pandoc.look({
+        format,
         choose,
-        dialogTitle: i18n.t('pandoc.reference.choose'),
-        filterName: i18n.t('pandoc.filter'),
+        dialogTitle: i18n.t(`pandoc.look.${kind}.choose`),
+        filterName: i18n.t(`pandoc.look.${kind}.filter`),
       }),
     )
-    if (answer && this.info) this.info = { ...this.info, reference: answer.reference }
+    if (!answer || !this.info) return
+    const looks = { ...this.info.looks }
+    if (answer.look === null) delete looks[format]
+    else looks[format] = answer.look
+    this.info = { ...this.info, looks }
   }
 
   async run(): Promise<void> {
@@ -74,13 +96,13 @@ class PandocStore {
       const title = (project.snapshot?.title ?? 'Export').replace(/[\\/:*?"<>|]/g, '-')
       this.result = await call(
         window.api.pandoc.run({
-          format: 'docx',
+          format: this.format,
           marks: this.marks ? 'show' : 'hide',
           comments: this.comments ? 'footnote' : 'remove',
           numberHeadings: this.numberHeadings,
           dialogTitle: i18n.t('pandoc.saveTitle'),
-          filterName: i18n.t('pandoc.filter'),
-          fileName: `${title}.docx`,
+          filterName: i18n.t(`pandoc.filter.${this.format}`),
+          fileName: `${title}.${PANDOC_TRAITS[this.format].extension}`,
         }),
       )
     } finally {

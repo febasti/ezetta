@@ -170,14 +170,18 @@ export const pandocInfoSchema = z
   .object({
     state: z.enum(['ready', 'missing', 'old']),
     version: z.string().max(40).nullable(),
-    reference: z.string().max(300).nullable(),
+    /** The name of the file that sets a format's look, for each format that has one chosen. */
+    looks: z.record(z.string().max(20), z.string().max(300)),
   })
   .strict()
+
+/** The formats the export through Pandoc offers. */
+export const pandocFormatSchema = z.enum(['docx', 'latex', 'markdown', 'html', 'epub'])
 
 /** An export through Pandoc: the format, and what the document shows of the writer's notes. */
 export const pandocRequestSchema = z
   .object({
-    format: z.enum(['docx']),
+    format: pandocFormatSchema,
     marks: z.enum(['hide', 'show']),
     comments: z.enum(['remove', 'footnote']),
     /** Headings carry their number, and a reference names it. */
@@ -204,6 +208,8 @@ export const pandocResultSchema = z.discriminatedUnion('ok', [
     .object({
       ok: z.literal(true),
       path: z.string(),
+      /** The folder beside the file that holds its images, when it has one. */
+      media: z.string().nullable(),
       problems: z.array(pandocProblemSchema),
       message: z.string().max(2000),
     })

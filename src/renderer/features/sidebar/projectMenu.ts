@@ -52,7 +52,7 @@ export function projectMenuItems(): MenuItem[] {
     },
     {
       icon: 'file-export',
-      label: i18n.t('project.exportWord'),
+      label: i18n.t('project.exportPandoc'),
       onselect: () => void pandoc.show(),
     },
     {

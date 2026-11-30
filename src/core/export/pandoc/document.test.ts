@@ -18,6 +18,8 @@ const input = (text: string, more: Partial<PandocInput> = {}): PandocInput => ({
   titelei: EMPTY_TITELEI,
   marks: 'hide',
   comments: 'remove',
+  styles: 'word',
+  listing: 'figure',
   works: new Map(parseBibtex(BIB).entries.map((entry) => [entry.key, entry])),
   bibliography: '/tmp/library.bib',
   csl: null,
@@ -210,6 +212,31 @@ describe('blocks', () => {
     expect(body[0]![1][0]![3]).toBe(2)
   })
 
+  it('sets an epigraph as a quotation with its source where the format has no styles of Word', () => {
+    const text = '#quote(block: true, attribution: [Kant])[Sapere aude.] <epigraph>'
+    // A class for a stylesheet around it, or the quotation alone.
+    const classed = blocks(text, { styles: 'class' })[0]!
+    if (classed.t !== 'Div') throw new Error('no class')
+    expect(classed.c[0]).toEqual(['', ['epigraph'], []])
+    const plain = blocks(text, { styles: 'none' })
+    expect(plain).toEqual(classed.c[1])
+    const quote = plain[0]!
+    if (quote.t !== 'BlockQuote') throw new Error('no quotation')
+    expect(quote.c.map((b) => (b.t === 'Para' ? textOf(b.c) : b.t))).toEqual([
+      'Sapere aude.',
+      '— Kant',
+    ])
+  })
+
+  it('sets a listing as code with its caption below where the format has no figure for it', () => {
+    const made = blocks('#figure(caption: [Der Wert])[\n```python\ny = 2\n```\n] <lst-wert>', {
+      listing: 'plain',
+    })
+    expect(made[0]).toEqual({ t: 'CodeBlock', c: [['', ['python'], []], 'y = 2'] })
+    const caption = made[1]!
+    expect(caption.t === 'Para' && textOf(caption.c)).toBe('Listing\u00A01: Der Wert')
+  })
+
   it('makes a code block, and a listing of one with a caption', () => {
     const made = blocks(
       '```python\nx = 1\n```\n\n#figure(caption: [Der Wert])[\n```python\ny = 2\n```\n] <lst-wert>',
@@ -396,5 +423,23 @@ describe('the document', () => {
     expect(document.blocks.map((b) => b.t)).toEqual(['Div', 'Header', 'Para', 'Header'])
     const preface = document.blocks[1]!
     expect(preface.t === 'Header' && textOf(preface.c[2])).toBe('Vorwort')
+  })
+
+  it('sets the dedication in a style of Word, in a class, or as it is', () => {
+    const titelei = {
+      subtitle: '',
+      authors: [],
+      date: '',
+      version: '',
+      parts: [{ slot: 'dedication' as const, text: 'Für alle.' }],
+    }
+    const head = (styles: PandocInput['styles']) =>
+      build('Text.', { titelei, styles }).document.blocks[0]!
+    const word = head('word')
+    expect(word.t === 'Div' && word.c[0]).toEqual(['', [], [['custom-style', 'Dedication']]])
+    const classed = head('class')
+    expect(classed.t === 'Div' && classed.c[0]).toEqual(['', ['dedication'], []])
+    const plain = head('none')
+    expect(plain.t === 'Para' && textOf(plain.c)).toBe('Für alle.')
   })
 })

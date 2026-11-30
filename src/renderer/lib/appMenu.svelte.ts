@@ -67,7 +67,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         { command: 'history' },
         'separator',
         { command: 'export' },
-        { command: 'exportWord' },
+        { command: 'exportPandoc' },
       ],
     },
     {

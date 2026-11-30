@@ -1,10 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildPandoc } from '@core/export/pandoc/document'
-import { pandocCandidates, pandocSupported } from '@core/export/pandoc/program'
+import {
+  pandocCandidates,
+  pandocSupported,
+  PANDOC_FORMATS,
+  PANDOC_TRAITS,
+} from '@core/export/pandoc/program'
+import type { PandocFormat } from '@core/export/pandoc/program'
 import { ProjectSession } from '@core/project/session'
 import { EXAMPLE_LANGUAGES } from './exampleProject'
 import { findTypst } from './mathRenderer'
@@ -115,7 +121,7 @@ function exporter(
     candidates: () => [...found],
     typst,
     pickSavePath: () => Promise.resolve(target),
-    pickReference: () => Promise.resolve(null),
+    pickLook: () => Promise.resolve(null),
     log: () => undefined,
   })
 }
@@ -153,7 +159,7 @@ describe('without Pandoc', () => {
   it('says that Pandoc is missing, and exports nothing', async () => {
     const { root, session, target } = await project()
     const none = exporter(session, root, target, [join(root, 'no-such-pandoc')])
-    expect(await none.info()).toEqual({ state: 'missing', version: null, reference: null })
+    expect(await none.info()).toEqual({ state: 'missing', version: null, looks: {} })
     expect(await none.run(REQUEST)).toEqual({
       ok: false,
       reason: 'no_pandoc',
@@ -217,6 +223,110 @@ describe('with Pandoc', () => {
     expect(media.length).toBeGreaterThanOrEqual(3)
   })
 
+  /** The project in a format, at `Arbeit` with the format's ending: the file's text and its folder. */
+  async function exported(format: PandocFormat): Promise<{
+    target: string
+    text: string
+    media: string | null
+    folder: string[]
+  }> {
+    const { root, session, target } = await project()
+    const file = target.replace(/\.docx$/, `.${PANDOC_TRAITS[format].extension}`)
+    const result = await exporter(session, root, file).run({ ...REQUEST, format })
+    expect(result.ok, result.message).toBe(true)
+    if (!result.ok) throw new Error('no export')
+    expect(result.problems).toEqual([])
+    return {
+      target: file,
+      text: format === 'epub' ? '' : await readFile(file, 'utf8'),
+      media: result.media,
+      folder: (await readdir(dirname(file))).sort(),
+    }
+  }
+
+  it('exports a LaTeX file, with its images in a folder beside it', async ({ skip }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const { text, media, folder, target } = await exported('latex')
+    expect(text).toContain('\\documentclass')
+    expect(text).toContain('\\section{1 Einleitung}')
+    // The numbers are the text's own: LaTeX does not count the captions again.
+    expect(text).toContain('labelformat=empty')
+    expect(text).toMatch(/\\caption\{.*Abbildung~1:\}\s+Ein\s+Bild\}/s)
+    // The comment is a footnote, and the works are written out.
+    expect(text).toContain('\\footnote{Das ist noch offen}')
+    expect(text).toContain('Smith, Anna. 2020.')
+    // The image, the drawing as a PNG, and the formula Pandoc cannot read as a picture.
+    expect(folder).toEqual(['Arbeit-media', 'Arbeit.tex'])
+    expect(media).toBe(join(dirname(target), 'Arbeit-media'))
+    expect((await readdir(media!)).sort()).toEqual(['formula-1.png', 'image-1.png', 'image-2.png'])
+    expect(text).toContain('{Arbeit-media/image-1.png}')
+    expect(text).toContain('{Arbeit-media/formula-1.png}')
+    expect(text).not.toContain(tmpdir())
+  })
+
+  it('exports Markdown, with its images beside it and a head without the bibliography', async ({
+    skip,
+  }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const { text, media } = await exported('markdown')
+    const head = text.slice(0, text.indexOf('\n---\n', 4))
+    expect(head).toContain('title: Meine Arbeit')
+    expect(head).toContain('lang: de')
+    expect(head).not.toContain('bibliography')
+    expect(text).toContain('# 1 Einleitung {#sec-einleitung}')
+    expect(text).toContain('[Abschnitt\u00A02](#sec-methoden)')
+    expect(text).toMatch(/Beleg \(\[Smith 2020, 4\]\(#ref-smith2020\)\)/)
+    expect(text).toContain('$$E = mc^{2} \\qquad (1)$$')
+    // An SVG image is a file Markdown takes as it is.
+    expect((await readdir(media!)).sort()).toEqual(['formula-1.png', 'image-1.png', 'image-2.svg'])
+    expect(text).toContain('(Arbeit-media/image-2.svg)')
+    expect(text).not.toContain('custom-style')
+  })
+
+  it('exports HTML as one file that holds its images and its formulas', async ({ skip }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const { text, media, folder } = await exported('html')
+    expect(folder).toEqual(['Arbeit.html'])
+    expect(media).toBeNull()
+    expect(text).toContain('<html')
+    expect(text).toContain('lang="de"')
+    expect(text).toContain('<title>Meine Arbeit</title>')
+    expect(text).toContain('<math')
+    expect(text).toContain('data:image/png;base64,')
+    expect(text).toContain('<mark>Markierung</mark>')
+    expect(text).not.toContain(tmpdir())
+  })
+
+  it('exports an EPUB with a chapter for each heading of the first level', async ({ skip }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const { target, folder } = await exported('epub')
+    expect(folder).toEqual(['Arbeit.epub'])
+    const files = execFileSync('unzip', ['-Z1', target], { encoding: 'utf8' })
+    expect(files).toContain('EPUB/content.opf')
+    expect(files.match(/EPUB\/text\/ch\d+\.xhtml/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(files).toMatch(/EPUB\/media\/\S+\.png/)
+    const text = execFileSync(
+      pandoc!.path,
+      ['--from', 'epub', '--to', 'plain', '--wrap=none', target],
+      { encoding: 'utf8' },
+    )
+    expect(text).toContain('1 Einleitung')
+    expect(text).toContain('Smith, Anna. 2020. Eine Studie.')
+  })
+
+  for (const language of EXAMPLE_LANGUAGES)
+    for (const format of PANDOC_FORMATS.filter((format) => format !== 'docx'))
+      it(`exports the example project (${language}) as ${format}`, async ({ skip }) => {
+        if (!pandoc || typst === 'typst') skip()
+        dir = await mkdtemp(join(tmpdir(), 'ezetta-pandoc-test-'))
+        const root = join(dir, language)
+        await cp(join(EXAMPLES, language), root, { recursive: true })
+        const target = join(dir, 'out', `example.${PANDOC_TRAITS[format].extension}`)
+        const result = await exporter(await open(root), root, target).run({ ...REQUEST, format })
+        expect(result.ok, result.message).toBe(true)
+        expect(result.problems).toEqual([])
+      })
+
   for (const language of EXAMPLE_LANGUAGES)
     it(`exports the example project (${language})`, async ({ skip }) => {
       if (!pandoc || typst === 'typst') skip()
@@ -256,6 +366,8 @@ describe('the example projects', () => {
         csl: null,
         marks: 'show',
         comments: 'word',
+        styles: 'word',
+        listing: 'figure',
         numberHeadings: true,
       })
       // Formulas are not converted here, so only they are left to say.

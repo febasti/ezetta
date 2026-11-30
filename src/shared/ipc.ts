@@ -15,6 +15,7 @@ import {
   exportPreviewSchema,
   exportRequestSchema,
   exportResultSchema,
+  pandocFormatSchema,
   pandocInfoSchema,
   pandocRequestSchema,
   pandocResultSchema,
@@ -575,19 +576,20 @@ export const ipc = {
     ),
   },
   pandoc: {
-    /** Whether Pandoc is installed, and the Word file whose styles the export takes. */
+    /** Whether Pandoc is installed, and the files that set the look of the formats. */
     info: defineInvoke('pandoc:info', empty, pandocInfoSchema),
-    /** Asks for a Word file whose styles the export takes (`choose`), or goes back to Pandoc's own. */
-    reference: defineInvoke(
-      'pandoc:reference',
+    /** Asks for the file that sets a format's look (`choose`), or goes back to Pandoc's own. */
+    look: defineInvoke(
+      'pandoc:look',
       z
         .object({
+          format: pandocFormatSchema,
           choose: z.boolean(),
           dialogTitle: z.string().max(200),
           filterName: z.string().max(100),
         })
         .strict(),
-      z.object({ reference: z.string().max(300).nullable() }).strict(),
+      z.object({ look: z.string().max(300).nullable() }).strict(),
     ),
     /** Asks where to save, then exports the project through Pandoc. */
     run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),

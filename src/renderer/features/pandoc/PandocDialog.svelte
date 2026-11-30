@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MIN_PANDOC } from '@core/export/pandoc/program'
+  import { MIN_PANDOC, PANDOC_FORMATS, PANDOC_TRAITS } from '@core/export/pandoc/program'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
@@ -9,12 +9,17 @@
   import Form from '../../ui/kit/Form.svelte'
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Link from '../../ui/kit/Link.svelte'
+  import Select from '../../ui/kit/Select.svelte'
   import { project } from '../sidebar/project.svelte'
   import { pandoc } from './pandoc.svelte'
   import type { PandocResult } from './pandoc.svelte'
 
   const info = $derived(pandoc.info)
   const result = $derived(pandoc.result)
+  const traits = $derived(PANDOC_TRAITS[pandoc.format])
+  const formats = $derived(
+    PANDOC_FORMATS.map((format) => ({ value: format, label: i18n.t(`pandoc.format.${format}`) })),
+  )
 
   /** What the document could not take as it is, in the writer's words. */
   const said = (problem: PandocResult['problems'][number]): string =>
@@ -60,6 +65,9 @@
                 <span class="mark"><Icon name="circle-check" size={16} /></span>
                 <span>{i18n.t('pandoc.done', { path: result.path })}</span>
               </p>
+              {#if result.media}
+                <p class="note">{i18n.t('pandoc.done.media', { folder: result.media })}</p>
+              {/if}
             {:else if result.reason === 'no_pandoc'}
               <Callout tone="danger">{i18n.t('pandoc.missing')}</Callout>
             {:else if result.reason === 'failed'}
@@ -85,30 +93,46 @@
         {/if}
 
         <Form labelWidth="wide">
-          <FormRow label={i18n.t('pandoc.reference')} hint={i18n.t('pandoc.reference.hint')}>
-            <div class="reference">
-              <span class="name">{info.reference ?? i18n.t('pandoc.reference.standard')}</span>
-              <Button size="sm" onclick={() => void pandoc.chooseReference(true)}>
-                {i18n.t('pandoc.reference.choose')}
-              </Button>
-              {#if info.reference}
-                <Button
-                  size="sm"
-                  variant="plain"
-                  onclick={() => void pandoc.chooseReference(false)}
-                >
-                  {i18n.t('pandoc.reference.reset')}
-                </Button>
-              {/if}
-            </div>
+          <FormRow
+            label={i18n.t('pandoc.format')}
+            hint={i18n.t(`pandoc.format.${pandoc.format}.hint`)}
+          >
+            <Select
+              label={i18n.t('pandoc.format')}
+              value={pandoc.format}
+              options={formats}
+              disabled={pandoc.busy}
+              onchange={(format) => pandoc.setFormat(format)}
+            />
           </FormRow>
+          {#if traits.look}
+            {@const kind = traits.look.kind}
+            <FormRow
+              label={i18n.t(`pandoc.look.${kind}`)}
+              hint={i18n.t(`pandoc.look.${kind}.hint`)}
+            >
+              <div class="look">
+                <span class="name">{pandoc.look ?? i18n.t('pandoc.look.standard')}</span>
+                <Button size="sm" onclick={() => void pandoc.chooseLook(true)}>
+                  {i18n.t(`pandoc.look.${kind}.choose`)}
+                </Button>
+                {#if pandoc.look}
+                  <Button size="sm" variant="plain" onclick={() => void pandoc.chooseLook(false)}>
+                    {i18n.t('pandoc.look.reset')}
+                  </Button>
+                {/if}
+              </div>
+            </FormRow>
+          {/if}
           <FormRow label={i18n.t('pandoc.content')}>
             <div class="checks">
               <Checkbox bind:checked={pandoc.numberHeadings}>
                 {i18n.t('pandoc.numberHeadings')}
               </Checkbox>
               <Checkbox bind:checked={pandoc.marks}>{i18n.t('pandoc.marks')}</Checkbox>
-              <Checkbox bind:checked={pandoc.comments}>{i18n.t('pandoc.comments')}</Checkbox>
+              <Checkbox bind:checked={pandoc.comments}>
+                {i18n.t(`pandoc.comments.${traits.comments}`)}
+              </Checkbox>
             </div>
           </FormRow>
         </Form>
@@ -129,7 +153,7 @@
     font: var(--type-body);
   }
   .actions,
-  .reference {
+  .look {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

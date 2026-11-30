@@ -1,7 +1,16 @@
 import { spawn } from 'node:child_process'
-import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import {
+  basename,
+  delimiter,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from 'node:path'
 import { buildPandoc, formulaKey } from '@core/export/pandoc/document'
 import type { PandocInput } from '@core/export/pandoc/document'
 import type { FormulaResult, PandocProblem } from '@core/export/pandoc/convert'
@@ -13,10 +22,13 @@ import {
   readFormulas,
 } from '@core/export/pandoc/formulas'
 import {
+  mediaFolder,
   pandocArgs,
   pandocSupported,
   parsePandocVersion,
-  PANDOC_EXTENSION,
+  PANDOC_FORMATS,
+  PANDOC_TRAITS,
+  TIDY_META_FILTER,
 } from '@core/export/pandoc/program'
 import type { PandocFormat } from '@core/export/pandoc/program'
 import { IpcFailure } from '@shared/ipc'
@@ -29,9 +41,11 @@ import { writeFileAtomic } from './rootedFs'
 /**
  * The export through Pandoc: the core makes the project one document in Pandoc's own format, and
  * Pandoc (the writer's own installation, a child process with fixed arguments and no shell) writes
- * the file from it. Formulas are turned to TeX by Pandoc first, and what the output cannot hold (a
- * formula Pandoc cannot read, an SVG or PDF image) is drawn as a picture by the Typst compiler.
- * Everything in between is written to a temporary folder outside the project.
+ * the file from it, in the format the writer chose. Formulas are turned to TeX by Pandoc first,
+ * and what the output cannot hold (a formula Pandoc cannot read, an image in a format the output
+ * does not know) is drawn as a picture by the Typst compiler. Everything in between is written to
+ * a temporary folder outside the project. A LaTeX or Markdown file has its images as files of
+ * their own, in a folder beside it.
  */
 
 export type PandocInfo = z.infer<typeof pandocInfoSchema>
@@ -92,9 +106,8 @@ export async function findPandoc(candidates: readonly string[]): Promise<PandocP
   return null
 }
 
-/** Image formats a Word file holds as they are; any other is drawn as a PNG first. */
-const DIRECT = new Set(['.png', '.jpg', '.jpeg', '.gif'])
-const CONVERTED = new Set(['.svg', '.pdf', '.webp'])
+/** The image formats the compiler reads, to draw one the output cannot hold as a PNG. */
+const DRAWN = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.pdf', '.webp'])
 const PICTURE_PPI = 300
 
 export interface PandocExporterDeps {
@@ -109,8 +122,12 @@ export interface PandocExporterDeps {
     extension: string,
     fileName: string,
   ) => Promise<string | null>
-  /** Asks for a Word file whose styles the export takes. */
-  pickReference: (title: string, filterName: string) => Promise<string | null>
+  /** Asks for the writer's file that sets the look: a Word file, a template, a stylesheet. */
+  pickLook: (
+    title: string,
+    filterName: string,
+    extensions: readonly string[],
+  ) => Promise<string | null>
   log: (message: string, cause?: unknown) => void
 }
 
@@ -132,10 +149,13 @@ const wire = (problem: PandocProblem): PandocResult['problems'][number] => ({
 
 export function createPandocExporter(deps: PandocExporterDeps): {
   info(): Promise<PandocInfo>
-  /** Asks for the Word file with the styles (`choose`), or goes back to Pandoc's own. */
-  reference(request: { choose: boolean; dialogTitle: string; filterName: string }): Promise<{
-    reference: string | null
-  }>
+  /** Asks for the file that sets a format's look (`choose`), or goes back to Pandoc's own. */
+  look(request: {
+    format: PandocFormat
+    choose: boolean
+    dialogTitle: string
+    filterName: string
+  }): Promise<{ look: string | null }>
   run(request: {
     format: PandocFormat
     marks: 'hide' | 'show'
@@ -146,10 +166,11 @@ export function createPandocExporter(deps: PandocExporterDeps): {
     fileName: string
   }): Promise<PandocResult>
 } {
-  /** The Word file with the styles, by project folder: remembered while the app runs. */
-  const references = new Map<string, string>()
-  const referenceOf = (): string | null =>
-    deps.host.root ? (references.get(deps.host.root) ?? null) : null
+  /** The file that sets the look, by project folder and format: remembered while the app runs. */
+  const looks = new Map<string, string>()
+  const lookKey = (root: string, format: PandocFormat): string => `${root}\n${format}`
+  const lookOf = (format: PandocFormat): string | null =>
+    deps.host.root ? (looks.get(lookKey(deps.host.root, format)) ?? null) : null
 
   /** A picture of one page the compiler sets from `source`, in `dir`; null when it fails. */
   async function picture(dir: string, name: string, source: string): Promise<string | null> {
@@ -218,6 +239,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
     root: string,
     dir: string,
     paths: readonly string[],
+    direct: readonly string[],
   ): Promise<Map<string, string>> {
     const out = new Map<string, string>()
     for (const [index, path] of paths.entries()) {
@@ -227,8 +249,8 @@ export function createPandocExporter(deps: PandocExporterDeps): {
       if (inside.startsWith('..') || isAbsolute(inside)) continue
       if (!(await stat(file).catch(() => null))?.isFile()) continue
       const kind = extname(file).toLowerCase()
-      if (DIRECT.has(kind)) out.set(path, file)
-      else if (CONVERTED.has(kind)) {
+      if (direct.includes(kind)) out.set(path, file)
+      else if (DRAWN.has(kind)) {
         // The compiler reads only inside its root: the image is copied next to its page.
         const copy = `image-${index}${kind}`
         await copyFile(file, join(dir, copy))
@@ -242,24 +264,31 @@ export function createPandocExporter(deps: PandocExporterDeps): {
   return {
     async info() {
       const found = await findPandoc(deps.candidates())
-      const reference = referenceOf()
+      const chosen: Record<string, string> = {}
+      for (const format of PANDOC_FORMATS) {
+        const look = lookOf(format)
+        if (look) chosen[format] = basename(look)
+      }
       return {
         state: !found ? 'missing' : pandocSupported(found.version) ? 'ready' : 'old',
         version: found?.version ?? null,
-        reference: reference ? basename(reference) : null,
+        looks: chosen,
       }
     },
 
-    async reference(request) {
+    async look(request) {
       const root = deps.host.root
       if (!root) throw new IpcFailure('no_project', 'No project is open')
-      if (!request.choose) references.delete(root)
+      const kind = PANDOC_TRAITS[request.format].look
+      if (!kind) return { look: null }
+      const key = lookKey(root, request.format)
+      if (!request.choose) looks.delete(key)
       else {
-        const chosen = await deps.pickReference(request.dialogTitle, request.filterName)
-        if (chosen !== null) references.set(root, chosen)
+        const chosen = await deps.pickLook(request.dialogTitle, request.filterName, kind.extensions)
+        if (chosen !== null) looks.set(key, chosen)
       }
-      const reference = referenceOf()
-      return { reference: reference ? basename(reference) : null }
+      const look = lookOf(request.format)
+      return { look: look ? basename(look) : null }
     },
 
     async run(request) {
@@ -270,7 +299,8 @@ export function createPandocExporter(deps: PandocExporterDeps): {
       const found = await findPandoc(deps.candidates())
       if (!found || !pandocSupported(found.version))
         return { ok: false, reason: 'no_pandoc', ...none }
-      const extension = PANDOC_EXTENSION[request.format]
+      const traits = PANDOC_TRAITS[request.format]
+      const extension = traits.extension
       const target = await deps.pickSavePath(
         request.dialogTitle,
         request.filterName,
@@ -303,7 +333,9 @@ export function createPandocExporter(deps: PandocExporterDeps): {
           sheets: sources.sheets,
           titelei: sources.titelei,
           marks: request.marks,
-          comments: request.comments === 'footnote' ? 'word' : 'remove',
+          comments: request.comments === 'footnote' ? traits.comments : 'remove',
+          styles: traits.styles,
+          listing: traits.listing,
           works: sources.works,
           bibliography,
           csl: null,
@@ -313,11 +345,31 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         }
         // Once to learn what the document holds, then again with the formulas and images made.
         const { needs } = buildPandoc(input)
-        const built = buildPandoc(input, {
-          formulas: await formulasOf(found.path, dir, needs.formulas),
-          images: await imagesOf(root, dir, needs.images),
-        })
+        const formulas = await formulasOf(found.path, dir, needs.formulas)
+        const images = await imagesOf(root, dir, needs.images, traits.images)
+        // Where the images are files of their own, they are gathered in one folder, which the
+        // document names by a path from the place of the output.
+        const media = traits.linked ? mediaFolder(basename(target)) : null
+        const placed: string[] = []
+        if (media !== null) {
+          const place = async (file: string, name: string): Promise<string> => {
+            const fileName = `${name}${extname(file).toLowerCase()}`
+            await mkdir(join(dir, media), { recursive: true })
+            await copyFile(file, join(dir, media, fileName))
+            placed.push(fileName)
+            return `${media}/${fileName}`
+          }
+          let count = 0
+          for (const [path, file] of images) images.set(path, await place(file, `image-${++count}`))
+          count = 0
+          for (const [key, formula] of formulas)
+            if ('image' in formula)
+              formulas.set(key, { image: await place(formula.image, `formula-${++count}`) })
+        }
+        const built = buildPandoc(input, { formulas, images })
         await writeFile(join(dir, 'document.json'), JSON.stringify(built.document))
+        if (traits.tidyMeta) await writeFile(join(dir, 'tidy-meta.lua'), TIDY_META_FILTER)
+        if (traits.header !== null) await writeFile(join(dir, 'header.txt'), traits.header)
         const output = join(dir, `out.${extension}`)
         const written = await run(
           found.path,
@@ -325,9 +377,12 @@ export function createPandocExporter(deps: PandocExporterDeps): {
             format: request.format,
             input: 'document.json',
             output,
-            resourcePath: root,
+            // The temporary folder first: the gathered images are named from it.
+            resourcePath: [dir, root].join(delimiter),
             citations: bibliography !== null,
-            referenceDoc: referenceOf(),
+            look: lookOf(request.format),
+            filter: 'tidy-meta.lua',
+            header: 'header.txt',
           }),
           dir,
         )
@@ -341,13 +396,27 @@ export function createPandocExporter(deps: PandocExporterDeps): {
             message: written.stderr.trim().slice(0, 2000) || 'Pandoc could not be run.',
           }
         }
+        const folder = media !== null && placed.length > 0 ? join(dirname(target), media) : null
         try {
+          // The images first, so the file never names one that is not there yet.
+          if (folder !== null && media !== null)
+            for (const fileName of placed)
+              await writeFileAtomic(
+                join(folder, fileName),
+                await readFile(join(dir, media, fileName)),
+              )
           await writeFileAtomic(target, await readFile(output))
         } catch (cause) {
           deps.log('the exported file could not be written', cause)
           throw new IpcFailure('io', String(cause))
         }
-        return { ok: true, path: target, problems, message: written.stderr.trim().slice(0, 2000) }
+        return {
+          ok: true,
+          path: target,
+          media: folder,
+          problems,
+          message: written.stderr.trim().slice(0, 2000),
+        }
       } finally {
         await rm(dir, { recursive: true, force: true })
       }

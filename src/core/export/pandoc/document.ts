@@ -8,8 +8,8 @@ import type { NumberedTarget } from '../../typst/targets'
 import type { TiteleiInput } from '../build'
 import { defaultWord } from '../elements'
 import { DEFAULT_HEADING_NUMBERING } from '../numbering'
-import { PANDOC_API_VERSION, attr, div, styled, words } from './ast'
-import type { Block, Inline, MetaValue, PandocDocument } from './ast'
+import { PANDOC_API_VERSION, attr, div, styledAs, words } from './ast'
+import type { Block, Inline, MetaValue, PandocDocument, Styles } from './ast'
 import { SheetConverter } from './convert'
 import type { FormulaResult, PandocProblem, Shared } from './convert'
 
@@ -32,6 +32,10 @@ export interface PandocInput {
   titelei: TiteleiInput
   marks: 'hide' | 'show'
   comments: 'remove' | 'note' | 'word'
+  /** What the format has for a named paragraph style (see `PANDOC_TRAITS`). */
+  styles: Styles
+  /** A listing: a figure around the code, or the code with its caption as a paragraph below. */
+  listing: 'figure' | 'plain'
   /** The works of the bibliography by key; null when there is none to look in. */
   works: ReadonlyMap<string, BibEntry> | null
   /** The bibliography file Pandoc reads, or null for none. */
@@ -110,6 +114,8 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     language: input.language,
     marks: input.marks,
     comments: input.comments,
+    styles: input.styles,
+    listing: input.listing,
     commentAuthor: input.titelei.authors.find((author) => author.name !== '')?.name ?? '',
     quotes: quoteMarks(input.language, input.quoteStyle),
     blockQuoteMarks: input.blockQuoteMarks,
@@ -147,7 +153,7 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     if (!part || part.text.trim() === '') continue
     const blocks = convert(slotPath(slot), part.text)
     if (slot === 'abstract') abstract = blocks
-    else if (slot === 'dedication') front.push(styled('Dedication', blocks))
+    else if (slot === 'dedication') front.push(...styledAs(input.styles, 'Dedication', blocks))
     else
       front.push(
         {

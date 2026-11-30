@@ -37,10 +37,11 @@ import {
   span,
   str,
   styled,
+  styledAs,
   tidy,
   words,
 } from './ast'
-import type { Alignment, Block, Caption, Cell, Citation, Inline, Row } from './ast'
+import type { Alignment, Block, Caption, Cell, Citation, Inline, Row, Styles } from './ast'
 
 /**
  * A sheet as blocks of Pandoc's document. The sheet is read with the app's own parser and scanners,
@@ -76,6 +77,10 @@ export interface Shared {
   marks: 'hide' | 'show'
   /** Comments: left out, as footnotes, or as comments of a Word document. */
   comments: 'remove' | 'note' | 'word'
+  /** What the format has for a named paragraph style. */
+  styles: Styles
+  /** A listing: a figure around the code, or the code with its caption as a paragraph below. */
+  listing: 'figure' | 'plain'
   /** Who a Word comment is by. */
   commentAuthor: string
   quotes: QuoteMarks
@@ -365,7 +370,7 @@ export class SheetConverter {
     const table = this.tables.get(node.from)
     if (table) return [this.table(table)]
     const listing = this.listings.get(node.from)
-    if (listing) return [this.listing(listing)]
+    if (listing) return this.listing(listing)
     return null
   }
 
@@ -438,11 +443,16 @@ export class SheetConverter {
     const source = quote.attribution
       ? tidy(this.child(quote.attribution.innerFrom, quote.attribution.innerTo).inlines())
       : []
-    if (quote.epigraph)
-      return [
-        styled('Epigraph', blocks),
-        ...(source.length > 0 ? [styled('Epigraph Source', [para(source)])] : []),
-      ]
+    if (quote.epigraph) {
+      if (this.shared.styles === 'word')
+        return [
+          styled('Epigraph', blocks),
+          ...(source.length > 0 ? [styled('Epigraph Source', [para(source)])] : []),
+        ]
+      // Without Word's styles a motto is a quotation with its source on a line of its own.
+      if (source.length > 0) blocks.push(para([str('—'), SPACE, ...source]))
+      return styledAs(this.shared.styles, 'Epigraph', [{ t: 'BlockQuote', c: blocks }])
+    }
     const first = blocks[0]
     const last = blocks[blocks.length - 1]
     if (this.shared.blockQuoteMarks && first?.t === 'Para' && last?.t === 'Para') {
@@ -486,7 +496,7 @@ export class SheetConverter {
       ...tidy(this.child(figure.caption.from, figure.caption.to).inlines()),
     ]
     // A figure whose image is not chosen yet is its caption alone.
-    if (!picture) return [styled('Image Caption', [para(caption)])]
+    if (!picture) return styledAs(this.shared.styles, 'Image Caption', [para(caption)])
     return [{ t: 'Figure', c: [attr(), [null, [plain(caption)]], [plain([picture])]] }]
   }
 
@@ -565,15 +575,17 @@ export class SheetConverter {
     }
   }
 
-  private listing(block: CodeBlock): Block {
+  private listing(block: CodeBlock): Block[] {
     const listing = block.listing!
     const number = listing.numbered ? this.numbers.get(block.outerFrom)?.number : undefined
-    if (!listing.numbered) return this.codeBlock(block)
+    if (!listing.numbered) return [this.codeBlock(block)]
     const caption = [
       ...(number ? [this.captionLabel('lst', listing.label, number), SPACE] : []),
       ...tidy(this.child(listing.caption.from, listing.caption.to).inlines()),
     ]
-    return { t: 'Figure', c: [attr(), [null, [plain(caption)]], [this.codeBlock(block)]] }
+    // Markdown has no figure around code: the caption is a paragraph below it.
+    if (this.shared.listing === 'plain') return [this.codeBlock(block), para(caption)]
+    return [{ t: 'Figure', c: [attr(), [null, [plain(caption)]], [this.codeBlock(block)]] }]
   }
 
   private formula(formula: Formula, number: string | undefined): Inline[] {

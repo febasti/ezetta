@@ -371,8 +371,8 @@ void app.whenReady().then(async () => {
         { title, defaultPath: fileName, filters: [{ name: filterName, extensions: [extension] }] },
         'EZETTA_TEST_PANDOC_EXPORT',
       ),
-    pickReference: (title, filterName) =>
-      openPath(file(title, filterName, ['docx']), 'EZETTA_TEST_PANDOC_REFERENCE'),
+    pickLook: (title, filterName, extensions) =>
+      openPath(file(title, filterName, [...extensions]), 'EZETTA_TEST_PANDOC_LOOK'),
     log,
   })
   proof.onState((state) => sendEvent(contents(), events.proof.statusChanged, { state }))

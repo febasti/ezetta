@@ -266,7 +266,7 @@ export function createHandlers({
     },
     pandoc: {
       info: () => pandoc.info(),
-      reference: (request) => pandoc.reference(request),
+      look: (request) => pandoc.look(request),
       // The project as it is when it is exported is kept as a version.
       run: async (request) => {
         await host.takeVersion('export')

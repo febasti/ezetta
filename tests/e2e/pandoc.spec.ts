@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -44,12 +44,12 @@ test.beforeEach(async () => {
 })
 test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
-const target = () => join(sandbox.base, 'Arbeit.docx')
-const dialog = (page: Page) => page.getByRole('dialog', { name: 'Als Word exportieren' })
+const target = (ending = 'docx') => join(sandbox.base, `Arbeit.${ending}`)
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Mit Pandoc exportieren' })
 
 async function openDialog(page: Page) {
   await page.getByRole('button', { name: 'Projektmenü' }).click()
-  await page.getByRole('menuitem', { name: 'Als Word exportieren …' }).click()
+  await page.getByRole('menuitem', { name: 'Mit Pandoc exportieren …' }).click()
   await expect(dialog(page)).toBeVisible()
 }
 
@@ -80,7 +80,10 @@ test('exports a Word file to the place asked for, and says what it could not tak
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    await expect(dialog(page)).toContainText('nicht das Layout einer Vorlage')
+    await expect(dialog(page)).toContainText('Das Layout einer Vorlage gehört nicht dazu')
+    // Word is the format until the writer chooses another.
+    await expect(dialog(page).getByRole('combobox', { name: 'Format' })).toHaveValue('docx')
+    await expect(dialog(page)).toContainText('Formatvorlagen')
     await expect(dialog(page)).toContainText(/Pandoc \d+\.\d+/)
     // Headings are numbered unless the writer says otherwise.
     await expect(
@@ -88,7 +91,7 @@ test('exports a Word file to the place asked for, and says what it could not tak
     ).toBeChecked()
     await dialog(page).getByRole('checkbox', { name: 'Markierungen zeigen' }).check()
     await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
-    await expect(dialog(page)).toContainText('Word-Datei gespeichert:')
+    await expect(dialog(page)).toContainText(`Gespeichert: ${target()}`)
     // A function the export does not know is named, with the way to its place.
     await expect(dialog(page)).toContainText('Die Funktion „neu“ kennt der Export nicht')
     expect(existsSync(target())).toBe(true)
@@ -103,6 +106,41 @@ test('exports a Word file to the place asked for, and says what it could not tak
     expect(text).toContain('Siehe Abschnitt\u00A02 und etwas.')
     expect(text).toMatch(/belegt \(Smith 2020, 4\)/)
     expect(text).toContain('Smith, Anna. 2020. Eine Studie.')
+  } finally {
+    await app.close()
+  }
+})
+
+test('exports in the format the writer chooses, with what that format has', async () => {
+  test.skip(!PANDOC, 'No Pandoc the export takes is installed')
+  const { app, page } = await launch(sandbox, {
+    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_EXPORT: target('html') },
+  })
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    const format = dialog(page).getByRole('combobox', { name: 'Format' })
+    await expect(format.getByRole('option')).toHaveText([
+      'Word (.docx)',
+      'LaTeX (.tex)',
+      'Markdown (.md)',
+      'HTML (.html)',
+      'EPUB (.epub)',
+    ])
+    // Markdown has no file for its look, and only Word has comments of its own.
+    await format.selectOption('markdown')
+    await expect(dialog(page)).toContainText('Die Bilder liegen in einem Ordner daneben.')
+    await expect(dialog(page).getByRole('button', { name: /wählen …$/ })).toHaveCount(0)
+    await format.selectOption('html')
+    await expect(dialog(page).getByRole('button', { name: 'CSS-Datei wählen …' })).toBeVisible()
+    await dialog(page).getByRole('checkbox', { name: 'Kommentare als Fußnoten zeigen' }).check()
+    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await expect(dialog(page)).toContainText(`Gespeichert: ${target('html')}`)
+    const html = await readFile(target('html'), 'utf8')
+    expect(html).toContain('<title>Dissertation</title>')
+    expect(html).toContain('<h1 id="sec-design">2 Design</h1>')
+    // The comment is a footnote of the page.
+    expect(html).toMatch(/<li id="fn\d"><p>offen</)
   } finally {
     await app.close()
   }
