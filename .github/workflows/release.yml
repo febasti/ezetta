@@ -8,6 +8,9 @@ on:
   push:
     tags: ['v*']
 
+# The actions are named by the commit of a release, with its version beside it: a tag can be moved to
+# other code, a commit cannot. Dependabot proposes the next ones (.github/dependabot.yml).
+
 permissions:
   contents: read
 
@@ -20,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: The tag names the version in package.json
@@ -77,13 +80,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
       # The Java runtime that ships with the app is trimmed from this JDK (scripts/package-resources.mjs).
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
@@ -104,7 +107,7 @@ jobs:
           dir="$PWD"
           if command -v cygpath >/dev/null; then dir="$(cygpath -m "$PWD")"; fi
           echo "EZETTA_TYPST=$dir/typst-bin/$bin" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .dev
           key: dev-data-${{ runner.os }}-${{ hashFiles('scripts/fetch-dev-data.sh') }}
@@ -115,7 +118,7 @@ jobs:
         env:
           EZETTA_JDK: ${{ env.JAVA_HOME }}
         run: npm run ${{ matrix.script }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.typst-target }}
           path: ${{ matrix.files }}
@@ -129,7 +132,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: packages
           merge-multiple: true

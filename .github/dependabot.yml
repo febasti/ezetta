@@ -1,0 +1,25 @@
+# Keeps what the app is built from current, with one pull request a week for each kind:
+#
+# - the npm packages. Electron brings Chromium and its security fixes, so its updates are the ones
+#   that must not wait; it comes on its own, the rest together. A package that is built into the
+#   app is named with its version in THIRD-PARTY-NOTICES.txt: its update needs `npm run notices`
+#   before the checks pass.
+# - the actions of the workflows, which are named by a commit there.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      packages:
+        patterns: ['*']
+        exclude-patterns: ['electron', 'electron-builder']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
