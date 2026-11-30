@@ -254,14 +254,16 @@ function runTypst(
     compiling.add(child)
     let output = ''
     let stdout = ''
-    const take = (chunk: Buffer): void => {
-      if (output.length < 2_000_000) output += chunk.toString('utf8')
+    // Read as text by the streams, which keep a character whole that falls on the border of two
+    // pieces: the path of a sheet in a message ("Einführung/…") would not be found again else.
+    const take = (chunk: string): void => {
+      if (output.length < 2_000_000) output += chunk
     }
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (stdout.length < 2_000_000) stdout += chunk.toString('utf8')
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      if (stdout.length < 2_000_000) stdout += chunk
       take(chunk)
     })
-    child.stderr.on('data', take)
+    child.stderr.setEncoding('utf8').on('data', take)
     const timer = setTimeout(() => child.kill(), 180_000)
     child.once('error', () => {
       clearTimeout(timer)
@@ -412,9 +414,13 @@ export function createExporter(deps: ExporterDeps): {
     return { template, prelude }
   }
 
-  /** The preview in progress, so a newer one (or an export) can stop it, and the queue that keeps two from writing `_build` at once. */
+  /**
+   * The preview in progress, so a newer one (or an export) can stop it, and the queue of everything
+   * that writes `_build`: previews and exports take turns, in the order they were asked for, so
+   * that none compiles files another is writing.
+   */
   let previewJob: AbortController | null = null
-  let previewQueue: Promise<unknown> = Promise.resolve()
+  let buildQueue: Promise<unknown> = Promise.resolve()
 
   async function makePreview(
     controller: AbortController,
@@ -572,13 +578,54 @@ export function createExporter(deps: ExporterDeps): {
     }
   }
 
+  /** Compiles the project with the profile and puts the PDF at `target`, in its turn of the queue. */
+  async function exportTo(
+    target: string,
+    asked: ExportProfile,
+    session: ReturnType<ProjectHost['session']>,
+    root: string,
+  ): Promise<ExportResult> {
+    const { template, prelude } = await templateFor(asked)
+    const profile: ExportProfile = {
+      ...asked,
+      template: template.info.id,
+      options: resolveOptions(template.info, asked.options),
+    }
+    unwrap(await session.saveExportProfile(profile))
+    unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+
+    const run = await deps.compiler(root, {
+      fontPaths: fontPathsOf(template),
+    })
+    const diagnostics = parseDiagnostics(run.output).map(wire)
+    const failed = run.code !== 0
+    if (failed) {
+      if (diagnostics.every((d) => d.severity !== 'error'))
+        diagnostics.push({
+          severity: 'error',
+          sheet: null,
+          line: 0,
+          message: run.output.trim().split('\n').slice(0, 3).join(' ') || 'The compiler failed.',
+        })
+      return { ok: false, reason: 'failed', diagnostics }
+    }
+    const pdf = await readFile(join(root, OUTPUT_FILE))
+    try {
+      await writeFileAtomic(target, pdf)
+    } catch (cause) {
+      deps.log('the PDF could not be written', cause)
+      throw new IpcFailure('io', String(cause))
+    }
+    return { ok: true, path: target, pages: countPages(pdf), diagnostics }
+  }
+
   return {
     preview(profile) {
       previewJob?.abort()
       const controller = new AbortController()
       previewJob = controller
-      const result = previewQueue.then(() => makePreview(controller, profile))
-      previewQueue = result.catch(() => undefined)
+      const result = buildQueue.then(() => makePreview(controller, profile))
+      buildQueue = result.catch(() => undefined)
       return result
     },
 
@@ -622,9 +669,6 @@ export function createExporter(deps: ExporterDeps): {
     },
 
     async run(request) {
-      // An export and a preview both write `_build`: a preview in progress stops and is waited for.
-      previewJob?.abort()
-      await previewQueue
       const session = deps.host.session()
       const root = deps.host.root
       if (!root) throw new IpcFailure('no_project', 'No project is open')
@@ -635,39 +679,12 @@ export function createExporter(deps: ExporterDeps): {
         request.fileName,
       )
       if (target === null) return { ok: false, reason: 'cancelled', diagnostics: [] }
-
-      const { template, prelude } = await templateFor(request.profile)
-      const profile: ExportProfile = {
-        ...request.profile,
-        template: template.info.id,
-        options: resolveOptions(template.info, request.profile.options),
-      }
-      unwrap(await session.saveExportProfile(profile))
-      unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
-
-      const run = await deps.compiler(root, {
-        fontPaths: fontPathsOf(template),
-      })
-      const diagnostics = parseDiagnostics(run.output).map(wire)
-      const failed = run.code !== 0
-      if (failed) {
-        if (diagnostics.every((d) => d.severity !== 'error'))
-          diagnostics.push({
-            severity: 'error',
-            sheet: null,
-            line: 0,
-            message: run.output.trim().split('\n').slice(0, 3).join(' ') || 'The compiler failed.',
-          })
-        return { ok: false, reason: 'failed', diagnostics }
-      }
-      const pdf = await readFile(join(root, OUTPUT_FILE))
-      try {
-        await writeFileAtomic(target, pdf)
-      } catch (cause) {
-        deps.log('the PDF could not be written', cause)
-        throw new IpcFailure('io', String(cause))
-      }
-      return { ok: true, path: target, pages: countPages(pdf), diagnostics }
+      // An export and a preview both write `_build`: a preview in progress stops, the export
+      // waits for its end, and a preview that is asked for meanwhile waits for the export.
+      previewJob?.abort()
+      const result = buildQueue.then(() => exportTo(target, request.profile, session, root))
+      buildQueue = result.catch(() => undefined)
+      return result
     },
   }
 }
@@ -684,8 +701,8 @@ export function listFontVariants(binary: string, fontsDir: string | null): Promi
       { shell: false, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
     )
     let output = ''
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (output.length < 8_000_000) output += chunk.toString('utf8')
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      if (output.length < 8_000_000) output += chunk
     })
     child.once('error', () => resolve([]))
     child.once('exit', () => resolve(withSmallCaps(parseFontVariants(output))))
