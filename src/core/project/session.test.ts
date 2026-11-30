@@ -468,6 +468,12 @@ describe('project title', () => {
     }
     expect(session.snapshot().title).toBe('Test')
   })
+
+  it('takes a line separator pasted with a title for a space', async () => {
+    const session = await open(project())
+    expectOk(await session.setProjectTitle('Erster Teil\u2028Zweiter Teil\u2029'))
+    expect(session.snapshot().title).toBe('Erster Teil Zweiter Teil')
+  })
 })
 
 describe('word goals', () => {

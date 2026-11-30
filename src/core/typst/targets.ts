@@ -47,10 +47,12 @@ export interface Target {
 /** Longest title kept per target, so the sheet statistics stay small. */
 export const TITLE_LIMIT = 80
 
-const shorten = (text: string): string => {
-  const clean = text.replace(/\s+/g, ' ').trim()
-  return clean.length > TITLE_LIMIT ? `${clean.slice(0, TITLE_LIMIT - 1)}…` : clean
-}
+const shortened =
+  (limit: number) =>
+  (text: string): string => {
+    const clean = text.replace(/\s+/g, ' ').trim()
+    return clean.length > limit ? `${clean.slice(0, limit - 1)}…` : clean
+  }
 
 /** A reserved prefix tells a cross-reference from a citation. */
 export const RESERVED_PREFIX = /^(?:fig|tbl|eq|sec|lst)-/
@@ -67,10 +69,17 @@ export interface FoundInSheet {
 
 /**
  * The numbered things of a sheet, in text order. A figure, a table and a listing are numbered only
- * with a caption that has words (`captions.ts`).
+ * with a caption that has words (`captions.ts`). A title longer than `titleLimit` is cut, which
+ * suits the lists of the app; an export prints the titles and asks for all of each.
  */
-export function scanTargets(tree: Tree, doc: string, found: FoundInSheet = {}): Target[] {
+export function scanTargets(
+  tree: Tree,
+  doc: string,
+  found: FoundInSheet = {},
+  titleLimit: number = TITLE_LIMIT,
+): Target[] {
   const out: Target[] = []
+  const shorten = shortened(titleLimit)
   for (const figure of found.figures ?? scanFigures(tree, doc)) {
     if (!figure.numbered) continue
     out.push({

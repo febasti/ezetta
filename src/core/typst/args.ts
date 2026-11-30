@@ -114,6 +114,16 @@ export function stringValue(text: string, from: number, to: number): string | nu
   return raw.slice(1, -1).replace(/\\(.)/g, '$1')
 }
 
+/**
+ * What Typst takes for the end of a line: the usual breaks and Unicode's own (a text pasted from
+ * another program can hold a line or paragraph separator that no one sees). A `//` comment ends at
+ * any of them, so a text that goes into one must have none.
+ */
+const LINE_BREAKS = /[\n\v\f\r\u0085\u2028\u2029]+/g
+
+/** A text on one line: each run of line breaks becomes a space. */
+export const oneLine = (text: string): string => text.replace(LINE_BREAKS, ' ')
+
 /** A Typst string literal for `value`. */
 export const typstString = (value: string): string =>
   `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`

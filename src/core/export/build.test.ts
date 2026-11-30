@@ -124,6 +124,28 @@ describe('buildExport', () => {
     )
   })
 
+  it('links to the whole title of a long heading, not to the short form of the lists', () => {
+    const title =
+      'Die Rolle der institutionellen Rahmenbedingungen für die Entwicklung der beruflichen Bildung seit 1990'
+    const output = buildExport({
+      ...styled('[element.heading]\nnumber_depth = "0"'),
+      sheets: [
+        { path: 'a.typ', text: `= ${title} <sec-lang>\n` },
+        { path: 'b.typ', text: 'Siehe @sec-lang.\n' },
+      ],
+    })
+    expect(file(output, '_build/content/b.typ')).toBe(`Siehe #link(<sec-lang>)[„${title}“].\n`)
+  })
+
+  it('keeps a title on the one line of its comment, whatever ends a line for the compiler', () => {
+    // Typst ends a `//` comment at any of these: what follows would be compiled as markup.
+    for (const end of ['\n', '\r\n', '\u000b', '\u000c', '\u0085', '\u2028', '\u2029']) {
+      const main = file(buildExport(input({ title: `Titel${end}#panic("x")` })), '_build/main.typ')
+      expect(main.split('\n')[1], JSON.stringify(end)).toBe('// Project: Titel #panic("x")')
+      expect(main.split('\n')[2]).toBe('#import "prelude.typ": *')
+    }
+  })
+
   it('writes the numbers of a reference the way the template numbers: roman chapters, letters below', () => {
     const output = buildExport(
       styled(

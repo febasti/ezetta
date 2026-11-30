@@ -652,16 +652,14 @@ export class ProjectSession {
 
   async setProjectTitle(title: string): Promise<Outcome<null>> {
     return this.mutate(async () => {
-      if (
-        title.trim() === '' ||
-        title.length > 200 ||
-        [...title].some((c) => c.charCodeAt(0) < 32)
-      ) {
+      // A line or paragraph separator (pasted with the title, and seen by no one) is a space.
+      const clean = title.replace(/[\u0085\u2028\u2029]+/g, ' ').trim()
+      if (clean === '' || clean.length > 200 || [...clean].some((c) => c.charCodeAt(0) < 32)) {
         return fail('invalid_name', 'title')
       }
       this.manifest = {
         ...this.manifest,
-        project: { ...this.manifest.project, title: title.trim() },
+        project: { ...this.manifest.project, title: clean },
       }
       return ok(null)
     })

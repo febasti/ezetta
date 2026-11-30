@@ -363,6 +363,16 @@ describe('references and citations', () => {
     expect(textOf(links[0]!.c[1])).toBe('„Eins“')
   })
 
+  it('names a long heading by its whole title', () => {
+    const title =
+      'Die Rolle der institutionellen Rahmenbedingungen für die Entwicklung der beruflichen Bildung seit 1990'
+    const links = find(
+      blocks(`= ${title} <sec-eins>\n\nSiehe @sec-eins.`, { numberHeadings: false }),
+      'Link',
+    )
+    expect(textOf(links[0]!.c[1])).toBe(`„${title}“`)
+  })
+
   it('marks a reference to nothing', () => {
     const built = build('Siehe @fig-nichts.')
     expect(textOf(first('Siehe @fig-nichts.'))).toBe('Siehe [fig-nichts?].')

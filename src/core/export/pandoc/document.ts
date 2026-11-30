@@ -102,7 +102,8 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     input.sheets.map((sheet) => ({
       path: sheet.path,
       inExport: true,
-      targets: scanTargets(parseTypst(sheet.text), sheet.text),
+      // The whole title: a reference to a heading without a number is written with it.
+      targets: scanTargets(parseTypst(sheet.text), sheet.text, {}, Infinity),
     })),
     numbering,
   )
