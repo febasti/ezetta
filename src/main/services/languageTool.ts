@@ -103,6 +103,8 @@ export interface LanguageToolDeps {
   healthIntervalMs?: number
   healthTries?: number
   requestTimeoutMs?: number
+  /** How long the first check of a language may take after the server started (see `FIRST_CHECK_MS`). */
+  firstCheckTimeoutMs?: number
   /**
    * The server is stopped after this long without a check, because it holds several hundred
    * megabytes (the Java process is by far the largest part of the app's memory), and started again
@@ -122,7 +124,17 @@ const MAX_RESTARTS = 3
  * and each one kept is memory.
  */
 export const CONCURRENCY = 2
+/**
+ * The first check of a language after the server started is the one in which the server reads the
+ * language's rules and dictionaries: five seconds on a fast computer, half a minute and more on a
+ * slow one (an older machine, a virtual one). It gets this long, where a paragraph on a server
+ * that has read its language gets twenty seconds.
+ */
+const FIRST_CHECK_MS = 3 * 60 * 1000
 const responseSchema = z.object({ matches: z.array(checkerMatchSchema) })
+
+/** The server answered, and what it said is that it will not check this text. */
+class NotChecked extends Error {}
 
 export function createLanguageTool(deps: LanguageToolDeps): ProofService {
   let state: ProofState = 'off'
@@ -134,6 +146,11 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
   /** The server was stopped for being idle; the next check starts it again. */
   let asleep = false
   let inflight = 0
+  /**
+   * The first check of each language on the server that runs now: true once the server has
+   * answered it, false when it did not. Until it is through nothing else is asked in that language.
+   */
+  const firstChecks = new Map<string, Promise<boolean>>()
   const listeners = new Set<(state: ProofState) => void>()
 
   const setState = (next: ProofState): void => {
@@ -157,6 +174,9 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
     const installation = deps.find()
     if (!installation) return 'missing'
     setState('starting')
+    // A server that starts has read no language yet.
+    firstChecks.clear()
+    const began = Date.now()
     try {
       port = await deps.freePort()
       const child = deps.launch(installation, port)
@@ -178,7 +198,11 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
     const tries = deps.healthTries ?? 120
     for (let i = 0; i < tries; i += 1) {
       if (process_ === null) return state === 'missing' ? 'missing' : 'failed'
-      if (await healthy()) return 'ready'
+      if (await healthy()) {
+        // In the log, so that a slow start on someone's computer can be told from a slow check.
+        deps.log(`LanguageTool answered ${Date.now() - began} ms after it was started`)
+        return 'ready'
+      }
       await new Promise((resolve) => setTimeout(resolve, deps.healthIntervalMs ?? 500))
     }
     process_?.kill()
@@ -192,6 +216,7 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
     const child = process_
     process_ = null
     asleep = true
+    firstChecks.clear()
     child.kill()
     deps.log('LanguageTool stopped while idle')
     return true
@@ -225,6 +250,7 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
   async function checkOne(
     annotation: readonly AnnotationPart[],
     request: CheckRequest,
+    timeoutMs = deps.requestTimeoutMs ?? 20_000,
   ): Promise<CheckerMatch[]> {
     const body = new URLSearchParams({
       language: request.language,
@@ -238,10 +264,20 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body,
-      signal: AbortSignal.timeout(deps.requestTimeoutMs ?? 20_000),
+      signal: AbortSignal.timeout(timeoutMs),
     })
-    if (!response.ok) throw new Error(`LanguageTool answered ${response.status}`)
+    if (!response.ok) throw new NotChecked(`LanguageTool answered ${response.status}`)
     return responseSchema.parse(await response.json()).matches
+  }
+
+  /** The server does not answer: it is ended, and the next check starts another. */
+  function giveUp(): CheckResult {
+    process_?.kill()
+    process_ = null
+    starting = null
+    firstChecks.clear()
+    setState('failed')
+    return { ok: false, state }
   }
 
   return {
@@ -261,8 +297,45 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
         ).fill(null)
         let next = 0
         let lost: unknown = null
+        // The first check of a language goes alone and gets the time the server needs to read the
+        // language. Sent with the others it would give up after the time one paragraph may take,
+        // the others with it, and the sheet would look as if nothing was wrong in it.
+        const reading = firstChecks.get(request.language)
+        if (reading !== undefined) {
+          if (!(await reading)) return { ok: false, state }
+        } else if (request.units.length > 0) {
+          const began = Date.now()
+          const first = checkOne(
+            request.units[0]!,
+            request,
+            deps.firstCheckTimeoutMs ?? FIRST_CHECK_MS,
+          )
+          firstChecks.set(
+            request.language,
+            first.then(
+              () => true,
+              (cause) => cause instanceof NotChecked,
+            ),
+          )
+          try {
+            results[0] = await first
+          } catch (cause) {
+            // It answered that it cannot check this text: the language is read all the same.
+            if (!(cause instanceof NotChecked)) {
+              deps.log(
+                `LanguageTool did not get through its first check of ${request.language}`,
+                cause,
+              )
+              return giveUp()
+            }
+            deps.log('LanguageTool could not check a unit', cause)
+            lost = cause
+          }
+          deps.log(`LanguageTool read ${request.language} in ${Date.now() - began} ms`)
+          next = 1
+        }
         await Promise.all(
-          Array.from({ length: Math.min(CONCURRENCY, request.units.length) }, async () => {
+          Array.from({ length: Math.min(CONCURRENCY, request.units.length - next) }, async () => {
             for (;;) {
               const at = next
               next += 1
@@ -279,13 +352,7 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
           }),
         )
         // A server that does not answer at all is restarted at the next check.
-        if (lost !== null && results.every((r) => r === null) && !(await healthy())) {
-          process_?.kill()
-          process_ = null
-          starting = null
-          setState('failed')
-          return { ok: false, state }
-        }
+        if (lost !== null && results.every((r) => r === null) && !(await healthy())) return giveUp()
         return { ok: true, results }
       } finally {
         inflight -= 1

@@ -69,6 +69,12 @@ big thing is the Java process of LanguageTool.
   English, both levels: no difference, also from the cache). With the rule sets kept, two requests
   at a time are as fast as four were, so the app sends two: the Java process then holds about as
   much as before (800 MB resident; 400 MB of it in use, 310 MB before).
+  The first check after a start stays what it is: the server reads the language's rules and
+  dictionaries, 5.4 s of plain work for German here, and as much longer as a computer is slower
+  (half a minute was seen on Linux). It had the 20 s of any paragraph: on such a computer the
+  requests of the first sheet all gave up, and the sheet showed no mistakes until it was changed.
+  The first check of a language now goes alone and has three minutes, and the log says how long
+  the server took to answer and to read the language.
   What was tried and changed nothing for the first check: another compiler or collector setting,
   no cap on the code cache, and a shared archive of the server's classes; the server's own
   prewarming made it fail.

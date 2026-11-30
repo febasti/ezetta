@@ -197,6 +197,111 @@ describe('the LanguageTool service', () => {
     await service.stop()
   })
 
+  describe('the first check of a language, in which the server reads it', () => {
+    const request = (...texts: string[]) =>
+      ({
+        language: 'de-DE',
+        level: 'default',
+        disabledRules: [],
+        disabledCategories: [],
+        units: texts.map((text) => [{ text }]),
+      }) as never
+
+    /** A server whose first check takes `ms` (it gives up when it is told to), and the rest none. */
+    function slowToRead(ms: number, overrides: Partial<LanguageToolDeps> = {}) {
+      const f = fakes({ requestTimeoutMs: 40, firstCheckTimeoutMs: 2000, ...overrides })
+      const inner = f.deps.fetch
+      const logged: string[] = []
+      f.deps.log = (message) => void logged.push(message)
+      let checks = 0
+      let atWork = 0
+      let most = 0
+      f.deps.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+        if (!String(input).endsWith('/v2/check')) return inner(input, init)
+        checks += 1
+        atWork += 1
+        most = Math.max(most, atWork)
+        const wait = checks === 1 ? ms : 0
+        return new Promise<Response>((resolve, reject) => {
+          const signal = init?.signal
+          const timer = setTimeout(() => void inner(input, init).then(resolve), wait)
+          signal?.addEventListener('abort', () => {
+            clearTimeout(timer)
+            reject(signal.reason as Error)
+          })
+        }).finally(() => (atWork -= 1))
+      }) as typeof fetch
+      return { ...f, logged, most: () => most }
+    }
+
+    it('goes alone and gets the time it takes, however long a paragraph may take after', async () => {
+      // Three times as long as a paragraph is given: sent with the others, all would be lost.
+      const f = slowToRead(120)
+      const service = createLanguageTool(f.deps)
+      const result = await service.check(request('Eins', 'Zwei', 'Drei', 'Vier'))
+      expect(result).toMatchObject({ ok: true })
+      if (!result.ok) return
+      expect(result.results.map((unit) => unit !== null)).toEqual([true, true, true, true])
+      expect(f.requests[0]!.body).toContain('Eins')
+      // The others went out two at a time, after it.
+      expect(f.most()).toBe(2)
+      expect(f.logged.some((line) => /^LanguageTool answered \d+ ms after/.test(line))).toBe(true)
+      expect(f.logged.some((line) => /^LanguageTool read de-DE in \d+ ms$/.test(line))).toBe(true)
+      // The language is read: the next check has no first one.
+      const again = await service.check(request('Fünf', 'Sechs'))
+      expect(again).toMatchObject({ ok: true })
+      await service.stop()
+    })
+
+    it('is waited for by a check that is asked for meanwhile', async () => {
+      const f = slowToRead(100)
+      const service = createLanguageTool(f.deps)
+      const [one, two] = await Promise.all([
+        service.check(request('Eins')),
+        service.check(request('Zwei', 'Drei')),
+      ])
+      expect(one).toMatchObject({ ok: true })
+      expect(two).toMatchObject({ ok: true })
+      expect(f.requests[0]!.body).toContain('Eins')
+      expect(f.requests).toHaveLength(3)
+      await service.stop()
+    })
+
+    it('ends a server that never gets through it, and the next check starts another', async () => {
+      const f = slowToRead(10_000, { firstCheckTimeoutMs: 40 })
+      const service = createLanguageTool(f.deps)
+      expect(await service.check(request('Eins', 'Zwei'))).toEqual({ ok: false, state: 'failed' })
+      expect(f.killed).toHaveBeenCalledTimes(1)
+      expect(f.requests).toHaveLength(0)
+      // The second server reads the language anew: its first check goes alone again, and here
+      // it answers.
+      const next = await service.check(request('Eins', 'Zwei'))
+      expect(f.launched).toHaveLength(2)
+      expect(next).toMatchObject({ ok: true })
+      expect(f.requests[0]!.body).toContain('Eins')
+      expect(f.most()).toBe(1)
+      await service.stop()
+    })
+
+    it('counts as read when the server answers that it cannot check the text', async () => {
+      const f = fakes()
+      const inner = f.deps.fetch
+      let checks = 0
+      f.deps.fetch = ((input: string | URL | Request, init?: RequestInit) =>
+        String(input).endsWith('/v2/check') && ++checks === 1
+          ? Promise.resolve(new Response('Error', { status: 500 }))
+          : inner(input, init)) as typeof fetch
+      const service = createLanguageTool(f.deps)
+      const result = await service.check(request('Unlesbar', 'Zwei', 'Drei'))
+      expect(result).toMatchObject({ ok: true })
+      if (!result.ok) return
+      expect(result.results.map((unit) => unit !== null)).toEqual([false, true, true])
+      expect(f.killed).not.toHaveBeenCalled()
+      expect(service.state()).toBe('ready')
+      await service.stop()
+    })
+  })
+
   it('does not stop the server while a check is running', async () => {
     let finish: () => void = () => undefined
     const slow = new Promise<void>((resolve) => (finish = resolve))
