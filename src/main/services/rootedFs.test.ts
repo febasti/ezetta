@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createRootedFs, renameRetrying, writeFileAtomic } from './rootedFs'
+import { createRootedFs, externalPathAllowed, renameRetrying, writeFileAtomic } from './rootedFs'
 
 let base: string
 let root: string
@@ -122,6 +122,56 @@ describe('createRootedFs', () => {
     await expect(fs.readExternalText(join(outside, 'missing.bib'))).rejects.toThrow()
     await mkdir(join(outside, 'folder.bib'))
     await expect(fs.readExternalText(join(outside, 'folder.bib'))).rejects.toThrow()
+  })
+})
+
+describe('paths on Windows', () => {
+  it('refuses a colon in a path: a drive would lead out of the project, a stream is no file', async () => {
+    const fs = createRootedFs(root, trashItem, 'win32')
+    for (const path of [
+      'C:/x.typ',
+      'content/D:',
+      'content/a.typ:zweites',
+      'content/C:/Users/a.typ',
+    ]) {
+      await expect(fs.readFile(path), path).rejects.toThrow('not allowed')
+      await expect(fs.writeFileAtomic(path, 'x'), path).rejects.toThrow('not allowed')
+      await expect(fs.exists(path), path).rejects.toThrow('not allowed')
+    }
+    expect(await readdir(join(root, 'content'))).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'takes a colon for part of a name where the system does',
+    async () => {
+      const fs = createRootedFs(root, trashItem)
+      await fs.writeFileAtomic('content/Teil 1: Anfang.typ', 'Text')
+      expect(await fs.readFile('content/Teil 1: Anfang.typ')).toBe('Text')
+    },
+  )
+
+  it('reads a literature file outside the project only from a drive, never from another computer', async () => {
+    const onWindows = (path: string): boolean => externalPathAllowed(path, 'win32')
+    expect(onWindows('C:\\Users\\a\\lit.bib')).toBe(true)
+    expect(onWindows('z:/Zotero/lit.bibtex')).toBe(true)
+    for (const path of [
+      '\\\\server\\share\\lit.bib',
+      '//server/share/lit.bib',
+      '\\\\?\\UNC\\server\\share\\lit.bib',
+      '\\\\.\\pipe\\lit.bib',
+      '/lit.bib',
+      'lit.bib',
+      'C:lit.bib',
+      'C:\\Users\\a\\lit.txt',
+    ])
+      expect(onWindows(path), path).toBe(false)
+    // Elsewhere an absolute path is a path on this computer.
+    expect(externalPathAllowed('/Users/a/Zotero/lit.bib', 'darwin')).toBe(true)
+    expect(externalPathAllowed('lit.bib', 'linux')).toBe(false)
+    expect(externalPathAllowed('/Users/a/lit.txt', 'linux')).toBe(false)
+    await expect(
+      createRootedFs(root, trashItem, 'win32').readExternalText('//server/share/lit.bib'),
+    ).rejects.toThrow('Not a bibliography file')
   })
 })
 

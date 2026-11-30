@@ -67,6 +67,20 @@ export async function writeFileAtomic(
 /** The most a bibliography file outside the project may hold. */
 const MAX_EXTERNAL_BYTES = 50 * 1024 * 1024
 
+/**
+ * Whether a path outside a project may be read (and watched) as a literature file: an absolute path
+ * to a BibTeX file. On Windows only one on a drive: a path that names another computer
+ * (`\\server\share\…`, `//server/share/…`) or a device makes Windows call it up, and a project
+ * file that came from someone else could name any. A share is reached through a drive letter.
+ */
+export function externalPathAllowed(
+  absPath: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (!/^\.(bib|bibtex)$/i.test(extname(absPath))) return false
+  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(absPath) : isAbsolute(absPath)
+}
+
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
     () => true,
@@ -81,13 +95,21 @@ const exists = (path: string): Promise<boolean> =>
 export function createRootedFs(
   root: string,
   trashItem: (absPath: string) => Promise<void>,
+  platform: NodeJS.Platform = process.platform,
 ): FileSystem {
   const absRoot = resolve(root)
   let realRoot: string | null = null
 
   const confined = async (rel: string): Promise<string> => {
     if (!isSafeRelativePath(rel)) throw new Error(`Path is not allowed: ${rel}`)
+    // On Windows a colon is never part of a name: `C:` is a drive, which takes the path out of
+    // the project, and `a.typ:x` is a second stream of a file.
+    if (platform === 'win32' && rel.includes(':')) throw new Error(`Path is not allowed: ${rel}`)
     const abs = rel === '' ? absRoot : resolve(absRoot, ...rel.split('/'))
+    // Whatever its segments made of it, the path as written lies in the project (the links on the
+    // way are followed below). Checked here, not taken for granted from the check above.
+    if (abs !== absRoot && !isInside(absRoot, abs))
+      throw new Error(`Path leaves the project: ${rel}`)
     realRoot ??= await realpath(absRoot)
     // The nearest existing ancestor decides where the path really lives.
     let probe = abs
@@ -112,7 +134,7 @@ export function createRootedFs(
     },
     async readExternalText(absPath) {
       // Only an absolute path to a regular BibTeX file of a sensible size, never a link elsewhere.
-      if (!isAbsolute(absPath) || !/^\.(bib|bibtex)$/i.test(extname(absPath)))
+      if (!externalPathAllowed(absPath, platform))
         throw new Error(`Not a bibliography file: ${absPath}`)
       const real = await realpath(absPath)
       const info = await stat(real)

@@ -10,7 +10,7 @@ import type { OpError, Outcome, ProjectSnapshot } from '@core/project/session'
 import { IpcFailure } from '@shared/ipc'
 import type { ProjectChangedDto } from '@shared/project'
 import { isInside, realFileInside } from '../security/paths'
-import { createRootedFs, renameRetrying } from './rootedFs'
+import { createRootedFs, externalPathAllowed, renameRetrying } from './rootedFs'
 import type { SettingsStore } from './settings'
 import { ProjectBackup } from './backup'
 import { ZipError, commonTopFolder, extractZip, listZip } from './unzip'
@@ -214,7 +214,10 @@ export class ProjectHost {
   private syncExternalWatch(): void {
     const open = this.open_
     if (!open) return
-    open.watcher.setExternal(open.session.externalBibliographies())
+    // Only what would also be read: a path the file adapter refuses is not called up by watching.
+    open.watcher.setExternal(
+      open.session.externalBibliographies().filter((path) => externalPathAllowed(path)),
+    )
   }
 
   /** Picks an image with the system dialog and copies it into the project's `assets/` folder. */
