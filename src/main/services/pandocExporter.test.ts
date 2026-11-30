@@ -227,7 +227,7 @@ describe('with Pandoc', () => {
   async function exported(format: PandocFormat): Promise<{
     target: string
     text: string
-    media: string | null
+    files: string | null
     folder: string[]
   }> {
     const { root, session, target } = await project()
@@ -239,55 +239,87 @@ describe('with Pandoc', () => {
     return {
       target: file,
       text: format === 'epub' ? '' : await readFile(file, 'utf8'),
-      media: result.media,
+      files: result.folder,
       folder: (await readdir(dirname(file))).sort(),
     }
   }
 
-  it('exports a LaTeX file, with its images in a folder beside it', async ({ skip }) => {
+  it('exports a LaTeX file that counts, refers and cites for itself', async ({ skip }) => {
     if (!pandoc || typst === 'typst') skip()
-    const { text, media, folder, target } = await exported('latex')
+    const { text, files, folder, target } = await exported('latex')
     expect(text).toContain('\\documentclass')
-    expect(text).toContain('\\section{1 Einleitung}')
-    // The numbers are the text's own: LaTeX does not count the captions again.
-    expect(text).toContain('labelformat=empty')
-    expect(text).toMatch(/\\caption\{.*Abbildung~1:\}\s+Ein\s+Bild\}/s)
-    // The comment is a footnote, and the works are written out.
-    expect(text).toContain('\\footnote{Das ist noch offen}')
-    expect(text).toContain('Smith, Anna. 2020.')
-    // The image, the drawing as a PNG, and the formula Pandoc cannot read as a picture.
-    expect(folder).toEqual(['Arbeit-media', 'Arbeit.tex'])
-    expect(media).toBe(join(dirname(target), 'Arbeit-media'))
-    expect((await readdir(media!)).sort()).toEqual(['formula-1.png', 'image-1.png', 'image-2.png'])
-    expect(text).toContain('{Arbeit-media/image-1.png}')
-    expect(text).toContain('{Arbeit-media/formula-1.png}')
+    // LaTeX numbers the headings, the figures, the tables and the formulas, and fills in the
+    // references: no number stands in the file as text.
+    expect(text).toContain('\\section{Einleitung}\\label{sec-einleitung}')
+    expect(text).not.toContain('secnumdepth}{-')
+    // The lines of the file are broken where Pandoc likes.
+    const flat = text.replace(/\s+/g, ' ')
+    expect(flat).toContain(
+      'Siehe Abschnitt~\\ref{sec-methoden} und Gleichung~\\eqref{eq-energie} und Abbildung~\\ref{fig-bild} und Tabelle~\\ref{tbl-werte}.',
+    )
+    expect(text).toMatch(
+      /\\begin\{equation\}\\label\{eq-energie\}\s+E = mc\^\{2\}\s+\\end\{equation\}/,
+    )
+    expect(text).toMatch(/\\caption\{Ein Bild\}\\label\{fig-bild\}/)
+    expect(text).toMatch(/\\caption\{Werte\}\\label\{tbl-werte\}/)
+    expect(text).not.toMatch(/Abbildung~1|Tabelle~1|\(1\)/)
+    // The citations are commands of biblatex, and the works are in the file beside it.
+    // biblatex writes the word for the page itself.
+    expect(text).toContain('\\autocite[4]{smith2020}')
+    expect(text).toMatch(/\\usepackage\[style=authoryear,[^\]]*\]\{biblatex\}/)
+    expect(text).toContain('\\addbibresource{Arbeit-files/bibliography.bib}')
+    expect(text).toContain('\\printbibliography[title=Literaturverzeichnis]')
+    expect(text).not.toContain('Smith, Anna. 2020.')
+    // The comment is a footnote.
+    expect(flat).toContain('\\footnote{Das ist noch offen}')
+    // The image, the drawing as a PNG, the formula Pandoc cannot read as a picture, the works.
+    expect(folder).toEqual(['Arbeit-files', 'Arbeit.tex'])
+    expect(files).toBe(join(dirname(target), 'Arbeit-files'))
+    expect((await readdir(files!)).sort()).toEqual([
+      'bibliography.bib',
+      'formula-1.png',
+      'image-1.png',
+      'image-2.png',
+    ])
+    expect(await readFile(join(files!, 'bibliography.bib'), 'utf8')).toContain('@book{smith2020,')
+    expect(text).toContain('{Arbeit-files/image-1.png}')
+    expect(text).toContain('{Arbeit-files/formula-1.png}')
     expect(text).not.toContain(tmpdir())
   })
 
-  it('exports Markdown, with its images beside it and a head without the bibliography', async ({
+  it('exports Markdown with the citations as keys, its images and its works beside it', async ({
     skip,
   }) => {
     if (!pandoc || typst === 'typst') skip()
-    const { text, media } = await exported('markdown')
+    const { text, files } = await exported('markdown')
     const head = text.slice(0, text.indexOf('\n---\n', 4))
     expect(head).toContain('title: Meine Arbeit')
     expect(head).toContain('lang: de')
-    expect(head).not.toContain('bibliography')
+    expect(head).toContain('bibliography: Arbeit-files/bibliography.bib')
+    // The numbers are text: Markdown has no counters.
     expect(text).toContain('# 1 Einleitung {#sec-einleitung}')
     expect(text).toContain('[Abschnitt\u00A02](#sec-methoden)')
-    expect(text).toMatch(/Beleg \(\[Smith 2020, 4\]\(#ref-smith2020\)\)/)
     expect(text).toContain('$$E = mc^{2} \\qquad (1)$$')
+    // The citations are keys, and the place of the works is left for who formats them.
+    expect(text).toContain('Beleg [@smith2020, S. 4]')
+    expect(text).not.toContain('Smith, Anna. 2020.')
+    expect(text).toContain('\n# Literaturverzeichnis {.unnumbered}\n')
     // An SVG image is a file Markdown takes as it is.
-    expect((await readdir(media!)).sort()).toEqual(['formula-1.png', 'image-1.png', 'image-2.svg'])
-    expect(text).toContain('(Arbeit-media/image-2.svg)')
+    expect((await readdir(files!)).sort()).toEqual([
+      'bibliography.bib',
+      'formula-1.png',
+      'image-1.png',
+      'image-2.svg',
+    ])
+    expect(text).toContain('(Arbeit-files/image-2.svg)')
     expect(text).not.toContain('custom-style')
   })
 
   it('exports HTML as one file that holds its images and its formulas', async ({ skip }) => {
     if (!pandoc || typst === 'typst') skip()
-    const { text, media, folder } = await exported('html')
+    const { text, files, folder } = await exported('html')
     expect(folder).toEqual(['Arbeit.html'])
-    expect(media).toBeNull()
+    expect(files).toBeNull()
     expect(text).toContain('<html')
     expect(text).toContain('lang="de"')
     expect(text).toContain('<title>Meine Arbeit</title>')
@@ -368,6 +400,8 @@ describe('the example projects', () => {
         comments: 'word',
         styles: 'word',
         listing: 'figure',
+        numbers: 'text',
+        citations: 'citeproc',
         numberHeadings: true,
       })
       // Formulas are not converted here, so only they are left to say.

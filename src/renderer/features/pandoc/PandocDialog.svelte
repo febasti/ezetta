@@ -65,8 +65,8 @@
                 <span class="mark"><Icon name="circle-check" size={16} /></span>
                 <span>{i18n.t('pandoc.done', { path: result.path })}</span>
               </p>
-              {#if result.media}
-                <p class="note">{i18n.t('pandoc.done.media', { folder: result.media })}</p>
+              {#if result.folder}
+                <p class="note">{i18n.t('pandoc.done.folder', { folder: result.folder })}</p>
               {/if}
             {:else if result.reason === 'no_pandoc'}
               <Callout tone="danger">{i18n.t('pandoc.missing')}</Callout>

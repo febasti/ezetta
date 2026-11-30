@@ -129,7 +129,7 @@ test('exports in the format the writer chooses, with what that format has', asyn
     ])
     // Markdown has no file for its look, and only Word has comments of its own.
     await format.selectOption('markdown')
-    await expect(dialog(page)).toContainText('Die Bilder liegen in einem Ordner daneben.')
+    await expect(dialog(page)).toContainText('Bilder und Literatur liegen in einem Ordner daneben.')
     await expect(dialog(page).getByRole('button', { name: /wählen …$/ })).toHaveCount(0)
     await format.selectOption('html')
     await expect(dialog(page).getByRole('button', { name: 'CSS-Datei wählen …' })).toBeVisible()

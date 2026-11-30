@@ -36,12 +36,18 @@ export interface PandocInput {
   styles: Styles
   /** A listing: a figure around the code, or the code with its caption as a paragraph below. */
   listing: 'figure' | 'plain'
+  /** Who counts: the app, with every number as text, or LaTeX (see `Shared.numbers`). */
+  numbers: 'text' | 'latex'
+  /** How a citation reaches the output (see `Shared.citations`). */
+  citations: 'citeproc' | 'keys' | 'biblatex'
   /** The works of the bibliography by key; null when there is none to look in. */
   works: ReadonlyMap<string, BibEntry> | null
-  /** The bibliography file Pandoc reads, or null for none. */
+  /** The bibliography file Pandoc reads, or the output names beside it, or null for none. */
   bibliography: string | null
   /** The citation style file (CSL) Pandoc reads, or null for its own. */
   csl: string | null
+  /** The style biblatex cites and lists in (`biblatexStyle`), or null for its own. */
+  biblioStyle?: string | null
   blockQuoteMarks: boolean
   quoteStyle: QuoteStyle
   /** Headings carry their number ("2.1 Methode"), and a reference names it. */
@@ -116,6 +122,8 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     comments: input.comments,
     styles: input.styles,
     listing: input.listing,
+    numbers: input.numbers,
+    citations: input.citations,
     commentAuthor: input.titelei.authors.find((author) => author.name !== '')?.name ?? '',
     quotes: quoteMarks(input.language, input.quoteStyle),
     blockQuoteMarks: input.blockQuoteMarks,
@@ -167,15 +175,13 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
 
   const back: Block[] = []
   const listed = shared.cited.size > 0 && input.bibliography !== null
-  if (listed)
+  const listTitle = defaultWord('bibliography', 'title_text', input.language) ?? ''
+  // biblatex prints the works and their heading itself.
+  if (listed && input.citations !== 'biblatex')
     back.push(
       {
         t: 'Header',
-        c: [
-          1,
-          attr('', ['unnumbered']),
-          words(defaultWord('bibliography', 'title_text', input.language) ?? ''),
-        ],
+        c: [1, attr('', ['unnumbered']), words(listTitle)],
       },
       // Where Pandoc puts the works it formats.
       div(attr('refs'), []),
@@ -194,7 +200,11 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
   if (abstract) meta['abstract'] = { t: 'MetaBlocks', c: abstract }
   if (listed) {
     meta['bibliography'] = { t: 'MetaString', c: input.bibliography! }
-    meta['link-citations'] = { t: 'MetaBool', c: true }
+    if (input.citations === 'citeproc') meta['link-citations'] = { t: 'MetaBool', c: true }
+    if (input.citations === 'biblatex') {
+      if (listTitle !== '') meta['biblio-title'] = inlines(words(listTitle))
+      if (input.biblioStyle) meta['biblio-style'] = { t: 'MetaString', c: input.biblioStyle }
+    }
     if (input.csl !== null) meta['csl'] = { t: 'MetaString', c: input.csl }
     if (shared.nocite.size > 0)
       meta['nocite'] = inlines(

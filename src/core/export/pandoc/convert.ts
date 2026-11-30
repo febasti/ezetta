@@ -30,6 +30,8 @@ import {
   attr,
   code,
   image,
+  latex,
+  latexBlock,
   link,
   math,
   para,
@@ -81,6 +83,16 @@ export interface Shared {
   styles: Styles
   /** A listing: a figure around the code, or the code with its caption as a paragraph below. */
   listing: 'figure' | 'plain'
+  /**
+   * Who counts headings, figures, tables, formulas and listings: the app, which writes each number
+   * as text, or LaTeX, with a label at each and `\ref` where one is referred to.
+   */
+  numbers: 'text' | 'latex'
+  /**
+   * How a citation reaches the output: formatted by Pandoc (`citeproc`), as the key Pandoc's
+   * Markdown has for it (`keys`), or as a command of biblatex.
+   */
+  citations: 'citeproc' | 'keys' | 'biblatex'
   /** Who a Word comment is by. */
   commentAuthor: string
   quotes: QuoteMarks
@@ -385,7 +397,9 @@ export class SheetConverter {
       break
     }
     const title = tidy(this.inlinesIn(node, start, node.to))
-    const number = this.shared.numberHeadings ? (this.numbers.get(node.from)?.number ?? '') : ''
+    // LaTeX numbers its headings itself.
+    const number =
+      this.shared.numberHeadings && !this.counted ? (this.numbers.get(node.from)?.number ?? '') : ''
     return {
       t: 'Header',
       c: [
@@ -468,9 +482,25 @@ export class SheetConverter {
     return [{ t: 'BlockQuote', c: blocks }]
   }
 
-  /** The start of a caption: "Abbildung 3:", which a reference points at. */
-  private captionLabel(kind: 'fig' | 'tbl' | 'lst', label: string | null, number: string): Inline {
-    return span(attr(label ?? ''), [str(`${this.shared.supplements[kind]}\u00A0${number}:`)])
+  /** Whether the output counts for itself: nothing carries its number as text then. */
+  private get counted(): boolean {
+    return this.shared.numbers === 'latex'
+  }
+
+  /**
+   * The start of a caption: "Abbildung 3:", which a reference points at. Nothing where the output
+   * counts for itself: the label is at the figure or table then, and the output writes the number.
+   */
+  private captionLabel(
+    kind: 'fig' | 'tbl' | 'lst',
+    label: string | null,
+    number: string | undefined,
+  ): Inline[] {
+    if (!number || this.counted) return []
+    return [
+      span(attr(label ?? ''), [str(`${this.shared.supplements[kind]}\u00A0${number}:`)]),
+      SPACE,
+    ]
   }
 
   private figure(figure: Figure): Block[] {
@@ -492,12 +522,13 @@ export class SheetConverter {
       source === null ? null : image(attr('', [], size), words(figure.alt ?? ''), source)
     if (!figure.numbered || !figure.caption) return picture ? [para([picture])] : []
     const caption = [
-      ...(number ? [this.captionLabel('fig', figure.label, number), SPACE] : []),
+      ...this.captionLabel('fig', figure.label, number),
       ...tidy(this.child(figure.caption.from, figure.caption.to).inlines()),
     ]
     // A figure whose image is not chosen yet is its caption alone.
     if (!picture) return styledAs(this.shared.styles, 'Image Caption', [para(caption)])
-    return [{ t: 'Figure', c: [attr(), [null, [plain(caption)]], [plain([picture])]] }]
+    const id = this.counted ? (figure.label ?? '') : ''
+    return [{ t: 'Figure', c: [attr(id), [null, [plain(caption)]], [plain([picture])]] }]
   }
 
   private table(table: Table): Block {
@@ -540,13 +571,15 @@ export class SheetConverter {
     const range = (start: number, end: number): Row[] =>
       Array.from({ length: Math.max(0, end - start) }, (_, i) => row(start + i))
     const number = this.numbers.get(table.from)?.number
+    const captioned =
+      table.kind === 'figure' && table.caption !== null && hasWords(table.caption.text)
     const caption: Caption =
-      table.kind === 'figure' && table.caption && hasWords(table.caption.text)
+      captioned && table.caption
         ? [
             null,
             [
               plain([
-                ...(number ? [this.captionLabel('tbl', table.label, number), SPACE] : []),
+                ...this.captionLabel('tbl', table.label, number),
                 ...tidy(this.child(table.caption.from, table.caption.to).inlines()),
               ]),
             ],
@@ -555,7 +588,7 @@ export class SheetConverter {
     return {
       t: 'Table',
       c: [
-        attr(),
+        attr(captioned && this.counted ? (table.label ?? '') : ''),
         caption,
         Array.from({ length: table.columns }, (_, c) => [
           { t: ALIGN[model.align?.[c] ?? 'auto'] ?? 'AlignDefault' },
@@ -580,9 +613,21 @@ export class SheetConverter {
     const number = listing.numbered ? this.numbers.get(block.outerFrom)?.number : undefined
     if (!listing.numbered) return [this.codeBlock(block)]
     const caption = [
-      ...(number ? [this.captionLabel('lst', listing.label, number), SPACE] : []),
+      ...this.captionLabel('lst', listing.label, number),
       ...tidy(this.child(listing.caption.from, listing.caption.to).inlines()),
     ]
+    // LaTeX counts listings apart from figures, in an environment of their own (`pandocHeader`).
+    if (this.counted)
+      return [
+        latexBlock('\\begin{listing}'),
+        this.codeBlock(block),
+        plain([
+          latex('\\caption{'),
+          ...caption,
+          latex(listing.label ? `}\\label{${listing.label}}` : '}'),
+        ]),
+        latexBlock('\\end{listing}'),
+      ]
     // Markdown has no figure around code: the caption is a paragraph below it.
     if (this.shared.listing === 'plain') return [this.codeBlock(block), para(caption)]
     return [{ t: 'Figure', c: [attr(), [null, [plain(caption)]], [this.codeBlock(block)]] }]
@@ -598,18 +643,29 @@ export class SheetConverter {
       })
       return [code(formula.source), ...(number ? [SPACE, str(`(${number})`)] : [])]
     }
-    if ('image' in result)
-      return [
-        image(attr(), words(formula.source), result.image),
-        ...(number ? [SPACE, str(`(${number})`)] : []),
-      ]
+    // LaTeX numbers the formula: it stands in an equation, with its label.
+    const equation = (inner: Inline[]): Inline[] => [
+      latex(`\\begin{equation}${formula.label ? `\\label{${formula.label}}` : ''}\n`),
+      ...inner,
+      latex('\n\\end{equation}'),
+    ]
+    if ('image' in result) {
+      const picture = image(attr(), words(formula.source), result.image)
+      if (number && this.counted)
+        return equation([latex('\\vcenter{\\hbox{'), picture, latex('}}')])
+      return [picture, ...(number ? [SPACE, str(`(${number})`)] : [])]
+    }
+    if (number && this.counted) return equation([latex(result.tex)])
     // The number is part of the formula: the output has no numbered equations of its own.
     return [math(formula.display, number ? `${result.tex} \\qquad (${number})` : result.tex)]
   }
 
   private displayFormula(formula: Formula): Block {
-    const inlines = this.formula(formula, this.numbers.get(formula.from)?.number)
-    return para(formula.label ? [span(attr(formula.label), inlines)] : inlines)
+    const number = this.numbers.get(formula.from)?.number
+    const inlines = this.formula(formula, number)
+    // An equation of LaTeX carries its label itself.
+    const labelled = formula.label && !(number && this.counted && inlines[0]?.t === 'RawInline')
+    return para(labelled ? [span(attr(formula.label!), inlines)] : inlines)
   }
 
   // --- inlines ------------------------------------------------------------------------------------
@@ -782,8 +838,14 @@ export class SheetConverter {
       })
       return [str(`[${ref.label}?]`)]
     }
-    const number = target.kind === 'eq' ? `(${target.number})` : target.number
     const own = ref.supplement?.trim()
+    // LaTeX writes the number, here and wherever it changes later; the word stays with it.
+    if (this.counted && target.number !== '') {
+      const word = own ?? this.shared.supplements[target.kind]
+      const number = latex(`\\${target.kind === 'eq' ? 'eqref' : 'ref'}{${ref.label}}`)
+      return word === '' ? [number] : [str(`${word}\u00A0`), number]
+    }
+    const number = target.kind === 'eq' ? `(${target.number})` : target.number
     const text =
       own !== undefined && target.number !== ''
         ? own === ''
@@ -862,6 +924,19 @@ export class SheetConverter {
       const suffix = supplement === '' ? [] : [str(','), SPACE, ...words(supplement)]
       if (citation.form === 'none') {
         shared.nocite.add(citation.key)
+        continue
+      }
+      // biblatex has a command for the name and one for the year.
+      if (
+        shared.citations === 'biblatex' &&
+        (citation.form === 'year' || citation.form === 'author')
+      ) {
+        const command = citation.form === 'year' ? 'citeyear' : 'citeauthor'
+        text(
+          supplement === ''
+            ? [latex(`\\${command}{${citation.key}}`)]
+            : [latex(`\\${command}[`), ...words(supplement), latex(`]{${citation.key}}`)],
+        )
         continue
       }
       // Pandoc has no form for the name or the year alone: the words are written here, and the work

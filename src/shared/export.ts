@@ -208,8 +208,8 @@ export const pandocResultSchema = z.discriminatedUnion('ok', [
     .object({
       ok: z.literal(true),
       path: z.string(),
-      /** The folder beside the file that holds its images, when it has one. */
-      media: z.string().nullable(),
+      /** The folder beside the file that holds what it needs (images, the bibliography), when it has one. */
+      folder: z.string().nullable(),
       problems: z.array(pandocProblemSchema),
       message: z.string().max(2000),
     })

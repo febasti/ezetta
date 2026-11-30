@@ -20,6 +20,8 @@ const input = (text: string, more: Partial<PandocInput> = {}): PandocInput => ({
   comments: 'remove',
   styles: 'word',
   listing: 'figure',
+  numbers: 'text',
+  citations: 'citeproc',
   works: new Map(parseBibtex(BIB).entries.map((entry) => [entry.key, entry])),
   bibliography: '/tmp/library.bib',
   csl: null,
@@ -377,6 +379,91 @@ describe('references and citations', () => {
     const none = build('Text.').document
     expect(none.blocks.map((b) => b.t)).toEqual(['Para'])
     expect(none.meta['bibliography']).toBeUndefined()
+  })
+})
+
+describe('an output that counts for itself (LaTeX)', () => {
+  const LATEX = { numbers: 'latex', citations: 'biblatex' } as const
+  /** The LaTeX that is written as it is, in order. */
+  const raw = (nodes: unknown): string[] => find(nodes, 'RawInline').map((inline) => inline.c[1])
+
+  it('leaves the number out of a heading and a caption, and puts the label at the thing', () => {
+    const made = blocks(
+      [
+        '= Methode <sec-methode>',
+        '',
+        '#figure(image("a.png"), caption: [Ein Bild]) <fig-bild>',
+        '',
+        '#figure(table(columns: 1, [1]), caption: [Werte]) <tbl-werte>',
+      ].join('\n'),
+      LATEX,
+    )
+    const [heading, figure, table] = made
+    expect(heading?.t === 'Header' && [heading.c[1][0], textOf(heading.c[2])]).toEqual([
+      'sec-methode',
+      'Methode',
+    ])
+    if (figure?.t !== 'Figure' || table?.t !== 'Table') throw new Error('no figure or table')
+    expect(figure.c[0][0]).toBe('fig-bild')
+    expect(textOf((figure.c[1][1][0] as { c: Inline[] }).c)).toBe('Ein Bild')
+    expect(table.c[0][0]).toBe('tbl-werte')
+    expect(textOf((table.c[1][1][0] as { c: Inline[] }).c)).toBe('Werte')
+  })
+
+  it('refers with the word and a reference LaTeX fills in', () => {
+    const text = [
+      '= Methode <sec-methode>',
+      '',
+      '$ a = b $ <eq-a>',
+      '',
+      'Siehe @sec-methode, @eq-a und @eq-a[Formel].',
+    ].join('\n')
+    const paragraph = blocks(text, LATEX)[2]!
+    if (paragraph.t !== 'Para') throw new Error('no paragraph')
+    expect(raw(paragraph.c)).toEqual(['\\ref{sec-methode}', '\\eqref{eq-a}', '\\eqref{eq-a}'])
+    expect(textOf(paragraph.c)).toBe('Siehe Abschnitt\u00A0, Gleichung\u00A0 und Formel\u00A0.')
+    expect(find(paragraph.c, 'Link')).toHaveLength(0)
+  })
+
+  it('sets a numbered formula as an equation with its label', () => {
+    const resolved: Resolved = {
+      formulas: new Map([[formulaKey('a = b', true), { tex: 'a = b' }]]),
+    }
+    const formula = blocks('$ a = b $ <eq-a>', LATEX, resolved)[0]!
+    if (formula.t !== 'Para') throw new Error('no paragraph')
+    expect(raw(formula.c).join('')).toBe('\\begin{equation}\\label{eq-a}\na = b\n\\end{equation}')
+    expect(find(formula.c, 'Math')).toHaveLength(0)
+  })
+
+  it('sets a listing in an environment of its own, the caption under the code', () => {
+    const made = blocks('#figure(caption: [Der Wert])[\n```python\ny = 2\n```\n] <lst-wert>', LATEX)
+    expect(made.map((b) => b.t)).toEqual(['RawBlock', 'CodeBlock', 'Plain', 'RawBlock'])
+    expect(made[0]).toEqual({ t: 'RawBlock', c: ['latex', '\\begin{listing}'] })
+    const caption = made[2]!
+    if (caption.t !== 'Plain') throw new Error('no caption')
+    expect(raw(caption.c)).toEqual(['\\caption{', '}\\label{lst-wert}'])
+    expect(textOf(caption.c)).toBe('Der Wert')
+  })
+
+  it('leaves the works and their heading to biblatex, with the name and the year as its commands', () => {
+    const { document } = build(
+      'Schon #cite(<kant1784>, form: "author") schrieb #cite(<kant1784>, form: "year", supplement: [S. 3]) davon @eco1977[S. 4].',
+      { ...LATEX, biblioStyle: 'authoryear' },
+    )
+    const paragraph = document.blocks[0]!
+    if (paragraph.t !== 'Para') throw new Error('no paragraph')
+    expect(raw(paragraph.c)).toEqual(['\\citeauthor{kant1784}', '\\citeyear[', ']{kant1784}'])
+    expect(find(paragraph.c, 'Cite').map((cite) => cite.c[0][0]!.citationId)).toEqual(['eco1977'])
+    // No heading and no place for the works: biblatex prints both.
+    expect(document.blocks).toHaveLength(1)
+    expect(document.meta['biblio-title']).toEqual({
+      t: 'MetaInlines',
+      c: [{ t: 'Str', c: 'Literaturverzeichnis' }],
+    })
+    expect(document.meta['biblio-style']).toEqual({ t: 'MetaString', c: 'authoryear' })
+    expect(document.meta['bibliography']).toEqual({ t: 'MetaString', c: '/tmp/library.bib' })
+    expect(document.meta['nocite']).toBeUndefined()
+    expect(document.meta['link-citations']).toBeUndefined()
   })
 })
 

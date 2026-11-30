@@ -22,15 +22,17 @@ import {
   readFormulas,
 } from '@core/export/pandoc/formulas'
 import {
-  mediaFolder,
+  biblatexStyle,
+  filesFolder,
   pandocArgs,
   pandocSupported,
   parsePandocVersion,
   PANDOC_FORMATS,
   PANDOC_TRAITS,
-  TIDY_META_FILTER,
+  pandocHeader,
 } from '@core/export/pandoc/program'
 import type { PandocFormat } from '@core/export/pandoc/program'
+import { supplementsFor } from '@core/typst/targets'
 import { IpcFailure } from '@shared/ipc'
 import type { z } from 'zod'
 import type { pandocInfoSchema, pandocResultSchema } from '@shared/export'
@@ -44,8 +46,8 @@ import { writeFileAtomic } from './rootedFs'
  * the file from it, in the format the writer chose. Formulas are turned to TeX by Pandoc first,
  * and what the output cannot hold (a formula Pandoc cannot read, an image in a format the output
  * does not know) is drawn as a picture by the Typst compiler. Everything in between is written to
- * a temporary folder outside the project. A LaTeX or Markdown file has its images as files of
- * their own, in a folder beside it.
+ * a temporary folder outside the project. A LaTeX or Markdown file has what it needs (its images,
+ * the bibliography file its citations name) as files of their own, in a folder beside it.
  */
 
 export type PandocInfo = z.infer<typeof pandocInfoSchema>
@@ -109,6 +111,8 @@ export async function findPandoc(candidates: readonly string[]): Promise<PandocP
 /** The image formats the compiler reads, to draw one the output cannot hold as a PNG. */
 const DRAWN = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.pdf', '.webp'])
 const PICTURE_PPI = 300
+/** The name of the bibliography file, in the temporary folder or beside the output. */
+const BIBLIOGRAPHY = 'bibliography.bib'
 
 export interface PandocExporterDeps {
   host: ProjectHost
@@ -322,10 +326,22 @@ export function createPandocExporter(deps: PandocExporterDeps): {
       const sources = unwrap(await session.pandocSources())
       const dir = await mkdtemp(join(tmpdir(), 'ezetta-pandoc-'))
       try {
+        // What the output needs as files of its own is gathered in one folder, which the document
+        // names by a path from the place of the output.
+        const beside = traits.linked ? filesFolder(basename(target)) : null
+        const placed: string[] = []
+        // Citations that stay keys need the works at hand: the bibliography goes with the output.
+        const kept = beside !== null && traits.citations !== 'citeproc'
         let bibliography: string | null = null
         if (sources.bibliography !== null) {
-          bibliography = join(dir, 'bibliography.bib')
-          await writeFile(bibliography, sources.bibliography)
+          if (beside !== null && kept) {
+            await mkdir(join(dir, beside), { recursive: true })
+            await writeFile(join(dir, beside, BIBLIOGRAPHY), sources.bibliography)
+            bibliography = `${beside}/${BIBLIOGRAPHY}`
+          } else {
+            bibliography = join(dir, BIBLIOGRAPHY)
+            await writeFile(bibliography, sources.bibliography)
+          }
         }
         const input: PandocInput = {
           title: sources.title,
@@ -336,9 +352,12 @@ export function createPandocExporter(deps: PandocExporterDeps): {
           comments: request.comments === 'footnote' ? traits.comments : 'remove',
           styles: traits.styles,
           listing: traits.listing,
+          numbers: traits.numbers,
+          citations: traits.citations,
           works: sources.works,
           bibliography,
           csl: null,
+          biblioStyle: biblatexStyle(profile.citationStyle),
           blockQuoteMarks: sources.blockQuoteMarks,
           quoteStyle: sources.quoteStyle,
           numberHeadings: request.numberHeadings,
@@ -347,17 +366,13 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         const { needs } = buildPandoc(input)
         const formulas = await formulasOf(found.path, dir, needs.formulas)
         const images = await imagesOf(root, dir, needs.images, traits.images)
-        // Where the images are files of their own, they are gathered in one folder, which the
-        // document names by a path from the place of the output.
-        const media = traits.linked ? mediaFolder(basename(target)) : null
-        const placed: string[] = []
-        if (media !== null) {
+        if (beside !== null) {
           const place = async (file: string, name: string): Promise<string> => {
             const fileName = `${name}${extname(file).toLowerCase()}`
-            await mkdir(join(dir, media), { recursive: true })
-            await copyFile(file, join(dir, media, fileName))
+            await mkdir(join(dir, beside), { recursive: true })
+            await copyFile(file, join(dir, beside, fileName))
             placed.push(fileName)
-            return `${media}/${fileName}`
+            return `${beside}/${fileName}`
           }
           let count = 0
           for (const [path, file] of images) images.set(path, await place(file, `image-${++count}`))
@@ -368,8 +383,12 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         }
         const built = buildPandoc(input, { formulas, images })
         await writeFile(join(dir, 'document.json'), JSON.stringify(built.document))
-        if (traits.tidyMeta) await writeFile(join(dir, 'tidy-meta.lua'), TIDY_META_FILTER)
-        if (traits.header !== null) await writeFile(join(dir, 'header.txt'), traits.header)
+        // The bibliography is named only when something is cited.
+        if (kept && built.document.meta['bibliography']) placed.push(BIBLIOGRAPHY)
+        const header = pandocHeader(request.format, {
+          listing: supplementsFor(sources.language).lst,
+        })
+        if (header !== null) await writeFile(join(dir, 'header.txt'), header)
         const output = join(dir, `out.${extension}`)
         const written = await run(
           found.path,
@@ -380,9 +399,9 @@ export function createPandocExporter(deps: PandocExporterDeps): {
             // The temporary folder first: the gathered images are named from it.
             resourcePath: [dir, root].join(delimiter),
             citations: bibliography !== null,
+            numberHeadings: request.numberHeadings,
             look: lookOf(request.format),
-            filter: 'tidy-meta.lua',
-            header: 'header.txt',
+            header: header === null ? null : 'header.txt',
           }),
           dir,
         )
@@ -396,14 +415,14 @@ export function createPandocExporter(deps: PandocExporterDeps): {
             message: written.stderr.trim().slice(0, 2000) || 'Pandoc could not be run.',
           }
         }
-        const folder = media !== null && placed.length > 0 ? join(dirname(target), media) : null
+        const folder = beside !== null && placed.length > 0 ? join(dirname(target), beside) : null
         try {
-          // The images first, so the file never names one that is not there yet.
-          if (folder !== null && media !== null)
+          // Its files first, so the output never names one that is not there yet.
+          if (folder !== null && beside !== null)
             for (const fileName of placed)
               await writeFileAtomic(
                 join(folder, fileName),
-                await readFile(join(dir, media, fileName)),
+                await readFile(join(dir, beside, fileName)),
               )
           await writeFileAtomic(target, await readFile(output))
         } catch (cause) {
@@ -413,7 +432,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         return {
           ok: true,
           path: target,
-          media: folder,
+          folder,
           problems,
           message: written.stderr.trim().slice(0, 2000),
         }

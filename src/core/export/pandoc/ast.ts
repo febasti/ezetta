@@ -41,6 +41,7 @@ export type Inline =
   | { t: 'Note'; c: Block[] }
   | { t: 'Span'; c: [Attr, Inline[]] }
   | { t: 'Cite'; c: [Citation[], Inline[]] }
+  | { t: 'RawInline'; c: [format: string, text: string] }
 
 export type Alignment = 'AlignLeft' | 'AlignRight' | 'AlignCenter' | 'AlignDefault'
 
@@ -60,6 +61,7 @@ export type Block =
   | { t: 'OrderedList'; c: [[start: number, { t: 'Decimal' }, { t: 'Period' }], Block[][]] }
   | { t: 'CodeBlock'; c: [Attr, string] }
   | { t: 'HorizontalRule' }
+  | { t: 'RawBlock'; c: [format: string, text: string] }
   | { t: 'Div'; c: [Attr, Block[]] }
   | { t: 'Figure'; c: [Attr, Caption, Block[]] }
   | { t: 'Table'; c: [Attr, Caption, ColSpec[], TableHead, TableBody[], TableFoot] }
@@ -99,6 +101,9 @@ export const math = (display: boolean, tex: string): Inline => ({
   c: [{ t: display ? 'DisplayMath' : 'InlineMath' }, tex],
 })
 export const code = (text: string): Inline => ({ t: 'Code', c: [attr(), text] })
+/** Text in the notation of LaTeX, which only the LaTeX output keeps. */
+export const latex = (text: string): Inline => ({ t: 'RawInline', c: ['latex', text] })
+export const latexBlock = (text: string): Block => ({ t: 'RawBlock', c: ['latex', text] })
 
 export const para = (inlines: Inline[]): Block => ({ t: 'Para', c: inlines })
 export const plain = (inlines: Inline[]): Block => ({ t: 'Plain', c: inlines })
@@ -177,6 +182,7 @@ export function textOf(inlines: readonly Inline[]): string {
         out += textOf(inline.c[1])
         break
       case 'Note':
+      case 'RawInline':
         break
       default:
         out += textOf(inline.c)

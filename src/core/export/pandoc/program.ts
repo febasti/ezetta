@@ -3,6 +3,8 @@
  * is not part of the app; the writer installs it.
  */
 
+import { isNoteStyle } from '../styles'
+
 /**
  * The oldest Pandoc the export takes. Its document format (pandoc-types 1.23) is read from 3.0 on,
  * but older versions read the formulas wrongly and say nothing: before 3.1.12 the bar of
@@ -82,7 +84,7 @@ export interface PandocTraits {
   comments: 'word' | 'note'
   /** The endings of the images the output holds as they are; any other is drawn as a PNG first. */
   images: readonly string[]
-  /** The images are files of their own, in a folder beside the output (`mediaFolder`). */
+  /** The images are files of their own, in a folder beside the output (`filesFolder`). */
   linked: boolean
   /** The file of the writer's own that sets the look, and how Pandoc is given it; null for none. */
   look: {
@@ -90,10 +92,16 @@ export interface PandocTraits {
     option: string
     extensions: readonly string[]
   } | null
-  /** What only citation processing needs is taken out of the metadata the output shows. */
-  tidyMeta: boolean
-  /** Lines for the head of the output, which Pandoc is given as a file; null for none. */
-  header: string | null
+  /**
+   * Who counts headings, figures, tables, formulas and listings: the app, which writes each number
+   * as text, or LaTeX, with its own counters, labels and references.
+   */
+  numbers: 'text' | 'latex'
+  /**
+   * The citations: written out by Pandoc, kept as keys (Pandoc's Markdown), or as commands of
+   * biblatex. Kept as keys or commands, the output names the bibliography file beside it.
+   */
+  citations: 'citeproc' | 'keys' | 'biblatex'
 }
 
 const PHOTOS = ['.png', '.jpg', '.jpeg', '.gif']
@@ -109,8 +117,8 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     images: PHOTOS,
     linked: false,
     look: { kind: 'word', option: '--reference-doc', extensions: ['docx'] },
-    tidyMeta: false,
-    header: null,
+    numbers: 'text',
+    citations: 'citeproc',
   },
   latex: {
     to: 'latex',
@@ -122,9 +130,8 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     images: ['.png', '.jpg', '.jpeg', '.pdf'],
     linked: true,
     look: { kind: 'template', option: '--template', extensions: ['latex', 'tex'] },
-    tidyMeta: false,
-    // The captions carry their numbers as text: LaTeX's own "Figure 1:" is left out.
-    header: '\\usepackage{caption}\n\\captionsetup{labelformat=empty}\n',
+    numbers: 'latex',
+    citations: 'biblatex',
   },
   markdown: {
     // Pandoc's own Markdown, with the quotation marks as they are written.
@@ -137,8 +144,8 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     images: [...PHOTOS, '.svg', '.pdf', '.webp'],
     linked: true,
     look: null,
-    tidyMeta: true,
-    header: null,
+    numbers: 'text',
+    citations: 'keys',
   },
   html: {
     // One file: the images and the stylesheet are in it, and the formulas are MathML.
@@ -151,8 +158,8 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     images: [...PHOTOS, '.svg', '.webp'],
     linked: false,
     look: { kind: 'css', option: '--css', extensions: ['css'] },
-    tidyMeta: false,
-    header: null,
+    numbers: 'text',
+    citations: 'citeproc',
   },
   epub: {
     to: 'epub3',
@@ -164,47 +171,57 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     images: [...PHOTOS, '.svg'],
     linked: false,
     look: { kind: 'css', option: '--css', extensions: ['css'] },
-    tidyMeta: false,
-    header: null,
+    numbers: 'text',
+    citations: 'citeproc',
   },
 }
 
 /**
- * A Lua filter for Pandoc that takes out of the metadata what only the citation processing reads,
- * so a Markdown file's head names the title and the authors and not a file that is gone.
+ * The style of biblatex that is nearest to a citation style of the project (`CITATION_STYLES`):
+ * biblatex has families, not the styles of journals, and the writer sets the exact one in the file.
  */
-export const TIDY_META_FILTER = [
-  'function Meta(meta)',
-  "  meta['bibliography'] = nil",
-  "  meta['nocite'] = nil",
-  "  meta['link-citations'] = nil",
-  "  meta['csl'] = nil",
-  '  return meta',
-  'end',
-  '',
-].join('\n')
+export function biblatexStyle(id: string): string {
+  if (isNoteStyle(id)) return 'verbose'
+  if (['ieee', 'vancouver', 'nature'].includes(id)) return 'numeric'
+  return id === 'mla' ? 'authortitle' : 'authoryear'
+}
 
 /**
- * The folder for the images of an output whose images are files of their own, beside the output
- * and named after it: `Meine Arbeit.tex` has `Meine-Arbeit-media`. Plain letters only, since the
- * name is written into the document as a path.
+ * Lines for the head of the output, which Pandoc is given as a file; null for a format that needs
+ * none. LaTeX counts listings apart from figures, in an environment of their own under the word
+ * the project's language has for them (`listing`); a template that has one already keeps its own.
  */
-export function mediaFolder(fileName: string): string {
+export function pandocHeader(format: PandocFormat, words: { listing: string }): string | null {
+  if (format !== 'latex') return null
+  return [
+    '\\usepackage{caption}',
+    `\\ifcsname listing\\endcsname\\else\\DeclareCaptionType{listing}[${words.listing}]\\fi`,
+    '',
+  ].join('\n')
+}
+
+/**
+ * The folder for what an output needs beside it (its images, the bibliography file), named after
+ * it: `Meine Arbeit.tex` has `Meine-Arbeit-files`. Plain letters only, since the name is written
+ * into the document as a path.
+ */
+export function filesFolder(fileName: string): string {
   const stem = fileName
     .replace(/\.[^.]*$/, '')
     .normalize('NFKD')
     .replace(/\p{M}+/gu, '')
     .replace(/[^A-Za-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
-  return `${stem || 'export'}-media`
+  return `${stem || 'export'}-files`
 }
 
 /**
- * The arguments that write the document (`input`, the JSON file) as `output`. The works are
- * formatted by Pandoc itself (`--citeproc`); images are looked for in `resourcePath`; the look
- * comes from the writer's file (`look`: a Word file, a template, a stylesheet) when there is one.
- * `filter` is the file with `TIDY_META_FILTER` and `header` the file with the format's own lines
- * for the head, each for a format that needs it.
+ * The arguments that write the document (`input`, the JSON file) as `output`. With a bibliography
+ * (`citations`) the works are formatted by Pandoc itself (`--citeproc`), or left to biblatex, or
+ * kept as keys, as the format has it. Images are looked for in `resourcePath`; the look comes from
+ * the writer's file (`look`: a Word file, a template, a stylesheet) when there is one. `header` is
+ * the file with `pandocHeader`, for a format that has one. Where the output counts for itself,
+ * `numberHeadings` has it number the headings.
  */
 export function pandocArgs(options: {
   format: PandocFormat
@@ -212,24 +229,24 @@ export function pandocArgs(options: {
   output: string
   resourcePath: string
   citations: boolean
+  numberHeadings?: boolean
   look?: string | null
-  filter?: string | null
   header?: string | null
 }): string[] {
   const traits = PANDOC_TRAITS[options.format]
+  const cite = { citeproc: ['--citeproc'], biblatex: ['--biblatex'], keys: [] }[traits.citations]
   return [
     '--from',
     'json',
     '--to',
     traits.to,
     ...traits.args,
-    ...(options.citations ? ['--citeproc'] : []),
-    // After the citations are made, which read what it takes out.
-    ...(traits.tidyMeta && options.filter ? ['--lua-filter', options.filter] : []),
+    ...(options.citations ? cite : []),
+    ...(traits.numbers === 'latex' && options.numberHeadings ? ['--number-sections'] : []),
     '--resource-path',
     options.resourcePath,
     ...(traits.look && options.look ? [traits.look.option, options.look] : []),
-    ...(traits.header !== null && options.header ? ['--include-in-header', options.header] : []),
+    ...(options.header ? ['--include-in-header', options.header] : []),
     '--output',
     options.output,
     options.input,
