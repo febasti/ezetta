@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
@@ -162,7 +162,16 @@ async function writePack(gitdir: string, entries: PackEntry[]): Promise<string> 
   ] as const) {
     const target = join(dir, `${name}.${ext}`)
     const temp = `${target}.${process.pid}.tmp`
-    await writeFile(temp, bytes)
+    // Flushed to disk before it gets its name: what it replaces is removed once it reads back, and
+    // a pack that only the system's cache holds would be gone with it after a power cut. Two
+    // flushes for a few hundred objects cost little (one for each object would).
+    const handle = await open(temp, 'w')
+    try {
+      await handle.writeFile(bytes)
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
     await renameRetrying(temp, target)
   }
   return name
