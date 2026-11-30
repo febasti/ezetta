@@ -46,6 +46,7 @@
   import HeadingPage from './HeadingPage.svelte'
   import QuotePage from './QuotePage.svelte'
   import ListPage from './ListPage.svelte'
+  import TermsPage from './TermsPage.svelte'
   import PageSetup from './PageSetup.svelte'
   import FigurePage from './FigurePage.svelte'
   import TablePage from './TablePage.svelte'
@@ -212,6 +213,7 @@
     },
     running: { header: 'running', footer: 'running' },
     list: { list: 'list' },
+    terms: { terms: 'terms' },
     divider: { divider: 'divider' },
     placement: { footnote: 'footnote' },
   }
@@ -730,6 +732,8 @@
       <DividerPage {element} {values} control={tag} measure={measureCm(page)} {emCm} />
     {:else if kind === 'list'}
       <ListPage {element} control={tag} hot={hotIn(element)} />
+    {:else if kind === 'terms'}
+      <TermsPage {element} {values} control={tag} hot={hotIn(element)} {emCm} />
     {:else if kind === 'running'}
       <RunningLine {element} {values} facing={facing(element)} control={tag} {space} />
     {:else if kind === 'figure'}

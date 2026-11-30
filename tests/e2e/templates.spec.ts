@@ -949,13 +949,24 @@ test('a list has a colour, space around it, and bullets and numbers of their own
     await expect(editor(page).getByRole('heading', { name: 'Begriffsliste' })).toBeVisible()
     const indent = editor(page).locator('#prop-terms-list_indent')
     const rows = editor(page).locator('#prop-terms-hanging_indent')
-    await expect(editor(page).getByText('Einzug ab Zeile 2')).toBeVisible()
+    await expect(editor(page).getByLabel('Einzug ab Zeile 2')).toHaveCount(1)
     await expect(indent).toHaveValue('3')
     await expect(rows).toHaveValue('2')
+    // Its picture names these distances where they are, and holds no field: a click on a value
+    // in it leads to the value's row.
+    const picture = editor(page).locator('.columns > .properties .figure')
+    await expect(picture).toHaveCount(1)
+    await expect(picture.locator('input, select, button')).toHaveCount(0)
+    await expect(picture).toContainText('Einzug ab Zeile 2')
+    const hanging = picture.locator('label[for="prop-terms-hanging_indent"]')
+    await expect(hanging.first()).toHaveText('2 em')
+    await hanging.first().click()
+    await expect(rows).toBeFocused()
     await indent.fill('1.5em')
     await indent.press('Tab')
     await rows.fill('4em')
     await rows.press('Tab')
+    await expect(hanging.first()).toHaveText('4 em')
     await expect.poll(toml).toMatch(/\[element\.terms\][^[]*list_indent = "1\.5em"/)
     await expect.poll(toml).toMatch(/\[element\.terms\][^[]*hanging_indent = "4em"/)
     // Like a block quote it can be a box: a background, padding, and a line on any side, whose
@@ -973,6 +984,8 @@ test('a list has a colour, space around it, and bullets and numbers of their own
     await expect.poll(toml).toMatch(/\[element\.terms\][^[]*padding = "0\.8em"/)
     await expect.poll(toml).toMatch(/\[element\.terms\][^[]*border_left = true/)
     await expect.poll(toml).toMatch(/\[element\.terms\][^[]*border_color = "#7a1f2b"/)
+    // The picture draws the list's ground and its line.
+    await expect(picture.locator('.items.filled')).toHaveCSS('border-left-style', 'solid')
     // The term is a part of the list with a type of its own: bold unless the template says so.
     await expect(editor(page).getByRole('heading', { name: 'Begriff', exact: true })).toBeVisible()
     await expect(editor(page).locator('#prop-terms_term-weight')).toHaveValue('bold')
