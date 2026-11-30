@@ -71,6 +71,23 @@ export class ProjectBackup {
     return run
   }
 
+  /**
+   * The titles a backup of this project may be named after: the one it has, and those it had when
+   * it was backed up before (a backup's name starts with the title, and a project can be renamed).
+   */
+  private titles(): string[] {
+    return [...new Set([this.deps.title(), ...(this.deps.config()?.titles ?? [])])]
+  }
+
+  /** What a file's name says of a backup of this project, or null when it is not one. */
+  private readName(name: string): ReturnType<typeof readBackupName> {
+    for (const title of this.titles()) {
+      const read = readBackupName(name, title)
+      if (read !== null) return read
+    }
+    return null
+  }
+
   /** The files to put in a backup, with their names inside the archive. */
   private async entries(): Promise<ZipEntry[]> {
     const top = basename(resolve(this.deps.root))
@@ -136,7 +153,7 @@ export class ProjectBackup {
     const names = await readdir(folder).catch(() => [])
     const files: BackupFile[] = []
     for (const name of names) {
-      const read = readBackupName(name, this.deps.title())
+      const read = this.readName(name)
       if (read === null) continue
       const info = await stat(join(folder, name)).catch(() => null)
       if (info?.isFile())
@@ -170,6 +187,7 @@ export class ProjectBackup {
         lastAt: time,
         lastFingerprint: fingerprint,
         lastFile: name,
+        titles: this.titles(),
       })
       await this.leaveNote(time)
       await this.thin(time)

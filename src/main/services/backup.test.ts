@@ -17,10 +17,12 @@ const write = async (path: string, content: string): Promise<void> => {
   await mkdir(dirname(join(root, path)), { recursive: true })
   await writeFile(join(root, path), content)
 }
+/** The project's title; a test renames the project by changing it. */
+let title = 'Dissertation'
 const backup = () =>
   new ProjectBackup({
     root,
-    title: () => 'Dissertation',
+    title: () => title,
     config: () => config,
     save: async (c) => void (config = c),
     trash: async (p) => {
@@ -42,6 +44,7 @@ beforeEach(async () => {
   config = { folder, lastAt: null, lastFingerprint: null, lastFile: null }
   clock = new Date(2026, 9, 12, 14, 30).getTime()
   trashed.length = 0
+  title = 'Dissertation'
 })
 afterEach(() => rm(base, { recursive: true, force: true }))
 
@@ -94,6 +97,36 @@ describe('ProjectBackup', () => {
     const signal = AbortSignal.abort()
     await expect(b.run({ force: true, signal })).rejects.toBeDefined()
     expect(await readdir(folder)).toEqual([])
+  })
+
+  it('still finds its backups after the project was renamed, and thins them out with the new ones', async () => {
+    const b = backup()
+    await b.run()
+    title = 'Dissertation, zweite Fassung'
+    clock += 3_600_000
+    await write('content/a/eins.typ', '= Eins\n\nNeu.\n')
+    expect(await b.run()).toEqual({
+      status: 'done',
+      file: 'Dissertation, zweite Fassung 2026-10-12 15.30.zip',
+    })
+    expect(config!.titles).toEqual(['Dissertation, zweite Fassung', 'Dissertation'])
+    expect((await b.list()).map((f) => f.name)).toEqual([
+      'Dissertation, zweite Fassung 2026-10-12 15.30.zip',
+      'Dissertation 2026-10-12 14.30.zip',
+    ])
+    // Another project's backup in the same folder is still none of its own.
+    await writeFile(join(folder, 'Roman 2026-10-12 14.00.zip'), 'x')
+    expect(await b.list()).toHaveLength(2)
+    // Three years on, the backup under the old title is as old as any other and goes to the trash.
+    clock += 3 * 365 * 86_400_000
+    await write('content/a/eins.typ', '= Eins\n\nSpäter.\n')
+    for (let i = 0; i < 12; i += 1) {
+      clock += 86_400_000
+      await write('content/a/eins.typ', `= Eins\n\nTag ${i}.\n`)
+      await b.run()
+    }
+    expect(trashed).toContain(join(folder, 'Dissertation 2026-10-12 14.30.zip'))
+    expect(trashed.some((path) => path.includes('Roman'))).toBe(false)
   })
 
   it('lists its own backups newest first, and nothing else', async () => {

@@ -16,6 +16,11 @@ export interface BackupConfig {
   /** What the project looked like then (`ProjectBackup.fingerprint`), to tell whether it changed. */
   lastFingerprint: string | null
   lastFile: string | null
+  /**
+   * The titles the project had when it was backed up here. A backup is named after the title, so
+   * with these the backups made before the project was renamed are still found as its own.
+   */
+  titles?: string[]
 }
 
 const MAX_RECENT = 10
@@ -79,6 +84,9 @@ export class SettingsStore {
               lastAt: typeof v.lastAt === 'number' ? v.lastAt : null,
               lastFingerprint: typeof v.lastFingerprint === 'string' ? v.lastFingerprint : null,
               lastFile: typeof v.lastFile === 'string' ? v.lastFile : null,
+              ...(Array.isArray(v.titles)
+                ? { titles: v.titles.filter((t): t is string => typeof t === 'string') }
+                : {}),
             }
         }
       }
