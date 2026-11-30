@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MAX_ASSET_BYTES } from '@core/project/assets'
 import { SHEET_EXT, isSafeRelativePath, newSheetName } from '@core/project/paths'
 import type { FileSystem } from '@core/ports'
@@ -246,7 +246,15 @@ export class ProjectHost {
     try {
       if (!(await stat(path)).isDirectory()) throw new Error('not a folder')
     } catch {
-      await this.deps.settings.removeRecent(path).catch(() => undefined)
+      // A project that is gone from a place that is still there was moved or deleted: it leaves
+      // the list of recent projects. Where the place is gone too, the project may be on a drive
+      // that is not plugged in or a share that is not connected: it stays in the list, to be
+      // opened when it is back.
+      const placeIsThere = await stat(dirname(path)).then(
+        (info) => info.isDirectory(),
+        () => false,
+      )
+      if (placeIsThere) await this.deps.settings.removeRecent(path).catch(() => undefined)
       throw new IpcFailure('not_found', 'The project folder does not exist')
     }
     const session = await ProjectSession.open(createRootedFs(path, this.deps.trashItem))

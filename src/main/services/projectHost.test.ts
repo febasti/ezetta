@@ -147,6 +147,22 @@ describe('ProjectHost', () => {
     await expect(host.openPath(join(base, 'nope'))).rejects.toMatchObject({ code: 'not_found' })
   })
 
+  it('forgets a recent project that is gone from its place, and keeps one whose place is gone too', async () => {
+    const host = makeHost()
+    // Deleted or moved: its folder is still there, the project is not.
+    const deleted = join(base, 'Gelöscht')
+    // On a drive that is not plugged in: nothing of its path is there.
+    const unplugged = join(base, 'Stick', 'Dissertation')
+    await settings.addRecent({ path: deleted, title: 'Gelöscht' })
+    await settings.addRecent({ path: unplugged, title: 'Dissertation' })
+    await expect(host.openPath(deleted)).rejects.toMatchObject({ code: 'not_found' })
+    await expect(host.openPath(unplugged)).rejects.toMatchObject({ code: 'not_found' })
+    expect(settings.recentProjects().map((project) => project.title)).toEqual(['Dissertation'])
+    // Plugged in again, it opens from the list.
+    await cp(fixture, unplugged, { recursive: true })
+    expect((await host.openPath(unplugged)).title).toBe('Beispielprojekt')
+  })
+
   it('requires an open project for session access', () => {
     expect(() => makeHost().session()).toThrowError(expect.objectContaining({ code: 'no_project' }))
   })
