@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { availableParallelism } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { z } from 'zod'
 import type { AnnotationPart } from '@core/proof/extract'
@@ -379,15 +380,21 @@ export function createLanguageTool(deps: LanguageToolDeps): ProofService {
  * checks, with these at about 700 MB, at the same speed (measured with `tests/perf`). Small thread
  * stacks and code cache save a little more. An option this Java does not know is ignored, so an
  * older bundled Java still starts.
+ *
+ * On a computer with two processors or fewer (an old laptop) Java's simple collector is told to
+ * do the work: the usual one runs threads of its own beside the checker, which there take the
+ * processor from it. Imitated here with two slow processors, a sheet of 29 paragraphs took 8.7 s
+ * with it and 13.2 s without, and the first check 39 s against 44; with many processors the usual
+ * one is the faster.
  */
-export const jvmFlags = (heapMb: number): string[] => [
+export const jvmFlags = (heapMb: number, processors = availableParallelism()): string[] => [
   '-XX:+IgnoreUnrecognizedVMOptions',
   `-Xmx${heapMb}m`,
   '-Xss512k',
   '-XX:ReservedCodeCacheSize=64m',
   '-XX:MinHeapFreeRatio=10',
   '-XX:MaxHeapFreeRatio=25',
-  '-XX:G1PeriodicGCInterval=10000',
+  ...(processors <= 2 ? ['-XX:+UseSerialGC'] : ['-XX:G1PeriodicGCInterval=10000']),
 ]
 
 /** The class that ends the server with the app (`tools/morph/Guard.java`). */

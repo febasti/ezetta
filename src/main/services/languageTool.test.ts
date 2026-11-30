@@ -388,12 +388,21 @@ describe('the LanguageTool service', () => {
 
 // With LanguageTool in `.dev/languagetool` and Java installed, one real check goes all the way.
 import { readFileSync } from 'node:fs'
-import { CONCURRENCY, freePort, launchServer, serverArguments } from './languageTool'
+import { CONCURRENCY, freePort, jvmFlags, launchServer, serverArguments } from './languageTool'
 import { prepareMorph } from './morph'
 
 const SERVER_CONFIG = resolve('tools/languagetool/server.properties')
 
 describe('how the server is started', () => {
+  it('with the simple collector on a computer of two processors, and the usual one on more', () => {
+    expect(jvmFlags(768, 2)).toContain('-XX:+UseSerialGC')
+    expect(jvmFlags(768, 1)).toContain('-XX:+UseSerialGC')
+    expect(jvmFlags(768, 2).some((flag) => flag.includes('G1'))).toBe(false)
+    expect(jvmFlags(768, 8)).not.toContain('-XX:+UseSerialGC')
+    expect(jvmFlags(768, 8)).toContain('-XX:G1PeriodicGCInterval=10000')
+    for (const processors of [2, 8]) expect(jvmFlags(384, processors)).toContain('-Xmx384m')
+  })
+
   it('through the guard and with its settings, when they are there', () => {
     const args = serverArguments(8123, '/app/morph', '/app/languagetool/server.properties')
     expect(args.slice(-6)).toEqual([

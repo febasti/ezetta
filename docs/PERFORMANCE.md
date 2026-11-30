@@ -75,6 +75,12 @@ big thing is the Java process of LanguageTool.
   requests of the first sheet all gave up, and the sheet showed no mistakes until it was changed.
   The first check of a language now goes alone and has three minutes, and the log says how long
   the server took to answer and to read the language.
+  An old computer was imitated here (two processors, held at the system's lowest priority, some
+  eight times slower): as released, the first check took 41 s, each paragraph 5.1 s and the sheet
+  of 29 paragraphs 107 s; with the caches 0.8 s a paragraph and 13 s the sheet. On two processors
+  or fewer the server now runs with Java's simple collector, whose work does not compete with the
+  checker's for the processor: 8.7 s the sheet and 39 s the first check there. With more
+  processors the usual collector is the faster and stays.
   What was tried and changed nothing for the first check: another compiler or collector setting,
   no cap on the code cache, and a shared archive of the server's classes; the server's own
   prewarming made it fail.
