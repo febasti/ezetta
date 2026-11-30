@@ -13,3 +13,9 @@ Die Titelseite druckt, was in der Titelei steht: Titel, Untertitel, Autoren mit 
 == Was noch offen ist <sec-offene>
 
 Vor dem Speichern nennt der Dialog, was noch offen ist: Kommentare, fehlende und zu prüfende Belege, Verweise ins Leere und Bilder, die noch fehlen. Jede Zeile führt zur Stelle. So kommt nichts davon unbemerkt in eine Abgabe.
+
+== Word, LaTeX und andere Formate <sec-formate>
+
+Für alles, was kein PDF ist, gibt es einen zweiten Export: Projektmenü, „Mit Pandoc exportieren …“. Er schreibt das Projekt als Word-Datei, als LaTeX, Markdown, HTML oder EPUB. Die Arbeit macht Pandoc, ein freies Programm, das Texte in andere Formate umwandelt und das du selbst installierst. Fehlt es, sagt dir der Dialog, wo du es bekommst.
+
+Dieser Export nimmt den Text und seinen Aufbau mit, nicht das Aussehen der Vorlage: Überschriften, Listen, Zitate, Fußnoten, Bilder, Tabellen, Formeln, Verweise und die Belege mit ihrem Literaturverzeichnis. Für das Aussehen kannst du eine eigene Datei angeben, etwa eine Word-Datei mit deinen Formatvorlagen, und für die Belege einen Zitierstil. LaTeX und Markdown sind zum Weiterarbeiten gedacht: Dort bleiben die Belege als Schlüssel stehen, und die Nummern von Überschriften, Abbildungen und Formeln zählt das Format selbst.

@@ -83,6 +83,10 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ],
   ['two sheets side by side, with the shortcut', /Cmd\+\\\\ /],
   [
+    'the export in other formats, with Pandoc',
+    /„Mit Pandoc exportieren …“[\s\S]*LaTeX|"Export with Pandoc …"[\s\S]*LaTeX/,
+  ],
+  [
     "the document's own settings, also on the element pages",
     /„Dokument einrichten“[\s\S]*„Für dieses Dokument“|"Document Setup"[\s\S]*"For this document"/,
   ],

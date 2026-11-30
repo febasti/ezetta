@@ -13,3 +13,9 @@ The title page prints what is in the front matter: title, subtitle, authors with
 == What is still open <sec-still-open>
 
 Before saving, the dialog names what is still open: comments, missing citations and citations to check, references to nowhere and pictures that are still missing. Each line leads to the place. So none of it ends up unnoticed in a submission.
+
+== Word, LaTeX and other formats <sec-formats>
+
+For everything that is not a PDF there is a second export: project menu, "Export with Pandoc …". It writes the project as a Word file, as LaTeX, Markdown, HTML or EPUB. The work is done by Pandoc, a free program that converts texts into other formats and that you install yourself. If it is missing, the dialog tells you where to get it.
+
+This export takes the text and its structure, not the look of the template: headings, lists, quotations, footnotes, pictures, tables, formulas, references and the citations with their list of works. For the look you can name a file of your own, such as a Word file with your styles, and for the citations a citation style. LaTeX and Markdown are meant to be worked on further: there the citations stay as keys, and the numbers of headings, figures and formulas are counted by the format itself.

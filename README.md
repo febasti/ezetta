@@ -16,10 +16,11 @@ Ezetta is in active development, and its first release (0.9) is a pre-release: e
 - **An example project** on the start screen: a tour of Ezetta, written in Ezetta, in German and English. It opens as a copy, so the original stays as it is however much is tried out.
 - **Versions** are kept automatically, and backups go to a folder of the writer's choice.
 - **PDF export** with six bundled templates and a template editor with a live preview; any font installed on the computer can be used, with only the weights and styles it has offered.
+- **Word, LaTeX, Markdown, HTML and EPUB** through [Pandoc](https://pandoc.org), which the writer installs: the text and its structure with figures, tables, formulas, cross-references, citations and the list of works, in a citation style of the writer's choice. LaTeX and Markdown keep citations as keys and count headings, figures and formulas themselves, so they can be worked on further.
 
 ## Download
 
-The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, LanguageTool, a Java runtime and the thesaurus files), which is why they are about 260 MB. Nothing else has to be installed.
+The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, LanguageTool, a Java runtime and the thesaurus files), which is why they are about 260 MB. Nothing else has to be installed; only the export to formats other than PDF needs [Pandoc](https://pandoc.org) 3.6.4 or newer on the computer.
 
 | System               | File                               |
 | -------------------- | ---------------------------------- |
@@ -73,7 +74,7 @@ npm install
 npm run dev
 ```
 
-Formulas and the export need [Typst](https://github.com/typst/typst) 0.15.1 (`brew install typst`). Spelling, grammar and synonyms need Java and the files that `npm run fetch:dev-data` downloads. [CONTRIBUTING.md](CONTRIBUTING.md) has the details, every command, and how the code is organised.
+Formulas and the export need [Typst](https://github.com/typst/typst) 0.15.1 (`brew install typst`). Spelling, grammar and synonyms need Java and the files that `npm run fetch:dev-data` downloads. The export to other formats needs [Pandoc](https://pandoc.org) 3.6.4 or newer (`brew install pandoc`); its tests are skipped without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the details, every command, and how the code is organised.
 
 ## Documentation
 
