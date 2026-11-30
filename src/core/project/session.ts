@@ -244,6 +244,15 @@ export class ProjectSession {
   private slotFiles = new Set<TiteleiSlot>()
   private stats = new Map<string, SheetStats>()
   private hashes = new Map<string, number>()
+  /** Counts the changes of `stats`, which is changed in place: the tree is built from it. */
+  private statsVersion = 0
+  /** The tree as it was last built, and what it was built from (see `reconciled`). */
+  private built: {
+    manifest: Manifest
+    disk: DiskDir
+    stats: number
+    tree: ReturnType<typeof reconcile>
+  } | null = null
   /** The literature files as last read: a stamp of their paths and texts, and what they hold. */
   private bibliography = {
     stamp: null as string | null,
@@ -376,8 +385,23 @@ export class ProjectSession {
     return { ...this.manifest.titelei, authors, slots }
   }
 
+  /**
+   * The tree of the project: the manifest merged with what is on disk. It is asked for by every
+   * read and write of a sheet and several times by a change, so it is built once for a state and
+   * kept until the manifest, the scan of the disk or a sheet's statistics are other ones.
+   */
   private reconciled(): ReturnType<typeof reconcile> {
-    return reconcile(this.manifest, this.disk, (path) => this.stats.get(path) ?? NO_STATS)
+    const built = this.built
+    if (
+      built &&
+      built.manifest === this.manifest &&
+      built.disk === this.disk &&
+      built.stats === this.statsVersion
+    )
+      return built.tree
+    const tree = reconcile(this.manifest, this.disk, (path) => this.stats.get(path) ?? NO_STATS)
+    this.built = { manifest: this.manifest, disk: this.disk, stats: this.statsVersion, tree }
+    return tree
   }
 
   async readSheet(path: string): Promise<Outcome<string>> {
@@ -1272,9 +1296,14 @@ export class ProjectSession {
   }
 
   private remember(path: string, content: string): SheetStats {
+    const hash = contentHash(content)
+    // The text the sheet had when it was last looked at: there is nothing to work out again.
+    const known = this.stats.get(path)
+    if (known && this.hashes.get(path) === hash) return known
     const stats = analyzeSheet(content)
     this.stats.set(path, stats)
-    this.hashes.set(path, contentHash(content))
+    this.hashes.set(path, hash)
+    this.statsVersion += 1
     return stats
   }
 
@@ -1283,6 +1312,7 @@ export class ProjectSession {
       if (isSameOrBelow(key, path)) {
         this.stats.delete(key)
         this.hashes.delete(key)
+        this.statsVersion += 1
       }
     }
   }
@@ -1297,6 +1327,7 @@ export class ProjectSession {
       this.hashes.set(next, this.hashes.get(key)!)
       this.stats.delete(key)
       this.hashes.delete(key)
+      this.statsVersion += 1
     }
   }
 
