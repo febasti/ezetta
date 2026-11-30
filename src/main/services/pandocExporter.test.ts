@@ -54,8 +54,8 @@ const SHEETS: Record<string, string> = {
     '',
     '$ E = m c^2 $ <eq-energie>',
     '',
-    // A newer name of Typst's, which an older Pandoc does not know: it is drawn as a picture then.
-    'Und die Ableitung $(partial f) / (partial t)$ dazu.',
+    // Brackets of two kinds, which Pandoc does not read: the formula is drawn as a picture.
+    'Und das Intervall $lr(( a, b ])$ dazu.',
     '',
     '#figure(image("assets/bild.png", width: 40%), caption: [Ein Bild]) <fig-bild>',
     '',
@@ -129,8 +129,11 @@ const REQUEST = {
   fileName: 'Arbeit.docx',
 }
 
-/** A Word file as Pandoc reads it back: plain text, and the names of what the file holds. */
-function readBack(path: string): { text: string; files: string } {
+/**
+ * A Word file as Pandoc reads it back: plain text, the names of what the file holds, and the words
+ * of its text as they stand in it (a figure's caption is not in the plain text of every version).
+ */
+function readBack(path: string): { text: string; files: string; body: string } {
   const text = execFileSync(
     pandoc!.path,
     ['--from', 'docx', '--to', 'plain', '--wrap=none', path],
@@ -139,7 +142,10 @@ function readBack(path: string): { text: string; files: string } {
     },
   )
   // A Word file is a zip: the names of its parts stand in it as they are.
-  return { text, files: execFileSync('unzip', ['-Z1', path], { encoding: 'utf8' }) }
+  const unzip = (...args: string[]): string =>
+    execFileSync('unzip', [...args], { encoding: 'utf8', maxBuffer: 64_000_000 })
+  const body = unzip('-p', path, 'word/document.xml').replace(/<[^>]+>/g, '')
+  return { text, files: unzip('-Z1', path), body }
 }
 
 describe('without Pandoc', () => {
@@ -177,7 +183,7 @@ describe('with Pandoc', () => {
     const { root, session, target } = await project()
     const result = await exporter(session, root, target).run(REQUEST)
     expect(result.ok, result.message).toBe(true)
-    const { text, files } = readBack(target)
+    const { text, files, body } = readBack(target)
     // The headings carry their numbers, and the references name them.
     expect(text).toContain('1 Einleitung')
     expect(text).toContain('2 Methoden')
@@ -188,7 +194,7 @@ describe('with Pandoc', () => {
     // Pandoc formats the citations and lists the work.
     expect(text).toMatch(/Beleg \(Smith 2020, 4\)/)
     expect(text).toContain('Smith, Anna. 2020. Eine Studie.')
-    expect(text).toContain('Abbildung\u00A01: Ein Bild')
+    expect(body).toContain('Abbildung\u00A01: Ein Bild')
     expect(text).toContain('Tabelle\u00A01: Werte')
     expect(text).toContain('Ein langes Zitat, das in einem eigenen Block steht.')
     // The comment is a comment of the file, and the note a footnote.
@@ -207,7 +213,7 @@ describe('with Pandoc', () => {
     // Nothing is left to say: a formula Pandoc cannot read and the SVG image are pictures.
     expect(result.problems).toEqual([])
     const media = readBack(target).files.match(/word\/media\/\S+\.png/g) ?? []
-    expect(media.length).toBeGreaterThanOrEqual(2)
+    expect(media.length).toBeGreaterThanOrEqual(3)
   })
 
   for (const language of EXAMPLE_LANGUAGES)
@@ -220,8 +226,8 @@ describe('with Pandoc', () => {
       const result = await exporter(await open(root), root, target).run(REQUEST)
       expect(result.ok, result.message).toBe(true)
       expect(result.problems).toEqual([])
-      const { text } = readBack(target)
-      expect(text).toMatch(language === 'de' ? /Abbildung\u00A01: / : /Figure\u00A01: /)
+      const { text, body } = readBack(target)
+      expect(body).toMatch(language === 'de' ? /Abbildung\u00A01: / : /Figure\u00A01: /)
       expect(text).toMatch(/Kant, Immanuel\. 1784\./)
     })
 })
