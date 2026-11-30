@@ -147,8 +147,10 @@ describe('parseBibtex', () => {
       '@article{a, title={Ok}, year={2000}}\n@article{b, title={Open\n@article{a, title={Twice}}\n@book{c, title={Fine}}',
     )
     expect(result.entries.map((e) => e.key)).toEqual(['a', 'c'])
-    expect(result.problems.some((p) => p.includes('Line 2'))).toBe(true)
-    expect(result.problems.some((p) => p.includes('"a"'))).toBe(true)
+    expect(result.problems).toEqual([
+      { kind: 'unclosed', line: 2 },
+      { kind: 'duplicate', line: 3, key: 'a' },
+    ])
   })
 
   it('reads an empty or meaningless file as an empty library', () => {

@@ -46,7 +46,7 @@ import type { TiteleiSlot } from './paths'
 import type { DiskDir, GroupNode, SheetNode, SheetStats, Warning } from './tree'
 import { exportOrder, findNode, NO_STATS, outsideGroups, reconcile } from './tree'
 import { parseBibtex } from '../bib/bibtex'
-import type { BibEntry, BibLibrary } from '../bib/bibtex'
+import type { BibEntry, BibLibrary, BibProblem } from '../bib/bibtex'
 import type { FootnoteRestart } from '../typst/footnotes'
 import { withWord } from '../proof/issues'
 import { contentHash } from './contentHash'
@@ -1065,7 +1065,7 @@ export class ProjectSession {
     if (stamp === this.bibliography.stamp) return
     const seen = new Set<string>()
     const entries: BibLibrary['entries'] = []
-    const problems: string[] = []
+    const problems: BibProblem[] = []
     const files: BibliographyFile[] = []
     paths.forEach((path, i) => {
       const text = texts[i] ?? null
@@ -1081,7 +1081,9 @@ export class ProjectSession {
       // With several files a note says which one it is about.
       const name = path.split('/').pop() ?? path
       problems.push(
-        ...(paths.length > 1 ? library.problems.map((p) => `${name}: ${p}`) : library.problems),
+        ...(paths.length > 1
+          ? library.problems.map((p) => ({ ...p, file: name }))
+          : library.problems),
       )
       files.push({ path, works: library.entries.length, shadowed, missing: text === null })
     })

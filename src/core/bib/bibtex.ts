@@ -43,10 +43,24 @@ export interface BibDetails {
   url?: string
 }
 
+/**
+ * An entry of a bibliography file that could not be read: it is not closed, it has no key, or its
+ * key is one an entry before it has (`duplicate`, with the key). The app says it in the writer's
+ * language.
+ */
+export interface BibProblem {
+  kind: 'unclosed' | 'no_key' | 'duplicate'
+  /** The line the entry starts in. */
+  line: number
+  key?: string
+  /** The name of the file, where the project has several. */
+  file?: string
+}
+
 export interface BibLibrary {
   entries: BibEntry[]
-  /** Short, readable notes on what could not be read, with line numbers. */
-  problems: string[]
+  /** What could not be read, entry by entry. */
+  problems: BibProblem[]
 }
 
 const ACCENTS: Record<string, string> = {
@@ -239,7 +253,7 @@ function parseNames(value: string | undefined): { names: BibName[]; etAl: boolea
 /** Reads the whole file. */
 export function parseBibtex(text: string): BibLibrary {
   const entries: BibEntry[] = []
-  const problems: string[] = []
+  const problems: BibProblem[] = []
   const macros = new Map<string, string>()
   const seen = new Set<string>()
   const lineOf = (pos: number): number => {
@@ -262,7 +276,7 @@ export function parseBibtex(text: string): BibLibrary {
     const bodyStart = at + head[0].length
     const body = readBody(text, bodyStart, open === '{' ? '}' : ')')
     if (body === null) {
-      problems.push(`Line ${lineOf(at)}: the entry is not closed`)
+      problems.push({ kind: 'unclosed', line: lineOf(at) })
       pos = bodyStart
       continue
     }
@@ -277,11 +291,11 @@ export function parseBibtex(text: string): BibLibrary {
     const comma = body.text.indexOf(',')
     const key = (comma < 0 ? body.text : body.text.slice(0, comma)).trim()
     if (key === '' || /\s/.test(key)) {
-      problems.push(`Line ${lineOf(at)}: the entry has no key`)
+      problems.push({ kind: 'no_key', line: lineOf(at) })
       continue
     }
     if (seen.has(key)) {
-      problems.push(`Line ${lineOf(at)}: the key "${key}" is used twice`)
+      problems.push({ kind: 'duplicate', line: lineOf(at), key })
       continue
     }
     seen.add(key)

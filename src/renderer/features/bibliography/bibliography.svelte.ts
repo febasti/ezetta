@@ -1,4 +1,5 @@
-import type { BibEntry } from '@core/bib/bibtex'
+import type { BibEntry, BibProblem } from '@core/bib/bibtex'
+import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 
 /**
@@ -7,8 +8,8 @@ import { call } from '../../lib/api'
  */
 class Bibliography {
   entries = $state.raw<readonly BibEntry[]>([])
-  /** What could not be read in the file, with line numbers. */
-  problems = $state.raw<readonly string[]>([])
+  /** What could not be read in the files, entry by entry. */
+  problems = $state.raw<readonly BibProblem[]>([])
   /** Counts up with every reload, so editors know to draw their chips again. */
   version = $state(0)
 
@@ -16,6 +17,16 @@ class Bibliography {
   private index = new Map<string, BibEntry>()
 
   lookup = (key: string): BibEntry | undefined => this.index.get(key)
+
+  /** What could not be read, each as a line in the writer's language ("Zeile 12: …"). */
+  problemTexts = (): string[] =>
+    this.problems.map((problem) => {
+      const text = i18n.t(`cite.problem.${problem.kind}`, {
+        line: problem.line,
+        key: problem.key ?? '',
+      })
+      return problem.file ? `${problem.file}: ${text}` : text
+    })
 
   /** Reads the file again if its stamp differs from the one last read. */
   async sync(stamp: string): Promise<void> {

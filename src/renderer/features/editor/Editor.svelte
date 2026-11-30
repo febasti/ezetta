@@ -189,7 +189,7 @@
       lookup: bibliography.lookup,
       all: () => bibliography.entries,
       language: project.snapshot?.language ?? 'de',
-      problems: () => bibliography.problems,
+      problems: () => bibliography.problemTexts(),
       labels: citeLabels(),
     })
   }

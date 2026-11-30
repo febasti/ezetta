@@ -193,7 +193,16 @@ const bibliographySchema = z
         })
         .strict(),
     ),
-    problems: z.array(z.string()),
+    problems: z.array(
+      z
+        .object({
+          kind: z.enum(['unclosed', 'no_key', 'duplicate']),
+          line: z.number().int(),
+          key: z.string().optional(),
+          file: z.string().optional(),
+        })
+        .strict(),
+    ),
   })
   .strict()
 /**
