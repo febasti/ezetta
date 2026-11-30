@@ -38,6 +38,8 @@ export interface PandocInput {
   listing: 'figure' | 'plain'
   /** Who counts: the app, with every number as text, or LaTeX (see `Shared.numbers`). */
   numbers: 'text' | 'latex'
+  /** A caption: with its number as text before it, or its words alone (see `Shared.captions`). */
+  captions: 'numbered' | 'plain'
   /** How a citation reaches the output (see `Shared.citations`). */
   citations: 'citeproc' | 'keys' | 'biblatex'
   /** The works of the bibliography by key; null when there is none to look in. */
@@ -123,6 +125,7 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     styles: input.styles,
     listing: input.listing,
     numbers: input.numbers,
+    captions: input.captions,
     citations: input.citations,
     commentAuthor: input.titelei.authors.find((author) => author.name !== '')?.name ?? '',
     quotes: quoteMarks(input.language, input.quoteStyle),

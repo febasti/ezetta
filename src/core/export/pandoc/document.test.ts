@@ -21,6 +21,7 @@ const input = (text: string, more: Partial<PandocInput> = {}): PandocInput => ({
   styles: 'word',
   listing: 'figure',
   numbers: 'text',
+  captions: 'numbered',
   citations: 'citeproc',
   works: new Map(parseBibtex(BIB).entries.map((entry) => [entry.key, entry])),
   bibliography: '/tmp/library.bib',
@@ -382,8 +383,49 @@ describe('references and citations', () => {
   })
 })
 
+describe('an output that is processed further (Markdown)', () => {
+  const MARKDOWN = {
+    captions: 'plain',
+    listing: 'plain',
+    styles: 'none',
+    citations: 'keys',
+  } as const
+
+  it('leaves the number out of a caption, and puts the label at the figure, table or listing', () => {
+    const made = blocks(
+      [
+        '#figure(image("a.png"), caption: [Ein Bild]) <fig-bild>',
+        '',
+        '#figure(table(columns: 1, [1]), caption: [Werte]) <tbl-werte>',
+        '',
+        '#figure(caption: [Der Wert])[\n```python\ny = 2\n```\n] <lst-wert>',
+        '',
+        'Siehe @fig-bild, @tbl-werte und @lst-wert.',
+      ].join('\n'),
+      MARKDOWN,
+    )
+    const [figure, table, code, caption, text] = made
+    if (figure?.t !== 'Figure' || table?.t !== 'Table') throw new Error('no figure or table')
+    expect(figure.c[0][0]).toBe('fig-bild')
+    expect(textOf((figure.c[1][1][0] as { c: Inline[] }).c)).toBe('Ein Bild')
+    expect(table.c[0][0]).toBe('tbl-werte')
+    expect(textOf((table.c[1][1][0] as { c: Inline[] }).c)).toBe('Werte')
+    expect(code).toEqual({ t: 'CodeBlock', c: [['lst-wert', ['python'], []], 'y = 2'] })
+    expect(caption?.t === 'Para' && textOf(caption.c)).toBe('Der Wert')
+    // The references still name what the app counted, and lead to the labels.
+    expect(text?.t === 'Para' && textOf(text.c)).toBe(
+      'Siehe Abbildung\u00A01, Tabelle\u00A01 und Listing\u00A01.',
+    )
+    expect(find(text, 'Link').map((link) => link.c[2][0])).toEqual([
+      '#fig-bild',
+      '#tbl-werte',
+      '#lst-wert',
+    ])
+  })
+})
+
 describe('an output that counts for itself (LaTeX)', () => {
-  const LATEX = { numbers: 'latex', citations: 'biblatex' } as const
+  const LATEX = { numbers: 'latex', captions: 'plain', citations: 'biblatex' } as const
   /** The LaTeX that is written as it is, in order. */
   const raw = (nodes: unknown): string[] => find(nodes, 'RawInline').map((inline) => inline.c[1])
 

@@ -353,6 +353,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
           styles: traits.styles,
           listing: traits.listing,
           numbers: traits.numbers,
+          captions: traits.captions,
           citations: traits.citations,
           works: sources.works,
           bibliography,

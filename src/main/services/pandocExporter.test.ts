@@ -296,7 +296,12 @@ describe('with Pandoc', () => {
     expect(head).toContain('title: Meine Arbeit')
     expect(head).toContain('lang: de')
     expect(head).toContain('bibliography: Arbeit-files/bibliography.bib')
-    // The numbers are text: Markdown has no counters.
+    // A caption is its words alone, with the label at the figure or table: what reads the file
+    // next numbers them.
+    expect(text).toContain('![Ein Bild](Arbeit-files/image-1.png){#fig-bild width="40%"}')
+    expect(text).toContain(': Werte {#tbl-werte}')
+    expect(text).not.toMatch(/Abbildung\u00A01:|Tabelle\u00A01:/)
+    // Headings and references carry the numbers the app counted, as text.
     expect(text).toContain('# 1 Einleitung {#sec-einleitung}')
     expect(text).toContain('[Abschnitt\u00A02](#sec-methoden)')
     expect(text).toContain('$$E = mc^{2} \\qquad (1)$$')
@@ -401,6 +406,7 @@ describe('the example projects', () => {
         styles: 'word',
         listing: 'figure',
         numbers: 'text',
+        captions: 'numbered',
         citations: 'citeproc',
         numberHeadings: true,
       })

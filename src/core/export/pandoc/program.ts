@@ -98,6 +98,12 @@ export interface PandocTraits {
    */
   numbers: 'text' | 'latex'
   /**
+   * A caption: with its number as text before it ("Abbildung 3:"), or its words alone. Alone where
+   * the output is worked on or processed further (LaTeX, Markdown), and what does that numbers the
+   * figures, tables and listings itself.
+   */
+  captions: 'numbered' | 'plain'
+  /**
    * The citations: written out by Pandoc, kept as keys (Pandoc's Markdown), or as commands of
    * biblatex. Kept as keys or commands, the output names the bibliography file beside it.
    */
@@ -118,6 +124,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     linked: false,
     look: { kind: 'word', option: '--reference-doc', extensions: ['docx'] },
     numbers: 'text',
+    captions: 'numbered',
     citations: 'citeproc',
   },
   latex: {
@@ -131,6 +138,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     linked: true,
     look: { kind: 'template', option: '--template', extensions: ['latex', 'tex'] },
     numbers: 'latex',
+    captions: 'plain',
     citations: 'biblatex',
   },
   markdown: {
@@ -145,6 +153,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     linked: true,
     look: null,
     numbers: 'text',
+    captions: 'plain',
     citations: 'keys',
   },
   html: {
@@ -159,6 +168,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     linked: false,
     look: { kind: 'css', option: '--css', extensions: ['css'] },
     numbers: 'text',
+    captions: 'numbered',
     citations: 'citeproc',
   },
   epub: {
@@ -172,6 +182,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     linked: false,
     look: { kind: 'css', option: '--css', extensions: ['css'] },
     numbers: 'text',
+    captions: 'numbered',
     citations: 'citeproc',
   },
 }

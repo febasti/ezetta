@@ -89,6 +89,12 @@ export interface Shared {
    */
   numbers: 'text' | 'latex'
   /**
+   * A caption: with its number as text before it ("Abbildung 3:"), or its words alone, where what
+   * reads the output next numbers the figures, tables and listings itself. The label is at the
+   * thing then, not at the number.
+   */
+  captions: 'numbered' | 'plain'
+  /**
    * How a citation reaches the output: formatted by Pandoc (`citeproc`), as the key Pandoc's
    * Markdown has for it (`keys`), or as a command of biblatex.
    */
@@ -488,15 +494,15 @@ export class SheetConverter {
   }
 
   /**
-   * The start of a caption: "Abbildung 3:", which a reference points at. Nothing where the output
-   * counts for itself: the label is at the figure or table then, and the output writes the number.
+   * The start of a caption: "Abbildung 3:", which a reference points at. Nothing where a caption
+   * is its words alone: the label is at the figure, table or listing then.
    */
   private captionLabel(
     kind: 'fig' | 'tbl' | 'lst',
     label: string | null,
     number: string | undefined,
   ): Inline[] {
-    if (!number || this.counted) return []
+    if (!number || this.shared.captions === 'plain') return []
     return [
       span(attr(label ?? ''), [str(`${this.shared.supplements[kind]}\u00A0${number}:`)]),
       SPACE,
@@ -527,7 +533,7 @@ export class SheetConverter {
     ]
     // A figure whose image is not chosen yet is its caption alone.
     if (!picture) return styledAs(this.shared.styles, 'Image Caption', [para(caption)])
-    const id = this.counted ? (figure.label ?? '') : ''
+    const id = this.shared.captions === 'plain' ? (figure.label ?? '') : ''
     return [{ t: 'Figure', c: [attr(id), [null, [plain(caption)]], [plain([picture])]] }]
   }
 
@@ -588,7 +594,7 @@ export class SheetConverter {
     return {
       t: 'Table',
       c: [
-        attr(captioned && this.counted ? (table.label ?? '') : ''),
+        attr(captioned && this.shared.captions === 'plain' ? (table.label ?? '') : ''),
         caption,
         Array.from({ length: table.columns }, (_, c) => [
           { t: ALIGN[model.align?.[c] ?? 'auto'] ?? 'AlignDefault' },
@@ -601,10 +607,10 @@ export class SheetConverter {
     }
   }
 
-  private codeBlock(block: CodeBlock): Block {
+  private codeBlock(block: CodeBlock, id = ''): Block {
     return {
       t: 'CodeBlock',
-      c: [attr('', block.lang ? [block.lang] : []), this.read(block.contentFrom, block.contentTo)],
+      c: [attr(id, block.lang ? [block.lang] : []), this.read(block.contentFrom, block.contentTo)],
     }
   }
 
@@ -628,9 +634,11 @@ export class SheetConverter {
         ]),
         latexBlock('\\end{listing}'),
       ]
+    // Where the caption is its words alone, the label is at the listing.
+    const id = this.shared.captions === 'plain' ? (listing.label ?? '') : ''
     // Markdown has no figure around code: the caption is a paragraph below it.
-    if (this.shared.listing === 'plain') return [this.codeBlock(block), para(caption)]
-    return [{ t: 'Figure', c: [attr(), [null, [plain(caption)]], [this.codeBlock(block)]] }]
+    if (this.shared.listing === 'plain') return [this.codeBlock(block, id), para(caption)]
+    return [{ t: 'Figure', c: [attr(id), [null, [plain(caption)]], [this.codeBlock(block)]] }]
   }
 
   private formula(formula: Formula, number: string | undefined): Inline[] {
