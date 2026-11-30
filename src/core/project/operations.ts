@@ -80,6 +80,13 @@ export function patchItem(
     const value = patch[key]
     if (value === undefined) delete next[key]
     else Object.assign(next, { [key]: value })
+    // A value of this key that the file had and this version could not read (a status of a later
+    // version) gives way to what the writer chose now.
+    if (next.extra && Object.hasOwn(next.extra, key)) {
+      const rest = Object.fromEntries(Object.entries(next.extra).filter(([name]) => name !== key))
+      if (Object.keys(rest).length > 0) next.extra = rest
+      else delete next.extra
+    }
   }
   const items = { ...manifest.items }
   if (Object.keys(next).length === 0) delete items[path]

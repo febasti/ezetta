@@ -195,6 +195,26 @@ function fileStamp(date: Date): string {
   )
 }
 
+/**
+ * The authors as the form sent them, each with what the project file holds of it beyond name and
+ * affiliation (`extra`, which the form never sees): the author of that name before, or else, while
+ * the list is as long as it was, the author at that place (a name that was corrected).
+ */
+function withExtrasOf(before: readonly Author[], authors: readonly Author[]): Author[] {
+  const left = before.map((author, index) => ({ author, index }))
+  const take = (found: number): Author['extra'] =>
+    found < 0 ? undefined : left.splice(found, 1)[0]!.author.extra
+  const byName = authors.map((author) => take(left.findIndex((b) => b.author.name === author.name)))
+  return authors.map((author, index) => {
+    const extra =
+      byName[index] ??
+      (authors.length === before.length
+        ? take(left.findIndex((b) => b.index === index))
+        : undefined)
+    return extra ? { ...author, extra } : author
+  })
+}
+
 async function scanDir(fs: FileSystem, path: string): Promise<DiskDir> {
   const dir: DiskDir = { dirs: new Map(), files: [] }
   let entries
@@ -233,7 +253,7 @@ export class ProjectSession {
   private revision = 0
   private queue: Promise<unknown> = Promise.resolve()
   /** Set while project.toml on disk cannot be read. Nothing is written until it is fixed. */
-  private manifestProblem: string | null = null
+  private manifestProblem: { problem: 'unreadable' | 'version'; detail: string } | null = null
   private manifestWarnings: string[] = []
 
   private constructor(
@@ -296,9 +316,13 @@ export class ProjectSession {
     const { root, warnings } = this.reconciled()
     const all: Warning[] = [
       ...warnings,
-      ...this.manifestWarnings.map((message): Warning => ({ kind: 'manifest', message })),
+      ...this.manifestWarnings.map((key): Warning => ({
+        kind: 'manifest',
+        problem: 'ignored',
+        detail: key,
+      })),
     ]
-    if (this.manifestProblem) all.push({ kind: 'manifest', message: this.manifestProblem })
+    if (this.manifestProblem) all.push({ kind: 'manifest', ...this.manifestProblem })
     return {
       revision: this.revision,
       title: this.manifest.project.title,
@@ -343,7 +367,13 @@ export class ProjectSession {
           }
         : null
     }
-    return { ...this.manifest.titelei, slots }
+    // What the file holds of an author beyond name and affiliation stays here: the form has no
+    // field for it, and `setTitelei` gives it back to the author it belongs to.
+    const authors = this.manifest.titelei.authors.map(({ name, affiliation }) => ({
+      name,
+      affiliation,
+    }))
+    return { ...this.manifest.titelei, authors, slots }
   }
 
   private reconciled(): ReturnType<typeof reconcile> {
@@ -533,7 +563,7 @@ export class ProjectSession {
           if (name === null || affiliation === null) return fail('invalid_name', 'authors')
           authors.push({ name, affiliation })
         }
-        next.authors = authors
+        next.authors = withExtrasOf(this.manifest.titelei.authors, authors)
       }
       this.manifest = { ...this.manifest, titelei: next }
       return ok(null)
@@ -1131,11 +1161,11 @@ export class ProjectSession {
       } else {
         this.manifestProblem =
           parsed.error.code === 'invalid_toml'
-            ? parsed.error.message
-            : `unsupported version ${String(parsed.error.version)}`
+            ? { problem: 'unreadable', detail: parsed.error.message }
+            : { problem: 'version', detail: String(parsed.error.version) }
       }
     } catch (cause) {
-      this.manifestProblem = String(cause)
+      this.manifestProblem = { problem: 'unreadable', detail: String(cause) }
     }
   }
 
@@ -1151,7 +1181,13 @@ export class ProjectSession {
   /** A structural change: run it, then save the manifest. Nothing is saved when it fails. */
   private mutate<T>(fn: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
     return this.serial(async () => {
-      if (this.manifestProblem) return fail('manifest_invalid', this.manifestProblem)
+      if (this.manifestProblem)
+        return fail(
+          'manifest_invalid',
+          this.manifestProblem.problem === 'version'
+            ? `unsupported version ${this.manifestProblem.detail}`
+            : this.manifestProblem.detail,
+        )
       const before = this.manifest
       try {
         const result = await fn()

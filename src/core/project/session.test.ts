@@ -3,6 +3,7 @@ import { MemoryFs } from '../testing/memoryFs'
 import { MATERIAL } from './paths'
 import { exportOrder, findNode } from './tree'
 import type { GroupNode, SheetNode } from './tree'
+import { parseManifest } from './manifest'
 import { ProjectSession } from './session'
 import { contentHash } from './contentHash'
 import type { Outcome } from './session'
@@ -1151,6 +1152,81 @@ describe('the Titelei', () => {
     expect(
       (await session.setTitelei({ authors: Array(31).fill({ name: 'A', affiliation: '' }) })).ok,
     ).toBe(false)
+  })
+
+  it('keeps what the file holds of an author beyond the form, through the form', async () => {
+    const fs = project()
+    fs.files.set(
+      'project.toml',
+      `${MANIFEST}\n[titelei]\nauthors = [\n  { name = "A", affiliation = "X", orcid = "1" },\n  { name = "B", affiliation = "Y", orcid = "2" },\n]\n`,
+    )
+    const session = await open(fs)
+    // The form sees name and affiliation only.
+    expect(session.snapshot().titelei.authors).toEqual([
+      { name: 'A', affiliation: 'X' },
+      { name: 'B', affiliation: 'Y' },
+    ])
+    const orcids = (): string[] => {
+      const read = parseManifest(fs.files.get('project.toml')!)
+      if (!read.ok) throw new Error('the project file is not read')
+      return read.value.manifest.titelei.authors.flatMap((author) =>
+        author.extra ? [`${author.name}:${String(author.extra['orcid'])}`] : [],
+      )
+    }
+    // Put in another order, each keeps its own; a corrected name keeps what its place had.
+    expectOk(
+      await session.setTitelei({
+        authors: [
+          { name: 'B', affiliation: 'Y' },
+          { name: 'A', affiliation: 'Z' },
+        ],
+      }),
+    )
+    expect(orcids()).toEqual(['B:2', 'A:1'])
+    expectOk(
+      await session.setTitelei({
+        authors: [
+          { name: 'Bea', affiliation: 'Y' },
+          { name: 'A', affiliation: 'Z' },
+        ],
+      }),
+    )
+    expect(orcids()).toEqual(['Bea:2', 'A:1'])
+    // A removed author takes theirs along, and a new one has none.
+    expectOk(await session.setTitelei({ authors: [{ name: 'A', affiliation: 'Z' }] }))
+    expect(orcids()).toEqual(['A:1'])
+    expectOk(
+      await session.setTitelei({
+        authors: [
+          { name: 'C', affiliation: '' },
+          { name: 'A', affiliation: 'Z' },
+        ],
+      }),
+    )
+    expect(orcids()).toEqual(['A:1'])
+  })
+
+  it('says what is wrong with the project file by its kind, for the app to put into words', async () => {
+    const fs = project()
+    fs.files.set('project.toml', `${MANIFEST}\n[footnotes]\nrestart = "weekly"\n`)
+    const session = await open(fs)
+    expect(session.snapshot().warnings).toContainEqual({
+      kind: 'manifest',
+      problem: 'ignored',
+      detail: 'footnotes.restart',
+    })
+    fs.files.set('project.toml', MANIFEST.replace('version = 1', 'version = 9'))
+    await session.refresh(['project.toml'])
+    expect(session.snapshot().warnings).toContainEqual({
+      kind: 'manifest',
+      problem: 'version',
+      detail: '9',
+    })
+    fs.files.set('project.toml', 'not [toml')
+    await session.refresh(['project.toml'])
+    expect(session.snapshot().warnings).toContainEqual(
+      expect.objectContaining({ kind: 'manifest', problem: 'unreadable' }),
+    )
   })
 
   it('makes the sheet of a slot once, outside the document', async () => {

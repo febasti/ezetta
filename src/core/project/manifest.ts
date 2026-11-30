@@ -34,6 +34,8 @@ export interface ItemSettings {
 export interface Author {
   name: string
   affiliation: string
+  /** Keys this version does not know (a later one may add some). They are written back unchanged. */
+  extra?: TomlTable
 }
 
 /** The standard fields of the title page (`[titelei]`); the title itself is `project.title`. */
@@ -95,6 +97,11 @@ export interface Manifest {
     footnotes: TomlTable
     quotes: TomlTable
     history: TomlTable
+    /**
+     * What this version does not know of each export profile, by its place in `exports`: unknown
+     * keys, and under `options` the values that are neither text nor a switch.
+     */
+    exports: TomlTable[]
     rest: TomlTable
   }
 }
@@ -104,7 +111,10 @@ export type ManifestError =
 
 export interface ParsedManifest {
   manifest: Manifest
-  /** Things in the file that were ignored. The file itself is never modified by parsing. */
+  /**
+   * The keys of the file whose value this version does not understand and does not use, such as
+   * `footnotes.restart` or `items."a.typ".status`. The file itself is never modified by parsing.
+   */
   warnings: string[]
 }
 
@@ -142,6 +152,7 @@ export function defaultManifest(title: string, language = 'de'): Manifest {
       footnotes: {},
       quotes: {},
       history: {},
+      exports: [],
       rest: {},
     },
   }
@@ -164,6 +175,8 @@ function readBibliography(value: unknown, fallback: string[]): string[] {
 
 const str = (value: unknown, fallback: string): string =>
   typeof value === 'string' && value !== '' ? value : fallback
+
+const isStatus = (value: unknown): value is Status => STATUSES.includes(value as Status)
 
 export function parseManifest(
   text: string,
@@ -192,6 +205,7 @@ export function parseManifest(
   const quotes = isTable(doc['quotes']) ? doc['quotes'] : {}
   const history = isTable(doc['history']) ? doc['history'] : {}
   const base = defaultManifest(str(project['title'], 'Untitled'), str(project['language'], 'de'))
+  const profiles = readProfiles(doc['export'], base.project.citationStyle)
 
   const manifest: Manifest = {
     project: {
@@ -219,7 +233,7 @@ export function parseManifest(
         : [],
       dictionary: str(proofing['dictionary'], DEFAULT_DICTIONARY),
     },
-    exports: readProfiles(doc['export'], base.project.citationStyle),
+    exports: profiles.map((read) => read.profile),
     order: {},
     items: {},
     extras: {
@@ -242,6 +256,7 @@ export function parseManifest(
       footnotes: takeKnown(footnotes, ['restart']),
       quotes: takeKnown(quotes, ['block_marks', 'style']),
       history: takeKnown(history, ['enabled']),
+      exports: profiles.map((read) => read.extra),
       rest: takeKnown(doc, [
         'project',
         'goals',
@@ -265,16 +280,16 @@ export function parseManifest(
     footnotes['restart'] !== 'chapter' &&
     footnotes['restart'] !== 'continuous'
   ) {
-    warnings.push('footnotes.restart is invalid and was ignored')
+    warnings.push('footnotes.restart')
   }
   if (quotes['block_marks'] !== undefined && typeof quotes['block_marks'] !== 'boolean') {
-    warnings.push('quotes.block_marks is invalid and was ignored')
+    warnings.push('quotes.block_marks')
   }
   if (quotes['style'] !== undefined && !QUOTE_STYLES.some((style) => style === quotes['style'])) {
-    warnings.push('quotes.style is invalid and was ignored')
+    warnings.push('quotes.style')
   }
   if (history['enabled'] !== undefined && typeof history['enabled'] !== 'boolean') {
-    warnings.push('history.enabled is invalid and was ignored')
+    warnings.push('history.enabled')
   }
 
   if (isTable(doc['order'])) {
@@ -283,28 +298,34 @@ export function parseManifest(
         put(manifest.order, folder, [
           ...new Set(list.filter((e): e is string => typeof e === 'string')),
         ])
-      else warnings.push(`order."${folder}" is not a list and was ignored`)
+      else warnings.push(`order."${folder}"`)
     }
   }
   if (isTable(doc['items'])) {
     for (const [path, raw] of Object.entries(doc['items'])) {
       if (!isTable(raw)) {
-        warnings.push(`items."${path}" is not a table and was ignored`)
+        warnings.push(`items."${path}"`)
         continue
       }
       const item: ItemSettings = {}
-      if (STATUSES.includes(raw['status'] as Status)) item.status = raw['status'] as Status
-      else if (raw['status'] !== undefined)
-        warnings.push(`items."${path}".status is invalid and was ignored`)
+      // A status this version does not know (a later one may have more) is not used here, and
+      // stays in the file until the writer gives the item another.
+      const laterStatus = typeof raw['status'] === 'string' && !isStatus(raw['status'])
+      if (isStatus(raw['status'])) item.status = raw['status']
+      else if (raw['status'] !== undefined) warnings.push(`items."${path}".status`)
       if (typeof raw['goal'] === 'number' && raw['goal'] > 0) item.goal = Math.floor(raw['goal'])
       if (typeof raw['export'] === 'boolean') item.export = raw['export']
       if (typeof raw['icon'] === 'string' && ICON_ID.test(raw['icon'])) item.icon = raw['icon']
-      else if (raw['icon'] !== undefined)
-        warnings.push(`items."${path}".icon is invalid and was ignored`)
+      else if (raw['icon'] !== undefined) warnings.push(`items."${path}".icon`)
       if (typeof raw['color'] === 'string' && COLOR_ID.test(raw['color'])) item.color = raw['color']
-      else if (raw['color'] !== undefined)
-        warnings.push(`items."${path}".color is invalid and was ignored`)
-      const extra = takeKnown(raw, ['status', 'goal', 'export', 'icon', 'color'])
+      else if (raw['color'] !== undefined) warnings.push(`items."${path}".color`)
+      const extra = takeKnown(raw, [
+        ...(laterStatus ? [] : ['status']),
+        'goal',
+        'export',
+        'icon',
+        'color',
+      ])
       if (Object.keys(extra).length > 0) item.extra = extra
       put(manifest.items, path, item)
     }
@@ -370,7 +391,10 @@ export function serializeManifest(manifest: Manifest): string {
   )
   if (items.length > 0)
     doc['items'] = Object.fromEntries(items.map(([path, item]) => [path, itemTable(item)]))
-  if (manifest.exports.length > 0) doc['export'] = manifest.exports.map(profileTable)
+  if (manifest.exports.length > 0)
+    doc['export'] = manifest.exports.map((profile, i) =>
+      profileTable(profile, extras.exports[i] ?? {}),
+    )
   Object.assign(doc, extras.rest)
   return `${stringify(doc)}\n`
 }
@@ -381,7 +405,7 @@ function readTitelei(table: TomlTable, warnings: string[]): TiteleiFields {
     const value = table[key]
     if (value === undefined) return ''
     if (typeof value !== 'string') {
-      warnings.push(`titelei.${key} is invalid and was ignored`)
+      warnings.push(`titelei.${key}`)
       return ''
     }
     return value.replace(/[\r\n]+/g, ' ').trim()
@@ -390,19 +414,19 @@ function readTitelei(table: TomlTable, warnings: string[]): TiteleiFields {
   if (Array.isArray(table['authors']))
     for (const raw of table['authors']) {
       if (!isTable(raw)) continue
+      const extra = takeKnown(raw, ['name', 'affiliation'])
       authors.push({
         name: typeof raw['name'] === 'string' ? raw['name'].replace(/[\r\n]+/g, ' ').trim() : '',
         affiliation:
           typeof raw['affiliation'] === 'string'
             ? raw['affiliation'].replace(/[\r\n]+/g, ' ').trim()
             : '',
+        ...(Object.keys(extra).length > 0 ? { extra } : {}),
       })
     }
-  else if (table['authors'] !== undefined)
-    warnings.push('titelei.authors is invalid and was ignored')
+  else if (table['authors'] !== undefined) warnings.push('titelei.authors')
   const date = text('date')
-  if (date !== '' && !DATE_PATTERN.test(date))
-    warnings.push('titelei.date is invalid and was ignored')
+  if (date !== '' && !DATE_PATTERN.test(date)) warnings.push('titelei.date')
   return {
     subtitle: text('subtitle'),
     authors,
@@ -435,22 +459,49 @@ function titeleiToml(fields: TiteleiFields, extras: TomlTable): TomlTable {
     ...(fields.date !== '' ? { date: fields.date } : {}),
     ...(fields.version !== '' ? { version: fields.version } : {}),
     ...(fields.authors.length > 0
-      ? { authors: fields.authors.map((a) => ({ name: a.name, affiliation: a.affiliation })) }
+      ? {
+          authors: fields.authors.map((a) => ({
+            name: a.name,
+            affiliation: a.affiliation,
+            ...a.extra,
+          })),
+        }
       : {}),
     ...extras,
   }
 }
 
-/** `[[export]]`: a profile each; an entry that is not a table is ignored. */
-function readProfiles(value: unknown, citationStyle: string): ExportProfile[] {
+const PROFILE_KEYS = [
+  'name',
+  'template',
+  'citation_style',
+  'marks',
+  'comments',
+  'hyphenate',
+  'binding',
+  'options',
+]
+
+/**
+ * `[[export]]`: a profile each, with what this version does not know of it (`extra`: unknown keys,
+ * and under `options` the values that are neither text nor a switch), which is written back as it
+ * was. An entry that is not a table is ignored.
+ */
+function readProfiles(
+  value: unknown,
+  citationStyle: string,
+): { profile: ExportProfile; extra: TomlTable }[] {
   if (!Array.isArray(value)) return []
-  const out: ExportProfile[] = []
+  const out: { profile: ExportProfile; extra: TomlTable }[] = []
   for (const raw of value) {
     if (!isTable(raw)) continue
     const options: ExportProfile['options'] = {}
+    const otherOptions: TomlTable = {}
     if (isTable(raw['options']))
-      for (const [key, v] of Object.entries(raw['options']))
+      for (const [key, v] of Object.entries(raw['options'])) {
         if (typeof v === 'string' || typeof v === 'boolean') options[key] = v
+        else otherOptions[key] = v
+      }
     // The templates' option "Zeilenabstand: Normal / Weit" became the option "Zeilenabstand", a
     // factor of single spacing: "Weit" was one and a half, "Normal" the template's.
     const oldSpacing = options['line_spacing']
@@ -458,14 +509,20 @@ function readProfiles(value: unknown, citationStyle: string): ExportProfile[] {
     if (oldSpacing === 'wide' && options['line_height'] === undefined)
       options['line_height'] = '1.5'
     out.push({
-      name: str(raw['name'], 'Export'),
-      template: currentTemplateId(str(raw['template'], 'monographie')),
-      citationStyle: str(raw['citation_style'], citationStyle),
-      marks: raw['marks'] === 'show' ? 'show' : 'hide',
-      comments: raw['comments'] === 'footnote' ? 'footnote' : 'remove',
-      ...(typeof raw['hyphenate'] === 'boolean' ? { hyphenate: raw['hyphenate'] } : {}),
-      ...bindingOf(raw['binding']),
-      options,
+      profile: {
+        name: str(raw['name'], 'Export'),
+        template: currentTemplateId(str(raw['template'], 'monographie')),
+        citationStyle: str(raw['citation_style'], citationStyle),
+        marks: raw['marks'] === 'show' ? 'show' : 'hide',
+        comments: raw['comments'] === 'footnote' ? 'footnote' : 'remove',
+        ...(typeof raw['hyphenate'] === 'boolean' ? { hyphenate: raw['hyphenate'] } : {}),
+        ...bindingOf(raw['binding']),
+        options,
+      },
+      extra: {
+        ...takeKnown(raw, PROFILE_KEYS),
+        ...(Object.keys(otherOptions).length > 0 ? { options: otherOptions } : {}),
+      },
     })
   }
   return out
@@ -477,7 +534,9 @@ function bindingOf(value: unknown): { binding?: string } {
   return binding === null ? {} : { binding }
 }
 
-function profileTable(profile: ExportProfile): TomlTable {
+function profileTable(profile: ExportProfile, extra: TomlTable): TomlTable {
+  // An option this version sets takes the place of a value it could not read under the same name.
+  const options = { ...(isTable(extra['options']) ? extra['options'] : {}), ...profile.options }
   return {
     name: profile.name,
     template: profile.template,
@@ -486,7 +545,8 @@ function profileTable(profile: ExportProfile): TomlTable {
     comments: profile.comments,
     ...(profile.hyphenate !== undefined ? { hyphenate: profile.hyphenate } : {}),
     ...(profile.binding !== undefined ? { binding: profile.binding } : {}),
-    ...(Object.keys(profile.options).length > 0 ? { options: profile.options } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {}),
+    ...takeKnown(extra, ['options']),
   }
 }
 

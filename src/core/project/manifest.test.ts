@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultManifest, parseManifest, serializeManifest } from './manifest'
+import { patchItem } from './operations'
 
 const sample = `
 [project]
@@ -107,12 +108,65 @@ describe('parseManifest', () => {
     })
   })
 
-  it('warns about unusable entries and drops them', () => {
+  it('names the entries it cannot use, by their keys', () => {
     const { manifest, warnings } = parseOk(
-      '[project]\nversion = 1\n[items.a]\nstatus = "bogus"\n[order]\nx = "not a list"\n',
+      '[project]\nversion = 1\n[items.a]\nstatus = 7\n[order]\nx = "not a list"\n',
     )
-    expect(warnings).toHaveLength(2)
+    expect(warnings).toEqual(['order."x"', 'items."a".status'])
     expect(manifest.items['a']).toEqual({})
+  })
+
+  it('keeps a status of a later version in the file until the writer sets another', () => {
+    const text = '[project]\nversion = 1\n[items."a.typ"]\nstatus = "submitted"\ngoal = 500\n'
+    const { manifest, warnings } = parseOk(text)
+    // Not a status here (the sheet counts as a draft), and said so; but not lost.
+    expect(manifest.items['a.typ']).toEqual({ goal: 500, extra: { status: 'submitted' } })
+    expect(warnings).toEqual(['items."a.typ".status'])
+    expect(serializeManifest(manifest)).toContain('status = "submitted"')
+    const revised = patchItem(manifest, 'a.typ', { status: 'revised' })
+    expect(revised.items['a.typ']).toEqual({ goal: 500, status: 'revised' })
+    expect(serializeManifest(revised)).not.toContain('submitted')
+    const draft = patchItem(manifest, 'a.typ', { status: undefined })
+    expect(serializeManifest(draft)).not.toContain('status')
+  })
+
+  it('writes back what it does not know of an export profile and of an author', () => {
+    const text = [
+      '[project]',
+      'version = 1',
+      '',
+      '[titelei]',
+      'authors = [{ name = "A", affiliation = "B", orcid = "0000-0001" }]',
+      '',
+      '[[export]]',
+      'name = "Abgabe"',
+      'template = "monographie"',
+      'paper_stock = "recycled"',
+      '',
+      '[export.options]',
+      'title_page = true',
+      'copies = 3',
+      '',
+      '[[export]]',
+      'name = "Zweite"',
+      '',
+    ].join('\n')
+    const { manifest, warnings } = parseOk(text)
+    expect(warnings).toEqual([])
+    // What the app works with has only what it knows.
+    expect(manifest.exports[0]!.options).toEqual({ title_page: true })
+    expect(manifest.titelei.authors[0]).toMatchObject({ name: 'A', affiliation: 'B' })
+    // A profile saved from the dialog takes the place of the first: the rest of it stays.
+    manifest.exports = [{ ...manifest.exports[0]!, marks: 'show' }, ...manifest.exports.slice(1)]
+    const written = serializeManifest(manifest)
+    expect(written).toContain('paper_stock = "recycled"')
+    expect(written).toContain('copies = 3')
+    expect(written).toContain('orcid = "0000-0001"')
+    const again = parseOk(written).manifest
+    expect(again.exports.map((p) => p.name)).toEqual(['Abgabe', 'Zweite'])
+    expect(again.exports[0]).toMatchObject({ marks: 'show', options: { title_page: true } })
+    expect(again.extras.exports).toEqual([{ paper_stock: 'recycled', options: { copies: 3 } }, {}])
+    expect(serializeManifest(again)).toBe(written)
   })
 
   it('deduplicates order entries', () => {
@@ -340,7 +394,7 @@ name = "Anna Beck"
   it('ignores a date that is not a day, with a warning', () => {
     const { manifest, warnings } = parseOk(`${titelei}\n`.replace('2026-10-31', 'gestern'))
     expect(manifest.titelei.date).toBe('')
-    expect(warnings).toContain('titelei.date is invalid and was ignored')
+    expect(warnings).toContain('titelei.date')
   })
 
   it('takes author and subtitle from an export profile of an older project, once', () => {

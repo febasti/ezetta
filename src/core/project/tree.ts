@@ -120,7 +120,13 @@ export type TreeNode = SheetNode | GroupNode | MissingNode
 export type Warning =
   | { kind: 'missing'; path: string }
   | { kind: 'unlisted'; path: string }
-  | { kind: 'manifest'; message: string }
+  /**
+   * Something about the project file. `ignored`: the key `detail` holds a value this version does
+   * not understand and does not use. `unreadable`: the file cannot be read, and `detail` says why
+   * in the parser's words. `version`: the file is of the version `detail`, which this version of
+   * the app does not know.
+   */
+  | { kind: 'manifest'; problem: 'ignored' | 'unreadable' | 'version'; detail: string }
 
 export interface Reconciled {
   root: GroupNode

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from '../../i18n/i18n.svelte'
   import { fittedWidths, ui, setWidth } from '../../lib/ui.svelte'
   import ColumnResizer from '../../ui/ColumnResizer.svelte'
   import Callout from '../../ui/kit/Callout.svelte'
@@ -8,9 +9,13 @@
   import SheetsColumn from './SheetsColumn.svelte'
 
   const fit = $derived(fittedWidths())
-  const manifestNotice = $derived(
-    project.snapshot?.warnings.flatMap((w) => (w.kind === 'manifest' ? [w.message] : []))[0],
-  )
+  /** What is wrong with the project file, in the writer's language: the first thing, if any. */
+  const manifestNotice = $derived.by(() => {
+    for (const warning of project.snapshot?.warnings ?? [])
+      if (warning.kind === 'manifest')
+        return i18n.t(`manifest.${warning.problem}`, { detail: warning.detail })
+    return undefined
+  })
 </script>
 
 <aside class="sidebar" aria-label={project.snapshot?.title}>

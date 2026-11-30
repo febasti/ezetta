@@ -136,7 +136,11 @@ export type TiteleiDto = z.infer<typeof titeleiSchema>
 export const warningSchema = z.union([
   z.object({ kind: z.literal('missing'), path: z.string() }),
   z.object({ kind: z.literal('unlisted'), path: z.string() }),
-  z.object({ kind: z.literal('manifest'), message: z.string() }),
+  z.object({
+    kind: z.literal('manifest'),
+    problem: z.enum(['ignored', 'unreadable', 'version']),
+    detail: z.string(),
+  }),
 ])
 
 export const snapshotSchema = z.object({
