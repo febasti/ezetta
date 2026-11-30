@@ -115,7 +115,13 @@ export class ProjectBackup {
           if (info) {
             const name = `${top}/${path}`
             // Compressing an image or a stored git object again only costs time.
-            out.push({ name, path: abs, mtime: info.mtimeMs, store: isCompressedAlready(path) })
+            out.push({
+              name,
+              path: abs,
+              mtime: info.mtimeMs,
+              store: isCompressedAlready(path),
+              size: info.size,
+            })
           }
         }
       }

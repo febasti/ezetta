@@ -20,9 +20,25 @@ export interface ZipFileEntry {
 /** More than this, and a zip is not a backup of a writing project. */
 const MAX_ENTRIES = 200_000
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024 * 1024
+/** More than this, and the list of a zip's files is not one of a backup (200,000 files need about 20 MB). */
+const MAX_DIRECTORY_BYTES = 512 * 1024 * 1024
 const EOCD_SIGNATURE = 0x06054b50
 const CENTRAL_SIGNATURE = 0x02014b50
 const LOCAL_SIGNATURE = 0x04034b50
+/** The long form (Zip64): where four bytes are all ones (or two, for a count), the value stands elsewhere in eight. */
+const LONG_END_SIGNATURE = 0x06064b50
+const LONG_END_LOCATOR_SIGNATURE = 0x07064b50
+const LONG_FIELD = 0x0001
+const ALL_32 = 0xffffffff
+const ALL_16 = 0xffff
+
+/** Eight bytes as a number. A value JavaScript cannot count with exactly is not one of a real archive. */
+function eightAt(buffer: Buffer, at: number): number {
+  if (at + 8 > buffer.length) throw new ZipError('The zip file is damaged')
+  const value = buffer.readBigUInt64LE(at)
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new ZipError('The zip file is damaged')
+  return Number(value)
+}
 
 export class ZipError extends Error {}
 
@@ -40,7 +56,11 @@ export function safeEntryPath(name: string): string | null {
   return parts.join('/')
 }
 
-/** The entries of a zip file, from its central directory. Only what a backup needs: stored and deflated files, no encryption, no zip64. */
+/**
+ * The entries of a zip file, from its central directory. Only what a backup needs: stored and
+ * deflated files, no encryption; in the short form or the long one (Zip64: more than 4 GB, or more
+ * than 65,535 files).
+ */
 export async function listZip(path: string): Promise<ZipFileEntry[]> {
   const handle = await open(path, 'r')
   try {
@@ -56,13 +76,30 @@ export async function listZip(path: string): Promise<ZipFileEntry[]> {
       }
     }
     if (end < 0) throw new ZipError('Not a zip file')
-    const count = tail.readUInt16LE(end + 10)
-    const directorySize = tail.readUInt32LE(end + 12)
-    const directoryOffset = tail.readUInt32LE(end + 16)
-    if (count === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff)
-      throw new ZipError('Zip64 archives are not supported')
+    let count = tail.readUInt16LE(end + 10)
+    let directorySize = tail.readUInt32LE(end + 12)
+    let directoryOffset = tail.readUInt32LE(end + 16)
+    if (count === ALL_16 || directorySize === ALL_32 || directoryOffset === ALL_32) {
+      // The long form: a locator right before this record says where the long end record is.
+      const locator = Buffer.alloc(20)
+      const locatorAt = size - tailLength + end - 20
+      if (locatorAt < 0) throw new ZipError('The zip file is damaged')
+      await handle.read(locator, 0, 20, locatorAt)
+      if (locator.readUInt32LE(0) !== LONG_END_LOCATOR_SIGNATURE)
+        throw new ZipError('The zip file is damaged')
+      const longEndAt = eightAt(locator, 8)
+      const longEnd = Buffer.alloc(56)
+      if (longEndAt + 56 > size) throw new ZipError('The zip file is damaged')
+      await handle.read(longEnd, 0, 56, longEndAt)
+      if (longEnd.readUInt32LE(0) !== LONG_END_SIGNATURE)
+        throw new ZipError('The zip file is damaged')
+      count = eightAt(longEnd, 32)
+      directorySize = eightAt(longEnd, 40)
+      directoryOffset = eightAt(longEnd, 48)
+    }
     if (count > MAX_ENTRIES) throw new ZipError('Too many files')
-    if (directoryOffset + directorySize > size) throw new ZipError('The zip file is damaged')
+    if (directoryOffset + directorySize > size || directorySize > MAX_DIRECTORY_BYTES)
+      throw new ZipError('The zip file is damaged')
     const directory = Buffer.alloc(directorySize)
     await handle.read(directory, 0, directorySize, directoryOffset)
     const entries: ZipFileEntry[] = []
@@ -73,7 +110,9 @@ export async function listZip(path: string): Promise<ZipFileEntry[]> {
       const nameLength = directory.readUInt16LE(at + 28)
       const extra = directory.readUInt16LE(at + 30)
       const comment = directory.readUInt16LE(at + 32)
-      entries.push({
+      if (at + 46 + nameLength + extra > directory.length)
+        throw new ZipError('The zip file is damaged')
+      const entry: ZipFileEntry = {
         flags: directory.readUInt16LE(at + 8),
         method: directory.readUInt16LE(at + 10),
         crc: directory.readUInt32LE(at + 16),
@@ -81,13 +120,44 @@ export async function listZip(path: string): Promise<ZipFileEntry[]> {
         size: directory.readUInt32LE(at + 24),
         offset: directory.readUInt32LE(at + 42),
         name: directory.subarray(at + 46, at + 46 + nameLength).toString('utf8'),
-      })
+      }
+      if (entry.size === ALL_32 || entry.packed === ALL_32 || entry.offset === ALL_32)
+        readLongField(directory.subarray(at + 46 + nameLength, at + 46 + nameLength + extra), entry)
+      entries.push(entry)
       at += 46 + nameLength + extra + comment
     }
     return entries
   } finally {
     await handle.close()
   }
+}
+
+/**
+ * Fills in what an entry has in the long form: in its extra field with the id 1, eight bytes for
+ * each of the size, the packed size and the offset that is all ones in the record itself, in that
+ * order.
+ */
+function readLongField(extra: Buffer, entry: ZipFileEntry): void {
+  for (let at = 0; at + 4 <= extra.length;) {
+    const id = extra.readUInt16LE(at)
+    const length = extra.readUInt16LE(at + 2)
+    if (id === LONG_FIELD) {
+      const field = extra.subarray(at + 4, at + 4 + length)
+      let next = 0
+      if (entry.size === ALL_32) {
+        entry.size = eightAt(field, next)
+        next += 8
+      }
+      if (entry.packed === ALL_32) {
+        entry.packed = eightAt(field, next)
+        next += 8
+      }
+      if (entry.offset === ALL_32) entry.offset = eightAt(field, next)
+      return
+    }
+    at += 4 + length
+  }
+  throw new ZipError('The zip file is damaged')
 }
 
 /** Where the data of an entry starts: behind its local header, whose name and extra field can differ from the directory's. */
