@@ -36,6 +36,34 @@ export default tseslint.config(
     languageOptions: { parserOptions: { parser: tseslint.parser } },
   },
   {
+    // A promise that nobody waits for and nobody handles loses its error without a word, and here
+    // an error may be a sheet that was not written. These rules read the types, so they know what
+    // is a promise; the code says `void` where it lets one go on purpose.
+    files: ['src/**/*.ts', 'src/**/*.svelte', 'tests/e2e/**/*.ts', 'tests/perf/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        project: [
+          './tsconfig.core.json',
+          './tsconfig.node.json',
+          './tsconfig.web.json',
+          './tsconfig.e2e.json',
+        ],
+        tsconfigRootDir: import.meta.dirname,
+        extraFileExtensions: ['.svelte'],
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      // A `switch` over the kinds of something names every kind, or says what the rest gets.
+      '@typescript-eslint/switch-exhaustiveness-check': [
+        'error',
+        { considerDefaultExhaustiveForUnions: true },
+      ],
+    },
+  },
+  {
     // The design foundation (docs/DESIGN.md, "Foundation"): screens are made of the kit's blocks, so
     // a feature does not draw its own button, field or menu. A control of a kind the kit has no block
     // for (a colour swatch, a grid of symbols, the picture of a template) says why in a disable
