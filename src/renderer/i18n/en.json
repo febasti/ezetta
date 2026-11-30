@@ -450,7 +450,7 @@
   "pandoc.format.epub": "EPUB (.epub)",
   "pandoc.format.docx.hint": "A Word document with styles, footnotes and formulas that can be edited in Word.",
   "pandoc.format.latex.hint": "A LaTeX file that compiles on its own: LaTeX counts and refers for itself, and the citations are commands of biblatex. Images and bibliography are in a folder beside it.",
-  "pandoc.format.markdown.hint": "Markdown as Pandoc writes it, with formulas in TeX and the citations as keys (@kant1784). Images and bibliography are in a folder beside it.",
+  "pandoc.format.markdown.hint": "Markdown as Pandoc writes it, to be processed further: formulas in TeX, the citations as keys (@kant1784) and the cross-references as Quarto reads them (@fig-…), without fixed numbers. Images and bibliography are in a folder beside it.",
   "pandoc.format.html.hint": "A single file for the browser; the images are in it.",
   "pandoc.format.epub.hint": "An e-book (EPUB 3) with one chapter for each heading of the first level.",
   "pandoc.look.word": "Styles",

@@ -161,7 +161,7 @@ describe('pandocArgs', () => {
     // Nothing formats the works: the keys stay.
     expect(markdown).not.toContain('--citeproc')
     expect(markdown).not.toContain('--biblatex')
-    // The numbers are text, so nothing numbers the headings again.
+    // Pandoc does not number the headings of Markdown: the head of the file says it for Quarto.
     expect(markdown).not.toContain('--number-sections')
     // Markdown has no file for its look, and no lines for its head.
     expect(markdown).not.toContain('/ignored')
@@ -188,9 +188,14 @@ describe('pandocArgs', () => {
       'latex',
       'markdown',
     ])
-    // Only LaTeX counts for itself, and only it and Markdown keep the citations as they are.
-    expect(PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].numbers === 'latex')).toEqual([
+    // Only LaTeX and what reads Markdown count for themselves, and only they keep the citations.
+    expect(PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].numbers !== 'text')).toEqual([
       'latex',
+      'markdown',
+    ])
+    expect(PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].captions === 'plain')).toEqual([
+      'latex',
+      'markdown',
     ])
     expect(
       PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].citations !== 'citeproc'),

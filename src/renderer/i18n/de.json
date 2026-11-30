@@ -450,7 +450,7 @@
   "pandoc.format.epub": "EPUB (.epub)",
   "pandoc.format.docx.hint": "Ein Word-Dokument mit Formatvorlagen, Fußnoten und Formeln, die sich in Word bearbeiten lassen.",
   "pandoc.format.latex.hint": "Eine LaTeX-Datei, die für sich übersetzt werden kann: LaTeX zählt und verweist selbst, die Belege sind Befehle von biblatex. Bilder und Literatur liegen in einem Ordner daneben.",
-  "pandoc.format.markdown.hint": "Markdown, wie Pandoc es schreibt, mit Formeln in TeX und den Belegen als Schlüssel (@kant1784). Bilder und Literatur liegen in einem Ordner daneben.",
+  "pandoc.format.markdown.hint": "Markdown, wie Pandoc es schreibt, zum Weiterverarbeiten: Formeln in TeX, die Belege als Schlüssel (@kant1784) und die Querverweise, wie Quarto sie liest (@fig-…), ohne feste Nummern. Bilder und Literatur liegen in einem Ordner daneben.",
   "pandoc.format.html.hint": "Eine einzelne Datei für den Browser; die Bilder sind darin enthalten.",
   "pandoc.format.epub.hint": "Ein E-Book (EPUB 3) mit einem Kapitel je Überschrift der ersten Ebene.",
   "pandoc.look.word": "Formatvorlagen",

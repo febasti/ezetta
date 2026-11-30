@@ -94,9 +94,10 @@ export interface PandocTraits {
   } | null
   /**
    * Who counts headings, figures, tables, formulas and listings: the app, which writes each number
-   * as text, or LaTeX, with its own counters, labels and references.
+   * as text; LaTeX, with its own counters, labels and references; or what reads a Markdown file
+   * next, for which labels and references are written as Quarto has them (`@fig-…`).
    */
-  numbers: 'text' | 'latex'
+  numbers: 'text' | 'latex' | 'quarto'
   /**
    * A caption: with its number as text before it ("Abbildung 3:"), or its words alone. Alone where
    * the output is worked on or processed further (LaTeX, Markdown), and what does that numbers the
@@ -152,7 +153,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     images: [...PHOTOS, '.svg', '.pdf', '.webp'],
     linked: true,
     look: null,
-    numbers: 'text',
+    numbers: 'quarto',
     captions: 'plain',
     citations: 'keys',
   },

@@ -104,6 +104,8 @@ export const code = (text: string): Inline => ({ t: 'Code', c: [attr(), text] })
 /** Text in the notation of LaTeX, which only the LaTeX output keeps. */
 export const latex = (text: string): Inline => ({ t: 'RawInline', c: ['latex', text] })
 export const latexBlock = (text: string): Block => ({ t: 'RawBlock', c: ['latex', text] })
+/** Text in the notation of Markdown, which only the Markdown output keeps. */
+export const markdown = (text: string): Inline => ({ t: 'RawInline', c: ['markdown', text] })
 
 export const para = (inlines: Inline[]): Block => ({ t: 'Para', c: inlines })
 export const plain = (inlines: Inline[]): Block => ({ t: 'Plain', c: inlines })

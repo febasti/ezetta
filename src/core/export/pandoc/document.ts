@@ -36,8 +36,8 @@ export interface PandocInput {
   styles: Styles
   /** A listing: a figure around the code, or the code with its caption as a paragraph below. */
   listing: 'figure' | 'plain'
-  /** Who counts: the app, with every number as text, or LaTeX (see `Shared.numbers`). */
-  numbers: 'text' | 'latex'
+  /** Who counts: the app, with every number as text, LaTeX, or Quarto (see `Shared.numbers`). */
+  numbers: 'text' | 'latex' | 'quarto'
   /** A caption: with its number as text before it, or its words alone (see `Shared.captions`). */
   captions: 'numbered' | 'plain'
   /** How a citation reaches the output (see `Shared.citations`). */
@@ -195,6 +195,9 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     title: inlines(words(input.title)),
     lang: { t: 'MetaString', c: input.language },
   }
+  // Quarto numbers the headings when the file's head says so, and only then names one by its number.
+  if (input.numbers === 'quarto' && input.numberHeadings)
+    meta['number-sections'] = { t: 'MetaBool', c: true }
   if (input.titelei.subtitle.trim() !== '')
     meta['subtitle'] = inlines(words(input.titelei.subtitle))
   if (authors.length > 0)

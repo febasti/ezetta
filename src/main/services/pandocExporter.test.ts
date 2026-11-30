@@ -296,15 +296,16 @@ describe('with Pandoc', () => {
     expect(head).toContain('title: Meine Arbeit')
     expect(head).toContain('lang: de')
     expect(head).toContain('bibliography: Arbeit-files/bibliography.bib')
-    // A caption is its words alone, with the label at the figure or table: what reads the file
-    // next numbers them.
+    // Nothing in the file is a number written as text: a caption is its words alone with the
+    // label at the figure or table, a heading has no number, and a reference is the key Quarto
+    // reads. The head has Quarto number the headings.
+    expect(head).toContain('number-sections: true')
     expect(text).toContain('![Ein Bild](Arbeit-files/image-1.png){#fig-bild width="40%"}')
     expect(text).toContain(': Werte {#tbl-werte}')
-    expect(text).not.toMatch(/Abbildung\u00A01:|Tabelle\u00A01:/)
-    // Headings and references carry the numbers the app counted, as text.
-    expect(text).toContain('# 1 Einleitung {#sec-einleitung}')
-    expect(text).toContain('[Abschnitt\u00A02](#sec-methoden)')
-    expect(text).toContain('$$E = mc^{2} \\qquad (1)$$')
+    expect(text).toContain('# Einleitung {#sec-einleitung}')
+    expect(text).toContain('Siehe @sec-methoden und @eq-energie und @fig-bild und @tbl-werte.')
+    expect(text).toContain('$$E = mc^{2}$$ {#eq-energie}')
+    expect(text).not.toMatch(/Abbildung\u00A01|Tabelle\u00A01|\(1\)|# \d/)
     // The citations are keys, and the place of the works is left for who formats them.
     expect(text).toContain('Beleg [@smith2020, S. 4]')
     expect(text).not.toContain('Smith, Anna. 2020.')

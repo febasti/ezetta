@@ -33,6 +33,7 @@ import {
   latex,
   latexBlock,
   link,
+  markdown,
   math,
   para,
   plain,
@@ -40,6 +41,7 @@ import {
   str,
   styled,
   styledAs,
+  textOf,
   tidy,
   words,
 } from './ast'
@@ -85,9 +87,11 @@ export interface Shared {
   listing: 'figure' | 'plain'
   /**
    * Who counts headings, figures, tables, formulas and listings: the app, which writes each number
-   * as text, or LaTeX, with a label at each and `\ref` where one is referred to.
+   * as text; LaTeX, with a label at each and `\ref` where one is referred to; or what reads a
+   * Markdown file next, in the notation Quarto has for it (`@fig-…` for a reference, the label at
+   * the thing).
    */
-  numbers: 'text' | 'latex'
+  numbers: 'text' | 'latex' | 'quarto'
   /**
    * A caption: with its number as text before it ("Abbildung 3:"), or its words alone, where what
    * reads the output next numbers the figures, tables and listings itself. The label is at the
@@ -403,9 +407,11 @@ export class SheetConverter {
       break
     }
     const title = tidy(this.inlinesIn(node, start, node.to))
-    // LaTeX numbers its headings itself.
+    // Where the output counts, it numbers its headings itself.
     const number =
-      this.shared.numberHeadings && !this.counted ? (this.numbers.get(node.from)?.number ?? '') : ''
+      this.shared.numberHeadings && this.shared.numbers === 'text'
+        ? (this.numbers.get(node.from)?.number ?? '')
+        : ''
     return {
       t: 'Header',
       c: [
@@ -488,9 +494,17 @@ export class SheetConverter {
     return [{ t: 'BlockQuote', c: blocks }]
   }
 
-  /** Whether the output counts for itself: nothing carries its number as text then. */
+  /** Whether LaTeX counts: nothing carries its number as text then. */
   private get counted(): boolean {
     return this.shared.numbers === 'latex'
+  }
+
+  /**
+   * Whether a reference to the label can be a key of Quarto's, which knows what a label is of by
+   * how it begins (`fig-`, `tbl-`, `sec-`, `eq-`, `lst-`), as the labels the app writes do.
+   */
+  private keyed(kind: string, label: string | null | undefined): label is string {
+    return this.shared.numbers === 'quarto' && !!label && label.startsWith(`${kind}-`)
   }
 
   /**
@@ -634,6 +648,12 @@ export class SheetConverter {
         ]),
         latexBlock('\\end{listing}'),
       ]
+    // Quarto has the caption of a listing at the code itself.
+    if (this.keyed('lst', listing.label)) {
+      const code = this.codeBlock(block, listing.label)
+      if (code.t === 'CodeBlock') code.c[0][2].push(['lst-cap', textOf(caption)])
+      return [code]
+    }
     // Where the caption is its words alone, the label is at the listing.
     const id = this.shared.captions === 'plain' ? (listing.label ?? '') : ''
     // Markdown has no figure around code: the caption is a paragraph below it.
@@ -649,7 +669,10 @@ export class SheetConverter {
         sheet: this.origin.sheet,
         line: this.lineOf(formula.from),
       })
-      return [code(formula.source), ...(number ? [SPACE, str(`(${number})`)] : [])]
+      return [
+        code(formula.source),
+        ...(number && this.shared.numbers === 'text' ? [SPACE, str(`(${number})`)] : []),
+      ]
     }
     // LaTeX numbers the formula: it stands in an equation, with its label.
     const equation = (inner: Inline[]): Inline[] => [
@@ -661,9 +684,18 @@ export class SheetConverter {
       const picture = image(attr(), words(formula.source), result.image)
       if (number && this.counted)
         return equation([latex('\\vcenter{\\hbox{'), picture, latex('}}')])
-      return [picture, ...(number ? [SPACE, str(`(${number})`)] : [])]
+      return [
+        picture,
+        ...(number && this.shared.numbers === 'text' ? [SPACE, str(`(${number})`)] : []),
+      ]
     }
     if (number && this.counted) return equation([latex(result.tex)])
+    // Quarto numbers a formula that has a label, which follows it.
+    if (number && this.shared.numbers === 'quarto')
+      return [
+        math(formula.display, result.tex),
+        ...(this.keyed('eq', formula.label) ? [SPACE, markdown(`{#${formula.label}}`)] : []),
+      ]
     // The number is part of the formula: the output has no numbered equations of its own.
     return [math(formula.display, number ? `${result.tex} \\qquad (${number})` : result.tex)]
   }
@@ -671,8 +703,9 @@ export class SheetConverter {
   private displayFormula(formula: Formula): Block {
     const number = this.numbers.get(formula.from)?.number
     const inlines = this.formula(formula, number)
-    // An equation of LaTeX carries its label itself.
-    const labelled = formula.label && !(number && this.counted && inlines[0]?.t === 'RawInline')
+    // An equation of LaTeX and a formula with Quarto's label carry the label themselves.
+    const labelled =
+      formula.label && !(number && inlines.some((inline) => inline.t === 'RawInline'))
     return para(labelled ? [span(attr(formula.label!), inlines)] : inlines)
   }
 
@@ -852,6 +885,20 @@ export class SheetConverter {
       const word = own ?? this.shared.supplements[target.kind]
       const number = latex(`\\${target.kind === 'eq' ? 'eqref' : 'ref'}{${ref.label}}`)
       return word === '' ? [number] : [str(`${word}\u00A0`), number]
+    }
+    // Quarto writes the word and the number for a key; a word of the writer's own stands before it.
+    if (target.number !== '' && this.keyed(target.kind, ref.label)) {
+      const key: Citation = {
+        citationId: ref.label,
+        citationPrefix: own ? words(own) : [],
+        citationSuffix: [],
+        citationMode: {
+          t: own === undefined ? 'AuthorInText' : own === '' ? 'SuppressAuthor' : 'NormalCitation',
+        },
+        citationNoteNum: 0,
+        citationHash: 0,
+      }
+      return [{ t: 'Cite', c: [[key], [str(`@${ref.label}`)]] }]
     }
     const number = target.kind === 'eq' ? `(${target.number})` : target.number
     const text =

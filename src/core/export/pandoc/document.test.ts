@@ -385,11 +385,19 @@ describe('references and citations', () => {
 
 describe('an output that is processed further (Markdown)', () => {
   const MARKDOWN = {
+    numbers: 'quarto',
     captions: 'plain',
     listing: 'plain',
     styles: 'none',
     citations: 'keys',
   } as const
+  /** The keys of the citations, each with how it is written. */
+  const keys = (nodes: unknown): string[] =>
+    find(nodes, 'Cite').map((cite) => {
+      const key = cite.c[0][0]!
+      const prefix = textOf(key.citationPrefix)
+      return `${key.citationMode.t}:${prefix === '' ? '' : `${prefix} `}@${key.citationId}`
+    })
 
   it('leaves the number out of a caption, and puts the label at the figure, table or listing', () => {
     const made = blocks(
@@ -398,29 +406,83 @@ describe('an output that is processed further (Markdown)', () => {
         '',
         '#figure(table(columns: 1, [1]), caption: [Werte]) <tbl-werte>',
         '',
-        '#figure(caption: [Der Wert])[\n```python\ny = 2\n```\n] <lst-wert>',
-        '',
-        'Siehe @fig-bild, @tbl-werte und @lst-wert.',
+        '#figure(caption: [Der _Wert_])[\n```python\ny = 2\n```\n] <lst-wert>',
       ].join('\n'),
       MARKDOWN,
     )
-    const [figure, table, code, caption, text] = made
+    const [figure, table, code] = made
     if (figure?.t !== 'Figure' || table?.t !== 'Table') throw new Error('no figure or table')
     expect(figure.c[0][0]).toBe('fig-bild')
     expect(textOf((figure.c[1][1][0] as { c: Inline[] }).c)).toBe('Ein Bild')
     expect(table.c[0][0]).toBe('tbl-werte')
     expect(textOf((table.c[1][1][0] as { c: Inline[] }).c)).toBe('Werte')
-    expect(code).toEqual({ t: 'CodeBlock', c: [['lst-wert', ['python'], []], 'y = 2'] })
-    expect(caption?.t === 'Para' && textOf(caption.c)).toBe('Der Wert')
-    // The references still name what the app counted, and lead to the labels.
-    expect(text?.t === 'Para' && textOf(text.c)).toBe(
-      'Siehe Abbildung\u00A01, Tabelle\u00A01 und Listing\u00A01.',
-    )
-    expect(find(text, 'Link').map((link) => link.c[2][0])).toEqual([
-      '#fig-bild',
-      '#tbl-werte',
-      '#lst-wert',
+    // Quarto has the caption of a listing at the code.
+    expect(made).toHaveLength(3)
+    expect(code).toEqual({
+      t: 'CodeBlock',
+      c: [['lst-wert', ['python'], [['lst-cap', 'Der Wert']]], 'y = 2'],
+    })
+  })
+
+  it('refers by the key Quarto reads, with a word of the writer’s own before it', () => {
+    const text = [
+      '= Methode <sec-methode>',
+      '',
+      '#figure(image("a.png"), caption: [Ein Bild]) <fig-bild>',
+      '',
+      'Siehe @sec-methode, @fig-bild, @fig-bild[Abb.] und @fig-bild[].',
+    ].join('\n')
+    const made = blocks(text, MARKDOWN)
+    // The heading carries no number, and the head of the file has Quarto number the headings.
+    const heading = made[0]!
+    expect(heading.t === 'Header' && textOf(heading.c[2])).toBe('Methode')
+    expect(build(text, MARKDOWN).document.meta['number-sections']).toEqual({
+      t: 'MetaBool',
+      c: true,
+    })
+    expect(keys(made[2])).toEqual([
+      'AuthorInText:@sec-methode',
+      'AuthorInText:@fig-bild',
+      'NormalCitation:Abb. @fig-bild',
+      'SuppressAuthor:@fig-bild',
     ])
+    expect(find(made[2], 'Link')).toHaveLength(0)
+    // A reference is no citation of a work.
+    expect(build(text, MARKDOWN).document.meta['bibliography']).toBeUndefined()
+  })
+
+  it('names a heading by its title when the headings carry no numbers', () => {
+    const text = '= Methode <sec-methode>\n\nSiehe @sec-methode.'
+    const built = build(text, { ...MARKDOWN, numberHeadings: false })
+    expect(built.document.meta['number-sections']).toBeUndefined()
+    expect(keys(built.document.blocks)).toEqual([])
+    expect(find(built.document.blocks, 'Link').map((link) => textOf(link.c[1]))).toEqual([
+      '„Methode“',
+    ])
+  })
+
+  it('keeps the number as text for a label Quarto would not know', () => {
+    const made = blocks(
+      '#figure(image("a.png"), caption: [Ein Bild]) <bild-eins>\n\nSiehe @bild-eins.',
+      MARKDOWN,
+    )
+    expect(keys(made)).toEqual([])
+    expect(find(made, 'Link').map((link) => textOf(link.c[1]))).toEqual(['Abbildung\u00A01'])
+  })
+
+  it('sets a numbered formula without its number, the label behind it', () => {
+    const resolved: Resolved = {
+      formulas: new Map([[formulaKey('a = b', true), { tex: 'a = b' }]]),
+    }
+    const formula = blocks('$ a = b $ <eq-a>', MARKDOWN, resolved)[0]!
+    expect(formula).toEqual({
+      t: 'Para',
+      c: [
+        { t: 'Math', c: [{ t: 'DisplayMath' }, 'a = b'] },
+        { t: 'Space' },
+        { t: 'RawInline', c: ['markdown', '{#eq-a}'] },
+      ],
+    })
   })
 })
 
