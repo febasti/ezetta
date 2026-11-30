@@ -47,6 +47,7 @@
   import { keybindings } from '../../lib/keybindings.svelte'
   import { proofActive, ui } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
+  import { termInput } from './termInput'
   import {
     codeKeymap,
     editorKeymap,
@@ -538,6 +539,7 @@
       overlayScrollbars,
       ...cspNonceExtension(),
       noBrowserProofing(lang, label),
+      termInput(),
       // Typing the closing == of ==text== turns it into a comment, and typing the closing
       // quotation mark of a pair turns it into a quote: the file holds no marks of
       // its own. With Quelltext on, what is typed stays as typed.

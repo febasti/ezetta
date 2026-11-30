@@ -17,7 +17,7 @@ import type { EditorCommandId } from './editorCommands'
 
 /**
  * The slash menu: `/` at the start of a line offers what a paragraph can be (text, a heading, a list,
- * a block quote, an epigraph), a line break (which makes the line the next one of the paragraph
+ * a term list, a block quote, an epigraph), a line break (which makes the line the next one of the paragraph
  * above) and everything that can be inserted (a footnote, a citation, a
  * cross-reference, a quote, images, a table, formulas, a divider, a link, a comment). Typing after
  * the slash narrows it, by name or by another word for the thing in either language ("h2", "bild",
@@ -77,6 +77,13 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     icon: 'list-numbers',
     label: () => i18n.t('list.numbered'),
     words: 'liste list numbered nummerierung nummern ol enum',
+  },
+  {
+    command: 'style-term',
+    section: 'paragraph',
+    icon: 'list-details',
+    label: () => i18n.t('list.term'),
+    words: 'liste list begriff begriffe term terms definition glossar glossary erklärung dl',
   },
   {
     command: 'style-quote',

@@ -10,7 +10,7 @@ import { NodeSet, NodeType, Tree } from '@lezer/common'
  * these nodes and never from regular expressions.
  *
  * Nodes (names are the contract with the editor):
- *   Heading(HeadingMark …)  ListItem(ListMark …)
+ *   Heading(HeadingMark …)  ListItem(ListMark …)  TermItem(TermMark … TermColon …)
  *   Emphasis(EmphasisMark … EmphasisMark)  Strong(StrongMark …)  Highlight(HighlightMark …)
  *   LineComment  BlockComment  Url  Math  Raw  Label  Escape  Linebreak
  *   Ref(Supplement?)
@@ -24,6 +24,9 @@ const NAMES = [
   'HeadingMark',
   'ListItem',
   'ListMark',
+  'TermItem',
+  'TermMark',
+  'TermColon',
   'Emphasis',
   'EmphasisMark',
   'Strong',
@@ -93,6 +96,8 @@ const CODE_KEYWORDS = new Set([
 const HEADING = /^[ \t]*(=+)[ \t]/
 const HEADING_EMPTY = /^[ \t]*(=+)[ \t]*$/
 const LIST = /^([ \t]*)([-+])[ \t]/
+/** The item of a term list: a slash before a space or the end of the line. */
+const TERM = /^([ \t]*)\/(?=[ \t]|$)/
 const WORD = /[\p{L}\p{N}]/u
 const IDENT_START = /[\p{L}_]/u
 const IDENT_CHAR = /[\p{L}\p{N}_-]/u
@@ -105,13 +110,18 @@ const isWord = (c: string | undefined): boolean => c !== undefined && WORD.test(
 /** The edges of the text count as whitespace. */
 const isSpace = (c: string | undefined): boolean => c === undefined || /\s/.test(c)
 
-type Stop = 'end' | 'closer' | 'outer' | 'break'
+type Stop = 'end' | 'closer' | 'outer' | 'break' | 'colon'
 
 interface Ctx {
   /** Delimited spans currently open, outermost first. */
   open: Kind[]
   /** Top-level paragraph: stops at a blank line or the start of a heading or list item. */
   top: boolean
+  /**
+   * In the term of a term list: outside other markup it stops at the colon that ends the term (one
+   * in nested markup is text), and a highlight may close right before that colon.
+   */
+  term?: boolean
 }
 
 class MarkupParser {
@@ -145,6 +155,12 @@ class MarkupParser {
         out.push(this.parseListItem(list, lineEnd))
         continue
       }
+      const term = TERM.exec(line)
+      const termItem = term && this.parseTermItem(term, lineEnd)
+      if (termItem) {
+        out.push(termItem)
+        continue
+      }
       out.push(...this.parseInline(text.length, { open: [], top: true }).nodes)
     }
     return out
@@ -169,9 +185,8 @@ class MarkupParser {
     ])
   }
 
-  private parseListItem(match: RegExpExecArray, lineEnd: number): Raw {
-    const indent = this.indentWidth(match[1]!)
-    const markerStart = this.pos + match[1]!.length
+  /** Where an item that starts a line ends: the lines after it that are indented deeper are its own. */
+  private itemEnd(indent: number, lineEnd: number): number {
     let end = lineEnd
     // Following lines that are indented deeper belong to this item, unless they start a block.
     for (;;) {
@@ -180,9 +195,43 @@ class MarkupParser {
       const nextEnd = this.lineEnd(next)
       const nextLine = this.text.slice(next, nextEnd)
       if (/^\s*$/.test(nextLine) || this.indentWidth(nextLine) <= indent) break
-      if (this.isHeadingLine(nextLine) || LIST.test(nextLine)) break
+      if (this.isHeadingLine(nextLine) || LIST.test(nextLine) || TERM.test(nextLine)) break
       end = nextEnd
     }
+    return end
+  }
+
+  /**
+   * An item of a term list, `/ Term: Description`: the term ends at the first colon on its line
+   * that is not inside other markup. Null without such a colon: Typst does not read that line, and
+   * it stays text.
+   */
+  private parseTermItem(match: RegExpExecArray, lineEnd: number): Raw | null {
+    const start = this.pos
+    const markerStart = start + match[1]!.length
+    this.pos = markerStart + 1
+    const term = this.parseInline(lineEnd, { open: [], top: false, term: true })
+    if (term.stop !== 'colon') {
+      this.pos = start
+      return null
+    }
+    const colon = this.pos
+    const end = this.itemEnd(this.indentWidth(match[1]!), lineEnd)
+    this.pos = colon + 1
+    const description = this.parseInline(end, { open: [], top: false }).nodes
+    this.pos = this.afterEol(end)
+    return node('TermItem', markerStart, end, [
+      node('TermMark', markerStart, markerStart + 1),
+      ...term.nodes,
+      node('TermColon', colon, colon + 1),
+      ...description,
+    ])
+  }
+
+  private parseListItem(match: RegExpExecArray, lineEnd: number): Raw {
+    const indent = this.indentWidth(match[1]!)
+    const markerStart = this.pos + match[1]!.length
+    const end = this.itemEnd(indent, lineEnd)
     this.pos = markerStart + 1
     const inner = this.parseInline(end, { open: [], top: false }).nodes
     this.pos = this.afterEol(end)
@@ -203,7 +252,7 @@ class MarkupParser {
       const c = text[at]!
 
       if (ctx.open.length > 0) {
-        const closing = this.closerAt(at, ctx.open)
+        const closing = this.closerAt(at, ctx.open, ctx.term)
         if (closing !== null)
           return { nodes, stop: closing === ctx.open.length - 1 ? 'closer' : 'outer' }
       }
@@ -295,6 +344,7 @@ class MarkupParser {
               continue
             }
           }
+          if (c === ':' && ctx.term && ctx.open.length === 0) return { nodes, stop: 'colon' }
           break
         }
       }
@@ -314,7 +364,7 @@ class MarkupParser {
     const start = this.pos
     const width = DELIMITER[kind].length
     this.pos += width
-    const inner = this.parseInline(end, { open: [...ctx.open, kind], top: false })
+    const inner = this.parseInline(end, { open: [...ctx.open, kind], top: false, term: ctx.term })
     if (inner.stop !== 'closer') {
       this.wasted += this.pos - start
       this.pos = start
@@ -341,28 +391,30 @@ class MarkupParser {
     return !isWord(before)
   }
 
-  private isCloser(kind: Kind, pos: number): boolean {
+  private isCloser(kind: Kind, pos: number, term = false): boolean {
     const delimiter = DELIMITER[kind]
     const { text } = this
     if (!text.startsWith(delimiter, pos)) return false
     const before = text[pos - 1]
     const after = text[pos + delimiter.length]
-    if (isSpace(before) || after === delimiter[0]) return false
+    // A highlighted term ends with three colons: the highlight's two, then the term's own.
+    const beforeTermColon = term && kind === 'highlight' && text[pos + 3] !== ':'
+    if (isSpace(before) || (after === delimiter[0] && !beforeTermColon)) return false
     return kind === 'highlight' ? true : !isWord(after)
   }
 
   /** Index into `open` of the innermost-first delimiter that closes at `pos`, or null. */
-  private closerAt(pos: number, open: readonly Kind[]): number | null {
+  private closerAt(pos: number, open: readonly Kind[], term = false): number | null {
     const c = this.text[pos]
     if (c !== '_' && c !== '*' && c !== ':') return null
-    for (let i = open.length - 1; i >= 0; i -= 1) if (this.isCloser(open[i]!, pos)) return i
+    for (let i = open.length - 1; i >= 0; i -= 1) if (this.isCloser(open[i]!, pos, term)) return i
     return null
   }
 
   private isBreakAt(pos: number): boolean {
     if (pos >= this.text.length) return false
     const line = this.text.slice(pos, this.lineEnd(pos))
-    return /^\s*$/.test(line) || this.isHeadingLine(line) || LIST.test(line)
+    return /^\s*$/.test(line) || this.isHeadingLine(line) || LIST.test(line) || TERM.test(line)
   }
 
   // --- atoms --------------------------------------------------------------------------------------

@@ -75,6 +75,13 @@ describe('syntax drawn as a widget stays with the text it touches', () => {
   })
 })
 
+describe('the item of a term list', () => {
+  it('keeps the space between the two parts with the term, and lets the line break behind it', () => {
+    expect(together('/ Begriff: Erklärung')).toEqual(['f: '])
+    expect(together('/ : Erklärung')).toEqual([])
+  })
+})
+
 describe('a ground that is cut is drawn as pieces of one box', () => {
   it('leaves a ground whole that nothing cuts', () => {
     expect(grounds('Ein ::markiertes Wort:: und `code` hier.')).toEqual([

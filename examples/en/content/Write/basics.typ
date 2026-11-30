@@ -22,6 +22,11 @@ Headings structure the text and appear in the outline and in the contents of the
 + The first step.
 + The second step.
 
+A term list explains terms, each in a few words. You start one in the slash menu or with a slash and a space at the start of the line; the Tab key leads from the term to its description.
+
+/ Sheet: A piece of text in a file of its own, which you put in order in the sidebar.
+/ Template: It decides how the document prints, from the typeface to the margin, and leaves the text itself untouched.
+
 == Highlights and comments <sec-highlights>
 
 Two aids never reach the finished document unless you want them to. A ::highlight:: marks text you want to think about later. A comment is a note to yourself, here right behind this sentence./* This comment does not print. It stands as a small mark in the text or, if you choose so in the settings, as a card in the margin. */ Both are also listed in the right sidebar, under “Notes”: a click leads to the place. In the export you decide whether highlights are visible and whether comments appear as footnotes, for a copy to be reviewed, for instance.

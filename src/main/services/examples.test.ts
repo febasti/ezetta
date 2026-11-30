@@ -34,6 +34,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['a line break inside a paragraph', /\S \\\n\S/],
   ['small caps, subscript and superscript', /#smallcaps\[[\s\S]*#sub\[[\s\S]*#super\[/],
   ['a bullet list and a numbered one', /^- [\s\S]*^\+ /m],
+  ['a term list', /^\/ [^:\n]+: \S.*\n\/ [^:\n]+: \S/m],
   ['a link', /#link\("https:\/\/[^"]+"\)\[/],
   ['a divider', /^#divider\(\)$/m],
   ['a highlight', /::\S[^:\n]*\S::/],

@@ -22,6 +22,12 @@ describe('highlights', () => {
     expect(run('Ein ::Wort:: da.', { marks: 'show' }).text).toBe('Ein #highlight[Wort] da.')
   })
 
+  it('a highlighted term of a term list keeps its colon', () => {
+    const source = '/ ::Begriff::: Erklärung'
+    expect(run(source, { marks: 'show' }).text).toBe('/ #highlight[Begriff]: Erklärung')
+    expect(run(source).text).toBe('/ Begriff: Erklärung')
+  })
+
   it('keep the line breaks of a highlight that crosses lines', () => {
     const input = 'Ein ::langes\nWort:: da.\n'
     for (const marks of ['hide', 'show'] as const)

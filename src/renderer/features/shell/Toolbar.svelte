@@ -162,7 +162,9 @@
         menu
         disabled={!canEdit}
         pressed={canEdit &&
-          (editor.paragraph.kind === 'bullet' || editor.paragraph.kind === 'numbered')}
+          (editor.paragraph.kind === 'bullet' ||
+            editor.paragraph.kind === 'numbered' ||
+            editor.paragraph.kind === 'term')}
         onclick={(event) =>
           openDropdown(event.currentTarget as HTMLElement, [
             {
@@ -178,6 +180,13 @@
               checked: editor.paragraph.kind === 'numbered',
               shortcut: editorCommands.find((c) => c.id === 'style-numbered')?.shortcut,
               onselect: () => editor.run('style-numbered'),
+            },
+            {
+              icon: 'list-details',
+              label: i18n.t('list.term'),
+              checked: editor.paragraph.kind === 'term',
+              shortcut: editorCommands.find((c) => c.id === 'style-term')?.shortcut,
+              onselect: () => editor.run('style-term'),
             },
           ])}
       />

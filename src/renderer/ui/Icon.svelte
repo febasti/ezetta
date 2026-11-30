@@ -47,6 +47,7 @@
   import IconLayoutSidebar from '@tabler/icons-svelte/icons/layout-sidebar'
   import IconLink from '@tabler/icons-svelte/icons/link'
   import IconList from '@tabler/icons-svelte/icons/list'
+  import IconListDetails from '@tabler/icons-svelte/icons/list-details'
   import IconListNumbers from '@tabler/icons-svelte/icons/list-numbers'
   import IconMessage from '@tabler/icons-svelte/icons/message'
   import IconNotes from '@tabler/icons-svelte/icons/notes'
@@ -154,6 +155,7 @@
     link: IconLink,
     list: IconList,
     'list-numbers': IconListNumbers,
+    'list-details': IconListDetails,
     quote: IconQuote,
     paragraph: IconPilcrow,
     refresh: IconRefresh,

@@ -67,6 +67,60 @@ describe('headings and lists', () => {
   })
 })
 
+describe('term lists', () => {
+  it('parses a term and its description around the colon', () => {
+    expect(p('/ Begriff: Erklärung')).toBe('TermItem(TermMark[/] TermColon[:])')
+    expect(p('/ _Begriff_: eine *Erklärung*')).toBe(
+      'TermItem(TermMark[/] Emphasis(EmphasisMark[_] EmphasisMark[_]) TermColon[:] Strong(StrongMark[*] StrongMark[*]))',
+    )
+    // An item may have no term or no description.
+    expect(p('/ : nur Erklärung')).toBe('TermItem(TermMark[/] TermColon[:])')
+    expect(p('/ Begriff:')).toBe('TermItem(TermMark[/] TermColon[:])')
+  })
+
+  it('ends the term at the first colon that is not inside other markup', () => {
+    const colon = (text: string): number => {
+      let at = -1
+      parseTypst(text).iterate({ enter: (n) => void (n.name === 'TermColon' && (at = n.from)) })
+      return at
+    }
+    expect(colon('/ A: b: c')).toBe(3)
+    expect(colon('/ *a: b* c: d')).toBe(10)
+    expect(colon('/ a $x:y$ b: d')).toBe(11)
+    expect(colon('/ `a:b` c: d')).toBe(9)
+    expect(colon('/ siehe https://a.b/c: d')).toBe(21)
+    expect(colon('/ a #text[b: c] d: e')).toBe(17)
+    expect(colon('/ Zeit 12\\:30: Erklärung')).toBe(13)
+    expect(colon('/ ::wichtig::: d')).toBe(13)
+  })
+
+  it('needs a space after the slash and a colon on the line, and only at the start of a line', () => {
+    expect(names('/Begriff: kein Leerzeichen')).toEqual([])
+    expect(names('/ Begriff ohne Doppelpunkt')).toEqual([])
+    expect(names('/')).toEqual([])
+    expect(names('Text und/oder / Schrägstrich: mitten')).toEqual([])
+    expect(names('/ Begriff\n  weiter: nein')).toEqual([])
+  })
+
+  it('lets a description continue on deeper-indented lines, and ends a paragraph', () => {
+    const text = 'Absatz\n/ Eins: erste Zeile\n  zweite _Zeile_\n/ Zwei: b\n  - Punkt'
+    const items: [string, number, number][] = []
+    parseTypst(text).iterate({
+      enter: (n) =>
+        void (
+          (n.name === 'TermItem' || n.name === 'ListItem') &&
+          items.push([n.name, n.from, n.to])
+        ),
+    })
+    expect(items).toEqual([
+      ['TermItem', 7, 43],
+      ['TermItem', 44, 53],
+      ['ListItem', 56, 63],
+    ])
+    expect(names(text)).toContain('Emphasis')
+  })
+})
+
 describe('emphasis, strong, highlight', () => {
   it('parses the documented forms', () => {
     expect(p('_betont_ und *wichtig*')).toBe(

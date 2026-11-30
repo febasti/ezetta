@@ -31,6 +31,8 @@ export interface AtomicUnit {
   quote?: { content: { from: number; to: number } }
   /** Hidden syntax nobody can see selected (a heading's label): Backspace or Delete next to it does nothing. */
   silent?: boolean
+  /** What stands between two parts and must stay (the colon of a term list's item): Backspace or Delete next to it steps over it. */
+  pass?: boolean
 }
 
 /** The atomic ranges of a state, each carrying its unit in `spec.unit`. */
@@ -73,6 +75,14 @@ function selectNeighbour(atomicOf: AtomicOf, forward: boolean): Command {
     if (!found) return false
     const unit = found as AtomicUnit
     if (unit.silent) return true
+    if (unit.pass) {
+      view.dispatch({
+        selection: EditorSelection.cursor(forward ? unit.to : unit.from),
+        scrollIntoView: true,
+        userEvent: 'select',
+      })
+      return true
+    }
     if (unit.quote) return quoteKey(view, unit)
     if (unit.unwrap) {
       // A format's wrapper (subscript, small caps, a link) is not selected: deleting next to it

@@ -71,6 +71,9 @@ export function build(state: EditorState): Built {
         case 'ListItem':
           text.listItem(node)
           break
+        case 'TermItem':
+          text.termItem(node)
+          break
         case 'BlockComment':
         case 'LineComment':
           if (!chips.comment(node)) text.comment(node)

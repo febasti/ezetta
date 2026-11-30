@@ -6,6 +6,7 @@ import { formulaSource } from './math'
 import { newTable, tableSource } from './tables'
 import { findFootnotes, footnoteAt } from './footnotes'
 import { DIVIDER_SOURCE } from './dividers'
+import { parseTypst } from './parser'
 
 /**
  * Editing commands for the supported elements. Pure functions: they take the text,
@@ -43,6 +44,7 @@ export type ParagraphStyle =
   | { kind: 'heading'; level: number }
   | { kind: 'bullet' }
   | { kind: 'numbered' }
+  | { kind: 'term' }
   | { kind: 'quote' }
   | { kind: 'epigraph' }
 
@@ -235,8 +237,74 @@ export function paragraphStyleAt(tree: Tree, doc: string, pos: number): Paragrap
       const mark = node.getChild('ListMark')
       return { kind: mark && doc[mark.from] === '+' ? 'numbered' : 'bullet' }
     }
+    if (node.name === 'TermItem') return { kind: 'term' }
   }
   return { kind: 'text' }
+}
+
+/** The parts of a term list's item on the line it starts. */
+export interface TermLine {
+  /** The line: its start and its end. */
+  start: number
+  end: number
+  indent: string
+  /** The slash. */
+  mark: number
+  /** Where the term starts, behind the slash and its spaces, and the colon that ends it. */
+  termFrom: number
+  colon: number
+  /** Where the description starts, behind the colon and its spaces. */
+  descriptionFrom: number
+}
+
+/** The item of a term list that starts on the line of `pos`, or null. */
+export function termLineAt(tree: Tree, doc: string, pos: number): TermLine | null {
+  const start = lineStartOf(doc, pos)
+  const end = lineEndOf(doc, pos)
+  const indent = /^[ \t]*/.exec(doc.slice(start, end))![0]
+  const mark = start + indent.length
+  if (doc[mark] !== '/') return null
+  const item = ancestors(tree, mark, 1).find((node) => node.name === 'TermItem')
+  const colon = item?.from === mark ? item.getChild('TermColon') : null
+  if (!colon) return null
+  const skip = (from: number): number => {
+    let at = from
+    while (at < end && (doc[at] === ' ' || doc[at] === '\t')) at += 1
+    return at
+  }
+  return {
+    start,
+    end,
+    indent,
+    mark,
+    termFrom: Math.min(skip(mark + 1), colon.from),
+    colon: colon.from,
+    descriptionFrom: skip(colon.to),
+  }
+}
+
+/**
+ * What makes a line's text the two parts of a term list's item: the term ends at the first colon
+ * with a space or the end of the line behind it. A colon before that one would end the term too
+ * early (a time, `12:30`), so it gets a backslash (`escapes`, places in `text`); without any, the
+ * whole text is the term and a colon is put behind it (`append`).
+ */
+export function termParts(text: string): { escapes: number[]; append: string } {
+  const escapes: number[] = []
+  let out = text
+  for (let guard = 0; guard <= text.length; guard += 1) {
+    let colon = -1
+    parseTypst(`/ ${out}`).iterate({
+      enter: (node) => void (node.name === 'TermColon' && (colon = node.from - 2)),
+    })
+    if (colon < 0) return { escapes, append: ': ' }
+    const after = out[colon + 1]
+    if (after === undefined) return { escapes, append: ' ' }
+    if (after === ' ' || after === '\t') return { escapes, append: '' }
+    escapes.push(colon - escapes.length)
+    out = `${out.slice(0, colon)}\\${out.slice(colon)}`
+  }
+  return { escapes, append: ': ' }
 }
 
 const sameStyle = (a: ParagraphStyle, b: ParagraphStyle): boolean =>
@@ -304,7 +372,48 @@ export function setParagraphStyle(input: EditInput, style: ParagraphStyle): Edit
           ? `${indent}- `
           : target.kind === 'numbered'
             ? `${indent}+ `
-            : ''
+            : target.kind === 'term'
+              ? `${indent}/ `
+              : ''
+    // An item of a term list has two parts, its term and its description around a colon.
+    const term = termLineAt(input.tree, doc, line.start)
+    if (term) {
+      if (target.kind === 'term') continue
+      // The slash goes, and the colon stays as the colon it reads as. An item without a term or
+      // without a description keeps only the other part.
+      let nameEnd = term.colon
+      while (nameEnd > term.termFrom && /[ \t]/.test(doc[nameEnd - 1]!)) nameEnd -= 1
+      const noName = nameEnd === term.termFrom
+      changes.push({
+        from: line.start,
+        to: noName ? term.descriptionFrom : term.termFrom,
+        insert: prefix,
+      })
+      if (!noName && doc.slice(term.descriptionFrom, line.end).trim() === '')
+        changes.push({ from: nameEnd, to: line.end, insert: '' })
+      continue
+    }
+    if (target.kind === 'term') {
+      // A slash that stands there already (an item without its colon) is the item's own.
+      const existing =
+        match[0].length + /^(?:\/(?:[ \t]+|$))?/.exec(text.slice(match[0].length))![0].length
+      const words = text.slice(existing).trimEnd()
+      // In a new item without words the caret stands in the term, in front of the colon.
+      if (words === '') {
+        changes.push({ from: line.start, to: line.end, insert: `${prefix}: ` })
+        if (!single) continue
+        const caret = line.start + prefix.length
+        return { changes, anchor: caret, head: caret }
+      }
+      const parts = termParts(words)
+      const wordsFrom = line.start + existing
+      changes.push({ from: line.start, to: wordsFrom, insert: prefix })
+      for (const at of parts.escapes)
+        changes.push({ from: wordsFrom + at, to: wordsFrom + at, insert: '\\' })
+      if (parts.append !== '' || wordsFrom + words.length < line.end)
+        changes.push({ from: wordsFrom + words.length, to: line.end, insert: parts.append })
+      continue
+    }
     const existing = match[0].length
     if (doc.slice(line.start, line.start + existing) !== prefix) {
       changes.push({ from: line.start, to: line.start + existing, insert: prefix })

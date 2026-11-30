@@ -4,6 +4,7 @@ import type { EditorState } from '@codemirror/state'
 import { insideOpaque } from '@core/typst/edit'
 import { typeOnGap } from '@core/typst/paragraphs'
 import { pastedText } from '@core/typst/paste'
+import { intoTerm } from '@core/typst/terms'
 import { showSourceFacet } from '../../editor/markup'
 
 /**
@@ -58,7 +59,11 @@ export function pasteText(event: ClipboardEvent, view: EditorView): boolean {
   const html = data.types.includes('text/html') ? data.getData('text/html') : null
   const lineStart = state.doc.lineAt(from).from
   const atLineStart = state.sliceDoc(lineStart, from).trim() === ''
-  const paragraphs = own ? null : pastedText(plain, html, atLineStart)
+  let paragraphs = own ? null : pastedText(plain, html, atLineStart)
+  // In the term of a term list a colon would end the term: it is one of the pasted words.
+  if (!own && /^[ \t]*\//.test(state.doc.lineAt(from).text))
+    paragraphs =
+      intoTerm({ doc: state.doc.toString(), tree, from, to }, paragraphs ?? plain) ?? paragraphs
   const text = paragraphs ?? plain
   if (text === '') return false
   // On the empty last line of a sheet the text would join the paragraph above.

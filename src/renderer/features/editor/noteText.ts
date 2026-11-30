@@ -157,7 +157,7 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
       }
       default:
         // Everything else (a link, a formula, code) shows as it is written, around what is inside.
-        if (node.firstChild && ['Heading', 'ListItem', 'Content'].includes(node.name))
+        if (node.firstChild && ['Heading', 'ListItem', 'TermItem', 'Content'].includes(node.name))
           range(node, node.from, node.to, parent, depth)
         else text(parent, node.from, node.to)
     }

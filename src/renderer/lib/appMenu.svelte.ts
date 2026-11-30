@@ -116,6 +116,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
             'separator',
             { command: 'editor-style-bullet' },
             { command: 'editor-style-numbered' },
+            { command: 'editor-style-term' },
             'separator',
             { command: 'editor-style-quote' },
             { command: 'editor-style-epigraph' },

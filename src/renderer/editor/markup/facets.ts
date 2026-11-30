@@ -10,6 +10,9 @@ export interface MarkupLabels {
   comment: (text: string) => string
   /** Accessible label of a divider. */
   divider?: string
+  /** What stands in an empty term of a term list, and in the empty description of the item the caret is in. */
+  term?: string
+  termDescription?: string
 }
 
 export const labelsFacet = Facet.define<MarkupLabels, MarkupLabels>({

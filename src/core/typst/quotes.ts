@@ -170,7 +170,7 @@ const none = (input: EditInput): EditResult => ({
 })
 
 const BLANK_LINE = /\n[ \t]*\n/
-const BLOCK_PREFIX = /^[ \t]*(?:[-+]|=+|\d+\.)[ \t]/
+const BLOCK_PREFIX = /^[ \t]*(?:[-+/]|=+|\d+\.)[ \t]/
 
 /** Takes the wrapper off an inline quote, keeping its text. */
 export function unwrapInline(quote: Quote): TextEdit[] {

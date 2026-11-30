@@ -8,7 +8,7 @@ import { hidden, mark } from './builder'
 import type { Builder, Call } from './builder'
 import { labelsFacet } from './facets'
 import type { MarkupLabels } from './facets'
-import { CommentMarker, CommentPill, ListMarker } from './widgets'
+import { CommentMarker, CommentPill, ListMarker, TermGap, TermPlaceholder } from './widgets'
 
 /**
  * The simple markup: headings, highlights, lists, comments, labels, links, and the functions that
@@ -155,6 +155,83 @@ export class TextMarkup {
           listMark.from,
           listMark.to,
         ),
+      )
+  }
+
+  /**
+   * An item of a term list, `/ Term: Description`: the term in bold, a space in place of the colon,
+   * and the description behind it, with the lines after the first indented. Neither the slash nor
+   * the colon shows, and the caret cannot enter them: an item without its colon would not be one.
+   * Backspace at the start of the term makes the item text again (the colon then stays as the colon
+   * it reads as, where both parts have words), and next to the colon the caret steps over it. An
+   * empty term says what goes there, and so does the empty description of the item the caret is in.
+   */
+  termItem(node: SyntaxNode): void {
+    const { b } = this
+    const { doc } = b
+    const first = doc.lineAt(node.from)
+    b.addLine('cm-term', node.from, node.from)
+    if (node.to > first.to) b.addLine('cm-term-more', first.to + 1, node.to)
+    const slash = node.getChild('TermMark')
+    const colon = node.getChild('TermColon')
+    if (!slash || !colon) return
+    const skip = (from: number): number => {
+      let at = from
+      while (at < first.to && /[ \t]/.test(doc.sliceString(at, at + 1))) at += 1
+      return at
+    }
+    const termFrom = Math.min(skip(slash.to), colon.from)
+    const descriptionFrom = skip(colon.to)
+    let nameEnd = colon.from
+    while (nameEnd > termFrom && /[ \t]/.test(doc.sliceString(nameEnd - 1, nameEnd))) nameEnd -= 1
+    b.add(mark('cm-term-name'), termFrom, nameEnd)
+    if (b.showSource) {
+      b.marker(slash.from, slash.to)
+      b.marker(colon.from, colon.to)
+      return
+    }
+    const noName = nameEnd === termFrom
+    const noDescription = doc.sliceString(descriptionFrom, node.to).trim() === ''
+    b.addHidden(slash.from, termFrom, {
+      from: slash.from,
+      to: termFrom,
+      block: false,
+      // As the style "Fließtext" would: the slash goes, and the colon with a part that is empty.
+      unwrap: noName
+        ? [
+            [slash.from, descriptionFrom],
+            [descriptionFrom, descriptionFrom],
+          ]
+        : [[slash.from, termFrom], noDescription ? [nameEnd, first.to] : [termFrom, termFrom]],
+      edge: {
+        outer: slash.from,
+        inner: termFrom,
+        out: first.from > 0 ? first.from - 1 : termFrom,
+      },
+    })
+    if (noName && this.labels.term)
+      b.ranges.push(
+        Decoration.widget({ widget: new TermPlaceholder(this.labels.term, true), side: 1 }).range(
+          termFrom,
+        ),
+      )
+    b.addWidget(new TermGap(), colon.from, descriptionFrom, {
+      from: colon.from,
+      to: descriptionFrom,
+      block: false,
+      pass: true,
+    })
+    if (
+      noDescription &&
+      this.labels.termDescription &&
+      !b.state.readOnly &&
+      b.touches(node.from, node.to)
+    )
+      b.ranges.push(
+        Decoration.widget({
+          widget: new TermPlaceholder(this.labels.termDescription, false),
+          side: 1,
+        }).range(descriptionFrom),
       )
   }
 

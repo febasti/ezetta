@@ -44,6 +44,7 @@ export interface StandIns {
 const MARKUP_NODES = new Set([
   'HeadingMark',
   'ListMark',
+  'TermMark',
   'EmphasisMark',
   'StrongMark',
   'HighlightMark',
@@ -164,7 +165,7 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
     const { name } = ref
     const from = base + ref.from
     const to = base + ref.to
-    if (name === 'Heading' || name === 'ListItem') {
+    if (name === 'Heading' || name === 'ListItem' || name === 'TermItem') {
       boundaries.add(from)
       boundaries.add(to)
       return undefined

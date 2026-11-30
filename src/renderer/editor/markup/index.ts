@@ -29,6 +29,8 @@ export type { MarkupLabels }
  * - Subscript, superscript, and small caps hide their wrapper like the marks of an inline quote.
  * - Code in the text hides its backticks like a highlight its marks; a code block is a box of lines
  *   in the mono face whose fences are hidden for good (`code.ts`).
+ * - An item of a term list shows its term in bold and its description, without the slash and the
+ *   colon, which the caret cannot enter.
  * - Highlights and list markers hide their syntax and show the styled result. A link and a block
  *   quote hide their wrapper for good (atomic, never revealed by touch).
  * - Block comments become small pills, or, while comments are shown beside the text, the comment
@@ -278,6 +280,15 @@ export const markupTheme = EditorView.theme({
   '.cm-line.cm-list-3': { paddingLeft: 'calc(var(--sp-16) * 4)' },
   '.cm-line.cm-list-4': { paddingLeft: 'calc(var(--sp-16) * 5)' },
   '.cm-line.cm-list-5': { paddingLeft: 'calc(var(--sp-16) * 6)' },
+  // An item of a term list: the term in bold at the left, and every row after the first indented.
+  '.cm-line.cm-term': {
+    paddingLeft: 'var(--sp-32)',
+    textIndent: 'calc(var(--sp-32) * -1)',
+  },
+  '.cm-line.cm-term-more': { paddingLeft: 'var(--sp-32)' },
+  '.cm-term-name': { fontWeight: '600' },
+  '.cm-term-gap': { display: 'inline-block', width: '0.6em', textIndent: '0' },
+  '.cm-term-placeholder': { color: 'var(--color-label-tertiary)' },
   '.cm-list-marker': {
     display: 'inline-block',
     width: 'var(--sp-16)',

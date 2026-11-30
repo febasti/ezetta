@@ -189,6 +189,53 @@ export class FootnoteMarker extends WidgetType {
   }
 }
 
+/** The space between a term and its description, drawn in place of the colon. */
+export class TermGap extends WidgetType {
+  /** A space: the line may break behind it (`keepTogether`). */
+  readonly space = true
+
+  override eq(): boolean {
+    return true
+  }
+
+  override toDOM(): HTMLElement {
+    const gap = document.createElement('span')
+    gap.className = 'cm-term-gap'
+    gap.setAttribute('aria-hidden', 'true')
+    return gap
+  }
+
+  override ignoreEvent(): boolean {
+    return false
+  }
+}
+
+/** What stands in an empty term or an empty description: a word that says what goes there. */
+export class TermPlaceholder extends WidgetType {
+  constructor(
+    private readonly label: string,
+    private readonly name: boolean,
+  ) {
+    super()
+  }
+
+  override eq(other: TermPlaceholder): boolean {
+    return other.label === this.label && other.name === this.name
+  }
+
+  override toDOM(): HTMLElement {
+    const placeholder = document.createElement('span')
+    placeholder.className = this.name ? 'cm-term-placeholder cm-term-name' : 'cm-term-placeholder'
+    placeholder.setAttribute('aria-hidden', 'true')
+    placeholder.textContent = this.label
+    return placeholder
+  }
+
+  override ignoreEvent(): boolean {
+    return false
+  }
+}
+
 /** A list item's bullet or number, drawn in place of its `-` or `+`. */
 export class ListMarker extends WidgetType {
   constructor(private readonly label: string) {

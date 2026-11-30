@@ -47,7 +47,7 @@ export class Builder {
   readonly caret: SelectionRange
   readonly ranges: Range<Decoration>[] = []
   readonly atomic: Range<Decoration>[] = []
-  /** The lines of headings, block quotes and list items, by number: the space between lines depends on them. */
+  /** The lines of headings, block quotes and list items (of a term list too), by number: the space between lines depends on them. */
   readonly headingLines = new Set<number>()
   readonly quoteLines = new Set<number>()
   readonly listLines = new Set<number>()
@@ -108,7 +108,8 @@ export class Builder {
       this.ranges.push(Decoration.line({ class: className }).range(doc.line(n).from))
       if (className.startsWith('cm-heading')) this.headingLines.add(n)
       else if (className === 'cm-quote') this.quoteLines.add(n)
-      else if (className.startsWith('cm-list')) this.listLines.add(n)
+      else if (className.startsWith('cm-list') || className.startsWith('cm-term'))
+        this.listLines.add(n)
       else if (className === 'cm-code-block') this.codeLines.add(n)
     }
   }

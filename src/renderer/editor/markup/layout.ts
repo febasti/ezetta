@@ -30,10 +30,11 @@ export function keepTogether(doc: Text, ranges: readonly Range<Decoration>[]): R
   const spans: { from: number; to: number }[] = []
   const space = (pos: number): boolean => /\s/.test(doc.sliceString(pos, pos + 1))
   for (const { from, to, value } of ranges) {
-    const spec = value.spec as { widget?: WidgetType; block?: boolean }
+    const spec = value.spec as { widget?: WidgetType & { space?: boolean }; block?: boolean }
     if (to <= from || spec.block || !(value === hidden || spec.widget)) continue
     const before = from > 0 && !space(from - 1)
-    const after = to < doc.length && !space(to)
+    // A widget that is a space (between a term and its description) lets the line break after it.
+    const after = to < doc.length && !space(to) && !spec.widget?.space
     // Hidden syntax has no width: a break next to it is only seen when it splits a word.
     if (value === hidden && !(before && after)) continue
     if (before || after) spans.push({ from: before ? from - 1 : from, to: after ? to + 1 : to })

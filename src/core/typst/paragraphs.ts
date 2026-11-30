@@ -67,7 +67,7 @@ export function lineBreak(input: EditInput): EditResult | null {
   if (insideOpaque(tree, from) || insideOpaque(tree, to)) return null
   const line = lineAt(doc, from)
   if (/^\s*=+ /.test(line.text)) return newParagraph(input)
-  const item = /^\s*(?:[-+]|\d+\.)\s+/.exec(line.text)
+  const item = /^\s*(?:[-+/]|\d+\.)\s+/.exec(line.text)
   const indent = item && from >= line.from + item[0].length ? ' '.repeat(item[0].length) : ''
   // A backslash needs a space or the end of the line after it, and reads best after a space too.
   const space = from > 0 && !/[ \t\n]/.test(doc[from - 1]!) ? ' ' : ''
@@ -88,7 +88,7 @@ export function lineBreakHere(input: EditInput): EditResult | null {
     const gap = from === line.from ? lineBefore(doc, line.from) : null
     const above = gap && blankLine(gap.text) ? lineBefore(doc, gap.from) : null
     // A heading holds no line break, and a list item would need its indent: those stay apart.
-    const plain = above && !blankLine(above.text) && !/^\s*(?:=+|[-+]|\d+\.)\s/.test(above.text)
+    const plain = above && !blankLine(above.text) && !/^\s*(?:=+|[-+/]|\d+\.)\s/.test(above.text)
     if (above && plain && joinable(tree, doc, above, line)) {
       let end = above.to
       while (end > above.from && (doc[end - 1] === ' ' || doc[end - 1] === '\t')) end -= 1
@@ -171,8 +171,8 @@ const isCodeBlock = (doc: string, node: SyntaxNode): boolean =>
     lineAt(doc, node.to).to,
   ) !== null
 
-/** A list item's line: its text after a marker, which a join would run into the paragraph. */
-const isListLine = (text: string): boolean => /^\s*([-+]|\d+\.)\s/.test(text)
+/** A line of a list item or of a term list's item: its text after a marker, which a join would run into the paragraph. */
+const isListLine = (text: string): boolean => /^\s*([-+/]|\d+\.)\s/.test(text)
 
 /**
  * Typing on the empty line after a paragraph (the gap to the next one, or the last line of a sheet

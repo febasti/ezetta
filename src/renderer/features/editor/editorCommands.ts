@@ -25,6 +25,7 @@ import {
 import type { EditInput, EditResult, InlineKind, ParagraphStyle } from '@core/typst/edit'
 import { indentCode, insertCodeBlock, leaveCodeBlock, toggleInlineCode } from '@core/typst/code'
 import { footnoteAt } from '@core/typst/footnotes'
+import { continueTerms, stepInTerm } from '@core/typst/terms'
 import {
   joinBackward,
   joinForward,
@@ -94,6 +95,7 @@ export type EditorCommandId =
   | 'style-heading-4'
   | 'style-bullet'
   | 'style-numbered'
+  | 'style-term'
   | 'style-quote'
   | 'style-epigraph'
   | 'quote-inline'
@@ -312,6 +314,10 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
     key: '7',
     shift: true,
   }),
+  paragraph('style-term', { kind: 'term' }, () => i18n.t('cmd.styleTerm'), {
+    key: '9',
+    shift: true,
+  }),
   quoteAsBlock(),
   paragraph('style-epigraph', { kind: 'epigraph' }, () => i18n.t('cmd.styleEpigraph')),
   quoteAsInline(),
@@ -426,7 +432,11 @@ export function editorKeymap(): KeyBinding[] {
   )
 }
 
-/** Enter, Tab, and Shift-Tab in lists. Each falls through to the next binding outside a list. */
+/**
+ * Enter, Tab, and Shift-Tab in lists. Each falls through to the next binding outside a list. In an
+ * item of a term list the keys go from its term to its description (`core/typst/terms.ts`); with
+ * Quelltext on the item is a line as written.
+ */
 export function listKeymap(): KeyBinding[] {
   const handle =
     (compute: (input: EditInput) => EditResult | null) =>
@@ -436,7 +446,24 @@ export function listKeymap(): KeyBinding[] {
       apply(view, result)
       return true
     }
+  const inTerm =
+    (compute: (input: EditInput) => EditResult | null) =>
+    (view: EditorView): boolean => {
+      if (view.state.facet(showSourceFacet)) return false
+      const result = compute(inputOf(view))
+      if (!result) return false
+      view.dispatch({
+        changes: result.changes,
+        selection: EditorSelection.single(result.anchor, result.head),
+        scrollIntoView: true,
+        userEvent: result.changes.length > 0 ? 'input' : 'select',
+      })
+      return true
+    }
   return [
+    { key: 'Enter', run: inTerm(continueTerms) },
+    { key: 'Tab', run: inTerm((input) => stepInTerm(input, 1)) },
+    { key: 'Shift-Tab', run: inTerm((input) => stepInTerm(input, -1)) },
     {
       key: 'Enter',
       run: (view) => !view.state.facet(showSourceFacet) && handle(continueList)(view),
@@ -537,6 +564,8 @@ export function styleCommandId(style: ParagraphStyle): EditorCommandId {
       return 'style-bullet'
     case 'numbered':
       return 'style-numbered'
+    case 'term':
+      return 'style-term'
     case 'quote':
       return 'style-quote'
     case 'epigraph':
@@ -554,6 +583,8 @@ export function paragraphLabel(style: ParagraphStyle): string {
       return i18n.t('paragraph.bullet')
     case 'numbered':
       return i18n.t('paragraph.numbered')
+    case 'term':
+      return i18n.t('paragraph.term')
     case 'quote':
       return i18n.t('paragraph.quote')
     case 'epigraph':
@@ -572,6 +603,7 @@ export const PARAGRAPH_STYLES: readonly ParagraphStyle[] = [
   { kind: 'heading', level: 4 },
   { kind: 'bullet' },
   { kind: 'numbered' },
+  { kind: 'term' },
   { kind: 'quote' },
   { kind: 'epigraph' },
 ]
@@ -587,11 +619,13 @@ const paragraphIcon = (style: ParagraphStyle): IconName =>
       ? 'list'
       : style.kind === 'numbered'
         ? 'list-numbers'
-        : style.kind === 'quote'
-          ? 'blockquote'
-          : style.kind === 'epigraph'
-            ? 'align-right'
-            : 'paragraph'
+        : style.kind === 'term'
+          ? 'list-details'
+          : style.kind === 'quote'
+            ? 'blockquote'
+            : style.kind === 'epigraph'
+              ? 'align-right'
+              : 'paragraph'
 
 /** The paragraph style menu, for the selection popover and the status bar. Focus returns to the editor. */
 export function paragraphMenu(view: EditorView, current: ParagraphStyle): MenuItem[] {

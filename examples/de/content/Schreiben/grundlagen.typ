@@ -22,6 +22,11 @@ Wie der Trenner gedruckt wird, als drei Sternchen, als Linie oder nur als Abstan
 + Der erste Schritt.
 + Der zweite Schritt.
 
+Eine Begriffsliste erklärt Begriffe, jeden mit ein paar Worten. Du beginnst sie im Schrägstrich-Menü oder mit einem Schrägstrich und einem Leerzeichen am Anfang der Zeile; vom Begriff zur Erklärung führt die Tabulatortaste.
+
+/ Abschnitt: Ein Stück Text in einer eigenen Datei, das du in der Seitenleiste ordnest.
+/ Vorlage: Sie bestimmt, wie das Dokument gedruckt wird, von der Schrift bis zum Seitenrand, und lässt den Text selbst unberührt.
+
 == Anmerkungen und Kommentare <sec-anmerkungen>
 
 Zwei Hilfen kommen beim Schreiben nie ins fertige Dokument, solange du es nicht willst. Eine ::Anmerkung:: markiert Text, über den du später nachdenken willst. Ein Kommentar ist eine Notiz an dich selbst, hier direkt hinter diesem Satz./* Dieser Kommentar druckt nicht. Er steht als kleine Marke im Text oder, wenn du es in den Einstellungen wählst, als Karte am Rand. */ Beide stehen auch als Liste in der rechten Seitenleiste, unter „Notizen“: ein Klick führt zur Stelle. Im Export entscheidest du, ob Anmerkungen sichtbar sind und ob Kommentare als Fußnoten erscheinen, zum Beispiel für ein Exemplar zur Durchsicht.

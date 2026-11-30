@@ -26,7 +26,7 @@ const clean = (text: string): string =>
     .replace(/\$[^$\n]*\$/g, '…')
     .replace(/<[\p{L}\p{N}_:.-]+>/gu, '')
     .replace(/\\(.)/g, '$1')
-    .replace(/^[-+][ \t]+/, '')
+    .replace(/^[-+/][ \t]+/, '')
     .replace(/\s+/g, ' ')
     .trim()
 

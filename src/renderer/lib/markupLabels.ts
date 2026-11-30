@@ -7,4 +7,10 @@ export const markupLabels: MarkupLabels = {
   get divider() {
     return i18n.t('divider.label')
   },
+  get term() {
+    return i18n.t('term.placeholder')
+  },
+  get termDescription() {
+    return i18n.t('term.description')
+  },
 }
