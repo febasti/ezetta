@@ -942,6 +942,44 @@ test('a list has a colour, space around it, and bullets and numbers of their own
     await expect.poll(toml).toContain('marker_weight = "bold"')
     await expect.poll(toml).toContain('list_indent = "3em"')
     await expect.poll(toml).toContain('level_indent = "1em"')
+
+    // A term list is an entry of its own beside them: its indent, and the indent of the rows
+    // after an item's first. What it does not set is the lists' value, which its field shows.
+    await choose(page, 'Begriffsliste')
+    await expect(editor(page).getByRole('heading', { name: 'Begriffsliste' })).toBeVisible()
+    const indent = editor(page).locator('#prop-terms-list_indent')
+    const rows = editor(page).locator('#prop-terms-hanging_indent')
+    await expect(editor(page).getByText('Einzug ab Zeile 2')).toBeVisible()
+    await expect(indent).toHaveValue('3')
+    await expect(rows).toHaveValue('2')
+    await indent.fill('1.5em')
+    await indent.press('Tab')
+    await rows.fill('4em')
+    await rows.press('Tab')
+    await expect.poll(toml).toMatch(/\[element\.terms\][^[]*list_indent = "1\.5em"/)
+    await expect.poll(toml).toMatch(/\[element\.terms\][^[]*hanging_indent = "4em"/)
+    // Like a block quote it can be a box: a background, padding, and a line on any side, whose
+    // look shows once a side has one. And it has a type of its own.
+    await expect(editor(page).locator('#prop-terms-font')).toBeVisible()
+    await setColor(page, 'prop-terms-fill', '#f3f0e8')
+    const padding = editor(page).locator('#prop-terms-padding')
+    await padding.fill('0.8em')
+    await padding.press('Tab')
+    await expect(editor(page).locator('#prop-terms-border_thickness')).toHaveCount(0)
+    await editor(page).locator('#prop-terms-border_left').click()
+    await expect(editor(page).locator('#prop-terms-border_thickness')).toHaveValue('0,5')
+    await setColor(page, 'prop-terms-border_color', '#7a1f2b')
+    await expect.poll(toml).toMatch(/\[element\.terms\][^[]*fill = "#f3f0e8"/)
+    await expect.poll(toml).toMatch(/\[element\.terms\][^[]*padding = "0\.8em"/)
+    await expect.poll(toml).toMatch(/\[element\.terms\][^[]*border_left = true/)
+    await expect.poll(toml).toMatch(/\[element\.terms\][^[]*border_color = "#7a1f2b"/)
+    // The term is a part of the list with a type of its own: bold unless the template says so.
+    await expect(editor(page).getByRole('heading', { name: 'Begriff', exact: true })).toBeVisible()
+    await expect(editor(page).locator('#prop-terms_term-weight')).toHaveValue('bold')
+    await editor(page).locator('#prop-terms_term-weight').selectOption('regular')
+    await setColor(page, 'prop-terms_term-color', '#7a1f2b')
+    await expect.poll(toml).toMatch(/\[element\.terms_term\][^[]*weight = "regular"/)
+    await expect.poll(toml).toMatch(/\[element\.terms_term\][^[]*color = "#7a1f2b"/)
     await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
   } finally {
@@ -1489,7 +1527,7 @@ test('the elements are in groups that open and close: the headings under one ent
       'Titelseite',
       'Text',
       'Überschriften',
-      'Aufzählungen',
+      'Listen',
       'Zitate',
       'Verweise',
       'Verzeichnisse',
@@ -1549,7 +1587,7 @@ test('the elements are in groups that open and close: the headings under one ent
       'Titelseite',
       'Text',
       'Überschriften',
-      'Aufzählungen',
+      'Listen',
     ])
       await expect(
         nav

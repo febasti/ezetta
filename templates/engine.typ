@@ -138,6 +138,62 @@
   }
   show list: list-around
   show enum: list-around
+  // A term list: its type, its indent (the term stands there), the indent of the rows after an
+  // item's first, the space between the items and around the list. What it does not set is the
+  // lists' own value. Lines on any side, a background, and padding make it a box, as with a block
+  // quote: a side with a line keeps its distance to the text, a side without one the padding.
+  let ts = style.terms
+  let tn = style.terms_term
+  let terms-indent = if ts.list_indent == none { 0pt } else { ts.list_indent }
+  set terms(
+    spacing: if ts.item_spacing == none { auto } else { ts.item_spacing },
+    hanging-indent: if ts.hanging_indent == none { 2em } else { ts.hanging_indent },
+  )
+  show terms: set text(..text-args(ts))
+  let terms-line(on) = if on { (paint: ts.border_color, thickness: ts.border_thickness) } else { none }
+  let terms-inset(on) = if on { ts.border_gap } else { ts.padding }
+  let terms-boxed = ts.border_top or ts.border_bottom or ts.border_left or ts.border_right or ts.fill != none or ts.padding != 0pt
+  show terms: it => if ts.above == none and ts.below == none and terms-indent == 0pt and not terms-boxed { it } else {
+    context if list-depth.get() > 0 { it } else {
+      let items = { list-depth.update(1); it; list-depth.update(0) }
+      block(
+        above: if ts.above != none { ts.above } else { par.spacing },
+        below: if ts.below != none { ts.below } else { par.spacing },
+        pad(left: terms-indent, if not terms-boxed { items } else {
+          block(
+            width: 100%,
+            fill: ts.fill,
+            stroke: (
+              top: terms-line(ts.border_top),
+              bottom: terms-line(ts.border_bottom),
+              left: terms-line(ts.border_left),
+              right: terms-line(ts.border_right),
+            ),
+            inset: (
+              top: terms-inset(ts.border_top),
+              bottom: terms-inset(ts.border_bottom),
+              left: terms-inset(ts.border_left),
+              right: terms-inset(ts.border_right),
+            ),
+            items,
+          )
+        }),
+      )
+    }
+  }
+  // The term in its own type. Typst sets a term strong: that is taken back, and the weight is the
+  // element's (bold unless the template says otherwise). The list is made again with its terms
+  // dressed, and a mark in the first of them tells that it has been. This rule is the last one for
+  // term lists, so it is the first to see one, and the rules above see the list it makes.
+  let term-mark = metadata("ezetta-term")
+  show terms: it => {
+    let first = it.children.at(0, default: none)
+    if first == none or (first.term.has("children") and first.term.children.at(0, default: none) == term-mark) { it } else {
+      let args = it.fields()
+      let children = args.remove("children")
+      terms(..args, ..children.map(c => terms.item(term-mark + strong(delta: -300, text(..text-args(tn), c.term)), c.description)))
+    }
+  }
 
   // Headings: numbered 1, 1.1, 1.1.1; a chapter may start on a new page.
   // Numbers by level (their format) down to a depth; deeper headings have none.

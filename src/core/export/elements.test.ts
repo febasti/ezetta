@@ -129,6 +129,42 @@ describe('resolveStyle', () => {
     expect(style['code']!['color']).toBe('#000000')
   })
 
+  it('sets a term list as the lists are, but for what it says itself', () => {
+    const lists = resolveStyle({
+      element: { list: { list_indent: '1em', item_spacing: '0.8em', color: '#333355' } },
+    }).style
+    expect(lists['terms']!['list_indent']).toBe('1em')
+    expect(lists['terms']!['item_spacing']).toBe('0.8em')
+    expect(lists['terms']!['color']).toBe('#333355')
+    // The rows after the first are indented by its own two ems, which no list has.
+    expect(lists['terms']!['hanging_indent']).toBe('2em')
+    const own = resolveStyle({
+      element: {
+        list: { list_indent: '1em' },
+        terms: { list_indent: '3em', hanging_indent: '0pt' },
+      },
+    })
+    expect(own.problems).toEqual([])
+    expect(own.style['terms']!['list_indent']).toBe('3em')
+    expect(own.style['terms']!['hanging_indent']).toBe('0pt')
+    expect(own.style['list']!['list_indent']).toBe('1em')
+  })
+
+  it('sets the term of a term list bold in the type of its list, and the list as no box', () => {
+    const { style } = resolveStyle({
+      element: { terms: { font: 'Libertinus Serif', color: '#333333', size: '0.9em' } },
+    })
+    expect(style['terms_term']!['weight']).toBe('bold')
+    expect(style['terms_term']!['font']).toBe('Libertinus Serif')
+    expect(style['terms_term']!['color']).toBe('#333333')
+    // Its size is a part of the list's, not the list's again.
+    expect(style['terms_term']!['size']).toBe('1em')
+    expect(style['terms']!['fill']).toBeNull()
+    expect(style['terms']!['border_left']).toBe(false)
+    expect(isShown('border_thickness', style['terms']!)).toBe(false)
+    expect(isShown('border_thickness', { ...style['terms']!, border_left: true })).toBe(true)
+  })
+
   it('lets a level of heading override what all headings set', () => {
     const { style } = resolveStyle({
       element: { heading: { weight: 'semibold' }, heading_4: { weight: 'regular' } },
@@ -318,6 +354,7 @@ describe('the entries of the editor', () => {
     expect(SUB_ELEMENTS['figure']).toEqual(['figure_caption'])
     expect(SUB_ELEMENTS['table']).toEqual(['table_caption'])
     expect(SUB_ELEMENTS['code']).toEqual(['code_inline', 'code_caption'])
+    expect(SUB_ELEMENTS['terms']).toEqual(['terms_term'])
     expect(SUB_ELEMENTS['title_page']).toEqual([
       'title_page_title',
       'title_page_subtitle',
@@ -376,7 +413,7 @@ describe('the contents, the lists and the citations', () => {
     expect(entries('code')).toEqual(['code'])
     // The colours are set in the setup panel, not in the list.
     expect(entries('page')).not.toContain('palette')
-    expect(entries('lists')).toEqual(['list'])
+    expect(entries('lists')).toEqual(['list', 'terms'])
   })
 })
 

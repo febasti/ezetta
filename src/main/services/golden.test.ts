@@ -319,6 +319,94 @@ const VARIANTS: {
       ].join('\n'),
     },
   },
+  // A term list: the terms in bold, a description that runs over a line indented under its term,
+  // a colon in a term, and the list set as the template's lists are (their indent and spacing).
+  {
+    name: 'monographie-begriffsliste',
+    template: 'monographie',
+    options: {},
+    sets: { list: { list_indent: '1em', item_spacing: '0.9em', above: '1.4em', below: '1.4em' } },
+    extraSheets: {
+      'zusatz/begriffe.typ': [
+        '= Zusatz',
+        '',
+        'Ein Absatz vor der Liste, der über die ganze Breite der Spalte läuft und so zeigt, wo der Satzspiegel beginnt.',
+        '',
+        '/ Validität: Die Gültigkeit einer Messung, also die Frage, ob ein Verfahren das misst, was es messen soll, und nicht etwas anderes, das nur ähnlich aussieht.',
+        '/ Reliabilität: Die Zuverlässigkeit einer _Messung_.',
+        '/ Um 12\\:30 Uhr: mittags',
+        '',
+        'Ein Absatz nach der Liste.',
+        '',
+      ].join('\n'),
+    },
+  },
+  // The term list's own values: its indent and the indent of the rows after the first (none here,
+  // so they stand under the term), its space between the items and its colour, whatever the lists say.
+  {
+    name: 'monographie-begriffsliste-einzug',
+    template: 'monographie',
+    options: {},
+    sets: {
+      list: { list_indent: '1em', item_spacing: '0.9em', color: '#333355' },
+      terms: {
+        list_indent: '2.5em',
+        hanging_indent: '0pt',
+        item_spacing: '0.4em',
+        color: '#1c4a8a',
+      },
+    },
+    extraSheets: {
+      'zusatz/begriffe.typ': [
+        '= Zusatz',
+        '',
+        'Ein Absatz vor der Liste, der über die ganze Breite der Spalte läuft und so zeigt, wo der Satzspiegel beginnt.',
+        '',
+        '/ Validität: Die Gültigkeit einer Messung, also die Frage, ob ein Verfahren das misst, was es messen soll, und nicht etwas anderes, das nur ähnlich aussieht.',
+        '/ Reliabilität: Die Zuverlässigkeit einer _Messung_.',
+        '/ Um 12\\:30 Uhr: mittags',
+        '',
+        'Ein Absatz nach der Liste.',
+        '',
+      ].join('\n'),
+    },
+  },
+  // A term list as a box: a background, padding, a line at the left with its distance to the text,
+  // the list in a smaller type and a colour, and the terms in a type of their own (italic, not bold).
+  {
+    name: 'monographie-begriffsliste-kasten',
+    template: 'monographie',
+    options: {},
+    sets: {
+      terms: {
+        size: '0.9em',
+        color: '#333333',
+        fill: '#f3f0e8',
+        padding: '0.8em',
+        border_left: true,
+        border_color: '#7a1f2b',
+        border_thickness: '2pt',
+        border_gap: '1em',
+        above: '1.2em',
+        below: '1.2em',
+      },
+      terms_term: { weight: 'regular', italic: true, color: '#7a1f2b' },
+    },
+    extraSheets: {
+      'zusatz/begriffe.typ': [
+        '= Zusatz',
+        '',
+        'Ein Absatz vor der Liste, der über die ganze Breite der Spalte läuft und so zeigt, wo der Satzspiegel beginnt.',
+        '',
+        '/ Validität: Die Gültigkeit einer Messung, also die Frage, ob ein Verfahren das misst, was es messen soll, und nicht etwas anderes, das nur ähnlich aussieht.',
+        '/ Reliabilität: Die Zuverlässigkeit einer _Messung_.',
+        '/ Um 12\\:30 Uhr: mittags',
+        '',
+        'Ein Absatz nach der Liste.',
+        '',
+      ].join('\n'),
+    },
+  },
   // A code block with a border all around (with rounded corners, a colour and a weight), and with
   // a line above and one below, which have no corners whatever the radius says.
   {

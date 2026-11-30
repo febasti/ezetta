@@ -571,6 +571,7 @@ export const SUB_ELEMENTS: Readonly<Record<string, readonly string[]>> = {
   figure: ['figure_caption'],
   table: ['table_caption'],
   code: ['code_inline', 'code_caption'],
+  terms: ['terms_term'],
   title_page: ['title_page_title', 'title_page_subtitle', 'title_page_author', 'title_page_date'],
 }
 
@@ -639,6 +640,10 @@ const LABELS_FOR: Readonly<Record<string, Readonly<Record<string, { de: string; 
   },
   list: {
     marker_gap: { de: 'Abstand des Zeichens zum Text', en: 'Distance of the bullet to the text' },
+  },
+  terms: {
+    item_spacing: { de: 'Abstand zwischen den Begriffen', en: 'Space between items' },
+    padding: { de: 'Innenabstand ohne Linie', en: 'Padding without a line' },
   },
   header: DIVIDER_LABELS,
   footer: DIVIDER_LABELS,
@@ -780,6 +785,13 @@ export const PROP_SECTIONS: readonly {
     en: 'Divider',
     props: ['divider_mark', 'align', 'width', 'rule_width', 'above', 'below'],
     only: ['divider'],
+  },
+  {
+    id: 'terms',
+    de: 'Einzug und Abstand',
+    en: 'Indent and spacing',
+    props: ['list_indent', 'hanging_indent', 'item_spacing', 'above', 'below'],
+    only: ['terms'],
   },
   {
     id: 'type',
@@ -1051,6 +1063,42 @@ export const ELEMENTS: readonly ElementDef[] = [
     ],
     { marker: 'default', enum_format: 'arabic_dot' },
   ),
+  // A term list is set as the lists are where it says nothing of its own (their colour, the space
+  // around and between the items, the indent of the list); the rows after an item's first are
+  // indented by Typst's own two ems. Like a block quote it can be a box: a background, padding, and
+  // a line on any side.
+  el(
+    'terms',
+    'list',
+    'lists',
+    'Begriffsliste',
+    'Term list',
+    [
+      ...TEXT,
+      'list_indent',
+      'hanging_indent',
+      'item_spacing',
+      'above',
+      'below',
+      'fill',
+      'padding',
+      ...BORDER_PROPS,
+    ],
+    {
+      hanging_indent: '2em',
+      padding: '0em',
+      border_top: false,
+      border_bottom: false,
+      border_left: false,
+      border_right: false,
+      border_color: '#000000',
+      border_thickness: '0.5pt',
+      border_gap: '0.8em',
+    },
+  ),
+  // The term of an item, in the type of its list: bold unless the template says otherwise. Its size
+  // is a part of the list's, so it has one of its own to start from.
+  el('terms_term', 'terms', 'lists', 'Begriff', 'Term', [...TEXT], { weight: 'bold', size: '1em' }),
   ...(['header', 'footer'] as const).map((id) =>
     el(
       id,
