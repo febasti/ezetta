@@ -80,9 +80,11 @@ test('exports a Word file to the place asked for, and says what it could not tak
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    await expect(dialog(page)).toContainText('Das Layout einer Vorlage gehört nicht dazu')
     // Word is the format until the writer chooses another.
-    await expect(dialog(page).getByRole('combobox', { name: 'Format' })).toHaveValue('docx')
+    await expect(dialog(page).getByRole('tab', { name: 'Word' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     await expect(dialog(page)).toContainText('Formatvorlagen')
     await expect(dialog(page)).toContainText(/Pandoc \d+\.\d+/)
     // Headings are numbered unless the writer says otherwise.
@@ -136,34 +138,29 @@ test('exports in the format the writer chooses, with what that format has', asyn
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    const format = dialog(page).getByRole('combobox', { name: 'Format' })
-    await expect(format.getByRole('option')).toHaveText([
-      'Word (.docx)',
-      'LaTeX (.tex)',
-      'Markdown (.md)',
-      'HTML (.html)',
-      'EPUB (.epub)',
-    ])
+    // The formats are the tabs of the dialog.
+    const formats = dialog(page).getByRole('tablist', { name: 'Format' })
+    await expect(formats.getByRole('tab')).toHaveText(['Word', 'LaTeX', 'Markdown', 'HTML', 'EPUB'])
+    const format = (name: string) => formats.getByRole('tab', { name, exact: true }).click()
     const choose = (name: string) => dialog(page).getByRole('button', { name })
     // LaTeX has a template for its look, and biblatex's styles for its citations.
-    await format.selectOption('latex')
+    await format('LaTeX')
     await expect(choose('Vorlage wählen …')).toBeVisible()
     await expect(choose('CSL-Datei wählen …')).toHaveCount(0)
     // Markdown has no file for its look, and only Word has comments of its own.
-    await format.selectOption('markdown')
-    await expect(dialog(page)).toContainText('Bilder und Literatur liegen in einem Ordner daneben.')
+    await format('Markdown')
     await expect(
       dialog(page).getByRole('button', { name: /(Vorlage|Datei) wählen …$/ }),
     ).toHaveCount(1)
-    await format.selectOption('html')
+    await format('HTML')
     await expect(choose('CSS-Datei wählen …')).toBeVisible()
     // The citation style is the writer's own file, the same for every format that takes one.
     await expect(dialog(page)).toContainText('Chicago (Autor, Jahr)')
     await choose('CSL-Datei wählen …').click()
     await expect(dialog(page)).toContainText('Zeitschrift.csl')
-    await format.selectOption('docx')
+    await format('Word')
     await expect(dialog(page)).toContainText('Zeitschrift.csl')
-    await format.selectOption('html')
+    await format('HTML')
     await dialog(page).getByRole('checkbox', { name: 'Kommentare als Fußnoten zeigen' }).check()
     await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
     await expect(dialog(page)).toContainText(`Gespeichert: ${target('html')}`)

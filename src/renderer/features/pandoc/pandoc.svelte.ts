@@ -63,6 +63,7 @@ class PandocStore {
 
   /** Another format: what the last export said was about the other one. */
   setFormat(format: PandocFormat): void {
+    if (this.busy || format === this.format) return
     this.format = format
     this.result = null
   }

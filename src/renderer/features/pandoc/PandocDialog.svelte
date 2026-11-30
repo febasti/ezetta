@@ -9,7 +9,7 @@
   import Form from '../../ui/kit/Form.svelte'
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Link from '../../ui/kit/Link.svelte'
-  import Select from '../../ui/kit/Select.svelte'
+  import Tabs from '../../ui/kit/Tabs.svelte'
   import { project } from '../sidebar/project.svelte'
   import { pandoc } from './pandoc.svelte'
   import type { PandocResult } from './pandoc.svelte'
@@ -18,8 +18,11 @@
   const result = $derived(pandoc.result)
   const traits = $derived(PANDOC_TRAITS[pandoc.format])
   const formats = $derived(
-    PANDOC_FORMATS.map((format) => ({ value: format, label: i18n.t(`pandoc.format.${format}`) })),
+    PANDOC_FORMATS.map((format) => ({ id: format, label: i18n.t(`pandoc.format.${format}`) })),
   )
+
+  /** The name of a folder beside the saved file: its place is the file's, said the line above. */
+  const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path
 
   /** What the document could not take as it is, in the writer's words. */
   const said = (problem: PandocResult['problems'][number]): string =>
@@ -41,8 +44,8 @@
     footer={info.state === 'ready' ? actions : undefined}
     onclose={() => pandoc.close()}
   >
-    <div class="body">
-      {#if info.state !== 'ready'}
+    {#if info.state !== 'ready'}
+      <div class="body">
         <Callout tone="warning">
           {info.state === 'missing'
             ? i18n.t('pandoc.missing')
@@ -55,9 +58,24 @@
           </Button>
           <Button onclick={() => void pandoc.check()}>{i18n.t('pandoc.check')}</Button>
         </div>
-      {:else}
-        <p class="note">{i18n.t('pandoc.intro')}</p>
-
+      </div>
+    {:else}
+      <div class="tabs">
+        <Tabs
+          label={i18n.t('pandoc.format')}
+          tabs={formats}
+          value={pandoc.format}
+          onchange={(format) => pandoc.setFormat(format)}
+          idPrefix="pandoc-format"
+          panelId="pandoc-panel"
+        />
+      </div>
+      <div
+        id="pandoc-panel"
+        class="body panel"
+        role="tabpanel"
+        aria-labelledby="pandoc-format-{pandoc.format}"
+      >
         {#if result}
           <div class="result" role="status" aria-live="polite">
             {#if result.ok}
@@ -66,7 +84,9 @@
                 <span>{i18n.t('pandoc.done', { path: result.path })}</span>
               </p>
               {#if result.folder}
-                <p class="note">{i18n.t('pandoc.done.folder', { folder: result.folder })}</p>
+                <p class="note">
+                  {i18n.t('pandoc.done.folder', { folder: nameOf(result.folder) })}
+                </p>
               {/if}
             {:else if result.reason === 'no_pandoc'}
               <Callout tone="danger">{i18n.t('pandoc.missing')}</Callout>
@@ -97,24 +117,9 @@
         {/if}
 
         <Form labelWidth="wide">
-          <FormRow
-            label={i18n.t('pandoc.format')}
-            hint={i18n.t(`pandoc.format.${pandoc.format}.hint`)}
-          >
-            <Select
-              label={i18n.t('pandoc.format')}
-              value={pandoc.format}
-              options={formats}
-              disabled={pandoc.busy}
-              onchange={(format) => pandoc.setFormat(format)}
-            />
-          </FormRow>
           {#if traits.look}
             {@const kind = traits.look.kind}
-            <FormRow
-              label={i18n.t(`pandoc.look.${kind}`)}
-              hint={i18n.t(`pandoc.look.${kind}.hint`)}
-            >
+            <FormRow label={i18n.t(`pandoc.look.${kind}`)}>
               <div class="look">
                 <span class="name" class:own={pandoc.look !== null}>
                   {pandoc.look ?? i18n.t('pandoc.look.standard')}
@@ -131,12 +136,7 @@
             </FormRow>
           {/if}
           {#if pandoc.styled}
-            <FormRow
-              label={i18n.t('pandoc.style')}
-              hint={i18n.t(
-                traits.citations === 'keys' ? 'pandoc.style.hint.keys' : 'pandoc.style.hint',
-              )}
-            >
+            <FormRow label={i18n.t('pandoc.style')}>
               <div class="look">
                 <span class="name" class:own={info.style !== null}>
                   {info.style ?? i18n.t('pandoc.style.standard')}
@@ -164,16 +164,28 @@
             </div>
           </FormRow>
         </Form>
-      {/if}
-    </div>
+      </div>
+    {/if}
   </Dialog>
 {/if}
 
 <style>
+  /* The formats are tabs that reach the dialog's edges, under its header. */
+  .tabs {
+    margin: calc(-1 * var(--sp-8)) calc(-1 * var(--inset-dialog)) 0;
+  }
+  .tabs :global(.tabs) {
+    padding: 0 var(--inset-dialog);
+  }
   .body {
     display: flex;
     flex-direction: column;
     gap: var(--sp-16);
+  }
+  /* One height for every format, so the dialog does not jump from tab to tab. */
+  .panel {
+    min-height: 196px;
+    padding-top: var(--sp-16);
   }
   .note {
     margin: 0;
