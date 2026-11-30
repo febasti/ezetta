@@ -76,6 +76,9 @@ const SHEETS: Record<string, string> = {
     '#figure(table(columns: 2, table.header[A][B], [1], [2]), caption: [Werte]) <tbl-werte>',
     '',
     '#quote(block: true)[Ein langes Zitat, das in einem eigenen Block steht.]',
+    '',
+    '/ Stichprobe: Die _befragten_ Personen.',
+    '/ Erhebung: Ein Fragebogen.',
   ].join('\n'),
 }
 
@@ -403,6 +406,29 @@ describe('with Pandoc', () => {
     })
     expect((await run()).ok).toBe(true)
     expect(await readFile(file, 'utf8')).toContain('Smith 2020')
+  })
+
+  it('sets a term list as the list of terms each format has', async ({ skip }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const flat = (text: string): string => text.replace(/\s+/g, ' ')
+    const latex = flat((await exported('latex')).text)
+    expect(latex).toContain('\\begin{description}')
+    expect(latex).toContain('\\item[Stichprobe] Die \\emph{befragten} Personen.')
+    const markdown = (await exported('markdown')).text
+    expect(markdown).toContain('Stichprobe\n: Die *befragten* Personen.')
+    expect(markdown).toContain('Erhebung\n: Ein Fragebogen.')
+    const html = flat((await exported('html')).text)
+    expect(html).toContain('<dt>Stichprobe</dt> <dd> Die <em>befragten</em> Personen. </dd>')
+    // In a Word file the term and what is said of it are paragraphs in two styles of their own.
+    const { root, session, target } = await project()
+    const result = await exporter(session, root, target).run(REQUEST)
+    expect(result.ok, result.message).toBe(true)
+    const word = execFileSync('unzip', ['-p', target, 'word/document.xml'], { encoding: 'utf8' })
+    const styled = [...word.matchAll(/<w:p>.*?<w:pStyle w:val="(\w+)" ?\/>(.*?)<\/w:p>/gs)].map(
+      (match) => `${match[1]}: ${match[2]!.replace(/<[^>]+>/g, '')}`,
+    )
+    expect(styled).toContain('DefinitionTerm: Stichprobe')
+    expect(styled).toContain('Definition: Die befragten Personen.')
   })
 
   it('exports HTML as one file that holds its images and its formulas', async ({ skip }) => {

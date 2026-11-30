@@ -139,6 +139,37 @@ describe('blocks', () => {
     expect(bullets.c[1]!.map((b) => b.t)).toEqual(['Plain', 'BulletList'])
   })
 
+  it('makes a term list a list of terms, each with what is said of it', () => {
+    const made = blocks(
+      [
+        'Davor.',
+        '',
+        '/ Abschnitt: Ein _Stück_ Text.',
+        '/ 12\\:30 Uhr: Die Zeit.',
+        '  - Tiefer',
+        '/ Offen: ',
+        '',
+        '- Punkt',
+        '  / Innen: Im Punkt.',
+      ].join('\n'),
+    )
+    expect(made.map((b) => b.t)).toEqual(['Para', 'DefinitionList', 'BulletList'])
+    const terms = made[1]!
+    if (terms.t !== 'DefinitionList') throw new Error('no term list')
+    expect(terms.c.map(([term]) => textOf(term))).toEqual(['Abschnitt', '12:30 Uhr', 'Offen'])
+    // One thing is said of each term: its description, and the list that stands deeper under it.
+    expect(terms.c.map(([, said]) => said.length)).toEqual([1, 1, 1])
+    expect(terms.c.map(([, said]) => said[0]!.map((b) => b.t))).toEqual([
+      ['Plain'],
+      ['Plain', 'BulletList'],
+      [],
+    ])
+    expect(find(terms.c[0]![1], 'Emph')).toHaveLength(1)
+    const points = made[2]!
+    if (points.t !== 'BulletList') throw new Error('no list')
+    expect(points.c[0]!.map((b) => b.t)).toEqual(['Plain', 'DefinitionList'])
+  })
+
   it('sets a block quote with its citation after the last word, a source in words under it', () => {
     const cited = blocks('#quote(block: true, attribution: [@kant1784[S. 3]])[Habe Mut.]')[0]!
     if (cited.t !== 'BlockQuote') throw new Error('no quote')

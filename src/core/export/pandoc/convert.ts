@@ -126,6 +126,8 @@ export interface Shared {
 
 const MARKS = new Set(['EmphasisMark', 'StrongMark', 'HighlightMark', 'ContentMark', 'HeadingMark'])
 const COMMENTS = new Set(['LineComment', 'BlockComment'])
+/** The items of a list: of points or numbers, and of terms. */
+const ITEMS = new Set(['ListItem', 'TermItem'])
 const BLANK_LINE = /\r?\n[ \t]*\r?\n\s*/g
 /** What may stand between two citations of one group: spaces, or one line break. */
 const GROUP_GAP = /^[ \t]*(?:\r?\n[ \t]*)?$/
@@ -339,11 +341,11 @@ export class SheetConverter {
         out.push(this.heading(kid))
         continue
       }
-      if (kid.name === 'ListItem') {
+      if (ITEMS.has(kid.name)) {
         flush()
         const items = [kid]
         while (
-          kids[i + 1]?.name === 'ListItem' &&
+          ITEMS.has(kids[i + 1]?.name ?? '') &&
           this.text.slice(kids[i]!.to, kids[i + 1]!.from).trim() === ''
         ) {
           i += 1
@@ -422,36 +424,63 @@ export class SheetConverter {
     }
   }
 
-  /** The lists a run of items makes: an item indented deeper is a list inside the item before it. */
+  /**
+   * The lists a run of items makes: an item indented deeper is a list inside the item before it. A
+   * term list is the output's own list of terms (a definition list), an item's description the one
+   * thing said of its term.
+   */
   private lists(nodes: readonly SyntaxNode[]): Block[] {
     const items = nodes.map((node) => {
+      const indent = node.from - lineStartOf(this.text, node.from)
+      if (node.name === 'TermItem') {
+        const mark = node.getChild('TermMark')
+        const colon = node.getChild('TermColon')
+        const start = mark ? mark.to : node.from
+        const split = colon ?? { from: node.to, to: node.to }
+        return {
+          indent,
+          kind: 'terms' as const,
+          term: tidy(this.inlinesIn(node, start, split.from)),
+          inlines: tidy(this.inlinesIn(node, split.to, node.to)),
+        }
+      }
       const mark = node.getChild('ListMark')
+      const ordered = mark ? this.read(mark.from, mark.to) === '+' : false
       return {
-        indent: node.from - lineStartOf(this.text, node.from),
-        ordered: mark ? this.read(mark.from, mark.to) === '+' : false,
+        indent,
+        kind: ordered ? ('ordered' as const) : ('bullet' as const),
+        term: [],
         inlines: tidy(this.inlinesIn(node, mark ? mark.to : node.from, node.to)),
       }
     })
     const listFrom = (start: number): [Block, number] => {
-      const { indent, ordered } = items[start]!
+      const { indent, kind } = items[start]!
       const entries: Block[][] = []
+      const terms: Inline[][] = []
       let i = start
       while (i < items.length && items[i]!.indent >= indent) {
         const item = items[i]!
         if (item.indent > indent) {
           const [nested, next] = listFrom(i)
-          if (entries.length === 0) entries.push([])
+          if (entries.length === 0) {
+            entries.push([])
+            terms.push([])
+          }
           entries[entries.length - 1]!.push(nested)
           i = next
-        } else if (item.ordered !== ordered) break
+        } else if (item.kind !== kind) break
         else {
-          entries.push([plain(item.inlines)])
+          entries.push(item.inlines.length > 0 || kind !== 'terms' ? [plain(item.inlines)] : [])
+          terms.push(item.term)
           i += 1
         }
       }
-      const list: Block = ordered
-        ? { t: 'OrderedList', c: [[1, { t: 'Decimal' }, { t: 'Period' }], entries] }
-        : { t: 'BulletList', c: entries }
+      const list: Block =
+        kind === 'terms'
+          ? { t: 'DefinitionList', c: entries.map((entry, at) => [terms[at]!, [entry]]) }
+          : kind === 'ordered'
+            ? { t: 'OrderedList', c: [[1, { t: 'Decimal' }, { t: 'Period' }], entries] }
+            : { t: 'BulletList', c: entries }
       return [list, i]
     }
     const out: Block[] = []

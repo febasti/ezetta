@@ -59,6 +59,7 @@ export type Block =
   | { t: 'BlockQuote'; c: Block[] }
   | { t: 'BulletList'; c: Block[][] }
   | { t: 'OrderedList'; c: [[start: number, { t: 'Decimal' }, { t: 'Period' }], Block[][]] }
+  | { t: 'DefinitionList'; c: [term: Inline[], definitions: Block[][]][] }
   | { t: 'CodeBlock'; c: [Attr, string] }
   | { t: 'HorizontalRule' }
   | { t: 'RawBlock'; c: [format: string, text: string] }
