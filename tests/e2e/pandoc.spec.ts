@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -111,10 +111,27 @@ test('exports a Word file to the place asked for, and says what it could not tak
   }
 })
 
+/** A citation style that is told from every other: the title in braces. */
+const CSL = [
+  '<?xml version="1.0" encoding="utf-8"?>',
+  '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">',
+  '  <info><title>Test</title><id>ezetta-test</id><updated>2026-01-01T00:00:00+00:00</updated></info>',
+  '  <citation><layout prefix="{" suffix="}"><text variable="title"/></layout></citation>',
+  '  <bibliography><layout><text variable="title" prefix="WERK: "/></layout></bibliography>',
+  '</style>',
+  '',
+].join('\n')
+
 test('exports in the format the writer chooses, with what that format has', async () => {
   test.skip(!PANDOC, 'No Pandoc the export takes is installed')
+  const style = join(sandbox.base, 'Zeitschrift.csl')
+  await writeFile(style, CSL)
   const { app, page } = await launch(sandbox, {
-    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_EXPORT: target('html') },
+    env: {
+      EZETTA_PANDOC: PANDOC!,
+      EZETTA_TEST_PANDOC_EXPORT: target('html'),
+      EZETTA_TEST_PANDOC_STYLE: style,
+    },
   })
   try {
     await openSheet(page, 'methoden/design.typ')
@@ -127,12 +144,26 @@ test('exports in the format the writer chooses, with what that format has', asyn
       'HTML (.html)',
       'EPUB (.epub)',
     ])
+    const choose = (name: string) => dialog(page).getByRole('button', { name })
+    // LaTeX has a template for its look, and biblatex's styles for its citations.
+    await format.selectOption('latex')
+    await expect(choose('Vorlage wählen …')).toBeVisible()
+    await expect(choose('CSL-Datei wählen …')).toHaveCount(0)
     // Markdown has no file for its look, and only Word has comments of its own.
     await format.selectOption('markdown')
     await expect(dialog(page)).toContainText('Bilder und Literatur liegen in einem Ordner daneben.')
-    await expect(dialog(page).getByRole('button', { name: /wählen …$/ })).toHaveCount(0)
+    await expect(
+      dialog(page).getByRole('button', { name: /(Vorlage|Datei) wählen …$/ }),
+    ).toHaveCount(1)
     await format.selectOption('html')
-    await expect(dialog(page).getByRole('button', { name: 'CSS-Datei wählen …' })).toBeVisible()
+    await expect(choose('CSS-Datei wählen …')).toBeVisible()
+    // The citation style is the writer's own file, the same for every format that takes one.
+    await expect(dialog(page)).toContainText('Chicago (Autor, Jahr)')
+    await choose('CSL-Datei wählen …').click()
+    await expect(dialog(page)).toContainText('Zeitschrift.csl')
+    await format.selectOption('docx')
+    await expect(dialog(page)).toContainText('Zeitschrift.csl')
+    await format.selectOption('html')
     await dialog(page).getByRole('checkbox', { name: 'Kommentare als Fußnoten zeigen' }).check()
     await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
     await expect(dialog(page)).toContainText(`Gespeichert: ${target('html')}`)
@@ -141,6 +172,8 @@ test('exports in the format the writer chooses, with what that format has', asyn
     expect(html).toContain('<h1 id="sec-design">2 Design</h1>')
     // The comment is a footnote of the page.
     expect(html).toMatch(/<li id="fn\d"><p>offen</)
+    // The citation is written as the chosen style has it.
+    expect(html.replace(/<[^>]+>/g, '')).toContain('belegt {Eine Studie}')
   } finally {
     await app.close()
   }

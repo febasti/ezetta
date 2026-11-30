@@ -373,6 +373,8 @@ void app.whenReady().then(async () => {
       ),
     pickLook: (title, filterName, extensions) =>
       openPath(file(title, filterName, [...extensions]), 'EZETTA_TEST_PANDOC_LOOK'),
+    pickStyle: (title, filterName) =>
+      openPath(file(title, filterName, ['csl']), 'EZETTA_TEST_PANDOC_STYLE'),
     log,
   })
   proof.onState((state) => sendEvent(contents(), events.proof.statusChanged, { state }))

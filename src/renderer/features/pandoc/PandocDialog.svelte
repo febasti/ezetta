@@ -70,6 +70,10 @@
               {/if}
             {:else if result.reason === 'no_pandoc'}
               <Callout tone="danger">{i18n.t('pandoc.missing')}</Callout>
+            {:else if result.reason === 'no_style'}
+              <Callout tone="danger">
+                {i18n.t('pandoc.style.missing', { name: result.message })}
+              </Callout>
             {:else if result.reason === 'failed'}
               <Callout tone="danger">{i18n.t('pandoc.failed')}</Callout>
               {#if result.message}<p class="message selectable">{result.message}</p>{/if}
@@ -112,12 +116,36 @@
               hint={i18n.t(`pandoc.look.${kind}.hint`)}
             >
               <div class="look">
-                <span class="name">{pandoc.look ?? i18n.t('pandoc.look.standard')}</span>
+                <span class="name" class:own={pandoc.look !== null}>
+                  {pandoc.look ?? i18n.t('pandoc.look.standard')}
+                </span>
                 <Button size="sm" onclick={() => void pandoc.chooseLook(true)}>
                   {i18n.t(`pandoc.look.${kind}.choose`)}
                 </Button>
                 {#if pandoc.look}
                   <Button size="sm" variant="plain" onclick={() => void pandoc.chooseLook(false)}>
+                    {i18n.t('pandoc.look.reset')}
+                  </Button>
+                {/if}
+              </div>
+            </FormRow>
+          {/if}
+          {#if pandoc.styled}
+            <FormRow
+              label={i18n.t('pandoc.style')}
+              hint={i18n.t(
+                traits.citations === 'keys' ? 'pandoc.style.hint.keys' : 'pandoc.style.hint',
+              )}
+            >
+              <div class="look">
+                <span class="name" class:own={info.style !== null}>
+                  {info.style ?? i18n.t('pandoc.style.standard')}
+                </span>
+                <Button size="sm" onclick={() => void pandoc.chooseStyle(true)}>
+                  {i18n.t('pandoc.style.choose')}
+                </Button>
+                {#if info.style}
+                  <Button size="sm" variant="plain" onclick={() => void pandoc.chooseStyle(false)}>
                     {i18n.t('pandoc.look.reset')}
                   </Button>
                 {/if}
@@ -161,6 +189,10 @@
   }
   .name {
     overflow-wrap: anywhere;
+  }
+  /* The name of a file of the writer's own has the line to itself, its buttons below. */
+  .name.own {
+    flex-basis: 100%;
   }
   .checks {
     display: flex;

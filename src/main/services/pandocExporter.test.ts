@@ -109,11 +109,23 @@ async function project(): Promise<{ root: string; session: ProjectSession; targe
   return { root, session: await open(root), target: join(dir, 'out', 'Arbeit.docx') }
 }
 
+/** A citation style that is told from every other: the title in braces, "WERK:" before a work. */
+const CSL = [
+  '<?xml version="1.0" encoding="utf-8"?>',
+  '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">',
+  '  <info><title>Test</title><id>ezetta-test</id><updated>2026-01-01T00:00:00+00:00</updated></info>',
+  '  <citation><layout prefix="{" suffix="}" delimiter="; "><text variable="title"/></layout></citation>',
+  '  <bibliography><layout><text variable="title" prefix="WERK: "/></layout></bibliography>',
+  '</style>',
+  '',
+].join('\n')
+
 function exporter(
   session: ProjectSession,
   root: string,
   target: string | null,
   found: readonly string[] = candidates,
+  style: string | null = null,
 ) {
   const host = { session: () => session, root } as unknown as ProjectHost
   return createPandocExporter({
@@ -122,6 +134,7 @@ function exporter(
     typst,
     pickSavePath: () => Promise.resolve(target),
     pickLook: () => Promise.resolve(null),
+    pickStyle: () => Promise.resolve(style),
     log: () => undefined,
   })
 }
@@ -159,7 +172,7 @@ describe('without Pandoc', () => {
   it('says that Pandoc is missing, and exports nothing', async () => {
     const { root, session, target } = await project()
     const none = exporter(session, root, target, [join(root, 'no-such-pandoc')])
-    expect(await none.info()).toEqual({ state: 'missing', version: null, looks: {} })
+    expect(await none.info()).toEqual({ state: 'missing', version: null, looks: {}, style: null })
     expect(await none.run(REQUEST)).toEqual({
       ok: false,
       reason: 'no_pandoc',
@@ -319,6 +332,77 @@ describe('with Pandoc', () => {
     ])
     expect(text).toContain('(Arbeit-files/image-2.svg)')
     expect(text).not.toContain('custom-style')
+  })
+
+  /** The project with the writer's citation style chosen, exported in a format. */
+  async function styled(format: PandocFormat) {
+    const { root, session, target } = await project()
+    const style = join(dirname(root), 'Mein Stil.csl')
+    await writeFile(style, CSL)
+    const file = target.replace(/\.docx$/, `.${PANDOC_TRAITS[format].extension}`)
+    const pandocExport = exporter(session, root, file, candidates, style)
+    const choice = { choose: true, dialogTitle: 'Stil', filterName: 'CSL' }
+    expect(await pandocExport.style(choice)).toEqual({ style: 'Mein Stil.csl' })
+    expect((await pandocExport.info()).style).toBe('Mein Stil.csl')
+    return { pandocExport, file, style, run: () => pandocExport.run({ ...REQUEST, format }) }
+  }
+
+  it('writes citations and works in the citation style the writer chose', async ({ skip }) => {
+    if (!pandoc || typst === 'typst') skip()
+    for (const format of ['docx', 'html'] as const) {
+      const { file, run } = await styled(format)
+      const result = await run()
+      expect(result.ok, result.message).toBe(true)
+      // The page's text without its tags.
+      const text =
+        format === 'docx'
+          ? readBack(file).text
+          : (await readFile(file, 'utf8')).replace(/<[^>]+>/g, '')
+      expect(text).toContain('Beleg {Eine Studie}')
+      expect(text).toContain('WERK: Eine Studie')
+      expect(text).not.toContain('Smith 2020')
+      await rm(dir!, { recursive: true, force: true })
+    }
+  })
+
+  it('puts the citation style with a Markdown file, and leaves LaTeX to biblatex', async ({
+    skip,
+  }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const markdown = await styled('markdown')
+    expect((await markdown.run()).ok).toBe(true)
+    const text = await readFile(markdown.file, 'utf8')
+    expect(text).toContain('csl: Arbeit-files/citation-style.csl')
+    expect(text).toContain('Beleg [@smith2020, S. 4]')
+    expect(
+      await readFile(join(dirname(markdown.file), 'Arbeit-files', 'citation-style.csl'), 'utf8'),
+    ).toBe(CSL)
+    await rm(dir!, { recursive: true, force: true })
+    const latex = await styled('latex')
+    expect((await latex.run()).ok).toBe(true)
+    expect(await readFile(latex.file, 'utf8')).not.toContain('csl')
+    expect(await readdir(join(dirname(latex.file), 'Arbeit-files'))).not.toContain(
+      'citation-style.csl',
+    )
+  })
+
+  it('says when the citation style file is gone, and goes back to Pandoc’s own when asked', async ({
+    skip,
+  }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const { pandocExport, file, style, run } = await styled('html')
+    await rm(style)
+    expect(await run()).toEqual({
+      ok: false,
+      reason: 'no_style',
+      problems: [],
+      message: 'Mein Stil.csl',
+    })
+    expect(await pandocExport.style({ choose: false, dialogTitle: '', filterName: '' })).toEqual({
+      style: null,
+    })
+    expect((await run()).ok).toBe(true)
+    expect(await readFile(file, 'utf8')).toContain('Smith 2020')
   })
 
   it('exports HTML as one file that holds its images and its formulas', async ({ skip }) => {

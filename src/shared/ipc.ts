@@ -591,6 +591,18 @@ export const ipc = {
         .strict(),
       z.object({ look: z.string().max(300).nullable() }).strict(),
     ),
+    /** Asks for the citation style of the exports, a CSL file (`choose`), or goes back to Pandoc's own. */
+    style: defineInvoke(
+      'pandoc:style',
+      z
+        .object({
+          choose: z.boolean(),
+          dialogTitle: z.string().max(200),
+          filterName: z.string().max(100),
+        })
+        .strict(),
+      z.object({ style: z.string().max(300).nullable() }).strict(),
+    ),
     /** Asks where to save, then exports the project through Pandoc. */
     run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),
   },

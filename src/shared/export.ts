@@ -172,6 +172,8 @@ export const pandocInfoSchema = z
     version: z.string().max(40).nullable(),
     /** The name of the file that sets a format's look, for each format that has one chosen. */
     looks: z.record(z.string().max(20), z.string().max(300)),
+    /** The name of the citation style file (CSL) the writer chose, or null for Pandoc's own. */
+    style: z.string().max(300).nullable(),
   })
   .strict()
 
@@ -217,7 +219,8 @@ export const pandocResultSchema = z.discriminatedUnion('ok', [
   z
     .object({
       ok: z.literal(false),
-      reason: z.enum(['cancelled', 'no_pandoc', 'failed']),
+      /** `no_style`: the citation style file is gone; `message` is its name. */
+      reason: z.enum(['cancelled', 'no_pandoc', 'no_style', 'failed']),
       problems: z.array(pandocProblemSchema),
       message: z.string().max(2000),
     })

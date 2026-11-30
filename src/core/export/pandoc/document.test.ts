@@ -373,6 +373,15 @@ describe('references and citations', () => {
     ])
   })
 
+  it('names the citation style the writer chose, only when something is cited', () => {
+    const style = { csl: '/styles/journal.csl' }
+    expect(build('Ein Beleg @kant1784.', style).document.meta['csl']).toEqual({
+      t: 'MetaString',
+      c: '/styles/journal.csl',
+    })
+    expect(build('Kein Beleg.', style).document.meta['csl']).toBeUndefined()
+  })
+
   it('gives the bibliography a heading and a place, only when something is cited', () => {
     const cited = build('Text @kant1784.').document
     expect(cited.blocks.slice(-2).map((b) => b.t)).toEqual(['Header', 'Div'])

@@ -113,6 +113,10 @@ const DRAWN = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.pdf', '.webp']
 const PICTURE_PPI = 300
 /** The name of the bibliography file, in the temporary folder or beside the output. */
 const BIBLIOGRAPHY = 'bibliography.bib'
+/** The name of the citation style beside an output that names it. */
+const CITATION_STYLE = 'citation-style.csl'
+
+const nameOf = (path: string | null): string | null => (path === null ? null : basename(path))
 
 export interface PandocExporterDeps {
   host: ProjectHost
@@ -132,6 +136,8 @@ export interface PandocExporterDeps {
     filterName: string,
     extensions: readonly string[],
   ) => Promise<string | null>
+  /** Asks for the writer's citation style, a CSL file. */
+  pickStyle: (title: string, filterName: string) => Promise<string | null>
   log: (message: string, cause?: unknown) => void
 }
 
@@ -160,6 +166,10 @@ export function createPandocExporter(deps: PandocExporterDeps): {
     dialogTitle: string
     filterName: string
   }): Promise<{ look: string | null }>
+  /** Asks for the citation style of the project's exports (`choose`), or goes back to Pandoc's own. */
+  style(request: { choose: boolean; dialogTitle: string; filterName: string }): Promise<{
+    style: string | null
+  }>
   run(request: {
     format: PandocFormat
     marks: 'hide' | 'show'
@@ -175,6 +185,13 @@ export function createPandocExporter(deps: PandocExporterDeps): {
   const lookKey = (root: string, format: PandocFormat): string => `${root}\n${format}`
   const lookOf = (format: PandocFormat): string | null =>
     deps.host.root ? (looks.get(lookKey(deps.host.root, format)) ?? null) : null
+  /**
+   * The citation style (a CSL file), by project folder: one for every format whose citations
+   * Pandoc formats or a later program does. Remembered while the app runs.
+   */
+  const styles = new Map<string, string>()
+  const styleOf = (): string | null =>
+    deps.host.root ? (styles.get(deps.host.root) ?? null) : null
 
   /** A picture of one page the compiler sets from `source`, in `dir`; null when it fails. */
   async function picture(dir: string, name: string, source: string): Promise<string | null> {
@@ -277,7 +294,19 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         state: !found ? 'missing' : pandocSupported(found.version) ? 'ready' : 'old',
         version: found?.version ?? null,
         looks: chosen,
+        style: nameOf(styleOf()),
       }
+    },
+
+    async style(request) {
+      const root = deps.host.root
+      if (!root) throw new IpcFailure('no_project', 'No project is open')
+      if (!request.choose) styles.delete(root)
+      else {
+        const chosen = await deps.pickStyle(request.dialogTitle, request.filterName)
+        if (chosen !== null) styles.set(root, chosen)
+      }
+      return { style: nameOf(styleOf()) }
     },
 
     async look(request) {
@@ -305,6 +334,10 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         return { ok: false, reason: 'no_pandoc', ...none }
       const traits = PANDOC_TRAITS[request.format]
       const extension = traits.extension
+      // biblatex has styles of its own; every other format takes the writer's citation style.
+      const style = traits.citations === 'biblatex' ? null : styleOf()
+      if (style !== null && !(await stat(style).catch(() => null))?.isFile())
+        return { ok: false, reason: 'no_style', ...none, message: basename(style) }
       const target = await deps.pickSavePath(
         request.dialogTitle,
         request.filterName,
@@ -343,6 +376,14 @@ export function createPandocExporter(deps: PandocExporterDeps): {
             await writeFile(bibliography, sources.bibliography)
           }
         }
+        // Pandoc reads the style where it is; with citations that stay keys it goes with the
+        // output, for the program that formats them later.
+        let csl = style
+        if (style !== null && beside !== null && kept) {
+          await mkdir(join(dir, beside), { recursive: true })
+          await copyFile(style, join(dir, beside, CITATION_STYLE))
+          csl = `${beside}/${CITATION_STYLE}`
+        }
         const input: PandocInput = {
           title: sources.title,
           language: sources.language,
@@ -357,7 +398,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
           citations: traits.citations,
           works: sources.works,
           bibliography,
-          csl: null,
+          csl,
           biblioStyle: biblatexStyle(profile.citationStyle),
           blockQuoteMarks: sources.blockQuoteMarks,
           quoteStyle: sources.quoteStyle,
@@ -386,6 +427,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         await writeFile(join(dir, 'document.json'), JSON.stringify(built.document))
         // The bibliography is named only when something is cited.
         if (kept && built.document.meta['bibliography']) placed.push(BIBLIOGRAPHY)
+        if (kept && built.document.meta['csl']) placed.push(CITATION_STYLE)
         const header = pandocHeader(request.format, {
           listing: supplementsFor(sources.language).lst,
         })
