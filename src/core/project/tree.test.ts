@@ -131,6 +131,19 @@ describe('reconcile', () => {
     expect(warnings).toContainEqual({ kind: 'missing', path: 'weg' })
   })
 
+  it('takes a folder named like something every object has for a folder like any other', () => {
+    // Written as a computed key: a plain `__proto__:` in an object literal sets the prototype.
+    const odd = dir([], {
+      constructor: dir(['a.typ']),
+      toString: dir(),
+      ['__proto__']: dir(['b.typ']),
+    })
+    const { root, order } = reconcile(defaultManifest('T'), odd)
+    expect(root.children.map((c) => c.name)).toEqual(['__proto__', 'constructor', 'toString'])
+    expect(Object.keys(order).sort()).toEqual(['', '__proto__', 'constructor', 'toString'])
+    expect(findNode(root, '__proto__/b.typ')).toMatchObject({ kind: 'sheet' })
+  })
+
   it('handles an empty project', () => {
     const { root, warnings } = reconcile(defaultManifest('T'), emptyDisk())
     expect(root.children).toEqual([])

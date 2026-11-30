@@ -1,4 +1,5 @@
 import { conflictOrigin } from './conflicts'
+import { own } from '../own'
 import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
@@ -328,7 +329,7 @@ export class ProjectSession {
     const slots = {} as TiteleiSnapshot['slots']
     for (const slot of TITELEI_SLOTS) {
       const path = slotPath(slot)
-      const settings = this.manifest.items[path] ?? {}
+      const settings = own(this.manifest.items, path) ?? {}
       slots[slot] = this.slotFiles.has(slot)
         ? {
             kind: 'sheet',
@@ -562,7 +563,7 @@ export class ProjectSession {
       const target = join(parent, entry)
       if (target !== path) await this.fs.rename(projectFile(path), projectFile(target))
       const withOrder_ = this.withEffectiveOrder()
-      const index = (withOrder_.order[parent] ?? []).indexOf(basename(path))
+      const index = (own(withOrder_.order, parent) ?? []).indexOf(basename(path))
       this.manifest = moveEntry(withOrder_, path, target, index < 0 ? undefined : index)
       this.moveCaches(path, target)
       return ok({ path: target })
@@ -641,7 +642,7 @@ export class ProjectSession {
       if (!this.nodeOnDisk(targetPath)) return fail('not_found', targetPath)
       if (missingPath === targetPath) return fail('invalid_move', targetPath)
       const base = this.withEffectiveOrder()
-      const index = (base.order[dirname(missingPath)] ?? []).indexOf(basename(missingPath))
+      const index = (own(base.order, dirname(missingPath)) ?? []).indexOf(basename(missingPath))
       // A manifest-only move: position, settings, and everything below follow to the new path.
       const samePlace = dirname(missingPath) === dirname(targetPath) && index >= 0
       this.manifest = moveEntry(base, missingPath, targetPath, samePlace ? index : undefined)

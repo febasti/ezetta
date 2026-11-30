@@ -1,4 +1,5 @@
 import type { Manifest, Status } from './manifest'
+import { own, put } from '../own'
 import {
   compareNames,
   isSameOrBelow,
@@ -148,7 +149,7 @@ export function reconcile(
       if (!(folder === '' && name === MATERIAL)) onDisk.set(name, 'dir')
     for (const name of dir?.files ?? []) onDisk.set(name, 'file')
 
-    const listed = manifest.order[folder] ?? []
+    const listed = own(manifest.order, folder) ?? []
     const diskByKey = new Map([...onDisk.keys()].map((name) => [nameKey(name), name]))
     const seen = new Set<string>()
     const entries: string[] = []
@@ -179,7 +180,7 @@ export function reconcile(
       entries.push(name)
       known.add(nameKey(name))
     }
-    order[folder] = entries
+    put(order, folder, entries)
 
     const children: TreeNode[] = []
     let sheetCount = 0
@@ -187,12 +188,12 @@ export function reconcile(
     for (const name of entries) {
       const path = join(folder, name)
       const kind = onDisk.get(name)
-      const settings = manifest.items[path] ?? {}
-      const own = settings.export !== false
-      const inExport = parentInExport && own
+      const settings = own(manifest.items, path) ?? {}
+      const exported = settings.export !== false
+      const inExport = parentInExport && exported
       if (kind === 'dir') {
         const group = build(path, dir?.dirs.get(name) ?? null, inExport)
-        group.export = own
+        group.export = exported
         group.icon = settings.icon ?? null
         group.color = settings.color ?? null
         group.goal = settings.goal ?? null
@@ -207,7 +208,7 @@ export function reconcile(
           name: sheetTitle(name),
           status: settings.status ?? 'draft',
           goal: settings.goal ?? null,
-          export: own,
+          export: exported,
           inExport,
           ...stats,
         })
@@ -369,12 +370,15 @@ export function rewriteKeys(
 ): { order: Record<string, string[]>; items: Manifest['items'] } {
   const newOrder: Record<string, string[]> = {}
   for (const [folder, entries] of Object.entries(order)) {
-    newOrder[isSameOrBelow(folder, from) && folder !== '' ? rebase(folder, from, to) : folder] =
-      entries
+    put(
+      newOrder,
+      isSameOrBelow(folder, from) && folder !== '' ? rebase(folder, from, to) : folder,
+      entries,
+    )
   }
   const newItems: Manifest['items'] = {}
   for (const [path, settings] of Object.entries(items)) {
-    newItems[isSameOrBelow(path, from) ? rebase(path, from, to) : path] = settings
+    put(newItems, isSameOrBelow(path, from) ? rebase(path, from, to) : path, settings)
   }
   return { order: newOrder, items: newItems }
 }

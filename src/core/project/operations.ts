@@ -1,4 +1,5 @@
 import type { ItemSettings, Manifest } from './manifest'
+import { own, put } from '../own'
 import { basename, dirname, isSameOrBelow } from './paths'
 import { rewriteKeys } from './tree'
 
@@ -25,7 +26,10 @@ export function addEntry(
 ): Manifest {
   return {
     ...manifest,
-    order: { ...manifest.order, [folder]: insertAt(manifest.order[folder] ?? [], name, index) },
+    order: {
+      ...manifest.order,
+      [folder]: insertAt(own(manifest.order, folder) ?? [], name, index),
+    },
   }
 }
 
@@ -35,9 +39,17 @@ export function moveEntry(manifest: Manifest, from: string, to: string, index?: 
   const fromParent = dirname(from)
   const toParent = dirname(to)
   const order = { ...manifest.order }
-  order[fromParent] = (order[fromParent] ?? []).filter((entry) => entry !== basename(from))
+  put(
+    order,
+    fromParent,
+    (own(order, fromParent) ?? []).filter((entry) => entry !== basename(from)),
+  )
   const rewritten = rewriteKeys(order, manifest.items, from, to)
-  rewritten.order[toParent] = insertAt(rewritten.order[toParent] ?? [], basename(to), index)
+  put(
+    rewritten.order,
+    toParent,
+    insertAt(own(rewritten.order, toParent) ?? [], basename(to), index),
+  )
   return { ...manifest, order: rewritten.order, items: rewritten.items }
 }
 
@@ -47,11 +59,11 @@ export function removeEntry(manifest: Manifest, path: string): Manifest {
   const order: Record<string, string[]> = {}
   for (const [folder, entries] of Object.entries(manifest.order)) {
     if (folder !== '' && isSameOrBelow(folder, path)) continue
-    order[folder] = folder === parent ? entries.filter((e) => e !== basename(path)) : entries
+    put(order, folder, folder === parent ? entries.filter((e) => e !== basename(path)) : entries)
   }
   const items: Manifest['items'] = {}
   for (const [key, settings] of Object.entries(manifest.items)) {
-    if (!isSameOrBelow(key, path)) items[key] = settings
+    if (!isSameOrBelow(key, path)) put(items, key, settings)
   }
   return { ...manifest, order, items }
 }
@@ -62,7 +74,7 @@ export function patchItem(
   path: string,
   patch: Partial<Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color'>>,
 ): Manifest {
-  const next: ItemSettings = { ...manifest.items[path] }
+  const next: ItemSettings = { ...own(manifest.items, path) }
   for (const key of ['status', 'goal', 'export', 'icon', 'color'] as const) {
     if (!(key in patch)) continue
     const value = patch[key]
@@ -71,6 +83,6 @@ export function patchItem(
   }
   const items = { ...manifest.items }
   if (Object.keys(next).length === 0) delete items[path]
-  else items[path] = next
+  else put(items, path, next)
   return { ...manifest, items }
 }

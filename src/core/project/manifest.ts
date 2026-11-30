@@ -1,4 +1,5 @@
 import { parse, stringify } from 'smol-toml'
+import { put } from '../own'
 import { isTable } from '../toml'
 import type { TomlTable } from '../toml'
 import { checkBinding } from '../export/profile'
@@ -279,9 +280,9 @@ export function parseManifest(
   if (isTable(doc['order'])) {
     for (const [folder, list] of Object.entries(doc['order'])) {
       if (Array.isArray(list))
-        manifest.order[folder] = [
+        put(manifest.order, folder, [
           ...new Set(list.filter((e): e is string => typeof e === 'string')),
-        ]
+        ])
       else warnings.push(`order."${folder}" is not a list and was ignored`)
     }
   }
@@ -305,7 +306,7 @@ export function parseManifest(
         warnings.push(`items."${path}".color is invalid and was ignored`)
       const extra = takeKnown(raw, ['status', 'goal', 'export', 'icon', 'color'])
       if (Object.keys(extra).length > 0) item.extra = extra
-      manifest.items[path] = item
+      put(manifest.items, path, item)
     }
   }
   return { ok: true, value: { manifest, warnings } }

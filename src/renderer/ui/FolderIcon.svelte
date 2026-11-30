@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { own } from '@core/own'
   import { i18n } from '../i18n/i18n.svelte'
   import type { MessageKey } from '../i18n/translate'
   import { FOLDER_COLORS, FOLDER_ICON_COMPONENTS } from './folderIcons'
@@ -33,7 +34,8 @@
     size?: number
   }
   let { icon, color = null, size = 15 }: Props = $props()
-  const Component = $derived((icon && FOLDER_ICON_COMPONENTS[icon]) || IconFolder)
+  // An id the app does not know (a project file from elsewhere) is the plain folder.
+  const Component = $derived((icon && own(FOLDER_ICON_COMPONENTS, icon)) || IconFolder)
 </script>
 
 <span class="folder-icon" style:color={folderColor(color)}>

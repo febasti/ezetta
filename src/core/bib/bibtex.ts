@@ -124,7 +124,7 @@ export function latexToText(raw: string): string {
         const accent = word.length === 1 ? ACCENTS[word] : undefined
         i += 1 + word.length
         if (accent) out += argument() + accent
-        else if (word in LETTERS) {
+        else if (Object.hasOwn(LETTERS, word)) {
           out += LETTERS[word]
           if (raw[i] === '{' && raw[i + 1] === '}') i += 2
           else if (raw[i] === ' ') i += 1

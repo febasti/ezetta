@@ -411,6 +411,26 @@ describe('structure operations', () => {
     })
   })
 
+  it('takes a group named like something every object has, and finds it again', async () => {
+    const odd = ['constructor', 'toString', '__proto__']
+    for (const name of odd) {
+      expectOk(await session.createGroup('', name))
+      expectOk(await session.createSheet(name, 'Blatt'))
+    }
+    const names = (s: ProjectSession): string[] => s.snapshot().tree.children.map((c) => c.name)
+    expect(names(session).slice(-3)).toEqual(odd)
+    // The project file holds them: a second opening shows every group with its sheet, in order.
+    const again = await open(fs)
+    expect(names(again).slice(-3)).toEqual(odd)
+    for (const name of odd)
+      expect(findNode(again.snapshot().tree, `${name}/Blatt.typ`)).toMatchObject({ kind: 'sheet' })
+    expectOk(await again.setItem('constructor', { icon: 'book' }))
+    expectOk(await again.rename('constructor', 'Kapitel'))
+    expectOk(await again.remove('toString'))
+    expect(names(again).slice(-2)).toEqual(['Kapitel', '__proto__'])
+    expect(findNode(again.snapshot().tree, 'Kapitel')).toMatchObject({ icon: 'book' })
+  })
+
   it('serializes overlapping commands', async () => {
     const results = await Promise.all([
       session.createSheet('', 'A'),

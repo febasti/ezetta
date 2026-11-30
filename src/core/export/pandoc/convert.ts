@@ -1,6 +1,7 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { authorText, yearText } from '../../bib/cite'
 import type { BibEntry } from '../../bib/bibtex'
+import { own } from '../../own'
 import { parseArgs, stringValue } from '../../typst/args'
 import { hasWords } from '../../typst/captions'
 import { scanCitations } from '../../typst/citations'
@@ -865,7 +866,7 @@ export class SheetConverter {
       const size: [string, string][] = height && !height.endsWith('%') ? [['height', height]] : []
       return [image(attr('', [], size), words(figure.alt ?? ''), source)]
     }
-    const wrapper = WRAPPERS[name]
+    const wrapper = own(WRAPPERS, name)
     if (wrapper) return [{ t: wrapper, c: inner() }]
     if (name === 'highlight') return this.highlighted(inner())
     if (name === 'linebreak') return [LINE_BREAK]
