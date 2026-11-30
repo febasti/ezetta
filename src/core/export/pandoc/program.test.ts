@@ -38,10 +38,15 @@ describe('the version', () => {
     expect(parsePandocVersion('typst 0.15.1')).toBeNull()
   })
 
-  it('is new enough from 3.0 on', () => {
-    expect(pandocSupported('3.0')).toBe(true)
-    expect(pandocSupported('3.1.6.2')).toBe(true)
+  it('is new enough from 3.6.4 on', () => {
+    expect(pandocSupported('3.6.4')).toBe(true)
+    expect(pandocSupported('3.6.4.1')).toBe(true)
+    expect(pandocSupported('3.7')).toBe(true)
+    expect(pandocSupported('3.14')).toBe(true)
     expect(pandocSupported('4.0')).toBe(true)
+    expect(pandocSupported('3.6.3')).toBe(false)
+    expect(pandocSupported('3.6')).toBe(false)
+    expect(pandocSupported('3.1.6.2')).toBe(false)
     expect(pandocSupported('2.19.2')).toBe(false)
   })
 })

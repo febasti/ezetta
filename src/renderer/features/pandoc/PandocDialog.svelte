@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MIN_PANDOC } from '@core/export/pandoc/program'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
@@ -40,7 +41,7 @@
         <Callout tone="warning">
           {info.state === 'missing'
             ? i18n.t('pandoc.missing')
-            : i18n.t('pandoc.old', { version: info.version ?? '' })}
+            : i18n.t('pandoc.old', { version: info.version ?? '', needed: MIN_PANDOC.join('.') })}
         </Callout>
         <p class="note">{i18n.t('pandoc.install')}</p>
         <div class="actions">

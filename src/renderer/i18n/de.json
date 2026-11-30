@@ -438,7 +438,7 @@
   "pandoc.title": "Als Word exportieren",
   "pandoc.intro": "Die Word-Datei enthält den Text und seine Gliederung, nicht das Layout einer Vorlage. Was in Word geändert wird, kommt nicht ins Projekt zurück.",
   "pandoc.missing": "Pandoc wurde auf diesem Computer nicht gefunden.",
-  "pandoc.old": "Pandoc {version} ist zu alt: Der Export braucht Version 3.0 oder neuer.",
+  "pandoc.old": "Pandoc {version} ist zu alt: Der Export braucht Version {needed} oder neuer.",
   "pandoc.install": "Pandoc ist ein freies Programm, das Texte in andere Formate umwandelt. Dieser Export braucht es. Nach der Installation genügt „Erneut prüfen“.",
   "pandoc.install.open": "Zur Installation von Pandoc",
   "pandoc.check": "Erneut prüfen",

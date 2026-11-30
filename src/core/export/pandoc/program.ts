@@ -3,8 +3,12 @@
  * is not part of the app; the writer installs it.
  */
 
-/** The oldest Pandoc whose document format the export writes (pandoc-types 1.23). */
-export const MIN_PANDOC = [3, 0] as const
+/**
+ * The oldest Pandoc the export takes. Its document format (pandoc-types 1.23) is read from 3.0 on,
+ * but older versions read the formulas wrongly and say nothing: before 3.1.12 the bar of
+ * `overline(x)` stands under the letter, and before 3.6.4 a matrix loses its brackets.
+ */
+export const MIN_PANDOC = [3, 6, 4] as const
 
 export const PANDOC_URL = 'https://pandoc.org/installing.html'
 
@@ -50,8 +54,12 @@ export function parsePandocVersion(output: string): string | null {
 
 /** Whether a version is new enough for the export. */
 export function pandocSupported(version: string): boolean {
-  const [major = 0, minor = 0] = version.split('.').map(Number)
-  return major > MIN_PANDOC[0] || (major === MIN_PANDOC[0] && minor >= MIN_PANDOC[1])
+  const parts = version.split('.').map(Number)
+  for (const [index, needed] of MIN_PANDOC.entries()) {
+    const part = parts[index] ?? 0
+    if (part !== needed) return part > needed
+  }
+  return true
 }
 
 export type PandocFormat = 'docx'

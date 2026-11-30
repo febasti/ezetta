@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { buildPandoc } from '@core/export/pandoc/document'
-import { pandocCandidates } from '@core/export/pandoc/program'
+import { pandocCandidates, pandocSupported } from '@core/export/pandoc/program'
 import { ProjectSession } from '@core/project/session'
 import { EXAMPLE_LANGUAGES } from './exampleProject'
 import { findTypst } from './mathRenderer'
@@ -14,8 +14,8 @@ import type { ProjectHost } from './projectHost'
 import { createRootedFs } from './rootedFs'
 
 /**
- * The export through Pandoc, with the real Pandoc where one is installed (`EZETTA_PANDOC` names
- * another); the tests that need it are skipped without. The Word files it writes are read back
+ * The export through Pandoc, with the real Pandoc where one the export takes is installed
+ * (`EZETTA_PANDOC` names another); the tests that need it are skipped without. The Word files it writes are read back
  * with Pandoc itself.
  */
 
@@ -30,7 +30,8 @@ const EXAMPLES = resolve('examples')
 
 let pandoc: PandocProgram | null = null
 beforeAll(async () => {
-  pandoc = await findPandoc(candidates)
+  const found = await findPandoc(candidates)
+  pandoc = found && pandocSupported(found.version) ? found : null
 })
 
 /** A 1 × 1 PNG. */

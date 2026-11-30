@@ -4,10 +4,11 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { pandocSupported, parsePandocVersion } from '../../src/core/export/pandoc/program'
 import { createSandbox, launch, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
-/** The Pandoc of this machine, where one is installed. */
+/** The Pandoc of this machine, where one the export takes is installed. */
 const PANDOC: string | null = (() => {
   const named = process.env['EZETTA_PANDOC']
   const found = [
@@ -16,7 +17,16 @@ const PANDOC: string | null = (() => {
     '/usr/local/bin/pandoc',
     '/usr/bin/pandoc',
   ]
-  return found.find((path) => existsSync(path)) ?? null
+  const usable = (path: string): boolean => {
+    if (!existsSync(path)) return false
+    try {
+      const version = parsePandocVersion(execFileSync(path, ['--version'], { encoding: 'utf8' }))
+      return version !== null && pandocSupported(version)
+    } catch {
+      return false
+    }
+  }
+  return found.find(usable) ?? null
 })()
 
 test.describe.configure({ timeout: 90_000 })
@@ -63,7 +73,7 @@ test('says that Pandoc is missing, and how to get it', async () => {
 })
 
 test('exports a Word file to the place asked for, and says what it could not take', async () => {
-  test.skip(!PANDOC, 'Pandoc is not installed')
+  test.skip(!PANDOC, 'No Pandoc the export takes is installed')
   const { app, page } = await launch(sandbox, {
     env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_EXPORT: target() },
   })
