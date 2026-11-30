@@ -463,15 +463,27 @@ class EditorStore {
     }, 250)
   }
 
-  /** Discards the editor's text and shows what is on disk. */
-  async reload(): Promise<void> {
-    if (this.path === null) return
-    const result = await call(window.api.project.readSheet({ path: this.path }))
-    if (result === null) return
+  /**
+   * Shows what is on disk in place of the editor's text. The writer asks for that in a conflict,
+   * and gives up their edits by it. A reload the app makes by itself (`keepEdits`: the file
+   * changed outside while nothing was unsaved) gives up none: what was typed while the file was
+   * being read stays, and makes it a conflict the writer decides.
+   */
+  async reload(options: { keepEdits?: boolean } = {}): Promise<void> {
+    const path = this.path
+    if (path === null) return
+    const result = await call(window.api.project.readSheet({ path }))
+    // Another sheet took the editor while the file was read: this text is not for it.
+    if (result === null || this.path !== path) return
+    if (options.keepEdits && this.saver.hasPending) {
+      this.conflict = true
+      this.saver.pause()
+      return
+    }
     this.saver.discard() // also resumes autosave
     this.conflict = false
     this.overwriteNext = false
-    this.base = { path: this.path, hash: contentHash(result.content) }
+    this.base = { path, hash: contentHash(result.content) }
     this.initial = result.content
     this.handle?.setContent(result.content)
     this.liveStats = analyzeSheet(result.content)
@@ -494,7 +506,7 @@ class EditorStore {
       // Do not let a timer save overwrite the other version before the writer has chosen.
       this.conflict = true
       this.saver.pause()
-    } else void this.reload()
+    } else void this.reload({ keepEdits: true })
   }
 
   /** A group or sheet was renamed or moved inside the app. */
