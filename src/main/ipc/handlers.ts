@@ -3,6 +3,7 @@ import type { Handlers } from '@shared/ipc'
 import type { AppMenu, MenuSpecItem } from '@shared/menu'
 import type { LookupRequest, LookupResult } from '@core/thesaurus/lookup'
 import { IpcFailure } from '@shared/ipc'
+import { readableViewValues } from '@shared/settings'
 import type { UnsavedQuestion } from '../flush'
 import { isAllowedExternalUrl } from '../security/external'
 import { unwrap } from '../services/projectHost'
@@ -107,6 +108,18 @@ export function createHandlers({
       about: () => about(),
       revealLog: () => {
         revealLog()
+        return {}
+      },
+      viewSettings: () => {
+        const values = settings.viewSettings()
+        return {
+          theme: settings.appTheme(),
+          values: values === null ? null : readableViewValues(values),
+        }
+      },
+      setViewSettings: async ({ values }) => {
+        if (!(await settings.setViewSettings(values)))
+          throw new IpcFailure('invalid_request', 'More settings than the app keeps')
         return {}
       },
       launchBehavior: () => ({ reopenLast: settings.reopensLastProject() }),

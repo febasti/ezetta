@@ -2,7 +2,15 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { AUTOSAVE_SETTLE_MS, createSandbox, fileText, launchAt, MOD, quietFor } from './helpers'
+import {
+  AUTOSAVE_SETTLE_MS,
+  createSandbox,
+  fileText,
+  launchAt,
+  MOD,
+  quietFor,
+  settingsFile,
+} from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -28,7 +36,9 @@ const row = (page: Page, name: string): Locator =>
     .filter({ has: page.getByText(name, { exact: true }) })
 /** The button with a command's shortcut: the last one of its row (a reset button comes before it). */
 const shortcutOf = (page: Page, name: string): Locator => row(page, name).getByRole('button').last()
-const stored = (page: Page) => page.evaluate(() => localStorage.getItem('keybindings'))
+/** The shortcuts the writer changed, as the app's settings file has them (null: none). */
+const stored = async (): Promise<unknown> =>
+  (await settingsFile(sandbox)).view?.['keybindings'] ?? null
 
 async function openShortcuts(page: Page): Promise<void> {
   await page.keyboard.press(`${MOD}+,`)
@@ -81,7 +91,7 @@ test('a new shortcut for a text command works at once, the old one does not, and
     await openShortcuts(page)
     await record(page, 'Wichtig (fett)', `${MOD}+Alt+j`)
     await expect(shortcutOf(page, 'Wichtig (fett)')).toHaveText(keys('J', { alt: true }))
-    expect(JSON.parse((await stored(page))!)).toEqual({ 'editor-strong': { key: 'j', alt: true } })
+    await expect.poll(stored).toEqual({ 'editor-strong': { key: 'j', alt: true } })
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)
 
@@ -107,7 +117,7 @@ test('a new shortcut for a text command works at once, the old one does not, and
       .getByRole('button', { name: /zurücksetzen/ })
       .click()
     await expect(shortcutOf(page, 'Wichtig (fett)')).toHaveText(keys('B'))
-    expect(await stored(page)).toBeNull()
+    await expect.poll(stored).toBeNull()
   } finally {
     await app.close()
   }
@@ -127,7 +137,7 @@ test('a combination another command has is taken over only when asked', async ()
     // Cancel: nothing changed.
     await dialog(page).getByRole('button', { name: 'Abbrechen' }).click()
     await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText(keys('F', { alt: true }))
-    expect(await stored(page)).toBeNull()
+    await expect.poll(stored).toBeNull()
 
     // Reassign: the footnote loses it, the search has it.
     await record(page, 'Suchen', `${MOD}+Alt+f`)
@@ -150,7 +160,7 @@ test('a combination another command has is taken over only when asked', async ()
     await dialog(page).getByRole('button', { name: 'Alle zurücksetzen' }).click()
     await expect(shortcutOf(page, 'Suchen')).toHaveText(keys('F'))
     await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText(keys('F', { alt: true }))
-    expect(await stored(page)).toBeNull()
+    await expect.poll(stored).toBeNull()
   } finally {
     await app.close()
   }
@@ -178,7 +188,7 @@ test('the system’s own keys are refused, Backspace takes a shortcut off, and E
     await shortcutOf(page, 'Wichtig (fett)').click()
     await page.keyboard.press('Backspace')
     await expect(shortcutOf(page, 'Wichtig (fett)')).toHaveText('Kein Kürzel')
-    expect(JSON.parse((await stored(page))!)).toEqual({ 'editor-strong': null })
+    await expect.poll(stored).toEqual({ 'editor-strong': null })
   } finally {
     await app.close()
   }

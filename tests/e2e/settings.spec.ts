@@ -2,7 +2,16 @@ import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { AUTOSAVE_SETTLE_MS, createSandbox, launchAt, MOD, openSheet, quietFor } from './helpers'
+import {
+  AUTOSAVE_SETTLE_MS,
+  createSandbox,
+  launch,
+  launchAt,
+  MOD,
+  openSheet,
+  quietFor,
+  settingsFile,
+} from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -106,18 +115,112 @@ test('theme and language change at once and are stored', async () => {
     )
     await dialog(page).getByRole('radio', { name: 'Dunkel' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    // What is chosen is stored, so the next start has it.
-    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark')
+    // What is chosen is in the app's settings file, so the next start has it.
+    await expect.poll(async () => (await settingsFile(sandbox)).theme).toBe('dark')
     // Back to the system's: the window follows the system again, which is light in the tests.
     await dialog(page).getByRole('radio', { name: 'Wie das System' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('system')
+    await expect.poll(async () => (await settingsFile(sandbox)).theme).toBe('system')
     // The first field of the general tab, found by place: its label changes with the language.
     await dialog(page).getByRole('tab', { name: 'Allgemein' }).click()
     await dialog(page).locator('select').first().selectOption('en')
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   } finally {
     await app.close()
+  }
+})
+
+test('what the writer chose is in the settings file, and there at the next start', async () => {
+  const first = await open()
+  try {
+    await first.page.keyboard.press(`${MOD}+,`)
+    await dialog(first.page).locator('select').first().selectOption('en')
+    await expect(first.page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+    // Closed at once: the choice of the last moment is written with the closing.
+  } finally {
+    await first.app.close()
+  }
+  expect((await settingsFile(sandbox)).view).toMatchObject({ locale: 'en' })
+
+  const second = await open()
+  try {
+    // In English from the first moment, not after a look at the settings.
+    await expect(second.page.locator('html')).toHaveAttribute('lang', 'en')
+    await second.page.keyboard.press(`${MOD}+,`)
+    await expect(second.page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+    // The page keeps nothing of its own beside the file.
+    const own = await second.page.evaluate(() =>
+      ['locale', 'theme', 'keybindings', 'font-size'].filter(
+        (name) => localStorage.getItem(name) !== null,
+      ),
+    )
+    expect(own).toEqual([])
+  } finally {
+    await second.app.close()
+  }
+})
+
+test('settings an earlier version kept in the browser storage are carried over, once', async () => {
+  const file = join(sandbox.userData, 'settings.json')
+  const first = await launch(sandbox)
+  try {
+    await expect.poll(async () => (await settingsFile(sandbox)).view).toBeDefined()
+    // What a version before this one left in the page's own storage.
+    await first.page.evaluate(() => {
+      localStorage.setItem('locale', 'en')
+      localStorage.setItem('theme', 'dark')
+      localStorage.setItem('font-size', '21')
+      localStorage.setItem('ui.rightSidebarVisible', 'true')
+      localStorage.setItem('ui.rightTab', '"stats"')
+      localStorage.setItem('keybindings', '{"editor-strong":{"key":"j","alt":true}}')
+      localStorage.setItem('not-the-apps', 'stays')
+    })
+    await first.app.evaluate(({ session }) => session.defaultSession.flushStorageData())
+  } finally {
+    await first.app.close()
+  }
+  // And its settings file, which said nothing of the window.
+  const before = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+  delete before['view']
+  await writeFile(file, JSON.stringify(before))
+
+  const second = await launch(sandbox)
+  try {
+    // The start has them already: the language, the size of the writing, the sidebar and its tab.
+    await expect(second.page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(second.page.locator('aside.right')).toBeVisible()
+    await expect(
+      second.page.locator('aside.right').getByRole('tab', { selected: true }),
+    ).toHaveText(/Statistics/)
+    // The theme was the main process's to keep all along; the storage's copy is not asked.
+    await expect(second.page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await expect
+      .poll(async () => (await settingsFile(sandbox)).view)
+      .toMatchObject({
+        locale: 'en',
+        'font-size': '21',
+        'ui.rightSidebarVisible': true,
+        'ui.rightTab': 'stats',
+        keybindings: { 'editor-strong': { key: 'j', alt: true } },
+      })
+    // They are moved, not copied: the storage keeps only what was never the app's.
+    await expect
+      .poll(() => second.page.evaluate(() => Object.keys(localStorage).sort()))
+      .toEqual(['not-the-apps'])
+    // A size chosen now is kept as a number, in place of the text of before.
+    await second.page.keyboard.press(`${MOD}+,`)
+    await expect(second.page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+  } finally {
+    await second.app.close()
+  }
+
+  // The next start reads the file, and the storage is not looked at again.
+  const third = await launch(sandbox)
+  try {
+    await expect(third.page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(third.page.locator('aside.right')).toBeVisible()
+  } finally {
+    await third.app.close()
   }
 })
 

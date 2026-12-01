@@ -120,11 +120,17 @@ test('without a project the window is a small fixed launcher, and a project open
 test('in the smallest window the editor keeps its width, nothing runs over, and the columns come back when it grows', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {})
   try {
-    await page.evaluate(() => {
-      localStorage.setItem('ui.rightSidebarVisible', 'true')
-      for (const key of ['groupsWidth', 'sheetsWidth', 'rightWidth'])
-        localStorage.setItem(`ui.${key}`, '520')
-    })
+    // The window as it was left: the right sidebar open, and every column at its widest.
+    await page.evaluate(() =>
+      window.api.app.setViewSettings({
+        values: {
+          'ui.rightSidebarVisible': true,
+          'ui.groupsWidth': 520,
+          'ui.sheetsWidth': 520,
+          'ui.rightWidth': 520,
+        },
+      }),
+    )
     await page.reload()
     await openSheet(page, 'methoden/design.typ')
     // The page takes the size from the test's viewport, as the window's would.

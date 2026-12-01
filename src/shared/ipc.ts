@@ -52,6 +52,7 @@ import {
   proofStateSchema,
   proofWordsSchema,
 } from './proof'
+import { viewValuesSchema } from './settings'
 
 export const IPC_API_VERSION = 1
 
@@ -148,6 +149,9 @@ const isEventDef = (node: EventDef | EventTree): node is EventDef => typeof node
 const relPath = z.string().max(1000)
 const name = z.string().max(200)
 const empty = z.object({}).strict()
+
+/** The app's theme; `system` follows the system's light or dark appearance. */
+const appTheme = z.enum(['light', 'dark', 'sepia', 'system'])
 /** A project snapshot, or null when the writer cancelled a dialog. */
 const maybeSnapshot = z.object({ snapshot: snapshotSchema.nullable() }).strict()
 const withSnapshot = z.object({ snapshot: snapshotSchema }).strict()
@@ -275,7 +279,24 @@ export const ipc = {
      * `system` follows the system's light or dark appearance. */
     setAppearance: defineInvoke(
       'app:set-appearance',
-      z.object({ theme: z.enum(['light', 'dark', 'sepia', 'system']) }).strict(),
+      z.object({ theme: appTheme }).strict(),
+      empty,
+    ),
+    /**
+     * What the window keeps from one start to the next (`shared/settings.ts`), read once when the
+     * page loads, before it draws. `theme` is the one the main process knows of itself
+     * (`setAppearance`). `values` is null when none were ever saved here: the page then carries
+     * over what an earlier version kept in the browser's own storage.
+     */
+    viewSettings: defineInvoke(
+      'app:view-settings',
+      empty,
+      z.object({ theme: appTheme.nullable(), values: viewValuesSchema.nullable() }).strict(),
+    ),
+    /** Saves some of these values; null takes one out. */
+    setViewSettings: defineInvoke(
+      'app:set-view-settings',
+      z.object({ values: viewValuesSchema }).strict(),
       empty,
     ),
     /** What the app does at the start: open the project that was open last, or show the welcome screen. */

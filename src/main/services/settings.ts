@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { own, put } from '@core/own'
+import { viewValuesFit } from '@shared/settings'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
 
 export interface RecentProject {
@@ -37,11 +39,21 @@ export interface WindowState {
 export type AppTheme = 'light' | 'dark' | 'sepia' | 'system'
 const THEMES: readonly AppTheme[] = ['light', 'dark', 'sepia', 'system']
 
+/** What the window keeps (`shared/settings.ts`): values by name, which only the page reads. */
+export type ViewSettings = Record<string, unknown>
+
+/** The names this version writes into the file. Any other belongs to a later version. */
+const KNOWN = ['recent', 'words', 'backups', 'window', 'theme', 'reopenLast', 'computer', 'view']
+
 /**
  * App-level settings in the user data folder. A missing file means the defaults. A file that can no
  * longer be read as settings (cut off by a crash of the computer, half synced) means the defaults
  * too, but it is moved aside first and never written over: the personal dictionary and the backup
  * folders are the writer's, and may still be got out of it by hand.
+ *
+ * This is the one place the app keeps its own settings in. The page has none of its own: what the
+ * window remembers (language, writing face, shortcuts, its columns) is the `view` here, which the
+ * page reads at its start and writes through the main process.
  */
 export class SettingsStore {
   private recent: RecentProject[] = []
@@ -56,6 +68,10 @@ export class SettingsStore {
   private reopenLast = false
   /** What names this computer in the versions of a project (see `ProjectHistory`). */
   private computer: string | null = null
+  /** What the window keeps. Null while none was ever saved here (a file from before it had any). */
+  private view: ViewSettings | null = null
+  /** What a later version of the app wrote into the file: kept as it is, and written back. */
+  private extra: Record<string, unknown> = {}
   private readonly file: string
 
   constructor(
@@ -122,6 +138,15 @@ export class SettingsStore {
       const computer = (data as { computer?: unknown }).computer
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
+      const view = (data as { view?: unknown }).view
+      this.view = null
+      if (view && typeof view === 'object' && !Array.isArray(view)) {
+        this.view = {}
+        for (const [name, value] of Object.entries(view)) put(this.view, name, value)
+      }
+      this.extra = {}
+      for (const [name, value] of Object.entries(data))
+        if (!KNOWN.includes(name)) put(this.extra, name, value)
     } catch (cause) {
       this.recent = []
       this.words = []
@@ -130,6 +155,8 @@ export class SettingsStore {
       this.theme = null
       this.reopenLast = false
       this.computer = null
+      this.view = null
+      this.extra = {}
       // An empty file holds nothing to keep.
       if (text.trim() !== '') await this.setAside(cause)
     }
@@ -176,6 +203,38 @@ export class SettingsStore {
     if (this.theme === theme) return
     this.theme = theme
     await this.save()
+  }
+
+  /** What the window keeps, or null when none was ever saved here. */
+  viewSettings(): Readonly<ViewSettings> | null {
+    return this.view
+  }
+
+  /**
+   * Sets some of the window's values; null takes one out. An empty change still makes the list.
+   * False, and nothing is changed, when the list would become more than the file keeps: each
+   * change is checked where it comes in, but many of them must not add up without end.
+   */
+  async setViewSettings(values: Readonly<ViewSettings>): Promise<boolean> {
+    const next: ViewSettings = {}
+    for (const [name, value] of Object.entries(this.view ?? {})) put(next, name, value)
+    let changed = this.view === null
+    for (const [name, value] of Object.entries(values)) {
+      const before = own(next, name)
+      if (value === null) {
+        if (before === undefined) continue
+        delete next[name]
+      } else {
+        if (JSON.stringify(before) === JSON.stringify(value)) continue
+        put<unknown>(next, name, value)
+      }
+      changed = true
+    }
+    if (!changed) return true
+    if (!viewValuesFit(next)) return false
+    this.view = next
+    await this.save()
+    return true
   }
 
   reopensLastProject(): boolean {
@@ -235,6 +294,7 @@ export class SettingsStore {
         this.file,
         JSON.stringify(
           {
+            ...this.extra,
             recent: this.recent,
             words: this.words,
             backups: this.backups,
@@ -242,6 +302,7 @@ export class SettingsStore {
             theme: this.theme,
             reopenLast: this.reopenLast,
             computer: this.computer,
+            ...(this.view ? { view: this.view } : {}),
           },
           null,
           2,

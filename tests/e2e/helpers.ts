@@ -94,6 +94,18 @@ export = false
   return { base, projectDir, userData: join(base, 'userdata') }
 }
 
+/**
+ * The app's settings file as it is on disk now ({} before the app wrote one). What the window
+ * keeps (language, writing face, shortcuts, its columns) is its `view`, saved a moment after a
+ * change: a test asks with `expect.poll`.
+ */
+export async function settingsFile(
+  sandbox: Sandbox,
+): Promise<{ theme?: string; view?: Record<string, unknown> }> {
+  const text = await readFile(join(sandbox.userData, 'settings.json'), 'utf8').catch(() => '{}')
+  return JSON.parse(text) as { theme?: string; view?: Record<string, unknown> }
+}
+
 export async function launch(
   sandbox: Sandbox,
   options: { project?: boolean; env?: Record<string, string> } = {},

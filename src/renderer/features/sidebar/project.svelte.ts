@@ -17,12 +17,16 @@ import type {
 } from '@shared/project'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
+import { flushSettings } from '../../lib/settings'
 import type { DropSlot } from '../../lib/dropSlot'
 import { confirmDialog, promptDialog } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import type { KeptState } from '../editor/editorSession.svelte'
 import { split } from '../editor/split.svelte'
+
+/** How long a closing window waits for its own settings to be saved. */
+const SETTINGS_AT_CLOSE_MS = 1000
 
 const asGroup = (node: TreeNodeDto | null): GroupNodeDto | null =>
   node?.kind === 'group' ? node : null
@@ -171,7 +175,13 @@ class ProjectStore {
             }
           : null
       void window.api.app.flushStarted({ pending })
-      void editor.flush().finally(() => {
+      // The window's own settings with the text (a column moved a moment ago is not sent yet),
+      // but the closing waits for the text only: the settings get a second.
+      const settings = Promise.race([
+        flushSettings(),
+        new Promise<void>((done) => setTimeout(done, SETTINGS_AT_CLOSE_MS)),
+      ])
+      void Promise.allSettled([editor.flush(), settings]).then(() => {
         const path = editor.path
         const unsaved =
           editor.hasUnsaved && path !== null

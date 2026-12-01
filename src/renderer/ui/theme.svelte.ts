@@ -1,26 +1,11 @@
+import { storedTheme } from '../lib/settings'
+
 export type Theme = 'light' | 'dark' | 'sepia'
 
 export const THEMES: readonly Theme[] = ['light', 'dark', 'sepia']
 
 /** What the writer chooses: a theme, or the system's light or dark appearance, followed as it changes. */
 export type ThemeChoice = Theme | 'system'
-
-function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
-  try {
-    const value = localStorage.getItem(key)
-    return allowed.find((candidate) => candidate === value) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-
-function persist(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // not persisted; applies for this session only
-  }
-}
 
 /** The choices the writer is offered; sepia stays defined but is not offered yet. */
 export const OFFERED_THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system']
@@ -31,11 +16,17 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
  * (the main process sets it so), so this is read then, and only then. */
 const systemTheme = (): Theme => (dark.matches ? 'dark' : 'light')
 
-const initialChoice = stored<ThemeChoice>('theme', [...THEMES, 'system'], 'system')
+/** The choice of last time, which the main process keeps (it is told every new one below). */
+const kept = storedTheme()
+const initialChoice: ThemeChoice =
+  [...THEMES, 'system' as const].find((candidate) => candidate === kept) ?? 'system'
 let choice = $state<ThemeChoice>(initialChoice)
 let theme = $state<Theme>(initialChoice === 'system' ? systemTheme() : initialChoice)
 
-/** The window's own parts (traffic lights, native menus) take the theme too; the gallery has no window. */
+/**
+ * The window's own parts (traffic lights, native menus) take the theme too, and the main process
+ * keeps it for the next start. The gallery has no window, and its theme holds while it is open.
+ */
 const tellWindow = (next: ThemeChoice): void =>
   void (window as { api?: Window['api'] }).api?.app.setAppearance({ theme: next })
 
@@ -68,7 +59,6 @@ export const appearance = {
   },
   set choice(next: ThemeChoice) {
     choice = next
-    persist('theme', next)
     tellWindow(next)
     // Before the window follows the system again, the query still answers for the old theme; its
     // change event brings the right one once it does.

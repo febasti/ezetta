@@ -2,6 +2,7 @@ import { i18n } from '../i18n/i18n.svelte'
 import type { MessageKey } from '../i18n/translate'
 import { EDITOR_MIN, fitColumns, SPLIT_PANE_MIN } from './layout'
 import type { Column } from './layout'
+import { persist as keep, stored as kept } from './settings'
 
 export interface ConfirmRequest {
   title: string
@@ -36,7 +37,7 @@ export type FootnoteMode = 'margin' | 'list' | 'cards'
  * margin.
  */
 function footnoteModeFromStore(): FootnoteMode {
-  const mode = stored<string>('footnoteMode', 'margin')
+  const mode = storedOf<FootnoteMode>('footnoteMode', ['margin', 'list', 'cards'], 'margin')
   if (mode === 'list' || mode === 'cards') return mode
   return stored('notesPanel', false) ? 'list' : 'margin'
 }
@@ -46,6 +47,7 @@ export type RightTab = 'literature' | 'proof' | 'stats' | 'notes'
 
 /** What a list of the right sidebar looks at: the open sheet, the selected group, or the project. */
 export type Scope = 'sheet' | 'group' | 'project'
+const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
 
 /** What the Notizen tab lists. */
 export type AnnotationFilter = 'all' | 'comments' | 'highlights'
@@ -53,27 +55,33 @@ export type AnnotationFilter = 'all' | 'comments' | 'highlights'
 /** Where comments are shown and written: in the text at their place, or beside it in the margin. */
 export type CommentMode = 'text' | 'margin'
 
-function stored<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(`ui.${key}`)
-    return raw === null ? fallback : (JSON.parse(raw) as T)
-  } catch {
-    return fallback
-  }
+/**
+ * How the window was left, and the switches of the editor: kept with the app's settings
+ * (`lib/settings.ts`) under `ui.<name>`. A value counts only if it is of the kind it has to be:
+ * the settings file can be edited by hand.
+ */
+function stored(key: string, fallback: boolean): boolean
+function stored(key: string, fallback: number): number
+function stored(key: string, fallback: boolean | number): boolean | number {
+  const value = kept(`ui.${key}`)
+  if (typeof fallback === 'boolean') return typeof value === 'boolean' ? value : fallback
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+/** A stored choice among a few names. */
+function storedOf<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  const value = kept(`ui.${key}`)
+  return allowed.find((candidate) => candidate === value) ?? fallback
 }
 
 function persist(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(`ui.${key}`, JSON.stringify(value))
-  } catch {
-    // not persisted; applies for this session only
-  }
+  keep(`ui.${key}`, value)
 }
 
 export type PreviewZoom = 'width' | 'page' | number
 
 function previewZoomFromStore(): PreviewZoom {
-  const zoom = stored<unknown>('previewZoom', 'width')
+  const zoom = kept('ui.previewZoom')
   if (zoom === 'page' || zoom === 'width') return zoom
   return typeof zoom === 'number' && zoom >= 0.25 && zoom <= 4 ? zoom : 'width'
 }
@@ -105,16 +113,24 @@ export const ui = $state({
   rightSidebarVisible: stored('rightSidebarVisible', false),
   rightSidebarWidth: clampWidth(stored('rightWidth', 300), 'right'),
   /** What the Literatur tab covers. */
-  literatureScope: stored<'sheet' | 'group' | 'project'>('literatureScope', 'sheet'),
+  literatureScope: storedOf<Scope>('literatureScope', SCOPES, 'sheet'),
   /** The tab of the right sidebar: the cited works, or the spelling and grammar issues. */
   /** The scope of the Notizen tab: the open sheet, the selected group, or the project. */
-  annotationScope: stored<Scope>('annotationScope', 'sheet'),
+  annotationScope: storedOf<Scope>('annotationScope', SCOPES, 'sheet'),
   /** What the Notizen tab lists: the comments, the highlights, or both. */
-  annotationFilter: stored<AnnotationFilter>('annotationFilter', 'all'),
-  rightTab: stored<RightTab>('rightTab', 'literature'),
+  annotationFilter: storedOf<AnnotationFilter>(
+    'annotationFilter',
+    ['all', 'comments', 'highlights'],
+    'all',
+  ),
+  rightTab: storedOf<RightTab>('rightTab', ['literature', 'proof', 'stats', 'notes'], 'literature'),
   /** The sidebar beside the export preview's pages, and what it shows: the pages small, or the headings. */
   previewSidebarVisible: stored('previewSidebarVisible', false),
-  previewSidebarTab: stored<'pages' | 'outline'>('previewSidebarTab', 'pages'),
+  previewSidebarTab: storedOf<'pages' | 'outline'>(
+    'previewSidebarTab',
+    ['pages', 'outline'],
+    'pages',
+  ),
   /** The zoom of the export preview: the page's width or the whole page in view, or a factor of its real size. */
   previewZoom: previewZoomFromStore(),
   confirm: null as ConfirmRequest | null,
@@ -135,9 +151,7 @@ export const ui = $state({
   /** Where footnotes show: in the margin, or in the text. */
   footnoteMode: footnoteModeFromStore(),
   /** Where comments show: in the text, or beside it. */
-  commentMode: (stored<string>('commentMode', 'text') === 'margin'
-    ? 'margin'
-    : 'text') as CommentMode,
+  commentMode: storedOf<CommentMode>('commentMode', ['text', 'margin'], 'text'),
   /** Where the text column sits while the margin column is shown, for the header to line up with. */
   column: null as { left: number; width: number } | null,
 })

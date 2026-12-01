@@ -113,3 +113,126 @@ describe('SettingsStore', () => {
     expect(await readdir(dir)).toEqual(['settings.json'])
   })
 })
+
+describe('what the window keeps', () => {
+  it('is nothing known until it is saved once, also as an empty list', async () => {
+    const store = await loaded()
+    expect(store.viewSettings()).toBeNull()
+    // A file from before the window kept anything here says nothing of it.
+    await store.addPersonalWord('Schorn')
+    expect((await loaded()).viewSettings()).toBeNull()
+    expect(JSON.parse(await readFile(file(), 'utf8'))).not.toHaveProperty('view')
+    // The first save makes the list, with nothing in it when there is nothing.
+    await store.setViewSettings({})
+    expect((await loaded()).viewSettings()).toEqual({})
+  })
+
+  it('keeps values by name, changes some and takes some out', async () => {
+    const store = await loaded()
+    await store.setViewSettings({
+      locale: 'de',
+      'font-size': 17,
+      'ui.groupsVisible': false,
+      keybindings: { 'editor-strong': { key: 'j', alt: true }, 'editor-emph': null },
+    })
+    await store.setViewSettings({ 'font-size': 19, 'ui.groupsVisible': null, 'ui.gone': null })
+    const again = await loaded()
+    expect(again.viewSettings()).toEqual({
+      locale: 'de',
+      'font-size': 19,
+      keybindings: { 'editor-strong': { key: 'j', alt: true }, 'editor-emph': null },
+    })
+    // Beside the other settings, in the one file.
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toMatchObject({
+      words: [],
+      view: { locale: 'de', 'font-size': 19 },
+    })
+  })
+
+  it('writes the file only when a value is another', async () => {
+    const store = await loaded()
+    await store.setViewSettings({ locale: 'de', keybindings: { a: { key: 'j' } } })
+    await writeFile(file(), 'marked')
+    await store.setViewSettings({ locale: 'de' })
+    await store.setViewSettings({ keybindings: { a: { key: 'j' } }, 'ui.gone': null })
+    await store.setViewSettings({})
+    expect(await readFile(file(), 'utf8')).toBe('marked')
+    await store.setViewSettings({ locale: 'en' })
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toMatchObject({ view: { locale: 'en' } })
+  })
+
+  it('holds a value under any name, also one that every object has', async () => {
+    const store = await loaded()
+    expect(store.viewSettings()).toBeNull()
+    await store.setViewSettings({ constructor: 'c', toString: 't' })
+    const again = await loaded()
+    expect(again.viewSettings()).toEqual({ constructor: 'c', toString: 't' })
+    await again.setViewSettings({ constructor: null, valueOf: null })
+    expect((await loaded()).viewSettings()).toEqual({ toString: 't' })
+  })
+
+  it('takes no change that would make the list more than the file keeps', async () => {
+    const store = await loaded()
+    expect(await store.setViewSettings({ locale: 'de' })).toBe(true)
+    // Each change is small enough; together they would not be.
+    for (let round = 0; round < 3; round += 1) {
+      const more = Object.fromEntries(
+        Array.from({ length: 120 }, (_, i) => [`ui.k${round}x${i}`, i]),
+      )
+      expect(await store.setViewSettings(more)).toBe(round < 2)
+    }
+    const kept = (await loaded()).viewSettings()!
+    expect(Object.keys(kept)).toHaveLength(241)
+    // Taking values out is still a change it takes.
+    expect(await store.setViewSettings({ 'ui.k0x0': null, locale: 'en' })).toBe(true)
+    expect((await loaded()).viewSettings()).toMatchObject({ locale: 'en' })
+  })
+
+  it('reads a list that is no list as none', async () => {
+    for (const view of ['text', 7, ['a'], null]) {
+      await writeFile(file(), JSON.stringify({ words: ['gut'], view }))
+      const store = await loaded()
+      expect(store.viewSettings()).toBeNull()
+      expect(store.personalWords()).toEqual(['gut'])
+    }
+  })
+})
+
+describe('what a later version of the app wrote into the file', () => {
+  it('is kept as it is when this version saves', async () => {
+    await writeFile(
+      file(),
+      JSON.stringify({
+        words: ['gut'],
+        theme: 'dark',
+        sync: { server: 'https://example.org', every: 5 },
+        welcomed: true,
+        view: { locale: 'de', 'ui.newThing': { a: 1 } },
+      }),
+    )
+    const store = await loaded()
+    await store.addPersonalWord('neu')
+    await store.setViewSettings({ 'font-size': 17 })
+    await store.setAppTheme('light')
+    expect(JSON.parse(await readFile(file(), 'utf8'))).toMatchObject({
+      words: ['gut', 'neu'],
+      theme: 'light',
+      sync: { server: 'https://example.org', every: 5 },
+      welcomed: true,
+      view: { locale: 'de', 'ui.newThing': { a: 1 }, 'font-size': 17 },
+    })
+    // A name of its own is this version's, whatever the file had there before.
+    expect((await loaded()).personalWords()).toEqual(['gut', 'neu'])
+  })
+
+  it('is forgotten with a file that is set aside', async () => {
+    await writeFile(file(), JSON.stringify({ sync: { every: 5 }, view: { locale: 'de' } }))
+    const store = await loaded()
+    await writeFile(file(), '{"sync": {"every": 5')
+    await store.load()
+    await store.addPersonalWord('neu')
+    const written = JSON.parse(await readFile(file(), 'utf8')) as Record<string, unknown>
+    expect(written).not.toHaveProperty('sync')
+    expect(written).not.toHaveProperty('view')
+  })
+})

@@ -1,11 +1,12 @@
+import { persist as keep, stored } from './settings'
 import { parseShortcut, sameShortcut } from './shortcut'
 import type { Shortcut } from './shortcut'
 
 /**
  * The shortcuts the writer has chosen for the app's commands, over the defaults the
  * commands carry. A command is in here when its shortcut differs from its default: with a new
- * shortcut, or with `null` when the writer took it off. Kept like the other app settings, in the
- * browser storage of the renderer.
+ * shortcut, or with `null` when the writer took it off. Kept with the app's settings
+ * (`lib/settings.ts`).
  */
 
 const KEY = 'keybindings'
@@ -13,30 +14,22 @@ const KEY = 'keybindings'
 type Overrides = Record<string, Shortcut | null>
 
 function load(): Overrides {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
-    const out: Overrides = {}
-    for (const [id, value] of Object.entries(raw)) {
-      if (value === null) out[id] = null
-      else {
-        const shortcut = parseShortcut(value)
-        if (shortcut) out[id] = shortcut
-      }
+  const raw = stored(KEY)
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
+  const out: Overrides = {}
+  for (const [id, value] of Object.entries(raw)) {
+    if (value === null) out[id] = null
+    else {
+      const shortcut = parseShortcut(value)
+      if (shortcut) out[id] = shortcut
     }
-    return out
-  } catch {
-    return {}
   }
+  return out
 }
 
+/** With no shortcut changed, nothing is kept. */
 function persist(value: Overrides): void {
-  try {
-    if (Object.keys(value).length === 0) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, JSON.stringify(value))
-  } catch {
-    // not kept; applies for this session only
-  }
+  keep(KEY, Object.keys(value).length === 0 ? undefined : value)
 }
 
 let overrides = $state<Overrides>(load())

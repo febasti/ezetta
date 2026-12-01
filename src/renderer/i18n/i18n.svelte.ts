@@ -1,15 +1,13 @@
+import { persist, stored } from '../lib/settings'
 import { detectLocale, translate } from './translate'
 import type { Locale, MessageKey } from './translate'
 
-const STORAGE_KEY = 'locale'
+/** The language the writer chose is one of the app's settings (`lib/settings.ts`). */
+const KEY = 'locale'
 
 function initialLocale(): Locale {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored === 'de' || stored === 'en') return stored
-  } catch {
-    // storage unavailable: fall through to detection
-  }
+  const kept = stored(KEY)
+  if (kept === 'de' || kept === 'en') return kept
   return detectLocale(navigator.languages)
 }
 
@@ -23,11 +21,7 @@ export const i18n = {
   set locale(next: Locale) {
     locale = next
     document.documentElement.lang = next
-    try {
-      localStorage.setItem(STORAGE_KEY, next)
-    } catch {
-      // not persisted; the choice still applies for this session
-    }
+    persist(KEY, next)
   },
   t(key: MessageKey, params?: Record<string, string | number>): string {
     return translate(locale, key, params)
