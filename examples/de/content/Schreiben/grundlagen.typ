@@ -5,6 +5,8 @@ Beim Schreiben bleibt der Text, was er ist: Absätze mit Überschriften. Das Ges
 Die Eingabetaste beginnt einen neuen Absatz. Eine neue Zeile im selben Absatz, etwa in einer Anschrift oder einem Gedicht, entsteht mit Umschalt und Eingabe, \
 so wie hier.
 
+Text, den du aus einer Webseite, einem Textprogramm oder einer PDF-Datei einfügst, wird zu Absätzen: Seine Absätze kommen mit, die Zeilenumbrüche mitten im Satz nicht. Zeichen, die in Typst etwas bedeuten, wie \# oder \@, werden dabei geschützt, damit sie als Text stehen bleiben.
+
 Ein Schrägstrich am Anfang einer Zeile öffnet ein Menü mit allem, was ein Absatz sein kann und was sich einfügen lässt: Überschriften, Listen, Zitate, Fußnoten, Bilder, Tabellen, Formeln und mehr. Weitere Buchstaben grenzen es ein, „/tab“ etwa auf die Tabelle. Dort steht auch der Trenner, der zwei Teile eines Textes voneinander absetzt, wie hier:
 
 #divider()

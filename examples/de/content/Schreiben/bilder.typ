@@ -3,28 +3,31 @@
 Bilder, Tabellen und Formeln bekommen eine Nummer, und im Text verweist du mit einem Querverweis auf sie, der sich mitnummeriert, wenn sich etwas verschiebt. Abbildung, Tabelle und Formel stehen im Menü „Einfügen“ und in der Leiste. Wie du ein Bild einfügst, bleibt dir überlassen: durch einen Dialog, mit Einfügen aus der Zwischenablage oder indem du eine Datei in den Text ziehst; Ezetta legt sie im Ordner `assets` ab.
 
 #figure(
-  image("assets/stichprobe.svg", width: 60%),
-  caption: [Verteilung der Teilnehmenden],
-) <fig-stichprobe>
+  image("assets/ezetta.png", width: 30%),
+  caption: [Das Zeichen von Ezetta],
+) <fig-logo>
 
-@fig-stichprobe zeigt, wie sich die Teilnehmenden auf vier Gruppen verteilen. Die genauen Zahlen stehen in @tbl-gruppen. Ein Klick auf einen Querverweis öffnet die Liste aller Ziele im Projekt, ein Klick auf „Querverweis“ in der Leiste fügt einen neuen ein.
+@fig-logo zeigt das Zeichen des Programms, ein Bild im PNG-Format. Ein Klick auf ein Bild zeigt seine Werkzeuge: Dort stellst du die Breite ein oder ersetzt das Bild durch ein anderes. Die Beschriftung schreibst du direkt unter das Bild. Ohne Beschriftung hat ein Bild keine Nummer, und kein Querverweis kann auf es zeigen. Ein kleines Bild kann auch mitten in einer Zeile stehen, so wie hier #box(image("assets/ezetta.png", height: 1em)), über „Bild im Text …“ im Menü „Bild“ der Leiste.
+
+Ein Klick auf einen Querverweis öffnet die Liste aller Ziele im Projekt, ein Klick auf „Querverweis“ in der Leiste fügt einen neuen ein. Der Verweis zeigt schon im Editor, was das PDF drucken wird, etwa „Abbildung 1“, und zählt mit, wenn sich etwas verschiebt. Die Bilder des Fensters in diesem Projekt sind Bildschirmfotos, und @tbl-bilder zählt sie auf.
 
 == Tabellen <sec-tabellen>
 
-Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte. In einer Zelle schreibst du wie im Text: Belege, Querverweise, Fußnoten, Formeln, Zitate und Code fügst du über die Leiste ein, und sie sehen aus und verhalten sich wie dort. Die Prüfung liest die Zellen mit.
+Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte. Eine neue Tabelle wählst du in ihrer Größe aus einem kleinen Raster in der Leiste. In einer Zelle schreibst du wie im Text: Belege, Querverweise, Fußnoten, Formeln, Zitate und Code fügst du über die Leiste ein, und sie sehen aus und verhalten sich wie dort. Die Prüfung liest die Zellen mit.
 
 #figure(
   table(
     columns: (1fr, auto, auto),
-    align: (left, right, right),
-    table.header[Gruppe][n][Anteil],
-    [A], [8], [23 %],
-    [B], [12], [34 %],
-    [C], [10], [29 %],
-    [D, mit $n < 10$ (siehe @fig-stichprobe)], [5], [14 %],
+    align: (left, left, right),
+    table.header[Abbildung][Format][Breite],
+    [Das Zeichen, quadratisch mit $b = h$ (@fig-logo)], [PNG], [30 %],
+    [Das Fenster (@fig-fenster)], [PNG], [100 %],
+    [Die Einstellungen (@fig-einstellungen)], [PNG], [60 %],
+    [Export und Vorlagen (@fig-export)], [PNG], [100 %],
+    [Versionen (@fig-versionen)], [PNG], [75 %],
   ),
-  caption: [Teilnehmende nach Gruppe],
-) <tbl-gruppen>
+  caption: [Die Abbildungen dieses Projekts],
+) <tbl-bilder>
 
 Zellen lassen sich verbinden: Wähle mehrere aus, indem du über sie ziehst oder mit gedrückter Umschalttaste klickst, und klicke in der Leiste auf „Zellen verbinden“. Eine Zeile oberhalb der Kopfzeile wird eine zweite Kopfzeile. Eine „Zwischenüberschrift“ benennt die Zeilen, die auf sie folgen, und „Fußzeile“ macht die letzte Zeile zum Abschluss der Tabelle, etwa für eine Summe, wie in @tbl-werte. Welche Linien dazu gehören, bestimmt die Vorlage. Eine Tabelle, die länger ist als eine Seite, läuft im PDF über die Seiten weiter, mit ihrer Kopfzeile oben und ihrer Fußzeile unten auf jeder.
 

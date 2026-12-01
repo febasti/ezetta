@@ -27,7 +27,7 @@ dictionary = "dictionary.txt"
 
 [order]
 "" = ["Start", "Schreiben", "Ausgabe"]
-"Start" = ["willkommen.typ", "aufbau.typ"]
+"Start" = ["willkommen.typ", "aufbau.typ", "einstellungen.typ"]
 "Schreiben" = ["grundlagen.typ", "belege.typ", "fussnoten.typ", "zitate.typ", "bilder.typ", "pruefen.typ", "ideen.typ"]
 "Ausgabe" = ["export.typ", "sicherung.typ"]
 ":material" = ["Notizen"]
@@ -38,6 +38,9 @@ status = "final"
 
 [items."Start/aufbau.typ"]
 status = "final"
+
+[items."Start/einstellungen.typ"]
+status = "revised"
 
 [items.Schreiben]
 goal = 1500

@@ -6,4 +6,4 @@ With a right click on a word you open the synonyms in the form the sentence need
 
 == Keeping an overview <sec-overview>
 
-The outline shows all headings in the order of the document, numbered as the template numbers them; skipped levels are marked. The statistics summarize the first lines of all sheets. And search (Cmd+F) finds in the sheet as you expect.
+The outline shows all headings in the order of the document, numbered as the template numbers them; skipped levels are marked. The statistics summarize the first lines of all sheets. And search (Cmd+F, Ctrl+F elsewhere) finds in the sheet as you expect; with Shift+Cmd+R it replaces too, if you like with whole words only, by case or with a regular expression.

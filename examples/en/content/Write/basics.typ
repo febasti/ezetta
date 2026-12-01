@@ -5,6 +5,8 @@ While writing, the text stays what it is: paragraphs with headings. Styling is l
 The Enter key starts a new paragraph. A new line in the same paragraph, as in an address or a poem, comes with Shift and Enter, \
 like here.
 
+Text you paste from a web page, a word processor or a PDF file becomes paragraphs: its paragraphs come along, the line breaks in the middle of a sentence do not. Characters that mean something in Typst, such as \# or \@, are protected so that they stay text.
+
 A slash at the start of a line opens a menu of everything a paragraph can be and everything that can be inserted: headings, lists, quotes, footnotes, images, tables, formulas and more. Further letters narrow it down, "/tab" to the table, for instance. It also has the divider, which sets two parts of a text apart, as here:
 
 #divider()

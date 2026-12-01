@@ -2,9 +2,16 @@
 
 The finished document comes from the export: project menu, "Export as PDF …" (Shift+Cmd+E). The dialog shows the templates as small pictures on the left, their settings in the middle and a preview of the pages on the right, which updates when you change something. A template decides everything that belongs to the look: paper, margins, typefaces, headings, quotations, tables, headers and footers.
 
-Twenty-five templates come with the program. Some are made for academic texts, such as Monograph, Journal, Manuscript and Technical report. Others follow typographers, such as Bodoni, Tschichold and Tufte, and still others are meant for other things, such as Novel, Manual and Gazette. The program brings their typefaces with it. Pick one, look at the preview and switch. From a template you can make a copy of your own and change it element by element, from the body text to the page number.
+#figure(
+  image("assets/export.png", width: 100%),
+  caption: [Export and templates: on the left the templates and elements, in the middle their values, on the right the pages],
+) <fig-export>
 
-Some things the document sets itself, with a template that comes with the program as well: the binding offset, the line spacing, hyphenation, the citation style and which parts are printed, such as the table of contents. All of them are under "Document Setup", and each one also on the page of the element it is about, under "For this document".
+The preview sets the pages as they will be in the PDF (@fig-export). You zoom them with the bar above the pages, with Cmd and plus or minus (Ctrl elsewhere) or with two fingers on the trackpad. Its sidebar shows the pages small or the headings, and a click jumps there.
+
+Twenty-five templates come with the program. Some are made for academic texts, such as Monograph, Journal, Manuscript and Technical report. Others follow typographers, such as Bodoni, Tschichold and Tufte, and still others are meant for other things, such as Novel, Manual and Gazette. The program brings their typefaces with it. Pick one, look at the preview and switch. From a template you can make a copy of your own and change it element by element, from the body text to the page number. Each element has a small picture that shows which value does what. For the typeface you take one of those that come with the program or any that is installed on the computer; what it lacks, a bold weight or small caps, say, is greyed out and you are told. You save a template of your own with "Save as file …" and pass it on; "Load from file …" takes it in on another computer.
+
+Some things the document sets itself, with a template that comes with the program as well: the paper (A4, A5, Letter or a size of its own, upright or across) and whether the pages are set single or facing, the binding offset, the line spacing, hyphenation, the citation style and which parts are printed, such as the table of contents. All of them are under "Document Setup", and each one also on the page of the element it is about, under "For this document". A template gives its margins as shares of the page and the longest line its text may have, so it fits another paper as well.
 
 Besides the templates that come with the program, Ezetta takes Typst templates that are not made for it, such as those from Typst Universe, from your university or from a journal. You add them among the templates, under "Typst Templates". Such a template has no elements to set. You set it up in its main file, which hands the title, the authors and your text to the template, and you see the pages beside it. With it the project can also be saved as a Typst folder, which needs no Ezetta. What a Typst template needs, Typst fetches from the internet.
 

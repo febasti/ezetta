@@ -53,6 +53,24 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['an epigraph', /<epigraph>/],
   ['a block quotation with its translation', /\] <translation>/],
   ['a figure with an image', /#figure\(\s*image\("assets\/[^"]+"/],
+  ['the logo of the app as a figure', /image\("assets\/ezetta\.png"/],
+  ['an image in the text', /#box\(image\("assets\/[^"]+", height: /],
+  [
+    'screenshots of the window, the settings, the export and the versions',
+    /(?=[\s\S]*assets\/(fenster|window)\.png)(?=[\s\S]*assets\/(einstellungen|settings)\.png)(?=[\s\S]*assets\/export\.png)(?=[\s\S]*assets\/(versionen|versions)\.png)/,
+  ],
+  [
+    'the settings: the theme, the writing face, the writing focus and the shortcuts',
+    /(„Darstellung“|"Appearance")[\s\S]*(Schreibfokus|writing focus)[\s\S]*(„Tastenkürzel“|"Shortcuts")/,
+  ],
+  ['search and replace', /Umschalt\+Cmd\+R|Shift\+Cmd\+R/],
+  ["the document's paper", /(Papier|paper) \(A4, A5, Letter/],
+  ['the zoom and the sidebar of the preview', /(Vorschau|preview)[^\n]*(vergrößerst|zoom)/],
+  ['a template saved to a file and loaded', /„Als Datei speichern …“|"Save as file …"/],
+  [
+    'a project in a synced folder, with its conflicts',
+    /(Syncthing)[\s\S]*(„Zwei Fassungen“|"Two versions")/,
+  ],
   ['a table', /table\.header/],
   [
     'a table with merged cells and a header of two rows',

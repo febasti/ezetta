@@ -3,28 +3,31 @@
 Pictures, tables and formulas get a number, and in the text you point to them with a cross-reference that is renumbered when something moves. Figure, table and formula are in the menu "Insert" and in the bar. How you put in a picture is up to you: through a dialog, by pasting from the clipboard or by dragging a file into the text; Ezetta stores it in the folder `assets`.
 
 #figure(
-  image("assets/sample.svg", width: 60%),
-  caption: [Distribution of the participants],
-) <fig-sample>
+  image("assets/ezetta.png", width: 30%),
+  caption: [The Ezetta logo],
+) <fig-logo>
 
-@fig-sample shows how the participants are spread over four groups. The exact numbers are in @tbl-groups. A click on a cross-reference opens the list of all targets in the project, and a click on "Cross-reference" in the bar inserts a new one.
+@fig-logo shows the program's logo, a picture in PNG format. A click on a picture shows its tools: there you set the width or replace the picture with another. You write the caption right below the picture. Without a caption a picture has no number, and no cross-reference can point to it. A small picture can also stand in the middle of a line, like this one #box(image("assets/ezetta.png", height: 1em)), through "Image in the text …" in the menu "Image" in the bar.
+
+A click on a cross-reference opens the list of all targets in the project, and a click on "Cross-reference" in the bar inserts a new one. The reference shows in the editor what the PDF will print, "Figure 1" for instance, and counts along when something moves. The pictures of the window in this project are screenshots, and @tbl-pictures lists them.
 
 == Tables <sec-tables>
 
-You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted. A column is as wide as its content. With "Stretch column" it takes the room the others leave, and the table is as wide as the text, like the first column here. You write in a cell as in the text: citations, cross-references, footnotes, formulas, quotes and code are inserted with the bar, and they look and behave as they do there. The spelling and grammar check reads the cells too.
+You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted. A column is as wide as its content. With "Stretch column" it takes the room the others leave, and the table is as wide as the text, like the first column here. A new table is chosen in its size from a small grid in the bar. You write in a cell as in the text: citations, cross-references, footnotes, formulas, quotes and code are inserted with the bar, and they look and behave as they do there. The spelling and grammar check reads the cells too.
 
 #figure(
   table(
     columns: (1fr, auto, auto),
-    align: (left, right, right),
-    table.header[Group][n][Share],
-    [A], [8], [23 %],
-    [B], [12], [34 %],
-    [C], [10], [29 %],
-    [D, with $n < 10$ (see @fig-sample)], [5], [14 %],
+    align: (left, left, right),
+    table.header[Figure][Format][Width],
+    [The logo, square with $w = h$ (@fig-logo)], [PNG], [30 %],
+    [The window (@fig-window)], [PNG], [100 %],
+    [The settings (@fig-settings)], [PNG], [60 %],
+    [Export and templates (@fig-export)], [PNG], [100 %],
+    [Versions (@fig-versions)], [PNG], [75 %],
   ),
-  caption: [Participants by group],
-) <tbl-groups>
+  caption: [The figures of this project],
+) <tbl-pictures>
 
 Cells can be merged: choose several by dragging over them or by clicking with Shift held down, and click "Merge cells" in the bar. A row above the header row is a second header row. A "Subheading" names the rows that follow it, and "Footer row" makes the last row the close of the table, for a sum, say, as in @tbl-scores. Which lines go with them is the template's. A table that is longer than a page goes on over the pages in the PDF, with its header row at the top and its footer row at the foot of each.
 
