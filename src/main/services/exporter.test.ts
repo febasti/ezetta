@@ -614,6 +614,29 @@ describe.skipIf(!installed)('the places of the elements with the real Typst comp
     const chapter = result.outline.find((h) => h.text === 'Kapitel')!
     expect(result.places['initial']![0]!.page).toBe(chapter.page)
     expect(result.places['initial']![0]!.y).toBeGreaterThan(chapter.y)
+    // Looking for the first paragraph leaves a table whole that stands in no figure: its cells are
+    // not text to read through.
+    expect(result.places['table']).toHaveLength(2)
+  })
+
+  it('sets no initial in a chapter that begins with a table, and leaves the table whole', async () => {
+    const { root, session } = await project({
+      'alles/alles.typ': [
+        '= Kapitel',
+        '',
+        '#table(columns: 2, [Eins], [Zwei])',
+        '',
+        '#grid(columns: 2, [Drei], [Vier])',
+        '',
+        'Ein Absatz danach.',
+      ].join('\n'),
+    })
+    const profile = { ...defaultProfile('apa-7'), template: 'aldus' }
+    const result = await exporter(session, root, null).preview(profile)
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    expect(result.places['table']).toHaveLength(1)
+    expect(result.places['initial']).toEqual([])
   })
 })
 

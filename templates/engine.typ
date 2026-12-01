@@ -60,6 +60,9 @@
 // of the text. A paragraph that does not begin with a letter (a quotation mark, a formula) is
 // `fallback`, as it was.
 #let space-element = [ ].func()
+// Pieces of text one after the other, as a sheet or a paragraph is: what may be read piece by
+// piece. A table, a grid or a stack has children too, but they are its cells, not text in a row.
+#let sequence-element = ([a] + [b]).func()
 #let atoms(body) = {
   if body.func() == text {
     let out = ()
@@ -68,7 +71,7 @@
       if word != "" { out.push(text(word)) }
     }
     out
-  } else if body.has("children") { body.children.map(atoms).flatten() }
+  } else if body.func() == sequence-element { body.children.map(atoms).flatten() }
   else if body.func() in (emph, strong) { atoms(body.body).map(a => if a.func() == space-element { a } else { (body.func())(a) }) }
   else if body.has("child") and body.has("styles") { atoms(body.child).map(a => if a.func() == space-element { a } else { (body.func())(a, body.styles) }) }
   else { (body,) }
@@ -154,7 +157,7 @@
   or (a.func() in (quote, raw, math.equation) and a.at("block", default: false))
 )
 // Whether a piece holds a block somewhere inside it (a whole sheet that follows, not words).
-#let holds-blocks(a) = a.has("children") and a.children.any(c => block-level(c) or holds-blocks(c))
+#let holds-blocks(a) = a.func() == sequence-element and a.children.any(c => block-level(c) or holds-blocks(c))
 #let initials(body, due, make) = {
   if body.has("child") and body.has("styles") {
     let (child, still) = initials(body.child, due, make)
@@ -162,7 +165,7 @@
   }
   let out = ()
   let run = none
-  for child in if body.has("children") { body.children } else { (body,) } {
+  for child in if body.func() == sequence-element { body.children } else { (body,) } {
     if run != none {
       if not block-level(child) and not holds-blocks(child) { run.push(child); continue }
       out.push(make(run))
@@ -172,7 +175,7 @@
     if child.func() == heading {
       due = child.at("depth", default: 1) == 1
       out.push(child)
-    } else if child.has("children") or (child.has("child") and child.has("styles")) {
+    } else if child.func() == sequence-element or (child.has("child") and child.has("styles")) {
       let (inner, still) = initials(child, due, make)
       out.push(inner)
       due = still
