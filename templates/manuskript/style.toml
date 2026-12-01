@@ -11,10 +11,11 @@ accent_secondary = "#6a6a6a"
 [element.page]
 paper = "a4"
 facing = "single"
-margin_top = "2.6cm"
-margin_bottom = "2.6cm"
-margin_inside = "2.8cm"
-margin_outside = "5cm"
+margin_top = "9%"
+margin_bottom = "9%"
+margin_inside = "13.5%"
+margin_outside = "24%"
+measure = "38em"
 
 [element.body]
 font = "DejaVu Sans Mono"
@@ -116,7 +117,7 @@ fill = "#e8efff"
 fill = "#ffd43b"
 
 [element.title_page]
-space_above = "7cm"
+space_above = "28.5%"
 
 [element.title_page_title]
 size = "1.6em"

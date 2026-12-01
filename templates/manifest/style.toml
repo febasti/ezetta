@@ -1,0 +1,228 @@
+# Manifest: a poster. Anton's condensed capitals, very large, over thick bars in a signal red; the
+# text in the quiet Source Serif; block quotes as large as headlines. What an element does not set
+# comes from the element it belongs to or from the engine's own default (see
+# `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#ff3b1d"
+accent_secondary = "#6f6a64"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "9%"
+margin_bottom = "10%"
+margin_inside = "12.5%"
+margin_outside = "17%"
+measure = "40em"
+
+[element.body]
+font = "Source Serif 4"
+size = "10.5pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.85em"
+
+[element.header]
+font = "Anton"
+size = "0.85em"
+weight = "regular"
+text_case = "upper"
+letter_spacing = "0.06em"
+slot_left = "title"
+slot_right = "chapter"
+skip_chapter_start = true
+distance = "50%"
+
+[element.footer]
+font = "Anton"
+size = "2em"
+weight = "regular"
+color = "accent"
+slot_center = "none"
+slot_left = "page"
+distance = "30%"
+
+[element.heading]
+font = "Anton"
+weight = "regular"
+text_case = "upper"
+line_height = "1"
+number_depth = "1"
+number_gap = "0.4em"
+number_style = "hanging"
+
+[element.heading_1]
+size = "4.2em"
+letter_spacing = "0.005em"
+above = "0em"
+below = "1.8cm"
+break_before = "page"
+line_below = true
+line_below_color = "accent"
+line_below_thickness = "10pt"
+line_below_width = "100%"
+line_below_distance = "0.32em"
+
+[element.heading_2]
+size = "1.9em"
+letter_spacing = "0.01em"
+color = "accent"
+above = "1.8em"
+below = "0.6em"
+
+[element.heading_3]
+size = "1.2em"
+letter_spacing = "0.04em"
+above = "1.6em"
+below = "0.5em"
+
+[element.heading_4]
+size = "0.95em"
+letter_spacing = "0.08em"
+color = "accent_secondary"
+above = "1.3em"
+below = "0.4em"
+
+[element.list]
+marker = "square"
+marker_color = "accent"
+item_spacing = "0.5em"
+
+[element.terms_term]
+font = "Anton"
+weight = "regular"
+size = "1.05em"
+
+[element.quote]
+size = "1.75em"
+italic = true
+weight = "light"
+line_height = "1.05"
+indent_left = "0em"
+indent_right = "0em"
+above = "1em"
+below = "1em"
+border_top = true
+border_color = "#000000"
+border_thickness = "4pt"
+border_gap = "0.5em"
+
+[element.translation]
+size = "1em"
+italic = false
+weight = "regular"
+
+[element.epigraph]
+width = "80%"
+size = "1.5em"
+italic = true
+weight = "light"
+above = "0em"
+below = "1.6em"
+
+[element.epigraph_source]
+font = "Anton"
+size = "0.62em"
+weight = "regular"
+color = "accent"
+
+[element.divider]
+divider_mark = "line"
+align = "left"
+width = "100%"
+rule_width = "4pt"
+above = "1.4em"
+below = "1.4em"
+
+[element.figure]
+align = "left"
+above = "1.5em"
+below = "1.5em"
+
+[element.figure_caption]
+size = "0.88em"
+align = "left"
+italic = true
+label_font = "Anton"
+label_style = "normal"
+label_color = "accent"
+caption_separator = "space"
+
+[element.table]
+border_style = "rows"
+rule_width = "0.5pt"
+rule_strong_width = "4pt"
+inset = "0.55em"
+size = "0.95em"
+header_bold = true
+header_fill = "#ffd9d2"
+footer_bold = true
+
+[element.table_caption]
+caption_position = "above"
+caption_fit = true
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.8em"
+fill = "#f1efec"
+padding = "0.9em"
+
+[element.footnote]
+size = "0.84em"
+number_color = "accent"
+rule_width = "4pt"
+rule_length = "1.4cm"
+note_gap = "0.5em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.5em"
+leader = "none"
+chapter_weight = "bold"
+
+[element.bibliography]
+hanging_indent = "1.5em"
+entry_spacing = "0.6em"
+
+[element.link]
+underline = true
+
+[element.references]
+weight = "semibold"
+
+[element.highlight]
+fill = "#ffe94d"
+
+[element.title_page]
+space_above = "0cm"
+
+[element.title_page_title]
+font = "Anton"
+size = "5.6em"
+weight = "regular"
+color = "accent"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.7em"
+italic = true
+weight = "light"
+align = "left"
+above = "0.4em"
+
+[element.title_page_author]
+font = "Anton"
+size = "1.3em"
+weight = "regular"
+letter_spacing = "0.04em"
+align = "left"
+above = "37.5%"
+
+[element.title_page_date]
+size = "0.95em"
+color = "accent_secondary"
+align = "left"
+above = "0.8em"

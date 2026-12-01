@@ -20,6 +20,7 @@ import { registerIpc } from './ipc/register'
 import { installApplicationMenu, setApplicationMenu } from './menu'
 import { popupNativeMenu } from './services/nativeMenu'
 import {
+  BUNDLED_FONTS_DIR,
   compilerAvailable,
   createExporter,
   listFontVariants,
@@ -327,7 +328,11 @@ void app.whenReady().then(async () => {
     const key = fontsDir ?? ''
     const known = fontCache.get(key)
     if (known && Date.now() - known.at < 60_000) return known.families
-    const families = listFontVariants(typstBinary, fontsDir)
+    // The fonts the app brings for its templates are there for every template, the writer's too.
+    const families = listFontVariants(typstBinary, [
+      join(bundledTemplates, BUNDLED_FONTS_DIR),
+      ...(fontsDir ? [fontsDir] : []),
+    ])
     fontCache.set(key, { at: Date.now(), families })
     return families
   }

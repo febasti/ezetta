@@ -1,0 +1,54 @@
+# A fashion magazine: very large Bodoni italics with hairlines, a light geometric sans-serif for the text, black and white with one red.
+# The engine (`templates/engine.typ`) holds no visual values: they are in `style.toml`, per element.
+
+[template]
+id = "salon"
+name = { de = "Salon", en = "Salon" }
+description = { de = "Wie ein Modemagazin: sehr große kursive Bodoni mit Haarlinien, eine leichte geometrische Grotesk als Text, Schwarz-Weiß mit einem Rot.", en = "Like a fashion magazine: very large Bodoni italics with hairlines, a light geometric sans-serif for the text, black and white with one red." }
+engine = 3
+
+# The line spacing of the whole document: a factor of single spacing (1.2 times the size of the
+# type), which the writer can change in "Dokument einrichten".
+[[options]]
+id = "line_height"
+type = "number"
+default = 1.3
+min = 1
+max = 3
+label = { de = "Zeilenabstand", en = "Line spacing" }
+
+[[options]]
+id = "title_page"
+type = "bool"
+default = true
+label = { de = "Titelseite", en = "Title page" }
+
+[[options]]
+id = "contents"
+type = "bool"
+default = true
+label = { de = "Inhaltsverzeichnis", en = "Table of contents" }
+
+[[options]]
+id = "list_of_figures"
+type = "bool"
+default = false
+label = { de = "Abbildungsverzeichnis", en = "List of figures" }
+
+[[options]]
+id = "list_of_tables"
+type = "bool"
+default = false
+label = { de = "Tabellenverzeichnis", en = "List of tables" }
+
+[[options]]
+id = "list_of_listings"
+type = "bool"
+default = false
+label = { de = "Listingverzeichnis", en = "List of listings" }
+
+[[options]]
+id = "chapter_new_page"
+type = "bool"
+default = true
+label = { de = "Kapitel auf neuer Seite", en = "Chapters on a new page" }

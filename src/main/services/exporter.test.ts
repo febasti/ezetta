@@ -102,11 +102,30 @@ describe('loadTemplates', () => {
   it('finds the bundled templates with their options, the shared engine and the prelude', async () => {
     const { templates, prelude } = await loadTemplates(TEMPLATES)
     expect(templates.map((t) => t.info.id).sort()).toEqual([
+      'aldus',
+      'almanach',
+      'baskerville',
+      'bauhaus',
       'bericht',
+      'bodoni',
+      'deco',
       'essay',
+      'gazette',
+      'gill',
+      'handbuch',
+      'klartext',
+      'knuth',
+      'lubalin',
+      'manifest',
       'manuskript',
       'monographie',
-      'randnotizen',
+      'morris',
+      'raster',
+      'roman',
+      'salon',
+      'terminal',
+      'tschichold',
+      'tufte',
       'zeitschrift',
     ])
     const thesis = templates.find((t) => t.info.id === 'monographie')!
@@ -380,7 +399,8 @@ describe('the thumbnails', () => {
 })
 
 describe.skipIf(!installed)('the thumbnails with the real Typst compiler', () => {
-  it('make a picture of a page for every bundled template', async () => {
+  // One run of the compiler for each template.
+  it('make a picture of a page for every bundled template', { timeout: 60_000 }, async () => {
     const run = createExporter({
       host: {} as unknown as ProjectHost,
       templatesDir: TEMPLATES,
@@ -390,11 +410,30 @@ describe.skipIf(!installed)('the thumbnails with the real Typst compiler', () =>
       log: () => undefined,
     })
     for (const id of [
+      'aldus',
+      'almanach',
+      'baskerville',
+      'bauhaus',
       'bericht',
+      'bodoni',
+      'deco',
       'essay',
+      'gazette',
+      'gill',
+      'handbuch',
+      'klartext',
+      'knuth',
+      'lubalin',
+      'manifest',
       'manuskript',
       'monographie',
-      'randnotizen',
+      'morris',
+      'raster',
+      'roman',
+      'salon',
+      'terminal',
+      'tschichold',
+      'tufte',
       'zeitschrift',
     ]) {
       const { png } = await run.thumbnail(id, 'de')
@@ -597,7 +636,7 @@ describe.skipIf(!installed || !existsSync(SYSTEM_FONT))('the fonts of the system
   it('are listed with their variants, and the compiler sets them', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'wm-fonts-'))
     try {
-      const families = await listFontVariants(binary, null)
+      const families = await listFontVariants(binary, [])
       const georgia = families.find((f) => f.name === 'Georgia')
       expect(georgia?.variants.map((v) => v.style)).toContain('italic')
       expect(families.map((f) => f.name)).toContain('Libertinus Serif')

@@ -1,18 +1,18 @@
-# Tufte style: a wide column of text with the footnotes in the outer margin beside the line they belong to, italic headings, no numbers.
+# After Herb Lubalin: geometric capitals set very tight as headlines, large initials, one orange red, quiet serif text beneath.
 # The engine (`templates/engine.typ`) holds no visual values: they are in `style.toml`, per element.
 
 [template]
-id = "randnotizen"
-name = { de = "Randnotizen", en = "Margin notes" }
-description = { de = "Schmale Textspalte mit Fußnoten als Randnotizen neben dem Text (Tufte-Stil).", en = "Narrow text column with footnotes as margin notes beside the text (Tufte style)." }
-engine = 2
+id = "lubalin"
+name = { de = "Lubalin", en = "Lubalin" }
+description = { de = "Nach Herb Lubalin: sehr eng gesetzte geometrische Versalien als Schlagzeilen, große Initialen, ein Orangerot, darunter ruhiger Antiquatext.", en = "After Herb Lubalin: geometric capitals set very tight as headlines, large initials, one orange red, quiet serif text beneath." }
+engine = 3
 
 # The line spacing of the whole document: a factor of single spacing (1.2 times the size of the
 # type), which the writer can change in "Dokument einrichten".
 [[options]]
 id = "line_height"
 type = "number"
-default = 1.22
+default = 1.2
 min = 1
 max = 3
 label = { de = "Zeilenabstand", en = "Line spacing" }
@@ -20,13 +20,13 @@ label = { de = "Zeilenabstand", en = "Line spacing" }
 [[options]]
 id = "title_page"
 type = "bool"
-default = false
+default = true
 label = { de = "Titelseite", en = "Title page" }
 
 [[options]]
 id = "contents"
 type = "bool"
-default = false
+default = true
 label = { de = "Inhaltsverzeichnis", en = "Table of contents" }
 
 [[options]]
@@ -46,3 +46,9 @@ id = "list_of_listings"
 type = "bool"
 default = false
 label = { de = "Listingverzeichnis", en = "List of listings" }
+
+[[options]]
+id = "chapter_new_page"
+type = "bool"
+default = true
+label = { de = "Kapitel auf neuer Seite", en = "Chapters on a new page" }

@@ -1,0 +1,54 @@
+# After Jan Tschichold's New Typography: a DIN page, one grotesque in two weights, asymmetric and flush left, heavy bars, black and red.
+# The engine (`templates/engine.typ`) holds no visual values: they are in `style.toml`, per element.
+
+[template]
+id = "tschichold"
+name = { de = "Tschichold", en = "Tschichold" }
+description = { de = "Nach Jan Tschicholds Neuer Typographie: DIN-Format, eine Grotesk in zwei Schnitten, asymmetrisch und linksbündig, fette Balken, Schwarz und Rot.", en = "After Jan Tschichold's New Typography: a DIN page, one grotesque in two weights, asymmetric and flush left, heavy bars, black and red." }
+engine = 3
+
+# The line spacing of the whole document: a factor of single spacing (1.2 times the size of the
+# type), which the writer can change in "Dokument einrichten".
+[[options]]
+id = "line_height"
+type = "number"
+default = 1.3
+min = 1
+max = 3
+label = { de = "Zeilenabstand", en = "Line spacing" }
+
+[[options]]
+id = "title_page"
+type = "bool"
+default = true
+label = { de = "Titelseite", en = "Title page" }
+
+[[options]]
+id = "contents"
+type = "bool"
+default = true
+label = { de = "Inhaltsverzeichnis", en = "Table of contents" }
+
+[[options]]
+id = "list_of_figures"
+type = "bool"
+default = false
+label = { de = "Abbildungsverzeichnis", en = "List of figures" }
+
+[[options]]
+id = "list_of_tables"
+type = "bool"
+default = false
+label = { de = "Tabellenverzeichnis", en = "List of tables" }
+
+[[options]]
+id = "list_of_listings"
+type = "bool"
+default = false
+label = { de = "Listingverzeichnis", en = "List of listings" }
+
+[[options]]
+id = "chapter_new_page"
+type = "bool"
+default = true
+label = { de = "Kapitel auf neuer Seite", en = "Chapters on a new page" }

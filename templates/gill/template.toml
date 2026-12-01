@@ -1,0 +1,54 @@
+# After Eric Gill's Essay on Typography: a small page, one typeface in one size, ragged lines with even word spaces, titles in capitals.
+# The engine (`templates/engine.typ`) holds no visual values: they are in `style.toml`, per element.
+
+[template]
+id = "gill"
+name = { de = "Gill", en = "Gill" }
+description = { de = "Nach Eric Gills Essay on Typography: kleines Format, eine Schrift in einer Größe, Flattersatz mit gleichmäßigen Wortabständen, Titel in Versalien.", en = "After Eric Gill's Essay on Typography: a small page, one typeface in one size, ragged lines with even word spaces, titles in capitals." }
+engine = 3
+
+# The line spacing of the whole document: a factor of single spacing (1.2 times the size of the
+# type), which the writer can change in "Dokument einrichten".
+[[options]]
+id = "line_height"
+type = "number"
+default = 1.15
+min = 1
+max = 3
+label = { de = "Zeilenabstand", en = "Line spacing" }
+
+[[options]]
+id = "title_page"
+type = "bool"
+default = true
+label = { de = "Titelseite", en = "Title page" }
+
+[[options]]
+id = "contents"
+type = "bool"
+default = true
+label = { de = "Inhaltsverzeichnis", en = "Table of contents" }
+
+[[options]]
+id = "list_of_figures"
+type = "bool"
+default = false
+label = { de = "Abbildungsverzeichnis", en = "List of figures" }
+
+[[options]]
+id = "list_of_tables"
+type = "bool"
+default = false
+label = { de = "Tabellenverzeichnis", en = "List of tables" }
+
+[[options]]
+id = "list_of_listings"
+type = "bool"
+default = false
+label = { de = "Listingverzeichnis", en = "List of listings" }
+
+[[options]]
+id = "chapter_new_page"
+type = "bool"
+default = true
+label = { de = "Kapitel auf neuer Seite", en = "Chapters on a new page" }

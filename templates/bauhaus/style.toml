@@ -1,0 +1,230 @@
+# Bauhaus: the geometric sans-serif Jost, a heavy black bar over every chapter, red rules over the
+# sections, and red, yellow and blue as flat colours (a table's header, the marks of a list, the
+# links). What an element does not set comes from the element it belongs to or from the engine's
+# own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#d7261c"
+accent_secondary = "#1d4e9e"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "9.5%"
+margin_bottom = "10%"
+margin_inside = "16%"
+margin_outside = "13.5%"
+measure = "40em"
+
+[element.body]
+font = "Jost"
+size = "10.5pt"
+justify = false
+hyphenate = false
+paragraph_spacing = "0.9em"
+
+[element.header]
+size = "0.72em"
+weight = "semibold"
+text_case = "upper"
+letter_spacing = "0.16em"
+slot_left = "title"
+slot_right = "chapter"
+skip_chapter_start = true
+distance = "50%"
+
+[element.footer]
+size = "1.5em"
+weight = "medium"
+slot_center = "none"
+slot_right = "page"
+divider = true
+divider_thickness = "3pt"
+divider_gap = "0.4em"
+distance = "35%"
+
+[element.heading]
+weight = "medium"
+line_height = "1"
+number_depth = "2"
+number_gap = "0.55em"
+number_style = "hanging"
+
+[element.heading_1]
+size = "3.2em"
+weight = "regular"
+letter_spacing = "-0.015em"
+above = "0em"
+below = "2cm"
+break_before = "page"
+line_above = true
+line_above_thickness = "12pt"
+line_above_width = "100%"
+line_above_distance = "0.45em"
+
+[element.heading_2]
+size = "1.5em"
+above = "2.2em"
+below = "0.8em"
+line_above = true
+line_above_color = "accent"
+line_above_thickness = "5pt"
+line_above_width = "2.2cm"
+line_above_distance = "0.55em"
+
+[element.heading_3]
+size = "0.9em"
+weight = "semibold"
+text_case = "upper"
+letter_spacing = "0.14em"
+color = "accent_secondary"
+above = "1.7em"
+below = "0.6em"
+
+[element.heading_4]
+size = "1em"
+color = "accent"
+above = "1.3em"
+below = "0.4em"
+
+[element.list]
+marker = "square"
+marker_color = "accent"
+item_spacing = "0.5em"
+
+[element.terms_term]
+weight = "bold"
+color = "accent_secondary"
+
+[element.quote]
+size = "1.1em"
+weight = "medium"
+indent_left = "0em"
+indent_right = "0em"
+above = "1.3em"
+below = "1.3em"
+fill = "#f6c416"
+padding = "1em"
+
+[element.epigraph]
+width = "66%"
+size = "1.3em"
+weight = "regular"
+italic = false
+above = "0em"
+below = "2.2em"
+
+[element.epigraph_source]
+size = "0.72em"
+weight = "regular"
+color = "accent"
+
+[element.divider]
+divider_mark = "line"
+align = "left"
+width = "2.2cm"
+rule_width = "5pt"
+color = "accent_secondary"
+above = "1.5em"
+below = "1.5em"
+
+[element.figure]
+align = "left"
+above = "1.5em"
+below = "1.5em"
+
+[element.figure_caption]
+size = "0.86em"
+align = "left"
+label_weight = "bold"
+label_color = "accent"
+caption_separator = "space"
+
+[element.table]
+border_style = "grid"
+rule_width = "1pt"
+rule_strong_width = "2.5pt"
+inset = "0.55em"
+size = "0.95em"
+header_bold = true
+header_fill = "#f6c416"
+subhead_fill = "#e9e9e9"
+subhead_italic = false
+subhead_bold = true
+footer_bold = true
+
+[element.table_caption]
+caption_position = "above"
+caption_fit = true
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.8em"
+padding = "0.9em"
+box_border = "ends"
+border_thickness = "2.5pt"
+
+[element.code_inline]
+color = "accent_secondary"
+
+[element.footnote]
+size = "0.84em"
+number_color = "accent"
+rule_width = "3pt"
+rule_length = "2.2cm"
+note_gap = "0.5em"
+marker_style = "super"
+entry_number = "plain"
+
+[element.contents]
+show_depth = "2"
+indent = "1.6em"
+leader = "none"
+chapter_weight = "semibold"
+
+[element.bibliography]
+hanging_indent = "1.6em"
+entry_spacing = "0.6em"
+
+[element.link]
+color = "accent_secondary"
+
+[element.references]
+color = "accent_secondary"
+
+[element.citations]
+color = "accent_secondary"
+
+[element.highlight]
+fill = "#f6c416"
+
+[element.title_page]
+space_above = "35.5%"
+
+[element.title_page_title]
+size = "5em"
+weight = "medium"
+letter_spacing = "-0.025em"
+color = "accent"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.6em"
+weight = "regular"
+align = "left"
+above = "0.5em"
+
+[element.title_page_author]
+size = "1.05em"
+weight = "medium"
+align = "left"
+above = "14.5%"
+
+[element.title_page_date]
+size = "0.85em"
+weight = "semibold"
+letter_spacing = "0.12em"
+color = "accent_secondary"
+align = "left"
+above = "1.2em"

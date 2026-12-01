@@ -11,10 +11,11 @@
   import PropertiesPanel from '../templates/PropertiesPanel.svelte'
   import ReadonlyNote from '../templates/ReadonlyNote.svelte'
   import { fontProblemText } from '../templates/fontProblems'
-  import { elementById } from '@core/export/elements'
+  import { elementById, PROPS } from '@core/export/elements'
   import DocumentField from './DocumentField.svelte'
   import { exporting } from './export.svelte'
   import { EXPORT_ICON } from './groupIcons'
+  import { pageFields } from './pageFields'
 
   const info = $derived(exporting.info)
   const profile = $derived(exporting.profile)
@@ -84,6 +85,11 @@
     {#if template}
       <Section title={i18n.t('export.layout')} level={4}>
         <Form>
+          {#each pageFields(profile) as field (field)}
+            <FormRow label={PROPS[field]![lang]} for="export-{field}">
+              <DocumentField {field} id="export-{field}" />
+            </FormRow>
+          {/each}
           <FormRow label={i18n.t('export.binding')} for="export-binding">
             <DocumentField field="binding" id="export-binding" />
           </FormRow>

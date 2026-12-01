@@ -1,0 +1,218 @@
+# Handbuch: a manual. IBM Plex Sans flush left, sections numbered three levels deep, a light chapter
+# title under a short blue bar, hints (a block quote) in a blue box, code in IBM Plex Mono on grey
+# with line numbers, tables with a grey head, and a running head over a rule. What an element does
+# not set comes from the element it belongs to or from the engine's own default (see
+# `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#0f62fe"
+accent_secondary = "#5a5a5a"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "10%"
+margin_bottom = "9%"
+margin_inside = "15%"
+margin_outside = "18%"
+measure = "38em"
+
+[element.body]
+font = "IBM Plex Sans"
+size = "10.5pt"
+justify = false
+hyphenate = false
+paragraph_spacing = "0.85em"
+
+[element.header]
+size = "0.82em"
+color = "accent_secondary"
+slot_left = "title"
+slot_center = "none"
+slot_right = "chapter_number"
+divider = true
+divider_color = "#c6c6c6"
+divider_thickness = "0.5pt"
+divider_gap = "0.6em"
+distance = "40%"
+
+[element.footer]
+size = "0.82em"
+color = "accent_secondary"
+slot_center = "none"
+slot_right = "page"
+distance = "45%"
+
+[element.heading]
+weight = "semibold"
+line_height = "1.1"
+number_depth = "3"
+number_gap = "0.7em"
+number_style = "hanging"
+
+[element.heading_1]
+size = "2.5em"
+weight = "light"
+above = "0em"
+below = "1.3cm"
+break_before = "page"
+line_above = true
+line_above_color = "accent"
+line_above_thickness = "4pt"
+line_above_width = "2.4cm"
+line_above_distance = "0.7em"
+
+[element.heading_2]
+size = "1.45em"
+above = "2em"
+below = "0.8em"
+line_below = true
+line_below_color = "#c6c6c6"
+line_below_thickness = "0.5pt"
+line_below_distance = "0.45em"
+
+[element.heading_3]
+size = "1.12em"
+above = "1.6em"
+below = "0.5em"
+
+[element.heading_4]
+size = "1em"
+color = "accent"
+above = "1.3em"
+below = "0.4em"
+
+[element.list]
+marker = "square"
+marker_color = "accent"
+marker_weight = "semibold"
+item_spacing = "0.55em"
+
+[element.terms]
+hanging_indent = "1.5em"
+item_spacing = "0.6em"
+
+[element.terms_term]
+weight = "semibold"
+
+[element.quote]
+size = "0.96em"
+fill = "#edf5ff"
+padding = "0.9em"
+indent_left = "0em"
+indent_right = "0em"
+border_left = true
+border_color = "accent"
+border_thickness = "3pt"
+above = "1.1em"
+below = "1.1em"
+
+[element.epigraph]
+width = "70%"
+italic = true
+color = "accent_secondary"
+above = "0em"
+below = "1.8em"
+
+[element.divider]
+divider_mark = "line"
+width = "100%"
+rule_width = "0.5pt"
+color = "#c6c6c6"
+above = "1.4em"
+below = "1.4em"
+
+[element.figure]
+above = "1.4em"
+below = "1.4em"
+
+[element.figure_caption]
+size = "0.88em"
+color = "accent_secondary"
+label_weight = "semibold"
+label_color = "#000000"
+caption_separator = "period"
+
+[element.table]
+border_style = "rows"
+rule_width = "0.5pt"
+rule_strong_width = "0.5pt"
+inset = "0.55em"
+size = "0.92em"
+header_bold = true
+header_fill = "#e0e0e0"
+subhead_fill = "#f4f4f4"
+subhead_bold = true
+subhead_italic = false
+footer_bold = true
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "IBM Plex Mono"
+size = "0.86em"
+fill = "#f4f4f4"
+padding = "0.9em"
+line_numbers = true
+
+[element.code_inline]
+color = "#a2191f"
+fill = "#f4f4f4"
+
+[element.footnote]
+size = "0.85em"
+number_color = "accent"
+rule_width = "0.5pt"
+rule_length = "3cm"
+separator_color = "#c6c6c6"
+note_gap = "0.5em"
+
+[element.contents]
+show_depth = "3"
+indent = "1.6em"
+leader = "dots"
+chapter_weight = "semibold"
+
+[element.bibliography]
+size = "0.95em"
+hanging_indent = "1.6em"
+entry_spacing = "0.6em"
+
+[element.link]
+color = "accent"
+underline = true
+
+[element.references]
+color = "accent"
+
+[element.highlight]
+fill = "#fcf4d6"
+
+[element.title_page]
+space_above = "27%"
+
+[element.title_page_title]
+size = "3.6em"
+weight = "light"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.4em"
+weight = "regular"
+color = "accent"
+align = "left"
+above = "0.7em"
+
+[element.title_page_author]
+size = "1em"
+weight = "semibold"
+align = "left"
+above = "37.5%"
+
+[element.title_page_date]
+size = "0.9em"
+color = "accent_secondary"
+align = "left"
+above = "0.6em"

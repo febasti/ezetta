@@ -1,0 +1,189 @@
+# Gill: after Eric Gill's "An Essay on Typography" (1931). A small page, one typeface (Andada Pro,
+# for his Joanna) in one size for text and titles alike, the lines ragged at the right so that the
+# spaces between the words stay even, words divided freely, titles in capitals, the running head
+# in italics. What an element does not set comes from the element it belongs to or from the engine's own
+# default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#ad2a1b"
+accent_secondary = "#5b5b5b"
+
+[element.page]
+paper = "custom"
+page_width = "13cm"
+page_height = "20cm"
+facing = "facing"
+margin_top = "11%"
+margin_bottom = "17%"
+margin_inside = "12%"
+margin_outside = "16%"
+measure = "28em"
+
+[element.body]
+font = "Andada Pro"
+size = "10pt"
+justify = false
+hyphenate = true
+paragraph_spacing = "0.38em"
+first_line_indent = "1.2em"
+
+[element.header]
+size = "1em"
+italic = true
+slot_left = "chapter"
+slot_right = "page"
+mirror = true
+skip_chapter_start = true
+distance = "50%"
+
+[element.footer]
+slot_center = "none"
+
+[element.heading]
+weight = "regular"
+line_height = "1.15"
+number_depth = "1"
+number_suffix = "."
+number_gap = "0.5em"
+
+[element.heading_1]
+size = "1em"
+text_case = "upper"
+letter_spacing = "0.08em"
+above = "0em"
+below = "1.4em"
+break_before = "page"
+
+[element.heading_2]
+size = "1em"
+text_case = "upper"
+letter_spacing = "0.05em"
+above = "1.4em"
+below = "0.4em"
+
+[element.heading_3]
+size = "1em"
+italic = true
+above = "1.2em"
+below = "0.3em"
+
+[element.heading_4]
+size = "1em"
+italic = true
+color = "accent_secondary"
+above = "1em"
+below = "0.2em"
+
+[element.list]
+marker = "dash"
+item_spacing = "0.38em"
+
+[element.terms_term]
+weight = "regular"
+italic = true
+
+[element.quote]
+size = "1em"
+italic = true
+indent_left = "1.2em"
+indent_right = "0em"
+above = "0.8em"
+below = "0.8em"
+
+[element.epigraph]
+width = "75%"
+italic = true
+above = "0em"
+below = "1.6em"
+
+[element.epigraph_source]
+size = "1em"
+italic = false
+
+[element.divider]
+divider_mark = "asterisks"
+color = "accent"
+above = "1em"
+below = "1em"
+
+[element.figure]
+align = "left"
+above = "1.2em"
+below = "1.2em"
+
+[element.figure_caption]
+size = "1em"
+italic = true
+align = "left"
+label_style = "normal"
+caption_separator = "period"
+
+[element.table]
+border_style = "rows"
+rule_width = "0.4pt"
+rule_strong_width = "0.8pt"
+inset = "0.4em"
+size = "0.9em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.76em"
+
+[element.footnote]
+size = "0.86em"
+rule_width = "0.4pt"
+rule_length = "1.6cm"
+note_gap = "0.3em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.2em"
+leader = "none"
+chapter_weight = "regular"
+
+[element.bibliography]
+hanging_indent = "1.2em"
+entry_spacing = "0.38em"
+
+[element.link]
+color = "accent"
+
+[element.highlight]
+fill = "#f1e4bd"
+
+[element.title_page]
+space_above = "14%"
+
+[element.title_page_title]
+size = "1.5em"
+weight = "regular"
+text_case = "upper"
+letter_spacing = "0.1em"
+color = "accent"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1em"
+italic = true
+align = "left"
+above = "0.8em"
+
+[element.title_page_author]
+size = "1em"
+text_case = "upper"
+letter_spacing = "0.08em"
+align = "left"
+above = "42%"
+
+[element.title_page_date]
+size = "1em"
+italic = true
+align = "left"
+above = "0.4em"
+
+[element.equation]
+math_font = "libertinus"

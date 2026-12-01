@@ -15,7 +15,7 @@ Ezetta is in active development, and its first release (0.9) is a pre-release: e
 - **A title page and front matter** (title, authors, date, version, abstract, dedication, preface) edited while writing, and printed by the template.
 - **An example project** on the start screen: a tour of Ezetta, written in Ezetta, in German and English. It opens as a copy, so the original stays as it is however much is tried out.
 - **Versions** are kept automatically, and backups go to a folder of the writer's choice.
-- **PDF export** with six bundled templates and a template editor with a live preview; any font installed on the computer can be used, with only the weights and styles it has offered.
+- **PDF export** with six bundled templates and a template editor with a live preview; any font installed on the computer can be used, with only the weights and styles it has offered. The paper is the document's choice, whatever the template: a template sets its margins as shares of the page and the longest line its text may have, so it holds on another paper.
 - **Word, LaTeX, Markdown, HTML and EPUB** through [Pandoc](https://pandoc.org), which the writer installs: the text and its structure with figures, tables, formulas, cross-references, citations and the list of works, in a citation style of the writer's choice. LaTeX and Markdown keep citations as keys and count headings, figures and formulas themselves, so they can be worked on further.
 
 ## Download

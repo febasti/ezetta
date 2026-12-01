@@ -120,8 +120,8 @@ export async function loadTemplates(
 export const FONTS_DIR = 'fonts'
 
 /**
- * The fonts the app brings for the templates (Libertinus Math), in a folder of the bundled
- * templates that is not a template itself.
+ * The fonts the app brings for the templates (the faces of the bundled templates, Libertinus
+ * Math), in a folder of the bundled templates that is not a template itself.
  */
 export const BUNDLED_FONTS_DIR = 'fonts'
 
@@ -692,15 +692,19 @@ export function createExporter(deps: ExporterDeps): {
 
 /**
  * The font families the compiler finds, with their variants: its own, the system's, and those in
- * `fontsDir`. None when it cannot be asked.
+ * the folders of `fontsDirs` (the fonts the app brings for the templates, a template's own). None
+ * when it cannot be asked.
  */
-export function listFontVariants(binary: string, fontsDir: string | null): Promise<FontFamily[]> {
+export function listFontVariants(
+  binary: string,
+  fontsDirs: readonly string[],
+): Promise<FontFamily[]> {
   return new Promise((resolve) => {
-    const child = spawn(
-      binary,
-      ['fonts', '--variants', ...(fontsDir ? ['--font-path', fontsDir] : [])],
-      { shell: false, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true },
-    )
+    const child = spawn(binary, ['fonts', '--variants', ...fontArgs(fontsDirs)], {
+      shell: false,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    })
     let output = ''
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       if (output.length < 8_000_000) output += chunk

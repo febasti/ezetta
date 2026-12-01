@@ -86,6 +86,15 @@ const NUMBER_FORMAT_LABELS: Record<string, { de: string; en: string }> = {
   alpha_lower: { de: 'a, b, c', en: 'a, b, c' },
 }
 
+/** A line: one, two alike, or a heavy and a fine one. */
+const LINE_STYLES = ['single', 'double', 'thick_thin', 'thin_thick'] as const
+const LINE_STYLE_LABELS: Record<string, { de: string; en: string }> = {
+  single: { de: 'Einfach', en: 'Single' },
+  double: { de: 'Doppelt', en: 'Double' },
+  thick_thin: { de: 'Fett über fein', en: 'Heavy over fine' },
+  thin_thick: { de: 'Fein über fett', en: 'Fine over heavy' },
+}
+
 const VALUE_LABELS: Record<string, Record<string, { de: string; en: string }>> = {
   weight: WEIGHT_LABELS,
   align: {
@@ -97,6 +106,14 @@ const VALUE_LABELS: Record<string, Record<string, { de: string; en: string }>> =
     normal: { de: 'Normal', en: 'Normal' },
     upper: { de: 'Versalien', en: 'All caps' },
     smallcaps: { de: 'Kapitälchen', en: 'Small caps' },
+    lower: { de: 'Kleinbuchstaben', en: 'Lowercase' },
+  },
+  initial_lines: {
+    none: { de: 'Keine Initiale', en: 'No initial' },
+    '2': { de: 'Zwei Zeilen', en: 'Two lines' },
+    '3': { de: 'Drei Zeilen', en: 'Three lines' },
+    '4': { de: 'Vier Zeilen', en: 'Four lines' },
+    '5': { de: 'Fünf Zeilen', en: 'Five lines' },
   },
   placement: {
     bottom: { de: 'Unten auf der Seite', en: 'At the foot of the page' },
@@ -144,8 +161,13 @@ const VALUE_LABELS: Record<string, Record<string, { de: string; en: string }>> =
     asterisks: { de: 'Sternchen (* * *)', en: 'Asterisks (* * *)' },
     asterism: { de: 'Asterismus (⁂)', en: 'Asterism (⁂)' },
     line: { de: 'Linie', en: 'Rule' },
+    custom: { de: 'Eigenes Zeichen', en: 'A mark of your own' },
     space: { de: 'Nur Abstand', en: 'Space only' },
   },
+  line_above_style: LINE_STYLE_LABELS,
+  line_below_style: LINE_STYLE_LABELS,
+  divider_style: LINE_STYLE_LABELS,
+  rule_style: LINE_STYLE_LABELS,
   math_font: {
     new_computer_modern: { de: 'New Computer Modern Math', en: 'New Computer Modern Math' },
     libertinus: { de: 'Libertinus Math', en: 'Libertinus Math' },
@@ -293,7 +315,12 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('weight', 'enum', 'Schnitt', 'Weight', WEIGHTS),
     prop('italic', 'bool', 'Kursiv', 'Italic'),
     prop('letter_spacing', 'length', 'Zeichenabstand', 'Letter spacing'),
-    prop('text_case', 'enum', 'Schreibweise', 'Letter case', ['normal', 'upper', 'smallcaps']),
+    prop('text_case', 'enum', 'Schreibweise', 'Letter case', [
+      'normal',
+      'upper',
+      'smallcaps',
+      'lower',
+    ]),
     prop('color', 'color', 'Farbe', 'Colour'),
     prop('align', 'enum', 'Ausrichtung', 'Alignment', ALIGNS),
     prop('above', 'length', 'Abstand davor', 'Space above'),
@@ -323,6 +350,8 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('number_suffix', 'text', 'Text nach der Nummer', 'Text after the number'),
     prop('number_gap', 'length', 'Abstand zum Titel', 'Gap to the title'),
     prop('number_style', 'enum', 'Umbruch langer Titel', 'Long titles', ['inline', 'hanging']),
+    prop('number_line', 'bool', 'Nummer auf eigener Zeile', 'Number on a line of its own'),
+    prop('initial_lines', 'enum', 'Höhe', 'Height', ['none', '2', '3', '4', '5']),
     prop('border_style', 'enum', 'Linien', 'Rules', ['rows', 'booktabs', 'grid', 'none']),
     prop('cell_align', 'enum', 'Ausrichtung der Zellen', 'Cell alignment', [
       'left',
@@ -418,7 +447,18 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
       'dotted',
       'none',
     ]),
-    prop('divider_mark', 'enum', 'Zeichen', 'Mark', ['asterisks', 'asterism', 'line', 'space']),
+    prop('divider_mark', 'enum', 'Zeichen', 'Mark', [
+      'asterisks',
+      'asterism',
+      'line',
+      'custom',
+      'space',
+    ]),
+    prop('divider_text', 'text', 'Eigenes Zeichen', 'Your own mark'),
+    prop('rule_style', 'enum', 'Art der Linie', 'Kind of rule', LINE_STYLES),
+    prop('line_above_style', 'enum', 'Art', 'Kind', LINE_STYLES),
+    prop('line_below_style', 'enum', 'Art', 'Kind', LINE_STYLES),
+    prop('divider_style', 'enum', 'Art', 'Kind', LINE_STYLES),
     prop('number_side', 'enum', 'Nummernstellung', 'Number position', ['right', 'left']),
     prop('radius', 'length', 'Eckenradius', 'Corner radius'),
     prop('box_border', 'enum', 'Rahmen', 'Border', ['none', 'around', 'ends']),
@@ -499,6 +539,7 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
       'Rand außen (rechts bei Einzelseiten)',
       'Outside margin (right on single pages)',
     ),
+    prop('measure', 'length', 'Längste Zeile', 'Longest line'),
     prop('placement', 'enum', 'Platzierung', 'Placement', ['bottom', 'margin']),
     prop('margin_width', 'length', 'Breite der Randspalte', 'Width of the margin column'),
     prop(
@@ -564,7 +605,8 @@ export const GROUPS: readonly { id: string; de: string; en: string }[] = [
  * epigraph with the epigraph, a caption with its figure, table or code, code in the text with the
  * code block, the parts of the title page with
  * the title page. They are elements of their own in the style (so a template that sets them keeps
- * working); only the list of entries is shorter.
+ * working); only the list of entries is shorter. So with the number of a chapter where it stands on
+ * a line of its own.
  */
 export const SUB_ELEMENTS: Readonly<Record<string, readonly string[]>> = {
   epigraph: ['epigraph_source'],
@@ -572,11 +614,21 @@ export const SUB_ELEMENTS: Readonly<Record<string, readonly string[]>> = {
   table: ['table_caption'],
   code: ['code_inline', 'code_caption'],
   terms: ['terms_term'],
+  heading_1: ['heading_1_number'],
   title_page: ['title_page_title', 'title_page_subtitle', 'title_page_author', 'title_page_date'],
 }
 
+/**
+ * A part that is there only while its element turns it on: the number of a chapter has a look of
+ * its own only where it stands on a line of its own.
+ */
+export const PART_SWITCH: Readonly<Record<string, string>> = { heading_1_number: 'number_line' }
+
 const hasFrame = (v: Readonly<Record<string, unknown>>): boolean =>
   typeof v['frame_width'] === 'string' && !/^0*\.?0*[a-z%]*$/.test(v['frame_width'])
+
+/** Whether an element is a heading: only a level of heading says what breaks before it. */
+const isHeading = (v: Readonly<Record<string, unknown>>): boolean => 'break_before' in v
 
 const hasBorder = (v: Readonly<Record<string, unknown>>): boolean =>
   ['border_top', 'border_bottom', 'border_left', 'border_right'].some((side) => v[side] === true) ||
@@ -609,8 +661,11 @@ const SHOWN_WHEN: Readonly<Record<string, (values: Readonly<Record<string, unkno
       (v['divider_mark'] === undefined || v['divider_mark'] === 'line'),
     rule_length: (v) => v['placement'] !== 'margin' && v['separator_style'] !== 'none',
     separator_color: (v) => v['placement'] !== 'margin' && v['separator_style'] !== 'none',
-    // A divider's rule: its length and weight only when it is drawn as a rule.
+    // A divider's rule: its length, kind and weight only when it is drawn as a rule; the mark of
+    // one's own only when that is what is drawn.
     width: (v) => v['divider_mark'] === undefined || v['divider_mark'] === 'line',
+    rule_style: (v) => v['divider_mark'] === 'line',
+    divider_text: (v) => v['divider_mark'] === 'custom',
     // The border of an image: the rest only once it has a width.
     frame_color: hasFrame,
     frame_radius: hasFrame,
@@ -621,10 +676,13 @@ const SHOWN_WHEN: Readonly<Record<string, (values: Readonly<Record<string, unkno
     border_color: hasBorder,
     border_thickness: hasBorder,
     border_gap: hasBorder,
+    // The padding of a heading is that of its ground: there is none to pad without one.
+    padding: (v) => !isHeading(v) || (v['fill'] ?? null) !== null,
   }
 
 /** The values of the divider line of a header or a footer, set apart from the switch that is on the page. */
 const DIVIDER_LABELS = {
+  divider_style: { de: 'Art der Linie', en: 'Kind of line' },
   divider_color: { de: 'Farbe der Linie', en: 'Colour of the line' },
   divider_thickness: { de: 'Stärke der Linie', en: 'Weight of the line' },
   divider_gap: { de: 'Abstand der Linie zum Text', en: 'Distance of the line to the text' },
@@ -640,6 +698,12 @@ const LABELS_FOR: Readonly<Record<string, Readonly<Record<string, { de: string; 
   },
   list: {
     marker_gap: { de: 'Abstand des Zeichens zum Text', en: 'Distance of the bullet to the text' },
+  },
+  initial: {
+    marker_gap: { de: 'Abstand zum Text', en: 'Distance to the text' },
+  },
+  heading_1_number: {
+    below: { de: 'Abstand zum Titel', en: 'Distance to the title' },
   },
   terms: {
     item_spacing: { de: 'Abstand zwischen den Begriffen', en: 'Space between items' },
@@ -747,10 +811,10 @@ const lineSection = (toggle: string, fields: readonly string[]): LineSection => 
 })
 /** The lines above and below a heading. */
 const HEADING_LINES: readonly LineSection[] = ['above', 'below'].map((side) =>
-  lineSection(`line_${side}`, ['color', 'thickness', 'width', 'distance']),
+  lineSection(`line_${side}`, ['style', 'color', 'thickness', 'width', 'distance']),
 )
 /** The divider between a header or footer and the text. */
-const DIVIDER = lineSection('divider', ['color', 'thickness', 'gap'])
+const DIVIDER = lineSection('divider', ['style', 'color', 'thickness', 'gap'])
 export const LINE_SECTIONS: readonly LineSection[] = [...HEADING_LINES, DIVIDER]
 const idsOf = (sections: readonly LineSection[]): string[] =>
   sections.flatMap((section) => [section.toggle, ...section.fields])
@@ -783,8 +847,24 @@ export const PROP_SECTIONS: readonly {
     id: 'divider',
     de: 'Trenner',
     en: 'Divider',
-    props: ['divider_mark', 'align', 'width', 'rule_width', 'above', 'below'],
+    props: [
+      'divider_mark',
+      'divider_text',
+      'align',
+      'width',
+      'rule_style',
+      'rule_width',
+      'above',
+      'below',
+    ],
     only: ['divider'],
+  },
+  {
+    id: 'initial',
+    de: 'Initiale',
+    en: 'Initial',
+    props: ['initial_lines', 'marker_gap'],
+    only: ['initial'],
   },
   {
     id: 'terms',
@@ -851,6 +931,7 @@ export const PROP_SECTIONS: readonly {
       'number_suffix',
       'number_gap',
       'number_style',
+      'number_line',
       'page_style',
       'front_format',
     ],
@@ -969,16 +1050,10 @@ export const PROP_SECTIONS: readonly {
     ],
   },
   {
-    id: 'format',
-    de: 'Format',
-    en: 'Format',
-    props: ['paper', 'orientation', 'page_width', 'page_height', 'facing'],
-  },
-  {
     id: 'margins',
     de: 'Ränder',
     en: 'Margins',
-    props: ['margin_top', 'margin_bottom', 'margin_inside', 'margin_outside'],
+    props: ['margin_top', 'margin_bottom', 'margin_inside', 'margin_outside', 'measure'],
   },
   {
     id: 'columns',
@@ -986,6 +1061,19 @@ export const PROP_SECTIONS: readonly {
     en: 'Columns',
     props: ['columns', 'column_gap', 'span_columns'],
   },
+]
+
+/**
+ * The values of the page that are the document's, not the template's: the paper and whether pages
+ * face each other. A template's style says which paper it was drawn for, and the document's setup
+ * may name another (`page.ts`); the editor of a template does not offer them.
+ */
+export const DOCUMENT_PAGE_PROPS: readonly string[] = [
+  'paper',
+  'orientation',
+  'page_width',
+  'page_height',
+  'facing',
 ]
 
 export const ELEMENTS: readonly ElementDef[] = [
@@ -1005,6 +1093,7 @@ export const ELEMENTS: readonly ElementDef[] = [
       'margin_bottom',
       'margin_inside',
       'margin_outside',
+      'measure',
       'columns',
       'column_gap',
     ],
@@ -1040,6 +1129,17 @@ export const ELEMENTS: readonly ElementDef[] = [
       paragraph_spacing: '0.9em',
       first_line_indent: null,
     },
+  ),
+  // The first letter of a chapter's text, sunk over some lines of it: in the type of the text unless
+  // it has its own.
+  el(
+    'initial',
+    'body',
+    'text',
+    'Initiale am Kapitelanfang',
+    'Initial at the start of a chapter',
+    ['initial_lines', 'font', 'weight', 'italic', 'color', 'marker_gap'],
+    { initial_lines: 'none', marker_gap: '0.12em' },
   ),
   el(
     'list',
@@ -1127,6 +1227,7 @@ export const ELEMENTS: readonly ElementDef[] = [
         skip_chapter_start: false,
         distance: '30%',
         divider: false,
+        divider_style: 'single',
         divider_color: '#000000',
         divider_thickness: '0.5pt',
         divider_gap: '0.4em',
@@ -1178,11 +1279,13 @@ export const ELEMENTS: readonly ElementDef[] = [
       number_gap: '0.6em',
       number_style: 'inline',
       line_above: false,
+      line_above_style: 'single',
       line_above_color: '#000000',
       line_above_thickness: '0.5pt',
       line_above_width: '100%',
       line_above_distance: '0.4em',
       line_below: false,
+      line_below_style: 'single',
       line_below_color: '#000000',
       line_below_thickness: '0.5pt',
       line_below_width: '100%',
@@ -1210,6 +1313,10 @@ export const ELEMENTS: readonly ElementDef[] = [
         'number_format',
         'number_prefix',
         'number_suffix',
+        // Only a chapter's number can stand on a line of its own.
+        ...(n === 1 ? ['number_line'] : []),
+        'fill',
+        'padding',
         ...LINE_PROPS,
       ],
       {
@@ -1217,8 +1324,21 @@ export const ELEMENTS: readonly ElementDef[] = [
         above: ['0em', '1.8em', '1.4em', '1.1em'][n - 1]!,
         below: ['1.4em', '0.9em', '0.7em', '0.6em'][n - 1]!,
         break_before: n === 1 ? 'page' : 'none',
+        padding: '0.4em',
+        ...(n === 1 ? { number_line: false } : {}),
       },
     ),
+  ),
+  // The number of a chapter where it stands on a line of its own, over the title ("Kapitel I"): in
+  // the type of the chapter's heading unless it has its own, its size a part of the heading's.
+  el(
+    'heading_1_number',
+    'heading_1',
+    'headings',
+    'Kapitelnummer',
+    'Chapter number',
+    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'below'],
+    { size: '1em', below: '0.6em' },
   ),
   // A quote in the text: what it leaves unset is the text around it (it may stand in a footnote or a
   // heading), so it has no parent.
@@ -1293,16 +1413,31 @@ export const ELEMENTS: readonly ElementDef[] = [
     { size: '1em', italic: false, above: '0.5em' },
   ),
   // A break in the text between two passages (`#divider()`): three asterisks, an asterism, a short
-  // rule, or space only, with space above and below.
+  // rule (one line or two), a mark of the template's own (an ornament, a few signs), or space only,
+  // with space above and below.
   el(
     'divider',
     'body',
     'text',
     'Trenner',
     'Divider',
-    ['divider_mark', 'font', 'size', 'color', 'align', 'width', 'rule_width', 'above', 'below'],
+    [
+      'divider_mark',
+      'divider_text',
+      'font',
+      'size',
+      'color',
+      'align',
+      'width',
+      'rule_style',
+      'rule_width',
+      'above',
+      'below',
+    ],
     {
       divider_mark: 'asterisks',
+      divider_text: '❦',
+      rule_style: 'single',
       align: 'center',
       width: '25%',
       rule_width: '0.5pt',
@@ -1581,7 +1716,7 @@ export const ELEMENTS: readonly ElementDef[] = [
     'title',
     'Titel',
     'Title',
-    ['font', 'size', 'weight', 'italic', 'letter_spacing', 'color', 'align'],
+    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align'],
     { size: '2.6em', weight: 'bold', align: 'center' },
   ),
   el(
@@ -1590,7 +1725,7 @@ export const ELEMENTS: readonly ElementDef[] = [
     'title',
     'Untertitel',
     'Subtitle',
-    ['font', 'size', 'weight', 'italic', 'letter_spacing', 'color', 'align', 'above'],
+    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align', 'above'],
     { size: '1.3em', align: 'center', above: '0.8em' },
   ),
   el(
@@ -1599,7 +1734,7 @@ export const ELEMENTS: readonly ElementDef[] = [
     'title',
     'Autorin oder Autor',
     'Author',
-    ['font', 'size', 'weight', 'italic', 'letter_spacing', 'color', 'align', 'above'],
+    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align', 'above'],
     { size: '1.2em', align: 'center', above: '3em' },
   ),
   el(
@@ -1608,7 +1743,7 @@ export const ELEMENTS: readonly ElementDef[] = [
     'title',
     'Datum',
     'Date',
-    ['font', 'size', 'weight', 'italic', 'letter_spacing', 'color', 'align', 'above'],
+    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align', 'above'],
     { size: '0.9em', align: 'center', above: '2em' },
   ),
 ]

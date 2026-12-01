@@ -1,0 +1,198 @@
+# Bodoni: after Giambattista Bodoni's Manuale tipografico (Parma 1818). Everything on the centre
+# line and in one family (Bodoni Moda): very wide margins, chapter titles in large spaced capitals
+# under a small numeral and over a heavy and a fine line, a tall initial, tables between a thick and
+# a thin rule.
+# What an element does not set comes from the element it belongs to or from the engine's own
+# default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#000000"
+accent_secondary = "#6b6b6b"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "13%"
+margin_bottom = "17%"
+margin_inside = "20%"
+margin_outside = "20%"
+measure = "31em"
+
+[element.body]
+font = "Bodoni Moda"
+size = "11pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.68em"
+first_line_indent = "1.5em"
+
+[element.initial]
+initial_lines = "3"
+weight = "regular"
+marker_gap = "0.12em"
+
+[element.header]
+slot_center = "none"
+
+[element.footer]
+size = "0.95em"
+slot_center = "page"
+distance = "45%"
+
+[element.page_number]
+page_style = "dashes"
+
+[element.heading]
+weight = "regular"
+align = "center"
+line_height = "1.1"
+number_depth = "1"
+number_format = "roman"
+number_gap = "0.6em"
+
+[element.heading_1]
+size = "2.3em"
+text_case = "upper"
+letter_spacing = "0.14em"
+above = "15%"
+below = "1.9cm"
+break_before = "page"
+number_line = true
+line_below = true
+line_below_style = "thick_thin"
+line_below_thickness = "1.8pt"
+line_below_width = "2.4cm"
+line_below_distance = "0.9em"
+
+[element.heading_1_number]
+size = "0.4em"
+letter_spacing = "0.4em"
+below = "1.6em"
+
+[element.heading_2]
+size = "1.5em"
+italic = true
+above = "2.2em"
+below = "1em"
+
+[element.heading_3]
+size = "0.86em"
+text_case = "upper"
+letter_spacing = "0.2em"
+above = "1.8em"
+below = "0.7em"
+
+[element.heading_4]
+size = "1em"
+italic = true
+above = "1.3em"
+below = "0.4em"
+
+[element.list]
+marker = "dash"
+item_spacing = "0.68em"
+
+[element.terms_term]
+weight = "bold"
+
+[element.quote]
+size = "1.05em"
+italic = true
+indent_left = "2em"
+indent_right = "2em"
+above = "1.3em"
+below = "1.3em"
+
+[element.epigraph]
+width = "60%"
+italic = true
+above = "0em"
+below = "2.4em"
+
+[element.epigraph_source]
+size = "0.8em"
+italic = false
+
+[element.divider]
+divider_mark = "line"
+width = "2.4cm"
+rule_style = "double"
+rule_width = "0.4pt"
+above = "1.8em"
+below = "1.8em"
+
+[element.figure]
+above = "1.6em"
+below = "1.6em"
+
+[element.figure_caption]
+size = "0.88em"
+italic = true
+label_style = "normal"
+caption_separator = "period"
+align = "center"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.3pt"
+rule_strong_width = "1.6pt"
+inset = "0.55em"
+size = "0.92em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.74em"
+
+[element.footnote]
+size = "0.84em"
+rule_width = "0.3pt"
+rule_length = "2.4cm"
+note_gap = "0.45em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.5em"
+chapter_weight = "regular"
+
+[element.bibliography]
+size = "0.94em"
+hanging_indent = "1.5em"
+entry_spacing = "0.68em"
+
+[element.link]
+italic = true
+
+[element.highlight]
+fill = "#ece4cf"
+
+[element.title_page]
+space_above = "17%"
+
+[element.title_page_title]
+size = "3.3em"
+weight = "regular"
+text_case = "upper"
+letter_spacing = "0.12em"
+
+[element.title_page_subtitle]
+size = "1.5em"
+italic = true
+above = "1.5em"
+
+[element.title_page_author]
+size = "0.95em"
+text_case = "upper"
+letter_spacing = "0.32em"
+above = "30%"
+
+[element.title_page_date]
+size = "0.95em"
+italic = true
+above = "1.5em"
+
+[element.equation]
+math_font = "libertinus"

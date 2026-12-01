@@ -1,149 +1,82 @@
 import { describe, expect, it } from 'vitest'
-import { ELEMENTS, LINE_SECTIONS, PROPS } from '@core/export/elements'
+import { DOCUMENT_PAGE_PROPS, ELEMENTS, LINE_SECTIONS, PROPS } from '@core/export/elements'
+import { pageGeometry } from '@core/export/page'
 import { parseStyle } from '@core/export/style'
 import { GLYPHS } from './glyphs'
-import {
-  SCHEMATICS,
-  measureCm,
-  pageBox,
-  panelLayout,
-  placedProps,
-  shareOf,
-  thicknessPx,
-} from './schematics'
-import type { Schematic, Values } from './schematics'
+import { measureCm, pageBox, panelLayout, shareOf, thicknessPx } from './schematics'
+import type { Values } from './schematics'
 
 /** The values the built-in style gives each element. */
 const { style } = parseStyle('')
 
-/** The drawings of a schematic for the element's values and for every choice placed around it. */
-function variants(schematic: Schematic, values: Values) {
-  const choices = placedProps(schematic).filter((p) => PROPS[p]!.type === 'enum')
-  const bools = placedProps(schematic).filter((p) => PROPS[p]!.type === 'bool')
-  return [
-    values,
-    ...choices.flatMap((p) => (PROPS[p]!.values ?? []).map((v) => ({ ...values, [p]: v }))),
-    ...bools.map((p) => ({ ...values, [p]: values[p] !== true })),
-    {
-      ...values,
-      frame_width: '1pt',
-      frame_radius: '4pt',
-      frame_distance: '3pt',
-      fill: '#eeeeee',
-      binding: '2cm',
-    },
-  ].map((v) => schematic.draw(v))
-}
-
-describe('the drawings of the template editor', () => {
-  it('place only properties their element has, of a kind a field around a drawing can hold', () => {
-    for (const [id, drawings] of Object.entries(SCHEMATICS)) {
-      const element = ELEMENTS.find((e) => e.id === id)
-      expect(element, id).toBeDefined()
-      for (const drawing of drawings)
-        for (const prop of placedProps(drawing)) {
-          expect(element!.props, `${id}.${prop}`).toContain(prop)
-          const def = PROPS[prop]!
-          expect(['length', 'text', 'bool', 'enum'], `${id}.${prop}`).toContain(def.type)
-          // A choice around a drawing is one drawn as small pictures (or the alignment's icons, or what a
-          // place of a header holds, a menu above or below that place).
-          if (def.type === 'enum')
-            expect(
-              GLYPHS[prop] !== undefined ||
-                ['align', 'cell_align', 'slot_left', 'slot_center', 'slot_right'].includes(prop),
-              `${id}.${prop}`,
-            ).toBe(true)
-        }
-    }
-  })
-
+describe('the pictures of the template editor', () => {
   it('have a picture for every value of a pictured choice', () => {
     for (const [prop, values] of Object.entries(GLYPHS))
       expect([...values].sort(), prop).toEqual([...(PROPS[prop]!.values ?? [])].sort())
   })
 
-  it('mark what a length or a text sets, for some choice of the values around it', () => {
-    for (const [id, drawings] of Object.entries(SCHEMATICS))
-      for (const schematic of drawings) {
-        const drawn = variants(schematic, style[id] ?? {})
-        for (const prop of placedProps(schematic)) {
-          if (!['length', 'text'].includes(PROPS[prop]!.type)) continue
-          expect(
-            drawn.some((d) => d.marks.some((m) => m.prop === prop)),
-            `${id}.${prop}`,
-          ).toBe(true)
-        }
-      }
-  })
-
-  it('stay inside their tile, whatever the choices', () => {
-    for (const [id, drawings] of Object.entries(SCHEMATICS))
-      for (const schematic of drawings)
-        for (const d of variants(schematic, style[id] ?? {}))
-          for (const s of d.shapes) {
-            const [x1, y1, x2, y2] =
-              s.kind === 'line'
-                ? [s.x1, s.y1, s.x2, s.y2]
-                : s.kind === 'marker'
-                  ? [s.x, s.y, s.x, s.y]
-                  : [s.x, s.y, s.x + s.w, s.y + s.h]
-            expect(Math.min(x1, x2), `${id} ${s.kind}`).toBeGreaterThanOrEqual(0)
-            expect(Math.min(y1, y2), `${id} ${s.kind}`).toBeGreaterThanOrEqual(0)
-            expect(Math.max(x1, x2), `${id} ${s.kind}`).toBeLessThanOrEqual(d.w ?? 128)
-            expect(Math.max(y1, y2), `${id} ${s.kind}`).toBeLessThanOrEqual(d.h)
-          }
-  })
-
-  it('measure distances on whole pixels, so their ends meet what they measure', () => {
-    for (const [id, drawings] of Object.entries(SCHEMATICS))
-      for (const schematic of drawings)
-        for (const d of variants(schematic, style[id] ?? {}))
-          for (const m of d.marks)
-            if (m.kind === 'h' || m.kind === 'v')
-              expect([m.x, m.y, m.len].every(Number.isInteger), `${id}.${m.prop}`).toBe(true)
-  })
+  /** The page of the built-in style with other values, and where the text stands on it. */
+  const geometry = (page: Values, binding: string | null = null) =>
+    pageGeometry(
+      { ...style, page: { ...style['page'], ...page } as (typeof style)['page'] },
+      binding,
+    )
 
   it('draw one page or two, upright or across, as the page is set', () => {
-    const base = style['page'] ?? {}
-    const box = (v: Values) => pageBox({ ...base, ...v }, null, 176, 224)
-    expect(box({ facing: 'facing' }).count).toBe(2)
-    expect(box({ facing: 'single' }).count).toBe(1)
-    const upright = box({ facing: 'single', orientation: 'portrait' })
-    const across = box({ facing: 'single', orientation: 'landscape' })
+    const box = (v: Values, facing: boolean) => pageBox(geometry(v), facing, 176, 224)
+    expect(box({}, true).count).toBe(2)
+    expect(box({}, false).count).toBe(1)
+    const upright = box({ orientation: 'portrait' }, false)
+    const across = box({ orientation: 'landscape' }, false)
     expect(upright.ph).toBeGreaterThan(upright.pw)
     expect(across.pw).toBeGreaterThan(across.ph)
     // Two pages together stay within the room, one beside the other.
-    const spread = box({ facing: 'facing' })
+    const spread = box({}, true)
     expect(spread.count * spread.pw).toBeLessThanOrEqual(176)
   })
 
   it('draw a margin in its proportion to the paper, never less than a few pixels', () => {
-    const base = { ...(style['page'] ?? {}), paper: 'a4', orientation: 'portrait' }
-    const wide = pageBox({ ...base, margin_inside: '5cm' }, null, 176, 224)
-    const narrow = pageBox({ ...base, margin_inside: '2cm' }, null, 176, 224)
-    const none = pageBox({ ...base, margin_inside: '0cm' }, null, 176, 224)
-    expect(wide.inside).toBeGreaterThan(narrow.inside)
-    expect(none.inside).toBeGreaterThanOrEqual(6)
-    // A margin that cannot be read as a length is drawn as a usual one.
-    expect(pageBox({ ...base, margin_inside: '10%' }, null, 176, 224).inside).toBeGreaterThan(0)
+    const base = { paper: 'a4', orientation: 'portrait' }
+    const inside = (margin: string) =>
+      pageBox(geometry({ ...base, margin_inside: margin }), true, 176, 224).inside
+    expect(inside('5cm')).toBeGreaterThan(inside('2cm'))
+    expect(inside('0cm')).toBeGreaterThanOrEqual(6)
+    // A share of the page is counted out: a tenth of A4's width is 2.1 cm.
+    expect(inside('10%')).toBe(inside('2.1cm'))
+  })
+
+  it('draw the sides as wide as the longest line leaves them', () => {
+    const base = {
+      paper: 'a4',
+      orientation: 'portrait',
+      margin_inside: '2cm',
+      margin_outside: '2cm',
+    }
+    const free = pageBox(geometry(base), false, 176, 224)
+    const held = pageBox(geometry({ ...base, measure: '20em' }), false, 176, 224)
+    expect(held.inside).toBeGreaterThan(free.inside)
+    expect(held.inside).toBe(held.outside)
   })
 
   it('take the binding offset at the inner edge of each page', () => {
-    const base = { ...(style['page'] ?? {}), facing: 'facing' }
-    expect(pageBox(base, null, 176, 224).bind).toBe(0)
-    expect(pageBox(base, '1cm', 176, 224).bind).toBeGreaterThan(0)
+    expect(pageBox(geometry({}), true, 176, 224).bind).toBe(0)
+    expect(pageBox(geometry({}, '1cm'), true, 176, 224).bind).toBeGreaterThan(0)
   })
 
   it('leave every property of every element in the panel exactly once', () => {
     for (const element of ELEMENTS) {
       const { groups, lines, gap, head } = panelLayout(element)
       const shown = [
-        ...groups.flatMap((g) => [...g.ids, ...g.schematics.flatMap(placedProps)]),
+        ...groups.flatMap((g) => g.ids),
         ...lines.flatMap((l) => [l.toggle, ...l.fields]),
         ...(gap ? [gap] : []),
         ...(head ? [head] : []),
       ]
-      expect([...shown].sort(), element.id).toEqual([...element.props].sort())
+      // The paper is the document's: its setup has it, the template's page does not.
+      const own = element.props.filter(
+        (id) => !(element.id === 'page' && DOCUMENT_PAGE_PROPS.includes(id)),
+      )
+      expect([...shown].sort(), element.id).toEqual([...own].sort())
     }
   })
 
@@ -176,7 +109,9 @@ describe('the drawings of the template editor', () => {
 
   it('measure a line of a heading against the text: its share of the width and its thickness', () => {
     // A4 with margins of 3 and 2 cm: the text is 16 cm wide.
-    const measure = measureCm({ paper: 'a4', margin_inside: '3cm', margin_outside: '2cm' })
+    const measure = measureCm(
+      geometry({ paper: 'a4', margin_inside: '3cm', margin_outside: '2cm' }),
+    )
     expect(measure).toBeCloseTo(16)
     expect(shareOf('100%', measure, 0.4)).toBe(1)
     expect(shareOf('50%', measure, 0.4)).toBeCloseTo(0.5)

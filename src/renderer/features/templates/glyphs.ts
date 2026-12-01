@@ -11,5 +11,5 @@ export const GLYPHS: Readonly<Record<string, readonly string[]>> = {
   border_style: ['rows', 'booktabs', 'grid', 'none'],
   placement: ['bottom', 'margin'],
   number_style: ['inline', 'hanging'],
-  divider_mark: ['asterisks', 'asterism', 'line', 'space'],
+  divider_mark: ['asterisks', 'asterism', 'line', 'custom', 'space'],
 }

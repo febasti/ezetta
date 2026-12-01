@@ -1,99 +1,18 @@
-import { LINE_SECTIONS, PROP_SECTIONS } from '@core/export/elements'
+import { DOCUMENT_PAGE_PROPS, LINE_SECTIONS, PROP_SECTIONS } from '@core/export/elements'
 import type { ElementDef } from '@core/export/elements'
+import type { PageGeometry } from '@core/export/page'
 
 /**
- * Small schematic drawings in the properties of the template editor. A drawing is abstract on
- * purpose (grey bars for text, a little landscape for a picture, never real text or the template's
- * fonts), so it cannot be taken for the page itself: that is the preview's job. It shows what a
- * value means: the gap a value sets is marked in it, and the value's field stands on the side of
- * the drawing that gap is on, with a short name under it. A drawing follows the choices (one page or
- * two, upright or across, the columns, where a caption stands, which rules a table has), never the
- * sizes: a margin of 5 cm is drawn as wide as one of 2 cm.
+ * What the pictures in the properties of the template editor are counted from, and how an element's
+ * values are laid out in its panel. A picture (`PageSetup.svelte`, the `*Page.svelte` components) is
+ * abstract on purpose (grey bars for text, never real text or the template's fonts), so it cannot be
+ * taken for the page itself: that is the preview's job. It shows what a value means and follows the
+ * choices, and a length only as far as it reads: a line is heavier or lighter, a margin wider or
+ * narrower, within what a small picture can show.
  */
-
-/**
- * Where a field stands around the drawing: above, below, left, right, or at a corner; or in a row
- * of its own over all of it (`a1`, `a2`, `a3`, standing over the left side, the drawing, and the
- * right side), for choices that change the whole drawing.
- */
-export type Place = 't' | 'b' | 'l' | 'r' | 'tl' | 'tr' | 'bl' | 'br' | 'a1' | 'a2' | 'a3'
 
 /** The values of an element, as the style resolves them. */
 export type Values = Readonly<Record<string, unknown>>
-
-interface Rect {
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-/** A shape of a drawing, 128 wide. */
-export type Shape =
-  /** Paper: white, with a hairline. */
-  | ({ kind: 'sheet' } & Rect)
-  /** A bar: a line of text (`text`), a heading or a caption (`strong`), a coloured ground (`tint`). */
-  | ({ kind: 'bar'; tone?: 'text' | 'strong' | 'tint' } & Rect)
-  /** A picture: a little landscape in a box. */
-  | ({ kind: 'picture' } & Rect)
-  /** A line drawn in the document (a rule, a border), solid, dashed or dotted. */
-  | {
-      kind: 'line'
-      x1: number
-      y1: number
-      x2: number
-      y2: number
-      style?: 'solid' | 'dashed' | 'dotted'
-      weight?: number
-      faint?: boolean
-    }
-  /** An outline: a frame, a box; `dashed` for a place that is only a place. */
-  | ({ kind: 'box'; r?: number; dashed?: boolean; faint?: boolean } & Rect)
-  /** Room that is taken but not printed on, hatched: what the binding takes. */
-  | ({ kind: 'hatch' } & Rect)
-  /** The bullet of a list item. */
-  | { kind: 'marker'; x: number; y: number; shape: 'dot' | 'ring' | 'square' | 'dash' | 'triangle' }
-
-/** What a value is about in a drawing. */
-export type Mark =
-  /** A distance across (`h`) or down (`v`), with ends, and the band it spans lit when pointed at. */
-  | { prop: string; kind: 'h' | 'v'; x: number; y: number; len: number; band?: Rect }
-  /** A side that is on or off (a line): drawn when on, dashed when off. */
-  | { prop: string; kind: 'edge'; x1: number; y1: number; x2: number; y2: number; on: boolean }
-  /** A line whose weight is set: lit over the line when pointed at. */
-  | { prop: string; kind: 'line'; x1: number; y1: number; x2: number; y2: number }
-  /** A corner whose radius is set. */
-  | { prop: string; kind: 'corner'; x: number; y: number; r: number }
-  /** A part of the drawing that a value names (the text before a number). */
-  | ({ prop: string; kind: 'area' } & Rect)
-
-export interface Drawing {
-  /** The height of the drawing. */
-  h: number
-  /** Its width; 128 unless it says (the page has more room, since it is the main thing of its panel). */
-  w?: number
-  shapes: Shape[]
-  marks: Mark[]
-}
-
-type Words = string | ((v: Values) => string)
-export interface Field {
-  prop: string
-  de: Words
-  en: Words
-}
-
-export interface Schematic {
-  /** The drawing for the element's values. */
-  draw: (v: Values) => Drawing
-  /** The field of each value, by where it stands, with its short name. The first decides the group. */
-  places: Readonly<Partial<Record<Place, Field>>>
-}
-
-const at = (prop: string, de: Words, en: Words): Field => ({ prop, de, en })
-export const words = (w: Words, v: Values): string => (typeof w === 'string' ? w : w(v))
-
-const W = 128
 
 /** Whether a length is more than nothing. */
 const some = (v: unknown): boolean =>
@@ -105,25 +24,8 @@ function cm(v: unknown): number | null {
   const n = Number(m[1])
   return m[2] === 'mm' ? n / 10 : m[2] === 'in' ? n * 2.54 : m[2] === 'pt' ? n / 28.35 : n
 }
-const PAPERS: Readonly<Record<string, readonly [number, number]>> = {
-  a3: [29.7, 42],
-  a4: [21, 29.7],
-  a5: [14.8, 21],
-  b5: [17.6, 25],
-  'us-letter': [21.59, 27.94],
-  'us-legal': [21.59, 35.56],
-}
-/** The width and height of the paper in centimetres. */
-function paper(v: Values): [number, number] {
-  const [w, h] = PAPERS[v['paper'] as string] ?? PAPERS['a4']!
-  if (v['paper'] === 'custom') return [cm(v['page_width']) ?? w, cm(v['page_height']) ?? h]
-  return v['orientation'] === 'landscape' ? [h, w] : [w, h]
-}
-/** The width of the text on a page in centimetres: the paper less its inside and outside margins. */
-export function measureCm(page: Values): number {
-  const [w] = paper(page)
-  return Math.max(2, w - (cm(page['margin_inside']) ?? 0) - (cm(page['margin_outside']) ?? 0))
-}
+/** The width of the text on a page in centimetres, as the page's geometry has it. */
+export const measureCm = (page: PageGeometry): number => Math.max(2, page.text)
 /** A length in centimetres, an `em` counted as `emCm`; null for anything else (a percentage). */
 export function lengthCm(v: unknown, emCm: number): number | null {
   const m = typeof v === 'string' ? /^\s*([\d.]+)\s*em\s*$/.exec(v) : null
@@ -140,20 +42,15 @@ export function thicknessPx(v: unknown, emCm: number): number {
   const points = (lengthCm(v, emCm) ?? 0.5 / 28.35) * 28.35
   return Math.min(4, Math.max(1, Math.round(points * 1.5)))
 }
-/** The width of the paper over its height. */
-function ratio(v: Values): number {
-  const [w, h] = paper(v)
-  return Math.min(2.5, Math.max(0.4, w / h))
-}
-const band = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h })
 
 /**
  * The page as `PageSetup.svelte` draws it, in pixels: one page or two, in the paper's proportions, and
  * the margins in their proportion to the paper (never less than a few pixels, never more than a third,
- * so a margin of nothing is still to be seen and one of ten centimetres does not eat the page). A
- * length that cannot be read (a percentage) is drawn as a usual margin. The binding offset of the
- * document (`binding`, set in the document's own settings, not here) is a strip at the inner edge, in
- * its proportion to the paper, that moves the text out.
+ * so a margin of nothing is still to be seen and one of ten centimetres does not eat the page). The
+ * margins are the ones the page has (`pageGeometry`): a share of the page counted out, and the sides
+ * widened where the longest line allowed is shorter than the room. The binding offset of the
+ * document (set in the document's own settings) is a strip at the inner edge, in its proportion to
+ * the paper, that moves the text out.
  */
 export interface PageBox {
   /** The pages drawn: two where they face each other. */
@@ -171,72 +68,42 @@ export interface PageBox {
   gap: number
 }
 
-export function pageBox(v: Values, binding: unknown, maxW: number, maxH: number): PageBox {
-  const count = v['facing'] === 'single' ? 1 : 2
-  const [wCm, hCm] = paper(v)
-  const r = ratio(v)
+export function pageBox(page: PageGeometry, facing: boolean, maxW: number, maxH: number): PageBox {
+  const count = facing ? 2 : 1
+  const r = Math.min(2.5, Math.max(0.4, page.width / page.height))
   const ph = Math.round(Math.min(maxH, maxW / (count * r)))
   const pw = Math.round(ph * r)
   /** A margin of `value` out of `total` centimetres on a side of `size` pixels. */
-  const side = (value: unknown, total: number, size: number, usual: number): number => {
-    const c = cm(value)
-    const share = c === null ? usual : c / total
+  const side = (value: number, total: number, size: number): number => {
     const most = Math.round(size * 0.3)
-    return Math.min(most, Math.max(Math.min(6, most), Math.round(share * size)))
+    return Math.min(most, Math.max(Math.min(6, most), Math.round((value / total) * size)))
   }
-  const offset = cm(binding)
   return {
     count,
     pw,
     ph,
-    top: side(v['margin_top'], hCm, ph, 0.1),
-    bottom: side(v['margin_bottom'], hCm, ph, 0.1),
-    inside: side(v['margin_inside'], wCm, pw, 0.15),
-    outside: side(v['margin_outside'], wCm, pw, 0.12),
-    bind: offset ? Math.min(Math.round(pw * 0.2), Math.max(3, Math.round((pw * offset) / wCm))) : 0,
-    columns: Math.max(1, Number(v['columns']) || 1),
-    gap: side(v['column_gap'], wCm, pw, 0.05),
+    top: side(page.top, page.height, ph),
+    bottom: side(page.bottom, page.height, ph),
+    inside: side(page.inside, page.width, pw),
+    outside: side(page.outside, page.width, pw),
+    bind:
+      page.binding > 0
+        ? Math.min(Math.round(pw * 0.2), Math.max(3, Math.round((pw * page.binding) / page.width)))
+        : 0,
+    columns: page.columns,
+    gap: side(page.gap, page.width, pw),
   }
-}
-
-/** A paper of its own size: its proportions, width and height marked. */
-const PAPER_SIZE: Schematic = {
-  draw(v) {
-    const h = 76
-    const r = ratio(v)
-    const ph = Math.round(Math.min(56, 96 / r))
-    const pw = Math.round(ph * r)
-    const x = Math.round((W - pw) / 2) + 4
-    const y = Math.round((h - ph) / 2) + 4
-    return {
-      h,
-      shapes: [{ kind: 'sheet', x, y, w: pw, h: ph }],
-      marks: [
-        { prop: 'page_width', kind: 'h', x, y: y - 6, len: pw, band: band(x, y, pw, ph) },
-        { prop: 'page_height', kind: 'v', x: x - 7, y, len: ph, band: band(x, y, pw, ph) },
-      ],
-    }
-  },
-  places: { t: at('page_width', 'Breite', 'width'), l: at('page_height', 'Höhe', 'height') },
-}
-
-/** The drawings of each element, in the order they come. */
-export const SCHEMATICS: Readonly<Record<string, readonly Schematic[]>> = {
-  page: [PAPER_SIZE],
 }
 
 /** Whether a length is more than nothing (a border that has a weight). */
 export const hasLength = (v: unknown): boolean => some(v)
 
-export const placedProps = (s: Schematic): string[] => Object.values(s.places).map((p) => p!.prop)
-
-/** A group of the panel: its rows, and the drawings at its top. */
+/** A group of the panel and its rows. */
 export interface PanelGroup {
   id: string
   de: string
   en: string
   ids: string[]
-  schematics: Schematic[]
 }
 
 /**
@@ -263,8 +130,9 @@ const LINE_IDS = new Set(LINE_SECTIONS.flatMap((section) => [section.toggle, ...
 
 /**
  * The properties of an element in groups: the sections in their order, a last group for what no
- * section names, and the lines of a heading on their own. A drawing goes to the group of its first
- * value, and the values it places leave the rows, so every property is drawn exactly once.
+ * section names, and the lines of a heading on their own. The space above a part of the title page and
+ * where it stands are set beside its name, so they leave the rows: every property is shown exactly
+ * once.
  */
 export function panelLayout(el: ElementDef): {
   groups: PanelGroup[]
@@ -275,15 +143,13 @@ export function panelLayout(el: ElementDef): {
   /** The value set beside the element's name (where a part of the title page stands). */
   head?: string
 } {
-  const drawings = SCHEMATICS[el.id] ?? []
   const gap = GAPS[el.id]
   const head = HEADS[el.id]
-  const placed = new Set([
-    ...drawings.flatMap(placedProps),
-    ...(gap ? [gap] : []),
-    ...(head ? [head] : []),
-  ])
-  const plain = el.props.filter((id) => !LINE_IDS.has(id))
+  const placed = new Set([...(gap ? [gap] : []), ...(head ? [head] : [])])
+  // The paper is the document's: it is set in its setup, not in a template.
+  const plain = el.props.filter(
+    (id) => !LINE_IDS.has(id) && !(el.id === 'page' && DOCUMENT_PAGE_PROPS.includes(id)),
+  )
   const used: string[] = []
   const groups: PanelGroup[] = []
   const sections = [
@@ -298,10 +164,8 @@ export function panelLayout(el: ElementDef): {
     if (section.id === 'type')
       mine.sort((a, b) => section.props.indexOf(a) - section.props.indexOf(b))
     used.push(...mine)
-    const schematics = drawings.filter((s) => mine.includes(placedProps(s)[0]!))
     const ids = mine.filter((id) => !placed.has(id))
-    if (ids.length > 0 || schematics.length > 0)
-      groups.push({ id: section.id, de: section.de, en: section.en, ids, schematics })
+    if (ids.length > 0) groups.push({ id: section.id, de: section.de, en: section.en, ids })
   }
   // What a header or footer holds is the main thing in its panel: it comes first.
   if (el.id === 'header' || el.id === 'footer')

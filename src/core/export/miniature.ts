@@ -1,5 +1,7 @@
+import { INHERIT } from './custom'
 import type { Sets } from './custom'
 import { elementFont } from './fonts'
+import { PAPERS } from './paper'
 import type { ResolvedStyle } from './style'
 
 /** The languages the picture's words are in: those of the app. */
@@ -26,24 +28,18 @@ export interface Miniature {
 /** The taster's page in centimetres: its size, and the small margins round the text. */
 export const TASTER = { width: 9, height: 6.3, side: 0.55, top: 0.5, bottom: 0.25 }
 
-/** The paper sizes in centimetres, upright. */
-const PAPER: Readonly<Record<string, [number, number]>> = {
-  a3: [29.7, 42],
-  a4: [21, 29.7],
-  a5: [14.8, 21],
-  b5: [17.6, 25],
-  'us-letter': [21.59, 27.94],
-  'us-legal': [21.59, 35.56],
-}
-
 const CM_PER_PT = 2.54 / 72
 const UNIT_CM: Readonly<Record<string, number>> = { cm: 1, mm: 0.1, in: 2.54, pt: CM_PER_PT }
 
-/** A length in centimetres; `em` counts against `emPt`. Null for anything else (a percentage). */
-function cm(value: unknown, emPt: number): number | null {
-  const match = /^(-?\d*\.?\d+)(cm|mm|in|pt|em)$/.exec(String(value ?? '').trim())
+/**
+ * A length in centimetres; `em` counts against `emPt`, a percentage against `whole` (null without
+ * one). Null for anything else.
+ */
+function cm(value: unknown, emPt: number, whole: number | null = null): number | null {
+  const match = /^(-?\d*\.?\d+)(cm|mm|in|pt|em|%)$/.exec(String(value ?? '').trim())
   if (!match) return null
   const n = Number(match[1])
+  if (match[2] === '%') return whole === null ? null : (n / 100) * whole
   return match[2] === 'em' ? n * emPt * CM_PER_PT : n * UNIT_CM[match[2]!]!
 }
 
@@ -60,19 +56,22 @@ function pageWidthCm(style: ResolvedStyle, bodyPt: number): number {
   const page = style['page'] ?? {}
   const paper = String(page['paper'] ?? 'a4')
   if (paper === 'custom') return cm(page['page_width'], bodyPt) ?? 21
-  const [width, height] = PAPER[paper] ?? [21, 29.7]
+  const [width, height] = PAPERS[paper] ?? [21, 29.7]
   return page['orientation'] === 'landscape' ? height : width
 }
 
 /** The width of one column of text in centimetres, beside notes in the margin. */
 function columnCm(style: ResolvedStyle, bodyPt: number): number {
   const page = style['page'] ?? {}
+  const width = pageWidthCm(style, bodyPt)
   const margins =
-    (cm(page['margin_inside'], bodyPt) ?? 2.5) + (cm(page['margin_outside'], bodyPt) ?? 2.5)
-  let text = pageWidthCm(style, bodyPt) - margins
+    (cm(page['margin_inside'], bodyPt, width) ?? 2.5) +
+    (cm(page['margin_outside'], bodyPt, width) ?? 2.5)
+  let text = width - margins
   const note = style['footnote'] ?? {}
   if (note['placement'] === 'margin')
-    text -= (cm(note['margin_width'], bodyPt) ?? 0) + (cm(note['margin_gap'], bodyPt) ?? 0)
+    text -=
+      (cm(note['margin_width'], bodyPt, width) ?? 0) + (cm(note['margin_gap'], bodyPt, width) ?? 0)
   const columns = Number(page['columns'] ?? 1) || 1
   const gap = cm(page['column_gap'], bodyPt) ?? 0.8
   return Math.max(1, (text - gap * (columns - 1)) / columns)
@@ -184,9 +183,10 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
   const bodyPt = sizePt(style, 'body', 11)
   // What the template sets in the width of its page (the gap between columns, the column of notes)
   // shrinks with the page, so the taster keeps its proportions.
-  const shrink = Math.min(1, TASTER.width / pageWidthCm(style, bodyPt))
+  const ownWidth = pageWidthCm(style, bodyPt)
+  const shrink = Math.min(1, TASTER.width / ownWidth)
   const scaled = (value: unknown, fallback: number): string =>
-    length((cm(value, bodyPt) ?? fallback) * shrink)
+    length((cm(value, bodyPt, ownWidth) ?? fallback) * shrink)
   const own = style['page'] ?? {}
   const page: Record<string, string | boolean> = {
     paper: 'custom',
@@ -199,6 +199,8 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
     margin_inside: length(TASTER.side),
     margin_outside: length(TASTER.side),
     column_gap: scaled(own['column_gap'], 0.8),
+    // The taster's page is small: no line of it is too long, whatever the template allows.
+    measure: INHERIT,
   }
   const note = style['footnote'] ?? {}
   const inMargin = note['placement'] === 'margin'

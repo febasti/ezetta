@@ -421,6 +421,40 @@ template = "monographie"
     expect(saved.manifest.titelei.authors).toEqual([])
   })
 
+  it('keeps the paper of an export profile, and none that is not one', () => {
+    const base = defaultManifest('x')
+    const profile = {
+      name: 'Abgabe',
+      template: 'monographie',
+      citationStyle: 'apa-7',
+      marks: 'hide' as const,
+      comments: 'remove' as const,
+      options: {},
+    }
+    const first = (text: string) => parseOk(text).manifest.exports[0]!
+    const none = serializeManifest({ ...base, exports: [profile] })
+    for (const key of ['paper', 'orientation', 'page_width', 'page_height', 'facing'])
+      expect(none).not.toContain(key)
+    const named = serializeManifest({
+      ...base,
+      exports: [{ ...profile, paper: 'a5', orientation: 'landscape', facing: 'single' }],
+    })
+    expect(named).toContain('paper = "a5"')
+    expect(first(named)).toMatchObject({ paper: 'a5', orientation: 'landscape', facing: 'single' })
+    // A paper this version does not know, and a way to lie that is none, are left out.
+    expect(first(named.replace('paper = "a5"', 'paper = "a9"')).paper).toBeUndefined()
+    expect(first(named.replace('"landscape"', '"sideways"')).orientation).toBeUndefined()
+    expect(first(named.replace('facing = "single"', 'facing = "triple"')).facing).toBeUndefined()
+    const own = serializeManifest({
+      ...base,
+      exports: [{ ...profile, paper: 'custom', pageWidth: '12.5cm', pageHeight: '205mm' }],
+    })
+    expect(first(own)).toMatchObject({ paper: 'custom', pageWidth: '12.5cm', pageHeight: '205mm' })
+    // A paper of its own needs both its sizes, each one a page can have.
+    expect(first(own.replace('page_height = "205mm"', 'page_height = "2mm"')).paper).toBeUndefined()
+    expect(first(own.replace('page_width = "12.5cm"', 'page_width = "12em"')).paper).toBeUndefined()
+  })
+
   it('keeps the hyphenation and the binding offset of an export profile, and writes none it does not choose', () => {
     const base = defaultManifest('x')
     const profile = base.exports[0] ?? {

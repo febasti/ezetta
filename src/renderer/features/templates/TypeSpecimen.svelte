@@ -98,7 +98,11 @@
       style:font-family="'{family}', var(--font-ui)"
       style:font-weight={weight}
       style:font-style={italic ? 'italic' : 'normal'}
-      style:text-transform={letterCase === 'upper' ? 'uppercase' : 'none'}
+      style:text-transform={letterCase === 'upper'
+        ? 'uppercase'
+        : letterCase === 'lower'
+          ? 'lowercase'
+          : 'none'}
       style:font-variant-caps={letterCase === 'smallcaps' ? 'small-caps' : 'normal'}
       style:letter-spacing={spacing}
       style:color={colour ?? 'inherit'}

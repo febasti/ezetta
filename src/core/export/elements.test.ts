@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ELEMENTS,
   GROUPS,
+  PART_SWITCH,
   PROPS,
   SETUP_ELEMENTS,
   SUB_ELEMENTS,
@@ -9,6 +10,7 @@ import {
   isListed,
   isShown,
 } from './elements'
+import { elementFont } from './fonts'
 import { checkValue, parseStyle, resolveStyle, styleToTypst } from './style'
 import { checkBinding } from './profile'
 
@@ -361,6 +363,109 @@ describe('the entries of the editor', () => {
       'title_page_author',
       'title_page_date',
     ])
+  })
+  it('keep the number of a chapter below the chapter, there while it has a line of its own', () => {
+    expect(SUB_ELEMENTS['heading_1']).toEqual(['heading_1_number'])
+    expect(PART_SWITCH['heading_1_number']).toBe('number_line')
+    expect(elementById('heading_1')!.props).toContain('number_line')
+    // Only a chapter's number can: the other levels have no such line.
+    for (const id of ['heading', 'heading_2', 'heading_3', 'heading_4'])
+      expect(elementById(id)!.props, id).not.toContain('number_line')
+    // The number looks as the chapter's heading does until it says otherwise.
+    const { style } = resolveStyle({
+      element: {
+        heading: { font: 'Jost', color: '#112233' },
+        heading_1: { weight: 'black', italic: true, text_case: 'upper' },
+        heading_1_number: { size: '0.5em' },
+      },
+    })
+    // Its typeface is the one the headings are set in, which the levels do not set themselves.
+    expect(elementFont(style, 'heading_1_number')).toBe('Jost')
+    expect(style['heading_1_number']).toMatchObject({
+      color: '#112233',
+      weight: 'black',
+      size: '0.5em',
+      // What is on or off is the number's own, not the heading's.
+      italic: false,
+      text_case: 'normal',
+    })
+  })
+  it('have small letters as a letter case, and a letter case for each part of the title page', () => {
+    expect(checkValue(PROPS['text_case']!, 'lower')).toBe('lower')
+    for (const id of SUB_ELEMENTS['title_page']!)
+      expect(elementById(id)!.props, id).toContain('text_case')
+    const { style, problems } = resolveStyle({
+      element: { title_page_title: { text_case: 'upper' }, heading_2: { text_case: 'lower' } },
+    })
+    expect(problems).toEqual([])
+    expect(style['title_page_title']!['text_case']).toBe('upper')
+    expect(style['title_page_author']!['text_case']).toBe('normal')
+    expect(style['heading_2']!['text_case']).toBe('lower')
+  })
+  it('give each level of heading a ground, and its padding only with one', () => {
+    for (const id of ['heading_1', 'heading_2', 'heading_3', 'heading_4']) {
+      expect(elementById(id)!.props, id).toEqual(expect.arrayContaining(['fill', 'padding']))
+      const { style } = resolveStyle({ element: { [id]: { fill: '#000000' } } })
+      expect(isShown('padding', style[id]!)).toBe(true)
+    }
+    // A level's ground is its own: "all headings" has none to hand down.
+    expect(elementById('heading')!.props).not.toContain('fill')
+    const { style } = resolveStyle({})
+    expect(style['heading_1']!['fill']).toBeNull()
+    expect(isShown('padding', style['heading_1']!)).toBe(false)
+    // Elsewhere the padding is always there (a block quote's, a code block's).
+    expect(isShown('padding', style['quote']!)).toBe(true)
+  })
+  it('have an initial that is off until a template gives it lines', () => {
+    const { style, problems } = resolveStyle({
+      element: { body: { font: 'Cardo' }, initial: { initial_lines: '3', color: '#aa2200' } },
+    })
+    expect(problems).toEqual([])
+    expect(style['initial']).toMatchObject({ initial_lines: '3', font: 'Cardo', color: '#aa2200' })
+    expect(resolveStyle({}).style['initial']!['initial_lines']).toBe('none')
+    expect(checkValue(PROPS['initial_lines']!, '7')).toBeNull()
+  })
+  it("have a divider mark of the template's own: an ornament or a few signs, never markup", () => {
+    const own = PROPS['divider_text']!
+    for (const mark of ['❦', '❧ ❧ ❧', '* * *', '§', '~', '¶', '#[x]', '\\"'])
+      expect(checkValue(own, mark), mark).toBe(mark)
+    // Nothing, a line break, or more than twelve signs is not a mark.
+    expect(checkValue(own, '   ')).toBeNull()
+    expect(checkValue(own, 'a\nb')).toBeNull()
+    expect(checkValue(own, '1234567890123')).toBeNull()
+    // It is written for the compiler as a string, so signs that are markup elsewhere stay signs.
+    const { style } = resolveStyle({
+      element: { divider: { divider_mark: 'custom', divider_text: '#"\\' } },
+    })
+    expect(styleToTypst(style)).toContain('divider_text: "#\\"\\\\"')
+    // The field is there with the choice, and the rule's kind with a rule.
+    expect(isShown('divider_text', style['divider']!)).toBe(true)
+    expect(isShown('rule_style', style['divider']!)).toBe(false)
+    const ruled = resolveStyle({ element: { divider: { divider_mark: 'line' } } }).style
+    expect(isShown('divider_text', ruled['divider']!)).toBe(false)
+    expect(isShown('rule_style', ruled['divider']!)).toBe(true)
+    // Other texts keep their narrower rule.
+    expect(checkValue(PROPS['number_prefix']!, '❦')).toBeNull()
+  })
+  it('let a rule be two lines: over and under a heading, at a header or footer, as a divider', () => {
+    const kinds = ['single', 'double', 'thick_thin', 'thin_thick']
+    for (const id of ['line_above_style', 'line_below_style', 'divider_style', 'rule_style'])
+      expect(PROPS[id]!.values, id).toEqual(kinds)
+    const { style, problems } = resolveStyle({
+      element: {
+        heading: { line_below_style: 'double' },
+        heading_1: { line_above_style: 'thick_thin' },
+        header: { divider_style: 'thin_thick' },
+      },
+    })
+    expect(problems).toEqual([])
+    // A level takes the kind from "all headings" unless it has its own; one line is the default.
+    expect(style['heading_2']!['line_below_style']).toBe('double')
+    expect(style['heading_1']!['line_above_style']).toBe('thick_thin')
+    expect(style['heading_2']!['line_above_style']).toBe('single')
+    expect(style['header']!['divider_style']).toBe('thin_thick')
+    expect(style['footer']!['divider_style']).toBe('single')
+    expect(style['divider']!['rule_style']).toBe('single')
   })
   it('put every element in a group that exists', () => {
     const groups = new Set(GROUPS.map((g) => g.id))

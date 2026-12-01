@@ -10,10 +10,11 @@ accent_secondary = "#7a7a7a"
 [element.page]
 paper = "a5"
 facing = "facing"
-margin_top = "1.9cm"
-margin_bottom = "2.2cm"
-margin_inside = "2.3cm"
-margin_outside = "1.8cm"
+margin_top = "9%"
+margin_bottom = "10.5%"
+margin_inside = "15.5%"
+margin_outside = "12%"
+measure = "29em"
 
 [element.body]
 font = "Libertinus Serif"

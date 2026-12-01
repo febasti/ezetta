@@ -1,0 +1,191 @@
+# Baskerville: after John Baskerville's Virgil (Birmingham 1757). Wide margins and open lines around
+# a text in Baskervville, titles in spaced capitals and italics on the centre line, the running head
+# in small spaced capitals with the page number at the outer edge, and no ornament at all.
+# What an element does not set comes from the element it belongs to or from the engine's own
+# default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#3a2f6b"
+accent_secondary = "#5a5a5a"
+
+[element.page]
+paper = "b5"
+facing = "facing"
+margin_top = "12%"
+margin_bottom = "17%"
+margin_inside = "14%"
+margin_outside = "20%"
+measure = "29em"
+
+[element.body]
+font = "Baskervville"
+size = "11.5pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.62em"
+first_line_indent = "1.5em"
+
+[element.initial]
+initial_lines = "2"
+weight = "regular"
+marker_gap = "0.14em"
+
+[element.header]
+size = "0.74em"
+text_case = "upper"
+letter_spacing = "0.2em"
+slot_center = "chapter"
+slot_right = "page"
+mirror = true
+distance = "55%"
+
+[element.footer]
+slot_center = "none"
+
+[element.heading]
+weight = "regular"
+align = "center"
+line_height = "1.25"
+number_depth = "1"
+number_format = "roman"
+number_gap = "0.6em"
+
+[element.heading_1]
+size = "1.5em"
+text_case = "upper"
+letter_spacing = "0.2em"
+above = "13%"
+below = "1.5cm"
+break_before = "page"
+number_line = true
+
+[element.heading_1_number]
+size = "0.62em"
+letter_spacing = "0.3em"
+below = "1.3em"
+
+[element.heading_2]
+size = "1.22em"
+italic = true
+above = "2em"
+below = "0.9em"
+
+[element.heading_3]
+size = "0.82em"
+text_case = "upper"
+letter_spacing = "0.2em"
+above = "1.6em"
+below = "0.6em"
+
+[element.heading_4]
+size = "1em"
+italic = true
+align = "left"
+above = "1.2em"
+below = "0.4em"
+
+[element.list]
+marker = "dash"
+item_spacing = "0.62em"
+
+[element.terms_term]
+weight = "regular"
+italic = true
+
+[element.quote]
+size = "0.92em"
+indent_left = "1.5em"
+indent_right = "1.5em"
+above = "1.1em"
+below = "1.1em"
+
+[element.epigraph]
+width = "62%"
+italic = true
+above = "0em"
+below = "2.2em"
+
+[element.epigraph_source]
+size = "0.85em"
+
+[element.divider]
+divider_mark = "line"
+width = "14%"
+rule_width = "0.4pt"
+above = "1.5em"
+below = "1.5em"
+
+[element.figure]
+above = "1.5em"
+below = "1.5em"
+
+[element.figure_caption]
+size = "0.88em"
+italic = true
+label_style = "normal"
+caption_separator = "period"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.3pt"
+rule_strong_width = "0.6pt"
+inset = "0.5em"
+size = "0.9em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.72em"
+
+[element.footnote]
+size = "0.84em"
+rule_width = "0.3pt"
+rule_length = "2.4cm"
+note_gap = "0.4em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.5em"
+chapter_weight = "regular"
+
+[element.bibliography]
+size = "0.94em"
+hanging_indent = "1.5em"
+entry_spacing = "0.62em"
+
+[element.link]
+color = "accent"
+
+[element.highlight]
+fill = "#efe6c2"
+
+[element.title_page]
+space_above = "17%"
+
+[element.title_page_title]
+size = "2.1em"
+weight = "regular"
+text_case = "upper"
+letter_spacing = "0.22em"
+
+[element.title_page_subtitle]
+size = "1.3em"
+italic = true
+above = "1.6em"
+
+[element.title_page_author]
+size = "0.95em"
+text_case = "upper"
+letter_spacing = "0.26em"
+above = "33%"
+
+[element.title_page_date]
+size = "0.95em"
+italic = true
+above = "1.4em"
+
+[element.equation]
+math_font = "libertinus"

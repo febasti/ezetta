@@ -2,7 +2,7 @@
 
 Das fertige Dokument entsteht im Export: Projektmenü, „Als PDF exportieren …“ (Umschalt+Cmd+E). Der Dialog zeigt links die Vorlagen als kleine Bilder, in der Mitte ihre Einstellungen und rechts eine Vorschau der Seiten, die sich beim Ändern aktualisiert. Eine Vorlage bestimmt alles, was zum Aussehen gehört: Papier, Ränder, Schriften, Überschriften, Zitate, Tabellen, Kopf- und Fußzeilen.
 
-Sechs Vorlagen sind dabei: Monographie, Zeitschrift, Randnotizen, Manuskript, Essay und Bericht. Wähle eine, schau dir die Vorschau an und wechsle. Aus einer Vorlage kannst du eine eigene Kopie machen und Element für Element ändern, vom Fließtext bis zur Seitenzahl.
+Sechs Vorlagen sind dabei: Monographie, Zeitschrift, Tufte, Manuskript, Essay und Bericht. Wähle eine, schau dir die Vorschau an und wechsle. Aus einer Vorlage kannst du eine eigene Kopie machen und Element für Element ändern, vom Fließtext bis zur Seitenzahl.
 
 Manches stellt das Dokument selbst ein, auch mit einer mitgelieferten Vorlage: die Bindekorrektur, den Zeilenabstand, die Silbentrennung, den Zitierstil und welche Teile gedruckt werden, etwa das Inhaltsverzeichnis. Das alles steht unter „Dokument einrichten“, und jedes davon auch auf der Seite des Elements, um das es geht, unter „Für dieses Dokument“.
 

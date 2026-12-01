@@ -1,0 +1,49 @@
+# After the books of Edward Tufte: a column of text with the footnotes in a wide margin beside the line they belong to, an old-style
+# face, italic headings without numbers.
+# The engine (`templates/engine.typ`) holds no visual values: they are in `style.toml`, per element.
+
+[template]
+id = "tufte"
+name = { de = "Tufte", en = "Tufte" }
+description = { de = "Nach den Büchern von Edward Tufte: Textspalte mit breitem Rand, die Fußnoten als Randnotizen neben ihrer Zeile, kursive Überschriften ohne Nummern.", en = "After the books of Edward Tufte: a column of text with a wide margin, the footnotes as margin notes beside their line, italic headings without numbers." }
+engine = 2
+
+# The line spacing of the whole document: a factor of single spacing (1.2 times the size of the
+# type), which the writer can change in "Dokument einrichten".
+[[options]]
+id = "line_height"
+type = "number"
+default = 1.17
+min = 1
+max = 3
+label = { de = "Zeilenabstand", en = "Line spacing" }
+
+[[options]]
+id = "title_page"
+type = "bool"
+default = false
+label = { de = "Titelseite", en = "Title page" }
+
+[[options]]
+id = "contents"
+type = "bool"
+default = false
+label = { de = "Inhaltsverzeichnis", en = "Table of contents" }
+
+[[options]]
+id = "list_of_figures"
+type = "bool"
+default = false
+label = { de = "Abbildungsverzeichnis", en = "List of figures" }
+
+[[options]]
+id = "list_of_tables"
+type = "bool"
+default = false
+label = { de = "Tabellenverzeichnis", en = "List of tables" }
+
+[[options]]
+id = "list_of_listings"
+type = "bool"
+default = false
+label = { de = "Listingverzeichnis", en = "List of listings" }

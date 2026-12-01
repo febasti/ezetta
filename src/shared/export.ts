@@ -12,6 +12,11 @@ export const profileSchema = z
     comments: z.enum(['remove', 'footnote']),
     hyphenate: z.boolean().optional(),
     binding: z.string().max(20).optional(),
+    paper: z.string().max(20).optional(),
+    orientation: z.enum(['portrait', 'landscape']).optional(),
+    pageWidth: z.string().max(20).optional(),
+    pageHeight: z.string().max(20).optional(),
+    facing: z.enum(['facing', 'single']).optional(),
     options: z.record(z.string().max(60), z.union([z.string().max(500), z.boolean()])),
   })
   .strict()

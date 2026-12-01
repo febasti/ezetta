@@ -1,0 +1,237 @@
+# Terminal: everything in JetBrains Mono, in one size but for the chapters. Capitals, weight and
+# rules make the order; code stands in framed boxes with numbered lines; tables are grids; footnote
+# numbers stand in brackets; green is the one colour. What an element does not set comes from the
+# element it belongs to or from the engine's own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#0a8754"
+accent_secondary = "#7d837f"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "9%"
+margin_bottom = "9.5%"
+margin_inside = "14.5%"
+margin_outside = "12.5%"
+measure = "49em"
+
+[element.body]
+font = "JetBrains Mono"
+size = "9pt"
+justify = false
+hyphenate = false
+paragraph_spacing = "1.3em"
+
+[element.header]
+color = "accent_secondary"
+slot_left = "title"
+slot_right = "chapter_number"
+divider = true
+divider_color = "accent_secondary"
+divider_thickness = "0.5pt"
+divider_gap = "0.6em"
+distance = "45%"
+
+[element.footer]
+color = "accent_secondary"
+slot_center = "none"
+slot_right = "page"
+distance = "45%"
+
+[element.page_number]
+page_style = "dashes"
+
+[element.heading]
+weight = "bold"
+number_depth = "3"
+number_gap = "1em"
+number_style = "hanging"
+
+[element.heading_1]
+size = "1.7em"
+weight = "extrabold"
+text_case = "upper"
+color = "accent"
+above = "3.2em"
+below = "1.6em"
+break_before = "none"
+line_above = true
+line_above_color = "accent"
+line_above_thickness = "1pt"
+line_above_width = "100%"
+line_above_distance = "0.7em"
+line_below = true
+line_below_color = "accent"
+line_below_thickness = "1pt"
+line_below_width = "100%"
+line_below_distance = "0.7em"
+
+[element.heading_2]
+size = "1em"
+text_case = "upper"
+letter_spacing = "0.06em"
+above = "2.4em"
+below = "1.2em"
+line_below = true
+line_below_color = "accent_secondary"
+line_below_thickness = "0.5pt"
+line_below_width = "100%"
+line_below_distance = "0.5em"
+
+[element.heading_3]
+size = "1em"
+color = "accent"
+above = "2em"
+below = "1em"
+
+[element.heading_4]
+size = "1em"
+weight = "regular"
+italic = true
+above = "1.6em"
+below = "0.8em"
+
+[element.list]
+marker = "dash"
+marker_color = "accent"
+marker_gap = "1em"
+item_spacing = "0.7em"
+
+[element.terms_term]
+weight = "bold"
+color = "accent"
+
+[element.quote]
+size = "1em"
+italic = true
+indent_left = "0em"
+indent_right = "0em"
+above = "1.3em"
+below = "1.3em"
+border_left = true
+border_color = "accent"
+border_thickness = "2pt"
+border_gap = "1.2em"
+
+[element.translation]
+italic = false
+color = "accent_secondary"
+
+[element.epigraph]
+width = "70%"
+italic = true
+above = "0em"
+below = "2em"
+
+[element.epigraph_source]
+color = "accent"
+
+[element.divider]
+divider_mark = "asterisks"
+color = "accent"
+above = "1.3em"
+below = "1.3em"
+
+[element.figure]
+align = "left"
+above = "1.6em"
+below = "1.6em"
+
+[element.figure_caption]
+size = "1em"
+align = "left"
+color = "accent_secondary"
+label_weight = "bold"
+label_color = "accent"
+caption_separator = "dash"
+caption_gap = "1em"
+
+[element.table]
+border_style = "grid"
+rule_width = "0.5pt"
+rule_strong_width = "1pt"
+inset = "0.6em"
+header_bold = true
+header_fill = "#e6f3ec"
+subhead_italic = false
+subhead_bold = true
+footer_bold = true
+
+[element.table_caption]
+caption_position = "above"
+caption_fit = true
+
+[element.code]
+font = "JetBrains Mono"
+size = "1em"
+padding = "1em"
+box_border = "around"
+border_thickness = "0.6pt"
+border_color = "accent"
+line_numbers = true
+
+[element.code_inline]
+color = "accent"
+fill = "#e6f3ec"
+
+[element.footnote]
+size = "0.9em"
+color = "accent_secondary"
+number_color = "accent"
+separator_style = "dashed"
+separator_color = "accent_secondary"
+rule_width = "0.5pt"
+rule_length = "100%"
+note_gap = "0.8em"
+note_indent = "0em"
+marker_style = "brackets"
+entry_number = "same"
+
+[element.contents]
+show_depth = "3"
+indent = "2em"
+chapter_weight = "bold"
+
+[element.bibliography]
+hanging_indent = "2em"
+entry_spacing = "1em"
+
+[element.link]
+color = "accent"
+underline = true
+
+[element.references]
+color = "accent"
+
+[element.citations]
+color = "accent"
+
+[element.highlight]
+fill = "#c9f2dc"
+
+[element.title_page]
+space_above = "29%"
+
+[element.title_page_title]
+size = "2.6em"
+weight = "extrabold"
+color = "accent"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.2em"
+align = "left"
+above = "1em"
+
+[element.title_page_author]
+size = "1em"
+align = "left"
+above = "16.5%"
+
+[element.title_page_date]
+size = "1em"
+color = "accent_secondary"
+align = "left"
+above = "1.3em"

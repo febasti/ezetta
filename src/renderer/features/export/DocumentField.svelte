@@ -3,19 +3,27 @@
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import Select from '../../ui/kit/Select.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
+  import { PROPS } from '@core/export/elements'
+  import { pageGeometry } from '@core/export/page'
+  import { checkPageSize, PAPERS } from '@core/export/paper'
   import { checkBinding } from '@core/export/profile'
   import { numberIn } from '@core/export/template'
   import { exporting } from './export.svelte'
 
   /**
-   * One of the document's own settings: the binding offset, hyphenation, the citation style, or an
-   * option of the template (the line spacing, the parts it prints). They belong to the export, not to
+   * One of the document's own settings: its paper (a named one or one of its own size, upright or
+   * across, single or facing pages; each "as the template" until the writer chooses), the binding
+   * offset, hyphenation, the citation style, or an option of the template (the line spacing, the
+   * parts it prints). They belong to the export, not to
    * the template, so they can be changed with a template that comes with the app as well. The
    * "Dokument einrichten" panel shows them all; an element's page shows the ones about it, the same
    * control on the same value.
    */
   interface Props {
-    /** `binding`, `hyphenate`, `citationStyle`, or `option:<id>`. */
+    /**
+     * `paper`, `orientation`, `page_width`, `page_height`, `facing`, `binding`, `hyphenate`,
+     * `citationStyle`, or `option:<id>`.
+     */
     field: string
     id: string
     /** The name of the setting, for a control that has none of its own (a checkbox in a row). */
@@ -41,6 +49,55 @@
   /** The decimal mark of the interface's language. */
   const decimal = (text: string): string => text.replace('.', lang === 'de' ? ',' : '.')
 
+  /** The name of a choice of the page (a paper, an orientation) in the interface's language. */
+  const named_ = (prop: string, value: unknown): string =>
+    PROPS[prop]?.valueLabels?.[String(value)]?.[lang] ?? String(value)
+  /** A number of centimetres as the interface writes it: at most two places, no trailing zeros. */
+  const centimetres = (n: number): string => decimal(String(Math.round(n * 100) / 100))
+  /** The template's own page, which the document has until its setup says another. */
+  const own = $derived(exporting.templateStyle['page'] ?? {})
+  const ownPaper = $derived.by(() => {
+    if (own['paper'] === 'custom') {
+      const page = pageGeometry(exporting.templateStyle)
+      return `${centimetres(page.width)} × ${centimetres(page.height)} cm`
+    }
+    const name = named_('paper', own['paper'])
+    return own['orientation'] === 'landscape'
+      ? i18n.t('export.page.landscape', { paper: name })
+      : name
+  })
+  const asTemplate = (value: string): string => i18n.t('export.page.asTemplate', { value })
+
+  function setPaper(paper: string): void {
+    if (!profile) return
+    // The page as it is now: a paper chosen next lies the same way, one of its own starts at its size.
+    const now = pageGeometry(exporting.resolved)
+    delete profile.orientation
+    delete profile.pageWidth
+    delete profile.pageHeight
+    sizeRefused = {}
+    if (paper === '') {
+      delete profile.paper
+      return
+    }
+    profile.paper = paper
+    if (paper === 'custom') {
+      profile.pageWidth = `${Math.round(now.width * 100) / 100}cm`
+      profile.pageHeight = `${Math.round(now.height * 100) / 100}cm`
+    } else if (now.width > now.height) profile.orientation = 'landscape'
+  }
+  /** A width or height that is none a page can have: kept in the field, marked, and not stored. */
+  let sizeRefused = $state<Record<string, string>>({})
+  function setSize(side: 'pageWidth' | 'pageHeight', text: string): void {
+    if (!profile) return
+    const size = checkPageSize(text)
+    if (size === null) sizeRefused = { ...sizeRefused, [side]: text }
+    else {
+      sizeRefused = Object.fromEntries(Object.entries(sizeRefused).filter(([key]) => key !== side))
+      profile[side] = size
+    }
+  }
+
   /** A binding offset that is not one: kept in the field, marked, and not stored. */
   let bindingRefused = $state(false)
   function setBinding(text: string): void {
@@ -56,8 +113,73 @@
   }
 </script>
 
+{#snippet size(side: 'pageWidth' | 'pageHeight')}
+  <span class="short">
+    <TextField
+      {id}
+      {label}
+      value={sizeRefused[side] ?? profile?.[side] ?? ''}
+      invalid={sizeRefused[side] !== undefined}
+      disabled={exporting.busy}
+      onchange={(e) => setSize(side, (e.currentTarget as HTMLInputElement).value)}
+    />
+  </span>
+  {#if sizeRefused[side] !== undefined}
+    <p class="refused" role="alert">{i18n.t('export.pageSize.invalid')}</p>
+  {/if}
+{/snippet}
+
 {#if profile}
-  {#if field === 'binding'}
+  {#if field === 'paper'}
+    <Select
+      {id}
+      {label}
+      value={profile.paper ?? ''}
+      options={[
+        { value: '', label: asTemplate(ownPaper) },
+        ...[...Object.keys(PAPERS), 'custom'].map((paper) => ({
+          value: paper,
+          label: named_('paper', paper),
+        })),
+      ]}
+      disabled={exporting.busy}
+      onchange={setPaper}
+    />
+  {:else if field === 'orientation'}
+    <Select
+      {id}
+      {label}
+      value={profile.orientation ?? 'portrait'}
+      options={['portrait', 'landscape'].map((value) => ({
+        value,
+        label: named_('orientation', value),
+      }))}
+      disabled={exporting.busy}
+      onchange={(v) => {
+        if (v === 'landscape') profile.orientation = 'landscape'
+        else delete profile.orientation
+      }}
+    />
+  {:else if field === 'page_width'}
+    {@render size('pageWidth')}
+  {:else if field === 'page_height'}
+    {@render size('pageHeight')}
+  {:else if field === 'facing'}
+    <Select
+      {id}
+      {label}
+      value={profile.facing ?? ''}
+      options={[
+        { value: '', label: asTemplate(named_('facing', own['facing'])) },
+        ...['single', 'facing'].map((value) => ({ value, label: named_('facing', value) })),
+      ]}
+      disabled={exporting.busy}
+      onchange={(v) => {
+        if (v === 'single' || v === 'facing') profile.facing = v
+        else delete profile.facing
+      }}
+    />
+  {:else if field === 'binding'}
     <span class="short">
       <TextField
         {id}

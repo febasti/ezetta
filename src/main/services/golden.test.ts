@@ -8,8 +8,11 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { MAIN_FILE } from '@core/export/build'
 import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
-import { mergeSets, parseSets, setsToToml } from '@core/export/custom'
+import { INHERIT, mergeSets, parseSets, setsToToml } from '@core/export/custom'
 import type { Sets } from '@core/export/custom'
+import { pageGeometry, withPage } from '@core/export/page'
+import type { PageChoice } from '@core/export/page'
+import { parseStyle } from '@core/export/style'
 import { resolveOptions } from '@core/export/template'
 import { ProjectSession } from '@core/project/session'
 import { loadTemplates } from './exporter'
@@ -183,6 +186,8 @@ const VARIANTS: {
   marks?: ExportProfile['marks']
   hyphenate?: ExportProfile['hyphenate']
   binding?: ExportProfile['binding']
+  /** The document's own paper, in place of the one the template was drawn for. */
+  page?: PageChoice
   /** The citation style, when it is not APA. */
   citationStyle?: string
   /** Values set on top of the template's style, as a writer's own template would. */
@@ -585,6 +590,65 @@ const VARIANTS: {
       heading_2: { align: 'right', line_below: true, line_below_width: '50%' },
     },
   },
+  // An initial where a chapter begins; with notes in the margin too, which are placed on the page.
+  {
+    name: 'essay-initiale',
+    template: 'essay',
+    options: {},
+    sets: { initial: { initial_lines: '3', color: '#aa2200', weight: 'bold' } },
+  },
+  {
+    name: 'tufte-initiale',
+    template: 'tufte',
+    options: { author: 'A. Autor' },
+    sets: { initial: { initial_lines: '4' } },
+  },
+  {
+    name: 'zeitschrift-initiale',
+    template: 'zeitschrift',
+    options: { author: 'A. Autor' },
+    sets: { initial: { initial_lines: '2' } },
+  },
+  // A chapter's number on a line of its own, in a look of its own.
+  {
+    name: 'essay-kapitelnummer',
+    template: 'essay',
+    options: {},
+    sets: {
+      heading: { number_depth: '2', number_prefix: 'Kapitel ' },
+      heading_1: { number_line: true, align: 'center' },
+      heading_1_number: {
+        size: '0.5em',
+        text_case: 'upper',
+        letter_spacing: '0.2em',
+        color: '#aa2200',
+        below: '1em',
+      },
+    },
+  },
+  // A ground behind a heading, the words reversed out.
+  {
+    name: 'essay-ueberschrift-flaeche',
+    template: 'essay',
+    options: {},
+    sets: {
+      heading_1: { fill: '#000000', color: '#ffffff', padding: '0.5em' },
+      heading_2: { fill: '#e8e8e8', padding: '0.3em' },
+    },
+  },
+  // Small letters throughout, and the letter case of the title page.
+  {
+    name: 'essay-kleinbuchstaben',
+    template: 'essay',
+    options: { author: 'A. Autor', subtitle: 'Eine Untersuchung' },
+    sets: {
+      heading: { text_case: 'lower' },
+      header: { text_case: 'lower' },
+      title_page_title: { text_case: 'upper', letter_spacing: '0.1em' },
+      title_page_subtitle: { text_case: 'lower' },
+      title_page_author: { text_case: 'smallcaps' },
+    },
+  },
   {
     name: 'essay-versalien',
     template: 'essay',
@@ -635,8 +699,8 @@ const VARIANTS: {
     },
   },
   {
-    name: 'randnotizen-fussnoten-klammern',
-    template: 'randnotizen',
+    name: 'tufte-fussnoten-klammern',
+    template: 'tufte',
     options: {},
     sets: { footnote: { marker_style: 'parens', entry_number: 'period', number_color: '#b00020' } },
   },
@@ -678,6 +742,16 @@ const VARIANTS: {
     template: 'essay',
     options: {},
     sets: { page: { paper: 'custom', page_width: '12cm', page_height: '19cm' } },
+  },
+  // The document's own paper: a template drawn for A4 on A5, one drawn for a paperback on A4 (its
+  // lines no longer than it allows), and two columns on single pages of US Letter.
+  { name: 'monographie-papier-a5', template: 'monographie', options: {}, page: { paper: 'a5' } },
+  { name: 'roman-papier-a4', template: 'roman', options: {}, page: { paper: 'a4' } },
+  {
+    name: 'zeitschrift-papier-letter',
+    template: 'zeitschrift',
+    options: {},
+    page: { paper: 'us-letter', facing: 'single' },
   },
   {
     name: 'essay-ohne-trennung',
@@ -785,9 +859,9 @@ const VARIANTS: {
   },
   {
     // Two margin notes on one line, the second with citations: the notes must settle (the gap
-    // between them is in em in Randnotizen, which the margin notes once could not work with).
-    name: 'randnotizen-belege-am-rand',
-    template: 'randnotizen',
+    // between them is in em in Tufte, which the margin notes once could not work with).
+    name: 'tufte-belege-am-rand',
+    template: 'tufte',
     options: {},
     extraSheets: {
       'zusatz/zusatz.typ': [
@@ -1170,8 +1244,8 @@ const VARIANTS: {
     options: { author: 'A. Autor' },
   },
   {
-    name: 'randnotizen',
-    template: 'randnotizen',
+    name: 'tufte',
+    template: 'tufte',
     options: { author: 'A. Autor' },
   },
   {
@@ -1220,12 +1294,76 @@ const VARIANTS: {
     },
     extraSheets: { 'zusatz/tabellen.typ': TABELLEN },
   },
+  // A mark of the template's own, and a rule of two lines.
+  {
+    name: 'monographie-trenner-eigen',
+    template: 'monographie',
+    options: {},
+    sets: { divider: { divider_mark: 'custom', divider_text: '§ § §', color: '#b00020' } },
+    extraSheets: { 'zusatz/trenner.typ': TRENNER },
+  },
+  {
+    name: 'monographie-trenner-doppellinie',
+    template: 'monographie',
+    options: {},
+    sets: { divider: { divider_mark: 'line', rule_style: 'double', rule_width: '0.6pt' } },
+    extraSheets: { 'zusatz/trenner.typ': TRENNER },
+  },
+  {
+    name: 'essay-doppellinien',
+    template: 'essay',
+    options: { author: 'A. Autor' },
+    sets: {
+      heading_1: {
+        line_above: true,
+        line_above_style: 'thick_thin',
+        line_above_thickness: '2pt',
+        line_below: true,
+        line_below_style: 'thin_thick',
+        line_below_thickness: '2pt',
+      },
+      heading_2: { line_below: true, line_below_style: 'double' },
+      header: { divider: true, divider_style: 'double', slot_center: 'title' },
+      footer: { divider: true, divider_style: 'thin_thick', divider_thickness: '1.5pt' },
+    },
+  },
   ...(['line', 'space'] as const).map((mark) => ({
     name: `monographie-trenner-${mark === 'line' ? 'linie' : 'abstand'}`,
     template: 'monographie',
     options: {},
     sets: { divider: { divider_mark: mark, color: '#b00020' } },
     extraSheets: { 'zusatz/trenner.typ': TRENNER },
+  })),
+  // The templates in the typefaces the app brings (`templates/fonts`), each with its title page
+  // and, where it has them by default, its contents.
+  ...(
+    [
+      'almanach',
+      'bauhaus',
+      'deco',
+      'gazette',
+      'handbuch',
+      'klartext',
+      'manifest',
+      'raster',
+      'roman',
+      'salon',
+      'terminal',
+      // After typographers: these rest on initials, a chapter's number on a line of its own, a
+      // ground behind a heading, and the letter case of the title page.
+      'aldus',
+      'baskerville',
+      'bodoni',
+      'gill',
+      'knuth',
+      'lubalin',
+      'morris',
+      'tschichold',
+    ] as const
+  ).map((template) => ({
+    name: template,
+    template,
+    options: { author: 'A. Autor', subtitle: 'Eine Untersuchung' },
   })),
 ]
 
@@ -1287,6 +1425,7 @@ async function exportPages(variant: (typeof VARIANTS)[number]): Promise<string[]
     marks: variant.marks ?? 'hide',
     ...(variant.hyphenate !== undefined ? { hyphenate: variant.hyphenate } : {}),
     ...(variant.binding !== undefined ? { binding: variant.binding } : {}),
+    ...variant.page,
     options: resolveOptions(template.info, variant.options),
   }
   const built = await opened.value.prepareExport(profile, template, prelude, { write: true })
@@ -1367,8 +1506,10 @@ describe.skipIf(!installed || !pinned)('the pages of the bundled templates', () 
  * Where the text of a page reaches: the last glyph of each line, the median over the lines (so a
  * note in the margin does not count). Typst places groups with `translate(x y)` and lines of text
  * with `matrix(1 0 0 -1 x y)`, each glyph a `<use x="…">` inside.
+ * With `far`, the line that reaches furthest: where the text's right edge is, less the width of its
+ * last letter.
  */
-const rightEdge = (svg: string): number => {
+const rightEdge = (svg: string, far = false): number => {
   const ends = new Map<number, number>()
   const stack: [number, number][] = []
   let x = 0
@@ -1393,8 +1534,260 @@ const rightEdge = (svg: string): number => {
     }
   }
   const sorted = [...ends.values()].sort((a, b) => a - b)
-  return sorted[Math.floor(sorted.length / 2)] ?? 0
+  return far ? (sorted[sorted.length - 1] ?? 0) : (sorted[Math.floor(sorted.length / 2)] ?? 0)
 }
+
+/** How far down a page its first line of text stands, in points (the smallest baseline). */
+const firstLine = (svg: string): number => {
+  const stack: number[] = []
+  let y = 0
+  let top = Infinity
+  for (const [tag] of svg.split('<defs>')[0]!.matchAll(/<g\b[^>]*>|<\/g>|<use\b[^>]*>/g)) {
+    if (tag === '</g>') y -= stack.pop()!
+    else if (tag.startsWith('<g')) {
+      if (tag.endsWith('/>')) continue
+      const move = /translate\(\S+ (\S+)\)|matrix\((?:\S+ ){5}(\S+)\)/.exec(tag)
+      const dy = move ? Number(move[1] ?? move[2]) : 0
+      stack.push(dy)
+      y += dy
+    } else top = Math.min(top, y)
+  }
+  return top
+}
+
+describe.skipIf(!installed || !pinned)('the page of a document', () => {
+  const PT = 72 / 2.54
+  const plain = { title_page: false, contents: false }
+  /** The pages of a template on a paper, and where its style says the text stands there. */
+  const set = async (name: string, template: string, page: PageChoice, sets?: Sets) => {
+    await exportPages({ name, template, options: plain, page, ...(sets ? { sets } : {}) })
+    const { templates } = await loadTemplates(TEMPLATES)
+    const style = templates
+      .find((t) => t.info.id === template)!
+      .files.find((f) => f.path === 'style.toml')!.content
+    const merged = sets ? setsToToml(mergeSets(parseSets(style), sets)) : style
+    return {
+      pages: svgPages.get(name)!,
+      geometry: pageGeometry(withPage(parseStyle(merged).style, page)),
+    }
+  }
+  const sizeOf = (svg: string): [number, number] => {
+    const box = /viewBox="0 0 (\S+) (\S+)"/.exec(svg)!
+    return [Number(box[1]), Number(box[2])]
+  }
+
+  it('is the paper the setup names, whatever the template was drawn for', async () => {
+    const own = await set('page-own', 'roman', {})
+    expect(sizeOf(own.pages[0]!)[0]).toBeCloseTo(12.5 * PT, 0)
+    expect(sizeOf(own.pages[0]!)[1]).toBeCloseTo(20.5 * PT, 0)
+    const a4 = await set('page-a4', 'roman', { paper: 'a4' })
+    expect(sizeOf(a4.pages[0]!)[0]).toBeCloseTo(21 * PT, 0)
+    expect(sizeOf(a4.pages[0]!)[1]).toBeCloseTo(29.7 * PT, 0)
+    const across = await set('page-across', 'roman', { paper: 'a5', orientation: 'landscape' })
+    expect(sizeOf(across.pages[0]!)[0]).toBeCloseTo(21 * PT, 0)
+    const custom = await set('page-custom', 'roman', {
+      paper: 'custom',
+      pageWidth: '16cm',
+      pageHeight: '9in',
+    })
+    expect(sizeOf(custom.pages[0]!)[0]).toBeCloseTo(16 * PT, 0)
+    expect(sizeOf(custom.pages[0]!)[1]).toBeCloseTo(9 * 72, 0)
+  })
+
+  it('keeps a line no longer than the template allows, the margins taking the rest', async () => {
+    // Single pages, so the inside margin is the left one on every page.
+    const held = await set('page-held', 'roman', { paper: 'a4', facing: 'single' })
+    expect(held.geometry.capped).toBe(true)
+    // Where the app says the text ends is where the compiler ends it.
+    const right = (held.geometry.width - held.geometry.outside) * PT
+    expect(right - rightEdge(held.pages[1]!, true)).toBeGreaterThanOrEqual(0)
+    expect(right - rightEdge(held.pages[1]!, true)).toBeLessThan(9)
+    // Without a longest line the text runs to the template's own margin, far beyond.
+    const free = await set(
+      'page-free',
+      'roman',
+      { paper: 'a4', facing: 'single' },
+      { page: { measure: INHERIT } },
+    )
+    expect(free.geometry.capped).toBe(false)
+    const wide = (free.geometry.width - free.geometry.outside) * PT
+    expect(wide - rightEdge(free.pages[1]!, true)).toBeGreaterThanOrEqual(0)
+    expect(wide - rightEdge(free.pages[1]!, true)).toBeLessThan(9)
+    expect(wide - right).toBeGreaterThan(50)
+  })
+
+  it('takes a margin as a share of the page', async () => {
+    const page = { paper: 'a4', facing: 'single' } as const
+    const share = await set('page-share', 'roman', page, {
+      page: { margin_top: '10%', margin_outside: '20%', measure: INHERIT },
+      heading_1: { above: '0cm' },
+    })
+    const fixed = await set('page-fixed', 'roman', page, {
+      page: { margin_top: '2.97cm', margin_outside: '4.2cm', measure: INHERIT },
+      heading_1: { above: '0cm' },
+    })
+    expect(firstLine(share.pages[0]!)).toBeCloseTo(firstLine(fixed.pages[0]!), 0)
+    expect(rightEdge(share.pages[1]!, true)).toBeCloseTo(rightEdge(fixed.pages[1]!, true), 0)
+    expect((21 - 4.2) * PT - rightEdge(share.pages[1]!, true)).toBeGreaterThanOrEqual(0)
+    expect((21 - 4.2) * PT - rightEdge(share.pages[1]!, true)).toBeLessThan(9)
+  })
+})
+
+describe.skipIf(!installed || !pinned)('the space above a heading', () => {
+  // No title page, no contents, nothing at the head or the foot: page 1 starts with the chapter.
+  const bare = { slot_left: 'none', slot_center: 'none', slot_right: 'none' }
+  const opening = async (name: string, heading: Record<string, string>): Promise<number> => {
+    await exportPages({
+      name,
+      template: 'monographie',
+      options: { title_page: false, contents: false },
+      sets: { header: bare, footer: bare, heading_1: heading },
+    })
+    return firstLine(svgPages.get(name)![0]!)
+  }
+  const CM = 72 / 2.54
+
+  it('is kept when the heading starts a page of its own: a chapter opens lower', async () => {
+    const top = await opening('opening-top', { above: '0cm' })
+    const sunk = await opening('opening-sunk', { above: '3cm' })
+    expect(sunk - top).toBeCloseTo(3 * CM, 0)
+  })
+
+  it('can be a share of the height the text has on the page', async () => {
+    // Monographie on A4: a tenth of the page above and below the text, which is 23.76 cm high.
+    const top = await opening('opening-top', { above: '0cm' })
+    const share = await opening('opening-share', { above: '12.5%' })
+    expect(share - top).toBeCloseTo(0.125 * 23.76 * CM, 0)
+    // Without a page of its own the heading is set as any block: the share compiles and is dropped.
+    const none = await opening('opening-share-none', { above: '12.5%', break_before: 'none' })
+    expect(none - top).toBeCloseTo(0, 0)
+  })
+
+  it('is dropped at the top of a page the heading does not start', async () => {
+    const top = await opening('opening-top', { above: '0cm', break_before: 'none' })
+    const sunk = await opening('opening-none', { above: '3cm', break_before: 'none' })
+    expect(sunk - top).toBeCloseTo(0, 0)
+  })
+})
+
+/** Where each line of a page starts: its baseline and its first glyph, from the top down. */
+const lineStarts = (svg: string): { y: number; x: number }[] => {
+  const starts = new Map<number, number>()
+  const stack: [number, number][] = []
+  let x = 0
+  let y = 0
+  for (const [tag] of svg.split('<defs>')[0]!.matchAll(/<g\b[^>]*>|<\/g>|<use\b[^>]*>/g)) {
+    if (tag === '</g>') {
+      const [dx, dy] = stack.pop()!
+      x -= dx
+      y -= dy
+    } else if (tag.startsWith('<g')) {
+      const move = /translate\((\S+) (\S+)\)|matrix\((?:\S+ ){4}(\S+) (\S+)\)/.exec(tag)
+      const dx = move ? Number(move[1] ?? move[3]) : 0
+      const dy = move ? Number(move[2] ?? move[4]) : 0
+      if (tag.endsWith('/>')) continue
+      stack.push([dx, dy])
+      x += dx
+      y += dy
+    } else {
+      const line = Math.round(y * 10) / 10
+      const at = x + Number(/ x="([^"]+)"/.exec(tag)?.[1] ?? 0)
+      starts.set(line, Math.min(starts.get(line) ?? at, at))
+    }
+  }
+  return [...starts].map(([line, at]) => ({ y: line, x: at })).sort((a, b) => a.y - b.y)
+}
+
+describe.skipIf(!installed || !pinned)('the opening of a chapter', () => {
+  // No title page, no contents, nothing at the head or the foot: page 1 starts with the chapter.
+  const bare = { slot_left: 'none', slot_center: 'none', slot_right: 'none' }
+  const opening = async (
+    name: string,
+    sets: Record<string, Record<string, string | boolean>>,
+  ): Promise<string> => {
+    await exportPages({
+      name,
+      template: 'monographie',
+      options: { title_page: false, contents: false },
+      sets: { header: bare, footer: bare, ...sets },
+    })
+    return svgPages.get(name)![0]!
+  }
+  const CM = 72 / 2.54
+
+  it('sets the first lines of its text beside an initial, and the lines after them under it', async () => {
+    const plain = lineStarts(await opening('initial-none', {}))
+    const sunk = lineStarts(await opening('initial-three', { initial: { initial_lines: '3' } }))
+    const startOf = (lines: { y: number; x: number }[], y: number): number | undefined =>
+      lines.find((line) => Math.abs(line.y - y) < 0.5)?.x
+    // The lines that start further right than they did: the first two of the chapter's text (the
+    // letter stands on the third line's baseline, so that line starts with it, where it did).
+    const moved = sunk.filter((line) => {
+      const before = startOf(plain, line.y)
+      return before !== undefined && line.x > before + 5
+    })
+    expect(moved).toHaveLength(2)
+    expect(moved[1]!.x).toBeCloseTo(moved[0]!.x, 1)
+    // The same lines of text, at the same height: the letter takes room beside them, none above.
+    expect(sunk.slice(0, 6).map((line) => line.y)).toEqual(plain.slice(0, 6).map((line) => line.y))
+  })
+
+  it('puts the number of the chapter on a line of its own, as far over the title as it says', async () => {
+    const number = { number_depth: '1' }
+    const inline = lineStarts(await opening('number-inline', { heading: number }))
+    const near = lineStarts(
+      await opening('number-line', {
+        heading: number,
+        heading_1: { number_line: true },
+        heading_1_number: { below: '0cm' },
+      }),
+    )
+    const far = lineStarts(
+      await opening('number-line-far', {
+        heading: number,
+        heading_1: { number_line: true },
+        heading_1_number: { below: '2cm' },
+      }),
+    )
+    // One line more at the top of the page, and the title under it.
+    expect(near[1]!.y).toBeGreaterThan(inline[0]!.y + 5)
+    expect(far[1]!.y - near[1]!.y).toBeCloseTo(2 * CM, 0)
+  })
+
+  it('draws a rule over a heading as one line or as two, a heavy and a fine one', async () => {
+    /** The strokes of a page in a colour, by their weight. */
+    const strokes = (svg: string, colour: string): number[] =>
+      [...svg.matchAll(/<path\b[^>]*>/g)]
+        .map(([tag]) => tag)
+        .filter((tag) => tag.includes(`stroke="${colour}"`))
+        .map((tag) => Number(/stroke-width="([^"]+)"/.exec(tag)?.[1] ?? 0))
+    const line = { line_above: true, line_above_color: '#12ab34', line_above_thickness: '2pt' }
+    const single = strokes(await opening('rule-single', { heading_1: line }), '#12ab34')
+    const pair = strokes(
+      await opening('rule-pair', { heading_1: { ...line, line_above_style: 'thick_thin' } }),
+      '#12ab34',
+    )
+    const alike = strokes(
+      await opening('rule-alike', { heading_1: { ...line, line_above_style: 'double' } }),
+      '#12ab34',
+    )
+    expect(single).toEqual([2])
+    // The heavy line is the weight that is set, the fine one three tenths of it, in that order.
+    expect(pair).toHaveLength(2)
+    expect(pair[0]).toBeCloseTo(2, 2)
+    expect(pair[1]).toBeCloseTo(0.6, 2)
+    expect(alike).toEqual([2, 2])
+  })
+
+  it('draws a ground behind a heading that has one, and none otherwise', async () => {
+    const without = await opening('ground-none', {})
+    const withOne = await opening('ground', {
+      heading_1: { fill: '#12ab34', color: '#ffffff', padding: '0.5em' },
+    })
+    expect(without).not.toContain('#12ab34')
+    expect(withOne).toContain('#12ab34')
+  })
+})
 
 describe.skipIf(!installed || !pinned)('the margin notes and the front matter', () => {
   it('leave the title page and the contents as they are with notes at the foot of the page', async () => {
@@ -1411,7 +1804,8 @@ describe.skipIf(!installed || !pinned)('the margin notes and the front matter', 
   it('give the contents the full width of the page, as without notes in the margin', async () => {
     const margin = await exportPages(VARIANTS.find((v) => v.name === 'monographie-randnoten')!)
     const foot = await exportPages(VARIANTS.find((v) => v.name === 'monographie-randnoten-unten')!)
-    expect(margin.length).toBeGreaterThan(foot.length)
+    // The narrower text never takes fewer pages (with the chapters' openings it takes as many here).
+    expect(margin.length).toBeGreaterThanOrEqual(foot.length)
     const contentsOf = (name: string) => svgPages.get(name)![1]!
     const wide = rightEdge(contentsOf('monographie-randnoten-unten'))
     const mine = rightEdge(contentsOf('monographie-randnoten'))

@@ -1,0 +1,210 @@
+# Tschichold: after Jan Tschichold's "Die neue Typographie" (Berlin 1928). A DIN page, one grotesque
+# (Work Sans) in two weights, everything flush left and nothing on the centre line: a heavy bar and
+# a large red numeral over each chapter, the page number bold at the outer edge over a rule, bars
+# beside quotes, black and one red. What an element does not set comes from the element it belongs to or from the engine's own
+# default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#d3261a"
+accent_secondary = "#6e6e6e"
+
+[element.page]
+paper = "a5"
+facing = "facing"
+margin_top = "13%"
+margin_bottom = "12%"
+margin_inside = "11%"
+margin_outside = "17%"
+measure = "36em"
+
+[element.body]
+font = "Work Sans"
+size = "9pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.56em"
+first_line_indent = "1.2em"
+
+[element.header]
+size = "0.9em"
+weight = "bold"
+slot_left = "chapter"
+slot_right = "page"
+mirror = true
+divider = true
+divider_thickness = "1.6pt"
+divider_gap = "0.5em"
+distance = "45%"
+
+[element.footer]
+slot_center = "none"
+
+[element.heading]
+weight = "bold"
+line_height = "1.05"
+number_depth = "2"
+number_gap = "0.7em"
+number_style = "hanging"
+
+[element.heading_1]
+size = "1.75em"
+above = "0em"
+below = "1.8cm"
+break_before = "page"
+number_line = true
+line_above = true
+line_above_thickness = "5pt"
+line_above_width = "100%"
+line_above_distance = "0.7em"
+
+[element.heading_1_number]
+size = "2.3em"
+color = "accent"
+below = "0.12em"
+
+[element.heading_2]
+size = "1.1em"
+above = "2em"
+below = "0.7em"
+line_above = true
+line_above_thickness = "1.6pt"
+line_above_width = "2cm"
+line_above_distance = "0.55em"
+
+[element.heading_3]
+size = "1em"
+above = "1.5em"
+below = "0.4em"
+
+[element.heading_4]
+size = "1em"
+weight = "regular"
+letter_spacing = "0.12em"
+text_case = "lower"
+above = "1.2em"
+below = "0.3em"
+
+[element.list]
+marker = "square"
+marker_color = "accent"
+item_spacing = "0.56em"
+
+[element.terms_term]
+weight = "bold"
+
+[element.quote]
+size = "1em"
+indent_left = "0em"
+indent_right = "0em"
+border_left = true
+border_color = "#000000"
+border_thickness = "4pt"
+border_gap = "0.9em"
+above = "1.1em"
+below = "1.1em"
+
+[element.epigraph]
+width = "66%"
+italic = false
+weight = "bold"
+above = "0em"
+below = "1.8em"
+
+[element.epigraph_source]
+size = "0.9em"
+weight = "regular"
+color = "accent"
+
+[element.divider]
+divider_mark = "line"
+align = "left"
+width = "2cm"
+rule_width = "1.6pt"
+above = "1.4em"
+below = "1.4em"
+
+[element.figure]
+align = "left"
+above = "1.3em"
+below = "1.3em"
+
+[element.figure_caption]
+size = "0.86em"
+align = "left"
+label_weight = "bold"
+caption_separator = "space"
+
+[element.table]
+border_style = "rows"
+rule_width = "0.5pt"
+rule_strong_width = "1.6pt"
+inset = "0.45em"
+size = "0.9em"
+header_bold = true
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.86em"
+box_border = "ends"
+border_thickness = "1.6pt"
+padding = "0.7em"
+
+[element.footnote]
+size = "0.84em"
+number_color = "accent"
+marker_style = "super"
+rule_width = "1.6pt"
+rule_length = "2cm"
+note_gap = "0.4em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.2em"
+leader = "none"
+chapter_weight = "bold"
+
+[element.bibliography]
+size = "0.94em"
+hanging_indent = "1.2em"
+entry_spacing = "0.56em"
+
+[element.link]
+color = "accent"
+
+[element.references]
+weight = "bold"
+
+[element.highlight]
+fill = "#f6d9d4"
+
+[element.title_page]
+space_above = "38%"
+
+[element.title_page_title]
+size = "2.8em"
+weight = "bold"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.25em"
+weight = "regular"
+align = "left"
+above = "0.7em"
+
+[element.title_page_author]
+size = "1.1em"
+weight = "bold"
+color = "accent"
+align = "left"
+above = "1.8em"
+
+[element.title_page_date]
+size = "0.9em"
+text_case = "lower"
+letter_spacing = "0.1em"
+align = "left"
+above = "18%"

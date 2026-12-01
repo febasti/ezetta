@@ -1,8 +1,10 @@
 <script lang="ts">
   import {
     ALL_OF,
+    DOCUMENT_PAGE_PROPS,
     ELEMENTS,
     MODIFIERS,
+    PART_SWITCH,
     SUB_ELEMENTS,
     propLabel,
     PROPS,
@@ -12,11 +14,13 @@
     isShown,
   } from '@core/export/elements'
   import { COLOR_TOKENS, checkValue } from '@core/export/style'
+  import { pageGeometry } from '@core/export/page'
   import { INHERIT } from '@core/export/custom'
   import { headingNumberingOf } from '@core/export/numbering'
   import { exporting as editor, EXPORT, OPTIONS } from '../export/export.svelte'
   import { GROUP_ICONS, OPTIONS_ICON } from '../export/groupIcons'
   import DocumentField from '../export/DocumentField.svelte'
+  import { pageFields } from '../export/pageFields'
   import Link from '../../ui/kit/Link.svelte'
   import { elementFont, findFamily, hasItalic, hasWeight } from '@core/export/fonts'
   import type { FontProblem } from '@core/export/fonts'
@@ -25,8 +29,7 @@
   import LengthField from './LengthField.svelte'
   import ChoiceGlyph from './ChoiceGlyph.svelte'
   import { GLYPHS } from './glyphs'
-  import SchematicDrawing from './SchematicDrawing.svelte'
-  import { lengthCm, measureCm, panelLayout, placedProps } from './schematics'
+  import { lengthCm, measureCm, panelLayout } from './schematics'
   import type { PanelGroup } from './schematics'
   import { numberIn } from '@core/export/template'
   import { fontProblemText } from './fontProblems'
@@ -75,7 +78,13 @@
   )
   const members = $derived<ElementDef[]>([
     element,
-    ...(SUB_ELEMENTS[element.id] ?? []).flatMap((id) => elementById(id) ?? []),
+    ...(SUB_ELEMENTS[element.id] ?? [])
+      .filter((id) => {
+        // A part its element turns on (the chapter's number on a line of its own) is there with it.
+        const turnedOnBy = PART_SWITCH[id]
+        return turnedOnBy === undefined || editor.resolved[element.id]?.[turnedOnBy] === true
+      })
+      .flatMap((id) => elementById(id) ?? []),
   ])
   /**
    * What an element that stands for others ("Alle Überschriften") shows for a modifier: what all
@@ -158,11 +167,9 @@
   /** Whether a value is taken from above now: unset here, and something above gives it. */
   const inheritsNow = (el: ElementDef, prop: string): boolean =>
     !explicit(el, prop) && canInherit(el, prop)
-  /** All values of a section: the rows and what its drawings place, in the element's order. */
-  const idsOf = (el: ElementDef, group: PanelGroup): string[] => {
-    const mine = new Set([...group.ids, ...group.schematics.flatMap(placedProps)])
-    return el.props.filter((id) => mine.has(id))
-  }
+  /** All values of a section, in the element's order. */
+  const idsOf = (el: ElementDef, group: PanelGroup): string[] =>
+    el.props.filter((id) => group.ids.includes(id))
   /** A length or a factor with the language's decimal mark. */
   const localNumber = (text: string): string => (lang === 'de' ? text.replace('.', ',') : text)
   /** What a value is, in words: null while there is none. A switch has no words. */
@@ -272,7 +279,7 @@
    * element's page as well as in "Dokument einrichten", the same control on the same value.
    */
   const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
-    page: ['binding'],
+    page: ['paper', 'orientation', 'page_width', 'page_height', 'facing', 'binding'],
     body: ['option:line_height', 'hyphenate'],
     heading_1: ['option:chapter_new_page'],
     title_page: ['option:title_page'],
@@ -289,6 +296,11 @@
   /** The document's settings about the element shown, with their names: only options the template offers. */
   const documentFields = $derived(
     (DOCUMENT_FIELDS[element.id] ?? []).flatMap((field) => {
+      // The page's own: the ones that show for the paper chosen, named as the template's values were.
+      if (DOCUMENT_PAGE_PROPS.includes(field))
+        return pageFields(editor.profile).includes(field)
+          ? [{ field, label: PROPS[field]![lang], bool: false }]
+          : []
       if (!field.startsWith('option:')) {
         const label =
           field === 'binding'
@@ -454,18 +466,18 @@
     />
   {:else if def.id === 'text_case'}
     {@const family = familyOf(element)}
-    <!-- Small caps for a font without them cannot be chosen; ones already chosen can be left. -->
+    <!-- Small caps for a font without them cannot be chosen; ones already chosen can be left. The
+         four samples say what they are (their names are their tooltips), so none stands beside. -->
     <Segmented
       label={def[lang]}
       options={(def.values ?? []).map((v) => ({
         value: v,
         label: def.valueLabels?.[v]?.[lang] ?? v,
-        sample: v === 'upper' ? 'AA' : 'Aa',
+        sample: v === 'upper' ? 'AA' : v === 'lower' ? 'aa' : 'Aa',
         ...(v === 'smallcaps' ? { sampleStyle: 'smallcaps' as const } : {}),
         disabled: v === 'smallcaps' && family?.smallCaps === 'no' && value !== 'smallcaps',
       }))}
       value={typeof value === 'string' ? value : null}
-      named="beside"
       disabled={readOnly}
       onchange={(v) => void editor.set(element.id, id, v)}
     />
@@ -526,6 +538,7 @@
       id={control}
       value={typeof value === 'string' ? value : null}
       label={propLabel(element.id, def, lang)}
+      unit={id === 'measure' ? 'em' : 'pt'}
       placeholder={unsetText(element, id)}
       invalid={editor.refused === key}
       disabled={readOnly}
@@ -700,7 +713,7 @@
 {/snippet}
 
 {#snippet figureOf(element: ElementDef, values: Readonly<Record<string, unknown>>, kind: string)}
-  {@const page = editor.resolved['page'] ?? {}}
+  {@const geometry = pageGeometry(editor.resolved, editor.profile?.binding ?? null)}
   {@const emCm = lengthCm(values['size'], bodyCm()) ?? bodyCm()}
   <!-- The picture of a section: the element on its page as the template sets it, its distances
        named where they are. Nothing is set in it; the rows under it are where the values are. -->
@@ -708,8 +721,8 @@
     {#if kind === 'page'}
       <PageSetup
         {element}
-        {values}
-        binding={editor.profile?.binding ?? null}
+        page={geometry}
+        facing={facing(element)}
         control={tag}
         hot={hotIn(element)}
       />
@@ -721,15 +734,15 @@
         {values}
         control={tag}
         numbering={headingNumberingOf(editor.resolved)}
-        measure={measureCm(page)}
+        measure={measureCm(geometry)}
         {emCm}
       />
     {:else if kind === 'quote'}
       <QuotePage {element} {values} control={tag} {emCm} />
     {:else if kind === 'epigraph'}
-      <EpigraphPage {element} {values} control={tag} measure={measureCm(page)} {emCm} />
+      <EpigraphPage {element} {values} control={tag} measure={measureCm(geometry)} {emCm} />
     {:else if kind === 'divider'}
-      <DividerPage {element} {values} control={tag} measure={measureCm(page)} {emCm} />
+      <DividerPage {element} {values} control={tag} measure={measureCm(geometry)} {emCm} />
     {:else if kind === 'list'}
       <ListPage {element} control={tag} hot={hotIn(element)} />
     {:else if kind === 'terms'}
@@ -757,7 +770,7 @@
         {emCm}
       />
     {:else if kind === 'footnote'}
-      <FootnotePage {element} {values} control={tag} measure={measureCm(page)} {emCm} />
+      <FootnotePage {element} {values} control={tag} measure={measureCm(geometry)} {emCm} />
     {/if}
   </div>
 {/snippet}
@@ -809,9 +822,6 @@
     {@const ids = rowIds(element, group, values)}
     {@const figure = FIGURES[group.id]?.[element.id]}
     {@const lines = shape.lines.filter((line) => LINE_GROUPS[line.toggle] === group.id)}
-    {@const drawn = group.schematics.filter((s) =>
-      placedProps(s).some((id) => isShown(id, values)),
-    )}
     <!-- A section whose values are all hidden for now (the rule of footnotes in the margin) is left out. -->
     {#if ids.length > 0 || figure || lines.length > 0}
       {@const colourOnly = group.id === 'type' && ids.length === 1 && ids[0] === 'color'}
@@ -831,11 +841,6 @@
           <TypeSpecimen {element} resolved={editor.resolved} {palette} />
         {/if}
         {#if figure}{@render figureOf(element, values, figure)}{/if}
-        {#each drawn as schematic, i (i)}
-          <div class="figure plain">
-            <SchematicDrawing drawing={schematic.draw(values)} hot={hotIn(element)} />
-          </div>
-        {/each}
         <div class="rows">
           {#each panelLines(ids) as line (line.props[0])}
             {#if SIDES.includes(line.props[0]!)}
@@ -1088,13 +1093,6 @@
   /* The picture of a section: nothing is set in it, so it is as quiet as a drawing in a book. */
   .figure {
     min-width: 0;
-  }
-  .figure.plain {
-    display: flex;
-    justify-content: center;
-    padding: var(--sp-12);
-    border-radius: var(--r-lg);
-    background: var(--color-panel);
   }
   /* A value in a picture: its words, a little stronger than the name beside it. */
   .tag {

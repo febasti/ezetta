@@ -1,0 +1,200 @@
+# Aldus: after the pocket books Aldus Manutius printed in Venice from 1501. A small page, the text
+# in italics throughout (Cardo, drawn after the roman of his De Aetna), titles in spaced upright
+# capitals on the centre line, a plain upright initial, his ivy leaf between two passages, and
+# nothing else: no rules, no colour.
+# What an element does not set comes from the element it belongs to or from the engine's own
+# default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#8f2a1c"
+accent_secondary = "#55504a"
+
+[element.page]
+paper = "custom"
+page_width = "12.5cm"
+page_height = "20cm"
+facing = "facing"
+margin_top = "10%"
+margin_bottom = "17%"
+margin_inside = "11.5%"
+margin_outside = "17.5%"
+measure = "27em"
+
+[element.body]
+font = "Cardo"
+size = "10.5pt"
+italic = true
+justify = true
+hyphenate = true
+paragraph_spacing = "0.44em"
+first_line_indent = "1.2em"
+
+[element.initial]
+initial_lines = "3"
+weight = "regular"
+marker_gap = "0.16em"
+
+[element.header]
+size = "0.76em"
+text_case = "upper"
+letter_spacing = "0.16em"
+slot_center = "chapter"
+skip_chapter_start = true
+distance = "50%"
+
+[element.footer]
+slot_center = "page"
+size = "0.95em"
+distance = "45%"
+
+[element.page_number]
+front_format = "roman_lower"
+
+[element.heading]
+weight = "regular"
+align = "center"
+line_height = "1.15"
+number_depth = "1"
+number_format = "roman"
+number_suffix = "."
+number_gap = "0.6em"
+
+[element.heading_1]
+size = "1.15em"
+text_case = "upper"
+letter_spacing = "0.18em"
+above = "12%"
+below = "1.3cm"
+break_before = "page"
+number_line = true
+
+[element.heading_1_number]
+size = "0.85em"
+letter_spacing = "0.22em"
+below = "0.9em"
+
+[element.heading_2]
+size = "0.86em"
+text_case = "upper"
+letter_spacing = "0.16em"
+above = "1.8em"
+below = "0.8em"
+
+[element.heading_3]
+size = "1em"
+above = "1.4em"
+below = "0.5em"
+
+[element.heading_4]
+size = "1em"
+align = "left"
+above = "1.1em"
+below = "0.3em"
+
+[element.list]
+marker = "dash"
+item_spacing = "0.44em"
+
+[element.terms_term]
+weight = "regular"
+
+[element.quote]
+size = "0.95em"
+italic = false
+indent_left = "1.2em"
+indent_right = "1.2em"
+above = "0.9em"
+below = "0.9em"
+
+[element.epigraph]
+width = "70%"
+italic = false
+above = "0em"
+below = "1.8em"
+
+[element.epigraph_source]
+size = "0.9em"
+italic = true
+
+[element.divider]
+divider_mark = "custom"
+divider_text = "❧"
+size = "1.3em"
+above = "1.1em"
+below = "1.1em"
+
+[element.figure]
+above = "1.2em"
+below = "1.2em"
+
+[element.figure_caption]
+size = "0.9em"
+italic = true
+label_style = "normal"
+caption_separator = "period"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.3pt"
+rule_strong_width = "0.6pt"
+inset = "0.4em"
+size = "0.9em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.72em"
+
+[element.footnote]
+size = "0.86em"
+italic = true
+rule_width = "0.3pt"
+rule_length = "1.6cm"
+note_gap = "0.35em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.2em"
+chapter_weight = "regular"
+
+[element.bibliography]
+size = "0.95em"
+hanging_indent = "1.2em"
+entry_spacing = "0.44em"
+
+[element.link]
+color = "accent"
+
+[element.highlight]
+fill = "#efe2b8"
+
+[element.title_page]
+space_above = "16%"
+
+[element.title_page_title]
+size = "1.7em"
+weight = "regular"
+text_case = "upper"
+letter_spacing = "0.2em"
+
+[element.title_page_subtitle]
+size = "1.15em"
+italic = true
+above = "1.4em"
+
+[element.title_page_author]
+size = "0.95em"
+text_case = "upper"
+letter_spacing = "0.2em"
+above = "34%"
+
+[element.title_page_date]
+size = "0.95em"
+italic = true
+above = "1.2em"
+
+[element.equation]
+math_font = "libertinus"

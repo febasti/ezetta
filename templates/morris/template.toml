@@ -1,0 +1,54 @@
+# After William Morris and the Kelmscott Press: a dark, dense page, headings and shoulder notes in red, large initials, margins that grow from the spine outward.
+# The engine (`templates/engine.typ`) holds no visual values: they are in `style.toml`, per element.
+
+[template]
+id = "morris"
+name = { de = "Morris", en = "Morris" }
+description = { de = "Nach William Morris und der Kelmscott Press: eine dunkle, dichte Seite, Überschriften und Randnoten in Rot, große Initialen, die Ränder vom Bund nach außen wachsend.", en = "After William Morris and the Kelmscott Press: a dark, dense page, headings and shoulder notes in red, large initials, margins that grow from the spine outward." }
+engine = 3
+
+# The line spacing of the whole document: a factor of single spacing (1.2 times the size of the
+# type), which the writer can change in "Dokument einrichten".
+[[options]]
+id = "line_height"
+type = "number"
+default = 1.05
+min = 1
+max = 3
+label = { de = "Zeilenabstand", en = "Line spacing" }
+
+[[options]]
+id = "title_page"
+type = "bool"
+default = true
+label = { de = "Titelseite", en = "Title page" }
+
+[[options]]
+id = "contents"
+type = "bool"
+default = true
+label = { de = "Inhaltsverzeichnis", en = "Table of contents" }
+
+[[options]]
+id = "list_of_figures"
+type = "bool"
+default = false
+label = { de = "Abbildungsverzeichnis", en = "List of figures" }
+
+[[options]]
+id = "list_of_tables"
+type = "bool"
+default = false
+label = { de = "Tabellenverzeichnis", en = "List of tables" }
+
+[[options]]
+id = "list_of_listings"
+type = "bool"
+default = false
+label = { de = "Listingverzeichnis", en = "List of listings" }
+
+[[options]]
+id = "chapter_new_page"
+type = "bool"
+default = true
+label = { de = "Kapitel auf neuer Seite", en = "Chapters on a new page" }

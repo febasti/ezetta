@@ -1,0 +1,220 @@
+# Almanach: a warm book for essays. The soft old-style Fraunces throughout, the chapter titles in
+# large light italics in terracotta, the text in a dark brown on a B5 page, quotes and tables on
+# a sand-coloured ground. What an element does not set comes from the element it belongs to or
+# from the engine's own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#b9522b"
+accent_secondary = "#6f6253"
+
+[element.page]
+paper = "b5"
+facing = "facing"
+margin_top = "9.5%"
+margin_bottom = "13%"
+margin_inside = "13%"
+margin_outside = "17%"
+measure = "35em"
+
+[element.body]
+font = "Fraunces"
+size = "10pt"
+weight = "regular"
+color = "#2c2420"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.5em"
+first_line_indent = "1.3em"
+
+[element.header]
+size = "0.85em"
+italic = true
+color = "accent_secondary"
+slot_left = "title"
+slot_right = "chapter"
+mirror = true
+skip_chapter_start = true
+distance = "50%"
+
+[element.footer]
+size = "0.9em"
+color = "accent"
+slot_center = "page"
+distance = "45%"
+
+[element.page_number]
+page_style = "plain"
+
+[element.heading]
+weight = "light"
+line_height = "1"
+color = "accent"
+number_depth = "0"
+
+[element.heading_1]
+size = "3.1em"
+italic = true
+above = "8.5%"
+below = "1.6cm"
+break_before = "page"
+
+[element.heading_2]
+size = "1.5em"
+italic = true
+above = "1.9em"
+below = "0.7em"
+
+[element.heading_3]
+size = "0.82em"
+weight = "semibold"
+text_case = "upper"
+letter_spacing = "0.14em"
+color = "accent_secondary"
+above = "1.7em"
+below = "0.6em"
+
+[element.heading_4]
+size = "1em"
+weight = "regular"
+italic = true
+above = "1.3em"
+below = "0.4em"
+
+[element.list]
+marker = "circle"
+marker_color = "accent"
+item_spacing = "0.5em"
+
+[element.terms_term]
+weight = "semibold"
+color = "accent"
+
+[element.quote]
+size = "1em"
+italic = true
+indent_left = "0em"
+indent_right = "0em"
+above = "1.2em"
+below = "1.2em"
+fill = "#f5ecdd"
+padding = "1.1em"
+
+[element.translation]
+italic = false
+
+[element.epigraph]
+width = "66%"
+size = "1.2em"
+weight = "light"
+italic = true
+color = "accent_secondary"
+above = "0em"
+below = "2.2em"
+
+[element.epigraph_source]
+size = "0.75em"
+weight = "regular"
+color = "accent"
+
+[element.divider]
+divider_mark = "asterism"
+color = "accent"
+size = "1.3em"
+above = "1.3em"
+below = "1.3em"
+
+[element.figure]
+above = "1.5em"
+below = "1.5em"
+
+[element.figure_caption]
+size = "0.88em"
+italic = true
+color = "accent_secondary"
+label_style = "normal"
+label_color = "accent"
+caption_separator = "period"
+
+[element.table]
+border_style = "none"
+inset = "0.6em"
+size = "0.94em"
+header_bold = true
+header_fill = "#ecdcc4"
+stripe_fill = "#f8f2e8"
+subhead_fill = "#f5ecdd"
+footer_fill = "#ecdcc4"
+footer_bold = true
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.8em"
+fill = "#f5ecdd"
+padding = "1em"
+radius = "4pt"
+
+[element.code_inline]
+color = "#8a3d1f"
+
+[element.footnote]
+size = "0.85em"
+number_color = "accent"
+separator_color = "accent"
+rule_width = "0.6pt"
+rule_length = "1.6cm"
+note_gap = "0.45em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.4em"
+leader = "none"
+chapter_weight = "semibold"
+
+[element.bibliography]
+size = "0.95em"
+hanging_indent = "1.3em"
+entry_spacing = "0.5em"
+
+[element.link]
+color = "accent"
+
+[element.references]
+color = "accent"
+
+[element.highlight]
+fill = "#f3dca6"
+
+[element.title_page]
+space_above = "23%"
+
+[element.title_page_title]
+size = "3.8em"
+weight = "light"
+italic = true
+color = "accent"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.3em"
+weight = "light"
+align = "left"
+above = "0.9em"
+
+[element.title_page_author]
+size = "1.05em"
+weight = "semibold"
+align = "left"
+above = "31%"
+
+[element.title_page_date]
+size = "0.9em"
+color = "accent_secondary"
+align = "left"
+above = "1.2em"
+
+[element.equation]
+math_font = "libertinus"

@@ -1,8 +1,8 @@
 /**
  * Values that belong together share a line of the template editor's properties: the size of the
- * type and its line spacing, the weight with italic and underline, the letter case with the space
- * between letters. A line takes the name of what it holds; each value keeps its own name for screen
- * readers and its tooltip, and a switch is an icon (italic, underline).
+ * type and its line spacing, the weight with italic and underline. A line takes the name of what it
+ * holds; each value keeps its own name for screen readers and its tooltip, and a switch is an icon
+ * (italic, underline). The letter case has a line of its own: its four samples need the room.
  */
 export interface SharedLine {
   props: readonly string[]
@@ -16,7 +16,6 @@ export const SHARED_LINES: readonly SharedLine[] = [
   { props: ['paper', 'orientation'], de: 'Papierformat', en: 'Paper size' },
   { props: ['size', 'line_height'], de: 'Größe', en: 'Size' },
   { props: ['weight', 'italic', 'underline'], de: 'Schnitt', en: 'Weight' },
-  { props: ['text_case', 'letter_spacing'], de: 'Schreibweise', en: 'Letter case' },
   { props: ['label_weight', 'label_style'], de: 'Schnitt', en: 'Weight' },
   { props: ['color', 'align'], de: 'Farbe', en: 'Colour' },
 ]
@@ -28,9 +27,8 @@ export const TOGGLE_ICONS: Readonly<Record<string, 'italic' | 'underline'>> = {
 }
 
 /** A field with an icon in front of it, standing for its name. */
-export const FIELD_ICONS: Readonly<Record<string, 'line-height' | 'letter-spacing'>> = {
+export const FIELD_ICONS: Readonly<Record<string, 'line-height'>> = {
   line_height: 'line-height',
-  letter_spacing: 'letter-spacing',
 }
 
 /** One line of the panel: one value with its name, or several that share it. */

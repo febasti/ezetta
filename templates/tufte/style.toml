@@ -1,0 +1,157 @@
+# Tufte: after the books of Edward Tufte. A column of text with a wide margin beside it, in which
+# every footnote stands beside the line that refers to it. His own face after Bembo (ET Book),
+# flush left with indented paragraphs, italic headings without numbers in three sizes, the running
+# head in spaced small capitals, plain indented quotes, tables with few rules, and a quiet dark red
+# for links. What an element does not set comes from the element it belongs to or
+# from the engine's own default (see `src/core/export/elements.ts`).
+engine = 2
+
+[element.palette]
+accent = "#8a2c2c"
+accent_secondary = "#6a6a6a"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "9%"
+margin_bottom = "9%"
+margin_inside = "11.5%"
+margin_outside = "8.5%"
+measure = "29em"
+
+[element.body]
+font = "ETBookOT"
+size = "10pt"
+justify = false
+hyphenate = false
+paragraph_spacing = "0.4em"
+first_line_indent = "1em"
+
+[element.header]
+size = "0.82em"
+text_case = "smallcaps"
+letter_spacing = "0.08em"
+slot_left = "title"
+slot_center = "none"
+slot_right = "page"
+distance = "45%"
+
+[element.footer]
+slot_center = "none"
+
+[element.heading]
+weight = "regular"
+italic = true
+number_depth = "0"
+
+[element.heading_1]
+size = "2em"
+above = "0em"
+below = "1.2em"
+break_before = "page"
+
+[element.heading_2]
+size = "1.45em"
+above = "2em"
+below = "0.7em"
+
+[element.heading_3]
+size = "1.15em"
+above = "1.6em"
+below = "0.5em"
+
+[element.heading_4]
+size = "1em"
+above = "1.2em"
+below = "0.4em"
+color = "accent_secondary"
+
+[element.quote]
+size = "0.95em"
+indent_left = "1.5em"
+indent_right = "1.5em"
+above = "0.9em"
+below = "0.9em"
+
+[element.translation]
+italic = true
+
+[element.epigraph]
+width = "75%"
+above = "1em"
+below = "2em"
+
+[element.figure_caption]
+size = "0.85em"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.4pt"
+rule_strong_width = "0.8pt"
+inset = "0.45em"
+size = "0.95em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.footnote]
+placement = "margin"
+margin_width = "26.5%"
+margin_gap = "4%"
+size = "0.8em"
+color = "#333333"
+note_gap = "0.8em"
+
+[element.contents]
+show_depth = "2"
+leader = "none"
+chapter_weight = "regular"
+
+[element.bibliography]
+hanging_indent = "1.2em"
+entry_spacing = "0.4em"
+
+[element.link]
+color = "accent"
+
+[element.references]
+color = "accent"
+
+[element.citations]
+color = "accent"
+
+[element.highlight]
+fill = "#f6e3b4"
+
+[element.title_page]
+space_above = "18%"
+
+[element.title_page_title]
+size = "2.4em"
+weight = "regular"
+text_case = "upper"
+letter_spacing = "0.12em"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.3em"
+italic = true
+align = "left"
+above = "0.9em"
+
+[element.title_page_author]
+size = "1.1em"
+weight = "regular"
+text_case = "upper"
+letter_spacing = "0.12em"
+align = "left"
+above = "42%"
+
+[element.title_page_date]
+size = "1em"
+color = "accent_secondary"
+align = "left"
+above = "0.7em"
+
+[element.equation]
+math_font = "libertinus"

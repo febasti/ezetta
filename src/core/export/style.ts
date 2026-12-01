@@ -8,6 +8,7 @@ import {
   typstNumberingPattern,
 } from './numbering'
 import { ELEMENTS, MODIFIERS, elementById, groupOf, PROPS } from './elements'
+import { checkPageSize } from './paper'
 import { numberIn } from './template'
 import type { ElementDef, PropDef } from './elements'
 
@@ -33,16 +34,16 @@ const FONT = /^[\p{L}\p{N} .,'&+-]{1,80}$/u
 /** A short text the writer types (a word before a number, a title): no code, no markup. */
 const TEXT_VALUE = /^[\p{L}\p{N} .,:;()\-–—'/&]{1,40}$/u
 
-/** Millimetres in one unit of an absolute length. */
-const MM: Readonly<Record<string, number>> = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72 }
+/**
+ * A mark set between two passages (an ornament, a few signs): letters, digits, punctuation and
+ * symbols with spaces between them, up to twelve. It is printed as text, never read as markup.
+ */
+const MARK = new Set(['divider_text'])
+const MARK_VALUE = /^(?=.*\S)[\p{L}\p{N}\p{P}\p{S} ]{1,12}$/u
+
 /** The width and the height of a custom page: an absolute length from 5 cm to 1.2 m. */
 const PAGE_SIZE = new Set(['page_width', 'page_height'])
-const pageSizeOk = (text: string): boolean => {
-  const match = /^(\d+(?:\.\d+)?|\.\d+)(mm|cm|in|pt)$/.exec(text)
-  if (!match) return false
-  const mm = Number(match[1]) * MM[match[2]!]!
-  return mm >= 50 && mm <= 1200
-}
+const pageSizeOk = (text: string): boolean => checkPageSize(text) === text
 
 /** A value of the property's type, or null when it is not one (an empty string means "unset" and is null too). */
 export function checkValue(
@@ -65,6 +66,7 @@ export function checkValue(
   if (def.type === 'font') return FONT.test(text) ? text : null
   // The line spacing: a factor of single spacing from 1 to 3 (a comma is read as a point).
   if (def.type === 'factor') return numberIn(text, 1, 3)
+  if (def.type === 'text' && MARK.has(def.id)) return MARK_VALUE.test(text) ? text : null
   if (def.type === 'text') return TEXT_VALUE.test(value) ? value : null
   return def.values?.includes(text) ? text : null
 }

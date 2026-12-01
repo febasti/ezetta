@@ -3,11 +3,13 @@
   import { PROPS, propLabel } from '@core/export/elements'
   import type { ElementDef } from '@core/export/elements'
   import { i18n } from '../../i18n/i18n.svelte'
+  import type { PageGeometry } from '@core/export/page'
   import { pageBox } from './schematics'
 
   /**
    * The editor of the page: the page itself, or the two that face each other, in the paper's
-   * proportions, with the margins drawn as the bands they are, in their proportion to the paper. Each
+   * proportions, with the margins drawn as the bands they are, in their proportion to the paper (a
+   * share of the page counted out, the sides as wide as the longest line allowed leaves them). Each
    * margin's field stands on its side of the page, and its band lights when the field is pointed at or
    * has the focus; the right-hand page (or the only one) carries the brackets that measure them. The
    * choices that change the whole page, the pages' layout and the columns, are in a row over it, and the
@@ -16,15 +18,16 @@
    */
   interface Props {
     element: ElementDef
-    values: Readonly<Record<string, unknown>>
-    /** The document's binding offset, which is not the page's own. */
-    binding: unknown
+    /** Where the text stands on the document's paper, with the document's binding offset. */
+    page: PageGeometry
+    /** Whether pages face each other, which is the document's to say. */
+    facing: boolean
     /** The control of one value, as the panel draws it. */
     control: Snippet<[ElementDef, string]>
     /** The value whose row of the panel is pointed at or has the focus, to mark it on the page. */
     hot?: string | null
   }
-  let { element, values, binding, control, hot: outer = null }: Props = $props()
+  let { element, page: geometry, facing, control, hot: outer = null }: Props = $props()
 
   const lang = $derived(i18n.locale)
   const name = (id: string): string => propLabel(element.id, PROPS[id]!, lang)
@@ -32,8 +35,7 @@
   let over = $state<string | null>(null)
   const hot = $derived(over ?? outer)
 
-  const box = $derived(pageBox(values, binding, 176, 224))
-  const facing = $derived(box.count === 2)
+  const box = $derived(pageBox(geometry, facing, 176, 224))
   /** Each page: which side its inner edge is on, and the room it leaves the text on each side. */
   const pages = $derived(
     Array.from({ length: box.count }, (_, i) => {
@@ -153,6 +155,17 @@
                 class:hot={hot === 'margin_outside'}
                 style="top: 50%; width: {box.outside}px; {page.innerLeft ? 'right' : 'left'}: 0"
               ></span>
+              {#if geometry.capped}
+                <!-- The longest line the template allows is what the sides are as wide for. -->
+                <span
+                  class="hspan"
+                  class:hot={hot === 'measure'}
+                  style="top: {box.top +
+                    Math.round(
+                      (box.ph - box.top - box.bottom) * 0.75,
+                    )}px; left: {page.left}px; width: {cw}px"
+                ></span>
+              {/if}
               {#if box.columns > 1}
                 <span
                   class="hspan"

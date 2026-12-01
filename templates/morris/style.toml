@@ -1,0 +1,203 @@
+# Morris: after William Morris and the books of his Kelmscott Press (1891 to 1898). A dark, dense
+# page (Alegreya in a medium weight, the lines set close), margins that grow from the spine to the
+# head, the fore-edge and the foot, headings in red capitals of the text's own face (the Kelmscott
+# books had one type on a page), a large initial in Almendra in place of a woodcut letter, and the
+# notes as shoulder notes in red beside the text. What an element does not set comes from the element it belongs to or from the engine's own
+# default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#b0241a"
+accent_secondary = "#4a4038"
+
+[element.page]
+paper = "a4"
+facing = "facing"
+margin_top = "9.5%"
+margin_bottom = "19%"
+margin_inside = "9%"
+margin_outside = "7%"
+measure = "33em"
+
+[element.body]
+font = "Alegreya"
+size = "11pt"
+weight = "medium"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.26em"
+first_line_indent = "1.2em"
+
+[element.initial]
+initial_lines = "5"
+font = "Almendra"
+weight = "bold"
+color = "accent"
+marker_gap = "0.1em"
+
+[element.header]
+slot_center = "none"
+
+[element.footer]
+size = "0.95em"
+color = "accent"
+slot_center = "page"
+distance = "40%"
+
+[element.heading]
+weight = "medium"
+text_case = "upper"
+color = "accent"
+line_height = "1.05"
+number_depth = "1"
+number_format = "roman"
+number_suffix = "."
+number_gap = "0.5em"
+
+[element.heading_1]
+size = "1.3em"
+text_case = "upper"
+letter_spacing = "0.03em"
+above = "0em"
+below = "0.9em"
+break_before = "page"
+
+[element.heading_2]
+size = "1.05em"
+text_case = "upper"
+above = "1.3em"
+below = "0.5em"
+
+[element.heading_3]
+size = "0.9em"
+letter_spacing = "0.04em"
+above = "1.1em"
+below = "0.35em"
+
+[element.heading_4]
+size = "0.8em"
+letter_spacing = "0.06em"
+color = "accent_secondary"
+above = "0.9em"
+below = "0.3em"
+
+[element.list]
+marker = "bullet"
+marker_color = "accent"
+item_spacing = "0.26em"
+
+[element.terms_term]
+weight = "bold"
+
+[element.quote]
+size = "0.96em"
+italic = true
+indent_left = "1.2em"
+indent_right = "0em"
+above = "0.7em"
+below = "0.7em"
+
+[element.epigraph]
+width = "70%"
+italic = true
+color = "accent"
+above = "0em"
+below = "1.3em"
+
+[element.epigraph_source]
+size = "0.9em"
+italic = false
+
+[element.divider]
+divider_mark = "custom"
+divider_text = "❦"
+font = "EB Garamond"
+color = "accent"
+size = "1.5em"
+above = "0.9em"
+below = "0.9em"
+
+[element.figure]
+above = "1em"
+below = "1em"
+frame_width = "0.8pt"
+frame_distance = "3pt"
+
+[element.figure_caption]
+size = "0.9em"
+color = "accent"
+caption_separator = "period"
+
+[element.table]
+border_style = "grid"
+rule_width = "0.5pt"
+rule_strong_width = "1pt"
+inset = "0.4em"
+size = "0.9em"
+header_bold = true
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.72em"
+
+[element.footnote]
+placement = "margin"
+margin_width = "17%"
+margin_gap = "2.5%"
+size = "0.8em"
+color = "accent"
+note_gap = "0.5em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.2em"
+leader = "none"
+chapter_weight = "regular"
+
+[element.bibliography]
+size = "0.94em"
+hanging_indent = "1.2em"
+entry_spacing = "0.26em"
+
+[element.link]
+color = "accent"
+
+[element.references]
+color = "accent"
+
+[element.highlight]
+fill = "#f0deb0"
+
+[element.title_page]
+space_above = "12%"
+
+[element.title_page_title]
+size = "3em"
+weight = "bold"
+text_case = "upper"
+color = "accent"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.4em"
+align = "left"
+above = "0.8em"
+
+[element.title_page_author]
+size = "1.15em"
+weight = "medium"
+text_case = "upper"
+align = "left"
+above = "38%"
+
+[element.title_page_date]
+size = "1em"
+color = "accent"
+align = "left"
+above = "0.8em"
+
+[element.equation]
+math_font = "libertinus"

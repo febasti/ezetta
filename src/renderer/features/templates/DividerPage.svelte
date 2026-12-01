@@ -10,8 +10,9 @@
    * The editor of a divider: a page with the divider between two pieces of text. Each value is where
    * it is set: the space above and below in the rows between (their spans as high as the row), and,
    * for a rule, its length over it (a span as long as the rule is of the text). The mark is drawn as it
-   * prints, where the alignment puts it: three asterisks, an asterism, a rule of its weight, or for
-   * space only a dashed place with nothing in it.
+   * prints, where the alignment puts it: three asterisks, an asterism, a rule of its weight (two
+   * where it is a double one), the template's own mark as it is typed, or for space only a dashed
+   * place with nothing in it.
    */
   interface Props {
     element: ElementDef
@@ -29,6 +30,11 @@
   const mark = $derived(typeof values['divider_mark'] === 'string' ? values['divider_mark'] : '')
   const share = $derived(shareOf(values['width'], measure, emCm) * 100)
   const weight = $derived(thicknessPx(values['rule_width'], emCm))
+  /** A rule of two lines: both of its weight, or a heavy and a fine one. */
+  const kind = $derived(typeof values['rule_style'] === 'string' ? values['rule_style'] : 'single')
+  const first = $derived(kind === 'thin_thick' ? 1 : weight)
+  const second = $derived(kind === 'thick_thin' ? 1 : weight)
+  const own = $derived(typeof values['divider_text'] === 'string' ? values['divider_text'] : '')
   const side = $derived(
     values['align'] === 'left' ? 'left' : values['align'] === 'right' ? 'right' : 'center',
   )
@@ -66,7 +72,13 @@
     {/if}
     <div class="divider {side}" aria-hidden="true">
       {#if mark === 'line'}
-        <span class="rule" style:width="{share}%" style:border-top-width="{weight}px"></span>
+        <span class="rule" style:width="{share}%" style:border-top-width="{first}px"></span>
+        {#if kind !== 'single'}
+          <span class="rule second" style:width="{share}%" style:border-top-width="{second}px"
+          ></span>
+        {/if}
+      {:else if mark === 'custom'}
+        <span class="own">{own}</span>
       {:else if mark === 'asterism'}
         <span class="asterism"><i></i><i></i><i></i></span>
       {:else if mark === 'space'}
@@ -191,6 +203,15 @@
   .rule {
     display: block;
     border-top: 1px solid var(--color-label-secondary);
+  }
+  /* The second line of a double rule, close under the first. */
+  .rule.second {
+    margin-top: var(--sp-4);
+  }
+  /* A mark of the template's own, as it is typed. */
+  .own {
+    color: var(--color-label-secondary);
+    font: var(--type-body);
   }
   /* The asterisks in a row, the asterism as three in a triangle: small dots in the mark's place. */
   .asterisks,

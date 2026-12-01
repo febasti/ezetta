@@ -183,6 +183,29 @@ describe('buildExport', () => {
     expect(style(off)).toContain('hyphenate: false')
   })
 
+  it('sets the paper the profile names over the one the template was drawn for', () => {
+    const style = (profile: Partial<ReturnType<typeof input>['profile']>) =>
+      file(
+        buildExport({
+          ...styled('[element.page]\npaper = "a5"\nfacing = "facing"'),
+          profile: { ...input().profile, ...profile },
+        }),
+        '_build/template/style.typ',
+      )
+    expect(style({})).toContain('paper: "a5"')
+    expect(style({})).toContain('facing: "facing"')
+    expect(style({ paper: 'us-letter', facing: 'single' })).toContain('paper: "us-letter"')
+    expect(style({ paper: 'us-letter', facing: 'single' })).toContain('facing: "single"')
+    const own = style({ paper: 'custom', pageWidth: '12cm', pageHeight: '19cm' })
+    expect(own).toContain('paper: "custom"')
+    expect(own).toContain('page_width: 12cm')
+    expect(own).toContain('page_height: 19cm')
+    // A size no page can have leaves the template's paper, and nothing of it reaches the compiler.
+    const bad = style({ paper: 'custom', pageWidth: '12cm); #panic("x"', pageHeight: '19cm' })
+    expect(bad).toContain('paper: "a5"')
+    expect(bad).not.toContain('panic')
+  })
+
   it('gives the engine the binding offset of the profile as a length, and none that is not one', () => {
     const main = (binding?: string) =>
       file(

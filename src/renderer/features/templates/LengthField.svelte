@@ -17,6 +17,8 @@
     disabled?: boolean
     /** A factor (the line spacing): a number without a unit, stepped by 0.05, shown with "×". */
     factor?: boolean
+    /** The unit of a number typed without one into a field that has no value yet. */
+    unit?: string
     /** What an empty field says. */
     placeholder?: string
     /** A length typed or stepped to, as text (2.5cm), or '' to take it from above. */
@@ -27,6 +29,7 @@
     value,
     label,
     factor = false,
+    unit = 'pt',
     placeholder = '—',
     invalid = false,
     disabled = false,
@@ -65,11 +68,11 @@
     const typed = parts(text)
     if (!typed) return oncommit(text)
     if (factor) return oncommit(String(Number(typed.n.toFixed(3))))
-    oncommit(`${Number(typed.n.toFixed(3))}${typed.unit || parsed?.unit || 'pt'}`)
+    oncommit(`${Number(typed.n.toFixed(3))}${typed.unit || parsed?.unit || unit}`)
   }
   function nudge(direction: 1 | -1): void {
     draft = null
-    const p = parsed ?? (factor ? { n: 1, unit: '' } : { n: 0, unit: 'pt' })
+    const p = parsed ?? (factor ? { n: 1, unit: '' } : { n: 0, unit })
     const step = factor ? 0.05 : (STEP[p.unit] ?? 1)
     const n = Math.max(0, Math.round((p.n + direction * step) / step) * step)
     oncommit(`${Number(n.toFixed(3))}${p.unit}`)

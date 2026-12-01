@@ -1,0 +1,179 @@
+# Roman: a novel as a paperback. A small page (12.5 × 20.5 cm), Crimson Pro, paragraphs told apart
+# by an indent, the title of the book and the page number at the head, and chapter titles in
+# small spaced capitals with much white under them. What an element does not set comes from the
+# element it belongs to or from the engine's own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#7a1f1f"
+accent_secondary = "#6b6b6b"
+
+[element.page]
+paper = "custom"
+page_width = "12.5cm"
+page_height = "20.5cm"
+facing = "facing"
+margin_top = "10%"
+margin_bottom = "10%"
+margin_inside = "14.5%"
+margin_outside = "12%"
+measure = "23em"
+
+[element.body]
+font = "Crimson Pro"
+size = "11.5pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.44em"
+first_line_indent = "1.2em"
+
+[element.header]
+size = "0.8em"
+italic = true
+color = "accent_secondary"
+slot_left = "none"
+slot_center = "title"
+slot_right = "page"
+mirror = true
+skip_chapter_start = true
+distance = "45%"
+
+[element.footer]
+slot_center = "none"
+
+[element.heading]
+weight = "regular"
+align = "center"
+line_height = "1.15"
+number_depth = "1"
+number_suffix = "."
+number_gap = "0.5em"
+
+[element.heading_1]
+size = "1em"
+text_case = "upper"
+letter_spacing = "0.16em"
+above = "22%"
+below = "2.2cm"
+break_before = "page"
+
+[element.heading_2]
+size = "1.1em"
+italic = true
+above = "1.8em"
+below = "0.8em"
+
+[element.heading_3]
+size = "1em"
+italic = true
+align = "left"
+above = "1.4em"
+below = "0.5em"
+
+[element.heading_4]
+size = "1em"
+align = "left"
+color = "accent_secondary"
+above = "1.2em"
+below = "0.4em"
+
+[element.list]
+marker = "dash"
+item_spacing = "0.44em"
+
+[element.terms_term]
+weight = "regular"
+italic = true
+
+[element.quote]
+size = "0.95em"
+italic = true
+indent_left = "1.2em"
+indent_right = "1.2em"
+above = "0.9em"
+below = "0.9em"
+
+[element.translation]
+italic = false
+
+[element.epigraph]
+width = "70%"
+italic = true
+above = "0em"
+below = "2em"
+
+[element.epigraph_source]
+size = "0.9em"
+
+[element.divider]
+divider_mark = "asterisks"
+above = "1.1em"
+below = "1.1em"
+
+[element.figure]
+above = "1.2em"
+below = "1.2em"
+
+[element.figure_caption]
+size = "0.88em"
+italic = true
+label_style = "normal"
+caption_separator = "period"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.3pt"
+rule_strong_width = "0.6pt"
+inset = "0.4em"
+size = "0.88em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "Courier Prime"
+size = "0.78em"
+
+[element.footnote]
+size = "0.84em"
+rule_width = "0.3pt"
+rule_length = "1.5cm"
+note_gap = "0.4em"
+
+[element.contents]
+show_depth = "1"
+leader = "none"
+chapter_weight = "regular"
+
+[element.bibliography]
+size = "0.92em"
+hanging_indent = "1.2em"
+entry_spacing = "0.44em"
+
+[element.highlight]
+fill = "#ece4cf"
+
+[element.title_page]
+space_above = "19.5%"
+
+[element.title_page_title]
+size = "2.5em"
+weight = "regular"
+italic = true
+
+[element.title_page_subtitle]
+size = "1.05em"
+above = "1.2em"
+
+[element.title_page_author]
+size = "0.9em"
+letter_spacing = "0.16em"
+above = "36.5%"
+
+[element.title_page_date]
+size = "0.85em"
+color = "accent_secondary"
+above = "1.2em"
+
+[element.equation]
+math_font = "libertinus"

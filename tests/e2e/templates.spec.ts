@@ -152,11 +152,30 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
     // The template at the top of the list leads to all of them.
     await showTemplates(page)
     await expect(cards(page)).toHaveText([
+      'Aldus',
+      'Almanach',
+      'Baskerville',
+      'Bauhaus',
       'Technischer Bericht',
+      'Bodoni',
+      'Art déco',
       'Essay',
+      'Gazette',
+      'Gill',
+      'Handbuch',
+      'Klartext',
+      'Knuth',
+      'Lubalin',
+      'Manifest',
       'Manuskript',
       'Monographie',
-      'Randnotizen',
+      'Morris',
+      'Raster',
+      'Roman',
+      'Salon',
+      'Terminal',
+      'Tschichold',
+      'Tufte',
       'Zeitschrift',
     ])
     await expect(card(page, 'Monographie')).toHaveAttribute('aria-current', 'true')
@@ -329,7 +348,7 @@ test('the copy is offered in the export dialog, and its settings survive a resta
     await again.page.getByRole('button', { name: 'Projektmenü' }).click()
     await again.page.getByRole('menuitem', { name: 'Als PDF exportieren …' }).click()
     await showTemplates(again.page)
-    await expect(cards(again.page)).toHaveCount(7)
+    await expect(cards(again.page)).toHaveCount(26)
     // The choice of the template was remembered with the project.
     await expect(card(again.page, 'Kurz')).toHaveAttribute('aria-current', 'true')
     await choose(again.page, 'Fließtext')
@@ -438,7 +457,7 @@ test('a template is saved as a file and loaded again, as a template of its own',
   try {
     await openEditor(second.page)
     await showTemplates(second.page)
-    await expect(cards(second.page)).toHaveCount(6)
+    await expect(cards(second.page)).toHaveCount(25)
     await menuOf(second.page, second.app, 'Monographie')
     await chooseInMenu(second.app, 'Aus Datei laden …')
     await expect(second.page.getByText('Vorlage „Zum Teilen“ hinzugefügt')).toBeVisible()
@@ -519,7 +538,7 @@ test('the letter case of headings is chosen with radio buttons, and the properti
     await choose(page, 'Überschrift 2')
 
     const group = editor(page).getByRole('radiogroup', { name: 'Schreibweise' })
-    await expect(group.getByRole('radio')).toHaveCount(3)
+    await expect(group.getByRole('radio')).toHaveCount(4)
     await expect(group.getByRole('radio', { name: 'Normal' })).toBeChecked()
     await group.getByRole('radio', { name: 'Kapitälchen' }).click()
     await expect(group.getByRole('radio', { name: 'Kapitälchen' })).toBeChecked()
@@ -658,7 +677,7 @@ test('the text can be set in columns, with a gap, and figures can span them', as
     await expect(readOnlyNote(page)).toHaveCount(0)
 
     await choose(page, 'Papier und Ränder')
-    for (const title of ['Format', 'Ränder']) {
+    for (const title of ['Für dieses Dokument', 'Ränder']) {
       await expect(editor(page).getByRole('heading', { name: title, level: 4 })).toBeVisible()
     }
     const group = editor(page).getByRole('radiogroup', { name: 'Spalten' })
@@ -864,6 +883,22 @@ test('a divider is set on a page of its own: its mark, where it stands, the spac
     await expect.poll(toml).toContain('below = "3em"')
     await expect.poll(toml).toContain('align = "left"')
     await expect(drawn).toHaveClass(/left/)
+    // A rule can be two lines: two alike, or a heavy and a fine one.
+    await expect(drawn.locator('.rule')).toHaveCount(1)
+    await editor(page).getByLabel('Art der Linie').selectOption({ label: 'Fett über fein' })
+    await expect.poll(toml).toContain('rule_style = "thick_thin"')
+    await expect(drawn.locator('.rule')).toHaveCount(2)
+    // A mark of one's own: an ornament or a few signs, typed into a field that is there with it.
+    const own = editor(page).locator('#prop-divider-divider_text')
+    await expect(own).toHaveCount(0)
+    await mark.getByRole('radio', { name: 'Eigenes Zeichen' }).click()
+    await expect.poll(toml).toContain('divider_mark = "custom"')
+    await expect(editor(page).locator('#prop-divider-rule_style')).toHaveCount(0)
+    await expect(drawn.locator('.own')).toHaveText('❦')
+    await own.fill('❧ ❧')
+    await own.press('Tab')
+    await expect.poll(toml).toContain('divider_text = "❧ ❧"')
+    await expect(drawn.locator('.own')).toHaveText('❧ ❧')
     await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
   } finally {
@@ -1224,6 +1259,51 @@ test('captions have a position and a mark, and references can use other words th
   }
 })
 
+test('a chapter can begin with an initial, its number on a line of its own, and a ground behind its heading', async () => {
+  const { app, page } = await open()
+  try {
+    await openEditor(page)
+    await makeCopy(page, 'Auftakt')
+    const toml = () => readFile(style('auftakt'), 'utf8').catch(() => '')
+
+    // The initial is an element of the text: there is none until it has a height.
+    await choose(page, 'Initiale am Kapitelanfang')
+    const height = editor(page).getByLabel('Höhe', { exact: true })
+    await expect(height).toHaveValue('none')
+    await height.selectOption({ label: 'Drei Zeilen' })
+    await expect.poll(toml).toMatch(/\[element\.initial\][^[]*initial_lines = "3"/)
+
+    // The number of a chapter on a line of its own: its look is a part of the chapter's heading,
+    // which is there while the switch is on.
+    await choose(page, 'Überschrift 1 (Kapitel)')
+    const part = editor(page).getByRole('heading', { name: 'Kapitelnummer', level: 3 })
+    await expect(part).toHaveCount(0)
+    await editor(page).getByRole('checkbox', { name: 'Nummer auf eigener Zeile' }).check()
+    await expect.poll(toml).toContain('number_line = true')
+    await expect(part).toBeVisible()
+    const distance = editor(page).locator('#prop-heading_1_number-below')
+    await distance.fill('1.5em')
+    await distance.press('Tab')
+    await expect.poll(toml).toMatch(/\[element\.heading_1_number\][^[]*below = "1.5em"/)
+
+    // A ground behind the heading: its padding is offered once there is one.
+    const padding = editor(page).locator('#prop-heading_1-padding')
+    await expect(padding).toHaveCount(0)
+    await setColor(page, 'prop-heading_1-fill', '#000000')
+    await expect.poll(toml).toMatch(/\[element\.heading_1\][^[]*fill = "#000000"/)
+    await expect(padding).toBeVisible()
+
+    // Each part of the title page has a letter case, and small letters are one of them.
+    await choose(page, 'Titelseite')
+    const cases = editor(page).getByRole('radiogroup', { name: 'Schreibweise' })
+    await expect(cases).toHaveCount(4)
+    await cases.first().getByRole('radio', { name: 'Kleinbuchstaben' }).click()
+    await expect.poll(toml).toMatch(/\[element\.title_page_title\][^[]*text_case = "lower"/)
+  } finally {
+    await app.close()
+  }
+})
+
 test('lists, footnotes, equations and code blocks can be set', async () => {
   const { app, page } = await open()
   try {
@@ -1400,7 +1480,7 @@ test('the templates are a panel with a picture each; choosing one makes it the e
     await showTemplates(page)
     // Pictures made by the compiler from a sample text, three in a line.
     const list = editor(page).getByRole('group', { name: 'Vorlagen' })
-    await expect(list.locator('img')).toHaveCount(6, { timeout: 30_000 })
+    await expect(list.locator('img')).toHaveCount(25, { timeout: 120_000 })
     const boxes = await cards(page).evaluateAll((els) =>
       els.map((el) => el.getBoundingClientRect()),
     )
@@ -1639,6 +1719,7 @@ test('the elements are in groups that open and close: the headings under one ent
     await group('Text').click()
     await expect(inside('Text').getByRole('button')).toHaveText([
       'Fließtext',
+      'Initiale am Kapitelanfang',
       'Trenner',
       'Markierung',
     ])
@@ -1670,17 +1751,16 @@ test('a quote in the text can have a style of its own, and the pages follow', as
   }
 })
 
-test('the size of the text is set in the body text, and the paper size in the page section', async () => {
+test("the size of the text is set in the body text, and the paper in the document's setup", async () => {
   const { app, page } = await open()
   try {
     await openEditor(page)
     await makeCopy(page, 'Masse')
     const toml = () => readFile(style('masse'), 'utf8').catch(() => '')
 
-    // The "Dokument einrichten" panel has no size of the text or of the paper any more: they are the template's.
+    // The "Dokument einrichten" panel has no size of the text: it is the template's.
     await showExport(page)
     await expect(editor(page).getByLabel('Schriftgröße')).toHaveCount(0)
-    await expect(editor(page).getByLabel('Papierformat', { exact: true })).toHaveCount(0)
 
     // The size of the text changes the pages (and the template's picture).
     await choose(page, 'Fließtext')
@@ -1694,11 +1774,12 @@ test('the size of the text is set in the body text, and the paper size in the pa
     await expect.poll(toml).toContain('size = "14pt"')
     await expect.poll(stamp, { timeout: 30_000 }).not.toBe(before)
 
-    // The paper size is in the page section, with the margins.
-    await choose(page, 'Papier und Ränder')
+    // The paper is the document's: the setup has it, as the template was drawn until it says another.
+    await showExport(page)
     const paper = editor(page).getByLabel('Papierformat', { exact: true })
-    await expect(paper).toHaveValue('a4')
+    await expect(paper).toHaveValue('')
     await expect(paper.locator('option')).toHaveText([
+      'Wie die Vorlage: A4',
       'A3',
       'A4',
       'A5',
@@ -1707,39 +1788,67 @@ test('the size of the text is set in the body text, and the paper size in the pa
       'US Legal',
       'Eigenes Format',
     ])
-    // A named size is upright or turned; the custom width and height show only for a custom size.
-    const orientation = editor(page).getByRole('radiogroup', { name: 'Ausrichtung' })
-    await expect(orientation.getByRole('radio', { name: 'Hochformat' })).toBeChecked()
-    await expect(editor(page).getByLabel('Breite', { exact: true })).toHaveCount(0)
-    await orientation.getByRole('radio', { name: 'Querformat' }).click()
-    await expect.poll(toml).toContain('orientation = "landscape"')
-    await paper.selectOption({ label: 'Eigenes Format' })
-    await expect.poll(toml).toContain('paper = "custom"')
-    await expect(orientation).toHaveCount(0)
+    // How a paper lies and how large one of its own is show only once one is chosen.
+    const orientation = editor(page).getByLabel('Ausrichtung', { exact: true })
     const width = editor(page).getByLabel('Breite', { exact: true })
-    await expect(width).toHaveAttribute('data-value', '21cm')
+    await expect(orientation).toHaveCount(0)
+    await expect(width).toHaveCount(0)
+    const afterSize = await stamp()
+    await paper.selectOption({ label: 'A5' })
+    await expect.poll(stamp, { timeout: 30_000 }).not.toBe(afterSize)
+    await expect(orientation).toHaveValue('portrait')
+    await orientation.selectOption({ label: 'Querformat' })
+    // A paper of its own starts at the size the page has: A5 across.
+    await paper.selectOption({ label: 'Eigenes Format' })
+    await expect(orientation).toHaveCount(0)
+    await expect(width).toHaveValue('21cm')
+    await expect(editor(page).getByLabel('Höhe', { exact: true })).toHaveValue('14.8cm')
     // Too small for a page: refused.
     await width.fill('4cm')
     await width.press('Tab')
-    await expect(editor(page).getByRole('alert')).toContainText('kein gültiger Wert')
-    await width.fill('17cm')
+    await expect(editor(page).getByRole('alert')).toContainText('5 cm bis 1,2 m')
+    await width.fill('17 cm')
     await width.press('Tab')
-    await expect.poll(toml).toContain('page_width = "17cm"')
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
-    await paper.selectOption({ label: 'A4' })
-    await expect.poll(toml).toContain('paper = "a4"')
-    // Facing pages or single pages is chosen beside it.
-    const layout = editor(page).getByRole('radiogroup', { name: 'Seitenanordnung' })
-    await expect(layout.getByRole('radio', { name: 'Doppelseiten (Buchsatz)' })).toBeChecked()
-    await expect(layout.getByRole('radio')).toHaveCount(2)
-    await layout.getByRole('radio', { name: 'Einzelseiten' }).click()
-    await expect.poll(toml).toContain('facing = "single"')
+    await expect(width).toHaveValue('17cm')
+    // Facing pages or single pages is the document's too.
+    const layout = editor(page).getByLabel('Seitenanordnung', { exact: true })
+    await expect(layout.locator('option')).toHaveText([
+      'Wie die Vorlage: Doppelseiten (Buchsatz)',
+      'Einzelseiten',
+      'Doppelseiten (Buchsatz)',
+    ])
+    await layout.selectOption({ label: 'Einzelseiten' })
+
+    // The template's page has the same fields for the document, and none of its own for the paper.
+    await choose(page, 'Papier und Ränder')
+    await expect(editor(page).getByRole('heading', { name: 'Für dieses Dokument' })).toBeVisible()
+    await expect(editor(page).getByLabel('Papierformat', { exact: true })).toHaveValue('custom')
+    await expect(editor(page).getByLabel('Seitenanordnung', { exact: true })).toHaveValue('single')
+    await expect(editor(page).getByRole('radiogroup', { name: 'Seitenanordnung' })).toHaveCount(0)
+    // With single pages the side margins are the left and the right one.
+    await expect(editor(page).getByText('Rand links', { exact: true })).toBeVisible()
+
+    // A margin is a length or a share of the page, and a line has a longest length, in em.
+    const top = editor(page).getByLabel('Rand oben', { exact: true })
+    await top.fill('10%')
+    await top.press('Tab')
+    await expect.poll(toml).toContain('margin_top = "10%"')
+    const longest = editor(page).getByLabel('Längste Zeile', { exact: true })
+    await longest.fill('24')
+    await longest.press('Tab')
+    await expect.poll(toml).toContain('measure = "24em"')
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
-    const afterSize = await stamp()
-    await paper.selectOption({ label: 'A5' })
-    await expect.poll(toml).toContain('paper = "a5"')
-    await expect.poll(stamp, { timeout: 30_000 }).not.toBe(afterSize)
-    await expect(editor(page).getByRole('alert')).toHaveCount(0)
+    // Nothing of the paper is written into the template.
+    expect(await toml()).not.toMatch(/paper|page_width|facing|orientation/)
+
+    // The document remembers its paper.
+    await editor(page).getByRole('button', { name: 'Schließen' }).click()
+    const manifest = () => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')
+    await expect.poll(manifest).toContain('paper = "custom"')
+    expect(await manifest()).toContain('page_width = "17cm"')
+    expect(await manifest()).toContain('page_height = "14.8cm"')
+    expect(await manifest()).toContain('facing = "single"')
   } finally {
     await app.close()
   }

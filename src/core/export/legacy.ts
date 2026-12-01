@@ -8,6 +8,7 @@ const LEGACY_TEMPLATES: Readonly<Record<string, string>> = {
   abschlussarbeit: 'monographie',
   artikel: 'zeitschrift',
   pruefversion: 'manuskript',
+  randnotizen: 'tufte',
 }
 
 export const currentTemplateId = (id: string): string => own(LEGACY_TEMPLATES, id) ?? id

@@ -143,6 +143,9 @@
         <circle class="fill" cx="12.6" cy="9.4" r="1" />
       {:else if value === 'line'}
         <path class="stroke" d="M7 8h8" />
+      {:else if value === 'custom'}
+        <!-- A mark of one's own: an ornament. -->
+        <path class="fill" d="M11 5.2l2.8 2.8-2.8 2.8-2.8-2.8z" />
       {/if}
     {/if}
   </svg>

@@ -20,6 +20,18 @@ export interface ExportProfile {
    * takes, an absolute length (`checkBinding`); absent: none.
    */
   binding?: string
+  /**
+   * The paper of the document: a named one (`a4`, `us-letter`, …) or `custom` with `pageWidth` and
+   * `pageHeight`; absent: the paper the template was drawn for. See `page.ts`.
+   */
+  paper?: string
+  /** A named paper upright or across; absent: upright. */
+  orientation?: 'portrait' | 'landscape'
+  /** The width and the height of a paper of its own (`checkPageSize`). */
+  pageWidth?: string
+  pageHeight?: string
+  /** Pages that face each other, as in a book, or single ones; absent: what the template says. */
+  facing?: 'facing' | 'single'
   options: OptionValues
 }
 

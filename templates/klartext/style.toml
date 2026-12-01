@@ -1,0 +1,195 @@
+# Klartext: made to be read easily. Atkinson Hyperlegible, a face drawn so that its letters are not
+# mistaken for one another, in a large size with wide line spacing, set flush left without
+# hyphenation; strong contrasts, underlined links, footnote numbers in brackets, tables with
+# stripes. What an element does not set comes from the element it belongs to or from the engine's
+# own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#0b3d91"
+accent_secondary = "#4d4d4d"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "9%"
+margin_bottom = "9.5%"
+margin_inside = "14.5%"
+margin_outside = "14.5%"
+measure = "36em"
+
+[element.body]
+font = "Atkinson Hyperlegible Next"
+size = "12pt"
+justify = false
+hyphenate = false
+paragraph_spacing = "1.1em"
+
+[element.footer]
+size = "0.85em"
+color = "accent_secondary"
+slot_left = "title"
+slot_center = "none"
+slot_right = "page"
+distance = "45%"
+
+[element.page_number]
+page_style = "prefix"
+
+[element.heading]
+weight = "bold"
+color = "accent"
+number_depth = "3"
+number_gap = "0.6em"
+number_style = "hanging"
+
+[element.heading_1]
+size = "2em"
+above = "2.6em"
+below = "1.3em"
+break_before = "none"
+line_below = true
+line_below_color = "accent"
+line_below_thickness = "2pt"
+line_below_width = "100%"
+line_below_distance = "0.45em"
+
+[element.heading_2]
+size = "1.4em"
+above = "1.9em"
+below = "0.7em"
+
+[element.heading_3]
+size = "1.15em"
+above = "1.6em"
+below = "0.5em"
+
+[element.heading_4]
+size = "1em"
+color = "#000000"
+above = "1.3em"
+below = "0.4em"
+
+[element.list]
+marker = "bullet"
+item_spacing = "0.8em"
+marker_gap = "0.7em"
+
+[element.quote]
+size = "1em"
+indent_left = "0em"
+indent_right = "0em"
+above = "1.3em"
+below = "1.3em"
+border_left = true
+border_color = "accent"
+border_thickness = "4pt"
+border_gap = "1em"
+
+[element.epigraph]
+width = "75%"
+italic = false
+above = "0.4em"
+below = "1.8em"
+
+[element.epigraph_source]
+size = "0.9em"
+color = "accent_secondary"
+
+[element.divider]
+divider_mark = "line"
+width = "100%"
+rule_width = "1pt"
+color = "accent_secondary"
+above = "1.6em"
+below = "1.6em"
+
+[element.figure]
+align = "left"
+above = "1.5em"
+below = "1.5em"
+
+[element.figure_caption]
+size = "0.9em"
+align = "left"
+label_weight = "bold"
+caption_gap = "0.8em"
+
+[element.table]
+border_style = "rows"
+rule_width = "0.6pt"
+rule_strong_width = "1.5pt"
+inset = "0.65em"
+size = "0.92em"
+header_bold = true
+header_fill = "#dfe7f3"
+stripe_fill = "#f3f5f9"
+subhead_italic = false
+subhead_bold = true
+footer_bold = true
+
+[element.table_caption]
+caption_position = "above"
+caption_fit = true
+
+[element.code]
+size = "0.84em"
+fill = "#f2f4f7"
+padding = "0.9em"
+radius = "3pt"
+
+[element.code_inline]
+fill = "#eef1f5"
+
+[element.footnote]
+size = "0.88em"
+rule_width = "0.6pt"
+rule_length = "30%"
+note_gap = "0.7em"
+marker_style = "brackets"
+entry_number = "period"
+
+[element.contents]
+show_depth = "3"
+indent = "1.5em"
+chapter_weight = "bold"
+
+[element.bibliography]
+hanging_indent = "1.5em"
+entry_spacing = "0.9em"
+
+[element.link]
+color = "accent"
+underline = true
+
+[element.references]
+color = "accent"
+underline = true
+
+[element.highlight]
+fill = "#ffe37a"
+
+[element.title_page]
+space_above = "20.5%"
+
+[element.title_page_title]
+size = "2.8em"
+weight = "bold"
+color = "accent"
+align = "left"
+
+[element.title_page_subtitle]
+size = "1.4em"
+align = "left"
+above = "0.8em"
+
+[element.title_page_author]
+size = "1.1em"
+align = "left"
+above = "16.5%"
+
+[element.title_page_date]
+size = "1em"
+color = "accent_secondary"
+align = "left"
+above = "1.2em"

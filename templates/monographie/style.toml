@@ -11,10 +11,11 @@ accent_secondary = "#6b6b6b"
 [element.page]
 paper = "a4"
 facing = "facing"
-margin_top = "2.9cm"
-margin_bottom = "2.9cm"
-margin_inside = "3.3cm"
-margin_outside = "2.5cm"
+margin_top = "10%"
+margin_bottom = "10%"
+margin_inside = "15.5%"
+margin_outside = "12%"
+measure = "40em"
 
 [element.body]
 font = "Libertinus Serif"
@@ -58,7 +59,7 @@ align = "center"
 color = "accent"
 text_case = "smallcaps"
 letter_spacing = "0.03em"
-above = "3cm"
+above = "12.5%"
 below = "2.2cm"
 break_before = "page"
 line_below = true
@@ -146,7 +147,7 @@ color = "accent"
 fill = "#f3d9a4"
 
 [element.title_page]
-space_above = "5.5cm"
+space_above = "23%"
 
 [element.title_page_title]
 size = "2.8em"
@@ -162,7 +163,7 @@ above = "1.2em"
 [element.title_page_author]
 size = "1.15em"
 letter_spacing = "0.12em"
-above = "5cm"
+above = "21%"
 
 [element.title_page_date]
 size = "0.9em"

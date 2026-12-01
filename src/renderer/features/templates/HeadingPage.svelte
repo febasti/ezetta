@@ -14,7 +14,8 @@
    * each value where it is set on it. The space above and below stand in the rows between the heading
    * and the text, their spans as high as the row, which is the whole space; the line above and below
    * are drawn where they print, each with its switch; the text before and after the number stand in
-   * front of and behind the number; the heading stands where its alignment puts it. Where the
+   * front of and behind the number; the heading stands where its alignment puts it, on a ground where
+   * it has one, and a chapter's number over the title where it has a line of its own. Where the
    * heading breaks to a new page, a page before it and the name of the break say so (the page is empty for the break to the next right-hand page). The look of a line is set under the page,
    * and the two choices about the whole heading (the break, the alignment) over it.
    */
@@ -45,6 +46,10 @@
   /** The number of a heading of this level, as the template prints it (the format and the separator). */
   const level = $derived(Number(element.id.replace('heading_', '')) || 2)
   const sample = $derived(formatHeadingNumber(Array<number>(level).fill(1), numbering) || '–')
+  /** A ground behind the heading, and the number on a line of its own over the title. */
+  const filled = $derived(typeof values['fill'] === 'string' && values['fill'] !== '')
+  const stacked = $derived(values['number_line'] === true && sample !== '–')
+  const side = $derived(place === 'end' ? 'flex-end' : place)
 </script>
 
 {#snippet text(widths: number[])}
@@ -66,12 +71,15 @@
   <!-- The line, as long as its length is of the text's width, where the heading's alignment puts it,
        and as thick as its weight (lightly: it shows heavier from lighter, not how heavy). -->
   {#if values[`line_${side}`] === true}
-    <div class="rule" style:justify-content={place === 'end' ? 'flex-end' : place}>
-      <span
-        style:width="{shareOf(values[`line_${side}_width`], measure, emCm) * 100}%"
-        style:height="{thicknessPx(values[`line_${side}_thickness`], emCm)}px"
-      ></span>
-    </div>
+    {@const kind = values[`line_${side}_style`]}
+    {@const weight = thicknessPx(values[`line_${side}_thickness`], emCm)}
+    {@const width = shareOf(values[`line_${side}_width`], measure, emCm) * 100}
+    <!-- Two lines where the rule is a double one: both of its weight, or a heavy and a fine one. -->
+    {#each kind === 'double' || kind === 'thick_thin' || kind === 'thin_thick' ? [kind === 'thin_thick' ? 1 : weight, kind === 'thick_thin' ? 1 : weight] : [weight] as height, i (i)}
+      <div class="rule" style:justify-content={place === 'end' ? 'flex-end' : place}>
+        <span style:width="{width}%" style:height="{height}px"></span>
+      </div>
+    {/each}
   {/if}
 {/snippet}
 
@@ -81,14 +89,22 @@
     {@render rule('above')}
   {/if}
 
-  <div class="heading" style:justify-content={place === 'end' ? 'flex-end' : place}>
-    {#if has('number_prefix') && values['number_prefix']}
-      <span class="affix">{@render control(element, 'number_prefix')}</span>
-    {/if}
-    <span class="number" class:none={sample === '–'} aria-hidden="true">{sample}</span>
-    {#if has('number_suffix') && values['number_suffix']}
-      <span class="affix">{@render control(element, 'number_suffix')}</span>
-    {/if}
+  <div
+    class="heading"
+    class:filled
+    class:stacked
+    style:justify-content={stacked ? 'center' : side}
+    style:align-items={stacked ? side : 'center'}
+  >
+    <span class="numbered">
+      {#if has('number_prefix') && values['number_prefix']}
+        <span class="affix">{@render control(element, 'number_prefix')}</span>
+      {/if}
+      <span class="number" class:none={sample === '–'} aria-hidden="true">{sample}</span>
+      {#if has('number_suffix') && values['number_suffix']}
+        <span class="affix">{@render control(element, 'number_suffix')}</span>
+      {/if}
+    </span>
     <span class="title" aria-hidden="true"></span>
   </div>
 
@@ -201,6 +217,24 @@
     align-items: center;
     gap: var(--sp-4);
     padding: var(--sp-8) 0;
+  }
+  .numbered {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-4);
+  }
+  /* The number on a line of its own, over the title. */
+  .heading.stacked {
+    flex-direction: column;
+    gap: var(--sp-8);
+  }
+  .heading.stacked .title {
+    margin-left: 0;
+  }
+  /* A ground behind the heading: a bar as wide as the text. */
+  .heading.filled {
+    padding: var(--sp-8);
+    background: var(--color-control-pressed);
   }
   .number {
     display: inline-flex;

@@ -210,7 +210,7 @@ describe('the example project', () => {
       )
 
       // Every template sets the whole example: its margin notes, columns and figures included.
-      it.skipIf(!installed).each(['zeitschrift', 'randnotizen', 'manuskript', 'essay', 'bericht'])(
+      it.skipIf(!installed).each(['zeitschrift', 'tufte', 'manuskript', 'essay', 'bericht'])(
         'is exported with %s too, without an error',
         async (id) => {
           const root = await copyOf(language)

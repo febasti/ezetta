@@ -11,10 +11,11 @@ accent_secondary = "#5f6b6a"
 [element.page]
 paper = "a4"
 facing = "single"
-margin_top = "2.6cm"
-margin_bottom = "2.8cm"
-margin_inside = "2.8cm"
-margin_outside = "2.4cm"
+margin_top = "9%"
+margin_bottom = "9.5%"
+margin_inside = "13.5%"
+margin_outside = "11.5%"
+measure = "43em"
 
 [element.body]
 font = "New Computer Modern"
@@ -155,7 +156,7 @@ color = "accent"
 fill = "#ffe680"
 
 [element.title_page]
-space_above = "6cm"
+space_above = "25%"
 
 [element.title_page_title]
 font = "DejaVu Sans Mono"

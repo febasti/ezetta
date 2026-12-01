@@ -1,0 +1,232 @@
+# Art déco: the thin geometric capitals of Poiret One, widely spaced and centred between fine golden
+# rules, over Cormorant Garamond in midnight blue. Roman numerals before a dash, page numbers
+# between dashes, tables on a ground of pale gold. What an element does not set comes from the
+# element it belongs to or from the engine's own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#a8823a"
+accent_secondary = "#1c3144"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "11%"
+margin_bottom = "11.5%"
+margin_inside = "15.5%"
+margin_outside = "15.5%"
+measure = "33em"
+
+[element.body]
+font = "Cormorant Garamond"
+size = "12.5pt"
+weight = "medium"
+color = "accent_secondary"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.44em"
+first_line_indent = "1.4em"
+
+[element.footer]
+size = "0.9em"
+weight = "semibold"
+color = "accent"
+letter_spacing = "0.12em"
+slot_center = "page"
+distance = "45%"
+
+[element.page_number]
+page_style = "dashes"
+front_format = "roman"
+
+[element.heading]
+font = "Poiret One"
+weight = "regular"
+line_height = "1.15"
+align = "center"
+text_case = "upper"
+number_depth = "1"
+number_format = "roman"
+number_suffix = " —"
+number_gap = "0.5em"
+
+[element.heading_1]
+size = "1.7em"
+letter_spacing = "0.17em"
+above = "8.5%"
+below = "1.5cm"
+break_before = "page"
+line_above = true
+line_above_color = "accent"
+line_above_thickness = "1.6pt"
+line_above_width = "7cm"
+line_above_distance = "1.1em"
+line_below = true
+line_below_color = "accent"
+line_below_thickness = "0.5pt"
+line_below_width = "7cm"
+line_below_distance = "1.1em"
+
+[element.heading_2]
+size = "1.05em"
+letter_spacing = "0.22em"
+above = "2.4em"
+below = "1.1em"
+line_below = true
+line_below_color = "accent"
+line_below_thickness = "0.5pt"
+line_below_width = "1.6cm"
+line_below_distance = "0.9em"
+
+[element.heading_3]
+size = "0.9em"
+letter_spacing = "0.2em"
+color = "accent"
+above = "1.8em"
+below = "0.8em"
+
+[element.heading_4]
+size = "0.8em"
+letter_spacing = "0.2em"
+above = "1.4em"
+below = "0.6em"
+
+[element.list]
+marker = "circle"
+marker_color = "accent"
+item_spacing = "0.5em"
+
+[element.terms_term]
+weight = "bold"
+color = "accent"
+
+[element.quote]
+size = "1.05em"
+italic = true
+indent_left = "2.2em"
+indent_right = "2.2em"
+above = "1.4em"
+below = "1.4em"
+border_top = true
+border_bottom = true
+border_color = "accent"
+border_thickness = "0.5pt"
+border_gap = "0.9em"
+
+[element.translation]
+italic = false
+
+[element.epigraph]
+width = "58%"
+size = "1.1em"
+italic = true
+above = "0em"
+below = "2.4em"
+
+[element.epigraph_source]
+font = "Poiret One"
+size = "0.72em"
+weight = "regular"
+color = "accent"
+
+[element.divider]
+divider_mark = "line"
+width = "2.4cm"
+rule_width = "0.5pt"
+color = "accent"
+above = "1.6em"
+below = "1.6em"
+
+[element.figure]
+above = "1.6em"
+below = "1.6em"
+
+[element.figure_caption]
+size = "0.9em"
+italic = true
+label_style = "normal"
+label_weight = "bold"
+label_color = "accent"
+caption_separator = "dash"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.4pt"
+rule_strong_width = "1pt"
+inset = "0.5em"
+size = "0.95em"
+header_fill = "#f2e9d6"
+footer_fill = "#f2e9d6"
+footer_bold = true
+
+[element.table_caption]
+caption_position = "above"
+caption_fit = true
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.66em"
+fill = "#f7f2e7"
+padding = "0.9em"
+
+[element.code_inline]
+color = "#7a5c22"
+
+[element.footnote]
+size = "0.86em"
+number_color = "accent"
+separator_color = "accent"
+rule_width = "0.5pt"
+rule_length = "1.6cm"
+note_gap = "0.45em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.4em"
+chapter_weight = "bold"
+
+[element.bibliography]
+hanging_indent = "1.4em"
+entry_spacing = "0.5em"
+
+[element.link]
+color = "accent"
+
+[element.references]
+color = "accent"
+
+[element.highlight]
+fill = "#f0deb0"
+
+[element.title_page]
+space_above = "30.5%"
+
+[element.title_page_title]
+font = "Poiret One"
+size = "3.3em"
+weight = "regular"
+letter_spacing = "0.14em"
+
+[element.title_page_subtitle]
+size = "1.4em"
+italic = true
+color = "accent"
+above = "1.4em"
+
+[element.title_page_author]
+font = "Poiret One"
+size = "0.95em"
+weight = "regular"
+letter_spacing = "0.22em"
+above = "26%"
+
+[element.title_page_date]
+font = "Poiret One"
+size = "0.8em"
+weight = "regular"
+color = "accent"
+letter_spacing = "0.2em"
+above = "1.8em"
+
+[element.equation]
+math_font = "libertinus"

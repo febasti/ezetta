@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { mergeSets, setValueForAll } from '@core/export/custom'
 import type { Sets } from '@core/export/custom'
+import { withPage } from '@core/export/page'
 import { resolveStyle } from '@core/export/style'
 import { fontProblems } from '@core/export/fonts'
 import { TITELEI } from '@core/project/paths'
@@ -82,7 +83,12 @@ class ExportStore {
   })
   /** What the template sets: its base's values with the writer's on top. */
   sets = $derived<Sets>(this.detail ? mergeSets(this.detail.baseSets, this.detail.overrides) : {})
-  resolved = $derived(resolveStyle({ element: this.sets }, { keepTokens: true }).style)
+  /** The template's own style: with the paper it was drawn for, whatever the document's is. */
+  templateStyle = $derived(resolveStyle({ element: this.sets }, { keepTokens: true }).style)
+  /** The style with the document's own page (`withPage`): what the panels show and draw. */
+  resolved = $derived(
+    this.profile ? withPage(this.templateStyle, this.profile) : this.templateStyle,
+  )
   /** What the template asks of its fonts that this machine's fonts do not have. */
   fontIssues = $derived(fontProblems(this.resolved, this.detail?.families ?? []))
 

@@ -5,6 +5,7 @@ import type { TomlTable } from '../toml'
 import { checkBinding } from '../export/profile'
 import type { ExportProfile } from '../export/profile'
 import { currentTemplateId } from '../export/legacy'
+import { checkPageSize, PAPERS } from '../export/paper'
 import type { FootnoteRestart } from '../typst/footnotes'
 import { QUOTE_STYLES } from '../typst/quoteStyle'
 import type { QuoteStyle } from '../typst/quoteStyle'
@@ -479,6 +480,11 @@ const PROFILE_KEYS = [
   'comments',
   'hyphenate',
   'binding',
+  'paper',
+  'orientation',
+  'page_width',
+  'page_height',
+  'facing',
   'options',
 ]
 
@@ -517,6 +523,7 @@ function readProfiles(
         comments: raw['comments'] === 'footnote' ? 'footnote' : 'remove',
         ...(typeof raw['hyphenate'] === 'boolean' ? { hyphenate: raw['hyphenate'] } : {}),
         ...bindingOf(raw['binding']),
+        ...pageOf(raw),
         options,
       },
       extra: {
@@ -534,6 +541,31 @@ function bindingOf(value: unknown): { binding?: string } {
   return binding === null ? {} : { binding }
 }
 
+/**
+ * The paper of a profile from the file: a named one with its orientation, or one of its own size
+ * when its width and height are both lengths a page can have; and single or facing pages.
+ */
+function pageOf(
+  raw: TomlTable,
+): Pick<ExportProfile, 'paper' | 'orientation' | 'pageWidth' | 'pageHeight' | 'facing'> {
+  const out: ReturnType<typeof pageOf> = {}
+  const paper = raw['paper']
+  if (typeof paper === 'string' && paper in PAPERS) {
+    out.paper = paper
+    if (raw['orientation'] === 'landscape') out.orientation = 'landscape'
+  } else if (paper === 'custom') {
+    const width = typeof raw['page_width'] === 'string' ? checkPageSize(raw['page_width']) : null
+    const height = typeof raw['page_height'] === 'string' ? checkPageSize(raw['page_height']) : null
+    if (width !== null && height !== null) {
+      out.paper = 'custom'
+      out.pageWidth = width
+      out.pageHeight = height
+    }
+  }
+  if (raw['facing'] === 'facing' || raw['facing'] === 'single') out.facing = raw['facing']
+  return out
+}
+
 function profileTable(profile: ExportProfile, extra: TomlTable): TomlTable {
   // An option this version sets takes the place of a value it could not read under the same name.
   const options = { ...(isTable(extra['options']) ? extra['options'] : {}), ...profile.options }
@@ -545,6 +577,11 @@ function profileTable(profile: ExportProfile, extra: TomlTable): TomlTable {
     comments: profile.comments,
     ...(profile.hyphenate !== undefined ? { hyphenate: profile.hyphenate } : {}),
     ...(profile.binding !== undefined ? { binding: profile.binding } : {}),
+    ...(profile.paper !== undefined ? { paper: profile.paper } : {}),
+    ...(profile.orientation !== undefined ? { orientation: profile.orientation } : {}),
+    ...(profile.pageWidth !== undefined ? { page_width: profile.pageWidth } : {}),
+    ...(profile.pageHeight !== undefined ? { page_height: profile.pageHeight } : {}),
+    ...(profile.facing !== undefined ? { facing: profile.facing } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
     ...takeKnown(extra, ['options']),
   }

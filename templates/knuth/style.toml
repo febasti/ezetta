@@ -1,0 +1,169 @@
+# Knuth: after Donald Knuth's TeX and the look of a LaTeX report. Computer Modern at 10 point with
+# lines 12 point apart, a line of 345 point between wide margins on A4, paragraphs told apart by an
+# indent, a chapter under its number in two bold sizes, sections in bold in three sizes, the page
+# number alone at the foot, footnotes under a short rule, tables with three rules. The sizes and
+# distances are those of LaTeX's standard classes. What an element does not set comes from the
+# element it belongs to or from the engine's own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#000000"
+accent_secondary = "#555555"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "15%"
+margin_bottom = "14.5%"
+margin_inside = "21%"
+margin_outside = "21%"
+measure = "34.5em"
+
+[element.body]
+font = "New Computer Modern"
+size = "10pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.2em"
+first_line_indent = "1.5em"
+
+[element.header]
+slot_center = "none"
+
+[element.footer]
+slot_center = "page"
+distance = "55%"
+
+[element.heading]
+weight = "bold"
+line_height = "1.05"
+number_depth = "3"
+number_gap = "1em"
+
+[element.heading_1]
+size = "2.49em"
+above = "8.5%"
+below = "1.4cm"
+break_before = "page"
+number_line = true
+
+[element.heading_1_number]
+size = "0.83em"
+below = "0.8em"
+
+[element.heading_2]
+size = "1.44em"
+above = "1.5em"
+below = "1em"
+
+[element.heading_3]
+size = "1.2em"
+above = "1.4em"
+below = "0.65em"
+
+[element.heading_4]
+size = "1em"
+above = "1.4em"
+below = "0.65em"
+
+[element.list]
+marker = "default"
+enum_format = "arabic_dot"
+list_indent = "1.5em"
+level_indent = "1.5em"
+marker_gap = "0.5em"
+item_spacing = "0.6em"
+above = "0.8em"
+below = "0.8em"
+
+[element.terms]
+hanging_indent = "2.2em"
+item_spacing = "0.6em"
+
+[element.terms_term]
+weight = "bold"
+
+[element.quote]
+size = "1em"
+indent_left = "2.5em"
+indent_right = "2.5em"
+above = "0.9em"
+below = "0.9em"
+
+[element.epigraph]
+width = "60%"
+italic = true
+above = "0em"
+below = "2em"
+
+[element.epigraph_source]
+size = "1em"
+
+[element.divider]
+divider_mark = "asterisks"
+above = "1.2em"
+below = "1.2em"
+
+[element.figure]
+above = "1.2em"
+below = "1.2em"
+
+[element.figure_caption]
+size = "1em"
+caption_separator = "colon"
+caption_gap = "1em"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.5pt"
+rule_strong_width = "0.8pt"
+inset = "0.5em"
+size = "1em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+size = "0.82em"
+
+[element.footnote]
+size = "0.8em"
+rule_width = "0.4pt"
+rule_length = "40%"
+note_indent = "1.8em"
+note_gap = "0.5em"
+
+[element.contents]
+show_depth = "3"
+indent = "1.5em"
+leader = "dots"
+chapter_weight = "bold"
+
+[element.bibliography]
+hanging_indent = "1.5em"
+entry_spacing = "0.6em"
+
+[element.highlight]
+fill = "#fff2a8"
+
+[element.title_page]
+space_above = "26%"
+
+[element.title_page_title]
+size = "1.73em"
+weight = "regular"
+
+[element.title_page_subtitle]
+size = "1.2em"
+above = "1em"
+
+[element.title_page_author]
+size = "1.2em"
+above = "3em"
+
+[element.title_page_date]
+size = "1.2em"
+above = "1.5em"
+
+[element.equation]
+math_font = "new_computer_modern"

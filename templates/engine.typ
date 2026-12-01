@@ -35,6 +35,161 @@
 
 #let align-of(a) = if a == "center" { center } else if a == "right" { right } else { left }
 
+// A heading and the title page are not set as the text is: their lines are never stretched to the
+// full width, and a word is divided only where it does not fit on a line of its own (large type
+// and long words), whatever the text does.
+#let unjustified(body) = {
+  set par(justify: false, linebreaks: "optimized")
+  set text(hyphenate: true, costs: (hyphenation: 1000000%))
+  body
+}
+
+// The letter case of an element's text: capitals, small caps, or small letters throughout.
+#let cased(mode, body) = {
+  if body == none { none }
+  else if mode == "upper" { upper(body) }
+  else if mode == "smallcaps" { smallcaps(body) }
+  else if mode == "lower" { lower(body) }
+  else { body }
+}
+
+// An initial: the first letter of a paragraph, as high as `lines` lines of it, with the first of
+// them beside it. Typst has no text that runs around a box, so the paragraph is taken apart at its
+// spaces (emphasis is kept, word by word), as many words as the lines beside the letter hold are set
+// there in a box that is the paragraph's first line, and the rest follows it. `width` is the width
+// of the text. A paragraph that does not begin with a letter (a quotation mark, a formula) is
+// `fallback`, as it was.
+#let space-element = [ ].func()
+#let atoms(body) = {
+  if body.func() == text {
+    let out = ()
+    for (i, word) in body.text.split(" ").enumerate() {
+      if i > 0 { out.push([ ]) }
+      if word != "" { out.push(text(word)) }
+    }
+    out
+  } else if body.has("children") { body.children.map(atoms).flatten() }
+  else if body.func() in (emph, strong) { atoms(body.body).map(a => if a.func() == space-element { a } else { (body.func())(a) }) }
+  else if body.has("child") and body.has("styles") { atoms(body.child).map(a => if a.func() == space-element { a } else { (body.func())(a, body.styles) }) }
+  else { (body,) }
+}
+#let unwrapped(a) = if a.func() in (emph, strong) { unwrapped(a.body) } else if a.has("child") and a.has("styles") { unwrapped(a.child) } else { a }
+#let rewrapped(a, new) = if a.func() in (emph, strong) { (a.func())(rewrapped(a.body, new)) } else if a.has("child") and a.has("styles") { (a.func())(rewrapped(a.child, new), a.styles) } else { new }
+#let with-initial(body, lines, gap, args, width, fallback) = {
+  let pieces = atoms(body)
+  while pieces.len() > 0 and pieces.first().func() == space-element { pieces = pieces.slice(1) }
+  if pieces.len() == 0 { return fallback }
+  let word = unwrapped(pieces.first())
+  if word.func() != text { return fallback }
+  let clusters = word.text.clusters()
+  if clusters.len() == 0 or clusters.first().match(regex("^[\p{L}\p{N}]")) == none { return fallback }
+  let letter = upper(clusters.first())
+  let rest = clusters.slice(1).join("")
+  pieces = (if rest == "" { () } else { (rewrapped(pieces.first(), text(rest)),) }) + pieces.slice(1)
+  context {
+    // A line of the text and the distance to the next; the letter stands on the last line's
+    // baseline and reaches up to the capitals of the first.
+    let line = measure[X].height
+    let leading = par.leading.to-absolute()
+    let cap-height = measure(text(top-edge: "cap-height", bottom-edge: "baseline")[X]).height
+    let rise = measure(text(bottom-edge: "baseline")[X]).height
+    let target = (lines - 1) * (line + leading) + cap-height
+    let probe = measure(text(..args, size: 100pt, top-edge: "cap-height", bottom-edge: "baseline", letter)).height
+    if probe == 0pt { return fallback }
+    let initial = text(..args, size: 100pt * (target / probe), top-edge: "cap-height", bottom-edge: "baseline", letter)
+    let initial-width = measure(initial).width
+    let space = measure(h(gap)).width
+    let room = width - initial-width - space
+    if room < 3em.to-absolute() { return fallback }
+    let limit = lines * line + (lines - 1) * leading + 0.5pt
+    let breaks = pieces.enumerate().filter(((i, a)) => a.func() == space-element).map(((i, a)) => i)
+    let fits(n) = measure(block(width: room, pieces.slice(0, n).join())).height <= limit
+    let (head, tail) = if breaks.len() == 0 or fits(pieces.len()) { (pieces, ()) } else {
+      // The most words that stand beside the letter: the last space the lines still hold.
+      let (low, high) = (0, breaks.len() - 1)
+      while low < high {
+        let mid = calc.ceil((low + high) / 2)
+        if fits(breaks.at(mid)) { low = mid } else { high = mid - 1 }
+      }
+      (pieces.slice(0, breaks.at(low)), pieces.slice(breaks.at(low) + 1))
+    }
+    // One paragraph, so that the next is told apart from it as from any other: its first line is a
+    // box with the letter and the lines beside it, and the rest follows on the lines after. The box
+    // reaches as far under the baseline as a line of text does, so the next line keeps its distance.
+    par(first-line-indent: 0pt, {
+      box(width: 100%, baseline: line - rise, grid(
+        columns: (initial-width, 1fr),
+        column-gutter: space,
+        pad(top: rise - cap-height, initial),
+        { head.join(); if tail.len() > 0 { linebreak(justify: par.justify) } },
+      ))
+      tail.join()
+    })
+  }
+}
+
+// A rule: one line, two alike, or a heavy and a fine one (the heavy one over the fine or under it).
+// `thickness` is the weight of a single line, of each of two alike, and of the heavy one; the fine
+// line beside a heavy one has three tenths of it. Two alike stand twice their weight apart, a heavy
+// and a fine one the weight of the heavy one.
+#let ruled(length, paint, thickness, kind) = {
+  let one(weight) = line(length: length, stroke: (paint: paint, thickness: weight))
+  if kind not in ("double", "thick_thin", "thin_thick") { return one(thickness) }
+  let fine = if kind == "double" { thickness } else { thickness * 0.3 }
+  let (first, second) = if kind == "thin_thick" { (fine, thickness) } else { (thickness, fine) }
+  let gap = if kind == "double" { thickness * 2 } else { thickness }
+  stack(dir: ttb, spacing: gap + first / 2 + second / 2, one(first), one(second))
+}
+
+// The text with an initial at the start of every chapter: `make` is given the first paragraph after
+// each heading of the first level (its pieces, up to the end of the paragraph) and returns what
+// stands there instead. The text is read as it was written, before it is laid out: a chapter's
+// heading, then the first words that are not a block of their own (a block quote before them, an
+// epigraph, is passed; a list, a figure or a table there means the chapter does not begin with a
+// paragraph). Returns the text and whether an initial is still due at its end.
+#let block-level(a) = (
+  a.func() in (heading, parbreak, list.item, enum.item, terms.item, figure, table, pagebreak, colbreak, v, block, grid, bibliography, outline)
+  or (a.func() in (quote, raw, math.equation) and a.at("block", default: false))
+)
+// Whether a piece holds a block somewhere inside it (a whole sheet that follows, not words).
+#let holds-blocks(a) = a.has("children") and a.children.any(c => block-level(c) or holds-blocks(c))
+#let initials(body, due, make) = {
+  if body.has("child") and body.has("styles") {
+    let (child, still) = initials(body.child, due, make)
+    return ((body.func())(child, body.styles), still)
+  }
+  let out = ()
+  let run = none
+  for child in if body.has("children") { body.children } else { (body,) } {
+    if run != none {
+      if not block-level(child) and not holds-blocks(child) { run.push(child); continue }
+      out.push(make(run))
+      run = none
+      due = false
+    }
+    if child.func() == heading {
+      due = child.at("depth", default: 1) == 1
+      out.push(child)
+    } else if child.has("children") or (child.has("child") and child.has("styles")) {
+      let (inner, still) = initials(child, due, make)
+      out.push(inner)
+      due = still
+    } else if not due or child.func() in (space-element, parbreak, metadata) or (child.func() == quote and child.at("block", default: false)) {
+      out.push(child)
+    } else if block-level(child) {
+      due = false
+      out.push(child)
+    } else {
+      run = (child,)
+    }
+  }
+  if run != none {
+    out.push(make(run))
+    due = false
+  }
+  (out.join(), due)
+}
+
 #let project(meta, body) = {
   let bd = style.body
   let paper = if style.page.paper == "b5" { "iso-b5" } else { style.page.paper }
@@ -42,8 +197,47 @@
   // left-hand page at the right; chapters may start on a right-hand page; a header may be mirrored.
   // Single pages: every page is the same, the inside margin is the left one.
   let facing = style.page.facing == "facing"
+  // Where the text stands on the page. A margin is a length or a share of the page (a percentage: of
+  // the width for the sides, of the height for the top and the bottom), so a template holds on
+  // another paper than the one it was drawn for. Everything is counted out here, in absolute lengths.
+  let em-size = if bd.size == none { 11pt } else { bd.size.abs + bd.size.em * 11pt }
+  let fixed(l, whole) = if l == none { 0pt } else if type(l) == ratio { l * whole } else if type(l) == relative {
+    l.ratio * whole + l.length.abs + l.length.em * em-size
+  } else { l.abs + l.em * em-size }
+  let papers = (a3: (297mm, 420mm), a4: (210mm, 297mm), a5: (148mm, 210mm), "iso-b5": (176mm, 250mm), "us-letter": (8.5in, 11in), "us-legal": (8.5in, 14in))
+  let (page-width, page-height) = if style.page.paper == "custom" { (style.page.page_width, style.page.page_height) } else {
+    let (w, h) = papers.at(paper, default: papers.a4)
+    if style.page.orientation == "landscape" { (h, w) } else { (w, h) }
+  }
+  let cols = int(style.page.columns)
+  let fn = style.footnote
+  // Footnotes in the margin stand in a column beside the text. Not with columns: the text would have
+  // no single edge to put them beside.
+  let notes-in-margin = fn.placement == "margin" and cols == 1
+  let notes-width = fixed(fn.margin_width, page-width)
+  let notes-gap = fixed(fn.margin_gap, page-width)
+  let notes = if notes-in-margin { notes-width + notes-gap } else { 0pt }
   // The binding offset of the document: added to the inside margin, for what the binding takes.
-  let inside = style.page.margin_inside + meta.at("binding", default: 0pt)
+  let binding = meta.at("binding", default: 0pt)
+  let margin-top = fixed(style.page.margin_top, page-height)
+  let margin-bottom = fixed(style.page.margin_bottom, page-height)
+  let margin-inside = fixed(style.page.margin_inside, page-width)
+  let margin-outside = fixed(style.page.margin_outside, page-width)
+  let room = page-width - margin-inside - margin-outside - binding - notes
+  let column-gap = if cols > 1 { fixed(style.page.column_gap, room) } else { 0pt }
+  // The longest line the template allows (a length, usually in em of the text's size): where the
+  // paper leaves more room than that for each column, the margins at the sides take the rest, each
+  // its share, so the text keeps its place between them.
+  if style.page.measure != none {
+    let widest = cols * fixed(style.page.measure, page-width) + (cols - 1) * column-gap
+    if widest > 0pt and room > widest {
+      let sides = margin-inside + margin-outside
+      let share = if sides > 0pt { margin-inside / sides } else { 0.5 }
+      margin-inside += (room - widest) * share
+      margin-outside += (room - widest) * (1 - share)
+    }
+  }
+  let inside = margin-inside + binding
   let title-page = meta.at("title_page", default: true)
   let contents = meta.at("contents", default: true)
   let author = meta.at("author", default: "")
@@ -57,6 +251,21 @@
   )
   // The line spacing of the whole document: the template's option, which "Dokument einrichten" shows.
   show: spaced.with(meta.at("line_height", default: none))
+  // The initial of a chapter: the first paragraph after a chapter's heading begins with it (see
+  // `initials` above). The width of the text is counted here, since a paragraph does not know it:
+  // one column of the text, or the whole page in the front matter. A paragraph with a note in the
+  // margin keeps its plain beginning: such a note is placed on the page and cannot be measured.
+  let ini = style.initial
+  let initial-lines = if ini.initial_lines == "none" { 0 } else { int(ini.initial_lines) }
+  let text-width = (page-width - inside - margin-outside - notes - (cols - 1) * column-gap) / cols
+  let front-width = page-width - inside - margin-outside
+  let with-initials(content, width, due: false) = if initial-lines == 0 { content } else {
+    initials(content, due, run => {
+      let plain = run.join()
+      if notes-in-margin and run.any(a => unwrapped(a).func() == footnote) { plain }
+      else { with-initial(plain, initial-lines, ini.marker_gap, text-args(ini), width, plain) }
+    }).at(0)
+  }
   // The size: a named paper, upright or turned (landscape), or a custom width and height.
   let size = if style.page.paper == "custom" {
     (width: style.page.page_width, height: style.page.page_height)
@@ -66,26 +275,14 @@
   set page(
     ..size,
     margin: if facing {
-      (
-        top: style.page.margin_top,
-        bottom: style.page.margin_bottom,
-        inside: inside,
-        outside: style.page.margin_outside,
-      )
+      (top: margin-top, bottom: margin-bottom, inside: inside, outside: margin-outside)
     } else {
-      (
-        top: style.page.margin_top,
-        bottom: style.page.margin_bottom,
-        left: inside,
-        right: style.page.margin_outside,
-      )
+      (top: margin-top, bottom: margin-bottom, left: inside, right: margin-outside)
     },
   )
   // Footnotes in the margin (Tufte style): the notes stand beside the text in the outer margin, whose
   // width is the page's outside margin plus the notes' column. Only the text has it (below), not the
-  // title page and the contents. Not with columns: the text would have no single edge to put them beside.
-  let fn = style.footnote
-  let notes-in-margin = fn.placement == "margin" and int(style.page.columns) == 1
+  // title page and the contents.
   // The margin notes are given their lengths in absolute units, as the body text resolves them: the
   // package works out where each note goes from them, and a length in em would be read at another
   // size where it measures a note, so the notes would never settle (and a citation in one fails).
@@ -93,10 +290,10 @@
     context {
       let abs(l) = if type(l) == length { l.to-absolute() } else { l }
       marginalia.setup(
-        inner: (far: abs(inside), width: 0pt, sep: 0pt),
-        outer: (far: abs(style.page.margin_outside), width: abs(fn.margin_width), sep: abs(fn.margin_gap)),
-        top: abs(style.page.margin_top),
-        bottom: abs(style.page.margin_bottom),
+        inner: (far: inside, width: 0pt, sep: 0pt),
+        outer: (far: margin-outside, width: notes-width, sep: notes-gap),
+        top: margin-top,
+        bottom: margin-bottom,
         book: facing,
         clearance: if fn.note_gap == none { 12pt } else { abs(fn.note_gap) },
         content,
@@ -205,31 +402,45 @@
     let level = calc.min(it.level, 4)
     let hs = style.at("heading_" + str(level))
     let kind = style.heading
-    if hs.break_before != "none" and (it.level > 1 or meta.at("chapter_new_page", default: true)) {
+    let fresh = hs.break_before != "none" and (it.level > 1 or meta.at("chapter_new_page", default: true))
+    if fresh {
       // "odd": the heading starts on a right-hand page, with a blank page before it where needed.
       pagebreak(weak: true, to: if hs.break_before == "odd" and facing { "odd" } else { none })
+      // The space above a heading that starts its page is kept: this is how low a chapter opens. A
+      // block's own space above is dropped at the top of a page, which is right for a heading that
+      // only happens to stand there.
+      v(hs.above)
     }
     let c = kind + hs
     set text(..text-args(c))
     // A decorative line: as long as `width`, in the alignment of the heading, `distance` from the text.
-    let rule(side) = line(
-      length: c.at("line_" + side + "_width"),
-      stroke: (paint: c.at("line_" + side + "_color"), thickness: c.at("line_" + side + "_thickness")),
+    let rule(side) = ruled(
+      c.at("line_" + side + "_width"),
+      c.at("line_" + side + "_color"),
+      c.at("line_" + side + "_thickness"),
+      c.at("line_" + side + "_style"),
     )
-    block(above: hs.above, below: hs.below, sticky: kind.keep_with_next, width: 100%, spaced(kind.line_height, {
+    block(above: if fresh { 0pt } else { hs.above }, below: hs.below, sticky: kind.keep_with_next, width: 100%, spaced(kind.line_height, {
       set align(align-of(c.align))
       set par(spacing: 0pt)
+      show: unjustified
       set block(spacing: 0pt)
       if c.line_above {
         rule("above")
         v(c.line_above_distance)
       }
-      let title = if c.text_case == "upper" { upper(it.body) } else if c.text_case == "smallcaps" { smallcaps(it.body) } else { it.body }
+      let title = cased(c.text_case, it.body)
       // The number: a text before it, a text after it, and a gap to the title.
       let prefix = if c.number_prefix == none { "" } else { c.number_prefix }
       let suffix = if c.number_suffix == none { "" } else { c.number_suffix }
       let numbered = it.numbering != none and it.level <= depth
-      if numbered and c.number_style == "hanging" {
+      let words = if numbered and it.level == 1 and hs.number_line {
+        // A chapter's number on a line of its own over the title, in a look of its own.
+        let n = style.heading_1_number
+        block(text(..text-args(n), cased(n.text_case, [#prefix#counter(heading).display(it.numbering)#suffix])))
+        v(n.below)
+        block(title)
+      } else if numbered and c.number_style == "hanging" {
         // Lines after the first start under the title, not under the number.
         let num = [#prefix#counter(heading).display(it.numbering)#suffix]
         context par(hanging-indent: measure(num).width + c.number_gap)[#num#h(c.number_gap)#title]
@@ -244,6 +455,8 @@
           #title
         ]
       }
+      // A ground behind the heading: a bar as wide as the text, the words in it with the padding.
+      if hs.fill != none { block(width: 100%, fill: hs.fill, inset: hs.padding, words) } else { words }
       if c.line_below {
         v(c.line_below_distance)
         rule("below")
@@ -295,10 +508,7 @@
     if c.skip_chapter_start and on-chapter-page { return none }
     let (l, m, r) = (c.slot_left, c.slot_center, c.slot_right)
     if facing and c.mirror and calc.even(here().page()) { (l, r) = (r, l) }
-    let cased(x) = if x == none { none }
-      else if c.text_case == "upper" { upper(x) }
-      else if c.text_case == "smallcaps" { smallcaps(x) }
-      else { x }
+    let cased = cased.with(c.text_case)
     set text(..text-args(c))
     let row = grid(
       columns: (1fr, auto, 1fr),
@@ -308,7 +518,7 @@
       cased(slot(m, c)),
       cased(slot(r, c)),
     )
-    let rule = line(length: 100%, stroke: (paint: c.divider_color, thickness: c.divider_thickness))
+    let rule = ruled(100%, c.divider_color, c.divider_thickness, c.divider_style)
     if not c.divider { row }
     else if divider-side == "below" { stack(dir: ttb, spacing: c.divider_gap, row, rule) }
     else { stack(dir: ttb, spacing: c.divider_gap, rule, row) }
@@ -464,12 +674,15 @@
   }
   // A divider (`#divider()` in a sheet, which the export makes a marker labelled <divider>): a break
   // between two passages, set apart by space above and below, drawn as three asterisks, an asterism,
-  // a short rule, or nothing (space only).
+  // a short rule, a mark of the template's own, or nothing (space only).
   let dv = style.divider
   show <divider>: _ => {
     let ink = if dv.color == none { black } else { dv.color }
     let mark = if dv.divider_mark == "line" {
-      line(length: dv.width, stroke: dv.rule_width + ink)
+      ruled(dv.width, ink, dv.rule_width, dv.rule_style)
+    } else if dv.divider_mark == "custom" {
+      // A mark of the template's own: printed as text, in the divider's type.
+      if dv.divider_text != none { text(..text-args(dv, italic: false), dv.divider_text) }
     } else if dv.divider_mark == "asterism" {
       text(..text-args(dv, italic: false), "⁂")
     } else if dv.divider_mark == "asterisks" {
@@ -535,16 +748,13 @@
   // any other stays in one piece. The height is taken at the width the table has (a `layout`
   // around the figure would give that width, but nothing in it breaks).
   show figure.where(kind: table): it => context {
-    let abs(l) = if type(l) == length { l.to-absolute() } else { 0pt }
     let whole = page.width != auto and page.height != auto
-    let notes = if notes-in-margin { abs(fn.margin_width) + abs(fn.margin_gap) } else { 0pt }
-    let cols = int(style.page.columns)
     let floats = it.placement != none
     let width = if whole {
-      let text = page.width - abs(inside) - abs(style.page.margin_outside) - notes
-      if floats and it.scope == "parent" { text } else { (text - (cols - 1) * abs(style.page.column_gap)) / cols }
+      let text = page.width - inside - margin-outside - notes
+      if floats and it.scope == "parent" { text } else { (text - (cols - 1) * column-gap) / cols }
     }
-    let height = if whole { page.height - abs(style.page.margin_top) - abs(style.page.margin_bottom) }
+    let height = if whole { page.height - margin-top - margin-bottom }
     if not whole or width <= 0pt or measure(it, width: width).height <= height { it }
     else if not floats {
       set block(breakable: true)
@@ -806,8 +1016,10 @@
   // Title page, contents, lists: the front matter has roman page numbers, the text starts at 1.
   if title-page {
     set page(numbering: none, header: none, footer: none)
-    set par(justify: false)
-    let part(c, content) = align(align-of(c.align), text(..text-args(c), content))
+    show: unjustified
+    // The lines of the title page are not paragraphs of the text: none of them is indented.
+    set par(first-line-indent: 0pt)
+    let part(c, content) = align(align-of(c.align), text(..text-args(c), cased(c.text_case, content)))
     v(style.title_page.space_above)
     part(style.title_page_title, meta.title)
     if meta.at("subtitle", default: "") != "" {
@@ -865,7 +1077,7 @@
           align(center + horizon, emph(parts.dedication))
         } else {
           heading(level: 1, numbering: none, outlined: false, part-titles.at(slot))
-          parts.at(slot)
+          with-initials(parts.at(slot), front-width, due: true)
         }
       }
     }
@@ -894,17 +1106,16 @@
     pagebreak()
   }
   // The text is set in columns (the front matter above stays in one).
-  let cols = int(style.page.columns)
-  set columns(gutter: style.page.column_gap)
+  set columns(gutter: if cols > 1 { column-gap } else { style.page.column_gap })
   // A figure may float across all the columns, at the top or the bottom of the page.
   if cols > 1 and style.figure.span_columns {
     set figure(placement: auto, scope: "parent")
     set page(numbering: page-numbering.body, columns: cols, header: header-bar, footer: footer-bar)
     counter(page).update(1)
-    notes-layout(body)
+    notes-layout(with-initials(body, text-width))
   } else {
     set page(numbering: page-numbering.body, columns: cols, header: header-bar, footer: footer-bar)
     counter(page).update(1)
-    notes-layout(body)
+    notes-layout(with-initials(body, text-width))
   }
 }

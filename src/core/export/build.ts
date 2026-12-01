@@ -13,6 +13,7 @@ import type { NumberedTarget } from '../typst/targets'
 import { checkBinding } from './profile'
 import { defaultWord } from './elements'
 import type { ExportProfile } from './profile'
+import { documentStyle } from './page'
 import { preprocessSheet } from './preprocess'
 import { parseStyle, styleToTypst } from './style'
 import type { ResolvedStyle } from './style'
@@ -218,13 +219,11 @@ const bibliographyTitleOf = (style: ResolvedStyle, language: string): string => 
 
 export function buildExport(input: BuildInput): BuildOutput {
   const { profile, template } = input
-  const style = parseStyle(
-    template.files.find((file) => file.path === 'style.toml')?.content ?? '',
-  ).style
-  // The profile's hyphenation is the document's, over the template's (the body text's, which the
-  // engine sets for the whole text).
-  if (profile.hyphenate !== undefined && style['body'])
-    style['body'] = { ...style['body'], hyphenate: profile.hyphenate }
+  // The document's own page and hyphenation, over the template's.
+  const style = documentStyle(
+    parseStyle(template.files.find((file) => file.path === 'style.toml')?.content ?? '').style,
+    profile,
+  )
   const references = referenceStyleOf(style)
   const headingText = headingTexts(
     input.sheets,

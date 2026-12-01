@@ -1,0 +1,195 @@
+# Gazette: a newspaper. Three narrow columns of Old Standard, headlines in Playfair Display between
+# a strong rule and a fine one, figures and tables across the columns, a running head over a rule,
+# and the title heavy in Playfair Display on the front page. What an element does not set comes from the
+# element it belongs to or from the engine's own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#8c1c13"
+accent_secondary = "#4a4a4a"
+
+[element.page]
+paper = "a4"
+facing = "single"
+columns = "3"
+column_gap = "0.6cm"
+margin_top = "8.5%"
+margin_bottom = "6.5%"
+margin_inside = "7.5%"
+margin_outside = "7.5%"
+measure = "18em"
+
+[element.body]
+font = "Old Standard TT"
+size = "9pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.26em"
+first_line_indent = "1em"
+
+[element.header]
+size = "0.9em"
+text_case = "upper"
+letter_spacing = "0.1em"
+slot_left = "title"
+slot_center = "none"
+slot_right = "page"
+divider = true
+divider_thickness = "0.9pt"
+divider_gap = "0.5em"
+distance = "40%"
+
+[element.footer]
+slot_center = "none"
+
+[element.page_number]
+page_style = "prefix"
+
+[element.heading]
+font = "Playfair Display"
+weight = "bold"
+align = "center"
+line_height = "1"
+number_depth = "0"
+
+[element.heading_1]
+size = "2em"
+weight = "black"
+above = "1.4em"
+below = "0.9em"
+break_before = "none"
+line_above = true
+line_above_thickness = "1.6pt"
+line_above_width = "100%"
+line_above_distance = "0.5em"
+line_below = true
+line_below_thickness = "0.4pt"
+line_below_width = "100%"
+line_below_distance = "0.5em"
+
+[element.heading_2]
+size = "1.25em"
+italic = true
+above = "1.1em"
+below = "0.5em"
+
+[element.heading_3]
+size = "0.85em"
+text_case = "upper"
+letter_spacing = "0.12em"
+above = "1em"
+below = "0.4em"
+
+[element.heading_4]
+size = "1em"
+italic = true
+weight = "regular"
+above = "0.9em"
+below = "0.3em"
+
+[element.list]
+marker = "bullet"
+item_spacing = "0.3em"
+above = "0.5em"
+below = "0.5em"
+
+[element.quote]
+size = "1em"
+italic = true
+indent_left = "1em"
+indent_right = "1em"
+above = "0.7em"
+below = "0.7em"
+
+[element.translation]
+italic = false
+
+[element.epigraph]
+width = "100%"
+size = "1.15em"
+italic = true
+above = "0.2em"
+below = "1em"
+
+[element.epigraph_source]
+size = "0.8em"
+
+[element.divider]
+divider_mark = "line"
+width = "40%"
+rule_width = "0.4pt"
+above = "0.8em"
+below = "0.8em"
+
+[element.figure]
+span_columns = true
+above = "1em"
+below = "1em"
+
+[element.figure_caption]
+size = "0.95em"
+italic = true
+label_style = "normal"
+label_weight = "bold"
+caption_separator = "period"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.4pt"
+rule_strong_width = "1.2pt"
+inset = "0.45em"
+header_bold = true
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.68em"
+
+[element.footnote]
+size = "0.88em"
+rule_width = "0.4pt"
+rule_length = "100%"
+note_gap = "0.3em"
+
+[element.contents]
+show_depth = "1"
+leader = "dots"
+chapter_weight = "regular"
+
+[element.bibliography]
+size = "0.95em"
+hanging_indent = "1em"
+entry_spacing = "0.3em"
+
+[element.link]
+color = "accent"
+
+[element.highlight]
+fill = "#f3e6a8"
+
+[element.title_page]
+space_above = "20%"
+
+[element.title_page_title]
+font = "Playfair Display"
+size = "4.6em"
+weight = "black"
+
+[element.title_page_subtitle]
+font = "Playfair Display"
+size = "1.7em"
+italic = true
+above = "1.6em"
+
+[element.title_page_author]
+size = "1.2em"
+letter_spacing = "0.12em"
+above = "27.5%"
+
+[element.title_page_date]
+size = "1.05em"
+italic = true
+color = "accent"
+above = "1.5em"

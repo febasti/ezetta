@@ -1,0 +1,208 @@
+# Salon: a fashion magazine. Very large Bodoni italics, centred over hairlines; the text in Source
+# Serif with indented paragraphs; block quotes as large as a pull quote between two hairlines;
+# black and white with one red. What an element does not set comes from the element it belongs to
+# or from the engine's own default (see `src/core/export/elements.ts`).
+engine = 3
+
+[element.palette]
+accent = "#c8102e"
+accent_secondary = "#6e6e6e"
+
+[element.page]
+paper = "a4"
+facing = "single"
+margin_top = "10%"
+margin_bottom = "11%"
+margin_inside = "14.5%"
+margin_outside = "14.5%"
+measure = "41em"
+
+[element.body]
+font = "Source Serif 4"
+size = "10.5pt"
+justify = true
+hyphenate = true
+paragraph_spacing = "0.56em"
+first_line_indent = "1.3em"
+
+[element.header]
+size = "0.66em"
+text_case = "upper"
+letter_spacing = "0.32em"
+color = "accent_secondary"
+slot_center = "title"
+skip_chapter_start = true
+distance = "55%"
+
+[element.footer]
+font = "Bodoni Moda"
+size = "1.15em"
+italic = true
+slot_center = "page"
+distance = "45%"
+
+[element.heading]
+font = "Bodoni Moda"
+weight = "regular"
+align = "center"
+line_height = "1"
+number_depth = "0"
+
+[element.heading_1]
+size = "3.9em"
+italic = true
+above = "5%"
+below = "1.8cm"
+break_before = "page"
+line_below = true
+line_below_thickness = "0.4pt"
+line_below_width = "100%"
+line_below_distance = "0.5em"
+
+[element.heading_2]
+size = "1.9em"
+italic = true
+above = "1.8em"
+below = "0.8em"
+
+[element.heading_3]
+size = "0.82em"
+text_case = "upper"
+letter_spacing = "0.3em"
+color = "accent"
+above = "1.9em"
+below = "0.9em"
+
+[element.heading_4]
+size = "1.15em"
+italic = true
+align = "left"
+above = "1.3em"
+below = "0.4em"
+
+[element.list]
+marker = "dash"
+item_spacing = "0.56em"
+
+[element.terms_term]
+weight = "regular"
+italic = true
+color = "accent"
+
+[element.quote]
+font = "Bodoni Moda"
+size = "1.7em"
+italic = true
+line_height = "1.05"
+indent_left = "1.2em"
+indent_right = "1.2em"
+above = "1.2em"
+below = "1.2em"
+border_top = true
+border_bottom = true
+border_thickness = "0.4pt"
+border_gap = "0.7em"
+
+[element.translation]
+font = "Source Serif 4"
+size = "0.95em"
+italic = false
+
+[element.epigraph]
+font = "Bodoni Moda"
+width = "64%"
+size = "1.35em"
+italic = true
+above = "0em"
+below = "2em"
+
+[element.epigraph_source]
+font = "Source Serif 4"
+size = "0.55em"
+color = "accent"
+
+[element.divider]
+divider_mark = "line"
+width = "100%"
+rule_width = "0.4pt"
+above = "1.4em"
+below = "1.4em"
+
+[element.figure]
+above = "1.8em"
+below = "1.8em"
+
+[element.figure_caption]
+size = "0.86em"
+italic = true
+label_style = "normal"
+label_color = "accent"
+caption_separator = "period"
+caption_gap = "1em"
+
+[element.table]
+border_style = "booktabs"
+rule_width = "0.3pt"
+rule_strong_width = "0.3pt"
+inset = "0.6em"
+size = "0.94em"
+
+[element.table_caption]
+caption_position = "above"
+
+[element.code]
+font = "JetBrains Mono"
+size = "0.8em"
+padding = "0.9em"
+box_border = "ends"
+border_thickness = "0.4pt"
+
+[element.footnote]
+size = "0.84em"
+rule_width = "0.4pt"
+rule_length = "100%"
+note_gap = "0.45em"
+
+[element.contents]
+show_depth = "2"
+indent = "1.4em"
+leader = "none"
+chapter_weight = "regular"
+
+[element.bibliography]
+size = "0.95em"
+hanging_indent = "1.3em"
+entry_spacing = "0.56em"
+
+[element.link]
+color = "accent"
+
+[element.highlight]
+fill = "#f6dadf"
+
+[element.title_page]
+space_above = "25.5%"
+
+[element.title_page_title]
+font = "Bodoni Moda"
+size = "6em"
+weight = "regular"
+italic = true
+
+[element.title_page_subtitle]
+size = "0.9em"
+letter_spacing = "0.32em"
+color = "accent"
+above = "2.4em"
+
+[element.title_page_author]
+font = "Bodoni Moda"
+size = "1.4em"
+italic = true
+above = "30%"
+
+[element.title_page_date]
+size = "0.8em"
+letter_spacing = "0.25em"
+color = "accent_secondary"
+above = "1.6em"
