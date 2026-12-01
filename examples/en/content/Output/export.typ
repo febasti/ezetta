@@ -2,7 +2,7 @@
 
 The finished document comes from the export: project menu, "Export as PDF …" (Shift+Cmd+E). The dialog shows the templates as small pictures on the left, their settings in the middle and a preview of the pages on the right, which updates when you change something. A template decides everything that belongs to the look: paper, margins, typefaces, headings, quotations, tables, headers and footers.
 
-Six templates come with the program: Monograph, Journal, Tufte, Manuscript, Essay and Report. Pick one, look at the preview and switch. From a template you can make a copy of your own and change it element by element, from the body text to the page number.
+Twenty-five templates come with the program. Some are made for academic texts, such as Monograph, Journal, Manuscript and Technical report. Others follow typographers, such as Bodoni, Tschichold and Tufte, and still others are meant for other things, such as Novel, Manual and Gazette. The program brings their typefaces with it. Pick one, look at the preview and switch. From a template you can make a copy of your own and change it element by element, from the body text to the page number.
 
 Some things the document sets itself, with a template that comes with the program as well: the binding offset, the line spacing, hyphenation, the citation style and which parts are printed, such as the table of contents. All of them are under "Document Setup", and each one also on the page of the element it is about, under "For this document".
 
