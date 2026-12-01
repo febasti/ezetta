@@ -129,6 +129,15 @@ export async function launch(
     },
   })
   const page = await app.firstWindow()
+  // What goes wrong in the page is in the test's output: a file that could not be written says so
+  // there, with the system's reason (`[io] …`), and so does an error nothing caught. A test that
+  // fails on another computer then tells why. Only the page's own reports, which begin with a name
+  // in brackets: the browser's remarks on a resource or a style are hundreds in every run.
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /^\[[a-z]+\]/.test(message.text()))
+      console.log(`[page] ${message.text()}`)
+  })
+  page.on('pageerror', (error) => console.log(`[page] uncaught: ${error.message}`))
   await page.setViewportSize({ width: 1280, height: 800 })
   return { app, page }
 }
