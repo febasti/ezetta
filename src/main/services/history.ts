@@ -166,6 +166,20 @@ export class ProjectHistory {
   }
 
   /**
+   * Makes the folder of this list and of the file system's trial, inside the store. False when
+   * the store is not there: a project that was moved away or deleted while it was open is not
+   * made again, folder by folder, by a list of what was read in it.
+   */
+  private async seenFolder(): Promise<boolean> {
+    try {
+      await mkdir(join(this.gitdir, 'seen'))
+      return true
+    } catch (cause) {
+      return (cause as NodeJS.ErrnoException).code === 'EEXIST'
+    }
+  }
+
+  /**
    * Does the step of the file system's trial that is due, if one is (`SeenFiles.trialStep`): the
    * trial's file is written, or written in place with other bytes of the same length, and given
    * the same date as before. A step that fails leaves the trial open, and no file is taken as
@@ -180,10 +194,10 @@ export class ProjectHistory {
       )
     const step = this.seen.trialStep(await look(), time)
     if (step === null) return
+    if (step === 'begin' && !(await this.seenFolder())) return
     try {
       const bytes = randomBytes(TRIAL_BYTES)
       if (step === 'begin') {
-        await mkdir(dirname(file), { recursive: true })
         await writeFile(file, bytes)
       } else {
         // In place, and no shorter for a moment: the file keeps its place on the disk.
@@ -208,10 +222,9 @@ export class ProjectHistory {
 
   /** A list that is lost costs time once: every file is read again. */
   private async writeSeen(): Promise<void> {
-    if (!this.seen.changed) return
+    if (!this.seen.changed || !(await this.seenFolder())) return
     try {
       const file = this.seenFile()
-      await mkdir(dirname(file), { recursive: true })
       const temp = `${file}.${process.pid}.tmp`
       await writeFile(temp, this.seen.serialize())
       await renameRetrying(temp, file)

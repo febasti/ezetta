@@ -304,6 +304,17 @@ describe('the files a version does not read again', () => {
     expect((await seenList()).files).toEqual([])
   })
 
+  it('does not make a project again that was moved away or deleted while it was open', async () => {
+    const h = await settled()
+    await rm(root, { recursive: true, force: true })
+    // The version that is due finds nothing, and leaves nothing: no folder for its list or for
+    // the trial of the file system, which would stand where the project was.
+    expect(await h.snapshot('auto')).toBeNull()
+    expect(await h.snapshot('auto')).toBeNull()
+    await expect(readdir(root)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(logged).toEqual([])
+  })
+
   it('keeps a list for each computer, since each sees the files its own way', async () => {
     await settled({ id: 'aaaa1111', name: 'Schreibtisch' })
     expect(readsOf(FOTO)).toBe(2)
