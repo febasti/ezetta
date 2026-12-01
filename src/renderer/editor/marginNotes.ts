@@ -38,6 +38,8 @@ const HYSTERESIS = 32
 const CARD_GAP = 8
 /** The height of a card that has not been drawn yet and has no neighbour to guess from. */
 const GUESS_HEIGHT = 56
+/** A card cut short because the next one follows close below keeps at least this many lines. */
+const MIN_LINES = 2
 /** Cards are drawn this many screens above and below the visible part of the sheet. */
 const SCREENS_AROUND = 1
 
@@ -51,6 +53,57 @@ const SCREENS_AROUND = 1
 const remeasure = new Compartment()
 const THEMES = [EditorView.theme({}), EditorView.theme({})] as const
 
+/** What a card measures when drawn, so it can be placed whole or cut short without being drawn. */
+interface CardSize {
+  /** The card with all its words. */
+  full: number
+  /** The card without its words: padding, and a line for an empty or open card. */
+  frame: number
+  /** One line of its words; 0 where it has none to cut (an open card). */
+  line: number
+  /** The lines it was cut to when measured (null: whole), and its height then. */
+  lines: number | null
+  height: number
+}
+
+/** Measures a drawn card. A cut text still has all its lines, hidden: its `scrollHeight`. */
+function measureCard(card: HTMLElement): CardSize {
+  const height = card.offsetHeight
+  const text = card.querySelector<HTMLElement>(':scope > .cm-note-text')
+  if (!text || text.offsetHeight === 0)
+    return { full: height, frame: height, line: 0, lines: null, height }
+  const style = getComputedStyle(text)
+  const size = parseFloat(style.fontSize)
+  const line = style.lineHeight.endsWith('px')
+    ? parseFloat(style.lineHeight)
+    : style.lineHeight === 'normal'
+      ? 1.2 * size
+      : parseFloat(style.lineHeight) * size
+  const frame = height - text.offsetHeight
+  const cut = parseInt(text.style.getPropertyValue('-webkit-line-clamp'), 10)
+  return {
+    full: frame + text.scrollHeight,
+    frame,
+    line: Number.isFinite(line) ? line : 0,
+    lines: Number.isFinite(cut) ? cut : null,
+    height,
+  }
+}
+
+/** The lines a card is cut to so that it ends within `room`, or null when it may run to its end. */
+function fitLines(size: CardSize, room: number): number | null {
+  if (size.full <= room || size.line <= 0) return null
+  const all = Math.round((size.full - size.frame) / size.line)
+  const lines = Math.max(MIN_LINES, Math.floor((room - size.frame) / size.line))
+  return lines >= all ? null : lines
+}
+
+/** The height of a card cut to `lines` (null: whole): as measured when it was cut so, else reckoned. */
+function shownHeight(size: CardSize, lines: number | null): number {
+  if (lines === size.lines) return lines === null ? size.full : size.height
+  return lines === null ? size.full : size.frame + lines * size.line
+}
+
 /** What has a card: a footnote or a comment, by its order among its kind in the document. */
 type Entry =
   | { kind: 'note'; key: string; index: number; from: number; note: NoteView }
@@ -63,7 +116,7 @@ interface Measure {
   textWidth: number
   left: number
   /** Every card of the sheet, drawn or not: where a card stands depends on all the ones before it. */
-  items: { entry: Entry; wanted: number; height: number }[]
+  items: { entry: Entry; wanted: number; size: CardSize }[]
   activeNote: number | null
   activeComment: number | null
   /** The visible part of the scrolled content. */
@@ -93,8 +146,8 @@ class MarginPlugin implements PluginValue {
   private layout: NotesLayout = 'none'
   private left = 0
   private textWidth = 0
-  /** The heights the cards had when they were drawn, by the same order. */
-  private readonly heights = new Map<string, number>()
+  /** What the cards measured when they were drawn, by the same order. */
+  private readonly sizes = new Map<string, CardSize>()
   /** How far below the top of its line each marker was when last seen, by the same order. */
   private readonly offsets = new Map<string, number>()
   private needsHeights = false
@@ -214,17 +267,22 @@ class MarginPlugin implements PluginValue {
         this.offsets.set(key, below)
         offset ??= below
       }
-      const fallback = this.heights.size
-        ? [...this.heights.values()].reduce((sum, h) => sum + h, 0) / this.heights.size
+      for (const { key } of entries) {
+        const card = this.cards.get(key)
+        if (card?.offsetHeight) this.sizes.set(key, measureCard(card))
+      }
+      // A card never drawn is guessed whole, as tall as the others are on average.
+      const known = [...this.sizes.values()]
+      const guess = known.length
+        ? known.reduce((sum, size) => sum + size.full, 0) / known.length
         : GUESS_HEIGHT
+      const fallback: CardSize = { full: guess, frame: guess, line: 0, lines: null, height: guess }
       for (const entry of entries) {
         const { key, from } = entry
-        const height = this.cards.get(key)?.offsetHeight
-        if (height) this.heights.set(key, height)
         items.push({
           entry,
           wanted: exact.get(key) ?? lineTop(from) + (this.offsets.get(key) ?? offset ?? 0),
-          height: height || this.heights.get(key) || fallback,
+          size: this.sizes.get(key) ?? fallback,
         })
       }
     }
@@ -297,13 +355,17 @@ class MarginPlugin implements PluginValue {
     const inOrder = [...measure.items].sort(
       (a, b) => a.wanted - b.wanted || a.entry.from - b.entry.from,
     )
-    for (const item of inOrder) {
+    inOrder.forEach((item, i) => {
       const { entry } = item
       const top = Math.max(item.wanted, bottom + CARD_GAP)
-      bottom = top + item.height
       const active =
         (entry.kind === 'note' ? measure.activeNote : measure.activeComment) === entry.from
-      if (!active && (bottom < from || top > to)) continue
+      // A card runs to its end, unless it would reach into the place of the next one: then it is
+      // cut to the lines that fit. The open card is always whole.
+      const next = inOrder[i + 1]
+      const lines = active || !next ? null : fitLines(item.size, next.wanted - CARD_GAP - top)
+      bottom = top + shownHeight(item.size, lines)
+      if (!active && (bottom < from || top > to)) return
       const card =
         entry.kind === 'note'
           ? this.card(view, entry.note, entry.index, entry.key)
@@ -313,8 +375,9 @@ class MarginPlugin implements PluginValue {
       card.style.left = `${cardLeft}px`
       card.style.width = `${CARD_WIDTH}px`
       card.classList.toggle('active', active)
+      this.cut(card, lines)
       this.edit(view, card, entry, active)
-    }
+    })
     // The column is as tall as all the cards, drawn or not, so the sheet scrolls as far as they go.
     this.container.style.height = `${Math.max(0, bottom)}px`
     this.prune(seen)
@@ -323,6 +386,17 @@ class MarginPlugin implements PluginValue {
       this.needsHeights = false
       view.requestMeasure(this.request)
     }
+  }
+
+  /** Cuts the words of a card to `lines`, with an ellipsis, or lets them run whole (null). */
+  private cut(card: HTMLElement, lines: number | null): void {
+    const text = card.querySelector<HTMLElement>(':scope > .cm-note-text')
+    if (!text) return
+    const value = lines === null ? '' : String(lines)
+    if (text.style.getPropertyValue('-webkit-line-clamp') === value) return
+    if (value) text.style.setProperty('-webkit-line-clamp', value)
+    else text.style.removeProperty('-webkit-line-clamp')
+    this.needsHeights = true
   }
 
   private restoreText(): void {

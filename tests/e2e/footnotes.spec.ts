@@ -162,6 +162,54 @@ test('many colliding notes all get a card, and a card stays put while the sheet 
   }
 })
 
+test('a long note runs to its end, and is cut short only where the next card follows close', async () => {
+  const long = (n: number) =>
+    Array.from({ length: 14 }, (_, i) => `Anmerkung ${n}, Satz ${i + 1} mit etwas Text.`).join(' ')
+  const filler = Array.from({ length: 30 }, (_, i) => `Füllabsatz ${i + 1}.`).join('\n\n')
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({
+    [SHEET]: `Allein.#footnote[${long(1)}]\n\n${filler}\n\nGedrängt.#footnote[${long(2)}] Gleich danach.#footnote[Kurz.]\n`,
+  })
+  const { app, page } = await open()
+  try {
+    // (The sheet before this one has note 1.)
+    const card = (n: number) =>
+      cards(page).filter({
+        has: page.locator('.cm-note-number', { hasText: new RegExp(`^${n}$`) }),
+      })
+    /** A card's words: how many lines show, and whether some are hidden. */
+    const words = (n: number) =>
+      card(n)
+        .locator('.cm-note-text')
+        .evaluate((text) => ({
+          lines: Math.round(text.clientHeight / parseFloat(getComputedStyle(text).lineHeight)),
+          cut: text.scrollHeight > text.clientHeight + 1,
+        }))
+    // The first note has the margin to itself down to the next: it shows all its lines.
+    await expect(card(2)).toBeVisible()
+    await expect.poll(() => words(2)).toMatchObject({ cut: false })
+    expect((await words(2)).lines).toBeGreaterThan(6)
+
+    await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = el.scrollHeight))
+    // The second is followed by a note in the same line: it is cut to what fits above that one.
+    await expect(card(4)).toBeVisible()
+    await expect.poll(async () => (await words(3)).cut).toBe(true)
+    const second = (await card(3).boundingBox())!
+    const third = (await card(4).boundingBox())!
+    expect(third.y).toBeGreaterThanOrEqual(second.y + second.height)
+    // The layout settles: the cut does not flip back and forth.
+    const settled = await cards(page).evaluateAll((els) => els.map((el) => el.outerHTML))
+    await page.waitForTimeout(500)
+    expect(await cards(page).evaluateAll((els) => els.map((el) => el.outerHTML))).toEqual(settled)
+
+    // Opened, the note is written whole in its card.
+    await card(3).click()
+    await expect(editing(page)).toContainText('Anmerkung 2, Satz 14')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a click lands on the line clicked after the margin narrowed the text', async () => {
   const { app, page } = await open()
   try {

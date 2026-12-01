@@ -70,8 +70,8 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 6;
-  line-clamp: 6;
+  /* A note runs to its end; the margin cuts it short (`-webkit-line-clamp` set on the element)
+   * only where it would run into the next card. */
 }
 .cm-note-text.empty {
   color: var(--color-label-tertiary);
