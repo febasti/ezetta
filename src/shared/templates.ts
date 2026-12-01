@@ -17,8 +17,13 @@ export const templateEntrySchema = z
     builtin: z.boolean(),
     /** The bundled template a custom one is made from. */
     base: z.string().nullable(),
+    /** A Typst template: one that is not made for the app, applied by its own main file. */
+    typst: z.boolean(),
   })
   .strict()
+
+/** The longest main file of a Typst template (`MAX_MAIN_LENGTH`). */
+export const mainFileSchema = z.string().max(200_000)
 
 const value = z.union([z.string().max(500), z.boolean()])
 
@@ -58,6 +63,11 @@ export const templateDetailSchema = z
     families: z.array(fontFamilySchema),
     /** The options of the template, with what the base has and what the writer changed. */
     options: z.array(optionDetailSchema),
+    /** For a Typst template: its main file, the one it came with, and the package it is made from. */
+    typst: z
+      .object({ main: mainFileSchema, starter: mainFileSchema, source: z.string().max(200) })
+      .strict()
+      .nullable(),
   })
   .strict()
 

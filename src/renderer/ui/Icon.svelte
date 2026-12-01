@@ -92,6 +92,7 @@
   import IconRefresh from '@tabler/icons-svelte/icons/refresh'
   import IconCircleCheck from '@tabler/icons-svelte/icons/circle-check'
   import IconChevronUp from '@tabler/icons-svelte/icons/chevron-up'
+  import IconSquareLetterT from '@tabler/icons-svelte/icons/square-letter-t'
   import IconHeading from '@tabler/icons-svelte/icons/heading'
   import IconH1 from '@tabler/icons-svelte/icons/h-1'
   import IconH2 from '@tabler/icons-svelte/icons/h-2'
@@ -164,6 +165,7 @@
     'align-right': IconAlignRight,
     'circle-check': IconCircleCheck,
     'chevron-up': IconChevronUp,
+    'square-letter-t': IconSquareLetterT,
     heading: IconHeading,
     'heading-1': IconH1,
     'heading-2': IconH2,

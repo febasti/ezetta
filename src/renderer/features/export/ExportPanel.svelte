@@ -13,7 +13,7 @@
   import { fontProblemText } from '../templates/fontProblems'
   import { elementById, PROPS } from '@core/export/elements'
   import DocumentField from './DocumentField.svelte'
-  import { exporting } from './export.svelte'
+  import { MAIN, exporting } from './export.svelte'
   import { EXPORT_ICON } from './groupIcons'
   import { pageFields } from './pageFields'
 
@@ -71,6 +71,10 @@
                   <Link onclick={() => void exporting.goTo(d.sheet!, d.line)}>
                     {project.sheetLabel(d.sheet)} · {i18n.t('export.line', { line: d.line })}
                   </Link>
+                {:else if d.main}
+                  <Link onclick={() => (exporting.elementId = MAIN)}>
+                    {i18n.t('templates.typst.main')} · {i18n.t('export.line', { line: d.line })}
+                  </Link>
                 {:else}
                   <span class="where">{i18n.t('export.template')}</span>
                 {/if}
@@ -82,7 +86,13 @@
       </div>
     {/if}
 
-    {#if template}
+    {#if template?.typst}
+      <!-- A Typst template sets its page, its type and its parts itself, in its main file. -->
+      <Callout>
+        {i18n.t('export.typst.note')}
+        <Link onclick={() => (exporting.elementId = MAIN)}>{i18n.t('templates.typst.main')}</Link>
+      </Callout>
+    {:else if template}
       <Section title={i18n.t('export.layout')} level={4}>
         <Form>
           {#each pageFields(profile) as field (field)}
@@ -124,12 +134,14 @@
     {/if}
 
     <!-- The colours of the template, which the elements name (the accent of headings, links). -->
-    <Section title={i18n.t('export.colours')} level={4}>
-      {#if exporting.detail?.builtin}
-        <ReadonlyNote />
-      {/if}
-      <div class="palette"><PropertiesPanel only="palette" /></div>
-    </Section>
+    {#if !template?.typst}
+      <Section title={i18n.t('export.colours')} level={4}>
+        {#if exporting.detail?.builtin}
+          <ReadonlyNote />
+        {/if}
+        <div class="palette"><PropertiesPanel only="palette" /></div>
+      </Section>
+    {/if}
 
     <Section title={i18n.t('export.content')} level={4}>
       <Form>
@@ -185,7 +197,7 @@
                 <span>{i18n.t('export.warn.checks', { count: warnings.checks })}</span>
               </li>
             {/if}
-            {#if warnings.noAuthors}
+            {#if exporting.noAuthors}
               <li>
                 {@render flag()}
                 <Link onclick={() => void exporting.goToTitelei()}>

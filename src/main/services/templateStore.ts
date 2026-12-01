@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, unlink } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import {
   optionAccepts,
   setOptionOverride,
@@ -16,6 +16,18 @@ import {
 import type { OptionOverride, Sets } from '@core/export/custom'
 import type { TemplateOption } from '@core/export/template'
 import type { FontFamily } from '@core/export/fonts'
+import {
+  MAX_MAIN_LENGTH,
+  PLAIN_MAIN,
+  TYPST_MAIN_FILE,
+  TYPST_STARTER_FILE,
+  TYPST_TEMPLATE_FILE,
+  packageName,
+  packageSpec,
+  proposeMain,
+  starterFile,
+  typstTemplateToToml,
+} from '@core/export/typstTemplate'
 import { IpcFailure } from '@shared/ipc'
 import { FONTS_DIR, loadTemplates } from './exporter'
 import type { Template } from './exporter'
@@ -47,6 +59,50 @@ export interface TemplateStoreDeps {
    * folder of font files (a template made before fonts came from the system may have one).
    */
   families: (fontsDir: string | null) => Promise<FontFamily[]>
+  /**
+   * Has the compiler make a project folder from a package's template (`typst init`); it fetches
+   * the package when the computer does not have it. Without it no Typst template can be added
+   * from a package.
+   */
+  init?: (spec: string, dir: string) => Promise<{ code: number | null; output: string }>
+  /** Asks for the folder of a Typst template; the path, null when they cancel. */
+  pickTemplateFolder?: (dialogTitle: string) => Promise<string | null>
+}
+
+/** The most a folder may hold that is added as a Typst template. */
+const MAX_TEMPLATE_FILES = 2000
+const MAX_TEMPLATE_BYTES = 200 * 1024 * 1024
+
+/**
+ * Copies a folder of a template: its files and folders, none that is hidden, and no link (which
+ * could point anywhere on the computer).
+ */
+async function copyTree(from: string, to: string): Promise<void> {
+  let files = 0
+  let bytes = 0
+  const walk = async (source: string, target: string): Promise<void> => {
+    await mkdir(target, { recursive: true })
+    for (const entry of await readdir(source, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      const path = join(source, entry.name)
+      if (entry.isDirectory()) await walk(path, join(target, entry.name))
+      else if (entry.isFile()) {
+        files += 1
+        bytes += (await stat(path)).size
+        if (files > MAX_TEMPLATE_FILES || bytes > MAX_TEMPLATE_BYTES)
+          throw new IpcFailure('too_large', 'The folder is too large for a template')
+        await copyFile(path, join(target, entry.name))
+      }
+    }
+  }
+  await walk(from, to)
+}
+
+/** What the compiler said went wrong, in one line. */
+const problemOf = (output: string): string => {
+  const lines = output.split(/\r?\n/).map((line) => line.trim())
+  const line = lines.find((l) => /^error:/.test(l)) ?? lines.find((l) => l !== '') ?? ''
+  return line.replace(/^error:\s*/, '').slice(0, 500)
 }
 
 export interface TemplateDetail {
@@ -62,6 +118,8 @@ export interface TemplateDetail {
   families: FontFamily[]
   /** The options of the template, with the writer's changes. */
   options: OptionDetail[]
+  /** For a Typst template: its main file, the one it came with, and the package it is made from. */
+  typst: { main: string; starter: string; source: string } | null
 }
 
 /** An option as the editor shows it: what the base says, what the template says, and whether the dialog offers it. */
@@ -69,7 +127,14 @@ export type OptionDetail = TemplateOption & { baseDefault: string | boolean; hid
 
 export function createTemplateStore(deps: TemplateStoreDeps): {
   list(): Promise<
-    { id: string; name: { de: string; en: string }; builtin: boolean; base: string | null }[]
+    {
+      id: string
+      name: { de: string; en: string }
+      builtin: boolean
+      base: string | null
+      /** A Typst template: one that is not made for the app. */
+      typst: boolean
+    }[]
   >
   get(id: string): Promise<TemplateDetail>
   create(baseId: string, name: string): Promise<string>
@@ -91,6 +156,20 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     option: string,
     patch: { default?: string | boolean | null; hidden?: boolean | null },
   ): Promise<OptionDetail[]>
+  /**
+   * Adds a template of Typst Universe as a Typst template. `problem` is what the compiler said
+   * when it could not make the template's project (no such package, no network).
+   */
+  addTypst(
+    source: string,
+    name: string,
+  ): Promise<{ id: string; problem: null } | { id: null; problem: string }>
+  /** Adds the folder the writer picks as a Typst template; null when they cancel. */
+  addTypstFolder(dialogTitle: string, name: string): Promise<string | null>
+  /** Writes the main file of a Typst template. */
+  setMain(id: string, text: string): Promise<void>
+  /** Puts the main file back to what the app proposes from the template's starter, and returns it. */
+  resetMain(id: string): Promise<string>
 } {
   const all = async (): Promise<Template[]> =>
     (await loadTemplates(deps.bundledDir, deps.customDir)).templates
@@ -109,6 +188,22 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     return template
   }
 
+  /** A template of the writer's own, of either kind. */
+  const own = async (id: string): Promise<Template> => {
+    const { template } = await find(id)
+    if (!template.custom && !template.typst)
+      throw new IpcFailure('forbidden', 'A bundled template cannot be changed; make a copy first')
+    return template
+  }
+
+  const typst = async (
+    id: string,
+  ): Promise<Template & { typst: NonNullable<Template['typst']> }> => {
+    const { template } = await find(id)
+    if (!template.typst) throw new IpcFailure('forbidden', 'Not a Typst template')
+    return template as Template & { typst: NonNullable<Template['typst']> }
+  }
+
   /**
    * Changes run one after the other: each reads what is stored, changes it and writes it back, so
    * two at once (two fields left in quick succession) would lose the first.
@@ -121,6 +216,42 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
   }
 
   const folder = (id: string): string => join(deps.customDir, id)
+
+  /**
+   * Makes the folder `project` (a template's starter, as the compiler or the writer left it) a
+   * Typst template: the starter's main file is kept under its own name, the app proposes one for
+   * the project, and the file that says what the folder is comes last, before the folder moves
+   * to its place. A failure before that leaves no half template.
+   */
+  const adopt = async (project: string, rawName: string, source: string): Promise<string> => {
+    const name = cleanName(rawName)
+    if (!name) throw new IpcFailure('invalid_name', 'A template needs a name')
+    const candidates: { name: string; text: string }[] = []
+    for (const entry of await readdir(project, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.typ')) continue
+      if ((await stat(join(project, entry.name))).size > MAX_MAIN_LENGTH) continue
+      candidates.push({
+        name: entry.name,
+        text: await readFile(join(project, entry.name), 'utf8'),
+      })
+    }
+    const starter = starterFile(candidates)
+    if (!starter)
+      throw new IpcFailure('invalid_request', 'The template has no Typst file to start from')
+    if (starter.name !== TYPST_STARTER_FILE)
+      await rename(join(project, starter.name), join(project, TYPST_STARTER_FILE))
+    await writeFileAtomic(join(project, TYPST_MAIN_FILE), proposeMain(starter.text))
+    const id = newTemplateId(
+      name,
+      (await all()).map((t) => t.info.id),
+    )
+    await writeFileAtomic(
+      join(project, TYPST_TEMPLATE_FILE),
+      typstTemplateToToml({ id, name, source }),
+    )
+    await renameRetrying(project, folder(id))
+    return id
+  }
   const fontsFolder = (id: string): string => join(folder(id), FONTS_DIR)
 
   const fontFiles = async (id: string): Promise<string[]> =>
@@ -169,8 +300,9 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       return (await all()).map((t) => ({
         id: t.info.id,
         name: t.info.name,
-        builtin: t.custom === null,
+        builtin: t.custom === null && t.typst === null,
         base: t.custom?.base ?? null,
+        typst: t.typst !== null,
       }))
     },
 
@@ -183,8 +315,15 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       return {
         id,
         name: template.info.name.de,
-        builtin: template.custom === null,
+        builtin: template.custom === null && template.typst === null,
         base: template.custom?.base ?? null,
+        typst: template.typst
+          ? {
+              main: template.typst.main,
+              starter: template.typst.starter,
+              source: template.typst.source,
+            }
+          : null,
         baseSets,
         overrides: template.custom?.overrides ?? {},
         options: optionsOf(template, templates),
@@ -196,6 +335,25 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       const name = cleanName(rawName)
       if (!name) throw new IpcFailure('invalid_name', 'A template needs a name')
       const { template: source, all: templates } = await find(baseId)
+      if (source.typst) {
+        // A copy of a Typst template is its folder again, under another name.
+        const id = newTemplateId(
+          name,
+          templates.map((t) => t.info.id),
+        )
+        const temp = join(deps.customDir, `.adding-${randomBytes(4).toString('hex')}`)
+        try {
+          await copyTree(source.typst.dir, temp)
+          await writeFileAtomic(
+            join(temp, TYPST_TEMPLATE_FILE),
+            typstTemplateToToml({ id, name, source: source.typst.source }),
+          )
+          await renameRetrying(temp, folder(id))
+        } finally {
+          await rm(temp, { recursive: true, force: true }).catch(() => undefined)
+        }
+        return id
+      }
       // A copy of a copy is a copy of the bundled template, with the values changed so far.
       const base = source.custom ? source.custom.base : source.info.id
       const overrides = source.custom?.overrides ?? {}
@@ -213,9 +371,16 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     },
 
     async rename(id, rawName) {
-      const template = await custom(id)
+      const template = await own(id)
       const name = cleanName(rawName)
       if (!name) throw new IpcFailure('invalid_name', 'A template needs a name')
+      if (template.typst) {
+        await writeFileAtomic(
+          join(folder(id), TYPST_TEMPLATE_FILE),
+          typstTemplateToToml({ id, name, source: template.typst.source }),
+        )
+        return
+      }
       await writeFileAtomic(
         join(folder(id), 'custom.toml'),
         customToToml({
@@ -228,7 +393,7 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     },
 
     async remove(id) {
-      await custom(id)
+      await own(id)
       await deps.trash(folder(id))
     },
 
@@ -275,7 +440,7 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
         )
         if (!info) throw new IpcFailure('invalid_request', 'This is not a template file')
         const templates = await all()
-        if (!templates.some((t) => t.info.id === info.base && t.custom === null))
+        if (!templates.some((t) => t.info.id === info.base && t.custom === null && !t.typst))
           throw new IpcFailure(
             'not_found',
             `The template is based on "${info.base}", which this version of the app does not have`,
@@ -326,6 +491,55 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       return optionsOf(reloaded, templates)
     },
 
+    async addTypst(given, rawName) {
+      const spec = packageSpec(given)
+      if (!spec) throw new IpcFailure('invalid_request', 'This names no package of Typst Universe')
+      if (!deps.init) throw new IpcFailure('forbidden', 'No compiler to fetch the template with')
+      await mkdir(deps.customDir, { recursive: true })
+      const temp = join(deps.customDir, `.adding-${randomBytes(4).toString('hex')}`)
+      try {
+        await mkdir(temp)
+        // The compiler wants a folder that is not there yet.
+        const project = join(temp, 'project')
+        const run = await deps.init(spec, project)
+        if (run.code !== 0) return { id: null, problem: problemOf(run.output) }
+        return {
+          id: await adopt(project, rawName.trim() || packageName(spec), spec),
+          problem: null,
+        }
+      } finally {
+        await rm(temp, { recursive: true, force: true }).catch(() => undefined)
+      }
+    },
+
+    async addTypstFolder(dialogTitle, rawName) {
+      const source = await deps.pickTemplateFolder?.(dialogTitle)
+      if (!source) return null
+      await mkdir(deps.customDir, { recursive: true })
+      const temp = join(deps.customDir, `.adding-${randomBytes(4).toString('hex')}`)
+      try {
+        const project = join(temp, 'project')
+        await copyTree(source, project)
+        return await adopt(project, rawName.trim() || basename(source), '')
+      } finally {
+        await rm(temp, { recursive: true, force: true }).catch(() => undefined)
+      }
+    },
+
+    async setMain(id, text) {
+      await typst(id)
+      if (text.length > MAX_MAIN_LENGTH)
+        throw new IpcFailure('too_large', 'The main file is too long')
+      await writeFileAtomic(join(folder(id), TYPST_MAIN_FILE), text)
+    },
+
+    async resetMain(id) {
+      const template = await typst(id)
+      const main = template.typst.starter === '' ? PLAIN_MAIN : proposeMain(template.typst.starter)
+      await writeFileAtomic(join(folder(id), TYPST_MAIN_FILE), main)
+      return main
+    },
+
     async set(id, element, prop, value) {
       const template = await custom(id)
       const { all: templates } = await find(id)
@@ -347,5 +561,9 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     set: (...args) => exclusive(() => methods.set(...args)),
     setOption: (...args) => exclusive(() => methods.setOption(...args)),
     importFile: (...args) => exclusive(() => methods.importFile(...args)),
+    addTypst: (...args) => exclusive(() => methods.addTypst(...args)),
+    addTypstFolder: (...args) => exclusive(() => methods.addTypstFolder(...args)),
+    setMain: (...args) => exclusive(() => methods.setMain(...args)),
+    resetMain: (...args) => exclusive(() => methods.resetMain(...args)),
   }
 }

@@ -12,8 +12,19 @@
   import PropertiesPanel from '../templates/PropertiesPanel.svelte'
   import ExportPanel from './ExportPanel.svelte'
   import PreviewPane from './PreviewPane.svelte'
-  import { EXPORT, OPTIONS, TEMPLATES, exporting } from './export.svelte'
-  import { EXPORT_ICON, GROUP_ICONS, OPTIONS_ICON } from './groupIcons'
+  import { EXPORT, FOLDER, MAIN, OPTIONS, STARTER, TEMPLATES, exporting } from './export.svelte'
+  import FolderPanel from './FolderPanel.svelte'
+  import {
+    EXPORT_ICON,
+    FOLDER_ICON,
+    GROUP_ICONS,
+    MAIN_ICON,
+    OPTIONS_ICON,
+    STARTER_ICON,
+    TYPST_ICON,
+  } from './groupIcons'
+  import StarterPanel from './StarterPanel.svelte'
+  import MainPanel from './MainPanel.svelte'
   import TemplateList from './TemplateList.svelte'
   import { scrollbar } from '../../ui/scrollbar'
 
@@ -35,6 +46,13 @@
     if (!exporting.open) return
     void JSON.stringify(exporting.profile)
     exporting.refreshPreview()
+  })
+
+  // Another panel is read from its top, wherever the one before was left.
+  let properties = $state<HTMLDivElement>()
+  $effect(() => {
+    void exporting.elementId
+    if (properties) properties.scrollTop = 0
   })
 
   /** A row of the list works as a button: a click, Return, or the space bar. */
@@ -149,7 +167,10 @@
             {/snippet}
             {#snippet accessory()}
               <span class="chevron">
-                {#if template.builtin}<Icon name="lock" size={12} />{/if}
+                {#if template.builtin}<Icon name="lock" size={12} />{:else if template.typst}<Icon
+                    name={TYPST_ICON}
+                    size={12}
+                  />{/if}
                 <Icon name="chevron-right" size={14} />
               </span>
             {/snippet}
@@ -163,66 +184,101 @@
           exporting.openCount > 0 ? exporting.openCount : null,
           () => (exporting.elementId = EXPORT),
         )}
-        <h3>{i18n.t('templates.elements')}</h3>
-        {#each GROUPS as group (group.id)}
-          {@const entries = ELEMENTS.filter((e) => e.group === group.id && isListed(e.id))}
-          {@const open = expanded === group.id}
-          {@const icon = GROUP_ICONS[group.id] ?? 'file'}
-          {#if entries.length === 1}
-            {@const e = entries[0]!}
-            {@render row(icon, e[lang], e.id === panel, null, () => (exporting.elementId = e.id))}
-          {:else}
-            {@const toggle = () => (expanded = open ? null : group.id)}
-            <ListRow
-              {icon}
-              title={group[lang]}
-              role="button"
-              tabindex={0}
-              aria-selected={undefined}
-              aria-expanded={open}
-              onclick={toggle}
-              onkeydown={press(toggle)}
-            >
-              {#snippet accessory()}
-                <span class="chevron"
-                  ><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></span
-                >
-              {/snippet}
-            </ListRow>
-            {#if open}
-              <div class="entries" role="group" aria-label={group[lang]}>
-                {#each entries as e (e.id)}
-                  <ListRow
-                    title={e[lang]}
-                    depth={1}
-                    selected={e.id === panel}
-                    role="button"
-                    tabindex={0}
-                    aria-selected={undefined}
-                    aria-current={e.id === panel ? 'true' : undefined}
-                    onclick={() => (exporting.elementId = e.id)}
-                    onkeydown={press(() => (exporting.elementId = e.id))}
-                  />
-                {/each}
-              </div>
+        {#if exporting.isTypst}
+          <!-- With a Typst template the project can also be saved as a Typst folder. -->
+          {@render row(
+            FOLDER_ICON,
+            i18n.t('templates.typst.save.short'),
+            panel === FOLDER,
+            null,
+            () => (exporting.elementId = FOLDER),
+          )}
+          <!-- A Typst template has no elements to set: its own main file stands for all of them. -->
+          <h3>{i18n.t('templates.typst.group')}</h3>
+          {@render row(
+            MAIN_ICON,
+            i18n.t('templates.typst.main'),
+            panel === MAIN,
+            exporting.mainProblems.some((p) => p.severity === 'error')
+              ? exporting.mainProblems.filter((p) => p.severity === 'error').length
+              : null,
+            () => (exporting.elementId = MAIN),
+          )}
+          {@render row(
+            STARTER_ICON,
+            i18n.t('templates.typst.starter.short'),
+            panel === STARTER,
+            null,
+            () => (exporting.elementId = STARTER),
+          )}
+        {:else}
+          <h3>{i18n.t('templates.elements')}</h3>
+          {#each GROUPS as group (group.id)}
+            {@const entries = ELEMENTS.filter((e) => e.group === group.id && isListed(e.id))}
+            {@const open = expanded === group.id}
+            {@const icon = GROUP_ICONS[group.id] ?? 'file'}
+            {#if entries.length === 1}
+              {@const e = entries[0]!}
+              {@render row(icon, e[lang], e.id === panel, null, () => (exporting.elementId = e.id))}
+            {:else}
+              {@const toggle = () => (expanded = open ? null : group.id)}
+              <ListRow
+                {icon}
+                title={group[lang]}
+                role="button"
+                tabindex={0}
+                aria-selected={undefined}
+                aria-expanded={open}
+                onclick={toggle}
+                onkeydown={press(toggle)}
+              >
+                {#snippet accessory()}
+                  <span class="chevron"
+                    ><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></span
+                  >
+                {/snippet}
+              </ListRow>
+              {#if open}
+                <div class="entries" role="group" aria-label={group[lang]}>
+                  {#each entries as e (e.id)}
+                    <ListRow
+                      title={e[lang]}
+                      depth={1}
+                      selected={e.id === panel}
+                      role="button"
+                      tabindex={0}
+                      aria-selected={undefined}
+                      aria-current={e.id === panel ? 'true' : undefined}
+                      onclick={() => (exporting.elementId = e.id)}
+                      onkeydown={press(() => (exporting.elementId = e.id))}
+                    />
+                  {/each}
+                </div>
+              {/if}
             {/if}
-          {/if}
-        {/each}
-        <h3>{i18n.t('templates.options.group')}</h3>
-        {@render row(
-          OPTIONS_ICON,
-          i18n.t('templates.options'),
-          panel === OPTIONS,
-          null,
-          () => (exporting.elementId = OPTIONS),
-        )}
+          {/each}
+          <h3>{i18n.t('templates.options.group')}</h3>
+          {@render row(
+            OPTIONS_ICON,
+            i18n.t('templates.options'),
+            panel === OPTIONS,
+            null,
+            () => (exporting.elementId = OPTIONS),
+          )}
+        {/if}
       </nav>
 
-      <div class="properties" use:scrollbar>
+      <div class="properties" use:scrollbar bind:this={properties}>
         {#if panel === TEMPLATES}
           <TemplateList />
         {:else if panel === EXPORT}
           <ExportPanel />
+        {:else if panel === MAIN}
+          <MainPanel />
+        {:else if panel === STARTER}
+          <StarterPanel />
+        {:else if panel === FOLDER}
+          <FolderPanel />
         {:else}
           <PropertiesPanel />
         {/if}
@@ -267,13 +323,16 @@
     background: var(--color-paper);
     box-shadow: var(--shadow-paper);
   }
-  .taster.waiting {
+  /* Every picture has the shape of a taster; of a whole page (a Typst template's) the top shows. */
+  .taster {
     aspect-ratio: 90 / 63;
   }
   .taster img {
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
     pointer-events: none;
   }
   .status {

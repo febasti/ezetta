@@ -7,6 +7,7 @@
   import { pageGeometry } from '@core/export/page'
   import { checkPageSize, PAPERS } from '@core/export/paper'
   import { checkBinding } from '@core/export/profile'
+  import { TEMPLATE_STYLE } from '@core/export/styles'
   import { numberIn } from '@core/export/template'
   import { exporting } from './export.svelte'
 
@@ -209,7 +210,13 @@
       {id}
       {label}
       bind:value={profile.citationStyle}
-      options={info.styles.map((s) => ({ value: s.id, label: s.label }))}
+      options={[
+        // A Typst template may set a citation style of its own: the first choice leaves it to it.
+        ...(exporting.isTypst
+          ? [{ value: TEMPLATE_STYLE, label: i18n.t('export.citationStyle.template') }]
+          : []),
+        ...info.styles.map((s) => ({ value: s.id, label: s.label })),
+      ]}
       disabled={exporting.busy}
     />
   {:else if option?.type === 'enum'}

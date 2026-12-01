@@ -269,6 +269,7 @@ export function createHandlers({
         return {}
       },
       thumbnail: ({ template, language }) => exporter.thumbnail(template, language),
+      saveTypstFolder: (request) => exporter.saveTypstFolder(request),
       run: async (request) => {
         await host.takeVersion('export')
         return exporter.run(request)
@@ -308,6 +309,15 @@ export function createHandlers({
           ...(hidden !== undefined ? { hidden } : {}),
         }),
       }),
+      addTypst: ({ source, name }) => templates.addTypst(source, name),
+      addTypstFolder: async ({ dialogTitle, name }) => ({
+        id: await templates.addTypstFolder(dialogTitle, name),
+      }),
+      setMain: async ({ id, text }) => {
+        await templates.setMain(id, text)
+        return {}
+      },
+      resetMain: async ({ id }) => ({ main: await templates.resetMain(id) }),
       set: async ({ id, element, prop, value }) => ({
         overrides: await templates.set(id, element, prop, value),
       }),

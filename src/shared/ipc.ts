@@ -21,8 +21,11 @@ import {
   pandocResultSchema,
   profileSchema,
   thumbnailSchema,
+  typstFolderRequestSchema,
+  typstFolderResultSchema,
 } from './export'
 import {
+  mainFileSchema,
   optionDetailSchema,
   setsSchema,
   templateDetailSchema,
@@ -662,6 +665,15 @@ export const ipc = {
       z.object({ profile: profileSchema }).strict(),
       empty,
     ),
+    /**
+     * Asks where to save, then writes the project as a plain Typst project with the Typst template
+     * of the profile: a folder that compiles with `typst compile main.typ`, without the app.
+     */
+    saveTypstFolder: defineInvoke(
+      'export:save-typst-folder',
+      typstFolderRequestSchema,
+      typstFolderResultSchema,
+    ),
     /** The first page of a template made from a sample text, as a small picture for the template list. */
     thumbnail: defineInvoke(
       'export:thumbnail',
@@ -715,6 +727,34 @@ export const ipc = {
         })
         .strict(),
       z.object({ options: z.array(optionDetailSchema) }).strict(),
+    ),
+    /**
+     * Adds a template of Typst Universe (`classicthesis`, `@preview/classicthesis:0.1.0`) as a Typst
+     * template: the compiler fetches the package and makes its starter. `problem` is what it said
+     * when it could not.
+     */
+    addTypst: defineInvoke(
+      'templates:add-typst',
+      z.object({ source: z.string().max(300), name: z.string().max(200) }).strict(),
+      z.object({ id: z.string().nullable(), problem: z.string().max(600).nullable() }).strict(),
+    ),
+    /** Asks for the folder of a Typst template and adds it. `id` is null when they cancel. */
+    addTypstFolder: defineInvoke(
+      'templates:add-typst-folder',
+      z.object({ dialogTitle: z.string().max(200), name: z.string().max(200) }).strict(),
+      z.object({ id: z.string().nullable() }).strict(),
+    ),
+    /** Writes the main file of a Typst template. */
+    setMain: defineInvoke(
+      'templates:set-main',
+      z.object({ id: z.string().max(60), text: mainFileSchema }).strict(),
+      empty,
+    ),
+    /** Puts the main file of a Typst template back to what the app proposes from its starter. */
+    resetMain: defineInvoke(
+      'templates:reset-main',
+      z.object({ id: z.string().max(60) }).strict(),
+      z.object({ main: mainFileSchema }).strict(),
     ),
     /** Sets one value of an element, or with `null` takes it back to what the base says. */
     set: defineInvoke(

@@ -15,6 +15,7 @@ import { defaultWord } from './elements'
 import type { ExportProfile } from './profile'
 import { documentStyle } from './page'
 import { preprocessSheet } from './preprocess'
+import type { PreprocessOptions } from './preprocess'
 import { parseStyle, styleToTypst } from './style'
 import type { ResolvedStyle } from './style'
 import { referenceStyleOf } from './numbering'
@@ -109,7 +110,7 @@ export interface BuildOutput {
   counts: BuildCounts
 }
 
-const lang = (language: string): string => language.slice(0, 2).toLowerCase()
+export const lang = (language: string): string => language.slice(0, 2).toLowerCase()
 
 /** A Typst value for an option: a string or a boolean. */
 const literal = (value: string | boolean): string =>
@@ -217,21 +218,24 @@ const bibliographyTitleOf = (style: ResolvedStyle, language: string): string => 
   return typeof own === 'string' ? own : (defaultWord('bibliography', 'title_text', language) ?? '')
 }
 
-export function buildExport(input: BuildInput): BuildOutput {
-  const { profile, template } = input
-  // The document's own page and hyphenation, over the template's.
-  const style = documentStyle(
-    parseStyle(template.files.find((file) => file.path === 'style.toml')?.content ?? '').style,
-    profile,
-  )
-  const references = referenceStyleOf(style)
-  const headingText = headingTexts(
-    input.sheets,
-    references.numbering,
-    references.supplements,
-    input.language,
-  )
-  const files: ExportFile[] = []
+/** The sheets and the texts of the Titelei as the compiler gets them, and what was found in them. */
+export interface CleanedTexts {
+  /** In export order, their paths as given. */
+  sheets: { path: string; text: string }[]
+  parts: { slot: TiteleiSlot; text: string }[]
+  problems: SheetProblem[]
+  counts: BuildCounts
+}
+
+/**
+ * Preprocesses the sheets and the texts of the Titelei of one export. What needs all of them is
+ * worked out here: which keys name a label of the export and no work, and which figures, tables
+ * and listings have no number.
+ */
+export function cleanTexts(
+  input: Pick<BuildInput, 'sheets' | 'works' | 'titelei'>,
+  options: Pick<PreprocessOptions, 'marks' | 'comments' | 'headingText' | 'standard'>,
+): CleanedTexts {
   const problems: SheetProblem[] = []
   const counts: BuildCounts = { highlights: 0, comments: 0, missingCitations: 0, checks: 0 }
 
@@ -261,44 +265,64 @@ export function buildExport(input: BuildInput): BuildOutput {
   const works = input.works
   const unknownWork = works ? (key: string) => !works.has(key) && !labels.has(key) : undefined
 
-  const includes: string[] = []
-  for (const sheet of input.sheets) {
-    const done = preprocessSheet(sheet.text, {
-      marks: profile.marks,
-      comments: profile.comments,
-      headingText,
+  const clean = (text: string, shown: string): string => {
+    const done = preprocessSheet(text, {
+      ...options,
       ...(unknownWork ? { unknownWork } : {}),
       unnumbered: (label) => unnumbered.has(label),
     })
-    files.push({ path: `${BUILD_DIR}/content/${sheet.path}`, content: done.text })
     for (const problem of done.problems)
       problems.push({
-        sheet: sheet.path,
+        sheet: shown,
         line: problem.line,
         message: { kind: 'reference', label: problem.label },
       })
     for (const key of Object.keys(counts) as (keyof BuildCounts)[]) counts[key] += done.counts[key]
-    includes.push(`#include ${typstString(`content/${sheet.path}`)}`)
+    return done.text
   }
+  const sheets = input.sheets.map((sheet) => ({
+    path: sheet.path,
+    text: clean(sheet.text, sheet.path),
+  }))
+  const parts = (input.titelei ?? EMPTY_TITELEI).parts.map((part) => ({
+    slot: part.slot,
+    text: clean(part.text, slotPath(part.slot)),
+  }))
+  return { sheets, parts, problems, counts }
+}
 
+export function buildExport(input: BuildInput): BuildOutput {
+  const { profile, template } = input
+  // The document's own page and hyphenation, over the template's.
+  const style = documentStyle(
+    parseStyle(template.files.find((file) => file.path === 'style.toml')?.content ?? '').style,
+    profile,
+  )
+  const references = referenceStyleOf(style)
+  const headingText = headingTexts(
+    input.sheets,
+    references.numbering,
+    references.supplements,
+    input.language,
+  )
+  const cleaned = cleanTexts(input, {
+    marks: profile.marks,
+    comments: profile.comments,
+    headingText,
+  })
+  const files: ExportFile[] = [
+    ...cleaned.sheets.map((sheet) => ({
+      path: `${BUILD_DIR}/content/${sheet.path}`,
+      content: sheet.text,
+    })),
+    ...cleaned.parts.map((part) => ({
+      path: `${BUILD_DIR}/content/${partFile(part.slot)}`,
+      content: part.text,
+    })),
+  ]
+  const { problems, counts } = cleaned
+  const includes = cleaned.sheets.map((sheet) => `#include ${typstString(`content/${sheet.path}`)}`)
   const titelei = input.titelei ?? EMPTY_TITELEI
-  for (const part of titelei.parts) {
-    const done = preprocessSheet(part.text, {
-      marks: profile.marks,
-      comments: profile.comments,
-      headingText,
-      ...(unknownWork ? { unknownWork } : {}),
-      unnumbered: (label) => unnumbered.has(label),
-    })
-    files.push({ path: `${BUILD_DIR}/content/${partFile(part.slot)}`, content: done.text })
-    for (const problem of done.problems)
-      problems.push({
-        sheet: slotPath(part.slot),
-        line: problem.line,
-        message: { kind: 'reference', label: problem.label },
-      })
-    for (const key of Object.keys(counts) as (keyof BuildCounts)[]) counts[key] += done.counts[key]
-  }
 
   const options = resolveOptions(template.info, profile.options)
   const main = [

@@ -85,15 +85,23 @@ async function project(sheets: Record<string, string> = SHEETS) {
   return { root, session: opened.value, target: join(dir, 'out', 'Arbeit.pdf') }
 }
 
-function exporter(session: ProjectSession, root: string, target: string | null) {
+function exporter(
+  session: ProjectSession,
+  root: string,
+  target: string | null,
+  customTemplatesDir?: string,
+  folderTarget: string | null = null,
+) {
   const host = { session: () => session, root } as unknown as ProjectHost
   return createExporter({
     host,
     templatesDir: TEMPLATES,
+    ...(customTemplatesDir ? { customTemplatesDir } : {}),
     compiler: spawnCompiler(binary),
     evaluate: spawnEvaluator(binary),
     available: () => Promise.resolve(installed),
     pickSavePath: () => Promise.resolve(target),
+    pickFolderPath: () => Promise.resolve(folderTarget),
     log: () => undefined,
   })
 }
@@ -663,5 +671,222 @@ describe('the math font of the bundled templates', () => {
     }
     expect(existsSync(join(TEMPLATES, 'fonts', 'LibertinusMath-Regular.otf'))).toBe(true)
     expect(existsSync(join(TEMPLATES, 'fonts', 'Libertinus-OFL.txt'))).toBe(true)
+  })
+})
+
+/** A Typst template as the app keeps it: a folder with what it is, its main file, and a file of the template's own. */
+async function typstTemplate(main: string): Promise<string> {
+  const custom = join(dir!, 'templates')
+  const folder = join(custom, 'artikel')
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'typst-template.toml'), 'id = "artikel"\nname = "Artikel"\n')
+  await writeFile(join(folder, 'main.starter.typ'), '#show: article\n= Sample\n')
+  await writeFile(
+    join(folder, 'article.typ'),
+    [
+      '#let article(title: none, body) = {',
+      '  set page(paper: "a6")',
+      '  set heading(numbering: "1.")',
+      '  align(center, strong(title))',
+      '  body',
+      '}',
+      '',
+    ].join('\n'),
+  )
+  await writeFile(join(folder, 'main.typ'), main)
+  return custom
+}
+
+const TYPST_MAIN = [
+  '#import "article.typ": article',
+  '#import "ezetta/project.typ": meta, body, defaults',
+  '#show: defaults',
+  '#show: article.with(title: meta.title)',
+  '#body',
+  '#meta.bibliography',
+  '',
+].join('\n')
+
+describe('a Typst template', () => {
+  it('is listed with the others, as one that has no values of its own', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const info = await exporter(session, root, target, custom).info()
+    const entry = info.templates.find((t) => t.id === 'artikel')
+    expect(entry).toMatchObject({ builtin: false, typst: true, options: [] })
+    expect(info.templates.find((t) => t.id === 'monographie')).toMatchObject({
+      builtin: true,
+      typst: false,
+    })
+  })
+
+  it('tells what is open in the text as every template does', async () => {
+    const { root, session, target } = await project({
+      'a.typ': 'Siehe @sec-fehlt und @niemand2000.\n/* offen */\n',
+    })
+    const custom = await typstTemplate(TYPST_MAIN)
+    const saved = await session.saveExportProfile({
+      ...defaultProfile('apa-7'),
+      template: 'artikel',
+    })
+    expect(saved.ok).toBe(true)
+    const { warnings, profile } = await exporter(session, root, target, custom).info()
+    expect(profile.template).toBe('artikel')
+    expect(warnings.comments).toBe(1)
+    expect(warnings.references.map((r) => r.label)).toEqual(['sec-fehlt'])
+    expect(warnings.unknownCitations.map((c) => c.key)).toEqual(['niemand2000'])
+    expect(warnings.noAuthors).toBe(false)
+  })
+})
+
+describe.skipIf(!installed)('a Typst template with the real Typst compiler', () => {
+  const profile = { ...defaultProfile('apa-7'), template: 'artikel', citationStyle: 'template' }
+
+  it('makes the pages of the project in a folder of its own, where the preview finds them', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const made = exporter(session, root, target, custom)
+    const preview = await made.preview(profile)
+    expect(preview).toMatchObject({ ok: true })
+    if (!preview.ok) return
+    // The template's page, not one of the app's: A6.
+    expect(Math.round(preview.sizes[0]!.width)).toBe(298)
+    expect(existsSync(join(root, '_build', 'preview', 'p-1.svg'))).toBe(true)
+    expect(preview.outline.map((h) => [h.number, h.text])).toEqual([
+      ['1.', 'Einleitung'],
+      ['2.', 'Methoden'],
+      [null, 'Bibliografie'],
+    ])
+    // Nothing of the Typst project is written into the project.
+    expect(existsSync(join(root, '_build', 'main.typ'))).toBe(false)
+    expect(existsSync(join(root, 'ezetta'))).toBe(false)
+    await made.dispose()
+  })
+
+  it('says at which line of the main file a mistake is, and in which sheet', async () => {
+    const { root, session, target } = await project({ 'a.typ': '= A\n\nText.\n' })
+    const custom = await typstTemplate(TYPST_MAIN.replace('title: meta.title', 'titel: 1'))
+    const made = exporter(session, root, target, custom)
+    const wrongMain = await made.preview(profile)
+    expect(wrongMain.ok).toBe(false)
+    expect(wrongMain.diagnostics).toEqual([
+      expect.objectContaining({ severity: 'error', sheet: null, main: true, line: 4 }),
+    ])
+
+    await writeFile(join(custom, 'artikel', 'main.typ'), TYPST_MAIN)
+    await writeFile(join(root, 'content', 'a.typ'), '= A\n\n#nichts()\n')
+    const wrongSheet = await made.preview(profile)
+    expect(wrongSheet.ok).toBe(false)
+    expect(wrongSheet.diagnostics).toEqual([
+      expect.objectContaining({ severity: 'error', sheet: 'a.typ', line: 3 }),
+    ])
+    expect(wrongSheet.diagnostics[0]).not.toHaveProperty('main')
+    await made.dispose()
+  })
+
+  it('exports the project to a PDF, and follows the main file when it changes', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const made = exporter(session, root, target, custom)
+    const result = await made.run({ profile, dialogTitle: 'T', filterName: 'PDF', fileName: 'a' })
+    expect(result).toMatchObject({ ok: true, path: target })
+    const pages = result.ok ? result.pages : null
+    expect(pages).toBeGreaterThan(1)
+    expect(session.exportProfile()).toMatchObject({
+      template: 'artikel',
+      citationStyle: 'template',
+    })
+
+    // The same text on a larger page takes fewer pages: the main file was read again.
+    await writeFile(
+      join(custom, 'artikel', 'main.typ'),
+      TYPST_MAIN.replace('#show: article.with(title: meta.title)', '#set page(paper: "a3")'),
+    )
+    const again = await made.run({ profile, dialogTitle: 'T', filterName: 'PDF', fileName: 'a' })
+    expect(again.ok && again.pages).toBe(1)
+    await made.dispose()
+  })
+
+  it('has a picture of its first page', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const made = exporter(session, root, target, custom)
+    const { png } = await made.thumbnail('artikel', 'de')
+    expect(png).not.toBeNull()
+    expect(Buffer.from(png!, 'base64').subarray(1, 4).toString()).toBe('PNG')
+  })
+})
+
+describe('the project saved as a Typst folder', () => {
+  const profile = { ...defaultProfile('apa-7'), template: 'artikel', citationStyle: 'template' }
+  const request = { profile, dialogTitle: 'T', name: 'Arbeit' }
+
+  it('is a folder with the template’s files and the app’s part, which a second saving renews', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const folder = join(dir!, 'Arbeit – Artikel')
+    const made = exporter(session, root, target, custom, folder)
+    const first = await made.saveTypstFolder(request)
+    expect(first).toEqual({ ok: true, path: folder, kept: [], missing: [] })
+    expect(await readFile(join(folder, 'main.typ'), 'utf8')).toBe(TYPST_MAIN)
+    expect(existsSync(join(folder, 'article.typ'))).toBe(true)
+    expect(existsSync(join(folder, 'typst-template.toml'))).toBe(false)
+    expect(existsSync(join(folder, 'main.starter.typ'))).toBe(false)
+    expect(existsSync(join(folder, 'ezetta', 'assets', 'bild.png'))).toBe(true)
+    expect(await readFile(join(folder, 'ezetta', 'project.typ'), 'utf8')).toContain(
+      'title: "Meine Arbeit"',
+    )
+
+    // The writer goes on in the folder and in the app: the text follows, their main file stays.
+    await writeFile(join(folder, 'main.typ'), `${TYPST_MAIN}// mine\n`)
+    await writeFile(join(root, 'content', 'methoden', 'design.typ'), '= Neu <sec-methoden>\n')
+    const second = await made.saveTypstFolder(request)
+    expect(second).toEqual({ ok: true, path: folder, kept: ['main.typ'], missing: [] })
+    expect(await readFile(join(folder, 'main.typ'), 'utf8')).toContain('// mine')
+    expect(
+      await readFile(join(folder, 'ezetta', 'content', 'methoden', 'design.typ'), 'utf8'),
+    ).toBe('= Neu <sec-methoden>\n')
+  })
+
+  it('is not written into a folder with other files, nor into the project, nor when they cancel', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const other = join(dir!, 'Dokumente')
+    await mkdir(other)
+    await writeFile(join(other, 'brief.txt'), 'x')
+    expect(await exporter(session, root, target, custom, other).saveTypstFolder(request)).toEqual({
+      ok: false,
+      reason: 'not_empty',
+    })
+    expect(existsSync(join(other, 'main.typ'))).toBe(false)
+    for (const inside of [root, join(root, 'typst')])
+      expect(
+        await exporter(session, root, target, custom, inside).saveTypstFolder(request),
+      ).toEqual({ ok: false, reason: 'in_project' })
+    expect(existsSync(join(root, 'typst'))).toBe(false)
+    expect(await exporter(session, root, target, custom, null).saveTypstFolder(request)).toEqual({
+      ok: false,
+      reason: 'cancelled',
+    })
+  })
+
+  it('is refused for a template of the app', async () => {
+    const { root, session, target } = await project()
+    const made = exporter(session, root, target, undefined, join(dir!, 'x'))
+    await expect(
+      made.saveTypstFolder({ ...request, profile: defaultProfile('apa-7') }),
+    ).rejects.toMatchObject({ code: 'invalid_request' })
+    expect(existsSync(join(dir!, 'x'))).toBe(false)
+  })
+
+  it.skipIf(!installed)('compiles as it is, with nothing of the app', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const folder = join(dir!, 'Arbeit – Artikel')
+    await exporter(session, root, target, custom, folder).saveTypstFolder(request)
+    const run = await spawnCompiler(binary)(folder, { main: 'main.typ', out: 'main.pdf' })
+    expect(run.output).not.toContain('error')
+    expect(run.code).toBe(0)
+    expect(countPages(await readFile(join(folder, 'main.pdf')))).toBeGreaterThan(1)
   })
 })

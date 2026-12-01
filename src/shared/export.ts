@@ -54,16 +54,22 @@ export const templateSchema = z
     options: z.array(option),
     /** A bundled template cannot be changed; the writer's own can. */
     builtin: z.boolean(),
+    /** A Typst template: it has no values to set, and is applied by its own main file. */
+    typst: z.boolean(),
   })
   .strict()
 
-/** A problem the compiler reports, or the app found before it ran. `sheet` is null for the template. */
+/**
+ * A problem the compiler reports, or the app found before it ran. `sheet` is null for the template;
+ * `main` says that it is in the main file of a Typst template, at `line` of it.
+ */
 export const diagnosticSchema = z
   .object({
     severity: z.enum(['error', 'warning']),
     sheet: z.string().nullable(),
     line: z.number(),
     message: z.string().max(2000),
+    main: z.boolean().optional(),
   })
   .strict()
 
@@ -167,6 +173,36 @@ export const exportResultSchema = z.discriminatedUnion('ok', [
       reason: z.enum(['cancelled', 'no_compiler', 'failed']),
       diagnostics: z.array(diagnosticSchema),
     })
+    .strict(),
+])
+
+/** What "Als Typst-Ordner speichern" asks: the profile as it is being edited, and what the save dialog says. */
+export const typstFolderRequestSchema = z
+  .object({
+    profile: profileSchema,
+    dialogTitle: z.string().max(200),
+    /** The folder name the save dialog proposes. */
+    name: z.string().max(200),
+  })
+  .strict()
+
+/**
+ * The project saved as a plain Typst project. `kept`: files of the folder that were there already
+ * and are not the template's (a main file changed there), which were left as they are; `missing`:
+ * pictures a sheet names that are not files of the project. `not_empty`: the folder holds something
+ * that is no Typst project of the app; `in_project`: it is the project's own folder, or in it.
+ */
+export const typstFolderResultSchema = z.discriminatedUnion('ok', [
+  z
+    .object({
+      ok: z.literal(true),
+      path: z.string(),
+      kept: z.array(z.string().max(1000)).max(2000),
+      missing: z.array(z.string().max(1000)).max(2000),
+    })
+    .strict(),
+  z
+    .object({ ok: z.literal(false), reason: z.enum(['cancelled', 'not_empty', 'in_project']) })
     .strict(),
 ])
 

@@ -11,10 +11,27 @@ import { createTemplateStore } from './templateStore'
 
 const BUNDLED = resolve('templates')
 
+const STARTER = `#import "@preview/a-thesis:1.2.0": thesis
+
+#show: thesis.with(
+  title: "Your Title",
+  author: "Your Name",
+)
+
+= Introduction
+Text.
+
+#bibliography("refs.bib")
+`
+
 let dir: string
 let trashed: string[]
 let savePath: string | null
 let templateFile: string | null
+/** What the compiler's `init` does here: the files it makes, or the error it prints. */
+let starter: Record<string, string> | { error: string }
+let asked: string[]
+let templateFolder: string | null
 const store = () =>
   createTemplateStore({
     bundledDir: BUNDLED,
@@ -25,6 +42,17 @@ const store = () =>
     },
     pickSavePath: async () => savePath,
     pickTemplateFile: async () => templateFile,
+    init: async (spec, target) => {
+      asked.push(spec)
+      if ('error' in starter)
+        return { code: 1, output: `downloading ${spec}\nerror: ${starter.error}\n` }
+      for (const [name, text] of Object.entries(starter)) {
+        await mkdir(join(target, name, '..'), { recursive: true })
+        await writeFile(join(target, name), text)
+      }
+      return { code: 0, output: '' }
+    },
+    pickTemplateFolder: async () => templateFolder,
     // The compiler names families; here a file named Foo.ttf stands for the family Foo.
     families: async (fontsDir) =>
       [
@@ -41,6 +69,9 @@ beforeEach(async () => {
   trashed = []
   savePath = join(dir, 'out.ezetta-template')
   templateFile = null
+  starter = { 'main.typ': STARTER, 'refs.bib': '@book{a, title = {A}}\n', 'img/logo.svg': '<svg/>' }
+  asked = []
+  templateFolder = null
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
@@ -463,5 +494,128 @@ describe('the writer’s own templates', () => {
       }
       return entries
     }
+  })
+})
+
+describe('Typst templates', () => {
+  it('are added from a package: the compiler makes the starter, and the app proposes a main file', async () => {
+    const added = await store().addTypst(' A-Thesis ', '')
+    expect(asked).toEqual(['@preview/a-thesis'])
+    expect(added).toEqual({ id: 'a-thesis', problem: null })
+    const folder = join(dir, 'templates', 'a-thesis')
+    expect((await readdir(folder)).sort()).toEqual([
+      'img',
+      'main.starter.typ',
+      'main.typ',
+      'refs.bib',
+      'typst-template.toml',
+    ])
+    expect(await readFile(join(folder, 'main.starter.typ'), 'utf8')).toBe(STARTER)
+    const main = await readFile(join(folder, 'main.typ'), 'utf8')
+    expect(main).toContain('#import "ezetta/project.typ": meta, body, defaults')
+    expect(main).toContain('  title: meta.title,')
+    expect(main).toContain('#body\n\n#meta.bibliography\n')
+
+    const entry = (await store().list()).find((t) => t.id === 'a-thesis')
+    expect(entry).toEqual({
+      id: 'a-thesis',
+      name: { de: 'a-thesis', en: 'a-thesis' },
+      builtin: false,
+      base: null,
+      typst: true,
+    })
+    const detail = await store().get('a-thesis')
+    expect(detail.typst).toEqual({ main, starter: STARTER, source: '@preview/a-thesis' })
+    expect(detail.options).toEqual([])
+    // Nothing is left of the folder the compiler worked in.
+    expect((await readdir(join(dir, 'templates'))).sort()).toEqual(['a-thesis'])
+  })
+
+  it('say what the compiler said when it could not fetch the package, and leave nothing behind', async () => {
+    starter = { error: 'failed to download package (Connection Failed)' }
+    expect(await store().addTypst('a-thesis:1.2.0', 'Meine')).toEqual({
+      id: null,
+      problem: 'failed to download package (Connection Failed)',
+    })
+    expect(asked).toEqual(['@preview/a-thesis:1.2.0'])
+    expect(await readdir(join(dir, 'templates'))).toEqual([])
+  })
+
+  it('refuse a name that is no package, before the compiler is asked', async () => {
+    for (const source of ['', '--help', '../x', '@local/x:1.0.0'])
+      await expect(store().addTypst(source, '')).rejects.toMatchObject({ code: 'invalid_request' })
+    expect(asked).toEqual([])
+  })
+
+  it('refuse a starter with nothing to start from', async () => {
+    starter = { 'refs.bib': '' }
+    await expect(store().addTypst('a-thesis', '')).rejects.toMatchObject({
+      code: 'invalid_request',
+    })
+    expect(await readdir(join(dir, 'templates'))).toEqual([])
+  })
+
+  it('are added from a folder, without its hidden files, under a name of their own', async () => {
+    templateFolder = join(dir, 'Uni Vorlage')
+    await mkdir(join(templateFolder, '.git'), { recursive: true })
+    await writeFile(join(templateFolder, '.git', 'config'), 'x')
+    await writeFile(join(templateFolder, 'thesis.typ'), '#import "uni.typ": uni\n#show: uni\n= A\n')
+    await writeFile(join(templateFolder, 'uni.typ'), '#let uni(body) = body\n')
+    const id = await store().addTypstFolder('Ordner', '')
+    expect(id).toBe('uni-vorlage')
+    const folder = join(dir, 'templates', 'uni-vorlage')
+    expect((await readdir(folder)).sort()).toEqual([
+      'main.starter.typ',
+      'main.typ',
+      'typst-template.toml',
+      'uni.typ',
+    ])
+    expect((await store().get('uni-vorlage')).typst?.source).toBe('')
+    templateFolder = null
+    expect(await store().addTypstFolder('Ordner', '')).toBeNull()
+  })
+
+  it('keep the main file the writer writes, and can go back to the proposal', async () => {
+    await store().addTypst('a-thesis', 'Arbeit')
+    const proposed = (await store().get('arbeit')).typst!.main
+    await store().setMain('arbeit', '#import "ezetta/project.typ": body\n#body\n')
+    expect((await store().get('arbeit')).typst!.main).toBe(
+      '#import "ezetta/project.typ": body\n#body\n',
+    )
+    expect(await store().resetMain('arbeit')).toBe(proposed)
+    expect((await store().get('arbeit')).typst!.main).toBe(proposed)
+    await expect(store().setMain('arbeit', 'x'.repeat(200_001))).rejects.toMatchObject({
+      code: 'too_large',
+    })
+    await expect(store().setMain('monographie', 'x')).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
+  it('are renamed, copied with all their files, and removed to the trash', async () => {
+    await store().addTypst('a-thesis', 'Arbeit')
+    await store().setMain('arbeit', '#body // mine\n')
+    await store().rename('arbeit', 'Abschlussarbeit')
+    expect((await store().list()).find((t) => t.id === 'arbeit')?.name.de).toBe('Abschlussarbeit')
+
+    const copy = await store().create('arbeit', 'Zweite')
+    expect(copy).toBe('zweite')
+    const detail = await store().get('zweite')
+    expect(detail.typst).toMatchObject({ main: '#body // mine\n', source: '@preview/a-thesis' })
+    expect(await readFile(join(dir, 'templates', 'zweite', 'img', 'logo.svg'), 'utf8')).toBe(
+      '<svg/>',
+    )
+
+    await store().remove('arbeit')
+    expect(trashed).toEqual([join(dir, 'templates', 'arbeit')])
+    expect((await store().list()).some((t) => t.id === 'arbeit')).toBe(false)
+  })
+
+  it('are not saved as a template file, and a value cannot be set on them', async () => {
+    await store().addTypst('a-thesis', 'Arbeit')
+    await expect(store().exportFile('arbeit', 'T', 'F', 'a')).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+    await expect(store().set('arbeit', 'body', 'size', '12pt')).rejects.toMatchObject({
+      code: 'forbidden',
+    })
   })
 })

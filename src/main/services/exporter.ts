@@ -3,8 +3,9 @@ import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import {
+  BUILD_DIR,
   OUTPUT_FILE,
   MAIN_FILE,
   PREVIEW_DIR,
@@ -34,8 +35,24 @@ import { EMBEDDED_SMALL_CAPS, smallCapsOf } from '@core/export/fontFeatures'
 import type { SmallCaps } from '@core/export/fontFeatures'
 import type { FontFamily } from '@core/export/fonts'
 import { referenceStyleOf } from '@core/export/numbering'
+import {
+  PLAIN_MAIN,
+  TYPST_MAIN_FILE,
+  TYPST_STARTER_FILE,
+  TYPST_TEMPLATE_FILE,
+  parseTypstTemplate,
+} from '@core/export/typstTemplate'
 import type { ReferenceStyle } from '@core/export/numbering'
-import { CITATION_STYLES } from '@core/export/styles'
+import { CITATION_STYLES, TEMPLATE_STYLE } from '@core/export/styles'
+import { TYPST_DIR, buildTypstProject } from '@core/export/typstProject'
+import type { TypstProject } from '@core/export/typstProject'
+import { isInside } from '../security/paths'
+import {
+  addTemplateFiles,
+  syncTemplateFiles,
+  typstFolderState,
+  writeTypstFolder,
+} from './typstFolder'
 import { parseTemplate, resolveOptions } from '@core/export/template'
 import type { TemplateInfo } from '@core/export/template'
 import { IpcFailure } from '@shared/ipc'
@@ -45,6 +62,7 @@ import type {
   exportPreviewSchema,
   exportResultSchema,
   thumbnailSchema,
+  typstFolderResultSchema,
 } from '@shared/export'
 import { unwrap } from './projectHost'
 import type { ProjectHost } from './projectHost'
@@ -61,6 +79,7 @@ export type ExportInfo = z.infer<typeof exportInfoSchema>
 export type ExportPreview = z.infer<typeof exportPreviewSchema>
 export type ExportResult = z.infer<typeof exportResultSchema>
 export type Thumbnail = z.infer<typeof thumbnailSchema>
+export type TypstFolderResult = z.infer<typeof typstFolderResultSchema>
 
 export interface Template {
   info: TemplateInfo
@@ -69,6 +88,11 @@ export interface Template {
   custom: { base: string; overrides: Sets; options: Record<string, OptionOverride> } | null
   /** The folder of the font files the writer added, when there are any. */
   fontsDir: string | null
+  /**
+   * Set for a Typst template (`core/export/typstTemplate.ts`): its folder, its main file as the
+   * writer has it and as it came, and the package it was made from.
+   */
+  typst: { dir: string; main: string; starter: string; source: string } | null
 }
 
 /**
@@ -107,13 +131,58 @@ export async function loadTemplates(
       if (engine && !files.some((file) => file.path === 'lib.typ'))
         files.push({ path: 'lib.typ', content: engine })
       if (marginNotes) files.push({ path: 'marginalia.typ', content: marginNotes })
-      templates.push({ info: info.value, files, custom: null, fontsDir: null })
+      templates.push({ info: info.value, files, custom: null, fontsDir: null, typst: null })
     }
   } catch {
     // No templates folder: nothing to export with.
   }
-  if (customDir) templates.push(...(await loadCustomTemplates(customDir, templates)))
+  if (customDir) {
+    templates.push(...(await loadCustomTemplates(customDir, templates)))
+    templates.push(...(await loadTypstTemplates(customDir, templates)))
+  }
   return { templates, prelude }
+}
+
+/**
+ * The Typst templates among the writer's: each a folder named after its id, with
+ * `typst-template.toml`, the main file, and what the template's starter brought.
+ */
+async function loadTypstTemplates(dir: string, known: readonly Template[]): Promise<Template[]> {
+  const out: Template[] = []
+  let entries
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch {
+    return out
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const folder = join(dir, entry.name)
+    const info = parseTypstTemplate(
+      await readFile(join(folder, TYPST_TEMPLATE_FILE), 'utf8').catch(() => ''),
+    )
+    // The folder is named after the id, so an id can never point somewhere else.
+    if (!info || info.id !== entry.name || known.some((t) => t.info.id === info.id)) continue
+    const starter = await readFile(join(folder, TYPST_STARTER_FILE), 'utf8').catch(() => '')
+    out.push({
+      info: {
+        id: info.id,
+        name: { de: info.name, en: info.name },
+        description: { de: '', en: '' },
+        options: [],
+      },
+      files: [],
+      custom: null,
+      fontsDir: null,
+      typst: {
+        dir: folder,
+        main: await readFile(join(folder, TYPST_MAIN_FILE), 'utf8').catch(() => PLAIN_MAIN),
+        starter,
+        source: info.source,
+      },
+    })
+  }
+  return out.sort((a, b) => a.info.name.de.localeCompare(b.info.name.de))
 }
 
 /** The folder of the fonts of a custom template, inside its folder. */
@@ -166,6 +235,7 @@ async function loadCustomTemplates(dir: string, bundled: readonly Template[]): P
         files: [...base.files.filter((f) => f.path !== 'style.toml'), style],
         custom: { base: custom.base, overrides, options: custom.options },
         fontsDir: await hasFiles(join(dir, entry.name, FONTS_DIR)),
+        typst: null,
       })
     } catch {
       // Not a template folder.
@@ -188,6 +258,10 @@ export interface CompileOptions {
   fontPaths?: readonly string[]
   /** Resolution of the page images; the preview's by default. */
   ppi?: number
+  /** The file to compile, from the working folder; the generated main file of an export by default. */
+  main?: string
+  /** Where the PDF or the pages go (a pattern with `{p}` for pages); in `_build` of the working folder by default. */
+  out?: string
 }
 /** Runs the compiler in the project folder and gathers what it printed. */
 export type Compiler = (cwd: string, options?: CompileOptions) => Promise<CompileRun>
@@ -201,7 +275,7 @@ export interface EvalRun {
 export type Evaluator = (
   cwd: string,
   code: string,
-  options?: Pick<CompileOptions, 'signal' | 'fontPaths'>,
+  options?: Pick<CompileOptions, 'signal' | 'fontPaths' | 'main'>,
 ) => Promise<EvalRun>
 
 /** The resolution of PNG pages that do not ask for one of their own. */
@@ -212,6 +286,12 @@ const THUMBNAIL_PPI = 96
 
 /** A4 in points: the size of a page whose own cannot be read. */
 const A4: PageSize = { width: 595.28, height: 841.89 }
+
+/** The picture of a Typst template is a whole page shown about 115 pixels wide, three times that on a sharp screen. */
+const TYPST_THUMBNAIL_PPI = 42
+
+/** The rules around a Typst template, among the bundled templates. */
+const TYPST_DEFAULTS = 'defaults.typ'
 
 /** How many thumbnails are kept: one per template and look, so a few dozen is plenty. */
 const THUMBNAIL_CACHE = 64
@@ -302,8 +382,8 @@ export function spawnCompiler(binary: string): Compiler {
               ...(format === 'png' ? ['--ppi', String(options.ppi ?? PNG_PPI)] : []),
             ]
           : []),
-        MAIN_FILE,
-        options.preview ? previewPagePattern(format) : OUTPUT_FILE,
+        options.main ?? MAIN_FILE,
+        options.out ?? (options.preview ? previewPagePattern(format) : OUTPUT_FILE),
       ],
       cwd,
       options.signal,
@@ -324,13 +404,27 @@ export function spawnEvaluator(binary: string): Evaluator {
         '--diagnostic-format',
         'short',
         '--in',
-        MAIN_FILE,
+        options.main ?? MAIN_FILE,
         code,
       ],
       cwd,
       options.signal,
     )
     return { code: run.code, stdout: run.stdout }
+  }
+}
+
+/**
+ * Has the compiler make a project folder from a package's template (`typst init`). It fetches the
+ * package from Typst Universe when the computer does not have it. `spec` must be a checked name
+ * (`packageSpec`), `dir` a folder that is not there yet.
+ */
+export function spawnInit(
+  binary: string,
+): (spec: string, dir: string) => Promise<{ code: number | null; output: string }> {
+  return async (spec, dir) => {
+    const run = await runTypst(binary, ['init', spec, dir], dirname(dir), undefined)
+    return { code: run.code, output: run.output }
   }
 }
 
@@ -351,6 +445,8 @@ export interface ExporterDeps {
   /** Whether a compiler can be started at all. */
   available: () => Promise<boolean>
   pickSavePath: (title: string, filterName: string, fileName: string) => Promise<string | null>
+  /** Asks for a folder to make (or one that is there), under a proposed name; null when they cancel. */
+  pickFolderPath?: (title: string, name: string) => Promise<string | null>
   log: (message: string, cause?: unknown) => void
 }
 
@@ -359,6 +455,7 @@ type WireDiagnostic = {
   sheet: string | null
   line: number
   message: string
+  main?: boolean
 }
 const wire = (d: Diagnostic): WireDiagnostic => ({
   severity: d.severity,
@@ -366,6 +463,16 @@ const wire = (d: Diagnostic): WireDiagnostic => ({
   line: d.line,
   message: d.message,
 })
+
+/** The folder of the sheets' copies in a Typst project, as the compiler names it. */
+const TYPST_COPIES = `${TYPST_DIR}/content/`
+
+/** What the compiler said of a Typst project: a message about its main file says so. */
+const wireTypst = (output: string): WireDiagnostic[] =>
+  parseDiagnostics(output, TYPST_COPIES).map((d) => ({
+    ...wire(d),
+    ...(d.sheet === null && d.file === TYPST_MAIN_FILE ? { main: true } : {}),
+  }))
 export function createExporter(deps: ExporterDeps): {
   info(): Promise<ExportInfo>
   /** How the template of the saved profile numbers headings. */
@@ -376,6 +483,14 @@ export function createExporter(deps: ExporterDeps): {
   saveProfile(profile: ExportProfile): Promise<void>
   /** The first page of a template, made from a sample text. */
   thumbnail(templateId: string, language: SampleLanguage): Promise<Thumbnail>
+  /** Asks where, and writes the project there as a plain Typst project with the profile's Typst template. */
+  saveTypstFolder(request: {
+    profile: ExportProfile
+    dialogTitle: string
+    name: string
+  }): Promise<TypstFolderResult>
+  /** Takes away the folders Typst templates were compiled in. */
+  dispose(): Promise<void>
   run(request: {
     profile: ExportProfile
     dialogTitle: string
@@ -416,6 +531,51 @@ export function createExporter(deps: ExporterDeps): {
   }
 
   /**
+   * A Typst template is not compiled in the project: the project is written as a plain Typst
+   * project into a folder of its own (`typstFolder.ts`), one for each project that was open, and
+   * kept while the app runs, so that a refresh writes only what changed. The template reads that
+   * folder and nothing else of the project.
+   */
+  const typstFolders = new Map<string, string>()
+  /** The project as a Typst project, with what the profile says of highlights, comments and the citation style. */
+  async function typstProjectOf(
+    profile: ExportProfile,
+    session: ReturnType<ProjectHost['session']>,
+  ): Promise<TypstProject> {
+    const defaults = await readFile(join(deps.templatesDir, TYPST_DEFAULTS), 'utf8')
+    return unwrap(
+      await session.typstProject(
+        {
+          marks: profile.marks,
+          comments: profile.comments,
+          citationStyle: profile.citationStyle === TEMPLATE_STYLE ? null : profile.citationStyle,
+        },
+        defaults,
+      ),
+    )
+  }
+  async function prepareTypst(
+    template: Template & { typst: NonNullable<Template['typst']> },
+    profile: ExportProfile,
+    session: ReturnType<ProjectHost['session']>,
+    root: string,
+  ): Promise<{ folder: string; fontPaths: string[] }> {
+    const project = await typstProjectOf(profile, session)
+    let folder = typstFolders.get(root)
+    if (!folder) {
+      folder = await mkdtemp(join(tmpdir(), 'ezetta-typst-'))
+      typstFolders.set(root, folder)
+    }
+    await syncTemplateFiles(template.typst.dir, folder)
+    await writeTypstFolder({ projectRoot: root, target: folder, project, prune: true })
+    // A template may bring fonts of its own in its folder.
+    return { folder, fontPaths: [...fontPathsOf(template), folder] }
+  }
+  const isTypst = (
+    template: Template,
+  ): template is Template & { typst: NonNullable<Template['typst']> } => template.typst !== null
+
+  /**
    * The preview in progress, so a newer one (or an export) can stop it, and the queue of everything
    * that writes `_build`: previews and exports take turns, in the order they were asked for, so
    * that none compiles files another is writing.
@@ -440,19 +600,30 @@ export function createExporter(deps: ExporterDeps): {
       template: template.info.id,
       options: resolveOptions(template.info, wanted.options),
     }
-    unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+    const typst = isTypst(template) ? await prepareTypst(template, profile, session, root) : null
+    if (!typst) unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
     if (controller.signal.aborted) return superseded()
     // The old pages go, so a document that got shorter does not keep its last pages.
     await rm(join(root, PREVIEW_DIR), { recursive: true, force: true })
     await mkdir(join(root, PREVIEW_DIR), { recursive: true })
-    const fontPaths = fontPathsOf(template)
+    const fontPaths = typst?.fontPaths ?? fontPathsOf(template)
+    // A Typst project is compiled in its own folder, and its pages go where the preview's always are.
+    const cwd = typst?.folder ?? root
+    const main = typst ? { main: TYPST_MAIN_FILE } : {}
     // The outline is asked for at the same time: it lays the document out again, on other cores.
     const [run, listed] = await Promise.all([
-      deps.compiler(root, { preview: true, format: 'svg', signal: controller.signal, fontPaths }),
-      deps.evaluate?.(root, OUTLINE_QUERY, { signal: controller.signal, fontPaths }),
+      deps.compiler(cwd, {
+        preview: true,
+        format: 'svg',
+        signal: controller.signal,
+        fontPaths,
+        ...main,
+        ...(typst ? { out: join(root, previewPagePattern('svg')) } : {}),
+      }),
+      deps.evaluate?.(cwd, OUTLINE_QUERY, { signal: controller.signal, fontPaths, ...main }),
     ])
     if (controller.signal.aborted) return superseded()
-    const diagnostics = parseDiagnostics(run.output).map(wire)
+    const diagnostics = typst ? wireTypst(run.output) : parseDiagnostics(run.output).map(wire)
     const pages = (await readdir(join(root, PREVIEW_DIR)))
       .map((f) => /^p-(\d+)\.svg$/.exec(f))
       .flatMap((m) => (m ? [Number(m[1])] : []))
@@ -501,7 +672,9 @@ export function createExporter(deps: ExporterDeps): {
   async function thumbnailKey(template: Template, language: SampleLanguage): Promise<string> {
     const hash = createHash('sha1')
     hash.update(language)
-    hash.update(JSON.stringify([template.files, template.info]))
+    hash.update(
+      JSON.stringify([template.files, template.info, template.typst?.main, template.typst?.source]),
+    )
     if (template.fontsDir) {
       for (const file of (await readdir(template.fontsDir)).sort()) {
         const info = await stat(join(template.fontsDir, file))
@@ -522,6 +695,43 @@ export function createExporter(deps: ExporterDeps): {
     // A folder of its own outside every project: the compiler reads only inside its root.
     const root = await mkdtemp(join(tmpdir(), 'ezetta-thumbnail-'))
     try {
+      if (isTypst(template)) {
+        // A Typst template has no values to make a taster from: its picture is the top of the
+        // first page it makes of a sample text, under the template's name as the title.
+        const name = template.info.name[language]
+        const sample = miniature(parseStyle('').style, name, language)
+        const project = buildTypstProject({
+          title: name,
+          language,
+          sheets: [{ path: 'sample.typ', text: sample.sheet }],
+          bibliography: null,
+          marks: 'hide',
+          comments: 'remove',
+          citationStyle: null,
+          blockQuoteMarks: false,
+          defaults: await readFile(join(deps.templatesDir, TYPST_DEFAULTS), 'utf8'),
+        })
+        await syncTemplateFiles(template.typst.dir, root)
+        await writeTypstFolder({ projectRoot: root, target: root, project })
+        const pages = join(root, 'pages')
+        await mkdir(pages)
+        const run = await deps.compiler(root, {
+          preview: true,
+          ppi: TYPST_THUMBNAIL_PPI,
+          fontPaths: [...fontPathsOf(template), root],
+          main: TYPST_MAIN_FILE,
+          out: join(pages, 'p-{p}.png'),
+        })
+        const first = (await readdir(pages))
+          .map((f) => /^p-(\d+)\.png$/.exec(f))
+          .flatMap((m) => (m ? [Number(m[1])] : []))
+          .sort((a, b) => a - b)[0]
+        if (run.code !== 0 || first === undefined) return { png: null }
+        const png = (await readFile(join(pages, `p-${first}.png`))).toString('base64')
+        if (thumbnails.size >= THUMBNAIL_CACHE) thumbnails.delete(thumbnails.keys().next().value!)
+        thumbnails.set(key, png)
+        return { png }
+      }
       // A taster of the template on a small page, its name as the chapter heading, set larger than
       // life (`core/export/miniature.ts`).
       const name = template.info.name[language]
@@ -593,12 +803,18 @@ export function createExporter(deps: ExporterDeps): {
       options: resolveOptions(template.info, asked.options),
     }
     unwrap(await session.saveExportProfile(profile))
-    unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+    const typst = isTypst(template) ? await prepareTypst(template, profile, session, root) : null
+    if (!typst) unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+    else await mkdir(join(root, BUILD_DIR), { recursive: true })
 
-    const run = await deps.compiler(root, {
-      fontPaths: fontPathsOf(template),
-    })
-    const diagnostics = parseDiagnostics(run.output).map(wire)
+    const run = typst
+      ? await deps.compiler(typst.folder, {
+          fontPaths: typst.fontPaths,
+          main: TYPST_MAIN_FILE,
+          out: join(root, OUTPUT_FILE),
+        })
+      : await deps.compiler(root, { fontPaths: fontPathsOf(template) })
+    const diagnostics = typst ? wireTypst(run.output) : parseDiagnostics(run.output).map(wire)
     const failed = run.code !== 0
     if (failed) {
       if (diagnostics.every((d) => d.severity !== 'error'))
@@ -637,6 +853,43 @@ export function createExporter(deps: ExporterDeps): {
       return result
     },
 
+    async saveTypstFolder(request) {
+      const session = deps.host.session()
+      const root = deps.host.root
+      if (!root) throw new IpcFailure('no_project', 'No project is open')
+      const { template } = await templateFor(request.profile)
+      if (!isTypst(template) || template.info.id !== request.profile.template)
+        throw new IpcFailure('invalid_request', 'The profile names no Typst template')
+      const picked = await deps.pickFolderPath?.(request.dialogTitle, request.name)
+      if (!picked) return { ok: false, reason: 'cancelled' }
+      const target = resolve(picked)
+      // In the project the folder would be taken for a part of it (and be backed up with it).
+      if (target === resolve(root) || isInside(resolve(root), target))
+        return { ok: false, reason: 'in_project' }
+      // A folder that holds anything else is left alone: nothing of the writer's is mixed with
+      // the project's files or written over.
+      if ((await typstFolderState(target)) === 'other') return { ok: false, reason: 'not_empty' }
+      const project = await typstProjectOf(request.profile, session)
+      try {
+        await mkdir(target, { recursive: true })
+        // A main file that is there already may be the writer's own by now: it stays.
+        const kept = await addTemplateFiles(template.typst.dir, target)
+        // Nothing is taken out of a folder the writer keeps, not even from the app's part of it.
+        const written = await writeTypstFolder({ projectRoot: root, target, project })
+        return { ok: true, path: target, kept, missing: written.missing }
+      } catch (cause) {
+        deps.log('the Typst folder could not be written', cause)
+        throw new IpcFailure('io', String(cause))
+      }
+    },
+
+    async dispose() {
+      const folders = [...typstFolders.values()]
+      typstFolders.clear()
+      for (const folder of folders)
+        await rm(folder, { recursive: true, force: true }).catch(() => undefined)
+    },
+
     async saveProfile(profile) {
       unwrap(await deps.host.session().saveExportProfile(profile))
     },
@@ -657,14 +910,30 @@ export function createExporter(deps: ExporterDeps): {
         template: template.info.id,
         options: resolveOptions(template.info, saved.options),
       }
+      // What is open in the text is the same with every template: for a Typst template it is
+      // worked out with one of the app's. Whether an author is named is that template's business.
+      const checkWith = template.typst
+        ? (templates.find((t) => t.info.id === DEFAULT_TEMPLATE) ?? template)
+        : template
       const built = unwrap(
-        await session.prepareExport(profile, template, prelude, { write: false }),
+        await session.prepareExport(
+          checkWith === template
+            ? profile
+            : { ...profile, options: resolveOptions(checkWith.info, {}) },
+          checkWith,
+          prelude,
+          { write: false },
+        ),
       )
       return {
-        templates: templates.map((t) => ({ ...t.info, builtin: t.custom === null })),
+        templates: templates.map((t) => ({
+          ...t.info,
+          builtin: t.custom === null && t.typst === null,
+          typst: t.typst !== null,
+        })),
         styles: CITATION_STYLES.map((s) => ({ id: s.id, label: s.label })),
         profile,
-        warnings: warningsOf(built),
+        warnings: warningsOf(template.typst ? { ...built, noAuthors: false } : built),
         compiler: await deps.available(),
       }
     },

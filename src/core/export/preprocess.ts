@@ -1,5 +1,5 @@
 import type { Tree } from '@lezer/common'
-import { parseArgs } from '../typst/args'
+import { parseArgs, typstString } from '../typst/args'
 import { hasWords } from '../typst/captions'
 import { citationOverview } from '../typst/citations'
 import { DIVIDER_MARKER, scanDividers } from '../typst/dividers'
@@ -27,6 +27,11 @@ import { scanCrossRefs } from '../typst/targets'
  *  - A citation of a work the bibliography does not have becomes its key in brackets with a
  *    question mark, in the danger colour ("[unbekannt2000?]"): the compiler would stop the whole
  *    document at it, and the export lists it as a warning anyway.
+ *
+ * For a template that is not the app's (`standard`) less is changed, since such a template knows
+ * nothing of the app: a divider stays Typst's own `#divider()`, a reference to a heading stays
+ * Typst's own `@label` (the template numbers the headings, or does not), and the pictures are
+ * found in a folder of their own.
  */
 
 export interface PreprocessOptions {
@@ -38,6 +43,11 @@ export interface PreprocessOptions {
   unknownWork?: (key: string) => boolean
   /** True for the label of a figure, a table or a listing whose caption has no words: it has no number. */
   unnumbered?: (label: string) => boolean
+  /**
+   * The copy is for a template that is not the app's. `root` is where the project's pictures are
+   * for the compiler, from its root (`/ezetta`).
+   */
+  standard?: { root: string }
 }
 
 export type Problem =
@@ -74,6 +84,17 @@ function commentText(raw: string): string {
 
 /** The line breaks of a part that is replaced: they stay, so the lines keep their numbers. */
 const breaksIn = (part: string): string => '\n'.repeat((part.match(/\n/g) ?? []).length)
+
+/**
+ * A picture's path from the project folder, as a sheet names it (`assets/a.png`, `/assets/a.png`);
+ * null for what is no file of the project: an address, or a path that leaves the folder.
+ */
+export function projectPath(path: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return null
+  const parts = path.split('/').filter((part) => part !== '' && part !== '.')
+  if (parts.length === 0 || parts.includes('..')) return null
+  return parts.join('/')
+}
 
 /** What is printed for a key or a label that names nothing: itself with a question mark, in the danger colour. */
 const unknown = (name: string): string =>
@@ -150,10 +171,11 @@ export function preprocessSheet(
       problems.push({ kind: 'reference', label: reference.label, line: lineOf(reference.from) })
       continue
     }
-    const shown =
-      reference.supplement !== null && reference.supplement.trim() !== ''
-        ? reference.supplement
-        : link
+    const own = reference.supplement !== null && reference.supplement.trim() !== ''
+    // Typst's own reference prints what the template's numbering makes of the heading. Words of
+    // the writer's own in place of that are a link in every case.
+    if (options.standard && !own) continue
+    const shown = own ? (reference.supplement ?? link) : link
     edits.push({
       from: reference.from,
       to: reference.to,
@@ -197,8 +219,9 @@ export function preprocessSheet(
     },
   })
 
-  for (const divider of scanDividers(parsed, text))
-    edits.push({ from: divider.from, to: divider.to, insert: DIVIDER_MARKER })
+  if (!options.standard)
+    for (const divider of scanDividers(parsed, text))
+      edits.push({ from: divider.from, to: divider.to, insert: DIVIDER_MARKER })
 
   // A translation belongs to the block quote right before it, which the template sets it with; one
   // with no such quote loses its label and prints as the block quote it is.
@@ -209,6 +232,16 @@ export function preprocessSheet(
 
   for (const figure of scanFigures(parsed, text)) {
     if (figure.empty) continue // a placeholder frame has no path, and prints as it is
+    if (options.standard) {
+      const path = projectPath(figure.path)
+      if (path !== null)
+        edits.push({
+          from: figure.pathFrom,
+          to: figure.pathTo,
+          insert: typstString(`${options.standard.root}/${path}`),
+        })
+      continue
+    }
     if (figure.path.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(figure.path)) continue
     edits.push({
       from: figure.pathFrom,

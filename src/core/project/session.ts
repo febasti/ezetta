@@ -3,6 +3,8 @@ import { own } from '../own'
 import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
+import { buildTypstProject } from '../export/typstProject'
+import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
 import { resolveOptions } from '../export/template'
@@ -991,6 +993,38 @@ export class ProjectSession {
         const titlePage = resolveOptions(template.info, profile.options)['title_page'] !== false
         const noAuthors = titlePage && !this.manifest.titelei.authors.some((a) => a.name !== '')
         return ok({ ...output, unknownCitations, emptyImages, noAuthors })
+      } catch (cause) {
+        return fail('io', String(cause))
+      }
+    })
+  }
+
+  /**
+   * The project as a plain Typst project, for a template that is not the app's: the files of the
+   * folder `ezetta/` and the pictures that go into it. Nothing is written; the folder is outside
+   * the project.
+   */
+  async typstProject(
+    options: Pick<TypstProjectInput, 'marks' | 'comments' | 'citationStyle'>,
+    defaults: string,
+  ): Promise<Outcome<TypstProject>> {
+    return this.serial(async () => {
+      try {
+        const { sheets, parts, known, citedKeys } = await this.exportTexts()
+        return ok(
+          buildTypstProject({
+            title: this.manifest.project.title,
+            language: this.manifest.project.language,
+            sheets,
+            titelei: { ...this.manifest.titelei, parts },
+            bibliography: await this.bibliographyCopy(known, citedKeys),
+            works: known,
+            ...options,
+            blockQuoteMarks: this.manifest.quotes.blockMarks,
+            quoteStyle: this.manifest.quotes.style,
+            defaults,
+          }),
+        )
       } catch (cause) {
         return fail('io', String(cause))
       }

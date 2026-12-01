@@ -20,7 +20,8 @@ const LINE = /^(.+?):(\d+):(\d+): (error|warning): (.*)$/
 /** The folder the preprocessed sheets are written to, relative to the project. */
 export const SHEET_COPIES = '_build/content/'
 
-export function parseDiagnostics(output: string): Diagnostic[] {
+/** `copies`: the folder of the sheets' copies, as the compiler names it. */
+export function parseDiagnostics(output: string, copies: string = SHEET_COPIES): Diagnostic[] {
   const out: Diagnostic[] = []
   for (const text of output.split(/\r?\n/)) {
     const match = LINE.exec(text.trim())
@@ -28,7 +29,7 @@ export function parseDiagnostics(output: string): Diagnostic[] {
     const file = match[1]!.replaceAll('\\', '/')
     out.push({
       severity: match[4] as Diagnostic['severity'],
-      sheet: file.startsWith(SHEET_COPIES) ? file.slice(SHEET_COPIES.length) : null,
+      sheet: file.startsWith(copies) ? file.slice(copies.length) : null,
       file,
       line: Number(match[2]),
       column: Number(match[3]),

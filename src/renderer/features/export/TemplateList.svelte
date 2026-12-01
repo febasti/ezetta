@@ -6,7 +6,7 @@
   import Button from '../../ui/kit/Button.svelte'
   import Section from '../../ui/kit/Section.svelte'
   import { exporting } from './export.svelte'
-  import { TEMPLATES_ICON } from './groupIcons'
+  import { TEMPLATES_ICON, TYPST_ICON } from './groupIcons'
 
   const lang = $derived(i18n.locale)
 
@@ -14,6 +14,8 @@
   /** The template that is chosen: what the buttons under the pictures are about. */
   const current = $derived(exporting.list.find((t) => t.id === exporting.selectedId))
   const own = $derived(current !== undefined && !current.builtin && !exporting.busy)
+  /** Nothing is added while an export runs or a template is being fetched. */
+  const idle = $derived(!exporting.busy && !exporting.adding)
 
   /** Makes a template the chosen one, unless it is: what a menu does is done to the chosen one. */
   const chosen = (t: Entry): Promise<void> =>
@@ -48,7 +50,7 @@
       },
       {
         label: i18n.t('templates.file.save'),
-        disabled: !own,
+        disabled: !own || t.typst,
         onselect: then(() => exporting.exportFile()),
       },
       { separator: true },
@@ -97,7 +99,11 @@
         class="card"
         class:selected
         aria-current={selected ? 'true' : undefined}
-        title={t.builtin ? `${t.name[lang]} · ${i18n.t('templates.builtin')}` : t.name[lang]}
+        title={t.builtin
+          ? `${t.name[lang]} · ${i18n.t('templates.builtin')}`
+          : t.typst
+            ? `${t.name[lang]} · ${i18n.t('templates.typst.kind')}`
+            : t.name[lang]}
         disabled={exporting.busy}
         onclick={() => void exporting.select(t.id)}
         oncontextmenu={(e) => openContextMenu(e, menuOf(t))}
@@ -111,6 +117,8 @@
         <span class="name">
           <span class="text">{t.name[lang]}</span>
           {#if t.builtin}<span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span
+            >{:else if t.typst}<span class="lock" aria-hidden="true"
+              ><Icon name={TYPST_ICON} size={12} /></span
             >{/if}
         </span>
       </button>
@@ -120,7 +128,11 @@
   {#if current}
     <Section title={current.name[lang]} level={4}>
       <p class="about">
-        {current.builtin ? i18n.t('templates.about.builtin') : i18n.t('templates.about.own')}
+        {current.builtin
+          ? i18n.t('templates.about.builtin')
+          : current.typst
+            ? i18n.t('templates.about.typst')
+            : i18n.t('templates.about.own')}
       </p>
       <div class="actions">
         <Button size="sm" disabled={exporting.busy} onclick={() => void exporting.duplicate()}>
@@ -130,9 +142,11 @@
           <Button size="sm" icon="pencil" disabled={!own} onclick={() => void exporting.rename()}>
             {i18n.t('templates.rename')}
           </Button>
-          <Button size="sm" disabled={!own} onclick={() => void exporting.exportFile()}>
-            {i18n.t('templates.file.save')}
-          </Button>
+          {#if !current.typst}
+            <Button size="sm" disabled={!own} onclick={() => void exporting.exportFile()}>
+              {i18n.t('templates.file.save')}
+            </Button>
+          {/if}
           <Button size="sm" icon="trash" disabled={!own} onclick={() => void exporting.remove()}>
             {i18n.t('templates.remove')}
           </Button>
@@ -144,6 +158,18 @@
     <div class="actions">
       <Button size="sm" disabled={exporting.busy} onclick={() => void exporting.importFile()}>
         {i18n.t('templates.file.load')}
+      </Button>
+    </div>
+  </Section>
+  <!-- A template that is not made for the app: from Typst Universe, or a folder with one. -->
+  <Section title={i18n.t('templates.typst.title')} level={4}>
+    <p class="about">{i18n.t('templates.typst.about')}</p>
+    <div class="actions">
+      <Button size="sm" disabled={!idle} onclick={() => void exporting.addTypst()}>
+        {i18n.t('templates.typst.add')}
+      </Button>
+      <Button size="sm" disabled={!idle} onclick={() => void exporting.addTypstFolder()}>
+        {i18n.t('templates.typst.folder')}
       </Button>
     </div>
   </Section>
@@ -213,13 +239,16 @@
     background: var(--color-paper);
     box-shadow: var(--shadow-paper);
   }
-  .page.waiting {
+  /* Every picture has the shape of a taster; of a whole page (a Typst template's) the top shows. */
+  .page {
     aspect-ratio: 90 / 63;
   }
   .page img {
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
     pointer-events: none;
   }
   .name {

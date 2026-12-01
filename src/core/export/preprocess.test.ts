@@ -213,3 +213,47 @@ describe('figures without a caption', () => {
     expect(text).toContain('und @fig-b.')
   })
 })
+
+describe('for a template that is not the app’s', () => {
+  const standard = { standard: { root: '/ezetta' } }
+
+  it('leaves a divider Typst’s own', () => {
+    const input = 'Davor.\n\n#divider()\n\nDanach.\n'
+    expect(run(input, standard).text).toBe(input)
+  })
+
+  it('leaves a reference to a heading Typst’s own, and makes a link of one with words of its own', () => {
+    const { text, problems } = run('Siehe @sec-a und #ref(<sec-a>) sowie @sec-a[dort].\n', standard)
+    expect(text).toBe('Siehe @sec-a und #ref(<sec-a>) sowie #link(<sec-a>)[dort].\n')
+    expect(problems).toEqual([])
+  })
+
+  it('still reports a reference to a heading that is not there', () => {
+    const { problems } = run('Siehe @sec-fehlt.\n', standard)
+    expect(problems).toEqual([{ kind: 'reference', label: 'sec-fehlt', line: 1 }])
+  })
+
+  it('finds the pictures in their folder, however the sheet names them', () => {
+    const { text } = run(
+      '#image("assets/a.png")\n\n#image("/assets/b.png")\n\n#image("./assets//c d.png")\n',
+      standard,
+    )
+    expect(text).toContain('#image("/ezetta/assets/a.png")')
+    expect(text).toContain('#image("/ezetta/assets/b.png")')
+    expect(text).toContain('#image("/ezetta/assets/c d.png")')
+  })
+
+  it('leaves an address and a path out of the project alone', () => {
+    const input = '#image("https://x.org/a.png")\n\n#image("../other/a.png")\n'
+    expect(run(input, standard).text).toBe(input)
+  })
+
+  it('does everything else as always', () => {
+    const { text } = run('Ein ::Wort:: /* weg */ und @fehlt.\n', {
+      ...standard,
+      unknownWork: (key) => key === 'fehlt',
+    })
+    expect(text).toContain('Ein Wort')
+    expect(text).toContain('[\\[fehlt?\\]]')
+  })
+})

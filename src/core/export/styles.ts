@@ -23,6 +23,12 @@ export const CITATION_STYLES: readonly CitationStyle[] = [
   { id: 'nature', typst: 'nature', label: 'Nature (Nummern)' },
 ]
 
+/**
+ * In place of a style's id: the citation style is the one the template sets. Only a Typst template
+ * sets one; with a template of the app it is read as an id the app does not know.
+ */
+export const TEMPLATE_STYLE = 'template'
+
 /** The Typst style for a stored id; an id the app does not know falls back to APA. */
 export const typstStyleFor = (id: string): string =>
   CITATION_STYLES.find((style) => style.id === id)?.typst ?? 'apa'

@@ -4,8 +4,9 @@ import type { Sets } from '@core/export/custom'
 import { withPage } from '@core/export/page'
 import { resolveStyle } from '@core/export/style'
 import { fontProblems } from '@core/export/fonts'
+import { TEMPLATE_STYLE } from '@core/export/styles'
 import { TITELEI } from '@core/project/paths'
-import type { exportInfoSchema, exportResultSchema } from '@shared/export'
+import type { exportInfoSchema, exportResultSchema, typstFolderResultSchema } from '@shared/export'
 import type { templateDetailSchema, templateEntrySchema } from '@shared/templates'
 import { call } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -19,6 +20,7 @@ import { headingNumbering } from './numbering.svelte'
 export type ExportInfo = z.infer<typeof exportInfoSchema>
 export type ExportResult = z.infer<typeof exportResultSchema>
 export type Profile = ExportInfo['profile']
+export type TypstFolderResult = z.infer<typeof typstFolderResultSchema>
 export type TemplateEntry = z.infer<typeof templateEntrySchema>
 export type TemplateDetail = z.infer<typeof templateDetailSchema>
 export type PropValue = string | boolean
@@ -31,6 +33,13 @@ export const TEMPLATES = '__templates'
 
 /** The id of the panel for the options of the template, which the "Dokument einrichten" panel offers. */
 export const OPTIONS = '__options'
+
+/** The id of the panel with the main file of a Typst template, which stands for all its elements. */
+export const MAIN = '__main'
+/** The id of the panel with the file a Typst template came with. */
+export const STARTER = '__starter'
+/** The id of the panel that saves the project as a Typst folder: a way of exporting, for a Typst template. */
+export const FOLDER = '__folder'
 
 /** Pause after the last change before the pages are made again. */
 const REFRESH_PAUSE_MS = 600
@@ -58,6 +67,15 @@ class ExportStore {
   /** The first page of each template as a picture (a data URL), by template id. */
   thumbnails = $state.raw<Record<string, string>>({})
 
+  /** The main file of the Typst template shown, as its field has it (written a moment later). */
+  main = $state('')
+  /** A Typst template is being fetched and added. */
+  adding = $state(false)
+  /** What the last "Als Typst-Ordner speichern" did, until the dialog closes or another template is chosen. */
+  folder = $state.raw<TypstFolderResult | null>(null)
+  private mainTimer: ReturnType<typeof setTimeout> | undefined
+  private mainWrite: Promise<void> = Promise.resolve()
+
   /** Changes of the template on their way to the main process. */
   private writes = 0
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -67,6 +85,8 @@ class ExportStore {
 
   /** The id of the template shown, which is the profile's. */
   selectedId = $derived(this.profile?.template ?? '')
+  /** The title page is printed and no author is named. Whether a Typst template prints one is its own business. */
+  noAuthors = $derived(this.info?.warnings.noAuthors === true && this.detail?.typst == null)
   /** How many things are still open in the text, which the export would print or leave out. */
   openCount = $derived.by(() => {
     const w = this.info?.warnings
@@ -77,7 +97,7 @@ class ExportStore {
           w.references.length +
           w.unknownCitations.length +
           w.emptyImages.length +
-          (w.noAuthors ? 1 : 0) +
+          (this.noAuthors ? 1 : 0) +
           this.fontIssues.length
       : this.fontIssues.length
   })
@@ -89,8 +109,22 @@ class ExportStore {
   resolved = $derived(
     this.profile ? withPage(this.templateStyle, this.profile) : this.templateStyle,
   )
+  /** The template shown is a Typst template: it has a main file and no values. */
+  isTypst = $derived(this.detail?.typst != null)
   /** What the template asks of its fonts that this machine's fonts do not have. */
-  fontIssues = $derived(fontProblems(this.resolved, this.detail?.families ?? []))
+  fontIssues = $derived(
+    this.isTypst ? [] : fontProblems(this.resolved, this.detail?.families ?? []),
+  )
+  /** What the compiler said of the main file of the Typst template, when it last made the pages. */
+  mainProblems = $derived(preview.diagnostics.filter((d) => d.main === true))
+
+  /** The panel that stands for `panel` with the template shown: a Typst template has no elements, any other no main file. */
+  private panelFor(panel: string): string {
+    const general = panel === EXPORT || panel === TEMPLATES
+    const typst = panel === MAIN || panel === STARTER || panel === FOLDER
+    if (this.isTypst) return general || typst ? panel : MAIN
+    return typst ? EXPORT : panel
+  }
 
   /** Opens the dialog on a panel: unsaved text is written first, so the export has what is on the screen. */
   async show(panel: string = EXPORT): Promise<void> {
@@ -106,10 +140,12 @@ class ExportStore {
     this.profile = structuredClone(info.profile) as Profile
     this.saved = JSON.stringify(this.profile)
     this.result = null
-    this.elementId = panel
+    this.folder = null
     const detail = await call(window.api.templates.get({ id: info.profile.template }))
     if (!detail) return
     this.detail = detail
+    this.main = detail.typst?.main ?? ''
+    this.elementId = this.panelFor(panel)
     this.refused = null
     this.open = true
     void this.loadThumbnails()
@@ -129,6 +165,7 @@ class ExportStore {
   private async leave(): Promise<void> {
     clearTimeout(this.timer)
     clearTimeout(this.thumbTimer)
+    await this.flushMain()
     this.open = false
     preview.profile = null
     preview.reset()
@@ -147,6 +184,7 @@ class ExportStore {
    * default gives way to the new template's.
    */
   async select(id: string): Promise<void> {
+    await this.flushMain()
     const detail = await call(window.api.templates.get({ id }))
     if (!detail) return
     const profile = this.profile
@@ -161,9 +199,148 @@ class ExportStore {
       }
       profile.options = kept
       profile.template = id
+      // A Typst template sets its own citation style until the writer chooses one; a template of
+      // the app has none of its own.
+      const styles = this.info?.styles ?? []
+      if (detail.typst) profile.citationStyle = TEMPLATE_STYLE
+      else if (!styles.some((s) => s.id === profile.citationStyle))
+        profile.citationStyle = styles[0]?.id ?? profile.citationStyle
     }
     this.detail = detail
+    this.main = detail.typst?.main ?? ''
+    this.folder = null
+    this.elementId = this.panelFor(this.elementId)
     this.refused = null
+  }
+
+  /**
+   * Saves the project as a plain Typst project, with the Typst template shown: a folder that
+   * compiles without the app, for a journal that wants the sources or for another Typst editor.
+   */
+  async saveTypstFolder(): Promise<void> {
+    const profile = this.profile
+    const detail = this.detail
+    if (!profile || !detail?.typst || this.busy) return
+    this.busy = true
+    this.folder = null
+    try {
+      await this.flushMain()
+      await editor.flush()
+      const title = (project.snapshot?.title ?? 'Export').replace(/[\\/:*?"<>|]/g, '-')
+      const result = await call(
+        window.api.export.saveTypstFolder({
+          profile: $state.snapshot(profile) as Profile,
+          dialogTitle: i18n.t('templates.typst.save.title'),
+          name: `${title} – ${detail.name.replace(/[\\/:*?"<>|]/g, '-')}`,
+        }),
+      )
+      if (result && !(result.ok === false && result.reason === 'cancelled')) this.folder = result
+    } finally {
+      this.busy = false
+    }
+  }
+
+  /** The main file of the Typst template shown, as typed: it is written after a moment, and the pages follow. */
+  setMain(text: string): void {
+    const detail = this.detail
+    if (!detail?.typst || text === this.main) return
+    this.main = text
+    clearTimeout(this.mainTimer)
+    this.mainTimer = setTimeout(() => void this.flushMain(), REFRESH_PAUSE_MS)
+  }
+
+  /** Writes the main file now when the field has another text than the file. */
+  private flushMain(): Promise<void> {
+    clearTimeout(this.mainTimer)
+    const detail = this.detail
+    if (!detail?.typst || detail.typst.main === this.main) return this.mainWrite
+    const text = this.main
+    const typst = detail.typst
+    // Shown as written at once, so the same text is not sent twice.
+    this.detail = { ...detail, typst: { ...typst, main: text } }
+    this.mainWrite = this.mainWrite.then(async () => {
+      const done = await call(window.api.templates.setMain({ id: detail.id, text }))
+      if (!done) return
+      if (this.open && this.detail?.id === detail.id) {
+        this.refreshPreview(0)
+        clearTimeout(this.thumbTimer)
+        this.thumbTimer = setTimeout(() => void this.loadThumbnails(detail.id), REFRESH_PAUSE_MS)
+      }
+    })
+    return this.mainWrite
+  }
+
+  /** Puts the main file back to what the app proposes from the template's starter. */
+  async resetMain(): Promise<void> {
+    const detail = this.detail
+    if (!detail?.typst) return
+    const sure = await confirmDialog({
+      title: i18n.t('templates.typst.reset.title'),
+      message: i18n.t('templates.typst.reset.message'),
+      confirmLabel: i18n.t('templates.typst.reset.confirm'),
+    })
+    if (!sure) return
+    await this.flushMain()
+    const result = await call(window.api.templates.resetMain({ id: detail.id }))
+    if (!result || this.detail?.id !== detail.id || !this.detail.typst) return
+    this.detail = { ...this.detail, typst: { ...this.detail.typst, main: result.main } }
+    this.main = result.main
+    this.refreshPreview(0)
+  }
+
+  /** What the writer is told before a Typst template is added: it is a program. */
+  private trusted(): Promise<boolean> {
+    return confirmDialog({
+      title: i18n.t('templates.typst.add.title'),
+      message: i18n.t('templates.typst.add.message'),
+      confirmLabel: i18n.t('templates.typst.add.confirm'),
+    })
+  }
+
+  /** Adds a template of Typst Universe by its name, and shows its main file. */
+  async addTypst(): Promise<void> {
+    if (this.adding) return
+    const source = await promptDialog({
+      title: i18n.t('templates.typst.add.title'),
+      label: i18n.t('templates.typst.add.label'),
+      initial: '',
+    })
+    if (source === null || source.trim() === '' || !(await this.trusted())) return
+    this.adding = true
+    notify('info', i18n.t('templates.typst.adding'), 60_000)
+    try {
+      const result = await call(window.api.templates.addTypst({ source, name: '' }))
+      if (!result) return
+      if (result.id === null) {
+        notify('error', i18n.t('templates.typst.failed', { problem: result.problem ?? '' }))
+        return
+      }
+      await this.reload(result.id)
+      this.elementId = MAIN
+      notify('info', i18n.t('templates.file.added', { name: this.detail?.name ?? '' }))
+    } finally {
+      this.adding = false
+    }
+  }
+
+  /** Adds a folder as a Typst template, and shows its main file. */
+  async addTypstFolder(): Promise<void> {
+    if (this.adding || !(await this.trusted())) return
+    this.adding = true
+    try {
+      const result = await call(
+        window.api.templates.addTypstFolder({
+          dialogTitle: i18n.t('templates.typst.folder.title'),
+          name: '',
+        }),
+      )
+      if (!result?.id) return
+      await this.reload(result.id)
+      this.elementId = MAIN
+      notify('info', i18n.t('templates.file.added', { name: this.detail?.name ?? '' }))
+    } finally {
+      this.adding = false
+    }
   }
 
   /** Reads the shown template again from what is saved. */
@@ -262,7 +439,7 @@ class ExportStore {
   /** Saves the template shown as a file, to share it or keep it elsewhere. */
   async exportFile(): Promise<void> {
     const entry = this.list.find((t) => t.id === this.selectedId)
-    if (!entry || entry.builtin) return
+    if (!entry || entry.builtin || entry.typst) return
     const name = entry.name[this.lang].replace(/[\\/:*?"<>|]/g, '-')
     const result = await call(
       window.api.templates.exportFile({
@@ -352,6 +529,7 @@ class ExportStore {
     this.result = null
     this.elementId = EXPORT
     try {
+      await this.flushMain()
       await editor.flush()
       const title = (project.snapshot?.title ?? 'Export').replace(/[\\/:*?"<>|]/g, '-')
       const result = await call(

@@ -26,6 +26,7 @@ import {
   listFontVariants,
   spawnCompiler,
   spawnEvaluator,
+  spawnInit,
   stopCompilers,
 } from './services/exporter'
 import { createTemplateStore } from './services/templateStore'
@@ -352,6 +353,8 @@ void app.whenReady().then(async () => {
     pickTemplateFile: (title, filterName) =>
       openPath(file(title, filterName, ['ezetta-template']), 'EZETTA_TEST_TEMPLATE_IMPORT'),
     families: (fontsDir) => fontVariants(fontsDir),
+    init: spawnInit(typstBinary),
+    pickTemplateFolder: (title) => openPath(folder(title), 'EZETTA_TEST_TYPST_FOLDER'),
   })
   app.on('will-quit', stopCompilers)
   const exporter = createExporter({
@@ -366,8 +369,19 @@ void app.whenReady().then(async () => {
         { title, defaultPath: fileName, filters: [{ name: filterName, extensions: ['pdf'] }] },
         'EZETTA_TEST_EXPORT',
       ),
+    pickFolderPath: (title, name) =>
+      savePath(
+        {
+          title,
+          defaultPath: name,
+          properties: ['createDirectory', 'showOverwriteConfirmation'],
+        },
+        'EZETTA_TEST_TYPST_SAVE',
+      ),
     log,
   })
+  // The folders Typst templates were compiled in hold copies of the text: they go with the app.
+  app.on('will-quit', () => void exporter.dispose())
   // Pandoc is the writer's own installation; development and tests can name another.
   const pandoc = createPandocExporter({
     host,
