@@ -24,6 +24,8 @@ import { scanCrossRefs } from '../typst/targets'
  *    no caption: it gets `numbering: none`, in place of its empty caption if it has one. A reference
  *    to it has nothing to name: it is listed as a problem and printed as its label with a question
  *    mark, like an unknown work.
+ *  - In an export of a selection, a reference to something in a sheet that is left out prints what
+ *    it would say, as text (`selection.ts`).
  *  - A citation of a work the bibliography does not have becomes its key in brackets with a
  *    question mark, in the danger colour ("[unbekannt2000?]"): the compiler would stop the whole
  *    document at it, and the export lists it as a warning anyway.
@@ -38,6 +40,11 @@ export interface PreprocessOptions {
   unknownWork?: (key: string) => boolean
   /** True for the label of a figure, a table or a listing whose caption has no words: it has no number. */
   unnumbered?: (label: string) => boolean
+  /**
+   * In an export of a selection: what a reference to something in a sheet that is left out prints
+   * (escaped text, no link), or null for a label that is not in such a sheet (`selection.ts`).
+   */
+  elsewhere?: (label: string, supplement: string | null) => string | null
 }
 
 export type Problem =
@@ -61,7 +68,7 @@ interface Edit {
 const isMarker = (comment: string): boolean => /^\/\*\s*#/.test(comment)
 
 /** Text for the inside of a content block `[…]`: nothing in it may be read as markup. */
-const escapeContent = (text: string): string =>
+export const escapeContent = (text: string): string =>
   text.replace(/[\\#[\]$*_@<>`~/"'-]/g, (c) => `\\${c}`)
 
 /** The text of a comment without its delimiters. */
@@ -142,6 +149,11 @@ export function preprocessSheet(
     if (options.unnumbered?.(reference.label)) {
       problems.push({ kind: 'reference', label: reference.label, line: lineOf(reference.from) })
       edits.push({ from: reference.from, to: reference.to, insert: unknown(reference.label) })
+      continue
+    }
+    const away = options.elsewhere?.(reference.label, reference.supplement) ?? null
+    if (away !== null) {
+      edits.push({ from: reference.from, to: reference.to, insert: away })
       continue
     }
     if (!reference.label.startsWith('sec-')) continue

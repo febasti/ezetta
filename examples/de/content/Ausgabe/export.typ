@@ -14,6 +14,10 @@ Die Titelseite druckt, was in der Titelei steht: Titel, Untertitel, Autoren mit 
 
 Vor dem Speichern nennt der Dialog, was noch offen ist: Kommentare, fehlende und zu prüfende Belege, Verweise ins Leere und Bilder, die noch fehlen. Jede Zeile führt zur Stelle. So kommt nichts davon unbemerkt in eine Abgabe.
 
+== Nur einige Blätter <sec-auswahl>
+
+Manchmal soll nur ein Teil hinaus, etwa ein Kapitel für die Betreuung. Wähle die Blätter in der Seitenleiste aus, mit Cmd oder Umschalt mehrere, und dann im Menü der rechten Maustaste „Auswahl exportieren …“. Der Export druckt nur diese Blätter, mit den Nummern des ganzen Dokuments: Kapitel 3 bleibt Kapitel 3, und die Fußnoten zählen weiter. Ein Verweis auf ein Blatt, das nicht dabei ist, steht als Text da. Titelseite und Verzeichnisse lässt die Auswahl weg, bis du „Titelei und Verzeichnisse“ ankreuzt.
+
 == Word, LaTeX und andere Formate <sec-formate>
 
 Für alles, was kein PDF ist, gibt es einen zweiten Export: Projektmenü, „Mit Pandoc exportieren …“. Er schreibt das Projekt als Word-Datei, als LaTeX, Markdown, HTML oder EPUB. Die Arbeit macht Pandoc, ein freies Programm, das Texte in andere Formate umwandelt und das du selbst installierst. Fehlt es, sagt dir der Dialog, wo du es bekommst.

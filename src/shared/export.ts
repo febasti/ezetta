@@ -102,9 +102,22 @@ export const exportInfoSchema = z
 /** A small picture of the first page of a template, made from a sample text. `png` is base64; null when the compiler is missing or failed. */
 export const thumbnailSchema = z.object({ png: z.string().max(3_000_000).nullable() }).strict()
 
+/**
+ * An export of some sheets only (`core/export/selection.ts`): the paths of the sheets to print, and
+ * whether the title page, the Titelei's texts, the contents and the lists are printed too.
+ */
+export const exportSelectionSchema = z
+  .object({
+    sheets: z.array(z.string().max(1000)).min(1).max(10_000),
+    titelei: z.boolean(),
+  })
+  .strict()
+
 export const exportRequestSchema = z
   .object({
     profile: profileSchema,
+    /** Only these sheets; absent: the whole project. */
+    selection: exportSelectionSchema.optional(),
     dialogTitle: z.string().max(200),
     filterName: z.string().max(100),
     /** The file name the save dialog proposes. */

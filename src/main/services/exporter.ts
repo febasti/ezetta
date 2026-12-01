@@ -19,6 +19,7 @@ import type { PreparedExport } from '@core/project/session'
 import { parseDiagnostics } from '@core/export/diagnostics'
 import type { Diagnostic } from '@core/export/diagnostics'
 import type { ExportProfile } from '@core/export/profile'
+import type { ExportSelection } from '@core/export/selection'
 import {
   applyOptionOverrides,
   mergeSets,
@@ -367,17 +368,18 @@ const wire = (d: Diagnostic): WireDiagnostic => ({
   message: d.message,
 })
 export function createExporter(deps: ExporterDeps): {
-  info(): Promise<ExportInfo>
+  info(selection?: ExportSelection): Promise<ExportInfo>
   /** How the template of the saved profile numbers headings. */
   numbering(): Promise<ReferenceStyle>
   /** `profile` previews with the profile as it is being edited; without, the saved one. */
-  preview(profile?: ExportProfile): Promise<ExportPreview>
+  preview(profile?: ExportProfile, selection?: ExportSelection): Promise<ExportPreview>
   /** Remembers the profile as the project's. */
   saveProfile(profile: ExportProfile): Promise<void>
   /** The first page of a template, made from a sample text. */
   thumbnail(templateId: string, language: SampleLanguage): Promise<Thumbnail>
   run(request: {
     profile: ExportProfile
+    selection?: ExportSelection | undefined
     dialogTitle: string
     filterName: string
     fileName: string
@@ -426,6 +428,7 @@ export function createExporter(deps: ExporterDeps): {
   async function makePreview(
     controller: AbortController,
     given: ExportProfile | undefined,
+    selection: ExportSelection | undefined,
   ): Promise<ExportPreview> {
     const superseded = (): ExportPreview => ({ ok: false, reason: 'superseded', diagnostics: [] })
     if (controller.signal.aborted) return superseded()
@@ -440,7 +443,12 @@ export function createExporter(deps: ExporterDeps): {
       template: template.info.id,
       options: resolveOptions(template.info, wanted.options),
     }
-    unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+    unwrap(
+      await session.prepareExport(profile, template, prelude, {
+        write: true,
+        ...(selection ? { selection } : {}),
+      }),
+    )
     if (controller.signal.aborted) return superseded()
     // The old pages go, so a document that got shorter does not keep its last pages.
     await rm(join(root, PREVIEW_DIR), { recursive: true, force: true })
@@ -583,6 +591,7 @@ export function createExporter(deps: ExporterDeps): {
   async function exportTo(
     target: string,
     asked: ExportProfile,
+    selection: ExportSelection | undefined,
     session: ReturnType<ProjectHost['session']>,
     root: string,
   ): Promise<ExportResult> {
@@ -593,7 +602,12 @@ export function createExporter(deps: ExporterDeps): {
       options: resolveOptions(template.info, asked.options),
     }
     unwrap(await session.saveExportProfile(profile))
-    unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+    unwrap(
+      await session.prepareExport(profile, template, prelude, {
+        write: true,
+        ...(selection ? { selection } : {}),
+      }),
+    )
 
     const run = await deps.compiler(root, {
       fontPaths: fontPathsOf(template),
@@ -621,11 +635,11 @@ export function createExporter(deps: ExporterDeps): {
   }
 
   return {
-    preview(profile) {
+    preview(profile, selection) {
       previewJob?.abort()
       const controller = new AbortController()
       previewJob = controller
-      const result = buildQueue.then(() => makePreview(controller, profile))
+      const result = buildQueue.then(() => makePreview(controller, profile, selection))
       buildQueue = result.catch(() => undefined)
       return result
     },
@@ -647,7 +661,7 @@ export function createExporter(deps: ExporterDeps): {
       return referenceStyleOf(parseStyle(style).style)
     },
 
-    async info() {
+    async info(selection) {
       const session = deps.host.session()
       const saved = session.exportProfile()
       const { templates } = await loadTemplates(deps.templatesDir, deps.customTemplatesDir)
@@ -658,7 +672,10 @@ export function createExporter(deps: ExporterDeps): {
         options: resolveOptions(template.info, saved.options),
       }
       const built = unwrap(
-        await session.prepareExport(profile, template, prelude, { write: false }),
+        await session.prepareExport(profile, template, prelude, {
+          write: false,
+          ...(selection ? { selection } : {}),
+        }),
       )
       return {
         templates: templates.map((t) => ({ ...t.info, builtin: t.custom === null })),
@@ -683,7 +700,9 @@ export function createExporter(deps: ExporterDeps): {
       // An export and a preview both write `_build`: a preview in progress stops, the export
       // waits for its end, and a preview that is asked for meanwhile waits for the export.
       previewJob?.abort()
-      const result = buildQueue.then(() => exportTo(target, request.profile, session, root))
+      const result = buildQueue.then(() =>
+        exportTo(target, request.profile, request.selection, session, root),
+      )
       buildQueue = result.catch(() => undefined)
       return result
     },
