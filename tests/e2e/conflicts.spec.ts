@@ -41,12 +41,19 @@ test('a conflict copy is no sheet: the status bar says so, and the dialog shows 
     await expect(dialog(page)).toHaveCount(0)
     await expect(indicator(page)).toHaveCount(0)
     await expect(page.locator('.cm-content')).toContainText('quantitativ und groß.')
-    // What the sheet said before is in a version.
-    const kinds = await page.evaluate(async () => {
-      const result = await window.api.history.list({})
-      return result.ok ? result.value.versions.map((v) => v.kind) : []
-    })
-    expect(kinds).toContain('restore')
+    // What the sheet said before is in a version: the one taken before the copy was written over
+    // it, or, when nothing had changed since the one taken after opening, that one (a version is
+    // never taken for nothing).
+    const kept = await page.evaluate(async (path) => {
+      const list = await window.api.history.list({})
+      const texts: (string | null)[] = []
+      for (const version of list.ok ? list.value.versions : []) {
+        const compared = await window.api.history.compare({ id: version.id, path })
+        texts.push(compared.ok ? compared.value.version : null)
+      }
+      return texts
+    }, SHEET)
+    expect(kept).toContain(MINE)
   } finally {
     await app.close()
   }
