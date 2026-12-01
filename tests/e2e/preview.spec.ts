@@ -259,3 +259,141 @@ test(
     }
   },
 )
+
+test('an element of the template says how often it stands in the document, and its arrows lead to each place', async () => {
+  // Four sections on several pages, each with a footnote; no table anywhere.
+  const paragraph =
+    'Ein Absatz, der lang genug ist, um eine Zeile zu füllen und weiter zu laufen. '.repeat(8)
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    [
+      '= Design',
+      '',
+      ...Array.from({ length: 4 }, (_, i) => [
+        `== Teil ${i + 1}`,
+        '',
+        `Ein Satz mit einer Fußnote#footnote[Die Note ${i + 1}.] am Anfang.`,
+        '',
+        ...Array(6).fill(paragraph + '\n'),
+      ]).flat(),
+    ].join('\n'),
+  )
+  const { app, page } = await open()
+  try {
+    await openDialog(page)
+    await expect(pages(page).first()).toBeVisible({ timeout: 30_000 })
+    const nav = dialog(page).getByRole('navigation', { name: 'Elemente' })
+    const choose = async (group: string, name: string) => {
+      const entry = nav.getByRole('button', { name, exact: true })
+      if (!(await entry.isVisible()))
+        await nav.getByRole('button', { name: group, exact: true }).click()
+      await entry.click()
+    }
+    const sections = Array.from({ length: 4 }, (_, i) =>
+      pane(page)
+        .getByRole('complementary', { name: 'Seitenleiste' })
+        .getByRole('button', { name: new RegExp(`Teil ${i + 1}`) }),
+    )
+    await pane(page).getByRole('button', { name: 'Seitenleiste' }).click()
+    await pane(page).getByRole('radio', { name: 'Gliederung' }).click()
+    const pageOf = async (n: number) =>
+      Number(await sections[n]!.locator('.page-number').textContent())
+
+    // The second level of heading stands four times in the document.
+    await choose('Überschriften', 'Überschrift 2')
+    const stepper = dialog(page).getByRole('group', { name: 'Überschrift 2 im Dokument' })
+    const count = stepper.locator('.shown')
+    await expect(count).toHaveText('4')
+    await expect(count).toHaveAttribute('title', '4 Stellen im Dokument')
+    const next = stepper.getByRole('button', { name: 'Nächste Stelle zeigen' })
+    const previous = stepper.getByRole('button', { name: 'Vorherige Stelle zeigen' })
+    const total = await pages(page).count()
+
+    // The arrow leads to the first of them from the top, and on: the pages show the place and mark it.
+    await next.click()
+    await expect(count).toHaveText('1 von 4')
+    await expect(pane(page)).toContainText(`Seite ${await pageOf(0)} von ${total}`)
+    // The mark is a line across the place's page, in the upper part of the view, with a dot on it.
+    await expect(pane(page).locator('.here')).toBeVisible()
+    const mark = await pane(page)
+      .locator('.here')
+      .evaluate(
+        (el, n) => {
+          const desk = el.closest('.desk')!.getBoundingClientRect()
+          const sheet = el.closest('.desk')!.querySelectorAll('img.page')[n - 1]!
+          const paper = sheet.getBoundingClientRect()
+          const box = el.getBoundingClientRect()
+          const dot = el.querySelector('.dot')!.getBoundingClientRect()
+          return {
+            down: (box.top - desk.top) / desk.height,
+            across: Math.abs(box.left - paper.left) < 1 && Math.abs(box.width - paper.width) < 1,
+            onPage: box.top > paper.top && box.top < paper.bottom,
+            dot: (dot.left + dot.width / 2 - paper.left) / paper.width,
+          }
+        },
+        await pageOf(0),
+      )
+    expect(mark.down).toBeGreaterThan(0)
+    expect(mark.down).toBeLessThan(0.75)
+    expect(mark.across).toBe(true)
+    expect(mark.onPage).toBe(true)
+    // The dot is where the heading begins: at the left of the text, not at the paper's edge.
+    expect(mark.dot).toBeGreaterThan(0.05)
+    expect(mark.dot).toBeLessThan(0.4)
+    // The arrows stay where they are when the number grows to "1 von 4".
+    const at = (await next.boundingBox())!.x
+    await next.click()
+    await next.click()
+    await expect(count).toHaveText('3 von 4')
+    expect((await next.boundingBox())!.x).toBe(at)
+    await expect(pane(page)).toContainText(`Seite ${await pageOf(2)} von ${total}`)
+    await expect(sections[2]!).toHaveAttribute('aria-current', 'location')
+    // Back, and round past the first to the last.
+    await previous.click()
+    await expect(count).toHaveText('2 von 4')
+    await previous.click()
+    await previous.click()
+    await expect(count).toHaveText('4 von 4')
+    await expect(pane(page)).toContainText(`Seite ${await pageOf(3)} von ${total}`)
+    // The mark goes by itself.
+    await expect(pane(page).locator('.here')).toHaveCount(0)
+
+    // Another element counts for itself (the sandbox's first sheet has a footnote too), and starts
+    // from where the pages are: back from the last section's heading is the footnote of the
+    // section before, the fourth of the document.
+    await choose('Verweise', 'Fußnote')
+    const notes = dialog(page).getByRole('group', { name: 'Fußnote im Dokument' })
+    await expect(notes.locator('.shown')).toHaveText('5')
+    await notes.getByRole('button', { name: 'Vorherige Stelle zeigen' }).click()
+    await expect(notes.locator('.shown')).toHaveText('4 von 5')
+
+    // An element the document does not have says so, and its arrows lead nowhere.
+    await choose('Tabellen', 'Tabelle')
+    const tables = dialog(page).getByRole('group', { name: 'Tabelle im Dokument' })
+    await expect(tables.locator('.shown')).toHaveText('0')
+    await expect(tables.locator('.shown')).toHaveAttribute('title', 'Kommt im Dokument nicht vor')
+    await expect(tables.getByRole('button', { name: 'Nächste Stelle zeigen' })).toBeDisabled()
+    // What is on every page has no count.
+    await choose('Seite', 'Kopfzeile')
+    await expect(dialog(page).getByRole('heading', { name: 'Kopfzeile' })).toBeVisible()
+    await expect(dialog(page).locator('.places')).toHaveCount(0)
+    if (process.env['EZETTA_SHOTS']) {
+      await choose('Verweise', 'Fußnote')
+      const settled = () => expect(pane(page).locator('.here')).toBeVisible()
+      await notes.getByRole('button', { name: 'Nächste Stelle zeigen' }).click()
+      await settled()
+      await page.screenshot({ path: `${process.env['EZETTA_SHOTS']}/places-footnote.png` })
+      await choose('Überschriften', 'Überschrift 2')
+      await next.click()
+      await settled()
+      await page.screenshot({ path: `${process.env['EZETTA_SHOTS']}/places-heading.png` })
+      await pane(page).getByLabel('Zoom', { exact: true }).selectOption('1.5')
+      await choose('Verweise', 'Fußnote')
+      await notes.getByRole('button', { name: 'Nächste Stelle zeigen' }).click()
+      await settled()
+      await page.screenshot({ path: `${process.env['EZETTA_SHOTS']}/places-zoomed.png` })
+    }
+  } finally {
+    await app.close()
+  }
+})

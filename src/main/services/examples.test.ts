@@ -66,6 +66,10 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['search and replace', /Umschalt\+Cmd\+R|Shift\+Cmd\+R/],
   ["the document's paper", /(Papier|paper) \(A4, A5, Letter/],
   ['the zoom and the sidebar of the preview', /(Vorschau|preview)[^\n]*(vergrößerst|zoom)/],
+  [
+    'the places of an element in the preview',
+    /(wie oft es im Dokument vorkommt|how often it occurs in the document)[^\n]*(Pfeile|arrows)/,
+  ],
   ['a template saved to a file and loaded', /„Als Datei speichern …“|"Save as file …"/],
   [
     'a project in a synced folder, with its conflicts',

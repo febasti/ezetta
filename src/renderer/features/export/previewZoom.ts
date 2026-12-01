@@ -69,3 +69,28 @@ export function headingAt(
   }
   return found
 }
+
+/**
+ * The place to go to from another: the one after it (1) or before it (-1) in the order of the text,
+ * and round again past the ends. With none to go from (`from` null, or one the list no longer has)
+ * it is the first place at or below the view's top going on, the last one above it going back. -1
+ * for an element the document does not have.
+ */
+export function stepPlace(
+  places: readonly { page: number; y: number }[],
+  from: number | null,
+  direction: 1 | -1,
+  view: { page: number; y: number },
+): number {
+  const count = places.length
+  if (count === 0) return -1
+  if (from !== null && from >= 0 && from < count) return (from + direction + count) % count
+  const below = (place: { page: number; y: number }): boolean =>
+    place.page > view.page || (place.page === view.page && place.y >= view.y)
+  if (direction === 1) {
+    const next = places.findIndex(below)
+    return next < 0 ? 0 : next
+  }
+  const before = places.findLastIndex((place) => !below(place))
+  return before < 0 ? count - 1 : before
+}

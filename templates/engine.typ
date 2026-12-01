@@ -116,7 +116,9 @@
     // One paragraph, so that the next is told apart from it as from any other: its first line is a
     // box with the letter and the lines beside it, and the rest follows on the lines after. The box
     // reaches as far under the baseline as a line of text does, so the next line keeps its distance.
+    // The mark says where an initial stands, for the template editor's count of them: it is not drawn.
     par(first-line-indent: 0pt, {
+      [#metadata("initial") <ezetta-initial>]
       box(width: 100%, baseline: line - rise, grid(
         columns: (initial-width, 1fr),
         column-gutter: space,

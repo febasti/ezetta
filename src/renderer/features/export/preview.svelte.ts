@@ -4,15 +4,18 @@ import type {
   exportSelectionSchema,
   outlineEntrySchema,
   pageSizeSchema,
+  placeSchema,
   profileSchema,
 } from '@shared/export'
 import { call } from '../../lib/api'
+import { stepPlace } from './previewZoom'
 
 export type Diagnostic = z.infer<typeof diagnosticSchema>
 type Profile = z.infer<typeof profileSchema>
 type Selection = z.infer<typeof exportSelectionSchema>
 export type PageSize = z.infer<typeof pageSizeSchema>
 export type OutlineEntry = z.infer<typeof outlineEntrySchema>
+export type Place = z.infer<typeof placeSchema>
 /**
  * The pages of the export dialog's preview: the project as the profile being edited sets
  * it, as images that the main process makes with the compiler. Asking again while one is being made
@@ -25,6 +28,14 @@ class PreviewStore {
   sizes = $state.raw<PageSize[]>([])
   /** The headings the contents list, with the page they are on. */
   outline = $state.raw<OutlineEntry[]>([])
+  /** Where each element of the template stands on the pages; an element that was not counted has no entry. */
+  places = $state.raw<Record<string, Place[]>>({})
+  /** The place the template editor went to last: of which element, and which of its places (from 0). */
+  stop = $state.raw<{ element: string; index: number } | null>(null)
+  /** The place the pages are to show; `serial` changes with every wish, so the same place can be asked for again. */
+  target = $state.raw<(Place & { serial: number }) | null>(null)
+  /** The top of what the pages show (page from 1, points down it), as the pane says it: where a first step starts from. */
+  view = { page: 1, y: 0 }
   /** Changes with every refresh, so an image is not taken from the cache. */
   stamp = $state('')
   diagnostics = $state.raw<Diagnostic[]>([])
@@ -37,6 +48,8 @@ class PreviewStore {
   selection = $state.raw<Selection | null>(null)
 
   private running = 0
+  /** The places asked for so far: the number of each wish, which no later one has again. */
+  private wishes = 0
 
   async refresh(): Promise<void> {
     const mine = ++this.running
@@ -58,6 +71,10 @@ class PreviewStore {
       this.pages = result.pages
       this.sizes = result.sizes
       this.outline = result.outline
+      this.places = result.places
+      // A place that is gone with the new pages is no place to go on from.
+      if (this.stop && this.stop.index >= (result.places[this.stop.element]?.length ?? 0))
+        this.stop = null
       this.stamp = result.stamp
       this.diagnostics = result.diagnostics
       this.noCompiler = false
@@ -70,7 +87,30 @@ class PreviewStore {
     this.pages = 0
     this.sizes = []
     this.outline = []
+    this.forgetPlaces()
     this.status = 'error'
+  }
+
+  /**
+   * Shows the next place of an element (1) or the one before (-1): from the place shown last of
+   * that element, else from where the pages are.
+   */
+  step(element: string, direction: 1 | -1): void {
+    const places = this.places[element] ?? []
+    const from = this.stop?.element === element ? this.stop.index : null
+    const index = stepPlace(places, from, direction, this.view)
+    const place = places[index]
+    if (!place) return
+    this.stop = { element, index }
+    this.wishes += 1
+    this.target = { ...place, serial: this.wishes }
+  }
+
+  private forgetPlaces(): void {
+    this.places = {}
+    this.stop = null
+    this.target = null
+    this.view = { page: 1, y: 0 }
   }
 
   /** Forgets the pages (the dialog closed, or the project). */
@@ -81,6 +121,7 @@ class PreviewStore {
     this.pages = 0
     this.sizes = []
     this.outline = []
+    this.forgetPlaces()
     this.diagnostics = []
   }
 }

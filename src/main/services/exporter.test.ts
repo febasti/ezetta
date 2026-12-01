@@ -17,6 +17,7 @@ import { findTypst } from './mathRenderer'
 import { createRootedFs } from './rootedFs'
 import type { ProjectHost } from './projectHost'
 import { defaultProfile } from '@core/export/profile'
+import { PLACED_ELEMENTS } from '@core/export/previewPages'
 import { parseStyle } from '@core/export/style'
 
 const binary = findTypst({ override: process.env['EZETTA_TYPST'] })
@@ -236,10 +237,19 @@ describe('the preview', () => {
       asked.push(code)
       return Promise.resolve({
         code: 0,
-        stdout: JSON.stringify([
-          { level: 1, number: '1', text: 'Einleitung', page: 1, y: 72 },
-          { level: 2, number: '1.1', text: 'Später', page: 5, y: 10 },
-        ]),
+        stdout: JSON.stringify({
+          outline: [
+            { level: 1, number: '1', text: 'Einleitung', page: 1, y: 72 },
+            { level: 2, number: '1.1', text: 'Später', page: 5, y: 10 },
+          ],
+          places: {
+            footnote: [
+              [2, 100, 200, true],
+              [5, 100, 200, true],
+            ],
+            table: [],
+          },
+        }),
       })
     }
     const result = await withCompiler(session, root, compiler, evaluate).preview()
@@ -252,15 +262,18 @@ describe('the preview', () => {
       ],
       // A heading on a page the preview does not have is left out.
       outline: [{ level: 1, number: '1', text: 'Einleitung', page: 1, y: 72 }],
+      // So with a place; an element the document does not have is counted, with none.
+      places: { footnote: [{ page: 2, x: 100, y: 200, inline: true }], table: [] },
     })
     expect(asked[0]).toContain('query(heading)')
+    expect(asked[0]).toContain('query(footnote)')
   })
 
   it('still shows the pages when the headings cannot be listed', async () => {
     const { root, session } = await project()
     const evaluate: Evaluator = () => Promise.resolve({ code: 1, stdout: '' })
     const result = await withCompiler(session, root, fakeCompiler().compiler, evaluate).preview()
-    expect(result).toMatchObject({ ok: true, pages: 3, outline: [] })
+    expect(result).toMatchObject({ ok: true, pages: 3, outline: [], places: {} })
   })
 
   it('removes the pages of an earlier preview, so a shorter document keeps none of them', async () => {
@@ -480,6 +493,127 @@ describe.skipIf(!installed)('the preview with the real Typst compiler', () => {
     const newer = run.preview()
     expect((await again).ok).toBe(false)
     expect((await newer).ok).toBe(true)
+  })
+})
+
+/** A sheet with every element whose places the preview lists, and with what must not be counted among them. */
+const PLACED: Record<string, string> = {
+  'alles/alles.typ': [
+    '= Kapitel <sec-a>',
+    '',
+    'Ein Absatz mit Fußnote#footnote[Ein Fuß.], Beleg @smith2020, `code`, #quote[kurz], $x$ und #link("https://example.org")[Link]. Siehe @sec-b und @tbl-w.',
+    '',
+    '- eins',
+    '- zwei',
+    '  - tiefer',
+    '    + ganz tief',
+    '',
+    '+ erstens',
+    '',
+    '/ Begriff: Erklärung',
+    '',
+    '#divider()',
+    '',
+    '== Abschnitt <sec-b>',
+    '',
+    '#quote(block: true)[Das Original.]',
+    '',
+    '#quote(block: true)[Die Übersetzung.] <translation>',
+    '',
+    '#quote(block: true, attribution: [Jemand])[Ein Motto.] <epigraph>',
+    '',
+    '#figure(image("assets/bild.png", width: 40%), caption: [Ein Bild]) <fig-bild>',
+    '',
+    '#image("assets/bild.png", width: 20%)',
+    '',
+    '#figure(table(columns: 2, [1], [- in einer Zelle]), caption: [Werte]) <tbl-w>',
+    '',
+    '#table(columns: 2, [1], [2])',
+    '',
+    '```typ',
+    'code',
+    '```',
+    '',
+    '$ E = m c^2 $',
+    '',
+    '===== Tief',
+    '',
+    'Ein Absatz am Ende.',
+  ].join('\n'),
+}
+
+describe.skipIf(!installed)('the places of the elements with the real Typst compiler', () => {
+  it('lists where each element of the template stands', async () => {
+    const { root, session } = await project(PLACED)
+    const run = exporter(session, root, null)
+    const result = await run.preview()
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    const count = Object.fromEntries(Object.entries(result.places).map(([id, p]) => [id, p.length]))
+    // Every element that is listed was counted.
+    expect(Object.keys(count).sort()).toEqual([...PLACED_ELEMENTS].sort())
+    expect(count).toMatchObject({
+      heading_2: 1,
+      heading_3: 0,
+      // A heading below the fourth level is set as the fourth.
+      heading_4: 1,
+      // The template begins no chapter with an initial.
+      initial: 0,
+      // The bullets and the numbers; a list in a list is a part of it. With the one in the table.
+      list: 3,
+      terms: 1,
+      quote_inline: 1,
+      // The original; its translation and the epigraph are elements of their own.
+      quote: 1,
+      translation: 1,
+      epigraph: 1,
+      divider: 1,
+      // A figure with its image is one, an image by itself another.
+      figure: 2,
+      // A table the engine draws anew is one table.
+      table: 2,
+      // To the section and to the table; the citation is none of them.
+      references: 2,
+      citations: 1,
+      footnote: 1,
+      contents: 1,
+      bibliography: 1,
+      code: 1,
+      code_inline: 1,
+      equation: 2,
+      link: 1,
+      highlight: 0,
+    })
+    // The chapter, the contents' and the bibliography's titles; all headings are those of every level.
+    expect(count['heading_1']).toBe(3)
+    expect(count['heading']).toBe(5)
+    const places = result.places
+    for (const list of Object.values(places))
+      for (const place of list) {
+        expect(place.page).toBeGreaterThanOrEqual(1)
+        expect(place.page).toBeLessThanOrEqual(result.pages)
+      }
+    // A translation is shown where its original stands; what is in a line is told from a block.
+    expect(places['translation']![0]).toEqual(places['quote']![0])
+    expect(places['footnote']![0]!.inline).toBe(true)
+    expect(places['equation']!.map((p) => p.inline)).toEqual([true, false])
+    expect(places['table']![0]!.inline).toBe(false)
+    // In the order of the text.
+    const order = places['heading']!.map((p) => p.page * 10000 + p.y)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('counts the initials of a template that begins its chapters with one', async () => {
+    const { root, session } = await project(PLACED)
+    const profile = { ...defaultProfile('apa-7'), template: 'aldus' }
+    const result = await exporter(session, root, null).preview(profile)
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    expect(result.places['initial']).toHaveLength(1)
+    // It stands under the chapter's heading, on its page.
+    const chapter = result.outline.find((h) => h.text === 'Kapitel')!
+    expect(result.places['initial']![0]!.page).toBe(chapter.page)
+    expect(result.places['initial']![0]!.y).toBeGreaterThan(chapter.y)
   })
 })
 

@@ -12,7 +12,13 @@ import {
   buildExport,
   previewPagePattern,
 } from '@core/export/build'
-import { OUTLINE_QUERY, parseOutline, svgPageSize } from '@core/export/previewPages'
+import {
+  OUTLINE_QUERY,
+  PAGES_QUERY,
+  parseOutline,
+  parsePages,
+  svgPageSize,
+} from '@core/export/previewPages'
 import type { PageSize } from '@core/export/previewPages'
 import { miniature } from '@core/export/miniature'
 import type { SampleLanguage } from '@core/export/miniature'
@@ -621,6 +627,8 @@ export function createExporter(deps: ExporterDeps): {
     const cwd = typst?.folder ?? root
     const main = typst ? { main: TYPST_MAIN_FILE } : {}
     // The outline is asked for at the same time: it lays the document out again, on other cores.
+    // With it the places of the template's elements, which a Typst template does not have.
+    const query = typst ? OUTLINE_QUERY : PAGES_QUERY
     const [run, listed] = await Promise.all([
       deps.compiler(cwd, {
         preview: true,
@@ -630,7 +638,7 @@ export function createExporter(deps: ExporterDeps): {
         ...main,
         ...(typst ? { out: join(root, previewPagePattern('svg')) } : {}),
       }),
-      deps.evaluate?.(cwd, OUTLINE_QUERY, { signal: controller.signal, fontPaths, ...main }),
+      deps.evaluate?.(cwd, query, { signal: controller.signal, fontPaths, ...main }),
     ])
     if (controller.signal.aborted) return superseded()
     const diagnostics = typst ? wireTypst(run.output) : parseDiagnostics(run.output).map(wire)
@@ -651,12 +659,16 @@ export function createExporter(deps: ExporterDeps): {
     const sizes = await Promise.all(
       pages.map((n) => pageSize(join(root, PREVIEW_DIR, `p-${n}.svg`))),
     )
-    const outline = listed && listed.code === 0 ? parseOutline(listed.stdout, pages.length) : []
+    const answer = listed && listed.code === 0 ? listed.stdout : ''
+    const { outline, places } = typst
+      ? { outline: parseOutline(answer, pages.length), places: {} }
+      : parsePages(answer, sizes)
     return {
       ok: true,
       pages: pages.length,
       sizes,
       outline,
+      places,
       stamp: String(Date.now()),
       diagnostics,
     }

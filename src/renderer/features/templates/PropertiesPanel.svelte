@@ -20,6 +20,7 @@
   import { exporting as editor, EXPORT, OPTIONS } from '../export/export.svelte'
   import { GROUP_ICONS, OPTIONS_ICON } from '../export/groupIcons'
   import DocumentField from '../export/DocumentField.svelte'
+  import PlaceStepper from '../export/PlaceStepper.svelte'
   import { pageFields } from '../export/pageFields'
   import Link from '../../ui/kit/Link.svelte'
   import { elementFont, findFamily, hasItalic, hasWeight } from '@core/export/fonts'
@@ -955,6 +956,7 @@
       <header class="head">
         <Icon name={GROUP_ICONS[element.group] ?? 'file'} size={16} />
         <h3 class="title">{element[lang]}</h3>
+        <PlaceStepper element={element.id} name={element[lang]} />
       </header>
       {#if documentFields.length > 0}
         <!-- What this document sets about the element, whichever template it uses: a section of
@@ -1003,7 +1005,13 @@
         <!-- A part of the element (a caption, a part of the title page) follows it under a
              hairline and its name, with its own sections: always there, as every section is. The
              space above a part and where it stands are its first rows. -->
-        {#if index > 0}<h3 class="sub">{member[lang]}</h3>{/if}
+        {#if index > 0}
+          <div class="sub-head">
+            <h3 class="sub">{member[lang]}</h3>
+            <!-- A part that stands in the text by itself (code in the text) has places of its own. -->
+            <PlaceStepper element={member.id} name={member[lang]} />
+          </div>
+        {/if}
         {#if spaced || (index > 0 && head)}
           <div class="rows lead">
             {#if spaced}{@render row(member, gap!)}{/if}
@@ -1072,14 +1080,19 @@
   }
   /* A part of an element shown under it (the source of an epigraph, a caption): its name under a
      hairline, then its sections. */
-  .sub {
-    margin: 0;
+  .sub-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-8);
     padding: var(--sp-16) 0 var(--sp-12);
     border-top: 1px solid var(--color-separator);
+  }
+  .sub {
+    margin: 0;
     color: var(--color-label);
     font: var(--type-title);
   }
-  .sub + :global(.section) {
+  .sub-head + :global(.section) {
     padding-top: 0;
   }
   .space .span path {

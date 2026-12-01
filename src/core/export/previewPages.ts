@@ -51,14 +51,20 @@ export const OUTLINE_QUERY = `{
 /** Longest text kept of a heading: the outline shows one line. */
 const MAX_TEXT = 300
 
+const parsed = (json: string): unknown => {
+  try {
+    return JSON.parse(json) as unknown
+  } catch {
+    return null
+  }
+}
+
 /** The outline from what `typst eval` printed; entries on pages the preview does not have are dropped, and anything unreadable gives none. */
 export function parseOutline(json: string, pages: number): OutlineEntry[] {
-  let value: unknown
-  try {
-    value = JSON.parse(json)
-  } catch {
-    return []
-  }
+  return outlineOf(parsed(json), pages)
+}
+
+function outlineOf(value: unknown, pages: number): OutlineEntry[] {
   if (!Array.isArray(value)) return []
   const out: OutlineEntry[] = []
   for (const item of value as unknown[]) {
@@ -79,4 +85,159 @@ export function parseOutline(json: string, pages: number): OutlineEntry[] {
     })
   }
   return out
+}
+
+/**
+ * Where an element of the template stands in the compiled document: the page (from 1) and the point
+ * on it, in points from its top left corner. The point of something in a line (a footnote's mark, a
+ * citation) is its start on the baseline; that of a block (a heading, a table) its top left corner.
+ */
+export interface Place {
+  page: number
+  x: number
+  y: number
+  inline: boolean
+}
+
+/**
+ * The elements of a template whose places in the document are listed, so the template editor can
+ * count them and lead to each: the ones a document has here and there. What is on every page (the
+ * header, the page number), what there is once at a known place (the title page) and what is a part
+ * of another (a caption) has none.
+ */
+export const PLACED_ELEMENTS = [
+  'heading',
+  'heading_1',
+  'heading_2',
+  'heading_3',
+  'heading_4',
+  'initial',
+  'list',
+  'terms',
+  'quote_inline',
+  'quote',
+  'epigraph',
+  'translation',
+  'divider',
+  'figure',
+  'table',
+  'references',
+  'citations',
+  'footnote',
+  'contents',
+  'bibliography',
+  'code',
+  'code_inline',
+  'equation',
+  'link',
+  'highlight',
+] as const
+
+/**
+ * Typst code that lists the places of those elements in the compiled document, as `typst eval --in`
+ * gives it: for each element a list of `(page, x, y, inline)`, in the order of the text.
+ *
+ * - What the engine draws anew from an element (a table, a term list) is found twice at one point:
+ *   `apart` keeps one of them. Not among the block quotes, where a translation has no room of its
+ *   own and so stands at the point of what follows it.
+ * - A list in a list is a part of it, and an image in a figure is the figure: `outer` leaves out
+ *   what the one before holds. A list in a list is not an element of its own in what is written (its
+ *   items stand in the item above), so `runs` counts the rows of items.
+ * - A translation is set with its original, so it stands where the block quote before it does.
+ * - A heading below the fourth level is set as the fourth; a link to a place in the text is a
+ *   reference, as a reference with no element is a citation; the ground of code in the text is a
+ *   highlight the engine makes, not one of the writer's.
+ */
+export const PLACES_QUERY = `{
+  let at(it) = { let p = it.location().position(); (p.page, p.x.pt(), p.y.pt()) }
+  let apart(found) = { let out = (); for it in found { if out.len() == 0 or at(out.last()) != at(it) { out.push(it) } }; out }
+  let items = (list.item, enum.item)
+  let gaps = ([ ].func(), parbreak)
+  let runs(it) = if type(it) != content { 0 } else if it.func() in items { 1 + runs(it.body) } else if it.func() in (list, enum) { 1 + it.children.map(c => if type(c) == content and c.has("body") { runs(c.body) } else { runs(c) }).sum(default: 0) } else if it.has("children") { let n = 0; let last = none; for c in it.children { if type(c) == content and c.func() in items { if c.func() != last { n += 1 }; last = c.func(); n += runs(c.body) } else if type(c) != content or c.func() not in gaps { last = none; n += runs(c) } }; n } else if it.has("body") { runs(it.body) } else if it.has("child") { runs(it.child) } else if it.has("description") { runs(it.description) } else { 0 }
+  let images(it) = if type(it) != content { 0 } else if it.func() == image { 1 } else if it.has("children") { it.children.map(images).sum(default: 0) } else if it.has("body") { images(it.body) } else if it.has("child") { images(it.child) } else { 0 }
+  let outer(found, kinds, holds) = { let out = (); let skip = 0; for it in apart(found) { if skip > 0 and it.func() in kinds { skip -= 1 } else { out.push(it); skip += holds(it) } }; out }
+  let block(found) = apart(found).map(it => at(it) + (false,))
+  let inline(found) = apart(found).map(it => at(it) + (true,))
+  let marked(it) = it.at("label", default: none)
+  let quotes = query(quote.where(block: true))
+  (
+    heading: block(query(heading)),
+    heading_1: block(query(heading.where(level: 1))),
+    heading_2: block(query(heading.where(level: 2))),
+    heading_3: block(query(heading.where(level: 3))),
+    heading_4: block(query(heading).filter(h => h.level >= 4)),
+    initial: block(query(<ezetta-initial>)),
+    list: block(outer(query(selector(list).or(enum)), (list, enum), it => runs(it) - 1)),
+    terms: block(query(terms)),
+    quote_inline: inline(query(quote.where(block: false))),
+    quote: block(quotes.filter(q => marked(q) not in (<epigraph>, <translation>))),
+    epigraph: block(quotes.filter(q => marked(q) == <epigraph>)),
+    translation: block(quotes.enumerate().filter(((i, q)) => marked(q) == <translation>).map(((i, q)) => quotes.at(calc.max(i - 1, 0)))),
+    divider: block(query(<divider>)),
+    figure: block(outer(query(selector(figure.where(kind: image)).or(image)), (image,), it => if it.func() == figure { images(it.body) } else { 0 })),
+    table: block(query(table)),
+    references: inline(query(selector(ref).or(link)).filter(r => if r.func() == ref { r.element != none } else { type(r.dest) == label })),
+    citations: inline(query(cite)),
+    footnote: inline(query(footnote)),
+    contents: block(query(outline)),
+    bibliography: block(query(bibliography)),
+    code: block(query(raw.where(block: true))),
+    code_inline: inline(query(raw.where(block: false))),
+    equation: apart(query(math.equation)).map(e => at(e) + (not e.block,)),
+    link: inline(query(link).filter(l => type(l.dest) == str)),
+    highlight: inline(query(highlight).filter(h => not (type(h.body) == content and h.body.func() == raw))),
+  )
+}`
+
+/** Both at once, so the document is laid out once for them: `(outline: …, places: …)`. */
+export const PAGES_QUERY = `(outline: ${OUTLINE_QUERY}, places: ${PLACES_QUERY})`
+
+/** Most places kept of one element: more than a long book has footnotes. */
+const MAX_PLACES = 5000
+
+/** The places of one element from the list `typst eval` printed; what is not a place on a page the preview has is dropped. */
+function placesOf(value: unknown, sizes: readonly PageSize[]): Place[] {
+  if (!Array.isArray(value)) return []
+  const out: Place[] = []
+  for (const item of value as unknown[]) {
+    if (out.length >= MAX_PLACES) break
+    if (!Array.isArray(item)) continue
+    const [page, x, y, inline] = item as unknown[]
+    if (typeof page !== 'number' || !Number.isInteger(page)) continue
+    const size = sizes[page - 1]
+    if (!size) continue
+    if (typeof x !== 'number' || !Number.isFinite(x)) continue
+    if (typeof y !== 'number' || !Number.isFinite(y)) continue
+    out.push({
+      page,
+      x: Math.min(Math.max(0, x), size.width),
+      y: Math.min(Math.max(0, y), size.height),
+      inline: inline === true,
+    })
+  }
+  return out
+}
+
+/** The elements' places by element, for the ones that are listed. */
+export type Places = Partial<Record<(typeof PLACED_ELEMENTS)[number], Place[]>>
+
+/**
+ * The outline and the elements' places from what `typst eval` printed for `PAGES_QUERY`. Anything
+ * unreadable gives no outline and no places at all, so an element that was not counted is told from
+ * one the document does not have.
+ */
+export function parsePages(
+  json: string,
+  sizes: readonly PageSize[],
+): { outline: OutlineEntry[]; places: Places } {
+  const value = parsed(json)
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return { outline: [], places: {} }
+  const { outline, places: listed } = value as Record<string, unknown>
+  const places: Places = {}
+  if (typeof listed === 'object' && listed !== null && !Array.isArray(listed))
+    for (const id of PLACED_ELEMENTS)
+      if (Object.hasOwn(listed, id))
+        places[id] = placesOf((listed as Record<string, unknown>)[id], sizes)
+  return { outline: outlineOf(outline, sizes.length), places }
 }

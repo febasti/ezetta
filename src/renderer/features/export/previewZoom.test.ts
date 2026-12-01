@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { headingAt, pageAt, scaleOf, stepZoom } from './previewZoom'
+import { headingAt, pageAt, scaleOf, stepPlace, stepZoom } from './previewZoom'
 
 const A4 = { width: 595.28, height: 841.89 }
 
@@ -64,5 +64,39 @@ describe('headingAt', () => {
     expect(headingAt(entries, 2, 100)).toBe(0)
     expect(headingAt(entries, 3, 0)).toBe(1)
     expect(headingAt(entries, 9, 0)).toBe(2)
+  })
+})
+
+describe('stepPlace', () => {
+  const places = [
+    { page: 2, y: 100 },
+    { page: 2, y: 400 },
+    { page: 5, y: 50 },
+  ]
+  const top = { page: 1, y: 0 }
+
+  it('goes on from the place shown last, and round again past the ends', () => {
+    expect(stepPlace(places, 0, 1, top)).toBe(1)
+    expect(stepPlace(places, 2, 1, top)).toBe(0)
+    expect(stepPlace(places, 1, -1, top)).toBe(0)
+    expect(stepPlace(places, 0, -1, top)).toBe(2)
+  })
+
+  it('starts from where the pages are', () => {
+    expect(stepPlace(places, null, 1, top)).toBe(0)
+    expect(stepPlace(places, null, 1, { page: 2, y: 100 })).toBe(0)
+    expect(stepPlace(places, null, 1, { page: 2, y: 101 })).toBe(1)
+    expect(stepPlace(places, null, 1, { page: 3, y: 0 })).toBe(2)
+    expect(stepPlace(places, null, -1, { page: 3, y: 0 })).toBe(1)
+    expect(stepPlace(places, null, -1, { page: 2, y: 100 })).toBe(2)
+    // Past the last place the next is the first again; the end of the last page is below all.
+    expect(stepPlace(places, null, 1, { page: 5, y: Number.POSITIVE_INFINITY })).toBe(0)
+    expect(stepPlace(places, null, -1, { page: 5, y: Number.POSITIVE_INFINITY })).toBe(2)
+  })
+
+  it('starts anew from a place the list no longer has, and has none in an empty list', () => {
+    expect(stepPlace(places, 7, 1, { page: 3, y: 0 })).toBe(2)
+    expect(stepPlace([], null, 1, top)).toBe(-1)
+    expect(stepPlace([], 0, -1, top)).toBe(-1)
   })
 })

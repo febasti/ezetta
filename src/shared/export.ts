@@ -145,9 +145,15 @@ export const outlineEntrySchema = z
   })
   .strict()
 
+/** Where an element of the template stands on the preview's pages: the page and the point on it, in points. */
+export const placeSchema = z
+  .object({ page: z.number().int(), x: z.number(), y: z.number(), inline: z.boolean() })
+  .strict()
+
 /**
  * The preview: the pages of the project made as SVG images in the project's `_build/preview`
- * folder, served like the project's other images, with the size of each and the headings on them.
+ * folder, served like the project's other images, with the size of each, the headings on them and
+ * the places of the template's elements.
  * `stamp` changes with every refresh, so a page is not taken from the cache. `superseded`: a newer
  * refresh was asked for while this one ran.
  */
@@ -158,6 +164,8 @@ export const exportPreviewSchema = z.discriminatedUnion('ok', [
       pages: z.number(),
       sizes: z.array(pageSizeSchema),
       outline: z.array(outlineEntrySchema),
+      /** By element of the template; an element that was not counted has no entry. */
+      places: z.record(z.string().max(40), z.array(placeSchema)),
       stamp: z.string(),
       diagnostics: z.array(diagnosticSchema),
     })

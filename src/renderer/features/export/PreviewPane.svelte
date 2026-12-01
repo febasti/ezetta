@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
@@ -42,6 +42,18 @@
   let currentY = $state(0)
   /** Where a click in the sidebar went: it stays the page in view until the desk is scrolled away (at the end of the column a page cannot come up to the top). */
   let jumped: { top: number; page: number; y: number } | null = null
+  /**
+   * The mark on the place the template editor led to, in pixels of the desk: a line across its page
+   * at the place's height (`left`, `top`, `width`) with a dot where the place begins (`dot`, from
+   * the line's left end). There for a moment.
+   */
+  let here = $state<{
+    left: number
+    top: number
+    width: number
+    dot: number
+    serial: number
+  } | null>(null)
 
   const ready = $derived(preview.status === 'ready' && preview.sizes.length > 0)
   const scale = $derived(scaleOf(ui.previewZoom, preview.sizes, room))
@@ -136,6 +148,7 @@
     if (jumped && Math.abs(desk.scrollTop - jumped.top) <= 2) {
       current = jumped.page
       currentY = jumped.y
+      said()
       return
     }
     jumped = null
@@ -151,6 +164,11 @@
         )
     current = i
     currentY = end ? Number.POSITIVE_INFINITY : Math.max(0, probe - pages[i]!.offsetTop)
+    said()
+  }
+  /** Tells the store where the pages are, for a first step to an element's place. */
+  function said(): void {
+    preview.view = { page: current + 1, y: currentY / (PX_PER_PT * scale) }
   }
   let tracking = 0
   const onScroll = (): void => {
@@ -255,6 +273,59 @@
     jumped = { top: desk.scrollTop, page, y: y * PX_PER_PT * scale + 1 }
     track()
   }
+
+  /** How long the mark on a place stays before it fades, and how long it fades, in milliseconds (as in the style). */
+  const MARK_MS = 1000
+  const MARK_FADE_MS = 300
+  /** The marks made so far: each has its number, so one's end does not take the next away. */
+  let marks = 0
+  /**
+   * How far the line is from a place's point, in points down the page: under the baseline of what
+   * stands in a line, and just over the top of a block (how high a block is, the pages do not say).
+   */
+  const LINE_AT = { inline: 2.5, block: -1.5 }
+
+  /**
+   * Shows a place of an element (the template editor's arrows): the pages move only when the place
+   * is not well in view, to bring it into the upper part, and a line across the page with a dot at
+   * the place's start marks it for a moment.
+   */
+  function show(place: { page: number; x: number; y: number; inline: boolean }): void {
+    const p = pageElements()[place.page - 1]
+    if (!desk || !p) return
+    const px = PX_PER_PT * scale
+    const dot = Math.min(p.offsetWidth, Math.max(0, place.x * px))
+    const top = p.offsetTop + (place.y + (place.inline ? LINE_AT.inline : LINE_AT.block)) * px
+    const down = top - desk.scrollTop
+    if (down < desk.clientHeight * 0.1 || down > desk.clientHeight * 0.7)
+      desk.scrollTop = Math.max(0, top - desk.clientHeight * 0.3)
+    // On a page wider than the desk, the place's start is brought into view.
+    const along = p.offsetLeft + dot - desk.scrollLeft
+    if (along < 24 || along > desk.clientWidth - 24)
+      desk.scrollLeft = Math.max(0, p.offsetLeft + dot - desk.clientWidth / 2)
+    // The place's page is the one in view, though the view's top may still be on the page before.
+    jumped = { top: desk.scrollTop, page: place.page - 1, y: place.y * px + 1 }
+    track()
+    marks += 1
+    const mine = marks
+    here = { left: p.offsetLeft, top, width: p.offsetWidth, dot, serial: mine }
+    window.setTimeout(() => {
+      if (here?.serial === mine) here = null
+    }, MARK_MS + MARK_FADE_MS)
+  }
+  // A wish of the template editor's: `serial` tells one from the next, and nothing else is watched.
+  let shown = 0
+  $effect(() => {
+    const target = preview.target
+    if (!target || target.serial === shown || !ready) return
+    shown = target.serial
+    untrack(() => show(target))
+  })
+  // The mark is in pixels of the pages as they were: at another size it is gone.
+  $effect(() => {
+    void scale
+    untrack(() => (here = null))
+  })
 
   /** In the sidebar's pages the arrow keys go to the page before or after. */
   function onThumbKey(event: KeyboardEvent, page: number): void {
@@ -430,6 +501,18 @@
             />
           {/each}
         </div>
+        {#if here}
+          {#key here.serial}
+            <span
+              class="here"
+              style:left="{here.left}px"
+              style:top="{here.top}px"
+              style:width="{here.width}px"
+            >
+              <span class="dot" style:left="{here.dot}px"></span>
+            </span>
+          {/key}
+        {/if}
       {:else}
         <p class="empty">{project.snapshot ? i18n.t('preview.loading') : ''}</p>
       {/if}
@@ -589,6 +672,33 @@
     flex: none;
     background: var(--color-paper);
     box-shadow: var(--shadow-paper);
+  }
+  /* The mark on a place the template editor led to: a hairline across its page at the place's
+     height and a dot where the place begins. It stands for a second, then fades. */
+  .here {
+    position: absolute;
+    height: 1px;
+    background: var(--color-accent);
+    pointer-events: none;
+    animation: here 1.3s linear forwards;
+  }
+  .dot {
+    position: absolute;
+    top: 50%;
+    width: var(--sp-8);
+    height: var(--sp-8);
+    margin: calc(var(--sp-8) / -2) 0 0 calc(var(--sp-8) / -2);
+    border-radius: 50%;
+    background: var(--color-accent);
+  }
+  @keyframes here {
+    0%,
+    77% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
   }
   .empty {
     margin: var(--sp-24);
