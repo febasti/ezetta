@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
+import type { ElectronApplication } from '@playwright/test'
 import { createSandbox, launch, quietFor } from './helpers'
 import type { Sandbox } from './helpers'
 
@@ -87,11 +88,21 @@ test('a second start with the same data folder ends, and the first goes on', asy
         env: { ...process.env, EZETTA_BACKGROUND: '1', EZETTA_PROJECT: sandbox.projectDir },
       })
       .catch(() => null) // it was gone before the test could reach it
-    if (second) {
+    // Its process is asked for once: when it has ended, Playwright lets go of the app and can no
+    // longer say which process it was (asking then is an error, which failed this test now and
+    // then).
+    let ended: ReturnType<ElectronApplication['process']> | null = null
+    try {
+      ended = second?.process() ?? null
+    } catch {
+      // it ended in the meantime
+    }
+    if (ended) {
+      const child = ended
       try {
-        await expect.poll(() => second.process().exitCode, { timeout: 10_000 }).not.toBeNull()
+        await expect.poll(() => child.exitCode, { timeout: 10_000 }).not.toBeNull()
       } finally {
-        second.process().kill()
+        child.kill()
       }
     }
     expect(app.windows()).toHaveLength(1)
