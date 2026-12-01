@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD } from './helpers'
+import { AUTOSAVE_SETTLE_MS, createSandbox, launchAt, MOD, quietFor } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -145,8 +145,12 @@ test('a new comment beside the text opens its card, and one left empty is gone',
     await expect(field(page)).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(cards(page)).toHaveCount(3)
+    // What counts is the file once the saving is done. Until then it may get the text with the
+    // empty comment: an autosave that began before the card was left writes what was there then,
+    // and on a slow disk that lands after the card is gone.
+    await quietFor(page, AUTOSAVE_SETTLE_MS)
     await expect.poll(read).toContain('Und ein Wort mehr./* Schluss fehlt */\n')
-    expect(await read()).not.toContain('/*  */')
+    await expect.poll(read).not.toContain('/*  */')
     // So is one that is left for another card.
     await tool(page, 'Kommentar').click()
     await expect(cards(page)).toHaveCount(4)
