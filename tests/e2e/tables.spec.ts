@@ -528,7 +528,10 @@ test('cells chosen with Shift are merged from the toolbar, and a merged cell is 
     await cell(page, 1, 0).click()
     await expect(merge).toBeDisabled()
     await expect(split).toBeDisabled()
-    // A press on a button that is off leaves the cell and its toolbar as they are.
+    // A press on a button that is off leaves the cell and its toolbar as they are. The toolbar is
+    // put in its place a moment after it is made, and a press that does not wait for the button
+    // to take one (it is off) has to wait for that itself.
+    await expect(merge).toBeInViewport()
     await merge.click({ force: true })
     await expect(field(page, 1, 0)).toBeFocused()
     await expect(toolbar(page)).toBeVisible()
