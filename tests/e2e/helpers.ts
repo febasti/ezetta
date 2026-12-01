@@ -106,11 +106,28 @@ export async function settingsFile(
   return JSON.parse(text) as { theme?: string; view?: Record<string, unknown> }
 }
 
+/**
+ * Starts the app. On Linux the display server of a test run now and then takes no further program
+ * for a moment, with many apps starting and ending at once ("Missing X server or $DISPLAY"): that
+ * start is tried once more. Any other start that fails is the app's own, and fails the test.
+ */
+async function launchElectron(
+  options: Parameters<typeof electron.launch>[0],
+): Promise<ElectronApplication> {
+  try {
+    return await electron.launch(options)
+  } catch (cause) {
+    if (!String(cause).includes('Missing X server')) throw cause
+    await new Promise((done) => setTimeout(done, 1000))
+    return electron.launch(options)
+  }
+}
+
 export async function launch(
   sandbox: Sandbox,
   options: { project?: boolean; env?: Record<string, string> } = {},
 ): Promise<{ app: ElectronApplication; page: Page }> {
-  const app = await electron.launch({
+  const app = await launchElectron({
     // The tests read the interface in German, which the app chooses by the system's languages;
     // a machine that has only English (a CI service, say) would show English.
     args: [resolve('.'), `--user-data-dir=${sandbox.userData}`, '--lang=de'],
