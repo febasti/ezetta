@@ -285,13 +285,12 @@ export const ipc = {
     /**
      * What the window keeps from one start to the next (`shared/settings.ts`), read once when the
      * page loads, before it draws. `theme` is the one the main process knows of itself
-     * (`setAppearance`). `values` is null when none were ever saved here: the page then carries
-     * over what an earlier version kept in the browser's own storage.
+     * (`setAppearance`).
      */
     viewSettings: defineInvoke(
       'app:view-settings',
       empty,
-      z.object({ theme: appTheme.nullable(), values: viewValuesSchema.nullable() }).strict(),
+      z.object({ theme: appTheme.nullable(), values: viewValuesSchema }).strict(),
     ),
     /** Saves some of these values; null takes one out. */
     setViewSettings: defineInvoke(

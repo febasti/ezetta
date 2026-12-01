@@ -44,7 +44,7 @@ class FakeStorage implements Storage {
 type Theme = 'light' | 'dark' | 'sepia' | 'system'
 
 /** The main process, as far as the settings ask it: what it has, and every change it was sent. */
-function mainProcess(has: { theme?: Theme | null; values: ViewValues | null }) {
+function mainProcess(has: { theme?: Theme | null; values: ViewValues }) {
   const sent: ViewValues[] = []
   let fail: 'io' | 'invalid_request' | null = null
   const ok = <T>(value: T): Result<T> => ({ ok: true, value })
@@ -246,8 +246,8 @@ describe('what an earlier version kept in the browser storage', () => {
     expect(carriedOver(old)).toEqual({ locale: 'de' })
   })
 
-  it('is carried over once, saved in one piece, and then taken out of the storage', async () => {
-    const main = mainProcess({ theme: 'dark', values: null })
+  it('is carried over, saved in one piece, and then taken out of the storage', async () => {
+    const main = mainProcess({ theme: 'dark', values: {} })
     const old = new FakeStorage({ ...OLD, 'some-library': 'its own' })
     await loadSettings(main.api, old)
     // There at once, before anything is saved.
@@ -260,16 +260,48 @@ describe('what an earlier version kept in the browser storage', () => {
     expect(old.all()).toEqual({ 'some-library': 'its own' })
   })
 
-  it('makes the list also when there was nothing to carry over', async () => {
-    const main = mainProcess({ values: null })
-    await loadSettings(main.api, new FakeStorage())
+  it('asks nothing of the main process when the storage holds nothing of the app', async () => {
+    const main = mainProcess({ values: { locale: 'de' } })
+    const old = new FakeStorage({ 'some-library': 'its own' })
+    await loadSettings(main.api, old)
     await vi.runAllTimersAsync()
-    expect(main.sent).toEqual([{}])
+    expect(main.sent).toEqual([])
+    expect(stored('locale')).toBe('de')
+    expect(old.all()).toEqual({ 'some-library': 'its own' })
+    await loadSettings(main.api, null)
+    await vi.runAllTimersAsync()
+    expect(main.sent).toEqual([])
   })
 
-  it('stays in the storage while it could not be saved, and counts for this run', async () => {
+  it('is carried over also when the settings file has values already', async () => {
+    // The file is one for the app, the storage one for each way the app is run: a development
+    // build ran this version first and left its values, then the installed app starts, with the
+    // storage the writer's own choices are in.
+    const main = mainProcess({ values: { locale: 'de', 'font-size': 17, 'ui.sheetsWidth': 300 } })
+    const old = new FakeStorage(OLD)
+    await loadSettings(main.api, old)
+    // What this storage holds counts; what only the file has stays.
+    expect(stored('locale')).toBe('en')
+    expect(stored('font-size')).toBe('19')
+    expect(stored('ui.sheetsWidth')).toBe(300)
+    await vi.runAllTimersAsync()
+    expect(main.sent).toEqual([CARRIED])
+    expect(old.all()).toEqual({})
+  })
+
+  it('takes a theme alone out of the storage without a word to the main process', async () => {
+    const main = mainProcess({ theme: 'light', values: {} })
+    const old = new FakeStorage({ theme: 'dark' })
+    await loadSettings(main.api, old)
+    await vi.runAllTimersAsync()
+    expect(storedTheme()).toBe('light')
+    expect(main.sent).toEqual([])
+    expect(old.all()).toEqual({})
+  })
+
+  it('stays in the storage until it is saved, and goes along with the next change', async () => {
     quiet()
-    const main = mainProcess({ values: null })
+    const main = mainProcess({ values: {} })
     main.failWith('io')
     const old = new FakeStorage(OLD)
     await loadSettings(main.api, old)
@@ -277,20 +309,36 @@ describe('what an earlier version kept in the browser storage', () => {
     expect(stored('locale')).toBe('en')
     expect(old.all()).toEqual(OLD)
     expect(main.sent).toEqual([])
+    // The writer changes a size while the disk is still full, and another setting after it.
+    persist('font-size', 21)
+    await vi.runAllTimersAsync()
+    expect(old.all()).toEqual(OLD)
+    main.failWith(null)
+    persist('ui.typewriter', true)
+    await vi.runAllTimersAsync()
+    // All of it in one piece, the size as the writer set it, and only now the storage is cleared.
+    expect(main.sent).toEqual([{ ...CARRIED, 'font-size': 21, 'ui.typewriter': true }])
+    expect(old.all()).toEqual({})
   })
 
-  it('is not looked at once the settings file has a list, even an empty one', async () => {
+  it('does not clear the storage for a later change while its own values wait', async () => {
+    quiet()
     const main = mainProcess({ values: {} })
-    const old = new FakeStorage(OLD)
+    const old = new FakeStorage({ locale: 'en' })
+    main.failWith('io')
     await loadSettings(main.api, old)
+    // A change is sent while the carried values could not be written and wait for the next one.
     await vi.runAllTimersAsync()
-    expect(stored('locale')).toBeUndefined()
-    expect(old.all()).toEqual(OLD)
-    expect(main.sent).toEqual([])
+    main.failWith(null)
+    expect(old.all()).toEqual({ locale: 'en' })
+    persist('ui.typewriter', true)
+    await flushSettings()
+    expect(main.sent).toEqual([{ locale: 'en', 'ui.typewriter': true }])
+    expect(old.all()).toEqual({})
   })
 
   it('carries over only what the settings file takes, so that the rest is saved', async () => {
-    const main = mainProcess({ values: null })
+    const main = mainProcess({ values: {} })
     const old = new FakeStorage({
       locale: 'en',
       'ui.deep': '{"a":{"b":{"c":{"d":1}}}}',
@@ -300,17 +348,19 @@ describe('what an earlier version kept in the browser storage', () => {
     await vi.runAllTimersAsync()
     expect(main.sent).toEqual([{ locale: 'en', 'ui.groupsWidth': 240 }])
     expect(stored('ui.deep')).toBeUndefined()
+    // What could not be carried over is not kept in the storage for ever either.
+    expect(old.all()).toEqual({})
   })
 
   it('does not stop the start when the storage cannot be read', async () => {
-    const main = mainProcess({ values: null })
+    const main = mainProcess({ values: { locale: 'de' } })
     const broken = new FakeStorage(OLD)
     broken.key = () => {
       throw new Error('SecurityError')
     }
     await loadSettings(main.api, broken)
     await vi.runAllTimersAsync()
-    expect(stored('locale')).toBeUndefined()
-    expect(main.sent).toEqual([{}])
+    expect(stored('locale')).toBe('de')
+    expect(main.sent).toEqual([])
   })
 })

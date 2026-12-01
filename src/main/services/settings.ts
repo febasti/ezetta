@@ -68,8 +68,8 @@ export class SettingsStore {
   private reopenLast = false
   /** What names this computer in the versions of a project (see `ProjectHistory`). */
   private computer: string | null = null
-  /** What the window keeps. Null while none was ever saved here (a file from before it had any). */
-  private view: ViewSettings | null = null
+  /** What the window keeps. */
+  private view: ViewSettings = {}
   /** What a later version of the app wrote into the file: kept as it is, and written back. */
   private extra: Record<string, unknown> = {}
   private readonly file: string
@@ -139,11 +139,9 @@ export class SettingsStore {
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
       const view = (data as { view?: unknown }).view
-      this.view = null
-      if (view && typeof view === 'object' && !Array.isArray(view)) {
-        this.view = {}
+      this.view = {}
+      if (view && typeof view === 'object' && !Array.isArray(view))
         for (const [name, value] of Object.entries(view)) put(this.view, name, value)
-      }
       this.extra = {}
       for (const [name, value] of Object.entries(data))
         if (!KNOWN.includes(name)) put(this.extra, name, value)
@@ -155,7 +153,7 @@ export class SettingsStore {
       this.theme = null
       this.reopenLast = false
       this.computer = null
-      this.view = null
+      this.view = {}
       this.extra = {}
       // An empty file holds nothing to keep.
       if (text.trim() !== '') await this.setAside(cause)
@@ -205,20 +203,20 @@ export class SettingsStore {
     await this.save()
   }
 
-  /** What the window keeps, or null when none was ever saved here. */
-  viewSettings(): Readonly<ViewSettings> | null {
+  /** What the window keeps. */
+  viewSettings(): Readonly<ViewSettings> {
     return this.view
   }
 
   /**
-   * Sets some of the window's values; null takes one out. An empty change still makes the list.
-   * False, and nothing is changed, when the list would become more than the file keeps: each
-   * change is checked where it comes in, but many of them must not add up without end.
+   * Sets some of the window's values; null takes one out. False, and nothing is changed, when the
+   * list would become more than the file keeps: each change is checked where it comes in, but
+   * many of them must not add up without end.
    */
   async setViewSettings(values: Readonly<ViewSettings>): Promise<boolean> {
     const next: ViewSettings = {}
-    for (const [name, value] of Object.entries(this.view ?? {})) put(next, name, value)
-    let changed = this.view === null
+    for (const [name, value] of Object.entries(this.view)) put(next, name, value)
+    let changed = false
     for (const [name, value] of Object.entries(values)) {
       const before = own(next, name)
       if (value === null) {
@@ -302,7 +300,7 @@ export class SettingsStore {
             theme: this.theme,
             reopenLast: this.reopenLast,
             computer: this.computer,
-            ...(this.view ? { view: this.view } : {}),
+            view: this.view,
           },
           null,
           2,

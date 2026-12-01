@@ -160,11 +160,14 @@ test('what the writer chose is in the settings file, and there at the next start
   }
 })
 
-test('settings an earlier version kept in the browser storage are carried over, once', async () => {
-  const file = join(sandbox.userData, 'settings.json')
+test('settings an earlier version kept in the browser storage are carried over, also into a settings file that has some', async () => {
   const first = await launch(sandbox)
   try {
-    await expect.poll(async () => (await settingsFile(sandbox)).view).toBeDefined()
+    // The settings file may have values already: it is one for the app, and a development build
+    // that ran this version before has left its own there.
+    await first.page.evaluate(() =>
+      window.api.app.setViewSettings({ values: { locale: 'de', 'ui.sheetsWidth': 300 } }),
+    )
     // What a version before this one left in the page's own storage.
     await first.page.evaluate(() => {
       localStorage.setItem('locale', 'en')
@@ -179,10 +182,6 @@ test('settings an earlier version kept in the browser storage are carried over, 
   } finally {
     await first.app.close()
   }
-  // And its settings file, which said nothing of the window.
-  const before = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
-  delete before['view']
-  await writeFile(file, JSON.stringify(before))
 
   const second = await launch(sandbox)
   try {
@@ -197,7 +196,9 @@ test('settings an earlier version kept in the browser storage are carried over, 
     await expect
       .poll(async () => (await settingsFile(sandbox)).view)
       .toMatchObject({
+        // The storage's word counts where both had one; what only the file had stays.
         locale: 'en',
+        'ui.sheetsWidth': 300,
         'font-size': '21',
         'ui.rightSidebarVisible': true,
         'ui.rightTab': 'stats',
@@ -207,14 +208,11 @@ test('settings an earlier version kept in the browser storage are carried over, 
     await expect
       .poll(() => second.page.evaluate(() => Object.keys(localStorage).sort()))
       .toEqual(['not-the-apps'])
-    // A size chosen now is kept as a number, in place of the text of before.
-    await second.page.keyboard.press(`${MOD}+,`)
-    await expect(second.page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   } finally {
     await second.app.close()
   }
 
-  // The next start reads the file, and the storage is not looked at again.
+  // The next start has them from the file; the storage has nothing more to say.
   const third = await launch(sandbox)
   try {
     await expect(third.page.locator('html')).toHaveAttribute('lang', 'en')

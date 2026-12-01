@@ -115,15 +115,14 @@ describe('SettingsStore', () => {
 })
 
 describe('what the window keeps', () => {
-  it('is nothing known until it is saved once, also as an empty list', async () => {
+  it('is nothing at first, and a change of nothing writes no file', async () => {
     const store = await loaded()
-    expect(store.viewSettings()).toBeNull()
+    expect(store.viewSettings()).toEqual({})
+    expect(await store.setViewSettings({})).toBe(true)
+    expect(await store.setViewSettings({ 'ui.gone': null })).toBe(true)
+    expect(await readdir(dir)).toEqual([])
     // A file from before the window kept anything here says nothing of it.
-    await store.addPersonalWord('Schorn')
-    expect((await loaded()).viewSettings()).toBeNull()
-    expect(JSON.parse(await readFile(file(), 'utf8'))).not.toHaveProperty('view')
-    // The first save makes the list, with nothing in it when there is nothing.
-    await store.setViewSettings({})
+    await writeFile(file(), JSON.stringify({ words: ['gut'] }))
     expect((await loaded()).viewSettings()).toEqual({})
   })
 
@@ -163,7 +162,6 @@ describe('what the window keeps', () => {
 
   it('holds a value under any name, also one that every object has', async () => {
     const store = await loaded()
-    expect(store.viewSettings()).toBeNull()
     await store.setViewSettings({ constructor: 'c', toString: 't' })
     const again = await loaded()
     expect(again.viewSettings()).toEqual({ constructor: 'c', toString: 't' })
@@ -192,7 +190,7 @@ describe('what the window keeps', () => {
     for (const view of ['text', 7, ['a'], null]) {
       await writeFile(file(), JSON.stringify({ words: ['gut'], view }))
       const store = await loaded()
-      expect(store.viewSettings()).toBeNull()
+      expect(store.viewSettings()).toEqual({})
       expect(store.personalWords()).toEqual(['gut'])
     }
   })
@@ -233,6 +231,6 @@ describe('what a later version of the app wrote into the file', () => {
     await store.addPersonalWord('neu')
     const written = JSON.parse(await readFile(file(), 'utf8')) as Record<string, unknown>
     expect(written).not.toHaveProperty('sync')
-    expect(written).not.toHaveProperty('view')
+    expect(written['view']).toEqual({})
   })
 })

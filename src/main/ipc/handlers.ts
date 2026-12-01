@@ -110,13 +110,10 @@ export function createHandlers({
         revealLog()
         return {}
       },
-      viewSettings: () => {
-        const values = settings.viewSettings()
-        return {
-          theme: settings.appTheme(),
-          values: values === null ? null : readableViewValues(values),
-        }
-      },
+      viewSettings: () => ({
+        theme: settings.appTheme(),
+        values: readableViewValues(settings.viewSettings()),
+      }),
       setViewSettings: async ({ values }) => {
         if (!(await settings.setViewSettings(values)))
           throw new IpcFailure('invalid_request', 'More settings than the app keeps')

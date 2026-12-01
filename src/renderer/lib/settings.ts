@@ -29,6 +29,10 @@ let pending = new Map<string, unknown>()
 let save: Save | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
 let sending: Promise<void> = Promise.resolve()
+/** Values that could not be written wait among the pending ones for the next sending. */
+let waiting = false
+/** Run once everything that was to be saved is saved (the carrying over clears the storage then). */
+let whenSaved: (() => void) | null = null
 
 /**
  * Sets what was kept, and where changes go. Without a `to` (the gallery, which is no app) the
@@ -44,6 +48,8 @@ export function startSettings(
   pending = new Map()
   if (timer) clearTimeout(timer)
   timer = null
+  waiting = false
+  whenSaved = null
   save = to
 }
 
@@ -80,17 +86,28 @@ export function flushSettings(): Promise<void> {
   timer = null
   const to = save
   if (!to || pending.size === 0) return sending
+  // This sending takes all that waits, also what an earlier one could not write.
   const batch = pending
   pending = new Map()
+  waiting = false
   sending = sending
     .then(() => to(Object.fromEntries(batch) as ViewValues))
-    .catch((cause: unknown) => {
-      console.error('[settings] not saved', cause)
-      // Not written (a full disk): it goes along with the next change, unless that one says
-      // otherwise. A change that was refused is not sent again, or no later one would be saved.
-      if (cause instanceof SettingsRefused) return
-      for (const [key, value] of batch) if (!pending.has(key)) pending.set(key, value)
-    })
+    .then(
+      () => {
+        if (waiting || !whenSaved) return
+        const done = whenSaved
+        whenSaved = null
+        done()
+      },
+      (cause: unknown) => {
+        console.error('[settings] not saved', cause)
+        // Not written (a full disk): it goes along with the next change, unless that one says
+        // otherwise. A change that was refused is not sent again, or no later one would be saved.
+        if (cause instanceof SettingsRefused) return
+        for (const [key, value] of batch) if (!pending.has(key)) pending.set(key, value)
+        waiting = true
+      },
+    )
   return sending
 }
 
@@ -145,10 +162,15 @@ export function carriedOver(old: Storage): Record<string, unknown> {
 type AppApi = Pick<EzettaApi['app'], 'viewSettings' | 'setViewSettings'>
 
 /**
- * Reads the settings from the main process, before the app is loaded. Where none were ever saved
- * there (the first start of a version that keeps them in the settings file) the ones in the
- * browser's storage are carried over, and taken out of it once they are saved. A page without the
- * app around it (the gallery) starts with nothing kept.
+ * Reads the settings from the main process, before the app is loaded. A page without the app
+ * around it (the gallery) starts with nothing kept.
+ *
+ * What an earlier version left in the browser's storage is carried over: it counts from this
+ * start on, is saved with the rest, and is taken out of the storage once it is saved. This is
+ * asked of the storage, not of the settings file, at every start: the file is one for the app,
+ * but the installed app and a development build each have a storage of their own, and each has
+ * its values carried over when it first runs this version (where both have a value, the one
+ * carried over later counts).
  */
 export async function loadSettings(api: AppApi | undefined, old: Storage | null): Promise<void> {
   if (!api) return startSettings({ theme: null, values: {} }, null)
@@ -165,26 +187,33 @@ export async function loadSettings(api: AppApi | undefined, old: Storage | null)
     return startSettings({ theme: null, values: {} }, to)
   }
   const { theme: chosen, values: kept } = read.value
-  if (kept !== null) return startSettings({ theme: chosen, values: kept }, to)
-
+  startSettings({ theme: chosen, values: kept }, to)
+  if (!old) return
+  let names: string[] = []
   let carried: ViewValues = {}
   try {
+    names = oldNames(old)
     // Only what the settings file takes: one value it refused would keep all from being saved.
-    if (old) carried = readableViewValues(carriedOver(old))
+    carried = readableViewValues(carriedOver(old))
   } catch {
     // a storage that cannot be read holds nothing to carry over
   }
-  startSettings({ theme: chosen, values: carried }, to)
-  // Saved all at once, also when there is nothing: the list is there from now on, and the
-  // storage is not asked again. Only what is saved is taken out of the storage.
-  void to(carried).then(
-    () => {
-      try {
-        if (old) for (const name of oldNames(old)) old.removeItem(name)
-      } catch {
-        // left where it is; it is not read again
-      }
-    },
-    (cause: unknown) => console.error('[settings] not carried over', cause),
-  )
+  if (names.length === 0) return
+  // Like changes the writer made just now, so that a value changed in the next moment is the
+  // newer one, and what could not be written goes along with the next change. The storage keeps
+  // its values until they are in the file.
+  for (const [key, value] of Object.entries(carried)) {
+    values.set(key, value)
+    pending.set(key, value)
+  }
+  const forget = (): void => {
+    try {
+      for (const name of names) old.removeItem(name)
+    } catch {
+      // left where it is, and carried over again at the next start
+    }
+  }
+  if (pending.size === 0) return forget() // only the theme, which the main process has
+  whenSaved = forget
+  void flushSettings()
 }
