@@ -141,6 +141,125 @@ Libertinus Math 7.051, the math font of the templates (resources/templates/fonts
   text is in resources/templates/fonts/Libertinus-OFL.txt.
   https://github.com/alerque/libertinus
 
+ET Book 001.001, a typeface of the templates (resources/templates/fonts/)
+  The typeface of Edward Tufte's books, in the OpenType files of its repository, unchanged.
+  Copyright (c) 2015 Dmitry Krasny, Bonnie Scranton, Edward Tufte. MIT License; the text is in
+  resources/templates/fonts/ETBook-MIT.txt.
+  https://github.com/edwardtufte/et-book
+
+The typefaces of the templates (resources/templates/fonts/)
+  The font files as their authors publish them through Google Fonts, unchanged but for their file
+  names. Each is under the SIL Open Font License 1.1, whose text with the font's copyright notice
+  is the file named with it, in the same folder.
+
+  Alegreya 2.009
+  Copyright 2011 The Alegreya Project Authors. Alegreya-OFL.txt
+  https://github.com/huertatipografica/Alegreya
+
+  Almendra 1.004
+  Copyright 2011-2012 Ana Sanfelippo, with Reserved Font Name 'Almendra'. Almendra-OFL.txt
+  https://github.com/google/fonts/tree/main/ofl/almendra
+
+  Andada Pro 3.003
+  Copyright 2011 The Andada Pro Project Authors. AndadaPro-OFL.txt
+  https://github.com/huertatipografica/Andada
+
+  Anton 2.116
+  Copyright 2020 The Anton Project Authors. Anton-OFL.txt
+  https://github.com/googlefonts/AntonFont
+
+  Atkinson Hyperlegible Next 2.001
+  Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors. AtkinsonHyperlegibleNext-OFL.txt
+  https://github.com/googlefonts/atkinson-hyperlegible-next
+
+
+  Baskervville 1.100
+  Copyright 2018 The Baskervville Project Authors. Baskervville-OFL.txt
+  https://github.com/anrt-type/ANRT-Baskervville
+
+  Bodoni Moda 2.005
+  Copyright 2020 The Bodoni Moda Project Authors. BodoniModa-OFL.txt
+  https://github.com/indestructible-type/Bodoni
+
+  Cardo 1.0451
+  Copyright 2002-2011 David J. Perry. Cardo-OFL.txt
+  https://github.com/google/fonts/tree/main/ofl/cardo
+
+
+  Cormorant Garamond 4.001
+  Copyright 2015 the Cormorant Project Authors. CormorantGaramond-OFL.txt
+  https://github.com/CatharsisFonts/Cormorant
+
+  Courier Prime 3.018
+  Copyright 2015 The Courier Prime Project Authors. CourierPrime-OFL.txt
+  https://github.com/quoteunquoteapps/CourierPrime
+
+  Crimson Pro 1.003
+  Copyright 2018 The Crimson Pro Project Authors. CrimsonPro-OFL.txt
+  https://github.com/Fonthausen/CrimsonPro
+
+
+  EB Garamond 1.003
+  Copyright 2017 The EB Garamond Project Authors. EBGaramond-OFL.txt
+  https://github.com/octaviopardo/EBGaramond12
+
+
+  Fraunces 1.000
+  Copyright 2018 The Fraunces Project Authors. Fraunces-OFL.txt
+  https://github.com/undercasetype/Fraunces
+
+  IBM Plex Mono 2.3
+  Copyright 2017 IBM Corp., with Reserved Font Name "Plex". IBMPlexMono-OFL.txt
+  https://github.com/IBM/plex
+
+  IBM Plex Sans 3.201
+  Copyright 2017 IBM Corp., with Reserved Font Name "Plex". IBMPlexSans-OFL.txt
+  https://github.com/IBM/plex
+
+  Inter 4.001
+  Copyright 2020 The Inter Project Authors. Inter-OFL.txt
+  https://github.com/rsms/inter
+
+  JetBrains Mono 2.211
+  Copyright 2020 The JetBrains Mono Project Authors. JetBrainsMono-OFL.txt
+  https://github.com/JetBrains/JetBrainsMono
+
+  Jost 3.710
+  Copyright 2020 The Jost Project Authors. Jost-OFL.txt
+  https://github.com/indestructible-type/Jost
+
+  League Spartan 2.002
+  Copyright 2020 The League Spartan Project Authors. LeagueSpartan-OFL.txt
+  https://github.com/theleagueof/league-spartan
+
+
+
+  Old Standard TT 3.000
+  Copyright 2011 The Old Standard Project Authors. OldStandardTT-OFL.txt
+  https://github.com/akryukov/oldstand
+
+
+  Playfair Display 1.203
+  Copyright 2017 The Playfair Display Project Authors, with Reserved Font Name
+  "Playfair Display". PlayfairDisplay-OFL.txt
+  https://github.com/clauseggers/Playfair-Display
+
+  Poiret One 1.101
+  Copyright 2011 The Poiret One Project Authors. PoiretOne-OFL.txt
+  https://github.com/alexeiva/poiretone
+
+  Source Serif 4 4.004
+  Copyright 2014 The Source Serif 4 Project Authors. SourceSerif4-OFL.txt
+  https://github.com/adobe-fonts/source-serif
+
+
+
+
+
+  Work Sans 2.012
+  Copyright 2019 The Work Sans Project Authors. WorkSans-OFL.txt
+  https://github.com/weiweihuanghuang/Work-Sans
+
 Marginalia 0.3.1, margin notes for Typst (resources/templates/marginalia.typ)
   By nleanba. Unlicense (public domain), unchanged; the text is in
   resources/templates/marginalia.UNLICENSE.
