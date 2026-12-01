@@ -1,7 +1,9 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
+  import Button from '../../ui/kit/Button.svelte'
   import Callout from '../../ui/kit/Callout.svelte'
+  import Checkbox from '../../ui/kit/Checkbox.svelte'
   import Form from '../../ui/kit/Form.svelte'
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Link from '../../ui/kit/Link.svelte'
@@ -12,6 +14,7 @@
   import ReadonlyNote from '../templates/ReadonlyNote.svelte'
   import { fontProblemText } from '../templates/fontProblems'
   import { elementById, PROPS } from '@core/export/elements'
+  import { FRONT_MATTER_OPTIONS } from '@core/export/selection'
   import DocumentField from './DocumentField.svelte'
   import { MAIN, exporting } from './export.svelte'
   import { EXPORT_ICON } from './groupIcons'
@@ -25,8 +28,17 @@
   const result = $derived(exporting.result)
 
   const anyOpen = $derived(exporting.openCount > 0)
+  const selection = $derived(exporting.selection)
+  /** The front matter a selection leaves out: its options are not offered while it does. */
+  const leftOut = $derived<readonly string[]>(
+    selection && !selection.titelei ? FRONT_MATTER_OPTIONS : [],
+  )
   /** What the template offers, as the document's own settings. */
-  const offered = $derived(template?.options.filter((o) => !o.hidden) ?? [])
+  const offered = $derived(
+    template?.options.filter((o) => !o.hidden && !leftOut.includes(o.id)) ?? [],
+  )
+  /** The chosen sheets named in the panel; the rest are counted. */
+  const NAMED = 4
 </script>
 
 {#snippet flag()}
@@ -84,6 +96,49 @@
           </ul>
         {/if}
       </div>
+    {/if}
+
+    <!-- A selection of sheets: which, whether the front matter comes along, and the way back to all. -->
+    {#if selection}
+      <Section title={i18n.t('export.scope')} level={4}>
+        <Form>
+          <FormRow label={i18n.t('export.scope.sheets')}>
+            <div class="chosen">
+              <p class="count">
+                {i18n.t('export.scope.count', { count: selection.sheets.length })}
+              </p>
+              <ul>
+                {#each selection.sheets.slice(0, NAMED) as path (path)}
+                  <li>{project.sheetLabel(path)}</li>
+                {/each}
+                {#if selection.sheets.length > NAMED}
+                  <li class="quiet">
+                    {i18n.t('export.scope.more', { count: selection.sheets.length - NAMED })}
+                  </li>
+                {/if}
+              </ul>
+            </div>
+          </FormRow>
+          <span></span>
+          <div class="checks">
+            <Checkbox
+              checked={selection.titelei}
+              disabled={exporting.busy}
+              onchange={(on) => void exporting.setScope(on)}
+            >
+              {i18n.t('export.scope.titelei')}
+            </Checkbox>
+            <p class="quiet">{i18n.t('export.scope.note')}</p>
+            <Button
+              size="sm"
+              disabled={exporting.busy}
+              onclick={() => void exporting.setScope(null)}
+            >
+              {i18n.t('export.scope.whole')}
+            </Button>
+          </div>
+        </Form>
+      </Section>
     {/if}
 
     {#if template?.typst}
@@ -330,6 +385,27 @@
         0,
         1fr
       );
+  }
+  .chosen {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    min-width: 0;
+    padding-top: calc((var(--control-md) - 18px) / 2);
+  }
+  .count {
+    margin: 0;
+    color: var(--color-label);
+    font: var(--type-body);
+  }
+  .chosen ul {
+    gap: var(--sp-4);
+    color: var(--color-label-secondary);
+  }
+  .chosen li {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .checks {
     display: flex;

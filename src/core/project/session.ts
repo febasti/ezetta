@@ -7,6 +7,8 @@ import { buildTypstProject } from '../export/typstProject'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
+import { selectionOptions } from '../export/selection'
+import type { ExportSelection } from '../export/selection'
 import { resolveOptions } from '../export/template'
 import type { ExportProfile } from '../export/profile'
 import { citationOverview } from '../typst/citations'
@@ -833,12 +835,16 @@ export class ProjectSession {
 
   /**
    * The texts of an export as they are on disk: the sheets in export order, the Titelei's sheets,
-   * and every citation in them.
+   * and every citation in them. With a selection, `sheets` is still all of them (the numbers are
+   * counted from them), but only the chosen ones, and the Titelei only if it is printed, are checked
+   * and cited.
    */
-  private async exportTexts(): Promise<{
+  private async exportTexts(selection?: ExportSelection): Promise<{
     sheets: BuildInput['sheets']
     parts: { slot: TiteleiSlot; text: string }[]
-    /** The sheets and the Titelei's, for what is checked in an export. */
+    /** The sheets and the Titelei's, for the labels a citation is told from. */
+    all: { path: string; text: string }[]
+    /** The sheets and the Titelei's that are printed, for what is checked in an export. */
     checked: { path: string; text: string }[]
     cited: { sheet: { path: string; text: string }; spans: [string, number, number][] }[]
     /** The keys of the works the bibliography has, and of those that are cited. */
@@ -865,10 +871,15 @@ export class ProjectSession {
         // gone since the last scan: the slot counts as empty
       }
     }
-    const checked = [
-      ...sheets,
-      ...parts.map((part) => ({ path: slotPath(part.slot), text: part.text })),
-    ]
+    const titelei = parts.map((part) => ({ path: slotPath(part.slot), text: part.text }))
+    const all = [...sheets, ...titelei]
+    const chosen = selection ? new Set(selection.sheets) : null
+    const checked = chosen
+      ? [
+          ...sheets.filter((sheet) => chosen.has(sheet.path)),
+          ...(selection!.titelei ? titelei : []),
+        ]
+      : all
     // Every citation of the export, in the text, in notes and in captions.
     const cited = checked.map((sheet) => ({
       sheet,
@@ -876,7 +887,7 @@ export class ProjectSession {
     }))
     const known = new Set(this.bibliography.library.entries.map((e) => e.key))
     const citedKeys = new Set(cited.flatMap((c) => c.spans.map(([key]) => key)))
-    return { sheets, parts, checked, cited, known, citedKeys }
+    return { sheets, parts, all, checked, cited, known, citedKeys }
   }
 
   /**
@@ -925,17 +936,21 @@ export class ProjectSession {
    * Prepares an export: reads the sheets that are in the export, in order,
    * preprocesses them, and builds the generated files. With `write` the files go into `_build/`
    * (the compiler may only read inside the project, so a bibliography file outside it is copied
-   * there too); without, nothing is written and the result tells what an export would find.
+   * there too); without, nothing is written and the result tells what an export would find. With
+   * `selection`, only the chosen sheets are printed, with the numbers of the whole document
+   * (`export/selection.ts`), and only they are checked.
    */
   async prepareExport(
     profile: ExportProfile,
     template: BuildInput['template'],
     prelude: string,
-    options: { write: boolean },
+    options: { write: boolean; selection?: ExportSelection },
   ): Promise<Outcome<PreparedExport>> {
+    const selection = options.selection
     return this.serial(async () => {
       try {
-        const { sheets, parts, checked, cited, known, citedKeys } = await this.exportTexts()
+        const { sheets, parts, all, checked, cited, known, citedKeys } =
+          await this.exportTexts(selection)
         // The compiler gets a clean copy of the bibliography (bib/forTypst.ts): only the cited works,
         // each once, with readable dates, so one flaw elsewhere in the writer's file does not stop
         // the whole document. It is written into `_build/`, which the compiler may read; the
@@ -959,14 +974,15 @@ export class ProjectSession {
           titelei: { ...this.manifest.titelei, parts },
           blockQuoteMarks: this.manifest.quotes.blockMarks,
           quoteStyle: this.manifest.quotes.style,
+          ...(selection ? { selection } : {}),
         })
         if (options.write)
           for (const file of output.files) await this.fs.writeFileAtomic(file.path, file.content)
         // Citations of works the bibliography does not have, in their sheets: they print as a
         // placeholder (export/preprocess.ts), and the export says where they are. A key that is a
-        // label of the export is a cross-reference, not a citation.
+        // label of the export (of any sheet, printed or not) is a cross-reference, not a citation.
         const labels = new Set(
-          checked.flatMap((sheet) =>
+          all.flatMap((sheet) =>
             scanTargets(parseTypst(sheet.text), sheet.text).flatMap((t) =>
               t.label ? [t.label] : [],
             ),
@@ -990,7 +1006,10 @@ export class ProjectSession {
                 sheet: sheet.path,
                 line: sheet.text.slice(0, figure.from).split('\n').length,
               })
-        const titlePage = resolveOptions(template.info, profile.options)['title_page'] !== false
+        const titlePage =
+          selectionOptions(resolveOptions(template.info, profile.options), selection)[
+            'title_page'
+          ] !== false
         const noAuthors = titlePage && !this.manifest.titelei.authors.some((a) => a.name !== '')
         return ok({ ...output, unknownCitations, emptyImages, noAuthors })
       } catch (cause) {
@@ -1007,10 +1026,11 @@ export class ProjectSession {
   async typstProject(
     options: Pick<TypstProjectInput, 'marks' | 'comments' | 'citationStyle'>,
     defaults: string,
+    selection?: ExportSelection,
   ): Promise<Outcome<TypstProject>> {
     return this.serial(async () => {
       try {
-        const { sheets, parts, known, citedKeys } = await this.exportTexts()
+        const { sheets, parts, known, citedKeys } = await this.exportTexts(selection)
         return ok(
           buildTypstProject({
             title: this.manifest.project.title,
@@ -1023,6 +1043,7 @@ export class ProjectSession {
             blockQuoteMarks: this.manifest.quotes.blockMarks,
             quoteStyle: this.manifest.quotes.style,
             defaults,
+            ...(selection ? { selection } : {}),
           }),
         )
       } catch (cause) {

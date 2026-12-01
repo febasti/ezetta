@@ -9,6 +9,7 @@
   import { rowNavigation } from '../../lib/rowNav'
   import { isMaterial, slotOf } from '@core/project/paths'
   import Icon from '../../ui/Icon.svelte'
+  import { exporting } from '../export/export.svelte'
   import { project } from './project.svelte'
 
   interface Props {
@@ -57,6 +58,8 @@
     const onlySheets = nodes.every((n) => n?.kind === 'sheet')
     const allExcluded = nodes.every((n) => n !== null && n.kind !== 'missing' && !n.export)
     const anyScratch = nodes.some((n) => n?.kind === 'sheet' && !n.export)
+    // What of the chosen rows a PDF of its own can print: the writing sheets of the document.
+    const printable = nodes.flatMap((n) => (n?.kind === 'sheet' && n.inExport ? [n.path] : []))
     return [
       ...(onlySheets && !anyScratch
         ? (['draft', 'revised', 'final'] as const).map((status) => ({
@@ -75,6 +78,14 @@
           ]
         : []),
       { separator: true },
+      ...(printable.length > 0
+        ? [
+            {
+              label: i18n.t(targets.length === 1 ? 'menu.exportSheet' : 'menu.exportSelection'),
+              onselect: () => void exporting.showSelection(printable),
+            },
+          ]
+        : []),
       ...(targets.some(isMaterial) || targets.some((p) => slotOf(p) !== null)
         ? []
         : [

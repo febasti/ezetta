@@ -251,7 +251,7 @@ export function createHandlers({
       },
     },
     export: {
-      info: () => exporter.info(),
+      info: ({ selection }) => exporter.info(selection),
       numbering: async () => {
         const { numbering, supplements, captionSeparators } = await exporter.numbering()
         return {
@@ -263,7 +263,7 @@ export function createHandlers({
         }
       },
       // The project as it is when a PDF is made is kept as a version.
-      preview: ({ profile }) => exporter.preview(profile),
+      preview: ({ profile, selection }) => exporter.preview(profile, selection),
       saveProfile: async ({ profile }) => {
         await exporter.saveProfile(profile)
         return {}

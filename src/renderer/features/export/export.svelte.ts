@@ -6,7 +6,12 @@ import { resolveStyle } from '@core/export/style'
 import { fontProblems } from '@core/export/fonts'
 import { TEMPLATE_STYLE } from '@core/export/styles'
 import { TITELEI } from '@core/project/paths'
-import type { exportInfoSchema, exportResultSchema, typstFolderResultSchema } from '@shared/export'
+import type {
+  exportInfoSchema,
+  exportResultSchema,
+  exportSelectionSchema,
+  typstFolderResultSchema,
+} from '@shared/export'
 import type { templateDetailSchema, templateEntrySchema } from '@shared/templates'
 import { call } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -21,6 +26,7 @@ export type ExportInfo = z.infer<typeof exportInfoSchema>
 export type ExportResult = z.infer<typeof exportResultSchema>
 export type Profile = ExportInfo['profile']
 export type TypstFolderResult = z.infer<typeof typstFolderResultSchema>
+export type Selection = z.infer<typeof exportSelectionSchema>
 export type TemplateEntry = z.infer<typeof templateEntrySchema>
 export type TemplateDetail = z.infer<typeof templateDetailSchema>
 export type PropValue = string | boolean
@@ -57,6 +63,8 @@ class ExportStore {
   profile = $state<Profile | null>(null)
   busy = $state(false)
   result = $state.raw<ExportResult | null>(null)
+  /** The sheets this export prints, chosen in the sidebar; null for the whole project. Not saved. */
+  selection = $state<Selection | null>(null)
 
   list = $state.raw<TemplateEntry[]>([])
   detail = $state.raw<TemplateDetail | null>(null)
@@ -127,11 +135,13 @@ class ExportStore {
   }
 
   /** Opens the dialog on a panel: unsaved text is written first, so the export has what is on the screen. */
-  async show(panel: string = EXPORT): Promise<void> {
+  async show(panel: string = EXPORT, sheets: readonly string[] | null = null): Promise<void> {
     if (!project.snapshot) return
     await editor.flush()
+    // A selection prints without the front matter until the writer asks for it.
+    this.selection = sheets && sheets.length > 0 ? { sheets: [...sheets], titelei: false } : null
     const [info, list] = await Promise.all([
-      call(window.api.export.info({})),
+      call(window.api.export.info(this.scope())),
       call(window.api.templates.list({})),
     ])
     if (!info || !list) return
@@ -151,6 +161,27 @@ class ExportStore {
     void this.loadThumbnails()
   }
 
+  /** Opens the dialog to export only these sheets (the sidebar's "Auswahl exportieren …"). */
+  showSelection(sheets: readonly string[]): Promise<void> {
+    return this.show(EXPORT, sheets)
+  }
+
+  /** What the main process is told of the selection: nothing for the whole project. */
+  private scope(): { selection?: Selection } {
+    return this.selection ? { selection: $state.snapshot(this.selection) as Selection } : {}
+  }
+
+  /** Whether a selection prints the front matter; null forgets the selection, for the whole project. */
+  async setScope(titelei: boolean | null): Promise<void> {
+    if (!this.selection) return
+    if (titelei === null) this.selection = null
+    else this.selection.titelei = titelei
+    this.result = null
+    this.refreshPreview(0)
+    const info = await call(window.api.export.info(this.scope()))
+    if (info && this.open) this.info = info
+  }
+
   /** Remembers the profile when it changed, and tells the rest of the app which template it names now. */
   private async save(): Promise<void> {
     const profile = this.profile
@@ -168,6 +199,7 @@ class ExportStore {
     await this.flushMain()
     this.open = false
     preview.profile = null
+    preview.selection = null
     preview.reset()
     await this.save()
     if (project.snapshot) void headingNumbering.refresh()
@@ -355,6 +387,7 @@ class ExportStore {
     if (!this.open || !this.profile) return
     this.timer = setTimeout(() => {
       preview.profile = $state.snapshot(this.profile) as Profile
+      preview.selection = this.scope().selection ?? null
       void preview.refresh()
     }, pause)
   }
@@ -380,7 +413,7 @@ class ExportStore {
   /** Reads the templates (and so the options the export offers) again; the profile keeps its choices. */
   private async reload(selectId?: string): Promise<void> {
     const [info, list] = await Promise.all([
-      call(window.api.export.info({})),
+      call(window.api.export.info(this.scope())),
       call(window.api.templates.list({})),
     ])
     if (info) this.info = info
@@ -491,7 +524,7 @@ class ExportStore {
     // What is saved is taken once no other change is still on its way (it would not have it yet).
     if (result && this.writes === 0 && this.detail?.id === detail.id) {
       this.detail = { ...this.detail, options: result.options }
-      const info = await call(window.api.export.info({}))
+      const info = await call(window.api.export.info(this.scope()))
       if (info) this.info = info
     }
   }
@@ -531,13 +564,23 @@ class ExportStore {
     try {
       await this.flushMain()
       await editor.flush()
-      const title = (project.snapshot?.title ?? 'Export').replace(/[\\/:*?"<>|]/g, '-')
+      const safe = (text: string): string => text.replace(/[\\/:*?"<>|]/g, '-').trim()
+      const title = safe(project.snapshot?.title ?? 'Export')
+      // A selection is named after its one sheet's first line, or as a selection of the project.
+      const chosen = this.selection?.sheets ?? []
+      const name =
+        chosen.length === 0
+          ? title
+          : chosen.length === 1
+            ? `${title} – ${safe(project.sheetLabel(chosen[0]!)).slice(0, 60).trim()}`
+            : i18n.t('export.selectionFile', { title })
       const result = await call(
         window.api.export.run({
           profile: $state.snapshot(this.profile) as Profile,
+          ...this.scope(),
           dialogTitle: i18n.t('export.saveTitle'),
           filterName: i18n.t('export.filter'),
-          fileName: `${title}.pdf`,
+          fileName: `${name.slice(0, 190)}.pdf`,
         }),
       )
       this.result = result

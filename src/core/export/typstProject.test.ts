@@ -178,3 +178,34 @@ describe('the project file', () => {
     )
   })
 })
+
+describe('a Typst project of a selection', () => {
+  it('holds the chosen sheets, the counters moved on by those left out before them', () => {
+    const project = buildTypstProject(
+      input({
+        sheets: [
+          ...input().sheets,
+          { path: 'schluss.typ', text: '= Schluss\n\nWie @sec-methoden und @fig-a zeigen.\n' },
+        ],
+        selection: { sheets: ['einleitung/einleitung.typ', 'schluss.typ'], titelei: false },
+      }),
+    )
+    expect(project.files.map((f) => f.path)).not.toContain('ezetta/content/methoden/design.typ')
+    expect(fileOf(project, TYPST_PROJECT_FILE)).toContain(
+      [
+        '#include "content/einleitung/einleitung.typ"',
+        '#parbreak()',
+        '#{ counter(heading).step(level: 1); counter(figure.where(kind: image)).update(n => n + 1) }',
+        '#include "content/schluss.typ"',
+      ].join('\n'),
+    )
+    // A reference into the sheet left out is text; the first sheet's to it as well.
+    expect(fileOf(project, 'ezetta/content/schluss.typ')).toContain(
+      'Wie Abschnitt 2 und Abbildung 1 zeigen.',
+    )
+    expect(fileOf(project, 'ezetta/content/einleitung/einleitung.typ')).toContain(
+      'siehe Abschnitt 2.',
+    )
+    expect(project.problems).toEqual([])
+  })
+})

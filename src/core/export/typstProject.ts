@@ -3,11 +3,14 @@ import { scanFigures } from '../typst/figures'
 import { parseTypst } from '../typst/parser'
 import { QUOTE_STYLE_MARKS } from '../typst/quoteStyle'
 import type { QuoteStyle } from '../typst/quoteStyle'
-import { scanTargets } from '../typst/targets'
+import { scanTargets, supplementsFor } from '../typst/targets'
 import { TITELEI_SLOTS } from '../project/paths'
 import { EMPTY_TITELEI, authorLine, cleanTexts, lang, partFile } from './build'
 import type { BuildCounts, BuildInput, ExportFile, SheetProblem, TiteleiInput } from './build'
+import { DEFAULT_HEADING_NUMBERING } from './numbering'
 import { projectPath } from './preprocess'
+import { referencesElsewhere, skipCall } from './selection'
+import type { ExportSelection } from './selection'
 import { typstStyleFor } from './styles'
 
 /**
@@ -56,6 +59,8 @@ export interface TypstProjectInput {
   quoteStyle?: QuoteStyle
   /** The rules around a template (`templates/defaults.typ`). */
   defaults: string
+  /** Only these sheets, with the numbers of the whole document (`selection.ts`); absent: all. */
+  selection?: ExportSelection
 }
 
 export interface TypstProject {
@@ -105,6 +110,18 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     comments: input.comments,
     headingText: (label) => (headings.has(label) ? '' : null),
     standard: { root: `/${TYPST_DIR}` },
+    // A reference into a sheet left out is printed as text, numbered as the app numbers by default:
+    // how the template numbers is its own.
+    ...(input.selection
+      ? {
+          elsewhere: referencesElsewhere(
+            input.sheets,
+            new Set(input.selection.sheets),
+            DEFAULT_HEADING_NUMBERING,
+            supplementsFor(input.language),
+          ),
+        }
+      : {}),
   })
 
   // The pictures, each once, in the order the text has them.
@@ -163,7 +180,10 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     // A paragraph break between sheets, so the last paragraph of one is not joined to the next.
     '#let body = [',
     cleaned.sheets
-      .map((sheet) => `#include ${typstString(`content/${sheet.path}`)}`)
+      .map((sheet) => {
+        const include = `#include ${typstString(`content/${sheet.path}`)}`
+        return sheet.skipped ? `${skipCall(sheet.skipped)}\n${include}` : include
+      })
       .join('\n#parbreak()\n'),
     ']',
     '',

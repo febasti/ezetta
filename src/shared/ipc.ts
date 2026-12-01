@@ -14,6 +14,7 @@ import {
   headingNumberingSchema,
   exportPreviewSchema,
   exportRequestSchema,
+  exportSelectionSchema,
   exportResultSchema,
   pandocFormatSchema,
   pandocInfoSchema,
@@ -646,17 +647,26 @@ export const ipc = {
     run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),
   },
   export: {
-    /** What the export dialog shows: the templates, the styles, the profile in use, and what is open in the sheets. */
-    info: defineInvoke('export:info', empty, exportInfoSchema),
+    /** What the export dialog shows: the templates, the styles, the profile in use, and what is open in the sheets (with `selection`, in those). */
+    info: defineInvoke(
+      'export:info',
+      z.object({ selection: exportSelectionSchema.optional() }).strict(),
+      exportInfoSchema,
+    ),
     /** Asks where to save, then exports the project as a PDF with the profile. */
     run: defineInvoke('export:run', exportRequestSchema, exportResultSchema),
     /** Compiles the project with the saved profile into page images for the preview pane. A newer call supersedes one that is still running. */
     /** How the template of the saved profile numbers headings, for the cross-reference chips in the text. */
     numbering: defineInvoke('export:numbering', empty, headingNumberingSchema),
-    /** `profile` previews with the profile as it is being edited, not the saved one. */
+    /** `profile` previews with the profile as it is being edited, not the saved one; `selection` only those sheets. */
     preview: defineInvoke(
       'export:preview',
-      z.object({ profile: profileSchema.optional() }).strict(),
+      z
+        .object({
+          profile: profileSchema.optional(),
+          selection: exportSelectionSchema.optional(),
+        })
+        .strict(),
       exportPreviewSchema,
     ),
     /** Remembers the profile (template, options, citation style) as the project's, without exporting. */

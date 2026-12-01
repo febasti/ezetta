@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type {
   diagnosticSchema,
+  exportSelectionSchema,
   outlineEntrySchema,
   pageSizeSchema,
   profileSchema,
@@ -9,6 +10,7 @@ import { call } from '../../lib/api'
 
 export type Diagnostic = z.infer<typeof diagnosticSchema>
 type Profile = z.infer<typeof profileSchema>
+type Selection = z.infer<typeof exportSelectionSchema>
 export type PageSize = z.infer<typeof pageSizeSchema>
 export type OutlineEntry = z.infer<typeof outlineEntrySchema>
 /**
@@ -31,6 +33,8 @@ class PreviewStore {
   busy = $state(false)
   /** The profile as it is being edited in the dialog, instead of the saved one. */
   profile = $state.raw<Profile | null>(null)
+  /** Only these sheets, when the dialog exports a selection. */
+  selection = $state.raw<Selection | null>(null)
 
   private running = 0
 
@@ -39,7 +43,10 @@ class PreviewStore {
     this.busy = true
     if (this.status === 'idle') this.status = 'loading'
     const result = await call(
-      window.api.export.preview(this.profile ? { profile: this.profile } : {}),
+      window.api.export.preview({
+        ...(this.profile ? { profile: this.profile } : {}),
+        ...(this.selection ? { selection: this.selection } : {}),
+      }),
     )
     if (mine !== this.running) return // a newer refresh is on its way
     this.busy = false

@@ -16,6 +16,15 @@ import type { ExportProfile } from './profile'
 import { documentStyle } from './page'
 import { preprocessSheet } from './preprocess'
 import type { PreprocessOptions } from './preprocess'
+import {
+  isNothing,
+  NOTHING_SKIPPED,
+  referencesElsewhere,
+  selectionOptions,
+  skipCall,
+  skippedBy,
+} from './selection'
+import type { ExportSelection, Skipped } from './selection'
 import { parseStyle, styleToTypst } from './style'
 import type { ResolvedStyle } from './style'
 import { referenceStyleOf } from './numbering'
@@ -81,6 +90,11 @@ export interface BuildInput {
   titelei?: TiteleiInput
   /** The kind of quotation marks; `auto` (the default) leaves them to the project language. */
   quoteStyle?: QuoteStyle
+  /**
+   * Only these sheets are printed, with the numbers the whole document gives them; `sheets` is
+   * still the whole export, which the numbers are counted from. Without it, all of them.
+   */
+  selection?: ExportSelection
 }
 
 export interface ExportFile {
@@ -220,8 +234,11 @@ const bibliographyTitleOf = (style: ResolvedStyle, language: string): string => 
 
 /** The sheets and the texts of the Titelei as the compiler gets them, and what was found in them. */
 export interface CleanedTexts {
-  /** In export order, their paths as given. */
-  sheets: { path: string; text: string }[]
+  /**
+   * In export order, their paths as given. With a selection only the printed ones, each with what
+   * the sheets left out right before it count (`selection.ts`), if they count anything.
+   */
+  sheets: { path: string; text: string; skipped?: Skipped }[]
   parts: { slot: TiteleiSlot; text: string }[]
   problems: SheetProblem[]
   counts: BuildCounts
@@ -233,8 +250,8 @@ export interface CleanedTexts {
  * and listings have no number.
  */
 export function cleanTexts(
-  input: Pick<BuildInput, 'sheets' | 'works' | 'titelei'>,
-  options: Pick<PreprocessOptions, 'marks' | 'comments' | 'headingText' | 'standard'>,
+  input: Pick<BuildInput, 'sheets' | 'works' | 'titelei' | 'selection'>,
+  options: Pick<PreprocessOptions, 'marks' | 'comments' | 'headingText' | 'standard' | 'elsewhere'>,
 ): CleanedTexts {
   const problems: SheetProblem[] = []
   const counts: BuildCounts = { highlights: 0, comments: 0, missingCitations: 0, checks: 0 }
@@ -265,12 +282,14 @@ export function cleanTexts(
   const works = input.works
   const unknownWork = works ? (key: string) => !works.has(key) && !labels.has(key) : undefined
 
-  const clean = (text: string, shown: string): string => {
-    const done = preprocessSheet(text, {
+  const prepare = (text: string) =>
+    preprocessSheet(text, {
       ...options,
       ...(unknownWork ? { unknownWork } : {}),
       unnumbered: (label) => unnumbered.has(label),
     })
+  const clean = (text: string, shown: string): string => {
+    const done = prepare(text)
     for (const problem of done.problems)
       problems.push({
         sheet: shown,
@@ -280,11 +299,27 @@ export function cleanTexts(
     for (const key of Object.keys(counts) as (keyof BuildCounts)[]) counts[key] += done.counts[key]
     return done.text
   }
-  const sheets = input.sheets.map((sheet) => ({
-    path: sheet.path,
-    text: clean(sheet.text, sheet.path),
-  }))
-  const parts = (input.titelei ?? EMPTY_TITELEI).parts.map((part) => ({
+  // With a selection only the chosen sheets are printed; what the sheets left out count is carried
+  // to the next printed one. Their problems and what is open in them are not the export's.
+  const chosen = input.selection ? new Set(input.selection.sheets) : null
+  const sheets: CleanedTexts['sheets'] = []
+  let skipped = NOTHING_SKIPPED
+  for (const sheet of input.sheets) {
+    if (chosen && !chosen.has(sheet.path)) {
+      skipped = skippedBy(sheet.text, prepare(sheet.text).text, skipped)
+      continue
+    }
+    sheets.push({
+      path: sheet.path,
+      text: clean(sheet.text, sheet.path),
+      ...(isNothing(skipped) ? {} : { skipped }),
+    })
+    skipped = NOTHING_SKIPPED
+  }
+  // A selection without its front matter has no texts of the Titelei either.
+  const given =
+    input.selection && !input.selection.titelei ? [] : (input.titelei ?? EMPTY_TITELEI).parts
+  const parts = given.map((part) => ({
     slot: part.slot,
     text: clean(part.text, slotPath(part.slot)),
   }))
@@ -305,10 +340,17 @@ export function buildExport(input: BuildInput): BuildOutput {
     references.supplements,
     input.language,
   )
+  const elsewhere = input.selection
+    ? referencesElsewhere(input.sheets, new Set(input.selection.sheets), references.numbering, {
+        ...supplementsFor(input.language),
+        ...references.supplements,
+      })
+    : undefined
   const cleaned = cleanTexts(input, {
     marks: profile.marks,
     comments: profile.comments,
     headingText,
+    ...(elsewhere ? { elsewhere } : {}),
   })
   const files: ExportFile[] = [
     ...cleaned.sheets.map((sheet) => ({
@@ -321,10 +363,15 @@ export function buildExport(input: BuildInput): BuildOutput {
     })),
   ]
   const { problems, counts } = cleaned
-  const includes = cleaned.sheets.map((sheet) => `#include ${typstString(`content/${sheet.path}`)}`)
-  const titelei = input.titelei ?? EMPTY_TITELEI
+  // Before a printed sheet that follows left-out ones, the counters move on by what those hold.
+  const includes = cleaned.sheets.map((sheet) => {
+    const include = `#include ${typstString(`content/${sheet.path}`)}`
+    return sheet.skipped ? `${skipCall(sheet.skipped)}\n${include}` : include
+  })
+  const given = input.titelei ?? EMPTY_TITELEI
+  const titelei = input.selection && !input.selection.titelei ? { ...given, parts: [] } : given
 
-  const options = resolveOptions(template.info, profile.options)
+  const options = selectionOptions(resolveOptions(template.info, profile.options), input.selection)
   const main = [
     '// Generated by the app on every export. Do not edit.',
     `// Project: ${oneLine(input.title)}`,

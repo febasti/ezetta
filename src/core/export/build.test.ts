@@ -384,3 +384,76 @@ describe('parseTemplate', () => {
     expect(parseTemplate('not toml [').ok).toBe(false)
   })
 })
+
+describe('buildExport of a selection', () => {
+  const sheets: BuildInput['sheets'] = [
+    { path: 'a/eins.typ', text: '= Eins <sec-eins>\n\nText#footnote[Note] und ::mark::.\n' },
+    {
+      path: 'b/zwei.typ',
+      text: '= Zwei <sec-zwei>\n\n== Zwei A <sec-zwei-a>\n\n/* offen */\n\n#figure(image("x.png"), caption: [Bild]) <fig-zwei>\n',
+    },
+    {
+      path: 'c/drei.typ',
+      text: '= Drei\n\nSiehe @sec-zwei-a und @fig-zwei, zurück zu @sec-eins.\n',
+    },
+  ]
+  const titelei = {
+    subtitle: '',
+    authors: [],
+    date: '',
+    version: '',
+    parts: [{ slot: 'abstract' as const, text: 'Kurz.' }],
+  }
+
+  it('prints only the chosen sheets, the counters moved on by those left out before each', () => {
+    const output = buildExport(
+      input({ sheets, selection: { sheets: ['c/drei.typ', 'a/eins.typ'], titelei: false } }),
+    )
+    const main = file(output, '_build/main.typ')
+    expect(main).toContain(
+      [
+        '#include "content/a/eins.typ"',
+        '#parbreak()',
+        '#{ counter(heading).step(level: 1); counter(heading).step(level: 2); counter(figure.where(kind: image)).update(n => n + 1) }',
+        '#include "content/c/drei.typ"',
+      ].join('\n'),
+    )
+    expect(main).not.toContain('zwei')
+    expect(output.files.map((f) => f.path)).not.toContain('_build/content/b/zwei.typ')
+  })
+
+  it('prints a reference to a left-out sheet as text, and links the others', () => {
+    const output = buildExport(
+      input({ sheets, selection: { sheets: ['a/eins.typ', 'c/drei.typ'], titelei: false } }),
+    )
+    expect(file(output, '_build/content/c/drei.typ')).toBe(
+      '= Drei\n\nSiehe Abschnitt 2.1 und Abbildung 1, zurück zu #link(<sec-eins>)[Abschnitt 1].\n',
+    )
+    expect(output.problems).toEqual([])
+  })
+
+  it('counts what is open only in the printed sheets', () => {
+    const whole = buildExport(input({ sheets }))
+    expect(whole.counts).toMatchObject({ comments: 1, highlights: 1 })
+    const chosen = buildExport(
+      input({ sheets, selection: { sheets: ['c/drei.typ'], titelei: false } }),
+    )
+    expect(chosen.counts).toMatchObject({ comments: 0, highlights: 0 })
+  })
+
+  it('leaves out the front matter unless it is asked for', () => {
+    const without = file(
+      buildExport(
+        input({ sheets, titelei, selection: { sheets: ['c/drei.typ'], titelei: false } }),
+      ),
+      '_build/main.typ',
+    )
+    expect(without).toContain('parts: (:)')
+    expect(without).toContain('title_page: false')
+    const withIt = buildExport(
+      input({ sheets, titelei, selection: { sheets: ['c/drei.typ'], titelei: true } }),
+    )
+    expect(file(withIt, '_build/main.typ')).toContain('title_page: true')
+    expect(file(withIt, '_build/main.typ')).toContain('abstract: include')
+  })
+})

@@ -20,6 +20,7 @@ import type { PreparedExport } from '@core/project/session'
 import { parseDiagnostics } from '@core/export/diagnostics'
 import type { Diagnostic } from '@core/export/diagnostics'
 import type { ExportProfile } from '@core/export/profile'
+import type { ExportSelection } from '@core/export/selection'
 import {
   applyOptionOverrides,
   mergeSets,
@@ -474,11 +475,11 @@ const wireTypst = (output: string): WireDiagnostic[] =>
     ...(d.sheet === null && d.file === TYPST_MAIN_FILE ? { main: true } : {}),
   }))
 export function createExporter(deps: ExporterDeps): {
-  info(): Promise<ExportInfo>
+  info(selection?: ExportSelection): Promise<ExportInfo>
   /** How the template of the saved profile numbers headings. */
   numbering(): Promise<ReferenceStyle>
   /** `profile` previews with the profile as it is being edited; without, the saved one. */
-  preview(profile?: ExportProfile): Promise<ExportPreview>
+  preview(profile?: ExportProfile, selection?: ExportSelection): Promise<ExportPreview>
   /** Remembers the profile as the project's. */
   saveProfile(profile: ExportProfile): Promise<void>
   /** The first page of a template, made from a sample text. */
@@ -493,6 +494,7 @@ export function createExporter(deps: ExporterDeps): {
   dispose(): Promise<void>
   run(request: {
     profile: ExportProfile
+    selection?: ExportSelection | undefined
     dialogTitle: string
     filterName: string
     fileName: string
@@ -541,6 +543,7 @@ export function createExporter(deps: ExporterDeps): {
   async function typstProjectOf(
     profile: ExportProfile,
     session: ReturnType<ProjectHost['session']>,
+    selection?: ExportSelection,
   ): Promise<TypstProject> {
     const defaults = await readFile(join(deps.templatesDir, TYPST_DEFAULTS), 'utf8')
     return unwrap(
@@ -551,6 +554,7 @@ export function createExporter(deps: ExporterDeps): {
           citationStyle: profile.citationStyle === TEMPLATE_STYLE ? null : profile.citationStyle,
         },
         defaults,
+        selection,
       ),
     )
   }
@@ -559,8 +563,9 @@ export function createExporter(deps: ExporterDeps): {
     profile: ExportProfile,
     session: ReturnType<ProjectHost['session']>,
     root: string,
+    selection?: ExportSelection,
   ): Promise<{ folder: string; fontPaths: string[] }> {
-    const project = await typstProjectOf(profile, session)
+    const project = await typstProjectOf(profile, session, selection)
     let folder = typstFolders.get(root)
     if (!folder) {
       folder = await mkdtemp(join(tmpdir(), 'ezetta-typst-'))
@@ -586,6 +591,7 @@ export function createExporter(deps: ExporterDeps): {
   async function makePreview(
     controller: AbortController,
     given: ExportProfile | undefined,
+    selection: ExportSelection | undefined,
   ): Promise<ExportPreview> {
     const superseded = (): ExportPreview => ({ ok: false, reason: 'superseded', diagnostics: [] })
     if (controller.signal.aborted) return superseded()
@@ -600,8 +606,12 @@ export function createExporter(deps: ExporterDeps): {
       template: template.info.id,
       options: resolveOptions(template.info, wanted.options),
     }
-    const typst = isTypst(template) ? await prepareTypst(template, profile, session, root) : null
-    if (!typst) unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+    const chosen = selection ? { selection } : {}
+    const typst = isTypst(template)
+      ? await prepareTypst(template, profile, session, root, selection)
+      : null
+    if (!typst)
+      unwrap(await session.prepareExport(profile, template, prelude, { write: true, ...chosen }))
     if (controller.signal.aborted) return superseded()
     // The old pages go, so a document that got shorter does not keep its last pages.
     await rm(join(root, PREVIEW_DIR), { recursive: true, force: true })
@@ -793,6 +803,7 @@ export function createExporter(deps: ExporterDeps): {
   async function exportTo(
     target: string,
     asked: ExportProfile,
+    selection: ExportSelection | undefined,
     session: ReturnType<ProjectHost['session']>,
     root: string,
   ): Promise<ExportResult> {
@@ -803,8 +814,16 @@ export function createExporter(deps: ExporterDeps): {
       options: resolveOptions(template.info, asked.options),
     }
     unwrap(await session.saveExportProfile(profile))
-    const typst = isTypst(template) ? await prepareTypst(template, profile, session, root) : null
-    if (!typst) unwrap(await session.prepareExport(profile, template, prelude, { write: true }))
+    const typst = isTypst(template)
+      ? await prepareTypst(template, profile, session, root, selection)
+      : null
+    if (!typst)
+      unwrap(
+        await session.prepareExport(profile, template, prelude, {
+          write: true,
+          ...(selection ? { selection } : {}),
+        }),
+      )
     else await mkdir(join(root, BUILD_DIR), { recursive: true })
 
     const run = typst
@@ -837,11 +856,11 @@ export function createExporter(deps: ExporterDeps): {
   }
 
   return {
-    preview(profile) {
+    preview(profile, selection) {
       previewJob?.abort()
       const controller = new AbortController()
       previewJob = controller
-      const result = buildQueue.then(() => makePreview(controller, profile))
+      const result = buildQueue.then(() => makePreview(controller, profile, selection))
       buildQueue = result.catch(() => undefined)
       return result
     },
@@ -900,7 +919,7 @@ export function createExporter(deps: ExporterDeps): {
       return referenceStyleOf(parseStyle(style).style)
     },
 
-    async info() {
+    async info(selection) {
       const session = deps.host.session()
       const saved = session.exportProfile()
       const { templates } = await loadTemplates(deps.templatesDir, deps.customTemplatesDir)
@@ -922,7 +941,7 @@ export function createExporter(deps: ExporterDeps): {
             : { ...profile, options: resolveOptions(checkWith.info, {}) },
           checkWith,
           prelude,
-          { write: false },
+          { write: false, ...(selection ? { selection } : {}) },
         ),
       )
       return {
@@ -952,7 +971,9 @@ export function createExporter(deps: ExporterDeps): {
       // An export and a preview both write `_build`: a preview in progress stops, the export
       // waits for its end, and a preview that is asked for meanwhile waits for the export.
       previewJob?.abort()
-      const result = buildQueue.then(() => exportTo(target, request.profile, session, root))
+      const result = buildQueue.then(() =>
+        exportTo(target, request.profile, request.selection, session, root),
+      )
       buildQueue = result.catch(() => undefined)
       return result
     },

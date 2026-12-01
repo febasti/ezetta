@@ -14,6 +14,10 @@ The title page prints what is in the front matter: title, subtitle, authors with
 
 Before saving, the dialog names what is still open: comments, missing citations and citations to check, references to nowhere and pictures that are still missing. Each line leads to the place. So none of it ends up unnoticed in a submission.
 
+== Only some sheets <sec-selection>
+
+Sometimes only a part should go out, such as a chapter for your supervisor. Select the sheets in the sidebar, several with Cmd or Shift, and then choose "Export selection …" from the right-click menu. The export prints only those sheets, with the numbers of the whole document: chapter 3 stays chapter 3, and the footnotes count on. A reference to a sheet that is not included is printed as text. The selection leaves out the title page and the lists until you tick "Front matter and lists".
+
 == Word, LaTeX and other formats <sec-formats>
 
 For everything that is not a PDF there is a second export: project menu, "Export with Pandoc …". It writes the project as a Word file, as LaTeX, Markdown, HTML or EPUB. The work is done by Pandoc, a free program that converts texts into other formats and that you install yourself. If it is missing, the dialog tells you where to get it.
