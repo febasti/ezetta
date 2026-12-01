@@ -6,6 +6,8 @@ Twenty-five templates come with the program. Some are made for academic texts, s
 
 Some things the document sets itself, with a template that comes with the program as well: the binding offset, the line spacing, hyphenation, the citation style and which parts are printed, such as the table of contents. All of them are under "Document Setup", and each one also on the page of the element it is about, under "For this document".
 
+Besides the templates that come with the program, Ezetta takes Typst templates that are not made for it, such as those from Typst Universe, from your university or from a journal. You add them among the templates, under "Typst Templates". Such a template has no elements to set. You set it up in its main file, which hands the title, the authors and your text to the template, and you see the pages beside it. With it the project can also be saved as a Typst folder, which needs no Ezetta. What a Typst template needs, Typst fetches from the internet.
+
 == Title page and front matter <sec-titlepage>
 
 The title page prints what is in the front matter: title, subtitle, authors with their institution, date and version. The dedication, the abstract and the preface stand before the table of contents. If an author is missing, the export tells you beforehand.

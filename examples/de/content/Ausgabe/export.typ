@@ -6,6 +6,8 @@ Fünfundzwanzig Vorlagen sind dabei. Einige sind für wissenschaftliche Texte ge
 
 Manches stellt das Dokument selbst ein, auch mit einer mitgelieferten Vorlage: die Bindekorrektur, den Zeilenabstand, die Silbentrennung, den Zitierstil und welche Teile gedruckt werden, etwa das Inhaltsverzeichnis. Das alles steht unter „Dokument einrichten“, und jedes davon auch auf der Seite des Elements, um das es geht, unter „Für dieses Dokument“.
 
+Neben den mitgelieferten Vorlagen nimmt Ezetta auch Typst-Vorlagen, die nicht für das Programm gemacht sind, etwa von Typst Universe, von deiner Hochschule oder von einer Zeitschrift. Du fügst sie bei den Vorlagen hinzu, unter „Typst-Vorlagen“. Eine solche Vorlage hat keine Elemente zum Einstellen. Du richtest sie in ihrer Hauptdatei ein, die Titel, Autoren und deinen Text an die Vorlage übergibt, und siehst daneben die Seiten. Mit ihr lässt sich das Projekt auch als Typst-Ordner speichern, der ohne Ezetta auskommt. Was eine Typst-Vorlage braucht, lädt Typst aus dem Internet.
+
 == Titelseite und Titelei <sec-titelseite>
 
 Die Titelseite druckt, was in der Titelei steht: Titel, Untertitel, Autoren mit ihrer Einrichtung, Datum und Version. Die Widmung, das Abstract und das Vorwort stehen vor dem Inhaltsverzeichnis. Fehlt ein Autor, sagt dir der Export es vorher.
