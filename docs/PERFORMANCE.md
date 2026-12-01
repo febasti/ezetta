@@ -33,7 +33,7 @@ the resident size of every process of the app (`ps`), the Java processes include
 | Paste 300 KB (40,000 words)                          | 0.4 s; select all, delete, undo: 35 ms each                                 | under 1 s                     |
 | 60 sheets changed on disk at once                    | settled in under 1.5 s                                                      | under 3 s                     |
 | A version of the project (unchanged / one file)      | 26 / 26 ms; first one 120 ms                                                | under 100 ms, first under 1 s |
-| The same with 300 MB of images                       | unchanged 0.2 s; first one 0.6 s                                            | under 1 s                     |
+| The same with 300 MB of images                       | unchanged 22 ms (was 0.2 s; 1.2 GB: 29 ms, was 0.8 s); first one 0.7 s      | under 1 s                     |
 | A year of versions (5,259), the store                | 126 files, 26 MB (before packing: 29,560 files, 124 MB on disk)             | a few hundred files           |
 | Listing all versions after a year                    | 0.47 s                                                                      | under 1 s                     |
 | A backup of the project (zip)                        | 0.15 s; with 300 MB of images 1.0 s                                         | under 5 s                     |
@@ -93,6 +93,26 @@ big thing is the Java process of LanguageTool.
   held the main process (git objects were compressed in JavaScript): now 0.6 s (native zlib off the
   main thread, and an image is not compressed again). A backup of them took 11.4 s: now 1.0 s, as
   images and stored git objects go into the zip as they are.
+- **A version read every file of the project**, to compare it by its content: 20 ms for the text
+  of a thesis, but 0.2 s for 300 MB of images and 0.8 s for 1.2 GB, for every version, for every
+  version looked at in the dialog, and when the app quits. Text is still read every time. A file
+  that is not text (an image, a PDF, a file of over 2 MB) is taken as unchanged while its size, its
+  two dates to the nanosecond and its place on the disk are what they were when it was read: 22 ms
+  and 29 ms. What makes that safe (`src/core/history/seen.ts`):
+  - The disk is tried first: a file of the store is written in place and given its old date back,
+    and only where that shows is anything skipped. APFS shows it (a second date, of the change
+    itself). FAT32 and exFAT, as on many sticks and cards, do not: there every file is read as
+    before. Tried on disk images of the three: without the trial a picture rewritten that way on
+    FAT32 was missing from the next version.
+  - A file counts as known once it was read twice, the second time at least a minute after its
+    dates were first seen: a file system that keeps dates to two seconds, or Linux with its few
+    milliseconds, cannot hide a second write from that reading. So an image is read for two
+    versions and then no more.
+  - Every file is read all the same once a week, and for the version taken before a restore, so
+    that what is about to be written over is in it whatever was known. A file found changed under
+    unchanged dates ends the shortcut for that project on that computer.
+  - The list is kept in the store, one for each computer (`.ezetta/history.git/seen/`), so the
+    first version after a start is as fast.
 - **A year of versions** (`bench:history`: 44 weeks of drafting and revising, four hours a day, a
   version every ten minutes, exports, a photo every other week) left 29,560 loose git objects:
   25 MB of data but 124 MB on disk, as each small file takes a block, and tens of thousands of files

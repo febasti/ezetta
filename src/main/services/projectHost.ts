@@ -426,8 +426,10 @@ export class ProjectHost {
   ): Promise<{ snapshot: ProjectSnapshot; restored: number; removed: number }> {
     const open = this.open_
     if (!open) throw new IpcFailure('no_project', 'No project is open')
-    const { files, newSince } = await open.history.differences(id)
+    // The state before first: that version reads every file, so what differs is then told from
+    // what the files hold and not from what was known of them.
     const saved = await this.takeStateBefore(open)
+    const { files, newSince } = await open.history.differences(id)
     const fs = createRootedFs(open.root, this.deps.trashItem)
     const touched: string[] = []
     try {

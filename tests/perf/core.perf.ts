@@ -152,10 +152,20 @@ describe('a project with many large images', () => {
         join(heavy, 'assets', `foto-${i}.jpg`),
         data.subarray(i, i + 2 * 1024 * 1024 - 150),
       )
-    const history = new ProjectHistory(heavy)
+    // Ten minutes pass from one version to the next, as with the app's timer: an image is taken as
+    // unchanged once it was read a second time, a while after the first.
+    let clock = Date.now()
+    const history = new ProjectHistory(heavy, { now: () => (clock += 10 * 60 * 1000) })
     await time('history.snapshot, first (150 images, 300 MB)', () => history.snapshot('auto'))
-    await time('history.snapshot, nothing changed', () => history.snapshot('auto'))
-    await time('history.snapshot, nothing changed (again)', () => history.snapshot('auto'))
+    await time('history.snapshot, nothing changed (images read once more)', () =>
+      history.snapshot('auto'),
+    )
+    await time('history.snapshot, nothing changed (images known)', () => history.snapshot('auto'))
+    const version = (await history.list())[0]!
+    await time('history.differences (images known)', () => history.differences(version.id))
+    await time('history.snapshot before a restore (every file read)', () =>
+      history.snapshot('restore'),
+    )
     const folder = join(base, 'Sicherung2')
     await mkdir(folder)
     let config = {

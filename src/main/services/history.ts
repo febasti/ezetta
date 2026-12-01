@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
-import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
 import { dirname, join } from 'node:path'
@@ -17,6 +18,8 @@ import {
   sheetTitle,
 } from '@core/history/versions'
 import type { VersionComputer, VersionKind } from '@core/history/versions'
+import { SeenFiles, stampOf } from '@core/history/seen'
+import type { TrialFile } from '@core/history/seen'
 import { PACK_AFTER, PACK_MAX_OBJECT, looseIds, mergePacks, packLoose, packNames } from './packs'
 import { renameRetrying } from './rootedFs'
 
@@ -64,6 +67,16 @@ interface Own {
 
 type Tree = { files: Map<string, string>; trees: Map<string, string> }
 
+/** A file of the project, and what the file system said of it when its folder was read. */
+interface ProjectFile {
+  path: string
+  stamp: string
+}
+
+/** The date the file of the file system's trial is given, and how long the file is. */
+const TRIAL_DATE = new Date(Date.UTC(2020, 0, 1))
+const TRIAL_BYTES = 16
+
 const decoder = new TextDecoder('utf-8')
 const deflate = promisify(zlib.deflate)
 
@@ -96,6 +109,10 @@ export class ProjectHistory {
   /** This computer's line of versions. */
   private readonly ref: string
   private own: Own = { loose: [], packs: [] }
+  /** The files this computer need not read again for a version (see `seen.ts`). */
+  private seen = new SeenFiles()
+  /** The trial of the file system failed in this run, and the log says so. */
+  private trialFailed = false
 
   constructor(
     private readonly root: string,
@@ -136,7 +153,72 @@ export class ProjectHistory {
     const names = await readFile(head, 'utf8').catch(() => '')
     if (!names.startsWith('ref: ')) await writeFile(head, 'ref: refs/heads/main\n')
     this.own = await this.readOwn()
+    this.seen = SeenFiles.parse(await readFile(this.seenFile(), 'utf8').catch(() => null))
     this.ready = true
+  }
+
+  /**
+   * In the store, so that it goes where the project goes, and under this computer's name: what a
+   * file system says of a file is true on one computer only.
+   */
+  private seenFile(): string {
+    return join(this.gitdir, 'seen', `${this.computer.id}.json`)
+  }
+
+  /**
+   * Does the step of the file system's trial that is due, if one is (`SeenFiles.trialStep`): the
+   * trial's file is written, or written in place with other bytes of the same length, and given
+   * the same date as before. A step that fails leaves the trial open, and no file is taken as
+   * unchanged while it is.
+   */
+  private async tryFileSystem(time: number): Promise<void> {
+    const file = join(this.gitdir, 'seen', `${this.computer.id}.trial`)
+    const look = (): Promise<TrialFile | null> =>
+      stat(file, { bigint: true }).then(
+        (facts) => ({ ino: String(facts.ino), stamp: stampOf(facts) }),
+        () => null,
+      )
+    const step = this.seen.trialStep(await look(), time)
+    if (step === null) return
+    try {
+      const bytes = randomBytes(TRIAL_BYTES)
+      if (step === 'begin') {
+        await mkdir(dirname(file), { recursive: true })
+        await writeFile(file, bytes)
+      } else {
+        // In place, and no shorter for a moment: the file keeps its place on the disk.
+        const handle = await open(file, 'r+')
+        try {
+          await handle.write(bytes, 0, bytes.length, 0)
+        } finally {
+          await handle.close()
+        }
+      }
+      await utimes(file, TRIAL_DATE, TRIAL_DATE)
+      const after = await look()
+      if (after === null) throw new Error('the file of the trial is gone')
+      if (step === 'begin') this.seen.trialBegun(after, time)
+      else this.seen.trialFinished(after)
+    } catch (cause) {
+      if (!this.trialFailed)
+        this.options.log?.('the file system could not be tried: every file is read', cause)
+      this.trialFailed = true
+    }
+  }
+
+  /** A list that is lost costs time once: every file is read again. */
+  private async writeSeen(): Promise<void> {
+    if (!this.seen.changed) return
+    try {
+      const file = this.seenFile()
+      await mkdir(dirname(file), { recursive: true })
+      const temp = `${file}.${process.pid}.tmp`
+      await writeFile(temp, this.seen.serialize())
+      await renameRetrying(temp, file)
+      this.seen.saved()
+    } catch (cause) {
+      this.options.log?.('the list of the files that were read could not be written', cause)
+    }
   }
 
   private ownFile(): string {
@@ -203,9 +285,13 @@ export class ProjectHistory {
    * Takes a version of the project as it is on disk now. Returns null when nothing changed since
    * the last one (a version is never taken for nothing).
    *
-   * The files are compared by their content, not by the stat cache of an index: git's cache cannot
-   * tell two edits of the same size within one second apart, and an edit lost from the versions is
-   * worse than the cost of reading a few small files. The tree is written directly.
+   * Text is compared by its content, not by the stat cache of an index: git's cache cannot tell two
+   * edits of the same size within one second apart, and an edit lost from the versions is worse
+   * than the cost of reading a few small files. A file that is not text (a picture) is read again
+   * only when its size, its dates or its place on the disk changed, and now and then all the same
+   * (`seen.ts` says when that can be trusted). The version before a restore reads every file:
+   * what is about to be written over is in it, whatever is known of the files. The tree is written
+   * directly.
    */
   snapshot(kind: VersionKind, name: string | null = null): Promise<VersionEntry | null> {
     return this.serial(async () => {
@@ -267,6 +353,12 @@ export class ProjectHistory {
     await this.init()
     const { parent, base } = await this.startingPoint()
     const { files: head, trees } = base
+    const listed = await this.projectFiles()
+    // The time of this version, taken after the folders were read and before any file is: no
+    // stamp of this round was seen later, and no file of it is read earlier (`SETTLE_MS`).
+    const time = this.options.now?.() ?? Date.now()
+    await this.tryFileSystem(time)
+    const full = kind === 'restore' || this.seen.fullDue(time)
     const files = new Map<string, string>() // path -> blob id
     const dirty = new Set<string>() // the folders with a change somewhere inside
     const touch = (path: string): void => {
@@ -274,17 +366,25 @@ export class ProjectHistory {
       for (let i = 0; i < parts.length; i += 1) dirty.add(parts.slice(0, i).join('/'))
     }
     let changed = 0
-    for (const path of await this.projectFiles()) {
-      const bytes = await readFile(join(this.root, ...path.split('/'))).catch(() => null)
-      if (bytes === null) continue // gone while we looked
-      const { oid } = await git.hashBlob({ object: bytes })
-      files.set(path, oid)
-      if (head.get(path) !== oid) {
-        await this.writeBlob(oid, bytes, path)
-        changed += 1
-        touch(path)
+    for (const file of listed) {
+      const { path } = file
+      // What the newest version holds of a file is in the store. Anything else has to be read.
+      let oid = full ? null : this.seen.known(path, file.stamp)
+      if (oid === null || head.get(path) !== oid) {
+        const read = await this.readNow(file, time)
+        if (read === null) continue // gone while we looked
+        oid = read.oid
+        if (head.get(path) !== oid) {
+          await this.writeBlob(oid, read.bytes, path)
+          changed += 1
+          touch(path)
+        }
       }
+      files.set(path, oid)
     }
+    this.seen.keep(files)
+    if (full) this.seen.fullDone(time)
+    await this.writeSeen()
     for (const path of head.keys())
       if (!files.has(path)) {
         changed += 1
@@ -294,7 +394,6 @@ export class ProjectHistory {
     if (changed === 0 && (kind !== 'named' || head.size === 0)) return null
     if (files.size === 0) return null
     const tree = await this.writeTree(files, (dir) => (dirty.has(dir) ? undefined : trees.get(dir)))
-    const time = this.options.now?.() ?? Date.now()
     const id = await git.commit({
       ...this.base(),
       ref: this.ref,
@@ -418,9 +517,32 @@ export class ProjectHistory {
     }
   }
 
-  /** The paths of the project's files that belong in the versions, by walking the folder. */
-  private async projectFiles(dir = ''): Promise<string[]> {
-    const out: string[] = []
+  /**
+   * Reads a file of the project and takes note of what it holds. `at` is a time between the moment
+   * its stamp was taken and this reading. Null when the file is gone.
+   */
+  private async readNow(
+    file: ProjectFile,
+    at: number,
+  ): Promise<{ oid: string; bytes: Buffer } | null> {
+    const place = join(this.root, ...file.path.split('/'))
+    const bytes = await readFile(place).catch(() => null)
+    if (bytes === null) return null
+    const { oid } = await git.hashBlob({ object: bytes })
+    const binary = isBinary(bytes)
+    // Only a file that is not text is ever taken as unchanged, so only it is looked at again: was
+    // it written while it was read?
+    const after = binary ? await stat(place, { bigint: true }).then(stampOf, () => '') : file.stamp
+    if (!this.seen.read(file.path, { before: file.stamp, after, oid, binary }, at))
+      this.options.log?.(
+        `a file changed and neither its size nor its dates did, so every file is read for every version from now on: ${file.path}`,
+      )
+    return { oid, bytes }
+  }
+
+  /** The project's files that belong in the versions, by walking the folder. */
+  private async projectFiles(dir = ''): Promise<ProjectFile[]> {
+    const out: ProjectFile[] = []
     const entries = await readdir(join(this.root, ...(dir ? dir.split('/') : [])), {
       withFileTypes: true,
     }).catch(() => [])
@@ -429,12 +551,13 @@ export class ProjectHistory {
       if (!isVersioned(path)) continue
       if (entry.isDirectory()) out.push(...(await this.projectFiles(path)))
       else if (entry.isFile()) {
-        const size = await stat(join(this.root, ...path.split('/'))).then(
-          (s) => s.size,
-          () => 0,
+        const facts = await stat(join(this.root, ...path.split('/')), { bigint: true }).catch(
+          () => null,
         )
-        if (size > MAX_VERSIONED_BYTES) this.options.log?.(`not versioned, too large: ${path}`)
-        else out.push(path)
+        if (facts === null) continue // gone while we looked
+        if (facts.size > BigInt(MAX_VERSIONED_BYTES))
+          this.options.log?.(`not versioned, too large: ${path}`)
+        else out.push({ path, stamp: stampOf(facts) })
       }
     }
     return out
@@ -560,9 +683,11 @@ export class ProjectHistory {
         },
       })
       const now = new Map<string, string>()
-      for (const path of await this.projectFiles()) {
-        const bytes = await readFile(join(this.root, ...path.split('/'))).catch(() => null)
-        if (bytes !== null) now.set(path, (await git.hashBlob({ object: bytes })).oid)
+      const listed = await this.projectFiles()
+      const time = this.options.now?.() ?? Date.now()
+      for (const file of listed) {
+        const oid = this.seen.known(file.path, file.stamp) ?? (await this.readNow(file, time))?.oid
+        if (oid !== undefined) now.set(file.path, oid)
       }
       const files: VersionFile[] = []
       for (const [path, oid] of inVersion) {
