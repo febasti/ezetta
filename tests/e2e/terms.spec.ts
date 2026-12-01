@@ -80,6 +80,7 @@ test('the slash menu starts a term list, and the keys go from the term to its de
     const menu = page.locator('.cm-tooltip-autocomplete')
     await expect(menu.getByRole('option')).toHaveCount(1)
     await expect(menu.getByRole('option')).toContainText('Begriffsliste')
+    await pastMenuGuard(page)
     await page.keyboard.press('Enter')
     // A new item says what goes where, and the caret stands in its term.
     await expect(page.locator('.cm-term-placeholder')).toHaveText(['Begriff', 'Erklärung'])
