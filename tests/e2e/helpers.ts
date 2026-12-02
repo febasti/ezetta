@@ -123,6 +123,15 @@ async function launchElectron(
   }
 }
 
+/** The errors nothing caught in a page, by page (see `launch`). */
+const uncaught = new WeakMap<Page, string[]>()
+
+/**
+ * What went wrong in the page and was caught by nothing, since the app started: the messages, in
+ * their order. A test that knows of such an error asks for none at its end.
+ */
+export const uncaughtErrors = (page: Page): readonly string[] => uncaught.get(page) ?? []
+
 export async function launch(
   sandbox: Sandbox,
   options: { project?: boolean; env?: Record<string, string> } = {},
@@ -154,7 +163,12 @@ export async function launch(
     if (message.type() === 'error' && /^\[[a-z]+\]/.test(message.text()))
       console.log(`[page] ${message.text()}`)
   })
-  page.on('pageerror', (error) => console.log(`[page] uncaught: ${error.message}`))
+  const errors: string[] = []
+  uncaught.set(page, errors)
+  page.on('pageerror', (error) => {
+    errors.push(error.message)
+    console.log(`[page] uncaught: ${error.message}`)
+  })
   await page.setViewportSize({ width: 1280, height: 800 })
   return { app, page }
 }

@@ -11,6 +11,7 @@ import {
   pastMenuGuard,
   POINTER,
   TYPST,
+  uncaughtErrors,
 } from './helpers'
 import type { Sandbox } from './helpers'
 
@@ -1199,6 +1200,9 @@ test('a footnote in a cell is a note of the sheet: its mark has the number, and 
     await expect.poll(read).toContain('    [A], [12], [40 %],')
     await expect(cards).toHaveCount(2)
     await expect(marks.last()).toHaveText(String(first + 1))
+    // The focus went from a cell to a note's card several times: leaving the cell must not be
+    // told to the sheet's editor while that editor draws the card.
+    expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
   }
@@ -1211,11 +1215,15 @@ test('a cross-reference is picked for a cell and written into it', async () => {
     await page.locator('.toolbar').getByRole('button', { name: 'Querverweis', exact: true }).click()
     const picker = page.getByRole('dialog', { name: 'Querverweis' })
     await expect(picker).toBeVisible()
+    // The window has the focus now: the cell is left, and its toolbar goes with it.
+    await expect(field(page, 1, 0)).toHaveCount(0)
+    await expect(toolbar(page)).toHaveCount(0)
     await picker.getByRole('listbox').getByRole('option').first().click()
     await expect(picker).toHaveCount(0)
     await expect.poll(read).toMatch(/ {4}\[A @sec-[a-z0-9-]+\], \[12\], \[40 %\],/)
     await expect(cell(page, 1, 0).locator('.cm-xref')).toHaveCount(1)
     await expect(block(page)).toHaveCount(1)
+    expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
   }

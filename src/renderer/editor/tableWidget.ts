@@ -1047,8 +1047,10 @@ export class TableWidget extends WidgetType {
       })
     } else {
       // The focus comes back into the sheet's editor somewhere else than this table (from a menu,
-      // from the palette): the cell that was typed in is left.
-      const onFocus = (event: FocusEvent): void => leftFor(root, event.target as Element | null)
+      // from the palette): the cell that was typed in is left. Not at once: the focus may move
+      // while the sheet's editor is being updated (a note's card or a window of the sheet that is
+      // drawn and takes the focus), and leaving the cell tells that editor, which it refuses then.
+      const onFocus = (): void => queueMicrotask(() => leftFor(root, document.activeElement))
       view.dom.addEventListener('focusin', onFocus)
       watchers.set(root, () => view.dom.removeEventListener('focusin', onFocus))
     }
