@@ -9,17 +9,16 @@ accent = "#b9522b"
 accent_secondary = "#6f6253"
 
 [element.page]
-paper = "b5"
+paper = "a4"
 facing = "facing"
 margin_top = "9.5%"
 margin_bottom = "13%"
-margin_inside = "13%"
-margin_outside = "17%"
-measure = "35em"
+margin_inside = "15.5%"
+margin_outside = "20%"
 
 [element.body]
 font = "Fraunces"
-size = "10pt"
+size = "11pt"
 weight = "regular"
 color = "#2c2420"
 justify = true
@@ -56,7 +55,7 @@ number_depth = "0"
 size = "3.1em"
 italic = true
 above = "8.5%"
-below = "1.6cm"
+below = "1.9cm"
 break_before = "page"
 
 [element.heading_2]
@@ -165,7 +164,7 @@ size = "0.85em"
 number_color = "accent"
 separator_color = "accent"
 rule_width = "0.6pt"
-rule_length = "1.6cm"
+rule_length = "1.9cm"
 note_gap = "0.45em"
 
 [element.contents]

@@ -165,6 +165,12 @@ export function elementTables(doc: unknown): Record<string, unknown> {
 }
 
 /**
+ * Values a style could have in an earlier version, which a template of the writer's own may still
+ * carry: the longest line of the page (until 2026-12-01, when every template was drawn for A4).
+ */
+const RETIRED: ReadonlySet<string> = new Set(['page.measure'])
+
+/**
  * Reads a style's `[element.<id>]` tables (the format of `style.toml`, sparse or complete) and
  * resolves every element: its own value, else the element's built-in default, else its parent's.
  * A modifier (`MODIFIERS`: italic, the letter case, …) is not its parent's: unset, it is what the
@@ -189,7 +195,9 @@ export function resolveStyle(
     for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
       const property = PROPS[key]
       if (!property || !def.props.includes(key)) {
-        problems.push({ where: `${def.id}.${key}`, message: 'unknown property' })
+        // A value an earlier version had is left out without a word.
+        if (!RETIRED.has(`${def.id}.${key}`))
+          problems.push({ where: `${def.id}.${key}`, message: 'unknown property' })
         continue
       }
       // The palette's own colours are colours; a name of one would point to itself.

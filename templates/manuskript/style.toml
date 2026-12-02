@@ -15,7 +15,6 @@ margin_top = "9%"
 margin_bottom = "9%"
 margin_inside = "13.5%"
 margin_outside = "24%"
-measure = "38em"
 
 [element.body]
 font = "DejaVu Sans Mono"

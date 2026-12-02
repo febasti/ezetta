@@ -10,19 +10,16 @@ accent = "#ad2a1b"
 accent_secondary = "#5b5b5b"
 
 [element.page]
-paper = "custom"
-page_width = "13cm"
-page_height = "20cm"
+paper = "a4"
 facing = "facing"
 margin_top = "11%"
 margin_bottom = "17%"
-margin_inside = "12%"
-margin_outside = "16%"
-measure = "28em"
+margin_inside = "18.5%"
+margin_outside = "24.5%"
 
 [element.body]
 font = "Andada Pro"
-size = "10pt"
+size = "11.5pt"
 justify = false
 hyphenate = true
 paragraph_spacing = "0.38em"
@@ -136,7 +133,7 @@ size = "0.76em"
 [element.footnote]
 size = "0.86em"
 rule_width = "0.4pt"
-rule_length = "1.6cm"
+rule_length = "2cm"
 note_gap = "0.3em"
 
 [element.contents]

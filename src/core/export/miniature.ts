@@ -1,4 +1,3 @@
-import { INHERIT } from './custom'
 import type { Sets } from './custom'
 import { elementFont } from './fonts'
 import { PAPERS } from './paper'
@@ -199,8 +198,6 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
     margin_inside: length(TASTER.side),
     margin_outside: length(TASTER.side),
     column_gap: scaled(own['column_gap'], 0.8),
-    // The taster's page is small: no line of it is too long, whatever the template allows.
-    measure: INHERIT,
   }
   const note = style['footnote'] ?? {}
   const inMargin = note['placement'] === 'margin'

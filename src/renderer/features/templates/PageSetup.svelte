@@ -155,17 +155,6 @@
                 class:hot={hot === 'margin_outside'}
                 style="top: 50%; width: {box.outside}px; {page.innerLeft ? 'right' : 'left'}: 0"
               ></span>
-              {#if geometry.capped}
-                <!-- The longest line the template allows is what the sides are as wide for. -->
-                <span
-                  class="hspan"
-                  class:hot={hot === 'measure'}
-                  style="top: {box.top +
-                    Math.round(
-                      (box.ph - box.top - box.bottom) * 0.75,
-                    )}px; left: {page.left}px; width: {cw}px"
-                ></span>
-              {/if}
               {#if box.columns > 1}
                 <span
                   class="hspan"

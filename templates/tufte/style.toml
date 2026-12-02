@@ -15,9 +15,8 @@ paper = "a4"
 facing = "single"
 margin_top = "9%"
 margin_bottom = "9%"
-margin_inside = "11.5%"
-margin_outside = "8.5%"
-measure = "29em"
+margin_inside = "12%"
+margin_outside = "8.75%"
 
 [element.body]
 font = "ETBookOT"

@@ -16,7 +16,6 @@ margin_top = "9%"
 margin_bottom = "9.5%"
 margin_inside = "14.5%"
 margin_outside = "14.5%"
-measure = "36em"
 
 [element.body]
 font = "Atkinson Hyperlegible Next"

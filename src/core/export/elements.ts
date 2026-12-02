@@ -539,7 +539,6 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
       'Rand außen (rechts bei Einzelseiten)',
       'Outside margin (right on single pages)',
     ),
-    prop('measure', 'length', 'Längste Zeile', 'Longest line'),
     prop('placement', 'enum', 'Platzierung', 'Placement', ['bottom', 'margin']),
     prop('margin_width', 'length', 'Breite der Randspalte', 'Width of the margin column'),
     prop(
@@ -1053,7 +1052,7 @@ export const PROP_SECTIONS: readonly {
     id: 'margins',
     de: 'Ränder',
     en: 'Margins',
-    props: ['margin_top', 'margin_bottom', 'margin_inside', 'margin_outside', 'measure'],
+    props: ['margin_top', 'margin_bottom', 'margin_inside', 'margin_outside'],
   },
   {
     id: 'columns',
@@ -1093,7 +1092,6 @@ export const ELEMENTS: readonly ElementDef[] = [
       'margin_bottom',
       'margin_inside',
       'margin_outside',
-      'measure',
       'columns',
       'column_gap',
     ],

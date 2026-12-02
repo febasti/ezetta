@@ -8,17 +8,16 @@ accent = "#6b4f3a"
 accent_secondary = "#7a7a7a"
 
 [element.page]
-paper = "a5"
+paper = "a4"
 facing = "facing"
 margin_top = "9%"
 margin_bottom = "10.5%"
-margin_inside = "15.5%"
-margin_outside = "12%"
-measure = "29em"
+margin_inside = "20.5%"
+margin_outside = "16%"
 
 [element.body]
 font = "Libertinus Serif"
-size = "10.5pt"
+size = "12pt"
 justify = true
 hyphenate = true
 paragraph_spacing = "0.65em"
@@ -48,7 +47,7 @@ break_before = "none"
 line_below = true
 line_below_color = "accent"
 line_below_thickness = "0.8pt"
-line_below_width = "1.6cm"
+line_below_width = "2cm"
 line_below_distance = "0.8em"
 
 [element.heading_2]

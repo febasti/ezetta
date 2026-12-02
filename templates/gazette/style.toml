@@ -17,7 +17,6 @@ margin_top = "8.5%"
 margin_bottom = "6.5%"
 margin_inside = "7.5%"
 margin_outside = "7.5%"
-measure = "18em"
 
 [element.body]
 font = "Old Standard TT"

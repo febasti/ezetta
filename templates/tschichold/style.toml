@@ -10,17 +10,16 @@ accent = "#d3261a"
 accent_secondary = "#6e6e6e"
 
 [element.page]
-paper = "a5"
+paper = "a4"
 facing = "facing"
 margin_top = "13%"
 margin_bottom = "12%"
-margin_inside = "11%"
-margin_outside = "17%"
-measure = "36em"
+margin_inside = "14.5%"
+margin_outside = "22%"
 
 [element.body]
 font = "Work Sans"
-size = "9pt"
+size = "10.5pt"
 justify = true
 hyphenate = true
 paragraph_spacing = "0.56em"
@@ -50,7 +49,7 @@ number_style = "hanging"
 [element.heading_1]
 size = "1.75em"
 above = "0em"
-below = "1.8cm"
+below = "2.2cm"
 break_before = "page"
 number_line = true
 line_above = true
@@ -69,7 +68,7 @@ above = "2em"
 below = "0.7em"
 line_above = true
 line_above_thickness = "1.6pt"
-line_above_width = "2cm"
+line_above_width = "2.5cm"
 line_above_distance = "0.55em"
 
 [element.heading_3]
@@ -119,7 +118,7 @@ color = "accent"
 [element.divider]
 divider_mark = "line"
 align = "left"
-width = "2cm"
+width = "2.5cm"
 rule_width = "1.6pt"
 above = "1.4em"
 below = "1.4em"
@@ -158,7 +157,7 @@ size = "0.84em"
 number_color = "accent"
 marker_style = "super"
 rule_width = "1.6pt"
-rule_length = "2cm"
+rule_length = "2.5cm"
 note_gap = "0.4em"
 
 [element.contents]

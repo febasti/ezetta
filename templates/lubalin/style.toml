@@ -14,9 +14,8 @@ paper = "a4"
 facing = "single"
 margin_top = "11%"
 margin_bottom = "12%"
-margin_inside = "15.5%"
-margin_outside = "15.5%"
-measure = "36em"
+margin_inside = "18.25%"
+margin_outside = "18.25%"
 
 [element.body]
 font = "Source Serif 4"

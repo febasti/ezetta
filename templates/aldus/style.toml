@@ -11,19 +11,16 @@ accent = "#8f2a1c"
 accent_secondary = "#55504a"
 
 [element.page]
-paper = "custom"
-page_width = "12.5cm"
-page_height = "20cm"
+paper = "a4"
 facing = "facing"
-margin_top = "10%"
-margin_bottom = "17%"
-margin_inside = "11.5%"
-margin_outside = "17.5%"
-measure = "27em"
+margin_top = "10.5%"
+margin_bottom = "17.5%"
+margin_inside = "16%"
+margin_outside = "24%"
 
 [element.body]
 font = "Cardo"
-size = "10.5pt"
+size = "12.5pt"
 italic = true
 justify = true
 hyphenate = true
@@ -65,7 +62,7 @@ size = "1.15em"
 text_case = "upper"
 letter_spacing = "0.18em"
 above = "12%"
-below = "1.3cm"
+below = "1.7cm"
 break_before = "page"
 number_line = true
 
@@ -152,7 +149,7 @@ size = "0.72em"
 size = "0.86em"
 italic = true
 rule_width = "0.3pt"
-rule_length = "1.6cm"
+rule_length = "2.1cm"
 note_gap = "0.35em"
 
 [element.contents]

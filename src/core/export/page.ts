@@ -7,12 +7,13 @@ import type { ResolvedStyle, StyleValue } from './style'
  *
  * The paper belongs to the document, not to the template: a template says which paper it was drawn
  * for (`page.paper` and the values beside it in its style), and the document's setup may name
- * another (`paper`, `orientation`, `pageWidth`, `pageHeight`, `facing` of the export profile). So
- * that a template holds on another paper, it can say where the text stands in relationships: a
- * margin as a share of the page (a percentage: of its width for the sides, of its height for the
- * top and the bottom), and the longest line the text may have (`page.measure`, in em of the text's
- * size), beyond which the margins take what is left, each its share. `pageGeometry` is what the
- * engine (`templates/engine.typ`) computes, for the drawings of the editor.
+ * another (`paper`, `orientation`, `pageWidth`, `pageHeight`, `facing` of the export profile).
+ * Every template of the app is drawn for A4. A template says where the text stands in
+ * relationships: a margin is a share of the page (a percentage: of its width for the sides, of its
+ * height for the top and the bottom), so the text keeps its place on another paper; the text's size
+ * does not follow the paper.
+ * `pageGeometry` is what the engine (`templates/engine.typ`) computes, for the drawings of the
+ * editor.
  */
 
 const CM_PER_PT = 2.54 / 72
@@ -94,7 +95,7 @@ export interface PageGeometry {
   height: number
   top: number
   bottom: number
-  /** The margins at the sides as they are set: with what a longest line gave them, without the binding. */
+  /** The margins at the sides as they are set, without the binding. */
   inside: number
   outside: number
   /** What the binding takes at the inner edge. */
@@ -108,8 +109,6 @@ export interface PageGeometry {
   text: number
   /** The width of one column, which is the length of a line. */
   line: number
-  /** Whether the longest line the template allows is what set the margins at the sides. */
-  capped: boolean
 }
 
 /** The size of the body text in centimetres (11 pt for a size that is none). */
@@ -119,8 +118,7 @@ export function bodyEmCm(style: ResolvedStyle): number {
 
 /**
  * Where the text stands on the page of a style, as the engine sets it: the margins a share of the
- * page or a length, the column of notes beside the text, and the margins at the sides widened, each
- * by its share, where a line would be longer than the template allows.
+ * page or a length, and the column of notes beside the text.
  */
 export function pageGeometry(style: ResolvedStyle, binding: string | null = null): PageGeometry {
   const page = style['page'] ?? {}
@@ -128,26 +126,16 @@ export function pageGeometry(style: ResolvedStyle, binding: string | null = null
   const em = bodyEmCm(style)
   const [width, height] = paperCm(page)
   const columns = Math.max(1, Number(page['columns']) || 1)
-  let inside = lengthIn(page['margin_inside'], width, em) ?? 0
-  let outside = lengthIn(page['margin_outside'], width, em) ?? 0
+  const inside = lengthIn(page['margin_inside'], width, em) ?? 0
+  const outside = lengthIn(page['margin_outside'], width, em) ?? 0
   const bind = absolute(binding) ?? 0
   const notes =
     note['placement'] === 'margin' && columns === 1
       ? (lengthIn(note['margin_width'], width, em) ?? 0) +
         (lengthIn(note['margin_gap'], width, em) ?? 0)
       : 0
-  let text = width - inside - outside - bind - notes
+  const text = width - inside - outside - bind - notes
   const gap = columns > 1 ? (lengthIn(page['column_gap'], text, em) ?? 0) : 0
-  const longest = lengthIn(page['measure'], width, em)
-  const widest = longest === null ? null : columns * longest + (columns - 1) * gap
-  const capped = widest !== null && widest > 0 && text > widest
-  if (capped) {
-    const extra = text - widest
-    const share = inside + outside > 0 ? inside / (inside + outside) : 0.5
-    inside += extra * share
-    outside += extra * (1 - share)
-    text = widest
-  }
   return {
     width,
     height,
@@ -161,6 +149,5 @@ export function pageGeometry(style: ResolvedStyle, binding: string | null = null
     gap,
     text,
     line: (text - gap * (columns - 1)) / columns,
-    capped,
   }
 }

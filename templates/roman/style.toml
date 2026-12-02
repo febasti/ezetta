@@ -9,19 +9,16 @@ accent = "#7a1f1f"
 accent_secondary = "#6b6b6b"
 
 [element.page]
-paper = "custom"
-page_width = "12.5cm"
-page_height = "20.5cm"
+paper = "a4"
 facing = "facing"
-margin_top = "10%"
-margin_bottom = "10%"
-margin_inside = "14.5%"
-margin_outside = "12%"
-measure = "23em"
+margin_top = "12%"
+margin_bottom = "14%"
+margin_inside = "23.5%"
+margin_outside = "19.5%"
 
 [element.body]
 font = "Crimson Pro"
-size = "11.5pt"
+size = "12.5pt"
 justify = true
 hyphenate = true
 paragraph_spacing = "0.44em"
@@ -54,7 +51,7 @@ size = "1em"
 text_case = "upper"
 letter_spacing = "0.16em"
 above = "22%"
-below = "2.2cm"
+below = "2.8cm"
 break_before = "page"
 
 [element.heading_2]
@@ -137,7 +134,7 @@ size = "0.78em"
 [element.footnote]
 size = "0.84em"
 rule_width = "0.3pt"
-rule_length = "1.5cm"
+rule_length = "1.9cm"
 note_gap = "0.4em"
 
 [element.contents]

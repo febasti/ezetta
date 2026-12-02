@@ -539,7 +539,6 @@
       id={control}
       value={typeof value === 'string' ? value : null}
       label={propLabel(element.id, def, lang)}
-      unit={id === 'measure' ? 'em' : 'pt'}
       placeholder={unsetText(element, id)}
       invalid={editor.refused === key}
       disabled={readOnly}

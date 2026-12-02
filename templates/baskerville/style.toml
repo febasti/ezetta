@@ -10,17 +10,16 @@ accent = "#3a2f6b"
 accent_secondary = "#5a5a5a"
 
 [element.page]
-paper = "b5"
+paper = "a4"
 facing = "facing"
 margin_top = "12%"
 margin_bottom = "17%"
-margin_inside = "14%"
-margin_outside = "20%"
-measure = "29em"
+margin_inside = "17%"
+margin_outside = "24.5%"
 
 [element.body]
 font = "Baskervville"
-size = "11.5pt"
+size = "12pt"
 justify = true
 hyphenate = true
 paragraph_spacing = "0.62em"
@@ -56,7 +55,7 @@ size = "1.5em"
 text_case = "upper"
 letter_spacing = "0.2em"
 above = "13%"
-below = "1.5cm"
+below = "1.6cm"
 break_before = "page"
 number_line = true
 
@@ -143,7 +142,7 @@ size = "0.72em"
 [element.footnote]
 size = "0.84em"
 rule_width = "0.3pt"
-rule_length = "2.4cm"
+rule_length = "2.5cm"
 note_gap = "0.4em"
 
 [element.contents]

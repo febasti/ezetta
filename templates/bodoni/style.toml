@@ -15,9 +15,8 @@ paper = "a4"
 facing = "single"
 margin_top = "13%"
 margin_bottom = "17%"
-margin_inside = "20%"
-margin_outside = "20%"
-measure = "31em"
+margin_inside = "21.25%"
+margin_outside = "21.25%"
 
 [element.body]
 font = "Bodoni Moda"

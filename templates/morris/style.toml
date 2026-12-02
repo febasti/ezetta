@@ -15,9 +15,8 @@ paper = "a4"
 facing = "facing"
 margin_top = "9.5%"
 margin_bottom = "19%"
-margin_inside = "9%"
-margin_outside = "7%"
-measure = "33em"
+margin_inside = "11%"
+margin_outside = "8.5%"
 
 [element.body]
 font = "Alegreya"

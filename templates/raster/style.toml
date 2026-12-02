@@ -15,7 +15,6 @@ margin_top = "8%"
 margin_bottom = "10%"
 margin_inside = "29.5%"
 margin_outside = "9.5%"
-measure = "39em"
 
 [element.body]
 font = "Inter"

@@ -45,19 +45,6 @@ describe('the pictures of the template editor', () => {
     expect(inside('10%')).toBe(inside('2.1cm'))
   })
 
-  it('draw the sides as wide as the longest line leaves them', () => {
-    const base = {
-      paper: 'a4',
-      orientation: 'portrait',
-      margin_inside: '2cm',
-      margin_outside: '2cm',
-    }
-    const free = pageBox(geometry(base), false, 176, 224)
-    const held = pageBox(geometry({ ...base, measure: '20em' }), false, 176, 224)
-    expect(held.inside).toBeGreaterThan(free.inside)
-    expect(held.inside).toBe(held.outside)
-  })
-
   it('take the binding offset at the inner edge of each page', () => {
     expect(pageBox(geometry({}), true, 176, 224).bind).toBe(0)
     expect(pageBox(geometry({}, '1cm'), true, 176, 224).bind).toBeGreaterThan(0)

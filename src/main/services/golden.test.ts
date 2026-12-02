@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { MAIN_FILE } from '@core/export/build'
 import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
-import { INHERIT, mergeSets, parseSets, setsToToml } from '@core/export/custom'
+import { mergeSets, parseSets, setsToToml } from '@core/export/custom'
 import type { Sets } from '@core/export/custom'
 import { pageGeometry, withPage } from '@core/export/page'
 import type { PageChoice } from '@core/export/page'
@@ -743,10 +743,10 @@ const VARIANTS: {
     options: {},
     sets: { page: { paper: 'custom', page_width: '12cm', page_height: '19cm' } },
   },
-  // The document's own paper: a template drawn for A4 on A5, one drawn for a paperback on A4 (its
-  // lines no longer than it allows), and two columns on single pages of US Letter.
+  // The document's own paper: a template on A5 (every template is drawn for A4), one on A3, and
+  // two columns on single pages of US Letter.
   { name: 'monographie-papier-a5', template: 'monographie', options: {}, page: { paper: 'a5' } },
-  { name: 'roman-papier-a4', template: 'roman', options: {}, page: { paper: 'a4' } },
+  { name: 'roman-papier-a3', template: 'roman', options: {}, page: { paper: 'a3' } },
   {
     name: 'zeitschrift-papier-letter',
     template: 'zeitschrift',
@@ -1578,11 +1578,11 @@ describe.skipIf(!installed || !pinned)('the page of a document', () => {
 
   it('is the paper the setup names, whatever the template was drawn for', async () => {
     const own = await set('page-own', 'roman', {})
-    expect(sizeOf(own.pages[0]!)[0]).toBeCloseTo(12.5 * PT, 0)
-    expect(sizeOf(own.pages[0]!)[1]).toBeCloseTo(20.5 * PT, 0)
-    const a4 = await set('page-a4', 'roman', { paper: 'a4' })
-    expect(sizeOf(a4.pages[0]!)[0]).toBeCloseTo(21 * PT, 0)
-    expect(sizeOf(a4.pages[0]!)[1]).toBeCloseTo(29.7 * PT, 0)
+    expect(sizeOf(own.pages[0]!)[0]).toBeCloseTo(21 * PT, 0)
+    expect(sizeOf(own.pages[0]!)[1]).toBeCloseTo(29.7 * PT, 0)
+    const b5 = await set('page-b5', 'roman', { paper: 'b5' })
+    expect(sizeOf(b5.pages[0]!)[0]).toBeCloseTo(17.6 * PT, 0)
+    expect(sizeOf(b5.pages[0]!)[1]).toBeCloseTo(25 * PT, 0)
     const across = await set('page-across', 'roman', { paper: 'a5', orientation: 'landscape' })
     expect(sizeOf(across.pages[0]!)[0]).toBeCloseTo(21 * PT, 0)
     const custom = await set('page-custom', 'roman', {
@@ -1594,36 +1594,28 @@ describe.skipIf(!installed || !pinned)('the page of a document', () => {
     expect(sizeOf(custom.pages[0]!)[1]).toBeCloseTo(9 * 72, 0)
   })
 
-  it('keeps a line no longer than the template allows, the margins taking the rest', async () => {
+  it('keeps the margins the same share of every paper: the text ends where the app says', async () => {
     // Single pages, so the inside margin is the left one on every page.
-    const held = await set('page-held', 'roman', { paper: 'a4', facing: 'single' })
-    expect(held.geometry.capped).toBe(true)
-    // Where the app says the text ends is where the compiler ends it.
-    const right = (held.geometry.width - held.geometry.outside) * PT
-    expect(right - rightEdge(held.pages[1]!, true)).toBeGreaterThanOrEqual(0)
-    expect(right - rightEdge(held.pages[1]!, true)).toBeLessThan(9)
-    // Without a longest line the text runs to the template's own margin, far beyond.
-    const free = await set(
-      'page-free',
-      'roman',
-      { paper: 'a4', facing: 'single' },
-      { page: { measure: INHERIT } },
-    )
-    expect(free.geometry.capped).toBe(false)
-    const wide = (free.geometry.width - free.geometry.outside) * PT
-    expect(wide - rightEdge(free.pages[1]!, true)).toBeGreaterThanOrEqual(0)
-    expect(wide - rightEdge(free.pages[1]!, true)).toBeLessThan(9)
-    expect(wide - right).toBeGreaterThan(50)
+    for (const paper of ['a5', 'a3']) {
+      const set_ = await set(`page-${paper}-share`, 'roman', { paper, facing: 'single' })
+      const own = await set('page-own-share', 'roman', { facing: 'single' })
+      expect(set_.geometry.outside / set_.geometry.width).toBeCloseTo(
+        own.geometry.outside / own.geometry.width,
+      )
+      const right = (set_.geometry.width - set_.geometry.outside) * PT
+      expect(right - rightEdge(set_.pages[1]!, true)).toBeGreaterThanOrEqual(0)
+      expect(right - rightEdge(set_.pages[1]!, true)).toBeLessThan(9)
+    }
   })
 
   it('takes a margin as a share of the page', async () => {
     const page = { paper: 'a4', facing: 'single' } as const
     const share = await set('page-share', 'roman', page, {
-      page: { margin_top: '10%', margin_outside: '20%', measure: INHERIT },
+      page: { margin_top: '10%', margin_outside: '20%' },
       heading_1: { above: '0cm' },
     })
     const fixed = await set('page-fixed', 'roman', page, {
-      page: { margin_top: '2.97cm', margin_outside: '4.2cm', measure: INHERIT },
+      page: { margin_top: '2.97cm', margin_outside: '4.2cm' },
       heading_1: { above: '0cm' },
     })
     expect(firstLine(share.pages[0]!)).toBeCloseTo(firstLine(fixed.pages[0]!), 0)

@@ -1829,15 +1829,12 @@ test("the size of the text is set in the body text, and the paper in the documen
     // With single pages the side margins are the left and the right one.
     await expect(editor(page).getByText('Rand links', { exact: true })).toBeVisible()
 
-    // A margin is a length or a share of the page, and a line has a longest length, in em.
+    // A margin is a length or a share of the page; the page has no longest line.
     const top = editor(page).getByLabel('Rand oben', { exact: true })
     await top.fill('10%')
     await top.press('Tab')
     await expect.poll(toml).toContain('margin_top = "10%"')
-    const longest = editor(page).getByLabel('Längste Zeile', { exact: true })
-    await longest.fill('24')
-    await longest.press('Tab')
-    await expect.poll(toml).toContain('measure = "24em"')
+    await expect(editor(page).getByLabel('Längste Zeile', { exact: true })).toHaveCount(0)
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
     // Nothing of the paper is written into the template.
     expect(await toml()).not.toMatch(/paper|page_width|facing|orientation/)

@@ -15,7 +15,6 @@ margin_top = "10%"
 margin_bottom = "10%"
 margin_inside = "15.5%"
 margin_outside = "12%"
-measure = "40em"
 
 [element.body]
 font = "Libertinus Serif"

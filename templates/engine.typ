@@ -230,18 +230,6 @@
   let margin-outside = fixed(style.page.margin_outside, page-width)
   let room = page-width - margin-inside - margin-outside - binding - notes
   let column-gap = if cols > 1 { fixed(style.page.column_gap, room) } else { 0pt }
-  // The longest line the template allows (a length, usually in em of the text's size): where the
-  // paper leaves more room than that for each column, the margins at the sides take the rest, each
-  // its share, so the text keeps its place between them.
-  if style.page.measure != none {
-    let widest = cols * fixed(style.page.measure, page-width) + (cols - 1) * column-gap
-    if widest > 0pt and room > widest {
-      let sides = margin-inside + margin-outside
-      let share = if sides > 0pt { margin-inside / sides } else { 0.5 }
-      margin-inside += (room - widest) * share
-      margin-outside += (room - widest) * (1 - share)
-    }
-  }
   let inside = margin-inside + binding
   let title-page = meta.at("title_page", default: true)
   let contents = meta.at("contents", default: true)

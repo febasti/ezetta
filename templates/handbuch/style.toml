@@ -16,7 +16,6 @@ margin_top = "10%"
 margin_bottom = "9%"
 margin_inside = "15%"
 margin_outside = "18%"
-measure = "38em"
 
 [element.body]
 font = "IBM Plex Sans"

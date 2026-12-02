@@ -85,7 +85,6 @@ describe('where the text stands on the page', () => {
     expect(g.inside).toBeCloseTo(4.2)
     expect(g.outside).toBeCloseTo(1)
     expect(g.text).toBeCloseTo(21 - 4.2 - 1)
-    expect(g.capped).toBe(false)
   })
 
   it('counts a margin in em from the size of the text', () => {
@@ -94,33 +93,30 @@ describe('where the text stands on the page', () => {
     expect(g.outside).toBe(0)
   })
 
-  it('gives the sides what a longest line leaves, each its share', () => {
+  it('keeps a margin that is a share on every paper, and a longest line of an earlier version is none', () => {
     const style = page(
       'paper = "a4"\nmargin_inside = "10%"\nmargin_outside = "20%"\nmeasure = "30em"',
     )
     const g = pageGeometry(style)
-    expect(g.capped).toBe(true)
-    expect(g.line).toBeCloseTo(30 * EM)
-    expect(g.inside + g.outside + g.text).toBeCloseTo(21)
-    // The outside margin was twice the inside one, and still is.
-    expect(g.outside / g.inside).toBeCloseTo(2)
-    // On a paper that leaves less room than the longest line, the margins are the template's.
+    expect(g.inside).toBeCloseTo(2.1)
+    expect(g.outside).toBeCloseTo(4.2)
+    expect(g.line).toBeCloseTo(21 * 0.7)
     const small = pageGeometry(withPage(style, { paper: 'a5' }))
-    expect(small.capped).toBe(false)
     expect(small.inside).toBeCloseTo(1.48)
     expect(small.outside).toBeCloseTo(2.96)
+    const large = pageGeometry(withPage(style, { paper: 'a3' }))
+    expect(large.line).toBeCloseTo(29.7 * 0.7)
   })
 
-  it('holds every column to the longest line', () => {
+  it('shares the text’s width among the columns, a gap between them', () => {
     const g = pageGeometry(
       page(
-        'paper = "a4"\norientation = "landscape"\ncolumns = "2"\ncolumn_gap = "1cm"\nmargin_inside = "2cm"\nmargin_outside = "2cm"\nmeasure = "20em"',
+        'paper = "a4"\norientation = "landscape"\ncolumns = "2"\ncolumn_gap = "1cm"\nmargin_inside = "2cm"\nmargin_outside = "2cm"',
       ),
     )
     expect(g.columns).toBe(2)
-    expect(g.line).toBeCloseTo(20 * EM)
-    expect(g.text).toBeCloseTo(40 * EM + 1)
-    expect(g.inside).toBeCloseTo(g.outside)
+    expect(g.text).toBeCloseTo(29.7 - 4)
+    expect(g.line).toBeCloseTo((29.7 - 4 - 1) / 2)
   })
 
   it('leaves room for the binding and for notes beside the text', () => {
