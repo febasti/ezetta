@@ -3,6 +3,7 @@ import { parseArgs, typstString } from '../typst/args'
 import { hasWords } from '../typst/captions'
 import { citationOverview } from '../typst/citations'
 import { DIVIDER_MARKER, scanDividers } from '../typst/dividers'
+import { layoutOf, placedMarker } from '../typst/figureLayout'
 import { scanFigures } from '../typst/figures'
 import { originalOf, scanQuotes } from '../typst/quotes'
 import { parseTypst } from '../typst/parser'
@@ -20,6 +21,9 @@ import { scanCrossRefs } from '../typst/targets'
  *  - An image path is made absolute from the project (`/assets/a.png`), because the copy lives in
  *    another folder than the sheet.
  *  - A divider (`#divider()`) is not a function Typst knows: it becomes a marker the template draws.
+ *  - A figure with a role (the comment behind it says where it stands, `figureLayout.ts`) is put
+ *    into a marker that the template sets. Only a figure, or a picture by itself, that stands on
+ *    lines of its own: beside text it is set as any other.
  *  - A figure (a picture, a table, a listing) whose caption has no words is not numbered and prints
  *    no caption: it gets `numbering: none`, in place of its empty caption if it has one. A reference
  *    to it has nothing to name: it is listed as a problem and printed as its label with a question
@@ -32,8 +36,8 @@ import { scanCrossRefs } from '../typst/targets'
  *
  * For a template that is not the app's (`standard`) less is changed, since such a template knows
  * nothing of the app: a divider stays Typst's own `#divider()`, a reference to a heading stays
- * Typst's own `@label` (the template numbers the headings, or does not), and the pictures are
- * found in a folder of their own.
+ * Typst's own `@label` (the template numbers the headings, or does not), a figure with a role is
+ * set as any other, and the pictures are found in a folder of their own.
  */
 
 export interface PreprocessOptions {
@@ -234,6 +238,30 @@ export function preprocessSheet(
   if (!options.standard)
     for (const divider of scanDividers(parsed, text))
       edits.push({ from: divider.from, to: divider.to, insert: DIVIDER_MARKER })
+
+  // A figure with a role: the marker opens before it and closes behind its label, so a reference
+  // still finds the figure. The comment stays where it is, behind the marker.
+  if (!options.standard)
+    parsed.iterate({
+      enter: (ref) => {
+        if (ref.name !== 'Expression') return undefined
+        const name = ref.node.getChild('FuncName')
+        const called = name ? text.slice(name.from, name.to) : ''
+        if (called !== 'figure' && called !== 'image') return undefined
+        const { labelEnd, comment } = layoutOf(text, ref.to)
+        if (!comment?.layout) return false
+        const lineStart = text.lastIndexOf('\n', ref.from - 1) + 1
+        const nl = text.indexOf('\n', comment.to)
+        const alone =
+          text.slice(lineStart, ref.from).trim() === '' &&
+          text.slice(comment.to, nl < 0 ? text.length : nl).trim() === ''
+        if (!alone) return false
+        const { open, close } = placedMarker(comment.layout)
+        edits.push({ from: ref.from, to: ref.from, insert: open })
+        edits.push({ from: labelEnd, to: labelEnd, insert: close })
+        return false
+      },
+    })
 
   // A translation belongs to the block quote right before it, which the template sets it with; one
   // with no such quote loses its label and prints as the block quote it is.

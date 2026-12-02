@@ -497,6 +497,8 @@
     } else { none }
   }
   let bar(c, divider-side) = context {
+    // A page that a picture covers has no head and no foot.
+    if query(<ezetta-full-page>).any(m => m.location().page() == here().page()) { return none }
     let on-chapter-page = query(heading.where(level: 1)).any(h => h.location().page() == here().page())
     if c.skip_chapter_start and on-chapter-page { return none }
     let (l, m, r) = (c.slot_left, c.slot_center, c.slot_right)
@@ -791,6 +793,140 @@
       })
     })
   }
+  // The role of a figure: where it stands on the page. The export puts a figure whose sheet names a
+  // role into a marker labelled <ezetta-placed> (the role, the part of a picture that stays where it
+  // is cut, and the figure itself), and the figure is set here:
+  //   text-width       as wide as the text (over all its columns)
+  //   text-and-margin  over the text and the notes' column; as wide as the text without that column
+  //   page-width       from edge to edge of the paper
+  //   margin           in the notes' column; a standard figure without that column
+  //   own-page         alone on the next page, while the text runs on
+  //   full-page        over the whole next page, cut where it is larger, its caption on the picture
+  // A picture too high for its role is set in the next smaller one (the page's width, the text's,
+  // then as the sheet sizes it, held to the height of the page). A table or a listing takes two of
+  // the roles (text-and-margin, own-page) and is a standard one in the others, and when it is longer
+  // than a page. With columns, what is wider than a column floats over all of them, as Typst has it.
+  // Nothing here asks for its place inside what the notes are measured with (only for the page, whose
+  // side does not change a height): a document with notes in the margin would not settle.
+  let on-left-page() = facing and calc.even(here().page())
+  let whole-width = page-width - inside - margin-outside - notes
+  let area-height = page-height - margin-top - margin-bottom
+  // What was asked and what was done, at the corner of what was set: for whoever reads the document
+  // from outside (a query), not drawn.
+  let role-mark(asked, done) = place(top + left, [#metadata((asked: asked, done: done)) <ezetta-role>])
+  let element-in(body, kind) = if body.func() == kind { body } else if body.func() == sequence-element {
+    body.children.find(c => c.func() == kind)
+  } else { none }
+  // The figure again with another body (and other arguments), its label kept.
+  let remade(fig, body, ..more) = {
+    let fields = fig.fields()
+    let _ = fields.remove("body")
+    let name = fields.remove("label", default: none)
+    [#figure(body, ..(fields + more.named()))#name]
+  }
+  // The picture again, in another size or in its own; and with the mark at its corner.
+  let sized(img, ..size) = {
+    let fields = img.fields()
+    let source = fields.remove("source")
+    let _ = fields.remove("label", default: none)
+    if size.named().len() > 0 { for key in ("width", "height") { let _ = fields.remove(key, default: none) } }
+    image(source, ..fields, ..size)
+  }
+  let picture(img, asked, done, ..size) = block(spacing: 0pt, { role-mark(asked, done); sized(img, ..size) })
+  // Out to both edges of the paper, from the text's width (or from a block over the notes' column).
+  let to-paper-edges(body) = context {
+    let (left, right) = if on-left-page() { (margin-outside, inside) } else { (inside, margin-outside) }
+    pad(left: -left, right: -right, body)
+  }
+  // A picture that fills a frame and is cut where it is larger. In a box, so the rule for pictures
+  // above (the alignment, the border) leaves it alone.
+  let covering(img, focus, width, height) = {
+    let natural = measure(image(img.source))
+    let shape = natural.width / natural.height
+    let (w, h) = if shape > width / height { (height * shape, height) } else { (width, width / shape) }
+    block(width: width, height: height, clip: true, place(
+      top + left,
+      dx: -(w - width) * focus.at(0),
+      dy: -(h - height) * focus.at(1),
+      box(image(img.source, width: w, height: h)),
+    ))
+  }
+  let placed(spec) = context {
+    let img = element-in(spec.body, image)
+    let fig = element-in(spec.body, figure)
+    // A picture by itself is set as a figure without a caption and without a number.
+    if fig == none and img != none { fig = figure(img, numbering: none, outlined: false, kind: image) }
+    if fig == none { return spec.body }
+    if img == none and fig.body.func() == image { img = fig.body }
+    let asked = spec.role
+    let role = asked
+    let column = (whole-width - (cols - 1) * column-gap) / cols
+    let limit = area-height - 3em.to-absolute()
+    if role == "margin" and not notes-in-margin { role = "standard" }
+    if role == "text-and-margin" and not notes-in-margin { role = "text-width" }
+    // A picture's width over its height.
+    let shape = if img != none { let natural = measure(image(img.source)); natural.width / natural.height }
+    if img != none {
+      if role == "page-width" and page-width / shape > limit { role = "text-width" }
+      if role == "text-and-margin" and (whole-width + notes) / shape > limit { role = "text-width" }
+      if role == "text-width" and whole-width / shape > limit { role = "standard" }
+    } else if role == "text-and-margin" {
+      if measure(spec.body, width: whole-width + notes).height > area-height { role = "standard" }
+    } else if role == "own-page" {
+      if measure(spec.body, width: column).height > area-height { role = "standard" }
+    } else { role = "standard" }
+    let kind = if img != none and "kind" not in fig.fields() { (kind: image) } else { (:) }
+    let over-columns = if cols > 1 { (placement: auto, scope: "parent") } else { (:) }
+    let float-scope = if cols > 1 { (scope: "parent") } else { (:) }
+    // The picture as the sheet sizes it, but no higher than the page.
+    let as-written() = if measure(img, width: column).height > limit {
+      picture(img, asked, role, width: limit * shape)
+    } else { picture(img, asked, role) }
+
+    if role == "standard" {
+      if img == none { spec.body } else { remade(fig, as-written(), ..kind) }
+    } else if role == "text-width" {
+      if img == none { spec.body } else { remade(fig, picture(img, asked, role, width: 100%), ..kind, ..over-columns) }
+    } else if role == "text-and-margin" {
+      marginalia.wideblock(if img == none { role-mark(asked, role); spec.body } else {
+        remade(fig, picture(img, asked, role, width: 100%), ..kind)
+      })
+    } else if role == "page-width" {
+      // Without the border a template gives its pictures: along the paper's edges it is none.
+      let wide = to-paper-edges(block(spacing: 0pt, { role-mark(asked, role); not-apart(sized(img, width: 100%)) }))
+      remade(fig, if notes-in-margin { marginalia.wideblock(wide) } else { wide }, ..kind, ..over-columns)
+    } else if role == "margin" {
+      let fields = fig.fields()
+      for key in ("body", "placement", "scope", "gap") { let _ = fields.remove(key, default: none) }
+      let name = fields.remove("label", default: none)
+      let note = marginalia.notefigure(picture(img, asked, role, width: 100%), alignment: "top", text-style: text-args(fn), ..fields, ..kind)
+      // Placed, so that it takes no line of its own: it stands beside the paragraph that follows.
+      place([#note#name])
+    } else if role == "own-page" {
+      let side = caption-side(if img != none { fc } else if element-in(fig.body, table) != none { tc } else { lc })
+      show figure: it => place(top + center, float: true, clearance: 0pt, ..float-scope, block(width: 100%, height: area-height, {
+        if img == none { role-mark(asked, role) }
+        let parts = if it.caption == none { (it.body,) } else if side == top { (it.caption, it.body) } else { (it.body, it.caption) }
+        align(center + horizon, parts.join(v(it.gap, weak: true)))
+      }))
+      if img == none { spec.body } else { remade(fig, as-written(), ..kind) }
+    } else if role == "full-page" {
+      // The picture covers the paper from the text's corner; the page has no head and no foot (the
+      // mark <ezetta-full-page> tells them), and the caption stands on the picture, on a ground of
+      // the paper's colour, inside the text's area.
+      show figure: it => place(top + left, float: true, clearance: 0pt, ..float-scope, block(width: 100%, height: area-height, {
+        place(top + left, [#metadata(none) <ezetta-full-page>])
+        place(top + left, context move(
+          dx: -(if on-left-page() { margin-outside + notes } else { inside }),
+          dy: -margin-top,
+          { role-mark(asked, role); covering(img, spec.focus, page-width, page-height) },
+        ))
+        if it.caption != none { place(bottom + left, block(fill: white, inset: 0.5em, align(left, it.caption))) }
+      }))
+      remade(fig, img, ..kind)
+    }
+  }
+  show <ezetta-placed>: it => placed(it.value)
   let tb = style.table
   show table: set text(..text-args(tb))
   show table: it => spaced(tb.line_height, it)

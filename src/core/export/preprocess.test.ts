@@ -154,6 +154,63 @@ describe('dividers', () => {
   })
 })
 
+describe('figures with a role', () => {
+  const OPEN = (role: string, focus = '50%, 50%'): string =>
+    `#metadata((role: "${role}", focus: (${focus}), body: [`
+  const CLOSE = '])) <ezetta-placed>'
+
+  it('are put into the marker the template sets, with their label inside it', () => {
+    const figure = '#figure(\n  image("/a.png"),\n  caption: [Ein Bild],\n) <fig-a>'
+    const input = `Davor.\n\n${figure} /* #layout: text-and-margin */\n\nDanach.\n`
+    const { text, counts } = run(input)
+    expect(text).toBe(
+      `Davor.\n\n${OPEN('text-and-margin')}${figure}${CLOSE} /* #layout: text-and-margin */\n\nDanach.\n`,
+    )
+    expect(lines(text)).toBe(lines(input))
+    // The comment is the figure's: it is no comment of the writer's, and never a footnote.
+    expect(counts.comments).toBe(0)
+    expect(run(input, { comments: 'footnote' }).text).toBe(text)
+  })
+
+  it('carry the part of the picture that stays', () => {
+    expect(
+      run('#figure(image("/a.png"), caption: [A]) /* #layout: full-page 30% 60% */').text,
+    ).toBe(
+      `${OPEN('full-page', '30%, 60%')}#figure(image("/a.png"), caption: [A])${CLOSE} /* #layout: full-page 30% 60% */`,
+    )
+  })
+
+  it('are a picture by itself, a table or a listing too, with what else the export changes', () => {
+    expect(run('#image("a.png") /* #layout: page-width */').text).toBe(
+      `${OPEN('page-width')}#image("/a.png")${CLOSE} /* #layout: page-width */`,
+    )
+    expect(run('#figure(table(columns: 1, [a])) <tbl-a> /* #layout: own-page */').text).toBe(
+      `${OPEN('own-page')}#figure(numbering: none, table(columns: 1, [a])) <tbl-a>${CLOSE} /* #layout: own-page */`,
+    )
+    const listing = '#figure(caption: [Code])[\n```\nx\n```\n] <lst-a>'
+    expect(run(`${listing} /* #layout: text-and-margin */`).text).toBe(
+      `${OPEN('text-and-margin')}${listing}${CLOSE} /* #layout: text-and-margin */`,
+    )
+  })
+
+  it('stay as they are beside text, with a role that is not known, and with another comment', () => {
+    for (const input of [
+      'Text #image("/a.png") /* #layout: margin */',
+      '#image("/a.png") /* #layout: margin */ und Text',
+      '#image("/a.png") /* #layout: across-the-spread */',
+      '#image("/a.png") /* später größer */',
+      '#image("/a.png")\n/* #layout: margin */',
+      '/* #layout: margin */',
+    ])
+      expect(run(input).text, input).toBe(input)
+  })
+
+  it('are set as any other for a template that is not the app’s', () => {
+    const { text } = run('#image("a.png") /* #layout: margin */', { standard: { root: '/ezetta' } })
+    expect(text).toBe('#image("/ezetta/a.png") /* #layout: margin */')
+  })
+})
+
 describe('translations', () => {
   const ORIGINAL = '#quote(block: true)[Original]'
   const TRANSLATION = '#quote(block: true)[Übersetzung] <translation>'

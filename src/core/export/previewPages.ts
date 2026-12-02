@@ -142,7 +142,9 @@ export const PLACED_ELEMENTS = [
  *   own and so stands at the point of what follows it.
  * - A list in a list is a part of it, and an image in a figure is the figure: `outer` leaves out
  *   what the one before holds. A list in a list is not an element of its own in what is written (its
- *   items stand in the item above), so `runs` counts the rows of items.
+ *   items stand in the item above), so `runs` counts the rows of items. A figure that the engine
+ *   sets from edge to edge of the paper holds its image where it cannot be read (in a `context`,
+ *   which asks for the side of the page): such a body counts as one image.
  * - A translation is set with its original, so it stands where the block quote before it does.
  * - A heading below the fourth level is set as the fourth; a link to a place in the text is a
  *   reference, as a reference with no element is a citation; the ground of code in the text is a
@@ -154,7 +156,8 @@ export const PLACES_QUERY = `{
   let items = (list.item, enum.item)
   let gaps = ([ ].func(), parbreak)
   let runs(it) = if type(it) != content { 0 } else if it.func() in items { 1 + runs(it.body) } else if it.func() in (list, enum) { 1 + it.children.map(c => if type(c) == content and c.has("body") { runs(c.body) } else { runs(c) }).sum(default: 0) } else if it.has("children") { let n = 0; let last = none; for c in it.children { if type(c) == content and c.func() in items { if c.func() != last { n += 1 }; last = c.func(); n += runs(c.body) } else if type(c) != content or c.func() not in gaps { last = none; n += runs(c) } }; n } else if it.has("body") { runs(it.body) } else if it.has("child") { runs(it.child) } else if it.has("description") { runs(it.description) } else { 0 }
-  let images(it) = if type(it) != content { 0 } else if it.func() == image { 1 } else if it.has("children") { it.children.map(images).sum(default: 0) } else if it.has("body") { images(it.body) } else if it.has("child") { images(it.child) } else { 0 }
+  let contextual = (context none).func()
+  let images(it) = if type(it) != content { 0 } else if it.func() == image or it.func() == contextual { 1 } else if it.has("children") { it.children.map(images).sum(default: 0) } else if it.has("body") { images(it.body) } else if it.has("child") { images(it.child) } else { 0 }
   let outer(found, kinds, holds) = { let out = (); let skip = 0; for it in apart(found) { if skip > 0 and it.func() in kinds { skip -= 1 } else { out.push(it); skip += holds(it) } }; out }
   let block(found) = apart(found).map(it => at(it) + (false,))
   let inline(found) = apart(found).map(it => at(it) + (true,))
