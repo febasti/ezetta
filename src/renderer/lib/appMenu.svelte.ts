@@ -159,6 +159,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         { command: 'notesShow' },
         'separator',
         { command: 'showSource', label: 'menu.source', checked: () => ui.showSource },
+        { command: 'toolbarCustomize' },
         'separator',
         { role: 'togglefullscreen', label: () => i18n.t('menu.fullscreen') },
       ],

@@ -20,6 +20,7 @@
   import AboutPane from './AboutPane.svelte'
   import ProjectPane from './ProjectPane.svelte'
   import ShortcutsPane from './ShortcutsPane.svelte'
+  import ToolbarPane from './ToolbarPane.svelte'
   import { SETTINGS_TABS, settings } from './settings.svelte'
 
   /**
@@ -50,7 +51,7 @@
     <div
       id="settings-panel"
       class="panel"
-      class:fill={settings.tab === 'shortcuts'}
+      class:fill={settings.tab === 'shortcuts' || settings.tab === 'toolbar'}
       role="tabpanel"
       aria-labelledby="settings-tab-{settings.tab}"
       use:scrollbar
@@ -202,6 +203,8 @@
             </FormRow>
           </Form>
         </Section>
+      {:else if settings.tab === 'toolbar'}
+        <ToolbarPane />
       {:else if settings.tab === 'project'}
         <ProjectPane />
       {:else if settings.tab === 'shortcuts'}
@@ -222,7 +225,7 @@
     padding: 0 var(--inset-dialog);
   }
   /* One height for every tab, so the dialog does not jump when the tab changes; a longer tab
-   * scrolls. The shortcuts fill it, their list scrolling under the search. */
+   * scrolls. The shortcuts and the toolbar fill it, their lists scrolling under what stays. */
   .panel {
     height: min(600px, calc(100vh - 240px));
     overflow-y: auto;

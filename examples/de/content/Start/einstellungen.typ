@@ -11,6 +11,8 @@ Unter „Allgemein“ wählst du die Sprache der Oberfläche und was beim Start 
 
 „Darstellung“ bestimmt, wie der Text beim Schreiben aussieht (@fig-einstellungen): das Design (Hell, Dunkel oder wie das System), die Schrift, ihre Größe, den Zeilen- und Absatzabstand und die Breite des Textes. Eine Schriftprobe zeigt die Wahl sofort. Hier legst du auch fest, wo Fußnoten und Kommentare stehen. Der *Schreibfokus* hält die Zeile, in der du schreibst, in der Mitte des Fensters, wie in einer Schreibmaschine. Nichts davon ändert das PDF; das macht die Vorlage.
 
+Unter „Symbolleiste“ bestimmst du, welche Knöpfe oben im Fenster stehen und welche davon ihren Namen neben dem Symbol tragen. Manche sind erst einmal ausgeschaltet, etwa Gliederung, Trenner, Zeilenumbruch oder Exportieren. Der Knopf „Mehr“ sammelt alles, was nicht in der Leiste steht. Ein Rechtsklick auf einen Knopf blendet ihn auch aus.
+
 Unter „Tastenkürzel“ steht jeder Befehl mit seiner Taste. Du kannst jede ändern: Klicke auf das Kürzel und drücke die neue Taste. Ist sie schon vergeben, sagt es dir das Fenster.
 
 „Projekt“ gilt nur für das geöffnete Projekt: die Literaturdateien, die Versionen und wohin es gesichert wird, und die Anführungszeichen, wenn sie nicht der Sprache folgen sollen. Und unter „Info“ stehen die Version, die Lizenz und die Lizenzen aller Programme und Schriften, die Ezetta mitbringt.

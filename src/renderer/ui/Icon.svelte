@@ -102,6 +102,9 @@
   import IconSun from '@tabler/icons-svelte/icons/sun'
   import IconMoon from '@tabler/icons-svelte/icons/moon'
   import IconDeviceDesktop from '@tabler/icons-svelte/icons/device-desktop'
+  import IconSeparator from '@tabler/icons-svelte/icons/separator'
+  import IconCornerDownLeft from '@tabler/icons-svelte/icons/corner-down-left'
+  import IconDots from '@tabler/icons-svelte/icons/dots'
 
   /**
    * The one icon set: Tabler (MIT), outline style. App code names icons by meaning, here, and
@@ -212,6 +215,9 @@
     'columns-1': IconColumns1,
     'columns-2': IconColumns2,
     'columns-3': IconColumns3,
+    separator: IconSeparator,
+    'line-break': IconCornerDownLeft,
+    more: IconDots,
   } as const
   export type IconName = keyof typeof ICONS
   export const ICON_NAMES = Object.keys(ICONS) as IconName[]

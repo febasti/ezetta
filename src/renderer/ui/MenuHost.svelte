@@ -3,6 +3,7 @@
   import { closeMenu, menuState } from '../lib/menu.svelte'
   import { shortcutLabel } from '../lib/shortcut'
   import Icon from './Icon.svelte'
+  import { scrollbar } from './scrollbar'
 
   let element = $state<HTMLElement>()
   let position = $state({ left: 0, top: 0 })
@@ -67,6 +68,10 @@
     else return
     event.preventDefault()
     event.stopPropagation()
+    // In a menu that scrolls, the item the keys are on stays in sight.
+    void tick().then(() =>
+      element?.querySelector('.item.active')?.scrollIntoView({ block: 'nearest' }),
+    )
   }
 </script>
 
@@ -85,51 +90,54 @@
     style:top="{position.top}px"
     onkeydown={onKeydown}
   >
-    {#each items as item, i (i)}
-      {#if item.separator}
-        <div class="separator" role="separator"></div>
-      {:else if item.info}
-        <!-- What the menu is about: said at its top, not something to choose. -->
-        <div class="info" role="presentation">
-          <span class="info-title">{item.info.title}</span>
-          {#if item.info.text}<span class="info-text">{item.info.text}</span>{/if}
-          {#if item.info.share !== undefined}
-            <span class="bar" aria-hidden="true"
-              ><span style:width="{Math.min(1, Math.max(0, item.info.share)) * 100}%"></span></span
-            >
-          {/if}
-        </div>
-      {:else if item.heading}
-        <div class="heading" role="presentation">{item.label}</div>
-      {:else}
-        <button
-          class="item"
-          class:active={active === i}
-          class:danger={item.danger}
-          role={item.toggle ? 'menuitemcheckbox' : 'menuitem'}
-          aria-label={item.label}
-          aria-checked={item.toggle ? item.checked === true : undefined}
-          aria-current={item.checked && !item.toggle ? 'true' : undefined}
-          disabled={item.disabled}
-          onpointermove={() => !item.disabled && (active = i)}
-          onclick={() => choose(i)}
-        >
-          {#if symbols}
-            <span class="symbol"
-              >{#if item.icon}<Icon name={item.icon} size={16} />{/if}</span
-            >
-          {/if}
-          <span class="label">{item.label}</span>
-          {#if item.detail}<span class="detail">{item.detail}</span>{/if}
-          {#if item.shortcut}<span class="keys">{shortcutLabel(item.shortcut)}</span>{/if}
-          {#if item.toggle}
-            <span class="switch" class:on={item.checked === true}></span>
-          {:else if item.checked}
-            <span class="check"><Icon name="check" size={14} /></span>
-          {/if}
-        </button>
-      {/if}
-    {/each}
+    <div class="items" use:scrollbar>
+      {#each items as item, i (i)}
+        {#if item.separator}
+          <div class="separator" role="separator"></div>
+        {:else if item.info}
+          <!-- What the menu is about: said at its top, not something to choose. -->
+          <div class="info" role="presentation">
+            <span class="info-title">{item.info.title}</span>
+            {#if item.info.text}<span class="info-text">{item.info.text}</span>{/if}
+            {#if item.info.share !== undefined}
+              <span class="bar" aria-hidden="true"
+                ><span style:width="{Math.min(1, Math.max(0, item.info.share)) * 100}%"
+                ></span></span
+              >
+            {/if}
+          </div>
+        {:else if item.heading}
+          <div class="heading" role="presentation">{item.label}</div>
+        {:else}
+          <button
+            class="item"
+            class:active={active === i}
+            class:danger={item.danger}
+            role={item.toggle ? 'menuitemcheckbox' : 'menuitem'}
+            aria-label={item.label}
+            aria-checked={item.toggle ? item.checked === true : undefined}
+            aria-current={item.checked && !item.toggle ? 'true' : undefined}
+            disabled={item.disabled}
+            onpointermove={() => !item.disabled && (active = i)}
+            onclick={() => choose(i)}
+          >
+            {#if symbols}
+              <span class="symbol"
+                >{#if item.icon}<Icon name={item.icon} size={16} />{/if}</span
+              >
+            {/if}
+            <span class="label">{item.label}</span>
+            {#if item.detail}<span class="detail">{item.detail}</span>{/if}
+            {#if item.shortcut}<span class="keys">{shortcutLabel(item.shortcut)}</span>{/if}
+            {#if item.toggle}
+              <span class="switch" class:on={item.checked === true}></span>
+            {:else if item.checked}
+              <span class="check"><Icon name="check" size={14} /></span>
+            {/if}
+          </button>
+        {/if}
+      {/each}
+    </div>
   </div>
 {/if}
 
@@ -146,11 +154,20 @@
     gap: 2px;
     min-width: 220px;
     max-width: 380px;
+    /* A menu longer than the window scrolls inside it. */
+    max-height: calc(100vh - var(--sp-8));
     padding: var(--sp-4);
     border-radius: var(--r-lg);
     background: var(--color-window);
     box-shadow: var(--shadow-float);
     outline: none;
+  }
+  .items {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    overflow-y: auto;
   }
   .item {
     display: flex;

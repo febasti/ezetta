@@ -1,38 +1,31 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
-  import { shortcutLabel } from '../../lib/commands'
-  import { openDropdown } from '../../lib/menu.svelte'
-  import { setGroupsVisible, setSheetsVisible, toggleRightSidebar, ui } from '../../lib/ui.svelte'
+  import { openContextMenu, openDropdown } from '../../lib/menu.svelte'
+  import type { MenuItem } from '../../lib/menu.svelte'
+  import { toolbar } from '../../lib/toolbar.svelte'
+  import { canBeNamed, isFixed, TOOLBAR_GROUPS } from '../../lib/toolbarLayout'
+  import type { ToolbarGroup, ToolbarSide, ToolId } from '../../lib/toolbarLayout'
   import ToolButton from '../../ui/kit/ToolbarButton.svelte'
-  import { nextHeadingStyle } from '@core/typst/edit'
-  import type { IconName } from '../../ui/Icon.svelte'
-  import { editorCommands, styleCommandId } from '../editor/editorCommands'
-  import type { EditorCommandId } from '../editor/editorCommands'
-  import { editor } from '../editor/editorSession.svelte'
-  import { project } from '../sidebar/project.svelte'
+  import { settings } from '../settings/settings.svelte'
+  import { hasMore, toolFor } from './toolbarTools'
 
-  /** Text tools need an open sheet in the editor. */
-  const canEdit = $derived(project.mode === 'editor' && editor.path !== null)
-
-  /** The formats in the format menu, with the key of each in the caret's format state. */
-  const FORMAT_TOOLS = [
-    { id: 'superscript', formats: 'superscript', icon: 'superscript' },
-    { id: 'subscript', formats: 'subscript', icon: 'subscript' },
-    { id: 'smallcaps', formats: 'smallcaps', icon: 'letter-case' },
-  ] as const
-
-  /** The heading button shows the level of the heading the caret is in. */
-  const headingIcon = $derived<IconName>(
-    editor.paragraph.kind === 'heading' && editor.paragraph.level >= 1
-      ? (`heading-${Math.min(editor.paragraph.level, 4)}` as IconName)
-      : 'heading',
-  )
+  /** The groups of one side that have a tool to show: a group left empty goes with its hairline. */
+  const groupsOf = (side: ToolbarSide): { group: ToolbarGroup; tools: ToolId[] }[] =>
+    TOOLBAR_GROUPS.filter((group) => group.side === side)
+      .map((group) => ({
+        group,
+        tools: group.tools
+          .map((tool) => tool.id)
+          .filter((id) => toolbar.shown(id) && (id !== 'more' || hasMore())),
+      }))
+      .filter(({ tools }) => tools.length > 0)
 
   /**
-   * Beleg, Querverweis and Fußnote carry their names while the toolbar has room for them. In a
-   * narrower window they are icons like the other tools (the name stays the tooltip), so the bar
-   * still fits; it only scrolls when even that is not enough. `wide` is the width the toolbar
-   * needed with the names, measured when they no longer fit, to know when they fit again.
+   * Tools carry their names, where the writer wants them, while the toolbar has room for them. In a
+   * narrower window they are all icons (the name stays the tooltip), so the bar still fits; it only
+   * scrolls when even that is not enough. `wide` is the width the toolbar needed with the names,
+   * measured when they no longer fit, to know when they fit again.
    */
   let bar: HTMLDivElement | undefined = $state()
   let compact = $state(false)
@@ -52,313 +45,80 @@
     observer.observe(bar)
     return () => observer.disconnect()
   })
-  // The names are measured again in another language: they have other lengths.
+  // The names are measured again when they have other lengths (another language) or when the
+  // writer changes what stands in the toolbar.
   $effect(() => {
     void i18n.locale
+    void toolbar.choices
     compact = false
-    requestAnimationFrame(fit)
+    void tick().then(fit)
   })
 
-  /** Name of a command with its shortcut, for the tooltip. */
-  function tip(id: EditorCommandId): string {
-    const command = editorCommands.find((c) => c.id === id)!
-    return command.shortcut
-      ? `${command.label()} (${shortcutLabel(command.shortcut)})`
-      : command.label()
+  /** A right click: hide the tool under it or show its name, or open the toolbar's settings. */
+  function onContextmenu(event: MouseEvent): void {
+    const id = (event.target as Element).closest<HTMLElement>('[data-tool]')?.dataset['tool'] as
+      ToolId | undefined
+    const customize: MenuItem = {
+      label: i18n.t('toolbar.customize'),
+      onselect: () => settings.show('toolbar'),
+    }
+    if (!id || isFixed(id)) return openContextMenu(event, [customize])
+    const named = toolbar.named(id)
+    const showName: MenuItem = {
+      label: i18n.t('toolbar.showName'),
+      checked: named,
+      onselect: () => toolbar.change(id, { named: !named }),
+    }
+    openContextMenu(event, [
+      ...(canBeNamed(id) ? [showName] : []),
+      {
+        label: i18n.t('toolbar.hideTool', { name: toolFor(id).label }),
+        onselect: () => toolbar.change(id, { shown: false }),
+      },
+      { separator: true },
+      customize,
+    ])
   }
 </script>
 
-<div class="toolbar" role="toolbar" aria-label={i18n.t('toolbar.label')} bind:this={bar}>
-  <div class="side left">
-    <div class="group" role="group" aria-label={i18n.t('toolbar.panels')}>
-      <ToolButton
-        icon="folder"
-        label={i18n.t('sidebar.groups')}
-        title={i18n.t('toolbar.groupsTitle')}
-        pressed={ui.groupsVisible && !ui.outlineVisible}
-        onclick={() => setGroupsVisible(ui.outlineVisible || !ui.groupsVisible)}
-      />
-      <ToolButton
-        icon="file"
-        label={i18n.t('sidebar.sheets')}
-        title={i18n.t('toolbar.sheetsTitle')}
-        pressed={ui.sheetsVisible && !ui.outlineVisible}
-        onclick={() => setSheetsVisible(ui.outlineVisible || !ui.sheetsVisible)}
-      />
+{#snippet side(name: ToolbarSide)}
+  {#each groupsOf(name) as { group, tools } (group.id)}
+    <div class="group" role="group" aria-label={i18n.t(`toolbar.${group.id}`)}>
+      {#each tools as id (id)}
+        {@const tool = toolFor(id)}
+        <span class="slot" data-tool={id}>
+          <ToolButton
+            icon={tool.icon}
+            label={tool.label}
+            title={tool.title}
+            showLabel={toolbar.named(id) && !compact}
+            menu={tool.menu !== undefined || tool.opens === true}
+            disabled={tool.disabled === true}
+            {...tool.pressed === undefined ? {} : { pressed: tool.pressed }}
+            onclick={(event) => {
+              const button = event.currentTarget as HTMLElement
+              const { menu } = tool
+              if (menu) openDropdown(button, menu())
+              else tool.run(button)
+            }}
+          />
+        </span>
+      {/each}
     </div>
-    <div class="group" role="group" aria-label={i18n.t('toolbar.history')}>
-      <ToolButton
-        icon="undo"
-        label={i18n.t('toolbar.undo')}
-        title={tip('undo')}
-        disabled={!canEdit || !editor.canUndo}
-        onclick={() => editor.run('undo')}
-      />
-      <ToolButton
-        icon="redo"
-        label={i18n.t('toolbar.redo')}
-        title={tip('redo')}
-        disabled={!canEdit || !editor.canRedo}
-        onclick={() => editor.run('redo')}
-      />
-    </div>
-  </div>
-  <div class="center">
-    <div class="group" role="group" aria-label={i18n.t('toolbar.text')}>
-      <ToolButton
-        icon={headingIcon}
-        label={i18n.t('toolbar.heading')}
-        title={i18n.t('toolbar.headingTitle')}
-        disabled={!canEdit}
-        pressed={canEdit && editor.paragraph.kind === 'heading'}
-        onclick={() => editor.run(styleCommandId(nextHeadingStyle(editor.paragraph)))}
-      />
-      <ToolButton
-        icon="italic"
-        label={i18n.t('toolbar.emphasis')}
-        title={tip('emphasis')}
-        disabled={!canEdit}
-        pressed={canEdit && editor.formats.emphasis}
-        onclick={() => editor.run('emphasis')}
-      />
-      <ToolButton
-        icon="bold"
-        label={i18n.t('toolbar.strong')}
-        title={tip('strong')}
-        disabled={!canEdit}
-        pressed={canEdit && editor.formats.strong}
-        onclick={() => editor.run('strong')}
-      />
-      <ToolButton
-        icon="typography"
-        label={i18n.t('toolbar.format')}
-        title={i18n.t('toolbar.formatTitle')}
-        menu
-        disabled={!canEdit}
-        pressed={canEdit &&
-          (editor.formats.subscript || editor.formats.superscript || editor.formats.smallcaps)}
-        onclick={(event) =>
-          openDropdown(
-            event.currentTarget as HTMLElement,
-            FORMAT_TOOLS.map(({ id, formats, icon }) => ({
-              icon,
-              label: editorCommands.find((c) => c.id === id)!.label(),
-              checked: editor.formats[formats],
-              onselect: () => editor.run(id),
-            })),
-          )}
-      />
-      <ToolButton
-        icon="link"
-        label={i18n.t('toolbar.link')}
-        title={tip('link')}
-        disabled={!canEdit}
-        onclick={() => editor.run('link')}
-      />
-      <ToolButton
-        icon="list-numbers"
-        label={i18n.t('toolbar.list')}
-        title={i18n.t('toolbar.listTitle')}
-        menu
-        disabled={!canEdit}
-        pressed={canEdit &&
-          (editor.paragraph.kind === 'bullet' ||
-            editor.paragraph.kind === 'numbered' ||
-            editor.paragraph.kind === 'term')}
-        onclick={(event) =>
-          openDropdown(event.currentTarget as HTMLElement, [
-            {
-              icon: 'list',
-              label: i18n.t('list.bullet'),
-              checked: editor.paragraph.kind === 'bullet',
-              shortcut: editorCommands.find((c) => c.id === 'style-bullet')?.shortcut,
-              onselect: () => editor.run('style-bullet'),
-            },
-            {
-              icon: 'list-numbers',
-              label: i18n.t('list.numbered'),
-              checked: editor.paragraph.kind === 'numbered',
-              shortcut: editorCommands.find((c) => c.id === 'style-numbered')?.shortcut,
-              onselect: () => editor.run('style-numbered'),
-            },
-            {
-              icon: 'list-details',
-              label: i18n.t('list.term'),
-              checked: editor.paragraph.kind === 'term',
-              shortcut: editorCommands.find((c) => c.id === 'style-term')?.shortcut,
-              onselect: () => editor.run('style-term'),
-            },
-          ])}
-      />
-    </div>
-    <div class="group" role="group" aria-label={i18n.t('toolbar.sources')}>
-      <ToolButton
-        icon="quote"
-        label={i18n.t('toolbar.quote')}
-        title={tip('quote-inline')}
-        menu
-        disabled={!canEdit}
-        pressed={canEdit &&
-          (editor.paragraph.kind === 'quote' ||
-            editor.paragraph.kind === 'epigraph' ||
-            editor.inlineQuote)}
-        onclick={(event) =>
-          openDropdown(event.currentTarget as HTMLElement, [
-            {
-              icon: 'quote',
-              label: i18n.t('quote.inline'),
-              checked: editor.inlineQuote,
-              onselect: () => editor.run('quote-inline'),
-            },
-            {
-              icon: 'blockquote',
-              label: i18n.t('quote.block'),
-              checked: editor.paragraph.kind === 'quote',
-              onselect: () => editor.run('style-quote'),
-            },
-            {
-              icon: 'align-right',
-              label: i18n.t('quote.epigraph'),
-              checked: editor.paragraph.kind === 'epigraph',
-              onselect: () => editor.run('style-epigraph'),
-            },
-          ])}
-      />
-      <ToolButton
-        icon="citation"
-        showLabel={!compact}
-        label={i18n.t('toolbar.citation')}
-        title={tip('citation')}
-        disabled={!canEdit}
-        onclick={() => editor.run('citation')}
-      />
-      <ToolButton
-        icon="tag"
-        showLabel={!compact}
-        label={i18n.t('toolbar.crossRef')}
-        title={tip('cross-reference')}
-        disabled={!canEdit}
-        onclick={() => editor.run('cross-reference')}
-      />
-      <ToolButton
-        icon="asterisk"
-        showLabel={!compact}
-        label={i18n.t('toolbar.footnote')}
-        title={tip('footnote')}
-        disabled={!canEdit}
-        onclick={() => editor.run('footnote')}
-      />
-    </div>
-    <div class="group" role="group" aria-label={i18n.t('toolbar.insert')}>
-      <ToolButton
-        icon="table"
-        label={i18n.t('toolbar.table')}
-        title={i18n.t('cmd.table')}
-        menu
-        disabled={!canEdit}
-        onclick={(event) => {
-          const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-          ui.tablePicker = {
-            x: rect.left,
-            y: rect.bottom + 2,
-            pick: (rows, columns) => editor.insertTable(rows, columns),
-          }
-        }}
-      />
-      <ToolButton
-        icon="image"
-        label={i18n.t('toolbar.image')}
-        title={tip('figure')}
-        menu
-        disabled={!canEdit}
-        onclick={(event) =>
-          openDropdown(event.currentTarget as HTMLElement, [
-            {
-              icon: 'text-caption',
-              label: i18n.t('image.insertFigure'),
-              onselect: () => editor.run('figure'),
-            },
-            {
-              icon: 'image',
-              label: i18n.t('image.insertInline'),
-              onselect: () => editor.run('inline-image'),
-            },
-          ])}
-      />
-      <ToolButton
-        icon="formula"
-        label={i18n.t('toolbar.formula')}
-        title={tip('formula')}
-        menu
-        disabled={!canEdit}
-        onclick={(event) =>
-          openDropdown(event.currentTarget as HTMLElement, [
-            {
-              icon: 'formula',
-              label: i18n.t('formula.insertInline'),
-              onselect: () => editor.run('formula'),
-            },
-            {
-              icon: 'math',
-              label: i18n.t('formula.insertDisplay'),
-              onselect: () => editor.run('formula-display'),
-            },
-          ])}
-      />
-      <ToolButton
-        icon="code"
-        label={i18n.t('toolbar.code')}
-        title={tip('code')}
-        menu
-        disabled={!canEdit}
-        pressed={canEdit && editor.code !== null}
-        onclick={(event) =>
-          openDropdown(event.currentTarget as HTMLElement, [
-            {
-              icon: 'code',
-              label: i18n.t('code.insertInline'),
-              checked: editor.code === 'inline',
-              shortcut: editorCommands.find((c) => c.id === 'code')?.shortcut,
-              onselect: () => editor.run('code'),
-            },
-            {
-              icon: 'code-block',
-              label: i18n.t('code.insertBlock'),
-              checked: editor.code === 'block',
-              onselect: () => editor.run('code-block'),
-            },
-          ])}
-      />
-    </div>
-    <div class="group" role="group" aria-label={i18n.t('toolbar.check')}>
-      <ToolButton
-        icon="highlighter"
-        label={i18n.t('toolbar.highlight')}
-        title={tip('highlight')}
-        disabled={!canEdit}
-        pressed={canEdit && editor.formats.highlight}
-        onclick={() => editor.run('highlight')}
-      />
-      <ToolButton
-        icon="comment"
-        label={i18n.t('toolbar.comment')}
-        title={tip('comment')}
-        disabled={!canEdit}
-        onclick={() => editor.run('comment')}
-      />
-    </div>
-  </div>
-  <div class="side right">
-    <div class="group" role="group" aria-label={i18n.t('toolbar.view')}>
-      <ToolButton
-        icon="panel-right"
-        label={i18n.t('toolbar.sidebar')}
-        title={i18n.t('cmd.sidebar')}
-        pressed={ui.rightSidebarVisible}
-        onclick={toggleRightSidebar}
-      />
-    </div>
-  </div>
+  {/each}
+{/snippet}
+
+<div
+  class="toolbar"
+  role="toolbar"
+  tabindex="-1"
+  aria-label={i18n.t('toolbar.label')}
+  bind:this={bar}
+  oncontextmenu={onContextmenu}
+>
+  <div class="side left">{@render side('left')}</div>
+  <div class="center">{@render side('center')}</div>
+  <div class="side right">{@render side('right')}</div>
 </div>
 
 <style>
@@ -415,5 +175,10 @@
     height: var(--sp-16);
     margin: 0 var(--sp-4) 0 0;
     background: var(--color-separator);
+  }
+  /* Around each tool, so a right click finds it, also on one that is disabled. */
+  .slot {
+    display: inline-flex;
+    flex: none;
   }
 </style>

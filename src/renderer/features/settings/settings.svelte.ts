@@ -1,10 +1,11 @@
 import { call } from '../../lib/api'
 
-export type SettingsTab = 'general' | 'appearance' | 'project' | 'shortcuts' | 'about'
+export type SettingsTab = 'general' | 'appearance' | 'toolbar' | 'project' | 'shortcuts' | 'about'
 
 export const SETTINGS_TABS: readonly SettingsTab[] = [
   'general',
   'appearance',
+  'toolbar',
   'project',
   'shortcuts',
   'about',

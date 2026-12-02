@@ -77,6 +77,11 @@ function defaultCommands(): Command[] {
       run: () => settings.show('about'),
     },
     {
+      id: 'toolbarCustomize',
+      label: () => i18n.t('toolbar.customize'),
+      run: () => settings.show('toolbar'),
+    },
+    {
       id: 'newSheet',
       label: () => i18n.t('cmd.newSheet'),
       shortcut: { key: 'n' },
@@ -269,6 +274,7 @@ export const COMMAND_GROUPS = [
 export type CommandGroup = (typeof COMMAND_GROUPS)[number]
 
 const GROUP_OF: Record<string, CommandGroup> = {
+  toolbarCustomize: 'view',
   toggleGroups: 'view',
   toggleSheets: 'view',
   toggleOutline: 'view',

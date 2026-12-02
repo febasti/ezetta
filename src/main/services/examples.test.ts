@@ -63,6 +63,10 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     'the settings: the theme, the writing face, the writing focus and the shortcuts',
     /(„Darstellung“|"Appearance")[\s\S]*(Schreibfokus|writing focus)[\s\S]*(„Tastenkürzel“|"Shortcuts")/,
   ],
+  [
+    'the toolbar: which buttons it has, their names, and More',
+    /(„Symbolleiste“|"Toolbar")[\s\S]*(„Mehr“|"More")/,
+  ],
   ['search and replace', /Umschalt\+Cmd\+R|Shift\+Cmd\+R/],
   ["the document's paper", /(Papier|paper) \(A4, A5, Letter/],
   ['the zoom and the sidebar of the preview', /(Vorschau|preview)[^\n]*(vergrößerst|zoom)/],
