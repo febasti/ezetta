@@ -11,6 +11,7 @@ import {
 import type { EditInput, EditResult, TextChange } from './edit'
 import { balanced, parseArgs } from './args'
 import { hasWords } from './captions'
+import { endWithLayout } from './figureLayout'
 import { plainText } from './footnotes'
 import { newId } from './ids'
 import { parseTypst } from './parser'
@@ -64,7 +65,10 @@ export interface CodeBlock {
 
 /** The figure around a code block that has a caption. */
 export interface Listing {
-  /** Extent of the figure, and of the figure with the `<label>` right after it. */
+  /**
+   * Extent of the figure, and of the figure with what belongs to it right after it: a `<label>` and
+   * the comment that says where it stands (`figureLayout.ts`).
+   */
   from: number
   to: number
   end: number
@@ -146,7 +150,7 @@ function listingOf(doc: string, node: SyntaxNode): Listing | null {
   const caption = parsed.find((arg) => arg.name === 'caption')
   if (!caption || doc[caption.valueFrom] !== '[' || doc[caption.valueTo - 1] !== ']') return null
   const label = LABEL.exec(doc.slice(figure.to, figure.to + 120))
-  const end = figure.to + (label ? label[0].length : 0)
+  const end = endWithLayout(doc, figure.to + (label ? label[0].length : 0))
   if (doc.slice(lineStartOf(doc, figure.from), figure.from).trim() !== '') return null
   if (doc.slice(end, lineEndOf(doc, end)).trim() !== '') return null
   const from = caption.valueFrom + 1

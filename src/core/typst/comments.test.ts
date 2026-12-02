@@ -26,9 +26,11 @@ describe('scanComments', () => {
     expect(scan('- Punkt /* in der Liste */').map((c) => c.text)).toEqual(['in der Liste'])
   })
 
-  it('leaves out what the citations write, a line comment, and a comment in a footnote', () => {
+  it('leaves out what the app writes itself, a line comment, and a comment in a footnote', () => {
     for (const doc of [
       'Zahl/*#cite-needed*/.',
+      '#image("a.png") /* #layout: full-page 30% 60% */',
+      '/* #layout: margin */',
       '@knuth1984/*#check: Seite prüfen*/',
       '@knuth1984/*#check*/',
       '// eine Zeile',

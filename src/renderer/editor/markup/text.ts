@@ -2,6 +2,7 @@ import type { EditorState, Text } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { commentWords } from '@core/typst/comments'
+import { isLayoutComment } from '@core/typst/figureLayout'
 import type { AtomicUnit } from '../atomicKeys'
 import { activeCommentField, commentConfig, commentField, commentsBeside } from '../commentState'
 import { hidden, mark } from './builder'
@@ -239,7 +240,8 @@ export class TextMarkup {
    * A `/* … *\/` comment is a small pill until the caret touches it, or, while comments are shown
    * beside the text, a symbol at its place that the caret cannot enter (its words are in a card in
    * the margin, and are written there). A `//` comment is never hidden: it stays as written, and
-   * its whole line has a grey ground.
+   * its whole line has a grey ground. The comment that says where a figure stands is the figure's
+   * own: it is under the figure's drawing, and where the figure shows as source it does too.
    */
   comment(node: SyntaxNode): void {
     const { b } = this
@@ -248,7 +250,12 @@ export class TextMarkup {
       b.add(mark('cm-comment-line-text'), node.from, node.to)
       return
     }
-    const text = commentWords(b.doc.sliceString(node.from, node.to))
+    const source = b.doc.sliceString(node.from, node.to)
+    if (isLayoutComment(source)) {
+      b.add(mark('cm-comment'), node.from, node.to)
+      return
+    }
+    const text = commentWords(source)
     if (this.beside.has(node.from)) {
       if (b.revealed(node.from, node.to)) b.add(mark('cm-comment'), node.from, node.to)
       const marker = new CommentMarker(

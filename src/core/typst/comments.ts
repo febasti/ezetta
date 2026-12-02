@@ -3,8 +3,8 @@ import type { TextChange } from './edit'
 
 /**
  * The writer's comments: block comments (`/* … *\/`) in the text. A comment that belongs to the
- * citations (the marker of a missing citation, a citation's check mark) is not one of them, and
- * neither is a `//` line, which is a line of the text. A comment inside a footnote belongs to the
+ * citations (the marker of a missing citation, a citation's check mark) or to a figure (where it
+ * stands on the page, `figureLayout.ts`) is not one of them, and neither is a `//` line, which is a line of the text. A comment inside a footnote belongs to the
  * note and is found where the note is written.
  */
 
@@ -16,8 +16,8 @@ export interface Comment {
   text: string
 }
 
-/** The comments the citations write: `#cite-needed`, `#check`, `#check: …`. */
-const RESERVED = /^#\s*(cite-needed|check(:[^]*)?)$/
+/** The comments the app writes itself: `#cite-needed`, `#check`, `#check: …`, `#layout: …`. */
+export const RESERVED = /^#\s*(cite-needed|check(:[^]*)?|layout:[^]*)$/
 
 /** The words of a block comment, given its source. */
 export function commentWords(source: string): string {

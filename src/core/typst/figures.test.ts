@@ -54,6 +54,21 @@ describe('scanFigures', () => {
     expect(scan('#box(image("a.png")) <fig-b>')[0]!.label).toBeNull()
   })
 
+  it('ends behind the comment that says where it stands, with or without a label', () => {
+    for (const doc of [
+      `${FIGURE} /* #layout: full-page 30% 60% */`,
+      '#figure(image("a.png"), caption: [A]) /* #layout: margin */',
+      '#image("a.png") <fig-b> /* #layout: page-width */',
+      // A role of a later version is the figure's too.
+      `${FIGURE} /* #layout: something-new */`,
+    ])
+      expect(scan(`${doc}\n\nText.`)[0]!.end, doc).toBe(doc.length)
+    // Any other comment is not the figure's, and an image in the text has no role.
+    expect(scan(`${FIGURE} /* later */`)[0]!.end).toBe(FIGURE.length)
+    const inline = '#box(image("a.png"))'
+    expect(scan(`${inline} /* #layout: margin */`)[0]!.end).toBe(inline.length)
+  })
+
   it('reads a figure without a caption', () => {
     expect(scan('#figure(image("a.png"))')[0]).toMatchObject({ kind: 'figure', caption: null })
   })
@@ -264,6 +279,9 @@ describe('removeFigure', () => {
     expect(remove(`${FIGURE}\n\nNach.`)).toBe('Nach.')
     expect(remove(`Vor.\n\n${FIGURE}`)).toBe('Vor.\n')
     expect(remove(FIGURE)).toBe('')
+  })
+  it('takes the comment that says where the figure stands with it', () => {
+    expect(remove(`Vor.\n\n${FIGURE} /* #layout: own-page */\n\nNach.`)).toBe('Vor.\n\nNach.')
   })
   it('only takes its own text when it shares a line, as an inline image does', () => {
     expect(remove('Ein #box(image("a.png")) Wort')).toBe('Ein  Wort')

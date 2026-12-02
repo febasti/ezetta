@@ -69,6 +69,9 @@ describe('scanTables', () => {
       ['B', '18', '60 %'],
     ])
     expect(doc.slice(t!.from, t!.end)).toBe(SAMPLE_TABLE)
+    // The comment that says where the table stands is the table's too.
+    const placed = `${SAMPLE_TABLE} /* #layout: text-and-margin */`
+    expect(scan(`${placed}\n\nText.`)[0]!.end).toBe(placed.length)
     // A cell's range is the text between its brackets.
     const cell = t!.rows[1]![2]!
     expect(doc.slice(cell.from, cell.to)).toBe('40 %')

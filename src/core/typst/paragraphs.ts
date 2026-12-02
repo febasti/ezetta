@@ -2,6 +2,7 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import { codeBlockOf } from './code'
 import { insideOpaque } from './edit'
 import type { EditInput, EditResult } from './edit'
+import { isLayoutComment, layoutOf } from './figureLayout'
 
 /**
  * Paragraphs as Typst reads them: an empty line ends a paragraph, a single line break is a space
@@ -149,7 +150,8 @@ const BLOCKS = ['Expression', 'CodeLine', 'CodeBlock', 'Math']
 
 /**
  * Whether `line` starts with a block: a call or a formula at the start of the line that fills it
- * (perhaps with a label behind it) or goes on over the next lines.
+ * (perhaps with a label behind it, and the comment that says where a figure stands) or goes on
+ * over the next lines.
  */
 function startsBlock(tree: Tree, doc: string, line: Line): boolean {
   const start = line.from + (line.text.length - line.text.trimStart().length)
@@ -159,7 +161,8 @@ function startsBlock(tree: Tree, doc: string, line: Line): boolean {
   if (node.name === 'Raw') return isCodeBlock(doc, node)
   if (!BLOCKS.includes(node.name)) return false
   if (node.to >= line.to) return true
-  return /^\s*(<[^<>\s]+>\s*)?$/.test(doc.slice(node.to, line.to))
+  const layout = layoutOf(doc, node.to).comment
+  return /^\s*(<[^<>\s]+>\s*)?$/.test(doc.slice(layout ? layout.to : node.to, line.to))
 }
 
 /** Whether raw text is a code block: fenced, on lines of its own. */
@@ -200,8 +203,9 @@ export function typeOnGap(input: EditInput, text: string): EditResult | null {
 /**
  * Whether `line` ends with a block that stands on lines of its own: a call (`#figure(…)`,
  * `#quote(block: true)[…]`, a table) or a formula that starts at the start of a line and closes on
- * this one, perhaps with its label behind it. Typst starts a paragraph after such a block without an
- * empty line, and the editor draws the line after it in full.
+ * this one, perhaps with its label behind it and the comment that says where a figure stands. Typst
+ * starts a paragraph after such a block without an empty line, and the editor draws the line after
+ * it in full.
  */
 function endsBlock(tree: Tree, doc: string, line: Line): boolean {
   let end = line.to
@@ -209,7 +213,9 @@ function endsBlock(tree: Tree, doc: string, line: Line): boolean {
   let node: SyntaxNode | null = tree.resolve(end, -1)
   while (node?.parent && node.parent.name !== 'Document') node = node.parent
   if (!node || node.name === 'Document') return false
-  if (node.name === 'Label') node = node.prevSibling
+  if (node.name === 'BlockComment' && isLayoutComment(doc.slice(node.from, node.to)))
+    node = node.prevSibling
+  if (node?.name === 'Label') node = node.prevSibling
   if (node?.name === 'Raw' && node.to <= end) return isCodeBlock(doc, node)
   if (
     !node ||

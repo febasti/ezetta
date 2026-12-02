@@ -1,5 +1,6 @@
 import type { Tree } from '@lezer/common'
 import { balanced, callIn, parseArgs, skipGroup } from './args'
+import { endWithLayout } from './figureLayout'
 
 /**
  * Tables: `#figure(table(columns: 3, table.header[A][B][C], [a], [b], [c]),
@@ -46,7 +47,10 @@ export interface Span {
 export interface Table {
   /** A figure around the table (numbered, with a caption), or a bare table. */
   kind: 'figure' | 'bare'
-  /** The extent of the expression, and of the expression plus a `<label>` right after it. */
+  /**
+   * The extent of the expression, and of the expression plus what belongs to a figure right after
+   * it: a `<label>` and the comment that says where it stands (`figureLayout.ts`).
+   */
   from: number
   to: number
   end: number
@@ -455,7 +459,8 @@ export function scanTables(tree: Tree, doc: string): Table[] {
       if (!argsNode || (name !== 'figure' && name !== 'table')) return undefined
       if (node.getChild('Content')) return false // trailing content blocks: not a plain table
       const label = name === 'figure' ? LABEL.exec(doc.slice(node.to, node.to + 120)) : null
-      const end = node.to + (label ? label[0].length : 0)
+      const end =
+        name === 'figure' ? endWithLayout(doc, node.to + (label ? label[0].length : 0)) : node.to
 
       if (name === 'table') {
         const read = readTable(doc, node.from + 1, node.to)

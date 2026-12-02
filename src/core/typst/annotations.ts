@@ -1,13 +1,13 @@
 import type { Tree } from '@lezer/common'
 import type { SheetAnnotation } from '../project/tree'
-import { commentWords } from './comments'
+import { RESERVED, commentWords } from './comments'
 import { plainText } from './footnotes'
 
 /**
  * What the writer left in a text to come back to: highlights (`::words::`) and comments (a block
  * comment, or a `//` line). None of it prints unless the export is told to show it. Each is listed
- * by itself, also a comment right behind a highlight. The comments the citations write
- * (`#cite-needed`, `#check`) are theirs and are not listed here.
+ * by itself, also a comment right behind a highlight. The comments the app writes itself
+ * (`#cite-needed`, `#check`, `#layout: …`) are not the writer's and are not listed here.
  */
 
 export interface Annotation {
@@ -23,8 +23,6 @@ export const toAnnotationTuple = (a: Annotation): SheetAnnotation => [a.kind, a.
 
 /** The longest text a sheet reports for one annotation: a list shows a few lines of it. */
 export const ANNOTATION_TEXT_MAX = 200
-
-const RESERVED = /^#\s*(cite-needed|check(:[^]*)?)$/
 
 function cut(text: string): string {
   if (text.length <= ANNOTATION_TEXT_MAX) return text

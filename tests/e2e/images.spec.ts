@@ -278,6 +278,37 @@ test('a figure is atomic: Backspace from the line below selects it, a second pre
   }
 })
 
+test('the comment that says where a figure stands is the figure’s: not shown, and removed with it', async () => {
+  const placed = SAMPLE.replace('<fig-a>', '<fig-a> /* #layout: full-page 30% 60% */')
+  await writeFile(join(sandbox.projectDir, SHEET), placed)
+  const { app, page } = await open()
+  try {
+    const content = page.locator('.cm-content')
+    // Drawn as the figure it is, with nothing of the comment: no source, no pill.
+    await expect(figures(page)).toHaveCount(2)
+    await expect(caption(page, 0)).toHaveValue('Die Stichprobe')
+    expect(await content.innerText()).not.toMatch(/layout|full-page/)
+    await expect(content.locator('.cm-comment-pill')).toHaveCount(0)
+    // A change of the caption leaves it where it is.
+    await caption(page, 0).fill('Die neue Stichprobe')
+    await expect
+      .poll(read)
+      .toContain('caption: [Die neue Stichprobe],\n) <fig-a> /* #layout: full-page 30% 60% */')
+    // Removing the figure takes it along.
+    await content.getByText('Zwischen den Bildern.').click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Backspace')
+    await expect(figures(page).nth(0)).toHaveClass(/selected/)
+    await page.keyboard.press('Backspace')
+    await expect(figures(page)).toHaveCount(1)
+    await expect.poll(read).not.toContain('fig-a')
+    expect(await read()).not.toContain('layout')
+  } finally {
+    await app.close()
+  }
+})
+
 test('the caret cannot enter a figure, and Delete in front of it selects it', async () => {
   const { app, page } = await open()
   try {

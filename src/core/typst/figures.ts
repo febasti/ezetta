@@ -1,6 +1,7 @@
 import type { Tree } from '@lezer/common'
 import { balanced, callIn, parseArgs, stringValue, typstString } from './args'
 import { hasWords } from './captions'
+import { endWithLayout } from './figureLayout'
 import { plainText } from './footnotes'
 import { newId } from './ids'
 import { parseTypst } from './parser'
@@ -25,7 +26,10 @@ export type FigureKind = 'figure' | 'image' | 'inline'
 
 export interface Figure {
   kind: FigureKind
-  /** Extent of the expression, and of the expression plus a `<label>` right after it. */
+  /**
+   * Extent of the expression, and of the expression plus what belongs to it right after it: a
+   * `<label>` and the comment that says where the figure stands (`figureLayout.ts`).
+   */
   from: number
   to: number
   end: number
@@ -147,7 +151,8 @@ export function scanFigures(tree: Tree, doc: string): Figure[] {
         kind,
         from: node.from,
         to: node.to,
-        end: node.to + (label ? label[0].length : 0),
+        end:
+          kind === 'inline' ? node.to : endWithLayout(doc, node.to + (label ? label[0].length : 0)),
         label: label ? label[1]! : null,
         empty,
         ...image,

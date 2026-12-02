@@ -129,6 +129,12 @@ describe('Backspace and Delete between paragraphs', () => {
     expect(back('Eins.\n\n|== Titel')).toBeNull()
     expect(back('#figure(\n  image("a.png"),\n) <fig-a>\n\n|Text.')).toBeNull()
     expect(del('Eins.|\n\n#figure(\n  image("a.png"),\n) <fig-a>')).toBeNull()
+    // Also with the comment that says where the figure stands behind it.
+    expect(
+      back('#figure(\n  image("a.png"),\n) <fig-a> /* #layout: margin */\n\n|Text.'),
+    ).toBeNull()
+    expect(del('Eins.|\n\n#figure(image("a.png")) <fig-a> /* #layout: margin */')).toBeNull()
+    expect(back('#image("a.png") /* #layout: page-width */\n\n|Text.')).toBeNull()
     expect(del('Eins.|\n\n$ x $ <eq-a>')).toBeNull()
     expect(del('Eins.|\n\n#quote(block: true)[Zwei.]')).toBeNull()
     expect(back('«Eins.\n\nZwei.»')).toBeNull()
@@ -154,6 +160,9 @@ describe('typing on the empty line after a paragraph', () => {
     expect(type('Eins.|')).toBeNull()
     expect(type('```\nzeile\n|\n```')).toBeNull()
     expect(type('#figure(\n  table(columns: 1, [A]),\n) <tbl-a>\n|')).toBeNull()
+    expect(
+      type('#figure(\n  table(columns: 1, [A]),\n) <tbl-a> /* #layout: own-page */\n|'),
+    ).toBeNull()
     expect(type('#quote(block: true)[Eins.]\n|')).toBeNull()
     expect(type('$ x $ <eq-a>\n|')).toBeNull()
   })

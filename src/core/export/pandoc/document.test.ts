@@ -291,6 +291,20 @@ describe('blocks', () => {
   })
 })
 
+describe('a figure with a role', () => {
+  it('is a figure like any other: the comment that says where it stands leaves nothing', () => {
+    const figure = '#figure(image("assets/a.png"), caption: [Ein Bild]) <fig-a>'
+    const plain = blocks(`Davor.\n\n${figure}\n\nDanach.`)
+    const placed = blocks(`Davor.\n\n${figure} /* #layout: full-page 30% 60% */\n\nDanach.`)
+    expect(placed).toEqual(plain)
+    // Also with the comments of the writer made notes or comments of a Word document.
+    for (const comments of ['note', 'word'] as const)
+      expect(blocks(`${figure} /* #layout: margin */`, { comments })).toEqual(
+        blocks(figure, { comments }),
+      )
+  })
+})
+
 describe('formulas', () => {
   const resolved: Resolved = {
     formulas: new Map([

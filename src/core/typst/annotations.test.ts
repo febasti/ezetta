@@ -48,9 +48,10 @@ describe('scanAnnotations', () => {
     expect(scan('#quote(block: true)[Wort ::im Zitat::]')).toEqual([['highlight', 'im Zitat']])
   })
 
-  it('leaves out what the citations write, and code, math and raw text', () => {
+  it('leaves out what the app writes itself, and code, math and raw text', () => {
     for (const doc of [
       'Zahl/*#cite-needed*/.',
+      '#image("a.png") /* #layout: own-page */',
       '@knuth1984/*#check: Seite prüfen*/',
       '`::roh:: /* roh */`',
       '$ a :: b $',
