@@ -7,6 +7,7 @@ import { SHEET_EXT, isSafeRelativePath, newSheetName } from '@core/project/paths
 import type { FileSystem } from '@core/ports'
 import { ProjectSession } from '@core/project/session'
 import type { OpError, Outcome, ProjectSnapshot } from '@core/project/session'
+import type { SearchOptions } from '@core/search/search'
 import { IpcFailure } from '@shared/ipc'
 import type { ProjectChangedDto } from '@shared/project'
 import { isInside, realFileInside } from '../security/paths'
@@ -455,6 +456,53 @@ export class ProjectHost {
       snapshot: this.snapshot()!,
       restored: touched.length - (removeNew ? newSince.length : 0),
       removed: removeNew ? newSince.length : 0,
+    }
+  }
+
+  /**
+   * Replaces every match of a query in sheets that are not open in the editor. The project as it
+   * is goes into a named version first, which is the way back; while versions are on and none can
+   * be taken, nothing is replaced. (No change since the last version is no failure: that version
+   * holds the state.) The files are then found like any change from outside, so a pane that shows
+   * one of them reads it again.
+   */
+  async replaceInSheets(
+    paths: readonly string[],
+    options: SearchOptions,
+    replacement: string,
+    versionName: string,
+  ): Promise<{
+    snapshot: ProjectSnapshot
+    replaced: number
+    sheets: number
+    failed: string[]
+    versioned: boolean
+  }> {
+    const open = this.open_
+    if (!open) throw new IpcFailure('no_project', 'No project is open')
+    const versioned = open.session.historyEnabled()
+    if (versioned) {
+      try {
+        await open.history.snapshot('named', versionName)
+      } catch (cause) {
+        this.deps.log('version failed', cause)
+        throw new IpcFailure('io', `No version could be saved before replacing: ${String(cause)}`)
+      }
+    }
+    const { replaced, failed } = unwrap(
+      await open.session.replaceInSheets(paths, options, replacement),
+    )
+    if (replaced.length > 0)
+      await this.onDiskChange(
+        open.session,
+        replaced.map((sheet) => sheet.file),
+      )
+    return {
+      snapshot: this.snapshot()!,
+      replaced: replaced.reduce((sum, sheet) => sum + sheet.count, 0),
+      sheets: replaced.length,
+      failed,
+      versioned,
     }
   }
 

@@ -161,6 +161,30 @@ export function findNext(view: EditorView, forward: boolean): void {
   select(view, index)
 }
 
+/**
+ * Whether a step would go around the end of the sheet (or the sheet has no match): where a search
+ * of several sheets goes on in the next one.
+ */
+export function stepLeaves(view: EditorView, forward: boolean): boolean {
+  const { matches, current } = stateOf(view)
+  if (matches.length === 0) return true
+  const sel = view.state.selection.main
+  const at = matches[current]
+  if (at && at.from === sel.from && at.to === sel.to)
+    return forward ? current === matches.length - 1 : current === 0
+  return forward ? !matches.some((m) => m.from >= sel.to) : !matches.some((m) => m.to <= sel.from)
+}
+
+/**
+ * Selects one match of the sheet: the one that starts at `from`, or else the first after it; with
+ * `last`, the sheet's last one.
+ */
+export function selectMatch(view: EditorView, place: { from: number } | { last: true }): void {
+  const { matches } = stateOf(view)
+  if (matches.length === 0) return
+  select(view, 'last' in place ? matches.length - 1 : firstFrom(matches, place.from))
+}
+
 /** Replaces the current match and moves on to the next one. Returns false when there was none. */
 export function replaceCurrent(view: EditorView, replacement: string): boolean {
   const { options, matches, current } = stateOf(view)

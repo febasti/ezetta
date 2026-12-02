@@ -159,6 +159,15 @@ const appTheme = z.enum(['light', 'dark', 'sepia', 'system'])
 /** A project snapshot, or null when the writer cancelled a dialog. */
 const maybeSnapshot = z.object({ snapshot: snapshotSchema.nullable() }).strict()
 const withSnapshot = z.object({ snapshot: snapshotSchema }).strict()
+/** A query of find and replace (`SearchOptions` of the core). */
+const searchOptionsSchema = z
+  .object({
+    query: z.string().max(2000),
+    caseSensitive: z.boolean(),
+    wholeWord: z.boolean(),
+    regexp: z.boolean(),
+  })
+  .strict()
 /** A restored backup: the project that was opened and the folder it was unpacked to, or nulls if cancelled. */
 const restoredSchema = z
   .object({ snapshot: snapshotSchema.nullable(), path: z.string().nullable() })
@@ -904,6 +913,68 @@ export const ipc = {
     ),
     /** Shows a backup in the system's file manager. */
     reveal: defineInvoke('backup:reveal', z.object({ name: z.string().max(300) }).strict(), empty),
+  },
+  search: {
+    /**
+     * What the sheets hold of a query, as they are on disk: the sheets with a match in the order
+     * asked, each with its count and a line of text around its first matches.
+     */
+    find: defineInvoke(
+      'search:find',
+      z.object({ options: searchOptionsSchema, paths: z.array(relPath).max(5000) }).strict(),
+      z
+        .object({
+          sheets: z.array(
+            z
+              .object({
+                path: z.string(),
+                count: z.number(),
+                truncated: z.boolean(),
+                hits: z.array(
+                  z
+                    .object({
+                      from: z.number(),
+                      to: z.number(),
+                      before: z.string(),
+                      match: z.string(),
+                      after: z.string(),
+                    })
+                    .strict(),
+                ),
+              })
+              .strict(),
+          ),
+          /** The query is not a valid regular expression. */
+          invalid: z.boolean(),
+        })
+        .strict(),
+    ),
+    /**
+     * Replaces every match in the sheets, which are not open in the editor. The project as it is
+     * goes into a version named `versionName` first (`versioned`; false while versions are off).
+     * When versions are on and none can be taken, nothing is replaced. `failed` are sheets that
+     * could not be written.
+     */
+    replace: defineInvoke(
+      'search:replace',
+      z
+        .object({
+          options: searchOptionsSchema,
+          replacement: z.string().max(100_000),
+          paths: z.array(relPath).max(5000),
+          versionName: z.string().max(200),
+        })
+        .strict(),
+      z
+        .object({
+          snapshot: snapshotSchema,
+          replaced: z.number(),
+          sheets: z.number(),
+          failed: z.array(z.string()),
+          versioned: z.boolean(),
+        })
+        .strict(),
+    ),
   },
   thesaurus: {
     /** Synonyms for a word in its sentence, inflected like the word. */

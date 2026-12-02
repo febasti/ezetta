@@ -1,18 +1,35 @@
+import { TITELEI } from '@core/project/paths'
+import { flattenSheets } from '@core/project/tree'
 import type { SearchOptions } from '@core/search/search'
+import { hitsOf, neighbour } from '@core/search/sheets'
+import type { Hit, SheetHits } from '@core/search/sheets'
+import { TITELEI_SLOTS } from '@shared/project'
 import {
   endSearch,
   findNext,
   replaceAll,
   replaceCurrent,
+  selectMatch,
   selectedSearchText,
   setQuery,
+  stepLeaves,
 } from '../../editor/search'
 import type { SearchState } from '../../editor/search'
 import { i18n } from '../../i18n/i18n.svelte'
-import { notify } from '../../lib/ui.svelte'
+import { call } from '../../lib/api'
+import { confirmDialog, notify, setSearchList, setSearchScope, ui } from '../../lib/ui.svelte'
+import type { Scope } from '../../lib/ui.svelte'
+import { project } from '../sidebar/project.svelte'
 import { editor } from './editorSession.svelte'
 
-/** The find and replace bar for the open sheet. The editor holds the matches. */
+/** Typing waits this long before the other sheets are read. */
+const OTHERS_DELAY_MS = 150
+
+/**
+ * The find and replace bar. The editor holds the matches of the open sheet; with a wider scope
+ * (the selected group, the project) the main process reads the other sheets as they are on disk,
+ * and the bar counts, lists and steps through all of them.
+ */
 class SearchStore {
   open = $state(false)
   /** The replace row is showing. */
@@ -31,12 +48,119 @@ class SearchStore {
   invalid = $state(false)
   truncated = $state(false)
 
+  /** The open sheet's first matches with their lines, for the list. */
+  localHits = $state.raw<readonly Hit[]>([])
+  /** What the other sheets in the scope hold, in the order of the project. */
+  others = $state.raw<readonly SheetHits[]>([])
+  /** The other sheets are being replaced in. */
+  replacing = $state(false)
+
+  /** The match to stand at in a sheet that is being opened for it. */
+  private pending: { path: string; place: { from: number } | { last: true } } | null = null
+  private othersTimer: ReturnType<typeof setTimeout> | null = null
+  private othersTicket = 0
+  /** What the editor last told of its sheet: when another sheet opens, this one is one of the others. */
+  private told: SheetHits | null = null
+
   constructor() {
     // A sheet that opens while the bar is open is searched for the same query.
-    editor.onAttach(() => {
-      if (this.open) this.apply()
+    editor.onAttach((handle) => {
+      if (!this.open) return
+      // The sheet that was open keeps its place in the list until the others are read again.
+      const left = this.told
+      if (left && left.path !== editor.path && this.wide)
+        this.others = [...this.others.filter((sheet) => sheet.path !== left.path), left]
+      this.told = null
+      this.apply()
+      const pending = this.pending
+      this.pending = null
+      if (pending && pending.path === editor.path) selectMatch(handle.view, pending.place)
     })
   }
+
+  /** What is looked at: the open sheet only, the selected group, or the project. */
+  get scope(): Scope {
+    return ui.searchScope
+  }
+
+  /** More than the open sheet is looked at. */
+  get wide(): boolean {
+    return this.scope !== 'sheet'
+  }
+
+  /** The matches are listed under the fields (while more than the open sheet is looked at). */
+  get listed(): boolean {
+    return ui.searchList
+  }
+
+  setListed(listed: boolean): void {
+    setSearchList(listed)
+  }
+
+  setScope(scope: Scope): void {
+    setSearchScope(scope)
+    // The editor tells its matches again, now with their lines (or without).
+    this.apply()
+  }
+
+  /**
+   * The sheets looked at, in the order of the project: every sheet of the selected group or of the
+   * project (the sheets of the Titelei first), also those left out of the export. The open sheet is
+   * always one of them.
+   */
+  get order(): string[] {
+    const snapshot = project.snapshot
+    const open = editor.path
+    if (!snapshot || !this.wide) return open === null ? [] : [open]
+    const slots = TITELEI_SLOTS.flatMap((slot) => snapshot.titelei.slots[slot]?.path ?? [])
+    const all = [
+      ...slots,
+      ...flattenSheets(snapshot.tree).flatMap(({ node }) =>
+        node.kind === 'sheet' ? [node.path] : [],
+      ),
+    ]
+    if (this.scope === 'project') return all
+    let chosen: Set<string>
+    if (project.selectedGroup === TITELEI) chosen = new Set(slots)
+    else {
+      const group = project.node(project.selectedGroup)
+      chosen = new Set(
+        flattenSheets(group?.kind === 'group' ? group : snapshot.tree).flatMap(({ node }) =>
+          node.kind === 'sheet' ? [node.path] : [],
+        ),
+      )
+    }
+    return all.filter((path) => chosen.has(path) || path === open)
+  }
+
+  /** The sheets with a match, in the order of the project; the open one as the editor has it. */
+  sheets = $derived.by((): SheetHits[] => {
+    const open = editor.path
+    const others = new Map(this.others.map((sheet) => [sheet.path, sheet]))
+    return this.order.flatMap((path): SheetHits[] => {
+      if (path === open)
+        return this.count > 0
+          ? [{ path, count: this.count, truncated: this.truncated, hits: [...this.localHits] }]
+          : []
+      const found = others.get(path)
+      return found ? [found] : []
+    })
+  })
+
+  /** All matches in the scope. */
+  total = $derived(this.sheets.reduce((sum, sheet) => sum + sheet.count, 0))
+  /** There are more matches than were counted. */
+  totalTruncated = $derived(this.sheets.some((sheet) => sheet.truncated))
+  /** Where the current match stands among all of them, 1 and up, or 0. */
+  totalPosition = $derived.by((): number => {
+    if (this.position === 0) return 0
+    let before = 0
+    for (const sheet of this.sheets) {
+      if (sheet.path === editor.path) return before + this.position
+      before += sheet.count
+    }
+    return 0
+  })
 
   private get options(): SearchOptions {
     return {
@@ -53,6 +177,13 @@ class SearchStore {
     this.position = state.current >= 0 ? state.current + 1 : 0
     this.invalid = state.invalid
     this.truncated = state.truncated
+    const text = this.wide && state.matches.length > 0 ? editor.currentText() : null
+    this.localHits = text === null ? [] : hitsOf(text, state.matches)
+    const path = editor.path
+    this.told =
+      path !== null && this.count > 0
+        ? { path, count: this.count, truncated: this.truncated, hits: [...this.localHits] }
+        : null
   }
 
   /** Opens the bar. A selected line of text becomes the query. */
@@ -74,6 +205,12 @@ class SearchStore {
     if (view) endSearch(view)
     this.count = 0
     this.position = 0
+    this.localHits = []
+    this.others = []
+    this.pending = null
+    this.told = null
+    this.othersTicket += 1
+    if (this.othersTimer) clearTimeout(this.othersTimer)
     editor.focus()
   }
 
@@ -83,24 +220,159 @@ class SearchStore {
     if (view) setQuery(view, this.query === '' ? null : this.options)
     if (this.query === '')
       this.receive({ options: null, matches: [], current: -1, invalid: false, truncated: false })
+    this.readOthers()
+  }
+
+  /**
+   * Asks for the matches of the other sheets in the scope, after a moment in which nothing else
+   * is asked (the query is being typed). An answer that is no longer the newest question's is
+   * dropped.
+   */
+  readOthers(delay = OTHERS_DELAY_MS): void {
+    if (this.othersTimer) clearTimeout(this.othersTimer)
+    const ticket = ++this.othersTicket
+    if (!this.open || !this.wide || this.query === '') {
+      this.others = []
+      return
+    }
+    this.othersTimer = setTimeout(() => {
+      this.othersTimer = null
+      void this.fetchOthers(ticket)
+    }, delay)
+  }
+
+  private async fetchOthers(ticket: number): Promise<void> {
+    const open = editor.path
+    const paths = this.order.filter((path) => path !== open)
+    const found =
+      paths.length === 0
+        ? { sheets: [] }
+        : await call(window.api.search.find({ options: this.options, paths }))
+    if (ticket === this.othersTicket && found !== null) this.others = found.sheets
+  }
+
+  /** Reads the other sheets now and waits for the answer: what is asked about next is what is there. */
+  private async othersNow(): Promise<void> {
+    if (this.othersTimer) clearTimeout(this.othersTimer)
+    this.othersTimer = null
+    await this.fetchOthers(++this.othersTicket)
   }
 
   next(forward = true): void {
     if (!this.open) return this.show()
     const view = editor.view
-    if (view) findNext(view, forward)
+    if (!view) return
+    // At the sheet's last match the next one is the first of the next sheet that has one.
+    if (this.wide && stepLeaves(view, forward)) {
+      const place = neighbour(this.order, this.sheets, editor.path, forward)
+      if (place) {
+        void this.goTo(place.path, place.index < 0 ? { last: true } : { from: 0 })
+        return
+      }
+    }
+    findNext(view, forward)
+  }
+
+  /** Shows a match of the list: in the open sheet at once, in another after opening it. */
+  async goTo(path: string, place: { from: number } | { last: true }): Promise<void> {
+    const view = editor.view
+    if (path === editor.path) {
+      if (view) selectMatch(view, place)
+      return
+    }
+    // Stepping with Enter goes on from the field it was pressed in, in the next sheet too.
+    const focused = document.activeElement
+    const field =
+      focused instanceof HTMLElement && focused.closest('[role="search"]') ? focused : null
+    this.pending = { path, place }
+    await project.openSheet(path, 'from' in place ? place.from : undefined)
+    if (this.pending?.path === path && editor.path !== path) this.pending = null
+    if (field?.isConnected) field.focus()
   }
 
   replaceOne(): void {
     const view = editor.view
-    if (view) replaceCurrent(view, this.replacement)
+    if (!view) return
+    replaceCurrent(view, this.replacement)
+    // The sheet's last match is replaced: on to the next sheet that has one.
+    if (this.wide && this.count === 0) {
+      const place = neighbour(this.order, this.sheets, editor.path, true)
+      if (place) void this.goTo(place.path, { from: 0 })
+    }
   }
 
   replaceEverything(): void {
     const view = editor.view
     if (!view) return
+    if (this.wide) {
+      void this.replaceInScope()
+      return
+    }
     const count = replaceAll(view, this.replacement)
     if (count > 0) notify('info', i18n.t('search.replaced', { count }))
+  }
+
+  /**
+   * Replaces every match in the scope. Sheets that are not open have no undo, so the writer is
+   * asked first, and the project as it is goes into a named version, which is the way back. The
+   * open sheet is replaced in the editor (one undo step), after the others: when no version could
+   * be taken, nothing at all is replaced.
+   */
+  private async replaceInScope(): Promise<void> {
+    if (this.replacing) return
+    this.replacing = true
+    try {
+      // What was typed a moment ago is on disk before the sheets are counted for the question.
+      await editor.flush()
+      await this.othersNow()
+      await this.replaceAsked()
+    } finally {
+      this.replacing = false
+      this.readOthers(0)
+    }
+  }
+
+  private async replaceAsked(): Promise<void> {
+    const view = editor.view
+    if (!view || this.query === '') return
+    if (!this.sheets.some((sheet) => sheet.path !== editor.path)) {
+      const count = replaceAll(view, this.replacement)
+      if (count > 0) notify('info', i18n.t('search.replaced', { count }))
+      return
+    }
+    const options = this.options
+    const replacement = this.replacement
+    const open = editor.path
+    const paths = this.sheets.flatMap((sheet) => (sheet.path === open ? [] : [sheet.path]))
+    const versions = project.snapshot?.historyEnabled ?? false
+    const versionName = i18n.t('search.versionName', { query: options.query.slice(0, 80) })
+    const confirmed = await confirmDialog({
+      title: i18n.t('search.confirm.title', {
+        matches: i18n.t('search.matches', { count: this.total }) + (this.totalTruncated ? '+' : ''),
+        sheets: i18n.t('search.inSheets', { count: this.sheets.length }),
+      }),
+      message: versions ? i18n.t('search.confirm.versioned') : i18n.t('search.confirm.unversioned'),
+      confirmLabel: i18n.t('search.replaceAll'),
+    })
+    if (!confirmed || editor.path !== open) return
+    // The open sheet's last words belong to the state before, too.
+    await editor.flush()
+    const done = await call(window.api.search.replace({ options, replacement, paths, versionName }))
+    if (done === null) return
+    project.apply(done.snapshot)
+    // The same query still stands in the editor: its matches are the ones that were asked about.
+    const here = editor.view === view && editor.path === open ? replaceAll(view, replacement) : 0
+    const sheets = done.sheets + (here > 0 ? 1 : 0)
+    if (done.failed.length > 0)
+      notify('error', i18n.t('search.replaceFailed', { count: done.failed.length }), 12_000)
+    if (sheets > 0)
+      notify(
+        'info',
+        i18n.t('search.replacedIn', {
+          count: done.replaced + here,
+          sheets: i18n.t('search.inSheets', { count: sheets }),
+        }),
+      )
   }
 }
 

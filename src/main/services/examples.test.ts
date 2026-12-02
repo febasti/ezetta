@@ -76,6 +76,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     /(„Symbolleiste“|"Toolbar")[\s\S]*(„Mehr“|"More")/,
   ],
   ['search and replace', /Umschalt\+Cmd\+R|Shift\+Cmd\+R/],
+  ['search across the project', /Treffer aller Abschnitte|matches of all sheets/],
   ["the document's paper", /(Papier|paper) \(A4, A5, Letter/],
   ['the zoom and the sidebar of the preview', /(Vorschau|preview)[^\n]*(vergrößerst|zoom)/],
   [

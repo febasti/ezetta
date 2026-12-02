@@ -369,6 +369,11 @@ export function createHandlers({
         return {}
       },
     },
+    search: {
+      find: async ({ options, paths }) => unwrap(await host.session().searchSheets(paths, options)),
+      replace: ({ options, replacement, paths, versionName }) =>
+        host.replaceInSheets(paths, options, replacement, versionName),
+    },
     thesaurus: {
       synonyms: (request) => synonyms(request),
     },

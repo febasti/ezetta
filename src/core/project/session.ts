@@ -54,6 +54,10 @@ import type { BibEntry, BibLibrary, BibProblem } from '../bib/bibtex'
 import type { FootnoteRestart } from '../typst/footnotes'
 import { withWord } from '../proof/issues'
 import { contentHash } from './contentHash'
+import { compileSearch } from '../search/search'
+import type { SearchOptions } from '../search/search'
+import { HITS_LISTED, HITS_PER_SHEET, replaceInText, searchSheet } from '../search/sheets'
+import type { SheetHits } from '../search/sheets'
 
 export type OpErrorCode =
   | 'not_a_project'
@@ -440,6 +444,74 @@ export class ProjectSession {
         }
       }
       return ok(out)
+    })
+  }
+
+  // --- search across sheets -------------------------------------------------------------------
+
+  /**
+   * What the sheets hold of a query, in the order asked: the sheets with a match, each with its
+   * count and its first matches, of which `HITS_LISTED` are listed over all sheets. The files are
+   * read as they are on disk now. Sheets that are invalid, gone or unreadable are left out.
+   */
+  async searchSheets(
+    paths: readonly string[],
+    options: SearchOptions,
+  ): Promise<Outcome<{ sheets: SheetHits[]; invalid: boolean }>> {
+    return this.serial(async () => {
+      if (options.query !== '' && compileSearch(options) === null)
+        return ok({ sheets: [], invalid: true })
+      const sheets: SheetHits[] = []
+      let room = HITS_LISTED
+      for (const path of paths) {
+        if (this.checkSheetPath(path)) continue
+        let content: string
+        try {
+          content = await this.fs.readFile(projectFile(path))
+        } catch {
+          continue
+        }
+        const found = searchSheet(path, content, options, Math.min(HITS_PER_SHEET, room))
+        if (!found || found.count === 0) continue
+        room -= found.hits.length
+        sheets.push(found)
+      }
+      return ok({ sheets, invalid: false })
+    })
+  }
+
+  /**
+   * Replaces every match in the sheets, each file written atomically. The caller has kept the
+   * state before (a version) and tells the window afterwards: the session does not take the new
+   * texts for known, so the next look at the disk finds them as changes. A sheet that cannot be
+   * read or written is named in `failed`, and the others are still done.
+   */
+  async replaceInSheets(
+    paths: readonly string[],
+    options: SearchOptions,
+    replacement: string,
+  ): Promise<
+    Outcome<{ replaced: { path: string; file: string; count: number }[]; failed: string[] }>
+  > {
+    return this.serial(async () => {
+      if (compileSearch(options) === null) return ok({ replaced: [], failed: [] })
+      const replaced: { path: string; file: string; count: number }[] = []
+      const failed: string[] = []
+      for (const path of new Set(paths)) {
+        if (this.checkSheetPath(path)) continue
+        const file = projectFile(path)
+        try {
+          const before = await this.fs.readFile(file)
+          const after = replaceInText(before, options, replacement)
+          if (after.count === 0 || after.text === before) continue
+          await this.fs.writeFileAtomic(file, after.text)
+          replaced.push({ path, file, count: after.count })
+        } catch {
+          failed.push(path)
+        }
+      }
+      if (replaced.length > 0) this.revision += 1
+      return ok({ replaced, failed })
     })
   }
 

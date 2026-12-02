@@ -6,6 +6,7 @@ import type { GroupNode, SheetNode } from './tree'
 import { parseManifest } from './manifest'
 import { ProjectSession } from './session'
 import { contentHash } from './contentHash'
+import type { SearchOptions } from '../search/search'
 import type { Outcome } from './session'
 import { defaultProfile } from '../export/profile'
 import { parseTemplate } from '../export/template'
@@ -1317,5 +1318,85 @@ describe('the Titelei', () => {
     expect(main).not.toContain('content/:titelei')
     expect(built.unknownCitations).toEqual([{ sheet: path, line: 1, key: 'fehlt' }])
     expect(fs.files.get('_build/bibliography.bib')).toContain('smith2020')
+  })
+})
+
+describe('search across sheets', () => {
+  const query = (text: string, rest: Partial<SearchOptions> = {}): SearchOptions => ({
+    query: text,
+    caseSensitive: false,
+    wholeWord: false,
+    regexp: false,
+    ...rest,
+  })
+  const ALL = [
+    'einleitung/einleitung.typ',
+    'methoden/design.typ',
+    'methoden/auswertung.typ',
+    'methoden/daten/interviews.typ',
+    'methoden/daten/dokumente.typ',
+    'notizen/ideen.typ',
+  ]
+
+  it('lists the sheets with a match in the order asked, with their counts and lines', async () => {
+    const fs = project()
+    fs.files.set('content/methoden/design.typ', 'Design der Studie hier.\n\nNoch ein Design.')
+    const session = await open(fs)
+    const found = expectOk(await session.searchSheets(ALL, query('design')))
+    expect(found.invalid).toBe(false)
+    expect(found.sheets.map((s) => [s.path, s.count])).toEqual([['methoden/design.typ', 2]])
+    expect(found.sheets[0]!.hits[1]).toMatchObject({
+      before: 'Noch ein ',
+      match: 'Design',
+      after: '.',
+    })
+  })
+
+  it('reads a sheet that is left out of the export, and skips what is not a sheet', async () => {
+    const session = await open(project())
+    const found = expectOk(
+      await session.searchSheets(['../project.toml', 'gibt/es/nicht.typ', ...ALL], query('Idee')),
+    )
+    expect(found.sheets.map((s) => s.path)).toEqual(['notizen/ideen.typ'])
+  })
+
+  it('says that a regular expression is not valid', async () => {
+    const session = await open(project())
+    const found = expectOk(await session.searchSheets(ALL, query('(', { regexp: true })))
+    expect(found).toEqual({ sheets: [], invalid: true })
+  })
+
+  it('replaces in every sheet named and leaves the others as they are', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const done = expectOk(
+      await session.replaceInSheets(
+        ['methoden/design.typ', 'methoden/daten/interviews.typ', 'methoden/auswertung.typ'],
+        query('(\\p{L}+)en\\b', { regexp: true }),
+        '$1innen',
+      ),
+    )
+    expect(done.failed).toEqual([])
+    expect(done.replaced).toEqual([
+      {
+        path: 'methoden/daten/interviews.typ',
+        file: 'content/methoden/daten/interviews.typ',
+        count: 1,
+      },
+    ])
+    expect(fs.files.get('content/methoden/daten/interviews.typ')).toBe(
+      'Interviews mit zwölf Personinnen.',
+    )
+    expect(fs.files.get('content/methoden/design.typ')).toBe('Design der Studie hier.')
+    // A sheet not named is not touched, though it has a match.
+    expect(fs.files.get('content/methoden/daten/dokumente.typ')).toBe('Dokumente.')
+  })
+
+  it('leaves the new text to be found as a change on disk', async () => {
+    const fs = project()
+    const session = await open(fs)
+    expectOk(await session.replaceInSheets(['methoden/design.typ'], query('Studie'), 'Arbeit'))
+    const { externallyChanged } = await session.refresh(['content/methoden/design.typ'])
+    expect(externallyChanged).toEqual(['methoden/design.typ'])
   })
 })

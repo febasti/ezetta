@@ -434,6 +434,44 @@ describe('ProjectHost versions', () => {
     )
   })
 
+  it('replaces in sheets after saving the state they had as a named version', async () => {
+    const host = makeHost()
+    await host.pickAndOpen('x')
+    const one = 'content/eins.typ'
+    const two = 'content/zwei.typ'
+    await writeFile(join(projectDir, one), 'Das Haus und noch ein Haus.\n')
+    await writeFile(join(projectDir, two), 'Kein Treffer.\n')
+    await host.session().refresh()
+    const query = { query: 'Haus', caseSensitive: true, wholeWord: false, regexp: false }
+    const done = await host.replaceInSheets(
+      ['eins.typ', 'zwei.typ'],
+      query,
+      'Hof',
+      'Vor dem Ersetzen',
+    )
+    expect(done).toMatchObject({ replaced: 2, sheets: 1, failed: [], versioned: true })
+    expect(await readFile(join(projectDir, one), 'utf8')).toBe('Das Hof und noch ein Hof.\n')
+    expect(await readFile(join(projectDir, two), 'utf8')).toBe('Kein Treffer.\n')
+    // The way back: the version holds the text as it was.
+    const version = (await host.versions()).versions.find((v) => v.name === 'Vor dem Ersetzen')!
+    expect(version.kind).toBe('named')
+    expect((await host.compareVersion(version.id, one)).version).toBe(
+      'Das Haus und noch ein Haus.\n',
+    )
+  })
+
+  it('replaces without a version while versions are off, and says so', async () => {
+    const host = makeHost()
+    await host.pickAndOpen('x')
+    await host.setHistoryEnabled(false)
+    await writeFile(join(projectDir, 'content/eins.typ'), 'Haus\n')
+    await host.session().refresh()
+    const query = { query: 'Haus', caseSensitive: true, wholeWord: false, regexp: false }
+    const done = await host.replaceInSheets(['eins.typ'], query, 'Hof', 'Vor dem Ersetzen')
+    expect(done).toMatchObject({ replaced: 1, sheets: 1, versioned: false })
+    expect((await host.versions()).versions.some((v) => v.name === 'Vor dem Ersetzen')).toBe(false)
+  })
+
   it('compares only files of the project, whatever path it is asked for', async () => {
     const host = makeHost()
     await host.pickAndOpen('x')

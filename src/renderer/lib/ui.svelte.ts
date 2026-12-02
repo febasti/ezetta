@@ -117,6 +117,10 @@ export const ui = $state({
   /** The tab of the right sidebar: the cited works, or the spelling and grammar issues. */
   /** The scope of the Notizen tab: the open sheet, the selected group, or the project. */
   annotationScope: storedOf<Scope>('annotationScope', SCOPES, 'sheet'),
+  /** What find and replace looks at: the open sheet, the selected group, or the project. */
+  searchScope: storedOf<Scope>('searchScope', SCOPES, 'sheet'),
+  /** The matches of several sheets are listed under the search fields. */
+  searchList: stored('searchList', true),
   /** What the Notizen tab lists: the comments, the highlights, or both. */
   annotationFilter: storedOf<AnnotationFilter>(
     'annotationFilter',
@@ -221,6 +225,16 @@ export const proofActive = (): boolean => ui.rightSidebarVisible && ui.rightTab 
 export function setAnnotationScope(scope: Scope): void {
   ui.annotationScope = scope
   persist('annotationScope', scope)
+}
+
+export function setSearchScope(scope: Scope): void {
+  ui.searchScope = scope
+  persist('searchScope', scope)
+}
+
+export function setSearchList(listed: boolean): void {
+  ui.searchList = listed
+  persist('searchList', listed)
 }
 
 export function setAnnotationFilter(filter: AnnotationFilter): void {
