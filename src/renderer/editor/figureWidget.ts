@@ -3,12 +3,15 @@ import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { WidgetType } from '@codemirror/view'
 import { balanced } from '@core/typst/args'
+import { draggedFocus, setLayoutBehind, withRole } from '@core/typst/figureLayout'
+import type { FigureLayout, FigureRole } from '@core/typst/figureLayout'
 import { updateFigure } from '@core/typst/figures'
 import { CAPTION, captionLabel, paintCaption } from './caption'
 import { icon } from './icons'
 import { assetUrl, figureField } from './figureState'
 import type { FigureConfig, FigureView } from './figureState'
 import { el } from './dom'
+import { roleButton, showRole } from './roleButton'
 
 /** The widths the tools over an image offer. */
 export const WIDTHS = ['25%', '50%', '75%', '100%']
@@ -18,6 +21,12 @@ const LENGTH = /^\d+(\.\d+)?(%|pt|cm|mm|in|em)$/
 /** A Typst length that CSS understands too (percent, points, centimeters, millimeters, inches, em). */
 const cssLength = (value: string | null): string | null =>
   value && LENGTH.test(value) ? value : null
+
+/** How high a picture over a whole page is drawn, in pixels: its width follows the paper's shape. */
+const PAGE_HEIGHT = 300
+
+/** Where a picture that covers its box stands in it: the part that stays, as CSS says it. */
+const positionOf = (focus: readonly [number, number]): string => `${focus[0]}% ${focus[1]}%`
 
 /** What the handlers of one drawn figure need, kept up to date when it is redrawn. */
 interface Context {
@@ -76,6 +85,31 @@ function select(root: HTMLElement): void {
   ctx.view.focus()
 }
 
+/**
+ * Writes where the figure that starts at `from` stands on the page (null for a standard one), and
+ * keeps it chosen: the comment behind it is the figure's too.
+ */
+function writeLayout(view: EditorView, from: number, layout: FigureLayout | null): void {
+  const figure = view.state.field(figureField).find((f) => f.from === from)
+  if (!figure || figure.kind === 'inline') return
+  const edit = setLayoutBehind(view.state.doc.toString(), figure.to, layout)
+  if (!edit) return
+  view.dispatch({
+    changes: edit,
+    selection: EditorSelection.range(figure.from, edit.from + edit.insert.length),
+    userEvent: 'input',
+  })
+}
+
+/** Gives the figure that starts at `from` a role: where it stands on the page. */
+export function placeFigure(view: EditorView, from: number, role: FigureRole | null): void {
+  const figure = view.state.field(figureField).find((f) => f.from === from)
+  // A role of a later version stays until the writer chooses one: "Standard" is what it shows.
+  if (figure && (role !== null || figure.layout))
+    writeLayout(view, from, withRole(figure.layout, role))
+  view.focus()
+}
+
 /** Leaves the caption: the caret goes behind the figure, and the editor has the focus. */
 function exit(root: HTMLElement): void {
   const ctx = contexts.get(root)
@@ -102,7 +136,7 @@ const shapeOf = (f: FigureView): string => [f.kind, f.path, f.empty, f.alt].join
 
 /**
  * An image in the editor. A figure is the picture with its tools over it while it is chosen (width,
- * replace; Backspace removes it), and under it "Abbildung N:" and a caption field that is typed in directly, like a table's. A
+ * where it stands on the page, replace; Backspace removes it), and under it "Abbildung N:" and a caption field that is typed in directly, like a table's. A
  * figure without an image yet is an empty frame with a button that asks for the file. A bare image
  * has the tools but no caption, and an image in the text is small and opens its popover. Every
  * change goes into the sheet as a normal transaction (so undo works) and touches only the argument
@@ -126,6 +160,10 @@ export class FigureWidget extends WidgetType {
       f.caption?.text,
       f.caption ? f.caption.to - f.caption.from : '',
       f.number,
+      f.layout?.role,
+      f.layout?.focus.join(' '),
+      config.page.width,
+      config.page.height,
       block,
       selected,
       config.supplement,
@@ -189,15 +227,48 @@ export class FigureWidget extends WidgetType {
     // The size belongs to the box around the picture, so the mark of a chosen figure follows the
     // picture and not the width of the text: the picture fills its box.
     const holder = root.querySelector<HTMLElement>('.cm-figure-holder')
-    if (holder) holder.style.width = cssLength(figure.width) ?? ''
+    // A picture over a whole page is drawn as the page cuts it: its box has the paper's shape, and
+    // the picture covers it. The page sets its size, so the widths are not offered.
+    const role = figure.layout?.role ?? null
+    const cover = role === 'full-page' && Boolean(holder?.querySelector('.cm-figure-image'))
+    if (holder) {
+      const { width, height } = config.page
+      holder.classList.toggle('cover', cover)
+      holder.style.aspectRatio = cover ? `${width} / ${height}` : ''
+      holder.style.width = cover
+        ? `min(100%, ${Math.round((PAGE_HEIGHT * width) / height)}px)`
+        : (cssLength(figure.width) ?? '')
+      if (cover && !this.readOnly) holder.title = config.labels.cut
+      else holder.removeAttribute('title')
+    }
     for (const img of root.querySelectorAll<HTMLElement>('.cm-figure-image')) {
-      img.style.width = cssLength(figure.width) ? '100%' : ''
-      img.style.height = cssLength(figure.height) ?? ''
+      img.style.width = cover || cssLength(figure.width) ? '100%' : ''
+      img.style.height = cover ? '100%' : (cssLength(figure.height) ?? '')
+      img.style.objectPosition = cover ? positionOf(figure.layout!.focus) : ''
     }
     for (const img of root.querySelectorAll<HTMLElement>('.cm-inline-image'))
       img.style.height = cssLength(figure.height) ?? '1em'
-    for (const button of root.querySelectorAll<HTMLElement>('.cm-figure-width'))
-      button.setAttribute('aria-checked', String(button.dataset['width'] === figure.width))
+    for (const button of root.querySelectorAll<HTMLButtonElement>('.cm-figure-width')) {
+      button.setAttribute(
+        'aria-checked',
+        String(!cover && button.dataset['width'] === figure.width),
+      )
+      button.disabled = cover
+    }
+    const sizes = root.querySelector<HTMLElement>('.cm-figure-widths')
+    if (sizes) sizes.hidden = cover
+    // The role's name stands in the corner of a figure that is not a standard one, where the tools
+    // are while the figure is chosen: there the name is the button that opens the roles.
+    const tag = root.querySelector<HTMLElement>('.cm-figure-role')
+    if (tag) {
+      tag.textContent = role ? config.labels.roleName(role) : ''
+      tag.hidden = role === null
+    }
+    const place = root.querySelector<HTMLElement>('.cm-figure-place')
+    if (place) {
+      place.dataset['role'] = role ?? 'standard'
+      showRole(place, config.labels.role, config.labels.roleName(role))
+    }
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -281,8 +352,14 @@ export class FigureWidget extends WidgetType {
 
     const frame = el('div', 'cm-figure-frame')
     const holder = el('div', 'cm-figure-holder')
+    // Where the figure stands on the page, if not as a standard one: a quiet word in its corner.
+    const tag = el('span', 'cm-role-tag cm-figure-role')
+    tag.hidden = true
     const show = (node: HTMLElement): void => {
-      holder.replaceChildren(node)
+      holder.replaceChildren(node, tag)
+      holder.classList.remove('cover')
+      holder.style.aspectRatio = ''
+      holder.style.width = ''
       view.requestMeasure()
     }
     if (figure.empty)
@@ -311,14 +388,72 @@ export class FigureWidget extends WidgetType {
     }
     // Over a picture the tools set the width and replace it, while it is chosen. A frame without
     // one has its own button to choose a file. Removing is Backspace on the chosen figure.
-    if (!readOnly && holder.querySelector('img')) holder.append(this.tools(root))
+    if (!readOnly && holder.querySelector('img')) {
+      holder.append(this.tools(root))
+      this.cut(root, holder)
+    }
+    holder.append(tag)
     frame.append(holder)
     root.append(frame)
 
     if (figure.kind === 'figure') root.append(this.captionRow(root))
   }
 
-  /** The tools over the image: its width, and another image. */
+  /**
+   * A picture over a whole page is dragged, while it is chosen, to say which part of it stays where
+   * the page cuts it. The picture follows the pointer, and the sheet is written once, at the end.
+   */
+  private cut(root: HTMLElement, holder: HTMLElement): void {
+    let drag: {
+      x: number
+      y: number
+      from: readonly [number, number]
+      to: [number, number] | null
+    } | null = null
+    const image = (): HTMLImageElement | null => holder.querySelector('img.cm-figure-image')
+    holder.addEventListener('pointerdown', (event) => {
+      const figure = current(root)
+      if (event.button !== 0 || figure?.layout?.role !== 'full-page') return
+      if (!root.classList.contains('selected')) return
+      if ((event.target as HTMLElement).closest('.cm-figure-tools')) return
+      drag = { x: event.clientX, y: event.clientY, from: figure.layout.focus, to: null }
+      holder.setPointerCapture(event.pointerId)
+    })
+    holder.addEventListener('pointermove', (event) => {
+      const img = image()
+      if (!drag || !img) return
+      const delta = [event.clientX - drag.x, event.clientY - drag.y] as const
+      // A press that slips a little is not a drag.
+      if (!drag.to && Math.hypot(...delta) < 3) return
+      const box = holder.getBoundingClientRect()
+      drag.to = draggedFocus(
+        drag.from,
+        delta,
+        [img.naturalWidth, img.naturalHeight],
+        [box.width, box.height],
+      )
+      img.style.objectPosition = positionOf(drag.to)
+      holder.classList.add('cutting')
+    })
+    const end = (event: PointerEvent, write: boolean): void => {
+      if (!drag) return
+      const { from, to } = drag
+      drag = null
+      holder.classList.remove('cutting')
+      if (holder.hasPointerCapture(event.pointerId)) holder.releasePointerCapture(event.pointerId)
+      const ctx = contexts.get(root)
+      const figure = current(root)
+      const img = image()
+      if (!to || !ctx || !figure?.layout) return
+      if (write && (to[0] !== from[0] || to[1] !== from[1]))
+        writeLayout(ctx.view, figure.from, { ...figure.layout, focus: to })
+      else if (img) img.style.objectPosition = positionOf(figure.layout.focus)
+    }
+    holder.addEventListener('pointerup', (event) => end(event, true))
+    holder.addEventListener('pointercancel', (event) => end(event, false))
+  }
+
+  /** The tools over the image: its width, where it stands on the page, and another image. */
   private tools(root: HTMLElement): HTMLElement {
     const { labels } = this.config
     const bar = el('div', 'cm-figure-tools k-popover k-bar')
@@ -340,13 +475,22 @@ export class FigureWidget extends WidgetType {
       button.addEventListener('click', () => this.patch(root, { width: value }))
       sizes.append(button)
     }
+    // Where the figure stands on the page: the role's name, which opens a menu of the roles with
+    // the figure's own marked.
+    const place = roleButton('cm-figure-tool cm-figure-place', true)
+    place.addEventListener('click', () => {
+      const ctx = contexts.get(root)
+      const figure = current(root)
+      if (ctx && figure)
+        ctx.config.pickRole(ctx.view, figure.from, figure.layout?.role ?? null, place)
+    })
     const replace = el('button', 'k-icon-button k-icon-button-sm cm-figure-tool')
     replace.type = 'button'
     replace.title = labels.replaceImage
     replace.setAttribute('aria-label', labels.replaceImage)
     replace.append(icon('replace', 16))
     replace.addEventListener('click', () => pick(root))
-    bar.append(sizes, replace)
+    bar.append(sizes, place, replace)
     return bar
   }
 

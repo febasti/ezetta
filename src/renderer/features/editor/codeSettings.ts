@@ -1,11 +1,13 @@
 import { CODE_LANGUAGES, codeLanguage } from '@core/typst/code'
+import { BLOCK_ROLES } from '@core/typst/figureLayout'
 import type { CodeConfig } from '../../editor/codeState'
-import { languageBlock } from '../../editor/codeWidgets'
+import { languageBlock, placeListing } from '../../editor/codeWidgets'
 import { popupContextMenu } from '../../lib/menu.svelte'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { headingNumbering } from '../export/numbering.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
 import { project } from '../sidebar/project.svelte'
+import { roleLabels, rolePicker } from './roleMenu'
 
 /**
  * How the captions of code blocks read here: numbered on from the listings before the sheet `first`,
@@ -25,7 +27,9 @@ export function codeSettings(first: string | null): CodeConfig {
         anchor,
       )
     },
+    pickRole: rolePicker(placeListing, BLOCK_ROLES),
     labels: {
+      ...roleLabels(),
       language: i18n.t('code.language'),
       captionPlaceholder: i18n.t('figure.captionPlaceholder'),
       captionInvalid: i18n.t('figure.captionInvalid'),

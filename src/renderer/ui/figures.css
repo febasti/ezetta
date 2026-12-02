@@ -51,18 +51,67 @@
   outline-offset: 2px;
 }
 
+/* Where a figure, a table or a listing stands on the page, if not as a standard one: the role's
+ * name, a quiet word on the panel's ground in a corner of its box (as a code block's language).
+ * Among the tools of a chosen figure or table the name is a button that opens the roles
+ * (`.cm-role-button`), and the word gives way to it. */
+.cm-role-tag {
+  padding: 1px var(--sp-4);
+  border-radius: var(--r-sm);
+  background: var(--color-panel);
+  color: var(--color-label-secondary);
+  font: var(--type-caption);
+  white-space: nowrap;
+  cursor: default;
+}
+/* Over a picture the word stands in the corner where the tools are while the figure is chosen. */
+.cm-figure-role {
+  position: absolute;
+  z-index: 1;
+  top: var(--sp-8);
+  right: var(--sp-8);
+  pointer-events: none;
+}
+.cm-figure.selected .cm-figure-tools ~ .cm-figure-role {
+  visibility: hidden;
+}
+/* The role's name as a tool: a plain button with a small chevron that says it opens a menu. */
+.cm-role-button svg {
+  flex: none;
+  color: var(--color-label-tertiary);
+}
+/* A picture over a whole page: its box has the paper's shape (set on it), and the picture covers
+ * it as the page cuts it. While the figure is chosen the picture is dragged in its box. */
+.cm-figure-holder.cover .cm-figure-image {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  object-fit: cover;
+}
+.cm-figure.selected .cm-figure-holder.cover {
+  cursor: grab;
+}
+.cm-figure.selected .cm-figure-holder.cover.cutting {
+  cursor: grabbing;
+}
+
 /* The tools over the picture, while it is chosen: a small bar in its corner (`k-popover k-bar`)
- * with the widths as a segmented control and the button to replace the image. */
+ * with the widths as a segmented control, the role's name and the button to replace the image. */
 .cm-figure-tools {
   position: absolute;
   z-index: 2;
   top: var(--sp-8);
   right: var(--sp-8);
+  /* As wide as its tools, also over a picture that is narrower: it reaches out to the left. */
+  width: max-content;
   white-space: nowrap;
   visibility: hidden;
 }
 .cm-figure.selected .cm-figure-tools {
   visibility: visible;
+}
+.cm-figure-widths[hidden] {
+  display: none;
 }
 
 /* A figure without an image, or with one that is not there: an empty frame on the panel's ground

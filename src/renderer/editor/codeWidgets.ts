@@ -4,6 +4,8 @@ import type { EditorView } from '@codemirror/view'
 import { balanced } from '@core/typst/args'
 import { addCaption, removeCaption, setCaption, setLanguage } from '@core/typst/code'
 import type { CodeBlock } from '@core/typst/code'
+import { setLayoutBehind, withRole } from '@core/typst/figureLayout'
+import type { FigureRole } from '@core/typst/figureLayout'
 import { CAPTION, paintCaption } from './caption'
 import { blockEndingAt, codeField, codeStartingAt } from './codeState'
 import type { CodeConfig } from './codeState'
@@ -203,36 +205,106 @@ export function languageBlock(view: EditorView, contentFrom: number, lang: strin
 }
 
 /**
- * The language of a code block, in the top corner of its box while the caret is in it: its name, or "Sprache" for a
- * block without one. A click shows the languages.
+ * Writes where the listing whose code starts at `contentFrom` stands on the page (null for a
+ * standard one), and keeps the caret in its code.
  */
-export class CodeLanguageButton extends WidgetType {
+export function placeListing(view: EditorView, contentFrom: number, role: FigureRole | null): void {
+  const listing = view.state.field(codeField).find((b) => b.contentFrom === contentFrom)?.listing
+  // A role of a later version stays until the writer chooses one: "Standard" is what it shows.
+  if (listing && (role !== null || listing.layout)) {
+    const layout = withRole(listing.layout, role)
+    const change = setLayoutBehind(view.state.doc.toString(), listing.to, layout)
+    if (change) view.dispatch({ changes: change, userEvent: 'input' })
+  }
+  view.focus()
+}
+
+/** What stands in the top corner of a code block's box. */
+export interface CodeCornerState {
+  lang: string
+  /** The language's own name, or the tag the writer typed. */
+  name: string
+  /** The block has a caption: a listing, which can have a role. */
+  listing: boolean
+  role: FigureRole | null
+  /** The caret is in the block: the corner has its buttons. */
+  active: boolean
+}
+
+/**
+ * The top corner of a code block's box. While the caret is in the block: its language (its name,
+ * or "Sprache" for a block without one; a click shows the languages) and, for a listing, where it
+ * stands on the page (the role's name, or "Platzierung"; a click shows the roles). Otherwise only
+ * the role of a listing that is not a standard one, as a quiet word.
+ */
+export class CodeCorner extends WidgetType {
   constructor(
-    private readonly lang: string,
-    private readonly name: string,
+    private readonly state: CodeCornerState,
     private readonly config: CodeConfig,
   ) {
     super()
   }
 
-  override eq(other: CodeLanguageButton): boolean {
-    return other.lang === this.lang && other.name === this.name && other.config === this.config
+  override eq(other: CodeCorner): boolean {
+    const a = this.state
+    const b = other.state
+    return (
+      a.lang === b.lang &&
+      a.name === b.name &&
+      a.listing === b.listing &&
+      a.role === b.role &&
+      a.active === b.active &&
+      other.config === this.config
+    )
   }
 
   override toDOM(view: EditorView): HTMLElement {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'cm-code-language'
-    button.textContent = this.name || this.config.labels.language
-    button.setAttribute('aria-label', this.config.labels.language)
-    button.setAttribute('aria-haspopup', 'menu')
-    if (this.lang === '') button.dataset['empty'] = ''
-    button.addEventListener('mousedown', (event) => event.preventDefault())
-    button.addEventListener('click', () => {
-      const block = codeStartingAt(view.state, view.posAtDOM(button))
-      if (block) this.config.pickLanguage(view, block.contentFrom, block.lang, button)
+    const { state, config } = this
+    const corner = document.createElement('span')
+    corner.className = 'cm-code-corner'
+    if (!state.active) {
+      const tag = document.createElement('span')
+      tag.className = 'cm-role-tag cm-code-role-tag'
+      tag.textContent = config.labels.roleName(state.role)
+      corner.append(tag)
+      return corner
+    }
+    const button = (className: string, text: string, label: string): HTMLButtonElement => {
+      const node = document.createElement('button')
+      node.type = 'button'
+      node.className = className
+      node.textContent = text
+      node.setAttribute('aria-label', label)
+      node.setAttribute('aria-haspopup', 'menu')
+      node.addEventListener('mousedown', (event) => event.preventDefault())
+      return node
+    }
+    if (state.listing) {
+      const role = button(
+        'cm-code-language cm-code-role',
+        state.role ? config.labels.roleName(state.role) : config.labels.role,
+        config.labels.role,
+      )
+      if (state.role === null) role.dataset['empty'] = ''
+      role.addEventListener('click', () => {
+        const block = codeStartingAt(view.state, view.posAtDOM(corner))
+        if (block?.listing)
+          config.pickRole(view, block.contentFrom, block.listing.layout?.role ?? null, role)
+      })
+      corner.append(role)
+    }
+    const language = button(
+      'cm-code-language cm-code-lang',
+      state.name || config.labels.language,
+      config.labels.language,
+    )
+    if (state.lang === '') language.dataset['empty'] = ''
+    language.addEventListener('click', () => {
+      const block = codeStartingAt(view.state, view.posAtDOM(corner))
+      if (block) config.pickLanguage(view, block.contentFrom, block.lang, language)
     })
-    return button
+    corner.append(language)
+    return corner
   }
 
   override ignoreEvent(): boolean {

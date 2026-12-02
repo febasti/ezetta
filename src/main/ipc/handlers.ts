@@ -253,13 +253,14 @@ export function createHandlers({
     export: {
       info: ({ selection }) => exporter.info(selection),
       numbering: async () => {
-        const { numbering, supplements, captionSeparators } = await exporter.numbering()
+        const { numbering, supplements, captionSeparators, page } = await exporter.numbering()
         return {
           formats: [...numbering.formats],
           depth: numbering.depth,
           separator: numbering.separator,
           supplements: { ...supplements },
           captionSeparators: { ...captionSeparators },
+          page: { ...page },
         }
       },
       // The project as it is when a PDF is made is kept as a version.

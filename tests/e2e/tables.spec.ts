@@ -1345,3 +1345,62 @@ test('a quote and code are put in a cell from the toolbar, in the text and as a 
     await app.close()
   }
 })
+
+test('a table in a figure takes two roles from its toolbar: the role is written behind it and named over its corner', async () => {
+  const { app, page } = await open()
+  try {
+    const tag = block(page).locator('.cm-table-role')
+    await expect(tag).toBeHidden()
+    await cell(page, 1, 0).click()
+    // The tool is the role's own name, "Standard" for a table without one.
+    const place = toolbar(page).getByRole('button', { name: 'Platzierung' })
+    await expect(place).toHaveText('Standard')
+    await place.click()
+    await expect(page.getByRole('menuitem')).toHaveText([
+      'Standard',
+      'Text und Rand',
+      'Eigene Seite',
+    ])
+    await expect(page.getByRole('menuitem', { name: 'Standard' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await pastMenuGuard(page)
+    await page.getByRole('menuitem', { name: 'Eigene Seite' }).click()
+    await expect.poll(read).toContain(') <tbl-stichprobe> /* #layout: own-page */\n\nNach')
+    // The toolbar names the role while the table is worked in; the word over the corner keeps
+    // its room and is not drawn.
+    await expect(place).toHaveText('Eigene Seite')
+    await expect(tag).toHaveText('Eigene Seite')
+    await expect(tag.locator('.cm-role-tag')).toBeHidden()
+    expect(await page.locator('.cm-content').first().innerText()).not.toMatch(/layout|own-page/)
+    // The cell is still the edited one, and what is typed there leaves the role where it is.
+    await expect(field(page, 1, 0)).toBeFocused()
+    await page.keyboard.type('!')
+    await expect.poll(read).toContain('[A!], [12], [40 %],')
+    expect(await read()).toContain(') <tbl-stichprobe> /* #layout: own-page */')
+    // So does a change of the table's rows.
+    await toolbar(page).getByRole('button', { name: 'Zeile unterhalb' }).click()
+    await expect(block(page).locator('tbody tr')).toHaveCount(3)
+    await expect.poll(read).toContain(') <tbl-stichprobe> /* #layout: own-page */')
+    // The other role, and none again.
+    await place.click()
+    await expect(page.getByRole('menuitem', { name: 'Eigene Seite' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await pastMenuGuard(page)
+    await page.getByRole('menuitem', { name: 'Text und Rand' }).click()
+    await expect.poll(read).toContain('<tbl-stichprobe> /* #layout: text-and-margin */')
+    await expect(place).toHaveText('Text und Rand')
+    await expect(tag).toHaveText('Text und Rand')
+    await place.click()
+    await pastMenuGuard(page)
+    await page.getByRole('menuitem', { name: 'Standard' }).click()
+    await expect.poll(read).toContain(') <tbl-stichprobe>\n\nNach')
+    expect(await read()).not.toContain('layout')
+    await expect(tag).toBeHidden()
+  } finally {
+    await app.close()
+  }
+})

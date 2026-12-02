@@ -5,9 +5,11 @@ Pictures, tables and formulas get a number, and in the text you point to them wi
 #figure(
   image("assets/ezetta.png", width: 30%),
   caption: [The Ezetta logo],
-) <fig-logo>
+) <fig-logo> /* #layout: margin */
 
 @fig-logo shows the program's logo, a picture in PNG format. A click on a picture shows its tools: there you set the width or replace the picture with another. You write the caption right below the picture. Without a caption a picture has no number, and no cross-reference can point to it. A small picture can also stand in the middle of a line, like this one #box(image("assets/ezetta.png", height: 1em)), through "Image in the text …" in the menu "Image" in the bar.
+
+Where a picture stands on the page is its *placement*, also in the picture's tools: as wide as the text, over the text and the margin, as wide as the page, in the margin, on a page of its own or over a whole page. What that means in the PDF is up to the template; if it has no column for margin notes, a picture for the margin stands in its usual place. In the editor a small word in the corner of the picture names the placement, as "Margin" does at the logo here. A picture over a whole page is shown in the shape of the page: drag it to choose the part that stays. Tables and listings take two placements, over the text and the margin and on a page of their own: in the table's bar and in the corner of the code block.
 
 A click on a cross-reference opens the list of all targets in the project, and a click on "Cross-reference" in the bar inserts a new one. The reference shows in the editor what the PDF will print, "Figure 1" for instance, and counts along when something moves. The pictures of the window in this project are screenshots, and @tbl-pictures lists them.
 

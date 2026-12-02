@@ -24,10 +24,12 @@ import {
   subheadAt,
 } from '@core/typst/tables'
 import type { Align, CellRange, TableModel } from '@core/typst/tables'
+import { BLOCK_ROLES } from '@core/typst/figureLayout'
 import { icon } from '../../editor/icons'
 import { centered } from '../../editor/popover'
+import { roleButton, showRole } from '../../editor/roleButton'
 import type { IconName } from '../../editor/icons'
-import { applyModel, focusTableCell } from '../../editor/tableWidget'
+import { applyModel, focusTableCell, placeTable } from '../../editor/tableWidget'
 import {
   activeRange,
   activeTable,
@@ -35,6 +37,7 @@ import {
   setActiveTable,
   tableField,
 } from '../../editor/tableState'
+import { openRoleMenu, roleLabels } from './roleMenu'
 
 /** Labels of the toolbar above a table, supplied by the editor (it has the i18n layer). */
 export interface TableToolbarLabels {
@@ -166,7 +169,7 @@ function countField(text: string, onchange: (value: number, from: 'keys' | 'butt
 /**
  * The toolbar above a table while one of its cells is being edited: rows, columns, alignment of the
  * column, merging the chosen cells and splitting a merged one, the header row, the footer row, a
- * subheading, a caption, and removing the table, as icons with the names as tooltips. While the
+ * subheading, a caption, where the table stands on the page, and removing the table, as icons with the names as tooltips. While the
  * header or the footer is on, a small field beside its button says how many rows it has. With
  * several cells chosen, the buttons are for all of them: their rows and columns are deleted and
  * aligned together, and a new row or column goes beside the whole of them. Each change rewrites
@@ -364,6 +367,25 @@ function createToolbar(view: EditorView): TooltipView {
   const caption = button('text-caption', labels.caption, () =>
     run((model, row, column) => ({ model: { ...model, kind: 'figure' }, row, column })),
   )
+  // Where the table stands on the page: the role's name, which opens a menu of the two roles a
+  // table takes, with its own marked. Only a table in a figure has one; the cell that is being
+  // typed in stays the edited one.
+  const place = roleButton('cm-table-place')
+  place.addEventListener('mousedown', (event) => event.preventDefault())
+  place.addEventListener('click', () => {
+    const table = activeTable(view.state)
+    const at = view.state.field(activeTableField)
+    if (!table || !at) return
+    openRoleMenu(
+      place,
+      table.layout?.role ?? null,
+      (role) => {
+        placeTable(view, table.from, role)
+        focusTableCell(view, table.from, at.row, at.column, 'keep')
+      },
+      BLOCK_ROLES,
+    )
+  })
   const remove = button(
     'trash',
     labels.remove,
@@ -403,7 +425,7 @@ function createToolbar(view: EditorView): TooltipView {
     alignGroup([...aligns.values()]),
     group(merge, split),
     group(header, headerRows.dom, footer, footerRows.dom, subhead),
-    group(caption, remove),
+    group(caption, place, remove),
   )
 
   const sync = (): void => {
@@ -457,6 +479,10 @@ function createToolbar(view: EditorView): TooltipView {
     subhead.setAttribute('aria-pressed', String(kind === 'subhead'))
     subhead.disabled = kind === 'header' || kind === 'footer'
     caption.hidden = table.kind === 'figure'
+    place.hidden = table.kind !== 'figure'
+    place.dataset['role'] = table.layout?.role ?? 'standard'
+    const { role, roleName } = roleLabels()
+    showRole(place, role, roleName(table.layout?.role ?? null))
   }
   sync()
   // Tables are centered in the text, and so is their toolbar above them.

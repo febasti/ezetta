@@ -5,9 +5,11 @@ Bilder, Tabellen und Formeln bekommen eine Nummer, und im Text verweist du mit e
 #figure(
   image("assets/ezetta.png", width: 30%),
   caption: [Das Zeichen von Ezetta],
-) <fig-logo>
+) <fig-logo> /* #layout: margin */
 
 @fig-logo zeigt das Zeichen des Programms, ein Bild im PNG-Format. Ein Klick auf ein Bild zeigt seine Werkzeuge: Dort stellst du die Breite ein oder ersetzt das Bild durch ein anderes. Die Beschriftung schreibst du direkt unter das Bild. Ohne Beschriftung hat ein Bild keine Nummer, und kein Querverweis kann auf es zeigen. Ein kleines Bild kann auch mitten in einer Zeile stehen, so wie hier #box(image("assets/ezetta.png", height: 1em)), über „Bild im Text …“ im Menü „Bild“ der Leiste.
+
+Wo ein Bild auf der Seite steht, sagt seine *Platzierung*, ebenfalls in den Werkzeugen des Bildes: so breit wie der Text, über Text und Rand, so breit wie die Seite, im Rand, auf einer eigenen Seite oder über eine ganze Seite. Was das im PDF heißt, bestimmt die Vorlage; hat sie keine Spalte für Randnotizen, steht ein Bild für den Rand an seinem gewohnten Platz. Im Editor nennt ein kleines Wort in der Ecke des Bildes die Platzierung, wie hier „Rand“ beim Zeichen. Ein Bild über eine ganze Seite zeigt der Editor im Format der Seite: Ziehe es, um den Ausschnitt zu wählen, der stehen bleibt. Tabellen und Listings kennen zwei Platzierungen, über Text und Rand und auf einer eigenen Seite: in der Leiste der Tabelle und in der Ecke des Codeblocks.
 
 Ein Klick auf einen Querverweis öffnet die Liste aller Ziele im Projekt, ein Klick auf „Querverweis“ in der Leiste fügt einen neuen ein. Der Verweis zeigt schon im Editor, was das PDF drucken wird, etwa „Abbildung 1“, und zählt mit, wenn sich etwas verschiebt. Die Bilder des Fensters in diesem Projekt sind Bildschirmfotos, und @tbl-bilder zählt sie auf.
 

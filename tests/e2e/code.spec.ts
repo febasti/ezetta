@@ -543,3 +543,58 @@ test('code in the text and a highlight stay one box where a mark follows them or
     await app.close()
   }
 })
+
+test('a listing takes two roles from the corner of its box: the role is written behind it, and named there while the caret is elsewhere', async () => {
+  const { writeFile } = await import('node:fs/promises')
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    'Text davor.\n\n#figure(caption: [Der Mittelwert])[\n```python\ndef mean(xs):\n    return 1\n```\n] <lst-mean>\n\nText danach.\n\n```\nplain = 1\n```\n',
+  )
+  const { app, page } = await open()
+  try {
+    // Nothing in the corner of a standard listing while the caret is elsewhere.
+    await expect(page.locator('.cm-code-corner')).toHaveCount(0)
+    await clickEnd(page, 'def mean')
+    const role = page.locator('.cm-code-role')
+    await expect(role).toHaveText('Platzierung')
+    await expect(page.locator('.cm-code-lang')).toHaveText('Python')
+    await role.click()
+    await expect(page.getByRole('menuitem')).toHaveText([
+      'Standard',
+      'Text und Rand',
+      'Eigene Seite',
+    ])
+    await pastMenuGuard(page)
+    await page.getByRole('menuitem', { name: 'Text und Rand' }).click()
+    await expect.poll(read).toContain('] <lst-mean> /* #layout: text-and-margin */\n\nText danach.')
+    await expect(role).toHaveText('Text und Rand')
+    // The caption and the code are changed without a loss of the role.
+    await page.keyboard.type(' + 0')
+    await expect.poll(read).toContain('def mean(xs): + 0')
+    await page.locator('.cm-code-caption-input').first().fill('Ein Mittelwert')
+    await expect.poll(read).toContain('#figure(caption: [Ein Mittelwert])[')
+    expect(await read()).toContain('] <lst-mean> /* #layout: text-and-margin */')
+    // With the caret elsewhere the role is a quiet word in the corner, and no source shows.
+    await line(page, 'Text davor.').click()
+    await expect(page.locator('.cm-code-role')).toHaveCount(0)
+    await expect(page.locator('.cm-code-role-tag')).toHaveText('Text und Rand')
+    expect(await page.locator('.cm-content').innerText()).not.toMatch(/layout|text-and-margin/)
+    // A block without a caption is no figure: it has its language in the corner, and no role.
+    await clickEnd(page, 'plain = 1')
+    await expect(page.locator('.cm-code-lang')).toHaveText('Sprache')
+    await expect(page.locator('.cm-code-role')).toHaveCount(0)
+    // Back in the listing: its role has the check mark, and "Standard" takes the comment away.
+    await clickEnd(page, 'return 1')
+    await page.locator('.cm-code-role').click()
+    await expect(page.getByRole('menuitem', { name: 'Text und Rand' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await pastMenuGuard(page)
+    await page.getByRole('menuitem', { name: 'Standard' }).click()
+    await expect.poll(read).toContain('] <lst-mean>\n\nText danach.')
+    expect(await read()).not.toContain('layout')
+  } finally {
+    await app.close()
+  }
+})

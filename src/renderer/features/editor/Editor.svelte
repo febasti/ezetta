@@ -75,6 +75,8 @@
   import { openEditorContextMenu } from './editorContextMenu'
   import { citeLabels } from './citeLabels'
   import { figureLabels } from './figureLabels'
+  import { placeFigure } from '../../editor/figureWidget'
+  import { rolePicker } from './roleMenu'
   import { footnoteLabels } from './footnoteLabels'
   import { quoteLabels } from './quoteLabels'
   import { tableLabels } from './tableLabels'
@@ -168,8 +170,10 @@
       offset: editor.path ? project.figureOffset(editor.path) : 0,
       supplement: headingNumbering.captionSupplement('fig', project.snapshot?.language ?? 'de'),
       separator: headingNumbering.captionMark('fig'),
+      page: headingNumbering.page,
       labels: figureLabels(),
       pick: (target, from) => void chooseAndReplace(target, from),
+      pickRole: rolePicker(placeFigure),
     })
   }
 
@@ -339,6 +343,7 @@
       editor.path ? project.figureOffset(editor.path) : 0,
       headingNumbering.supplements,
       headingNumbering.captionSeparators,
+      headingNumbering.page,
     ],
     figureSettings,
   )

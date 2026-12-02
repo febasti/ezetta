@@ -56,6 +56,14 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['the logo of the app as a figure', /image\("assets\/ezetta\.png"/],
   ['an image in the text', /#box\(image\("assets\/[^"]+", height: /],
   [
+    'a figure with a role: where it stands on the page',
+    /^\) <fig-[a-z]+> \/\* #layout: [a-z-]+ \*\/$/m,
+  ],
+  [
+    'the placement of a picture, and the part of a picture over a whole page',
+    /(\*Platzierung\*|\*placement\*)[\s\S]*(Ausschnitt zu wählen|choose the part that stays)/,
+  ],
+  [
     'screenshots of the window, the settings, the export and the versions',
     /(?=[\s\S]*assets\/(fenster|window)\.png)(?=[\s\S]*assets\/(einstellungen|settings)\.png)(?=[\s\S]*assets\/export\.png)(?=[\s\S]*assets\/(versionen|versions)\.png)/,
   ],

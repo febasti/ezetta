@@ -1,6 +1,7 @@
 import type { Tree } from '@lezer/common'
 import { balanced, callIn, parseArgs, skipGroup } from './args'
-import { endWithLayout } from './figureLayout'
+import { endWithLayout, layoutBehind } from './figureLayout'
+import type { FigureLayout } from './figureLayout'
 
 /**
  * Tables: `#figure(table(columns: 3, table.header[A][B][C], [a], [b], [c]),
@@ -54,6 +55,8 @@ export interface Table {
   from: number
   to: number
   end: number
+  /** Where a figure stands on the page, if its comment says so: null for a standard one. */
+  layout: FigureLayout | null
   label: string | null
   /** The caption's text between its brackets, or null without one. */
   caption: { from: number; to: number; text: string } | null
@@ -470,6 +473,7 @@ export function scanTables(tree: Tree, doc: string): Table[] {
           from: node.from,
           to: node.to,
           end: node.to,
+          layout: null,
           label: null,
           caption: null,
           ...shown(read),
@@ -505,6 +509,7 @@ export function scanTables(tree: Tree, doc: string): Table[] {
         from: node.from,
         to: node.to,
         end,
+        layout: layoutBehind(doc, node.to),
         label: label ? label[1]! : null,
         caption,
         ...shown(inner),

@@ -188,6 +188,8 @@ describe('listings', () => {
     // The comment that says where the listing stands is the listing's too.
     const placed = `${LISTING} /* #layout: own-page */`
     expect(only(`${placed}\n\nMehr.`).outerTo).toBe(placed.length)
+    expect(only(placed).listing!.layout).toEqual({ role: 'own-page', focus: [50, 50] })
+    expect(block.listing!.layout).toBeNull()
     // Without a label yet, and with an argument the app has no field for.
     expect(only('#figure(caption: [A], placement: top)[\n```\na\n```\n]').listing).toMatchObject({
       label: null,

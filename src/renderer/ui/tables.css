@@ -18,6 +18,23 @@
 .cm-table-scroll {
   overflow-x: auto;
 }
+/* Where the table stands on the page, if not as a standard one: the role's name over its corner
+ * (`.cm-role-tag` in figures.css). */
+.cm-table-role {
+  padding-bottom: var(--sp-4);
+  caption-side: top;
+  line-height: 1;
+  text-align: left;
+}
+.cm-table-role[hidden] {
+  display: none;
+}
+/* While the table is worked in, its toolbar names the role: the word keeps its room and is not
+ * drawn. */
+.cm-table-block:has(.editing) .cm-table-role .cm-role-tag,
+.cm-table-block.ranging .cm-table-role .cm-role-tag {
+  visibility: hidden;
+}
 /* The rules of a table as the PDF draws them: strong above and below, a hairline under the header
  * and between the rows. */
 .cm-table {
@@ -156,7 +173,8 @@
   max-width: min(720px, calc(100vw - var(--sp-32)));
 }
 /* A press on a button that is off goes to the toolbar, which leaves the focus in the cell. */
-.cm-table-toolbar .k-icon-button:disabled {
+.cm-table-toolbar .k-icon-button:disabled,
+.cm-table-toolbar .k-button:disabled {
   pointer-events: none;
 }
 /* What deletes something is in the danger colour. */

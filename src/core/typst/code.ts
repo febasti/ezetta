@@ -11,7 +11,8 @@ import {
 import type { EditInput, EditResult, TextChange } from './edit'
 import { balanced, parseArgs } from './args'
 import { hasWords } from './captions'
-import { endWithLayout } from './figureLayout'
+import { endWithLayout, layoutBehind } from './figureLayout'
+import type { FigureLayout } from './figureLayout'
 import { plainText } from './footnotes'
 import { newId } from './ids'
 import { parseTypst } from './parser'
@@ -72,6 +73,8 @@ export interface Listing {
   from: number
   to: number
   end: number
+  /** Where it stands on the page, if its comment says so: null for a standard listing. */
+  layout: FigureLayout | null
   label: string | null
   /** What is between the caption's brackets, and its text without markup. */
   caption: { from: number; to: number; text: string }
@@ -160,6 +163,7 @@ function listingOf(doc: string, node: SyntaxNode): Listing | null {
     from: figure.from,
     to: figure.to,
     end,
+    layout: layoutBehind(doc, figure.to),
     label: label ? label[1]! : null,
     caption: { from, to, text: plainText(parseTypst(inner), inner, 0, inner.length) },
     numbered: hasWords(inner),

@@ -69,6 +69,33 @@ describe('scanFigures', () => {
     expect(scan(`${inline} /* #layout: margin */`)[0]!.end).toBe(inline.length)
   })
 
+  it('says where a figure stands: its role, or null for a standard one', () => {
+    expect(scan(`${FIGURE} /* #layout: full-page 30% 60% */`)[0]!.layout).toEqual({
+      role: 'full-page',
+      focus: [30, 60],
+    })
+    expect(scan('#image("a.png") /* #layout: margin */')[0]!.layout).toEqual({
+      role: 'margin',
+      focus: [50, 50],
+    })
+    expect(scan(FIGURE)[0]!.layout).toBeNull()
+    expect(scan(`${FIGURE} /* later */`)[0]!.layout).toBeNull()
+    // A role of a later version says nothing here, and an image in the text has none.
+    expect(scan(`${FIGURE} /* #layout: something-new */`)[0]!.layout).toBeNull()
+    expect(scan('#box(image("a.png")) /* #layout: margin */')[0]!.layout).toBeNull()
+  })
+
+  it('keeps the role when the width or the caption changes', () => {
+    const doc = `${FIGURE} /* #layout: page-width */\n`
+    const [figure] = scan(doc)
+    const wide = apply(doc, updateFigure(doc, figure!, { width: '50%' }))
+    expect(wide).toContain('width: 50%')
+    expect(scan(wide)[0]!.layout?.role).toBe('page-width')
+    const named = apply(doc, updateFigure(doc, figure!, { caption: 'Neu' }))
+    expect(named).toContain('caption: [Neu]')
+    expect(named.endsWith('<fig-a> /* #layout: page-width */\n')).toBe(true)
+  })
+
   it('reads a figure without a caption', () => {
     expect(scan('#figure(image("a.png"))')[0]).toMatchObject({ kind: 'figure', caption: null })
   })

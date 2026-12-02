@@ -35,6 +35,7 @@ export function flowSettings(
       offset: project.figureOffset(first),
       supplement: headingNumbering.captionSupplement('fig', language),
       separator: headingNumbering.captionMark('fig'),
+      page: headingNumbering.page,
       labels: figureLabels(),
     },
     tables: {

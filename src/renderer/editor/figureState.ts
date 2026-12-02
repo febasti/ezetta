@@ -5,6 +5,7 @@ import type { EditorView } from '@codemirror/view'
 import { isSafeRelativePath } from '@core/project/paths'
 import { scanFigures } from '@core/typst/figures'
 import type { Figure } from '@core/typst/figures'
+import type { FigureRole } from '@core/typst/figureLayout'
 import { fullTree, sourceText } from './source'
 
 export interface FigureConfig {
@@ -14,6 +15,8 @@ export interface FigureConfig {
   supplement: string
   /** The mark after the number of the caption: ":" in "Abbildung 1:". */
   separator: string
+  /** The paper of the document: a picture over a whole page is drawn in its shape. */
+  page: { width: number; height: number }
   labels: {
     aria: (supplement: string, number: number, caption: string) => string
     ariaPlain: (caption: string) => string
@@ -29,6 +32,11 @@ export interface FigureConfig {
     tools: string
     width: string
     widthOf: (value: string) => string
+    /** The name of the tool that says where the figure stands on the page, and of each role. */
+    role: string
+    roleName: (role: FigureRole | null) => string
+    /** What a picture over a whole page says of itself: it is dragged to choose the part that stays. */
+    cut: string
   }
   /**
    * Set where the text is read only (the continuous view): a click on an image opens the sheet, and
@@ -37,12 +45,20 @@ export interface FigureConfig {
   onOpen?: (view: EditorView, from: number) => void
   /** Asks for an image file and puts it in the figure that starts at `from` (the first or another one). */
   pick: (view: EditorView, from: number) => void
+  /** Shows the roles at `anchor` for the figure that starts at `from`, with its own one marked. */
+  pickRole: (
+    view: EditorView,
+    from: number,
+    current: FigureRole | null,
+    anchor: HTMLElement,
+  ) => void
 }
 
 const DEFAULT_CONFIG: FigureConfig = {
   offset: 0,
   supplement: 'Abbildung',
   separator: ':',
+  page: { width: 21, height: 29.7 },
   labels: {
     aria: (supplement, number, caption) => `${supplement} ${number}: ${caption}`,
     ariaPlain: (caption) => caption,
@@ -56,8 +72,12 @@ const DEFAULT_CONFIG: FigureConfig = {
     tools: '',
     width: '',
     widthOf: (value) => value,
+    role: '',
+    roleName: (role) => role ?? '',
+    cut: '',
   },
   pick: () => undefined,
+  pickRole: () => undefined,
 }
 
 export const figureConfig = Facet.define<Partial<FigureConfig>, FigureConfig>({

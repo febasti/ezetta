@@ -79,6 +79,10 @@ export function layoutAt(doc: string, at: number): LayoutComment | null {
   }
 }
 
+/** What a figure, a table or a listing carries: the layout its comment names, or null. */
+export const layoutBehind = (doc: string, to: number): FigureLayout | null =>
+  layoutOf(doc, to).comment?.layout ?? null
+
 /** Where a figure ends with its layout comment: `end` is where it ends with its label. */
 export const endWithLayout = (doc: string, end: number): number => layoutAt(doc, end)?.to ?? end
 
@@ -105,4 +109,88 @@ export function placedMarker(layout: FigureLayout): { open: string; close: strin
     open: `#metadata((role: "${layout.role}", focus: (${x}%, ${y}%), body: [`,
     close: '])) <ezetta-placed>',
   }
+}
+
+// --- writing --------------------------------------------------------------------------------------
+
+/** A percentage as the comment writes it: within the picture, with one decimal at most. */
+const percentOf = (value: number): string =>
+  `${Number(Math.min(100, Math.max(0, Number.isFinite(value) ? value : 50)).toFixed(1))}%`
+
+/**
+ * The comment that names a layout: `/* #layout: full-page 30% 60% *\/`. The part of the picture
+ * that stays is left out when it is the middle.
+ */
+export function layoutSource(layout: FigureLayout): string {
+  const [x, y] = layout.focus.map(percentOf) as [string, string]
+  const focus = x === '50%' && y === '50%' ? '' : ` ${x} ${y}`
+  return `/* #layout: ${layout.role}${focus} */`
+}
+
+/**
+ * The edit that gives the figure which ends with its label at `labelEnd` a layout, changes the one
+ * it has, or (for null) takes it away: the comment stands one space behind the figure, and goes
+ * with the spaces before it. A comment with a role this version does not know is replaced by a
+ * layout but never taken away: only a choice of the writer's writes over it. Null when nothing
+ * changes.
+ */
+export function setLayout(
+  doc: string,
+  labelEnd: number,
+  layout: FigureLayout | null,
+): { from: number; to: number; insert: string } | null {
+  const comment = layoutAt(doc, labelEnd)
+  if (layout === null) {
+    if (!comment?.layout) return null
+    return { from: labelEnd, to: comment.to, insert: '' }
+  }
+  const insert = ` ${layoutSource(layout)}`
+  const to = comment?.to ?? labelEnd
+  return doc.slice(labelEnd, to) === insert ? null : { from: labelEnd, to, insert }
+}
+
+/** The same for a figure whose expression ends at `to`, behind the label if it has one. */
+export const setLayoutBehind = (
+  doc: string,
+  to: number,
+  layout: FigureLayout | null,
+): { from: number; to: number; insert: string } | null =>
+  setLayout(doc, layoutOf(doc, to).labelEnd, layout)
+
+/**
+ * The roles a table and a listing take: over the text and the notes' column, and a page of its own.
+ * A picture takes every role.
+ */
+export const BLOCK_ROLES = ['text-and-margin', 'own-page'] as const satisfies readonly FigureRole[]
+
+/** The layout of a role chosen for a figure: the part that stays is kept only for a full page. */
+export function withRole(
+  current: FigureLayout | null,
+  role: FigureRole | null,
+): FigureLayout | null {
+  if (role === null) return null
+  return { role, focus: role === 'full-page' && current ? current.focus : [50, 50] }
+}
+
+/**
+ * The part of a picture that stays after it was dragged by `delta` in a frame it covers: the
+ * picture fills the frame in one direction and is cut in the other, and moves only as far as it
+ * reaches over the frame. `picture` and `frame` are widths and heights in any unit (only their
+ * shapes count, and the frame's size for the way dragged); the result is in whole percent.
+ */
+export function draggedFocus(
+  focus: readonly [number, number],
+  delta: readonly [number, number],
+  picture: readonly [number, number],
+  frame: readonly [number, number],
+): [number, number] {
+  if (!(picture[0] > 0 && picture[1] > 0 && frame[0] > 0 && frame[1] > 0)) return [...focus]
+  const scale = Math.max(frame[0] / picture[0], frame[1] / picture[1])
+  const moved = (axis: 0 | 1): number => {
+    const over = picture[axis] * scale - frame[axis]
+    // Less than a pixel of the picture is cut on this side: nothing to move.
+    if (over < 1) return focus[axis]
+    return Math.round(Math.min(100, Math.max(0, focus[axis] - (delta[axis] / over) * 100)))
+  }
+  return [moved(0), moved(1)]
 }

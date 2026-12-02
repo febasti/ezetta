@@ -23,11 +23,17 @@
 .cm-code-language:not([data-empty]) {
   color: var(--color-label-secondary);
 }
-/* The language stands in the top right corner of the box, on its ground, clear of its corner. */
-.cm-code-language {
+/* The language stands in the top right corner of the box, on its ground, clear of its corner; the
+ * role of a listing (where it stands on the page) before it, and there alone as a quiet word while
+ * the caret is elsewhere. */
+.cm-code-corner {
   position: absolute;
   top: var(--sp-4);
   right: var(--sp-4);
+  display: flex;
+  gap: var(--sp-4);
+}
+.cm-code-language {
   margin: 0;
   background: var(--color-panel);
 }

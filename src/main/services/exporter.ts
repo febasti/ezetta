@@ -42,6 +42,7 @@ import { EMBEDDED_SMALL_CAPS, smallCapsOf } from '@core/export/fontFeatures'
 import type { SmallCaps } from '@core/export/fontFeatures'
 import type { FontFamily } from '@core/export/fonts'
 import { referenceStyleOf } from '@core/export/numbering'
+import { paperCm, withPage } from '@core/export/page'
 import {
   PLAIN_MAIN,
   TYPST_MAIN_FILE,
@@ -483,7 +484,7 @@ const wireTypst = (output: string): WireDiagnostic[] =>
 export function createExporter(deps: ExporterDeps): {
   info(selection?: ExportSelection): Promise<ExportInfo>
   /** How the template of the saved profile numbers headings. */
-  numbering(): Promise<ReferenceStyle>
+  numbering(): Promise<ReferenceStyle & { page: { width: number; height: number } }>
   /** `profile` previews with the profile as it is being edited; without, the saved one. */
   preview(profile?: ExportProfile, selection?: ExportSelection): Promise<ExportPreview>
   /** Remembers the profile as the project's. */
@@ -926,9 +927,13 @@ export function createExporter(deps: ExporterDeps): {
     },
 
     async numbering() {
-      const { template } = await templateFor(deps.host.session().exportProfile())
-      const style = template.files.find((file) => file.path === 'style.toml')?.content ?? ''
-      return referenceStyleOf(parseStyle(style).style)
+      const profile = deps.host.session().exportProfile()
+      const { template } = await templateFor(profile)
+      const source = template.files.find((file) => file.path === 'style.toml')?.content ?? ''
+      const { style } = parseStyle(source)
+      // The paper is the document's: the profile's, or the one the template was drawn for.
+      const [width, height] = paperCm(withPage(style, profile)['page'] ?? {})
+      return { ...referenceStyleOf(style), page: { width, height } }
     },
 
     async info(selection) {

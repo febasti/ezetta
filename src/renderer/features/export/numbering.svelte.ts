@@ -19,21 +19,25 @@ class HeadingNumberingStore {
   current = $state.raw<HeadingNumbering>(DEFAULT_HEADING_NUMBERING)
   supplements = $state.raw<SupplementOverrides>({})
   captionSeparators = $state.raw<CaptionSeparators>(DEFAULT_CAPTION_SEPARATORS)
+  /** The paper of the document in centimetres: a picture over a whole page is drawn in its shape. */
+  page = $state.raw<{ width: number; height: number }>(A4)
 
   async refresh(): Promise<void> {
     // Not through `call`: a failure here must not show an error for something the writer did not ask for.
     const result = await window.api.export.numbering({})
     if (!result.ok) return this.reset()
-    const { formats, depth, separator, supplements, captionSeparators } = result.value
+    const { formats, depth, separator, supplements, captionSeparators, page } = result.value
     this.current = { formats, depth, separator }
     this.supplements = supplements
     this.captionSeparators = captionSeparators
+    if (page.width !== this.page.width || page.height !== this.page.height) this.page = page
   }
 
   reset(): void {
     this.current = DEFAULT_HEADING_NUMBERING
     this.supplements = {}
     this.captionSeparators = DEFAULT_CAPTION_SEPARATORS
+    this.page = A4
   }
 
   /** The word before the number of a caption in the text: the template's, else the language's own. */
@@ -46,6 +50,9 @@ class HeadingNumberingStore {
     return CAPTION_MARKS[this.captionSeparators[kind]]
   }
 }
+
+/** The paper every template of the app is drawn for. */
+const A4 = { width: 21, height: 29.7 }
 
 export const headingNumbering = new HeadingNumberingStore()
 

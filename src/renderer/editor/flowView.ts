@@ -134,7 +134,7 @@ export function createFlowView(options: {
   /** Numbering and labels for footnote markers. Opening a marker opens its sheet. */
   footnotes: Pick<FootnoteConfig, 'restart' | 'offsets' | 'labels'>
   /** Numbering and labels for images. Opening an image opens its sheet. */
-  figures: Pick<FigureConfig, 'offset' | 'supplement' | 'separator' | 'labels'>
+  figures: Pick<FigureConfig, 'offset' | 'supplement' | 'separator' | 'page' | 'labels'>
   code: CodeConfig
   /** Tables are drawn as in the sheet; a click opens the sheet. */
   tables: Pick<TableConfig, 'offset' | 'supplement' | 'separator' | 'labels'>

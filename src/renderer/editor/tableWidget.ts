@@ -5,6 +5,8 @@ import type { EditorView } from '@codemirror/view'
 import { chipText } from '@core/bib/cite'
 import { cellSegments } from '@core/typst/cells'
 import type { CellSegment } from '@core/typst/cells'
+import { setLayoutBehind, withRole } from '@core/typst/figureLayout'
+import type { FigureRole } from '@core/typst/figureLayout'
 import { newId } from '@core/typst/ids'
 import {
   captionEdit,
@@ -28,7 +30,13 @@ import type { Align, CellRange, Step, TableModel } from '@core/typst/tables'
 import { CAPTION, captionLabel, paintCaption } from './caption'
 import { citeConfig, openCite } from './citeState'
 import { footnoteField, openNote } from './footnoteState'
-import { activeTableField, cellMarkCard, setActiveTable, tableAtPos } from './tableState'
+import {
+  activeTableField,
+  cellMarkCard,
+  setActiveTable,
+  tableAtPos,
+  tableField,
+} from './tableState'
 import { attachChipTooltip } from './chipTooltip'
 import type { CellEditorHandle, CellMark, TableConfig, TableView } from './tableState'
 import { drawOutcome, drawSource } from './mathDraw'
@@ -352,6 +360,10 @@ function buildTable(root: HTMLElement, table: TableView): HTMLTableElement {
   const { model } = table
   const grid = spanGrid(model)
   const element = el('table', 'cm-table')
+  // Where the table stands on the page, if not as a standard one: a quiet word over its corner.
+  const role = el('caption', 'cm-table-role')
+  role.append(el('span', 'cm-role-tag'))
+  element.append(role)
   const head = model.headerRows > 0 ? el('thead') : null
   const body = el('tbody')
   const foot = model.footerRows > 0 ? el('tfoot') : null
@@ -492,6 +504,16 @@ function fillCaption(root: HTMLElement, table: TableView): void {
   if (field && document.activeElement !== field) field.value = table.caption?.text ?? ''
   else if (!field)
     caption.querySelector('.cm-table-caption-text')!.textContent = table.caption?.text ?? ''
+}
+
+/** Writes the role's name over the table's corner, or hides its place. */
+function fillRole(root: HTMLElement, table: TableView): void {
+  const role = root.querySelector<HTMLElement>('.cm-table-role')
+  if (!role) return
+  role.hidden = table.layout === null
+  role.firstElementChild!.textContent = table.layout
+    ? contexts.get(root)!.config.labels.roleName(table.layout.role)
+    : ''
 }
 
 /** What decides the elements of the grid: its size, the header rows, the merged cells, the lines. */
@@ -703,6 +725,18 @@ export function applyModel(
   const id = newId('tbl', view.state.doc.toString())
   view.dispatch({ changes: rewriteTable(table, model, id), userEvent: 'input.type' })
   if (focus) focusTableCell(view, table.from, focus.row, focus.column, caret)
+}
+
+/**
+ * Writes where the table that starts at `from` stands on the page (null for a standard one). Only
+ * a table in a figure has a role.
+ */
+export function placeTable(view: EditorView, from: number, role: FigureRole | null): void {
+  const table = view.state.field(tableField).find((t) => t.from === from)
+  // A role of a later version stays until the writer chooses one: "Standard" is what it shows.
+  if (table?.kind !== 'figure' || (role === null && !table.layout)) return
+  const change = setLayoutBehind(view.state.doc.toString(), table.to, withRole(table.layout, role))
+  if (change) view.dispatch({ changes: change, userEvent: 'input' })
 }
 
 /** Puts the editing in a cell of the table that starts at `from`. */
@@ -964,6 +998,7 @@ export class TableWidget extends WidgetType {
     const b = other.table
     return (
       a.number === b.number &&
+      a.layout?.role === b.layout?.role &&
       sameData(a.model, b.model) &&
       a.from === b.from &&
       other.extras.refs === this.extras.refs &&
@@ -985,6 +1020,7 @@ export class TableWidget extends WidgetType {
     root.classList.toggle('selected', flags.selected)
     root.setAttribute('aria-label', label(table, contexts.get(root)!))
     fillTable(root, table)
+    fillRole(root, table)
     fillCaption(root, table)
   }
 

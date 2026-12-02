@@ -3,6 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import { Facet, StateEffect, StateField } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import type { FigureRole } from '@core/typst/figureLayout'
 import { rangeOver, scanTables, tableAt } from '@core/typst/tables'
 import type { CellRange, Table } from '@core/typst/tables'
 import { fullTree, sourceText } from './source'
@@ -20,6 +21,8 @@ export interface TableConfig {
     captionPlaceholder: string
     cell: (row: number, column: number) => string
     invalid: string
+    /** The name of each role: where a table stands on the page. */
+    roleName: (role: FigureRole | null) => string
   }
   /** Opens a table. Without it a table is edited in place; the continuous view opens the sheet. */
   onOpen?: (view: EditorView, from: number) => void
@@ -72,6 +75,7 @@ const DEFAULT_CONFIG: TableConfig = {
     captionPlaceholder: '',
     cell: (row, column) => `${row},${column}`,
     invalid: '',
+    roleName: (role) => role ?? '',
   },
 }
 

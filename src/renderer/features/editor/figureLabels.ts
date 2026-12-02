@@ -1,5 +1,6 @@
 import { i18n } from '../../i18n/i18n.svelte'
 import type { FigureConfig } from '../../editor/figureState'
+import { roleLabels } from './roleMenu'
 
 /** The words of the figures in the text, in the language of the interface. */
 export function figureLabels(): FigureConfig['labels'] {
@@ -16,5 +17,7 @@ export function figureLabels(): FigureConfig['labels'] {
     tools: i18n.t('figure.tools'),
     width: i18n.t('figure.width'),
     widthOf: (value) => i18n.t('figure.widthOf', { value }),
+    ...roleLabels(),
+    cut: i18n.t('figure.cut'),
   }
 }

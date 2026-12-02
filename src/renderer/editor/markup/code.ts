@@ -7,7 +7,7 @@ import { captionLabel } from '../caption'
 import { codeConfig, codeField } from '../codeState'
 import type { CodeConfig } from '../codeState'
 import { highlightCode } from '../codeHighlight'
-import { CodeCaption, CodeLanguageButton } from '../codeWidgets'
+import { CodeCaption, CodeCorner } from '../codeWidgets'
 import { refConfig } from '../refState'
 import { hidden, mark } from './builder'
 import type { Builder, Call } from './builder'
@@ -146,13 +146,21 @@ export class CodeMarkup {
           side: 1,
         }).range(last.to),
       )
-    // While the caret is in the block, its language stands in the top corner of the box.
-    if (b.state.readOnly || !b.touches(block.contentFrom, block.contentTo)) return
+    // While the caret is in the block, its language stands in the top corner of the box, and
+    // where a listing stands on the page; otherwise only the role of a listing that has one.
+    const active = !b.state.readOnly && b.touches(block.contentFrom, block.contentTo)
+    const role = block.listing?.layout?.role ?? null
+    if (!active && role === null) return
     b.ranges.push(
       Decoration.widget({
-        widget: new CodeLanguageButton(
-          block.lang,
-          codeLanguage(block.lang)?.name ?? block.lang,
+        widget: new CodeCorner(
+          {
+            lang: block.lang,
+            name: codeLanguage(block.lang)?.name ?? block.lang,
+            listing: block.listing !== null,
+            role,
+            active,
+          },
           this.settings,
         ),
         side: -1,

@@ -316,5 +316,7 @@ export const headingNumberingSchema = z
         lst: z.enum(['colon', 'period', 'dash', 'space']),
       })
       .strict(),
+    /** The paper of the document in centimetres, for what the text draws in the page's shape. */
+    page: z.object({ width: z.number().positive(), height: z.number().positive() }).strict(),
   })
   .strict()

@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, makePng, launchAt, MOD } from './helpers'
+import { createSandbox, launch, makePng, launchAt, MOD, pastMenuGuard, POINTER } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -308,6 +308,180 @@ test('the comment that says where a figure stands is the figure’s: not shown, 
     await app.close()
   }
 })
+
+/** Chooses where the picture stands on the page from the menu of its tools. */
+async function place(page: Page, n: number, role: string): Promise<void> {
+  const bar = await tools(page, n)
+  await bar.getByRole('button', { name: 'Platzierung' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Standard' })).toBeVisible()
+  await pastMenuGuard(page)
+  await page.getByRole('menuitem', { name: role, exact: true }).click()
+}
+
+test('the tools over a picture name where it stands on the page and offer the roles: the role is written behind the figure and named in its corner', async () => {
+  const { app, page } = await open()
+  try {
+    const tag = figures(page).nth(0).locator('.cm-figure-role')
+    await expect(tag).toBeHidden()
+    // The tool is the role's own name, "Standard" for a figure without one.
+    const button = (await tools(page, 0)).getByRole('button', { name: 'Platzierung' })
+    await expect(button).toHaveText('Standard')
+    for (const [role, word] of [
+      ['Textbreite', 'text-width'],
+      ['Text und Rand', 'text-and-margin'],
+      ['Seitenbreite', 'page-width'],
+      ['Rand', 'margin'],
+      ['Eigene Seite', 'own-page'],
+      ['Ganze Seite', 'full-page'],
+    ] as const) {
+      await place(page, 0, role)
+      await expect.poll(read).toContain(`) <fig-a> /* #layout: ${word} */\n\nZwischen`)
+      // The figure is still the chosen one, with its tools: they name the role, and the word in
+      // the corner, which stands where they are, gives way to them.
+      await expect(figures(page).nth(0)).toHaveClass(/selected/)
+      await expect(button).toHaveText(role)
+      await expect(tag).toHaveText(role)
+      await expect(tag).toBeHidden()
+    }
+    // With the caret in the text the word is in the picture's corner.
+    await page.locator('.cm-line', { hasText: 'Vor dem Bild.' }).click()
+    await expect(figures(page).nth(0)).not.toHaveClass(/selected/)
+    await expect(tag).toBeVisible()
+    await expect(tag).toHaveText('Ganze Seite')
+    // Nothing of the comment shows in the text.
+    expect(await page.locator('.cm-content').innerText()).not.toMatch(/layout|full-page/)
+    // The menu has the seven roles, and the figure's own has the check mark.
+    const bar = await tools(page, 0)
+    await bar.getByRole('button', { name: 'Platzierung' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText([
+      'Standard',
+      'Textbreite',
+      'Text und Rand',
+      'Seitenbreite',
+      'Rand',
+      'Eigene Seite',
+      'Ganze Seite',
+    ])
+    await expect(page.getByRole('menuitem', { name: 'Ganze Seite' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await expect(page.getByRole('menuitem', { name: 'Standard' })).not.toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    // A standard figure has no comment and no sign.
+    await pastMenuGuard(page)
+    await page.getByRole('menuitem', { name: 'Standard' }).click()
+    await expect.poll(read).toContain(') <fig-a>\n\nZwischen')
+    expect(await read()).not.toContain('layout')
+    await expect(button).toHaveText('Standard')
+    await expect(tag).toHaveText('')
+    // One step back in the history brings the role back.
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(read).toContain('<fig-a> /* #layout: full-page */')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a role survives a change of the caption and of the width, and a role the app does not know stays until another is chosen', async () => {
+  const { app, page } = await open()
+  try {
+    await place(page, 0, 'Rand')
+    await expect.poll(read).toContain('<fig-a> /* #layout: margin */')
+    await caption(page, 0).fill('Am Rand')
+    await expect.poll(read).toContain('caption: [Am Rand],\n) <fig-a> /* #layout: margin */')
+    const bar = await tools(page, 0)
+    await bar.getByRole('radio', { name: 'Breite 75%' }).click()
+    await expect
+      .poll(read)
+      .toContain(
+        'image("assets/a.png", width: 75%),\n  caption: [Am Rand],\n) <fig-a> /* #layout: margin */',
+      )
+    await expect(figures(page).nth(0).locator('.cm-figure-role')).toHaveText('Rand')
+  } finally {
+    await app.close()
+  }
+  // A word of a later version: the figure reads as a standard one, and "Standard" leaves it alone.
+  const later = SAMPLE.replace('<fig-a>', '<fig-a> /* #layout: across-the-spread */')
+  await writeFile(join(sandbox.projectDir, SHEET), later)
+  const again = await open()
+  try {
+    await expect(figures(again.page).nth(0).locator('.cm-figure-role')).toBeHidden()
+    await place(again.page, 0, 'Standard')
+    await place(again.page, 0, 'Seitenbreite')
+    await expect.poll(read).toContain('<fig-a> /* #layout: page-width */')
+    expect(await read()).not.toContain('across-the-spread')
+  } finally {
+    await again.app.close()
+  }
+})
+
+test(
+  'a picture over a whole page is drawn in the shape of the page, and dragged to choose the part that stays',
+  POINTER,
+  async () => {
+    // A picture four times as wide as it is high: an upright page cuts it at the sides.
+    await writeFile(join(sandbox.projectDir, 'assets/wide.png'), makePng(400, 100))
+    await writeFile(
+      join(sandbox.projectDir, SHEET),
+      `Vor dem Bild.\n\n${FIGURE('wide.png', 'Breit', 'fig-w')}\nNach dem Bild.\n`,
+    )
+    const { app, page } = await open()
+    try {
+      const holder = figures(page).nth(0).locator('.cm-figure-holder')
+      const img = holder.locator('img')
+      await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(400)
+      const wide = (await holder.boundingBox())!
+      expect(wide.width / wide.height).toBeCloseTo(4, 1)
+
+      await place(page, 0, 'Ganze Seite')
+      await expect.poll(read).toContain('<fig-w> /* #layout: full-page */')
+      // The box has the shape of the document's page (A4, upright), and the picture covers it.
+      await expect(holder).toHaveClass(/cover/)
+      const box = (await holder.boundingBox())!
+      expect(box.height).toBeCloseTo(300, 0)
+      expect(box.width / box.height).toBeCloseTo(21 / 29.7, 2)
+      const drawn = (await img.boundingBox())!
+      expect(drawn.width).toBeCloseTo(box.width, 0)
+      expect(drawn.height).toBeCloseTo(box.height, 0)
+      const position = () => img.evaluate((i) => getComputedStyle(i).objectPosition)
+      expect(await position()).toBe('50% 50%')
+      // The page sets the size: the widths are not offered.
+      const bar = figures(page).nth(0).getByRole('toolbar', { name: 'Bildwerkzeuge' })
+      await expect(bar).toBeVisible()
+      await expect(bar.getByRole('radio', { name: 'Breite 75%' })).toBeHidden()
+
+      // The picture reaches 400 × 3 − 212 = 988 px over the box: 99 px to the left are ten
+      // percent more from the left. Up and down there is nothing to move.
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - 40, y + 10, { steps: 4 })
+      // While it is dragged the picture follows, and the sheet is not written yet.
+      await expect.poll(position).toBe('54% 50%')
+      expect(await read()).toContain('<fig-w> /* #layout: full-page */')
+      await page.mouse.move(x - 99, y + 30, { steps: 4 })
+      await page.mouse.up()
+      await expect.poll(read).toContain('<fig-w> /* #layout: full-page 60% 50% */')
+      expect(await position()).toBe('60% 50%')
+      await expect(figures(page).nth(0)).toHaveClass(/selected/)
+
+      // The part that stays is the full page's own: another role drops it, and the picture is
+      // drawn whole again, at its width.
+      await place(page, 0, 'Eigene Seite')
+      await expect.poll(read).toContain('<fig-w> /* #layout: own-page */')
+      await expect(holder).not.toHaveClass(/cover/)
+      await expect(bar.getByRole('radio', { name: 'Breite 50%' })).toBeVisible()
+      const whole = (await holder.boundingBox())!
+      expect(whole.width / whole.height).toBeCloseTo(4, 1)
+    } finally {
+      await app.close()
+    }
+  },
+)
 
 test('the caret cannot enter a figure, and Delete in front of it selects it', async () => {
   const { app, page } = await open()

@@ -72,6 +72,14 @@ describe('scanTables', () => {
     // The comment that says where the table stands is the table's too.
     const placed = `${SAMPLE_TABLE} /* #layout: text-and-margin */`
     expect(scan(`${placed}\n\nText.`)[0]!.end).toBe(placed.length)
+    expect(scan(placed)[0]!.layout).toEqual({ role: 'text-and-margin', focus: [50, 50] })
+    expect(t!.layout).toBeNull()
+    // A table by itself is no figure and has no role.
+    expect(scan('#table(columns: 1, [a]) /* #layout: own-page */')[0]!.layout).toBeNull()
+    // The role stays behind a table that is written anew.
+    const [table] = scan(placed)
+    const rewritten = apply(placed, rewriteTable(table!, setCaption(table!.model, 'Neu')))
+    expect(rewritten.endsWith(') <tbl-stichprobe> /* #layout: text-and-margin */')).toBe(true)
     // A cell's range is the text between its brackets.
     const cell = t!.rows[1]![2]!
     expect(doc.slice(cell.from, cell.to)).toBe('40 %')
