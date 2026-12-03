@@ -46,4 +46,13 @@ describe('collectCitations', () => {
     )
     expect(clusters.map((c) => c.led)).toEqual([false, true, false])
   })
+
+  it('takes a quote’s source written as the work’s label alone for a citation', () => {
+    const sheet = '#quote(block: true, attribution: <kant>)[Zitat.] und @arendt'
+    const { clusters } = collectCitations(sheet, works)
+    expect(clusters.map((c) => [sheet.slice(c.from, c.to), c.label ?? false])).toEqual([
+      ['<kant>', true],
+      ['@arendt', false],
+    ])
+  })
 })

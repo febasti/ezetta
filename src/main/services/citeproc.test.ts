@@ -325,9 +325,15 @@ const SHEET = [
   'In einer Fußnote.#footnote[Vgl. @kant[S. 6]; anders @arendt[S. 3].] Im Satz sagt #cite(<weber>, form: "prose") es.',
   '',
   '#quote(block: true, attribution: [@kant[S. 7]])[Ein Zitat mit seiner Quelle.]',
+  '',
+  // The source as the work's label alone, as a hand may write it.
+  '#quote(block: true, attribution: <arendt>)[Noch ein Zitat.]',
 ].join('\n')
-/** The writer's note, and four the style makes: two in the text, the name in the sentence, the quote's source. */
-const NOTES = 5
+/**
+ * The writer's note, and five the style makes: two in the text, the name in the sentence, and the
+ * sources of the two quotes.
+ */
+const NOTES = 6
 
 describe.skipIf(!installed)('citations formatted by the app, with the real Typst compiler', () => {
   it(
@@ -359,7 +365,7 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
     expect(await evaluate('query(footnote).len()')).toBe(1)
     // The template editor finds the citations and the list of works, as it finds the compiler's own.
     const places = await evaluate<{ citations: unknown[]; bibliography: unknown[] }>(PLACES_QUERY)
-    expect([places.citations.length, places.bibliography.length]).toEqual([6, 1])
+    expect([places.citations.length, places.bibliography.length]).toEqual([7, 1])
   })
 
   it('name another footnote by the number the document gives it', { timeout: 60_000 }, async () => {

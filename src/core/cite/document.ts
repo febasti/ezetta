@@ -70,7 +70,12 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
           unit: unitOfNote.get(cluster.note!)!,
         })
       }
-      here.cites.push({ from: cluster.from, to: cluster.to, index: requests.length })
+      here.cites.push({
+        from: cluster.from,
+        to: cluster.to,
+        index: requests.length,
+        ...(cluster.label ? { label: cluster.works[0]!.key } : {}),
+      })
       requests.push({
         works: cluster.works,
         form: cluster.form,

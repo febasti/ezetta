@@ -352,4 +352,18 @@ describe('citations the app formatted itself', () => {
       'Eins #box[#metadata(0)#[vgl. @kant[S. 5]]]<ezetta-cited> und #box[#metadata(none)#cite(<a>, form: none)]<ezetta-cited>.\n',
     )
   })
+
+  it('writes a work’s bare label as content in brackets', () => {
+    const input = '#quote(block: true, attribution: <kant>)[Zitat.]\n'
+    const cited = {
+      cites: [{ from: input.indexOf('<kant>'), to: input.indexOf(')['), index: 0, label: 'kant' }],
+      notes: [],
+    }
+    expect(run(input, { cited }).text).toBe(
+      '#quote(block: true, attribution: [#metadata(0)<ezetta-cite>])[Zitat.]\n',
+    )
+    expect(run(input, { cited, standard: { root: '/ezetta' } }).text).toBe(
+      '#quote(block: true, attribution: [#box[#metadata(0)#cite(<kant>)]<ezetta-cited>])[Zitat.]\n',
+    )
+  })
 })

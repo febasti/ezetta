@@ -7,8 +7,12 @@ import type { Formatted } from './format'
  */
 
 export interface SheetPlaces {
-  /** Each citation's extent in the sheet, and its place in the data; null for one that prints nothing. */
-  cites: { from: number; to: number; index: number | null }[]
+  /**
+   * Each citation's extent in the sheet, and its place in the data; null for one that prints
+   * nothing. `label` is the work's key of a citation written as a bare label where a value stands
+   * (`attribution: <kant>`): its place takes content in brackets.
+   */
+  cites: { from: number; to: number; index: number | null; label?: string }[]
   /** The writer's footnotes that hold citations: where each ends, and its number in the app's count. */
   notes: { at: number; unit: number }[]
 }

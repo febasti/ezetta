@@ -219,15 +219,13 @@ export function preprocessSheet(
 
   if (options.cited) {
     for (const cite of options.cited.cites) {
-      const written = text.slice(cite.from, cite.to)
-      edits.push({
-        from: cite.from,
-        to: cite.to,
-        insert: options.standard
-          ? // For a template that is not the app's the citation stays, in a box the rules replace.
-            `#box[#metadata(${cite.index === null ? 'none' : cite.index})${written}]<${CITED_LABEL}>`
-          : `${cite.index === null ? '' : `#metadata(${cite.index})<${CITE_LABEL}>`}${breaksIn(written)}`,
-      })
+      // A work's bare label where a value stands is written as the citation it means, in brackets.
+      const written = cite.label ? `#cite(<${cite.label}>)` : text.slice(cite.from, cite.to)
+      const mark = options.standard
+        ? // For a template that is not the app's the citation stays, in a box the rules replace.
+          `#box[#metadata(${cite.index === null ? 'none' : cite.index})${written}]<${CITED_LABEL}>`
+        : `${cite.index === null ? '' : `#metadata(${cite.index})<${CITE_LABEL}>`}${breaksIn(written)}`
+      edits.push({ from: cite.from, to: cite.to, insert: cite.label ? `[${mark}]` : mark })
     }
     for (const note of options.cited.notes)
       edits.push({ from: note.at, to: note.at, insert: `<${noteLabel(note.unit)}>` })

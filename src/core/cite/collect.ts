@@ -31,6 +31,11 @@ export interface Cluster {
   note: number | null
   /** In a footnote: the writer's own words run on into it ("Vgl. @kant"), so it begins no sentence. */
   led: boolean
+  /**
+   * The citation is a bare label where a value stands, the source of a quote written by hand as
+   * `attribution: <kant>`: what takes its place must be content in brackets.
+   */
+  label?: true
 }
 
 export interface SheetCitations {
@@ -45,6 +50,8 @@ interface Found {
   key: string
   supplement: string | null
   form: string | null
+  /** Written as a bare label where a value stands (`attribution: <kant>`), not as a citation. */
+  label?: true
 }
 
 const SKIP = new Set(['Raw', 'Math', 'CodeBlock', 'CodeLine', 'LineComment', 'BlockComment'])
@@ -104,6 +111,20 @@ function walk(
       // The content of arguments (a caption, a table's cell, the source of a quote) is text too.
       if (args && depth < 4)
         for (const arg of parseArgs(text, args.from, args.to - 1)) {
+          // The source of a quote may be the work's label alone, which the compiler cites.
+          const bare =
+            fn === 'quote' && arg.name === 'attribution'
+              ? LABEL_ARG.exec(text.slice(arg.valueFrom, arg.valueTo))
+              : null
+          if (bare && isWork(bare[1]!))
+            found.push({
+              from: base + arg.valueFrom,
+              to: base + arg.valueTo,
+              key: bare[1]!,
+              supplement: null,
+              form: null,
+              label: true,
+            })
           if (text[arg.valueFrom] !== '[' || text[arg.valueTo - 1] !== ']') continue
           const inner = text.slice(arg.valueFrom + 1, arg.valueTo - 1)
           if (inner.includes('@') || inner.includes('cite') || inner.includes('footnote'))
@@ -192,7 +213,9 @@ export function collectCitations(text: string, isWork: (key: string) => boolean)
       current &&
       !inBlock &&
       !block &&
+      !citation.label &&
       last &&
+      !last.label &&
       noteAt(last.from) === noteAt(citation.from) &&
       GAP.test(text.slice(last.to, citation.from))
     ) {
@@ -224,6 +247,7 @@ export function collectCitations(text: string, isWork: (key: string) => boolean)
         form: citation.form,
         note,
         led,
+        ...(citation.label ? { label: true as const } : {}),
       })
     }
     block = inBlock
