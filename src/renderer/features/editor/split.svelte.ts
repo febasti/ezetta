@@ -2,14 +2,10 @@ import { isSameOrBelow, rebase } from '@core/project/paths'
 import { i18n } from '../../i18n/i18n.svelte'
 import { notify } from '../../lib/ui.svelte'
 import { editor } from './editorSession.svelte'
-import type { KeptState } from './editorSession.svelte'
+import type { KeptState, OpenOptions } from './editorSession.svelte'
 
 /** Opens a sheet in the editor: the project's way of doing it (it also sets the editor mode). */
-type OpenSheet = (
-  path: string,
-  cursor: number,
-  options: { scroll?: number; restore?: KeptState | null; loaded?: () => void },
-) => Promise<unknown>
+type OpenSheet = (path: string, cursor: number, options: OpenOptions) => Promise<unknown>
 
 /**
  * Two sheets side by side. There is still one editor: it stands in one pane, and the other pane shows
@@ -74,6 +70,8 @@ class SplitStore {
       await open(target, offset, {
         scroll,
         restore,
+        // The place that was clicked in the pane, as the pane counts it.
+        shown: true,
         // In the moment the editor takes the sheet, the panes trade places and sheets.
         loaded: () => {
           this.otherScroll = leaving?.scroll ?? 0

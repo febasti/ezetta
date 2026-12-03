@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -246,6 +246,61 @@ test('"Ersetzen" goes on in the next sheet when the open one has no match left',
     await expect(page.locator('.cm-search-current')).toHaveText('Haus')
     await expect(status(page)).toHaveText('1 / 7')
     expect(await read('content/methoden/design.typ')()).toBe(DESIGN)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a listed match in a sheet with Windows line endings is the one that is shown', async () => {
+  // The editor reads a line ending as one character, the file has two: a position on disk lies
+  // behind the same place in the editor.
+  await writeFile(
+    join(sandbox.projectDir, 'content/methoden/daten/interviews.typ'),
+    'Im Haus wurde gefragt.\r\n\r\nDas Haus war still.\r\n',
+  )
+  const { app, page } = await launchAt(sandbox)
+  try {
+    await start(page)
+    await find(page).fill('Haus')
+    await lookIn(page, 'Projekt')
+    const interviews = sections(page).filter({ hasText: 'Im Haus wurde gefragt.' })
+    await interviews.getByRole('button').nth(1).click()
+    await expect(page.locator('.cm-content')).toContainText('Das Haus war still.')
+    await expect(bar(page).locator('[aria-current="true"]')).toContainText('Das Haus war still.')
+    await expect(page.locator('.cm-search-current')).toHaveText('Haus')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a sheet of the Titelei is searched and named, and going on to another sheet while the others are written leaves none out', async () => {
+  await mkdir(join(sandbox.projectDir, 'titelei'), { recursive: true })
+  await writeFile(join(sandbox.projectDir, 'titelei/abstract.typ'), 'Das Haus im Abstract.\n')
+  const { app, page } = await launchAt(sandbox)
+  try {
+    await start(page, true)
+    await find(page).fill('Haus')
+    await bar(page).getByRole('button', { name: 'Groß-/Kleinschreibung beachten' }).click()
+    await bar(page).getByRole('button', { name: 'Nur ganze Wörter' }).click()
+    await lookIn(page, 'Projekt')
+    await expect(sections(page)).toHaveCount(6)
+    // The Titelei's sheets come first, each with the name of its place.
+    await expect(sections(page).first()).toContainText('Das Haus im Abstract.')
+    await expect(sections(page).first().locator('h3 .aside').first()).toHaveText('Abstract')
+
+    await replaceField(page).fill('Heim')
+    await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Alle ersetzen' }).click()
+    // Another sheet at once: the one that was open is still replaced in, before it is left.
+    await page.locator('[role=option][data-path="methoden/auswertung.typ"]').click()
+    await expect(page.locator('.cm-content')).toContainText('Die Auswertung zum Heim folgt.')
+    await expect.poll(read('content/methoden/design.typ')).toContain('Das Heim steht am Hang.')
+    await expect.poll(read('titelei/abstract.typ')).toBe('Das Heim im Abstract.\n')
+    await expect
+      .poll(read('content/methoden/auswertung.typ'))
+      .toBe('Die Auswertung zum Heim folgt.\n')
+    await expect(page.getByText('Ersetzt: 10 in 6 Abschnitten')).toBeVisible()
+    expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
   }

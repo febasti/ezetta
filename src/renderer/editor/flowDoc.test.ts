@@ -24,9 +24,19 @@ describe('buildFlow', () => {
     expect(doc.slice(b.from, b.from + 6)).toBe(sources[1]!.content.slice(0, 6))
   })
 
+  it('counts a Windows line ending as one character, so the sheets after it start where they are drawn', () => {
+    const { doc, segments } = buildFlow([
+      { path: 'a.typ', title: 'a', content: 'Eins.\r\n\r\nNoch eins.\r\n' },
+      { path: 'b.typ', title: 'b', content: 'Zwei.\n' },
+    ])
+    expect(doc).toBe('Eins.\n\nNoch eins.\n\nZwei.')
+    const b = segments[1]!
+    expect(doc.slice(b.from, b.to)).toBe('Zwei.')
+  })
+
   it('handles no sheets and keeps text exactly otherwise', () => {
     expect(buildFlow([])).toEqual({ doc: '', segments: [] })
-    expect(buildFlow([{ path: 'x', title: 'x', content: 'ä\r\nö' }]).doc).toBe('ä\r\nö')
+    expect(buildFlow([{ path: 'x', title: 'x', content: ' ä\n\tö ' }]).doc).toBe(' ä\n\tö ')
   })
 })
 

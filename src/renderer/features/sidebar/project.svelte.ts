@@ -22,7 +22,7 @@ import type { DropSlot } from '../../lib/dropSlot'
 import { confirmDialog, promptDialog } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { editor } from '../editor/editorSession.svelte'
-import type { KeptState } from '../editor/editorSession.svelte'
+import type { OpenOptions } from '../editor/editorSession.svelte'
 import { split } from '../editor/split.svelte'
 
 /** How long a closing window waits for its own settings to be saved. */
@@ -383,12 +383,11 @@ class ProjectStore {
     }
   }
 
-  /** Opens one sheet for editing, optionally with the cursor at a file offset. */
-  async openSheet(
-    path: string,
-    cursor?: number,
-    options: { scroll?: number; restore?: KeptState | null; loaded?: () => void } = {},
-  ): Promise<boolean> {
+  /**
+   * Opens one sheet for editing, optionally with the cursor at a position in the file's text (or,
+   * with `shown`, in the text as a pane shows it).
+   */
+  async openSheet(path: string, cursor?: number, options: OpenOptions = {}): Promise<boolean> {
     this.mode = 'editor'
     return editor.open(path, cursor, options)
   }

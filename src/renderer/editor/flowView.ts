@@ -260,8 +260,10 @@ export function createFlowView(options: {
           markupExtension({ showSource: show, labels: options.markupLabels }),
         ),
       }),
-    setContent: (text) => {
+    setContent: (raw) => {
       if (!single) return
+      // As the view holds it: every line ending one character (see `buildFlow`).
+      const text = raw.replace(/\r\n?/g, '\n')
       const old = view.state.doc.toString()
       if (old === text) return
       // Only the part that differs is replaced, so what is above it does not move.

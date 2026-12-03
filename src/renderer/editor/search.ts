@@ -176,13 +176,22 @@ export function stepLeaves(view: EditorView, forward: boolean): boolean {
 }
 
 /**
- * Selects one match of the sheet: the one that starts at `from`, or else the first after it; with
- * `last`, the sheet's last one.
+ * A match of a sheet to stand at: its number among the sheet's matches (from 0) where that is
+ * known, else the first that starts at `from` or after it; or the sheet's last one.
+ *
+ * The number is the safer of the two for a sheet that was searched as it is on disk: the editor
+ * reads every line ending as one character, so in a file with Windows line endings a position on
+ * disk lies behind the same place in the editor, by one for every line before it.
  */
-export function selectMatch(view: EditorView, place: { from: number } | { last: true }): void {
+export type MatchPlace = { from: number; index?: number } | { last: true }
+
+/** Selects one match of the sheet. */
+export function selectMatch(view: EditorView, place: MatchPlace): void {
   const { matches } = stateOf(view)
   if (matches.length === 0) return
-  select(view, 'last' in place ? matches.length - 1 : firstFrom(matches, place.from))
+  if ('last' in place) select(view, matches.length - 1)
+  else if (place.index !== undefined) select(view, Math.min(place.index, matches.length - 1))
+  else select(view, firstFrom(matches, place.from))
 }
 
 /** Replaces the current match and moves on to the next one. Returns false when there was none. */
@@ -203,11 +212,21 @@ export function replaceCurrent(view: EditorView, replacement: string): boolean {
   return true
 }
 
-/** Replaces every match in one step (one undo). Returns how many were replaced. */
-export function replaceAll(view: EditorView, replacement: string): number {
-  const { options, matches } = stateOf(view)
-  if (!options || matches.length === 0) return 0
-  const changes = replacementsFor(view.state.doc.toString(), matches, options, replacement)
+/**
+ * Replaces every match in one step (one undo). Returns how many were replaced.
+ *
+ * With `asked`, the matches are those of that query in the text as it is now, all of them, whatever
+ * the bar's query is by now and however many the editor draws: a replacement over several sheets
+ * was asked about a while ago, and the sheets that are not open are replaced in without a limit.
+ */
+export function replaceAll(view: EditorView, replacement: string, asked?: SearchOptions): number {
+  const state = stateOf(view)
+  const options = asked ?? state.options
+  if (!options) return 0
+  const text = view.state.doc.toString()
+  const matches = asked ? findMatches(text, asked, Number.POSITIVE_INFINITY).matches : state.matches
+  if (matches.length === 0) return 0
+  const changes = replacementsFor(text, matches, options, replacement)
   view.dispatch({ changes, userEvent: 'input.replace' })
   return changes.length
 }

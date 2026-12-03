@@ -462,9 +462,9 @@ export class ProjectHost {
   /**
    * Replaces every match of a query in sheets that are not open in the editor. The project as it
    * is goes into a named version first, which is the way back; while versions are on and none can
-   * be taken, nothing is replaced. (No change since the last version is no failure: that version
-   * holds the state.) The files are then found like any change from outside, so a pane that shows
-   * one of them reads it again.
+   * be taken, nothing is replaced. (A named version is taken also when nothing changed since the
+   * last one, so the name is always there to go back to.) The files are then found like any change
+   * from outside, so a pane that shows one of them reads it again.
    */
   async replaceInSheets(
     paths: readonly string[],

@@ -1,4 +1,5 @@
-import { rm } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createSandbox, launch, MOD } from './helpers'
@@ -59,6 +60,30 @@ test('the Gliederung lists the headings of the project, numbered, and a click op
     await expect(pane(page)).toBeVisible()
     await pane(page).getByRole('button', { name: 'Gliederung ein-/ausblenden' }).click()
     await expect(pane(page)).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a heading of a sheet with Windows line endings opens at its own line', async () => {
+  // The headings are found in the file's text, where each line ending is two characters; the
+  // editor counts one.
+  const lines = ['= Methoden', 'A', 'B', 'C', 'D', 'E', 'F', '== Ziel', 'Ende des Abschnitts.', '']
+  await writeFile(join(sandbox.projectDir, 'content/methoden/design.typ'), lines.join('\r\n\r\n'))
+  const { app, page } = await launch(sandbox)
+  try {
+    await toggle(page).click()
+    await pane(page).locator('.outline [role=button]').filter({ hasText: 'Ziel' }).first().click()
+    await expect(page.locator('.cm-content')).toContainText('Ende des Abschnitts.')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const node = window.getSelection()?.anchorNode
+          const element = node instanceof Element ? node : node?.parentElement
+          return element?.closest('.cm-line')?.textContent ?? ''
+        }),
+      )
+      .toContain('Ziel')
   } finally {
     await app.close()
   }

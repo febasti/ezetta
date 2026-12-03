@@ -21,14 +21,16 @@ export interface FlowDoc {
 /**
  * Joins sheets into the text of the continuous view. Trailing line breaks of each sheet are
  * dropped and sheets are separated by a blank line, so an offset inside a segment is the same as
- * the offset inside the sheet's file. Nothing in this text is ever written back.
+ * the offset inside the sheet's text in the editor. Every line ending is one character here, as in
+ * an editor: with the two of a file with Windows line endings, the sheets after it would start
+ * behind where the view draws them. Nothing in this text is ever written back.
  */
 export function buildFlow(sources: readonly FlowSource[]): FlowDoc {
   const segments: FlowSegment[] = []
   let doc = ''
   for (const source of sources) {
     if (segments.length > 0) doc += '\n\n'
-    const text = source.content.replace(/\n+$/, '')
+    const text = source.content.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
     segments.push({
       path: source.path,
       title: source.title,

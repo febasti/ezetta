@@ -58,7 +58,8 @@
         },
         openSheet: (path) => i18n.t('flow.openSheet', { name: project.sheetLabel(path) }),
       },
-      handlers: { open: (path, offset) => void project.openSheet(path, offset) },
+      // The place that was clicked, as this view counts it.
+      handlers: { open: (path, offset) => void project.openSheet(path, offset, { shown: true }) },
     })
     flow.view.scrollDOM.scrollTop = scroll
     status = 'ready'

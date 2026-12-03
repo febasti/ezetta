@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import { slotOf } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
   import type { IconName } from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
@@ -209,9 +210,14 @@
           {@const name = project.sheetLabel(sheet.path)}
           {@const here = sheet.path === editor.path}
           {@const node = project.node(sheet.path)}
+          {@const slot = slotOf(sheet.path)}
           <section aria-label={name}>
             <h3>
               <span class="name">{name}</span>
+              <!-- A sheet of the Titelei says which one it is, as its row in the sidebar does. -->
+              {#if slot !== null}
+                <span class="aside">{i18n.t(`titelei.slot.${slot}`)}</span>
+              {/if}
               {#if node?.kind === 'sheet' && !node.inExport}
                 <span class="aside">{i18n.t('sidebar.notInExport')}</span>
               {/if}
@@ -230,11 +236,11 @@
                       text: `${hit.before}${hit.match}${hit.after}`,
                     })}
                     selected={current}
-                    onclick={() => void search.goTo(sheet.path, { from: hit.from })}
+                    onclick={() => void search.goTo(sheet.path, { from: hit.from, index: at })}
                     onkeydown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()
-                        void search.goTo(sheet.path, { from: hit.from })
+                        void search.goTo(sheet.path, { from: hit.from, index: at })
                       } else if (e.key === 'Escape') {
                         e.stopPropagation()
                         search.close()

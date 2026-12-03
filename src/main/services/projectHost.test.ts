@@ -460,6 +460,20 @@ describe('ProjectHost versions', () => {
     )
   })
 
+  it('takes the named version before replacing even when nothing changed since the last one', async () => {
+    const host = makeHost()
+    await host.pickAndOpen('x')
+    await writeFile(join(projectDir, 'content/eins.typ'), 'Haus\n')
+    await host.session().refresh()
+    // The project as it is has a version already.
+    expect(await host.takeVersion('auto')).not.toBeNull()
+    const query = { query: 'Haus', caseSensitive: true, wholeWord: false, regexp: false }
+    await host.replaceInSheets(['eins.typ'], query, 'Hof', 'Vor dem Ersetzen')
+    const version = (await host.versions()).versions.find((v) => v.name === 'Vor dem Ersetzen')
+    expect(version?.kind).toBe('named')
+    expect((await host.compareVersion(version!.id, 'content/eins.typ')).version).toBe('Haus\n')
+  })
+
   it('replaces without a version while versions are off, and says so', async () => {
     const host = makeHost()
     await host.pickAndOpen('x')

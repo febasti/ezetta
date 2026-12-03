@@ -14,6 +14,7 @@ import type { SaveState } from '../../editor/autosave'
 import { call } from '../../lib/api'
 import { notify } from '../../lib/ui.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
+import { shownOffset } from '@core/lineEndings'
 import { contentHash } from '@core/project/contentHash'
 import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
@@ -41,6 +42,19 @@ export interface KeptState {
   text: string
   json: unknown
   scroll: number
+}
+
+/** How a sheet opens, beside where its cursor stands. */
+export interface OpenOptions {
+  scroll?: number
+  restore?: KeptState | null
+  loaded?: () => void
+  /**
+   * The cursor's position is one of the text as a pane shows it (the continuous view, the pane
+   * beside the editor), not one of the file's text, which is what everything else knows: the two
+   * differ in a file with Windows line endings (`core/lineEndings.ts`).
+   */
+  shown?: boolean
 }
 
 /** What the mounted CodeMirror view offers to the store. */
@@ -223,11 +237,7 @@ class EditorStore {
    * runs in the same moment the sheet is taken, so what depends on it changes with it. Resolves
    * false only when the editor stayed with its sheet, whose text could not be written (`settle`).
    */
-  async open(
-    path: string,
-    cursor?: number,
-    options: { scroll?: number; restore?: KeptState | null; loaded?: () => void } = {},
-  ): Promise<boolean> {
+  async open(path: string, cursor?: number, options: OpenOptions = {}): Promise<boolean> {
     if (path === this.path && cursor === undefined && options.restore === undefined) {
       this.handle?.focus()
       return true
@@ -236,7 +246,9 @@ class EditorStore {
     if (!(await this.settle())) return false
     const result = await call(window.api.project.readSheet({ path }))
     if (ticket !== this.opening || result === null) return true
-    this.initialCursor = cursor
+    // A place in the file is the same place in the editor only when counted as the editor counts.
+    this.initialCursor =
+      cursor === undefined || options.shown ? cursor : shownOffset(result.content, cursor)
     this.initialScroll = options.scroll
     this.restore = options.restore?.path === path ? options.restore : null
     options.loaded?.()
@@ -305,6 +317,29 @@ class EditorStore {
     return true
   }
 
+  /** The step that keeps the open sheet where it is, while one runs (`hold`). */
+  private held: Promise<void> | null = null
+
+  /**
+   * Keeps the open sheet in the editor until `step` has ended: whatever would leave it meanwhile
+   * (another sheet, another view, closing) waits. For a step that changes this sheet in the editor
+   * and others on disk as one, and would leave this one out if the writer went on in between.
+   */
+  async hold<T>(step: () => Promise<T>): Promise<T> {
+    while (this.held) await this.held
+    const run = step()
+    const ended = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.held = ended
+    try {
+      return await run
+    } finally {
+      if (this.held === ended) this.held = null
+    }
+  }
+
   /**
    * Asks the writer about text that could not be written, before it is left behind: true to give
    * it up, false to go back to it. Set by the project, which knows what the sheets are called.
@@ -318,6 +353,8 @@ class EditorStore {
    * dropped silently: the writer is asked. Resolves true when the editor may move on.
    */
   async settle(): Promise<boolean> {
+    // A step that needs this sheet where it is has not ended yet.
+    while (this.held) await this.held
     await this.flush()
     // This save found that the file changed on disk: moving on settles it for the writer's text,
     // and the file's goes to the trash as a copy (see `write`).

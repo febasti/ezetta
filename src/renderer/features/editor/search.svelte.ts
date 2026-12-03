@@ -14,7 +14,7 @@ import {
   setQuery,
   stepLeaves,
 } from '../../editor/search'
-import type { SearchState } from '../../editor/search'
+import type { MatchPlace, SearchState } from '../../editor/search'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { confirmDialog, notify, setSearchList, setSearchScope, ui } from '../../lib/ui.svelte'
@@ -56,7 +56,7 @@ class SearchStore {
   replacing = $state(false)
 
   /** The match to stand at in a sheet that is being opened for it. */
-  private pending: { path: string; place: { from: number } | { last: true } } | null = null
+  private pending: { path: string; place: MatchPlace } | null = null
   private othersTimer: ReturnType<typeof setTimeout> | null = null
   private othersTicket = 0
   /** What the editor last told of its sheet: when another sheet opens, this one is one of the others. */
@@ -266,7 +266,7 @@ class SearchStore {
     if (this.wide && stepLeaves(view, forward)) {
       const place = neighbour(this.order, this.sheets, editor.path, forward)
       if (place) {
-        void this.goTo(place.path, place.index < 0 ? { last: true } : { from: 0 })
+        void this.goTo(place.path, place.index < 0 ? { last: true } : { from: 0, index: 0 })
         return
       }
     }
@@ -274,7 +274,7 @@ class SearchStore {
   }
 
   /** Shows a match of the list: in the open sheet at once, in another after opening it. */
-  async goTo(path: string, place: { from: number } | { last: true }): Promise<void> {
+  async goTo(path: string, place: MatchPlace): Promise<void> {
     const view = editor.view
     if (path === editor.path) {
       if (view) selectMatch(view, place)
@@ -297,7 +297,7 @@ class SearchStore {
     // The sheet's last match is replaced: on to the next sheet that has one.
     if (this.wide && this.count === 0) {
       const place = neighbour(this.order, this.sheets, editor.path, true)
-      if (place) void this.goTo(place.path, { from: 0 })
+      if (place) void this.goTo(place.path, { from: 0, index: 0 })
     }
   }
 
@@ -355,13 +355,24 @@ class SearchStore {
       confirmLabel: i18n.t('search.replaceAll'),
     })
     if (!confirmed || editor.path !== open) return
-    // The open sheet's last words belong to the state before, too.
-    await editor.flush()
-    const done = await call(window.api.search.replace({ options, replacement, paths, versionName }))
-    if (done === null) return
-    project.apply(done.snapshot)
-    // The same query still stands in the editor: its matches are the ones that were asked about.
-    const here = editor.view === view && editor.path === open ? replaceAll(view, replacement) : 0
+    // The open sheet stays in the editor until it is replaced in too: a writer who goes on to
+    // another sheet while the others are written waits that moment, and no sheet is left out.
+    const result = await editor.hold(async () => {
+      // The open sheet's last words belong to the state before, too.
+      await editor.flush()
+      const written = await call(
+        window.api.search.replace({ options, replacement, paths, versionName }),
+      )
+      if (written === null) return null
+      project.apply(written.snapshot)
+      // With the query that was asked about (the field may hold another by now), in whichever
+      // editor shows the sheet now.
+      const now = editor.view
+      const count = now && editor.path === open ? replaceAll(now, replacement, options) : 0
+      return { written, count }
+    })
+    if (result === null) return
+    const { written: done, count: here } = result
     const sheets = done.sheets + (here > 0 ? 1 : 0)
     if (done.failed.length > 0)
       notify('error', i18n.t('search.replaceFailed', { count: done.failed.length }), 12_000)
