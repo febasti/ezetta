@@ -371,6 +371,8 @@ void app.whenReady().then(async () => {
         { title, defaultPath: fileName, filters: [{ name: filterName, extensions: ['pdf'] }] },
         'EZETTA_TEST_EXPORT',
       ),
+    pickStyleFile: (title, filterName) =>
+      openPath(file(title, filterName, ['csl']), 'EZETTA_TEST_CSL'),
     pickFolderPath: (title, name) =>
       savePath(
         {

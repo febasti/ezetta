@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createSandbox, launch, MOD, TYPST, openSheet } from './helpers'
@@ -102,6 +102,57 @@ test('exports a PDF to the place asked for, from the dialog, and remembers the c
     await expect(dialog(page).getByLabel('Zitierstil')).toHaveValue('chicago-author-date')
     await expect(dialog(page).getByRole('checkbox', { name: 'Silbentrennung' })).not.toBeChecked()
     await expect(dialog(page).getByLabel('Bindekorrektur')).toHaveValue('1cm')
+  } finally {
+    await app.close()
+  }
+})
+
+test('takes a citation style from a CSL file into the project, and exports with it', async () => {
+  sandbox = await createSandbox({
+    [SHEET]: '= Design\n\nEin Beleg @smith2020[S. 4] und noch einer @smith2020[S. 5].\n',
+    'library.bib':
+      '@book{smith2020, author = {Smith, Anna}, title = {Eine Studie}, year = {2020}, location = {Berlin}}\n',
+  })
+  const style = 'styles/universitat-freiburg-geschichte.csl'
+  const { app, page } = await open({
+    EZETTA_TEST_CSL: resolve('templates/csl/universitat-freiburg-geschichte.csl'),
+  })
+  try {
+    await openDialog(page)
+    const styles = dialog(page).getByLabel('Zitierstil')
+    await styles.selectOption({ label: 'Stil aus Datei …' })
+    // The file is copied into the project, and the style is chosen under its own title.
+    await expect(styles).toHaveValue(style)
+    await expect(styles.locator('option:checked')).toHaveText(
+      'Albert-Ludwigs-Universität Freiburg - Geschichte (Deutsch)',
+    )
+    expect(existsSync(join(sandbox.projectDir, style))).toBe(true)
+    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
+    expect(await readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')).toContain(
+      `citation_style = "${style}"`,
+    )
+    // The app formatted the citations: the compiler got marks, and no bibliography of its own.
+    const main = await readFile(join(sandbox.projectDir, '_build', 'main.typ'), 'utf8')
+    expect(main).toContain('<ezetta-works>')
+    expect(main).not.toContain('#bibliography(')
+    const data = await readFile(join(sandbox.projectDir, '_build', 'citations.json'), 'utf8')
+    expect(data).toContain('Ebd., S. 5.')
+  } finally {
+    await app.close()
+  }
+})
+
+test('refuses a file that is no citation style, and keeps the style that was chosen', async () => {
+  const { app, page } = await open({ EZETTA_TEST_CSL: join(sandbox.projectDir, 'library.bib') })
+  try {
+    await openDialog(page)
+    const styles = dialog(page).getByLabel('Zitierstil')
+    const before = await styles.inputValue()
+    await styles.selectOption({ label: 'Stil aus Datei …' })
+    await expect(page.getByText('Das ist kein Zitierstil (eine CSL-Datei)')).toBeVisible()
+    await expect(styles).toHaveValue(before)
+    expect(existsSync(join(sandbox.projectDir, 'styles'))).toBe(false)
   } finally {
     await app.close()
   }

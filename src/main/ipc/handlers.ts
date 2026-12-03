@@ -270,6 +270,9 @@ export function createHandlers({
         return {}
       },
       thumbnail: ({ template, language }) => exporter.thumbnail(template, language),
+      addStyle: async ({ dialogTitle, filterName }) => ({
+        style: await exporter.addStyle(dialogTitle, filterName),
+      }),
       saveTypstFolder: (request) => exporter.saveTypstFolder(request),
       run: async (request) => {
         await host.takeVersion('export')

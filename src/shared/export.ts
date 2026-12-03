@@ -7,7 +7,8 @@ export const profileSchema = z
   .object({
     name: z.string().max(100),
     template: z.string().max(60),
-    citationStyle: z.string().max(60),
+    // An id of the app's styles, or the path of a style of the project's own (`styles/….csl`).
+    citationStyle: z.string().max(200),
     marks: z.enum(['hide', 'show']),
     comments: z.enum(['remove', 'footnote']),
     hyphenate: z.boolean().optional(),

@@ -10,6 +10,13 @@ import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
 import { selectionOptions } from '../export/selection'
+import {
+  checkCslStyle,
+  MAX_STYLE_BYTES,
+  styleFileName,
+  styleFileOf,
+  STYLES_DIR,
+} from '../export/styles'
 import type { ExportSelection } from '../export/selection'
 import { resolveOptions } from '../export/template'
 import type { ExportProfile } from '../export/profile'
@@ -74,6 +81,8 @@ export type OpErrorCode =
   | 'not_an_image'
   | 'too_large'
   | 'not_a_bibliography'
+  | 'not_a_citation_style'
+  | 'dependent_citation_style'
   | 'conflict'
   | 'io'
 
@@ -643,6 +652,72 @@ export class ProjectSession {
         const path = join(ASSETS_DIR, assetFileName(suggestedName, type, taken))
         await this.fs.writeBytesAtomic(path, bytes)
         return ok({ path })
+      } catch (cause) {
+        return fail('io', String(cause))
+      }
+    })
+  }
+
+  // --- citation styles of the project's own ---------------------------------------------------
+
+  /** The CSL files in the project's folder `styles/`, each by its path there and its own title. */
+  async citationStyles(): Promise<{ id: string; label: string }[]> {
+    // No such folder: the project has no styles of its own.
+    const names = await this.fs.readDir(STYLES_DIR).then(
+      (entries) => entries.map((entry) => entry.name),
+      () => [] as string[],
+    )
+    const styles: { id: string; label: string }[] = []
+    for (const name of names.sort((a, b) => a.localeCompare(b))) {
+      const id = styleFileOf(`${STYLES_DIR}/${name}`)
+      const text = id === null ? null : await this.citationStyleText(id)
+      const checked = text === null ? null : checkCslStyle(text)
+      if (id !== null && checked?.ok) styles.push({ id, label: checked.title || name })
+    }
+    return styles
+  }
+
+  /** The text of a style of the project's own; null when it is not there or no such style. */
+  async citationStyleText(id: string): Promise<string | null> {
+    const path = styleFileOf(id)
+    if (path === null) return null
+    try {
+      return await this.fs.readFile(path)
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Takes a CSL file into the project (a copy in `styles/`, so the project is whole wherever it
+   * is opened). A style the project has already, word for word, is not copied again.
+   */
+  async addCitationStyle(
+    suggestedName: string,
+    text: string,
+  ): Promise<Outcome<{ id: string; label: string }>> {
+    return this.serial(async () => {
+      if (text.length > MAX_STYLE_BYTES) return fail('too_large', `${text.length} characters`)
+      const checked = checkCslStyle(text)
+      if (!checked.ok)
+        return checked.problem === 'dependent'
+          ? fail('dependent_citation_style', suggestedName)
+          : fail('not_a_citation_style', suggestedName)
+      try {
+        let taken: string[] = []
+        try {
+          taken = (await this.fs.readDir(STYLES_DIR)).map((entry) => entry.name)
+        } catch {
+          // no styles folder yet: it is created with the first style
+        }
+        for (const name of taken) {
+          const id = `${STYLES_DIR}/${name}`
+          if ((await this.citationStyleText(id)) === text)
+            return ok({ id, label: checked.title || name })
+        }
+        const file = styleFileName(suggestedName, taken)
+        await this.fs.writeFileAtomic(`${STYLES_DIR}/${file}`, text)
+        return ok({ id: `${STYLES_DIR}/${file}`, label: checked.title || file })
       } catch (cause) {
         return fail('io', String(cause))
       }

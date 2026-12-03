@@ -182,6 +182,24 @@ class ExportStore {
     if (info && this.open) this.info = info
   }
 
+  /**
+   * Asks for a citation style of the writer's own (a CSL file), takes it into the project, and
+   * chooses it for the document.
+   */
+  async addStyle(): Promise<void> {
+    const done = await call(
+      window.api.export.addStyle({
+        dialogTitle: i18n.t('export.citationStyle.pick'),
+        filterName: i18n.t('export.citationStyle.filter'),
+      }),
+    )
+    const style = done?.style
+    if (!style || !this.info || !this.profile) return
+    if (!this.info.styles.some((s) => s.id === style.id))
+      this.info = { ...this.info, styles: [...this.info.styles, style] }
+    this.profile.citationStyle = style.id
+  }
+
   /** Remembers the profile when it changed, and tells the rest of the app which template it names now. */
   private async save(): Promise<void> {
     const profile = this.profile

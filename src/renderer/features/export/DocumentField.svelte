@@ -7,7 +7,7 @@
   import { pageGeometry } from '@core/export/page'
   import { checkPageSize, PAPERS } from '@core/export/paper'
   import { checkBinding } from '@core/export/profile'
-  import { TEMPLATE_STYLE } from '@core/export/styles'
+  import { styleFileOf, TEMPLATE_STYLE } from '@core/export/styles'
   import { numberIn } from '@core/export/template'
   import { exporting } from './export.svelte'
 
@@ -112,6 +112,15 @@
     bindingRefused = binding === null
     if (binding !== null) profile.binding = binding
   }
+
+  /** In the list of citation styles: not a style, but the way to one from a file. */
+  const STYLE_FROM_FILE = '+file'
+  /** The style that was chosen before that entry was, which stays chosen until a file is. */
+  let styleBefore = $state('')
+  $effect(() => {
+    const now = exporting.profile?.citationStyle
+    if (now !== undefined && now !== STYLE_FROM_FILE) styleBefore = now
+  })
 </script>
 
 {#snippet size(side: 'pageWidth' | 'pageHeight')}
@@ -206,6 +215,8 @@
       {#if named}{i18n.t('export.hyphenate')}{/if}
     </Checkbox>
   {:else if field === 'citationStyle' && info}
+    <!-- The last choice is no style: it asks for a CSL file, which becomes a style of the project's
+         own. Such a style is set by the app's templates only. -->
     <Select
       {id}
       {label}
@@ -215,9 +226,22 @@
         ...(exporting.isTypst
           ? [{ value: TEMPLATE_STYLE, label: i18n.t('export.citationStyle.template') }]
           : []),
-        ...info.styles.map((s) => ({ value: s.id, label: s.label })),
+        ...info.styles
+          .filter((s) => !exporting.isTypst || styleFileOf(s.id) === null)
+          .map((s) => ({ value: s.id, label: s.label })),
+        ...(exporting.isTypst
+          ? []
+          : [{ value: STYLE_FROM_FILE, label: i18n.t('export.citationStyle.file') }]),
       ]}
       disabled={exporting.busy}
+      onchange={(chosen) => {
+        if (chosen !== STYLE_FROM_FILE) {
+          styleBefore = chosen
+          return
+        }
+        profile.citationStyle = styleBefore
+        void exporting.addStyle()
+      }}
     />
   {:else if option?.type === 'enum'}
     <Select

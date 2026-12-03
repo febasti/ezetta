@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   BUILD_DIR,
   OUTPUT_FILE,
@@ -58,6 +58,8 @@ import {
   cslFileOf,
   inFootnoteStyleOf,
   IN_FOOTNOTE_STYLES,
+  MAX_STYLE_BYTES,
+  styleFileOf,
   TEMPLATE_STYLE,
 } from '@core/export/styles'
 import { TYPST_DIR, buildTypstProject } from '@core/export/typstProject'
@@ -469,6 +471,8 @@ export interface ExporterDeps {
   /** Whether a compiler can be started at all. */
   available: () => Promise<boolean>
   pickSavePath: (title: string, filterName: string, fileName: string) => Promise<string | null>
+  /** Asks for a citation style, a CSL file; null when they cancel. Without it none can be added. */
+  pickStyleFile?: (title: string, filterName: string) => Promise<string | null>
   /** Asks for a folder to make (or one that is there), under a proposed name; null when they cancel. */
   pickFolderPath?: (title: string, name: string) => Promise<string | null>
   log: (message: string, cause?: unknown) => void
@@ -505,6 +509,12 @@ export function createExporter(deps: ExporterDeps): {
   preview(profile?: ExportProfile, selection?: ExportSelection): Promise<ExportPreview>
   /** Remembers the profile as the project's. */
   saveProfile(profile: ExportProfile): Promise<void>
+  /**
+   * Asks for a citation style (a CSL file) and copies it into the project; null when they cancel.
+   * What is no style the app can format with is refused (`not_a_citation_style`,
+   * `dependent_citation_style`).
+   */
+  addStyle(dialogTitle: string, filterName: string): Promise<{ id: string; label: string } | null>
   /** The first page of a template, made from a sample text. */
   thumbnail(templateId: string, language: SampleLanguage): Promise<Thumbnail>
   /** Asks where, and writes the project there as a plain Typst project with the profile's Typst template. */
@@ -562,28 +572,43 @@ export function createExporter(deps: ExporterDeps): {
    * folder and nothing else of the project.
    */
   const typstFolders = new Map<string, string>()
+  /** CSL's language files, which every style needs. */
+  async function cslLocales(): Promise<Record<string, string>> {
+    const locales: Record<string, string> = {}
+    for (const name of CSL_LOCALES)
+      locales[name] = await readFile(
+        join(deps.templatesDir, CSL_DIR, `locales-${name}.xml`),
+        'utf8',
+      )
+    return locales
+  }
   /**
-   * A trial, switched on by `EZETTA_CITEPROC=1`: the citations are formatted by the app with
-   * citeproc-js and the style's CSL file, not by the compiler. `EZETTA_CITEPROC_STYLE` names any
-   * CSL file to try in place of the profile's style.
+   * Whether the app formats the citations itself (with citeproc-js), and with which style. It does
+   * for a style of the project's own, a CSL file in its folder `styles/`. For a style of the app's
+   * it is a trial, switched on by `EZETTA_CITEPROC=1`; `EZETTA_CITEPROC_STYLE` then names any CSL
+   * file to try in place of the profile's style.
    */
   async function citeprocFor(
     profile: ExportProfile,
+    session: ReturnType<ProjectHost['session']>,
   ): Promise<{ citeproc?: { style: string; locales: Record<string, string> } }> {
-    if (process.env['EZETTA_CITEPROC'] !== '1' || profile.citationStyle === TEMPLATE_STYLE)
-      return {}
-    const dir = join(deps.templatesDir, CSL_DIR)
+    const own = styleFileOf(profile.citationStyle)
+    const trial = process.env['EZETTA_CITEPROC'] === '1'
+    if (profile.citationStyle === TEMPLATE_STYLE || (own === null && !trial)) return {}
     try {
-      const style = await readFile(
-        process.env['EZETTA_CITEPROC_STYLE'] ?? join(dir, cslFileOf(profile.citationStyle)),
-        'utf8',
-      )
-      const locales: Record<string, string> = {}
-      for (const name of CSL_LOCALES)
-        locales[name] = await readFile(join(dir, `locales-${name}.xml`), 'utf8')
-      return { citeproc: { style, locales } }
+      const style =
+        own !== null
+          ? await session.citationStyleText(own)
+          : await readFile(
+              process.env['EZETTA_CITEPROC_STYLE'] ??
+                join(deps.templatesDir, CSL_DIR, cslFileOf(profile.citationStyle)),
+              'utf8',
+            )
+      // A style of the project's that is gone: the compiler sets the citations, in its own first style.
+      if (style === null) return {}
+      return { citeproc: { style, locales: await cslLocales() } }
     } catch (cause) {
-      deps.log('The citation style of the citeproc trial could not be read', cause)
+      deps.log('The citation style could not be read', cause)
       return {}
     }
   }
@@ -673,7 +698,7 @@ export function createExporter(deps: ExporterDeps): {
         await session.prepareExport(profile, template, prelude, {
           write: true,
           ...chosen,
-          ...(await citeprocFor(profile)),
+          ...(await citeprocFor(profile, session)),
         }),
       )
     if (controller.signal.aborted) return superseded()
@@ -892,7 +917,7 @@ export function createExporter(deps: ExporterDeps): {
         await session.prepareExport(profile, template, prelude, {
           write: true,
           ...(selection ? { selection } : {}),
-          ...(await citeprocFor(profile)),
+          ...(await citeprocFor(profile, session)),
         }),
       )
     else await mkdir(join(root, BUILD_DIR), { recursive: true })
@@ -984,6 +1009,19 @@ export function createExporter(deps: ExporterDeps): {
       unwrap(await deps.host.session().saveExportProfile(profile))
     },
 
+    async addStyle(dialogTitle, filterName) {
+      const session = deps.host.session()
+      const picked = (await deps.pickStyleFile?.(dialogTitle, filterName)) ?? null
+      if (picked === null) return null
+      // Read where it is (Zotero's folder of styles, a download): only its copy is the project's.
+      const info = await stat(picked)
+      if (!info.isFile() || info.size > MAX_STYLE_BYTES)
+        throw new IpcFailure('not_a_citation_style', 'This is no file of a citation style')
+      return unwrap(
+        await session.addCitationStyle(basename(picked), await readFile(picked, 'utf8')),
+      )
+    },
+
     async numbering() {
       const profile = deps.host.session().exportProfile()
       const { template } = await templateFor(profile)
@@ -1025,7 +1063,11 @@ export function createExporter(deps: ExporterDeps): {
           builtin: t.custom === null && t.typst === null,
           typst: t.typst !== null,
         })),
-        styles: CITATION_STYLES.map((s) => ({ id: s.id, label: s.label })),
+        // The app's styles, then those of the project's own.
+        styles: [
+          ...CITATION_STYLES.map((s) => ({ id: s.id, label: s.label })),
+          ...(await session.citationStyles()),
+        ],
         profile,
         warnings: warningsOf(template.typst ? { ...built, noAuthors: false } : built),
         compiler: await deps.available(),

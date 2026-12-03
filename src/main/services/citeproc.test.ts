@@ -380,4 +380,47 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
       if (dir) await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it(
+    'are formatted by the app for a style of the project’s own, without the trial’s switch',
+    { timeout: 60_000 },
+    async () => {
+      dir = await mkdtemp(join(tmpdir(), 'ez-style-'))
+      const root = join(dir, 'Arbeit')
+      await mkdir(join(root, 'content'), { recursive: true })
+      const fs = createRootedFs(root, () => Promise.resolve())
+      const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
+      if (!created.ok) throw new Error('no project')
+      await writeFile(join(root, 'content', 'belege.typ'), SHEET)
+      await writeFile(join(root, 'library.bib'), BIB)
+      const opened = await ProjectSession.open(fs)
+      if (!opened.ok) throw new Error('not opened')
+      const exporter = createExporter({
+        host: { session: () => opened.value, root } as unknown as ProjectHost,
+        templatesDir: TEMPLATES,
+        compiler: spawnCompiler(binary),
+        evaluate: spawnEvaluator(binary),
+        available: () => Promise.resolve(installed),
+        pickSavePath: () => Promise.resolve(null),
+        pickStyleFile: () =>
+          Promise.resolve(resolve('templates/csl/universitat-freiburg-geschichte.csl')),
+        log: () => undefined,
+      })
+      const style = await exporter.addStyle('Stil', 'CSL')
+      expect(style).toEqual({
+        id: 'styles/universitat-freiburg-geschichte.csl',
+        label: 'Albert-Ludwigs-Universität Freiburg - Geschichte (Deutsch)',
+      })
+      expect((await exporter.info()).styles.at(-1)).toEqual(style)
+      const done = await exporter.preview({
+        ...defaultProfile(style!.id),
+        template: 'monographie',
+      })
+      expect(done).toMatchObject({ ok: true, diagnostics: [] })
+      const run = await spawnEvaluator(binary)(root, '(query(footnote).len(), query(cite).len())', {
+        fontPaths: [join(TEMPLATES, 'fonts')],
+      })
+      expect(JSON.parse(run.stdout)).toEqual([NOTES, 0])
+    },
+  )
 })

@@ -1445,3 +1445,43 @@ describe('search across sheets', () => {
     expect(externallyChanged).toEqual(['methoden/design.typ'])
   })
 })
+
+describe('citation styles of the project’s own', () => {
+  const STYLE =
+    '<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0"><info><title>Mein Stil</title></info><citation><layout/></citation></style>'
+
+  it('takes a CSL file into the project’s folder of styles, once', async () => {
+    const fs = project()
+    const session = await open(fs)
+    expect(await session.citationStyles()).toEqual([])
+    const added = await session.addCitationStyle('Mein Stil.csl', STYLE)
+    expect(added).toEqual({ ok: true, value: { id: 'styles/Mein-Stil.csl', label: 'Mein Stil' } })
+    expect(fs.files.get('styles/Mein-Stil.csl')).toBe(STYLE)
+    // The same style again is the one that is there; another of its name gets a name of its own.
+    expect(await session.addCitationStyle('anders.csl', STYLE)).toEqual(added)
+    const other = STYLE.replace('Mein Stil', 'Ein anderer')
+    expect(await session.addCitationStyle('Mein Stil.csl', other)).toMatchObject({
+      value: { id: 'styles/Mein-Stil-2.csl', label: 'Ein anderer' },
+    })
+    expect(await session.citationStyles()).toEqual([
+      { id: 'styles/Mein-Stil-2.csl', label: 'Ein anderer' },
+      { id: 'styles/Mein-Stil.csl', label: 'Mein Stil' },
+    ])
+    expect(await session.citationStyleText('styles/Mein-Stil.csl')).toBe(STYLE)
+    expect(await session.citationStyleText('project.toml')).toBeNull()
+  })
+
+  it('refuses what is no style, and a style that only names another', async () => {
+    const session = await open(project())
+    expect(await session.addCitationStyle('a.csl', 'kein Stil')).toMatchObject({
+      error: { code: 'not_a_citation_style' },
+    })
+    expect(
+      await session.addCitationStyle(
+        'b.csl',
+        '<style xmlns="http://purl.org/net/xbiblio/csl"><info><link rel="independent-parent" href="x"/></info></style>',
+      ),
+    ).toMatchObject({ error: { code: 'dependent_citation_style' } })
+    expect(await session.citationStyles()).toEqual([])
+  })
+})

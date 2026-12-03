@@ -81,6 +81,8 @@ export type IpcErrorCode =
   | 'not_an_image'
   | 'too_large'
   | 'not_a_bibliography'
+  | 'not_a_citation_style'
+  | 'dependent_citation_style'
   | 'conflict'
   | 'io'
 
@@ -661,6 +663,22 @@ export const ipc = {
       'export:info',
       z.object({ selection: exportSelectionSchema.optional() }).strict(),
       exportInfoSchema,
+    ),
+    /**
+     * Shows the system dialog to pick a citation style (a CSL file) and copies it into the project's
+     * folder `styles/`. `style` is null if cancelled, else what the profile names it by, and its title.
+     */
+    addStyle: defineInvoke(
+      'export:add-style',
+      z.object({ dialogTitle: z.string().max(200), filterName: z.string().max(100) }).strict(),
+      z
+        .object({
+          style: z
+            .object({ id: z.string().max(200), label: z.string() })
+            .strict()
+            .nullable(),
+        })
+        .strict(),
     ),
     /** Asks where to save, then exports the project as a PDF with the profile. */
     run: defineInvoke('export:run', exportRequestSchema, exportResultSchema),
