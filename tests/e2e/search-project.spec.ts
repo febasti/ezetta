@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, MOD, TO_START, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 // Find and replace over the selected group and the whole project: the bar's scope menu, the list
@@ -46,7 +46,7 @@ async function lookIn(page: Page, scope: 'Abschnitt' | 'Gruppe' | 'Projekt'): Pr
 /** Opens the bar on the design sheet with the caret at the text's start. */
 async function start(page: Page, replace = false): Promise<void> {
   await page.locator('.cm-content').click()
-  await page.keyboard.press(`${MOD}+ArrowUp`)
+  await page.keyboard.press(TO_START)
   await page.keyboard.press(replace ? `${MOD}+Shift+r` : `${MOD}+f`)
   await expect(find(page)).toBeFocused()
 }

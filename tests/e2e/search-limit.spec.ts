@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, MOD, TO_END, TO_START, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 // A regular expression that runs away (it doubles its time with every letter of a line it nearly
@@ -63,7 +63,7 @@ test('an expression that runs away in the open sheet is stopped, and the window 
 
     // Typing in the sheet looks again, and a replacement asked for right away is done.
     await page.locator('.cm-content').click()
-    await page.keyboard.press(`${MOD}+ArrowUp`)
+    await page.keyboard.press(TO_START)
     await page.keyboard.type('Haus und Haus. ')
     await expect(status(page)).toHaveText(/ \/ 3$/)
     await find(page).fill('(H)aus')
@@ -80,6 +80,8 @@ test('an expression that runs away in the open sheet is stopped, and the window 
 })
 
 test('an expression that runs away in another sheet is stopped, and what is typed is saved meanwhile', async () => {
+  // Two searches run to their limit here, each with a thread that has to start first.
+  test.slow()
   const { app, page } = await launchAt(sandbox)
   try {
     await start(page)
@@ -90,7 +92,7 @@ test('an expression that runs away in another sheet is stopped, and what is type
     await find(page).fill(RUNAWAY)
     // The main process is asked for the other sheets, and writes this one while its worker looks.
     await page.locator('.cm-content').click()
-    await page.keyboard.press(`${MOD}+ArrowDown`)
+    await page.keyboard.press(TO_END)
     await page.keyboard.type('Neu.')
     await expect(status(page)).toHaveText('Der Ausdruck braucht zu lange', { timeout: 15_000 })
     await expect.poll(read('content/methoden/design.typ')).toContain('Neu.')

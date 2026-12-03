@@ -22,6 +22,8 @@ export const POINTER = { tag: '@pointer' }
 export const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 /** The caret to the end of the text (Cmd+Down on a Mac, Ctrl+End elsewhere). */
 export const TO_END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
+/** The caret to the start of the text (Cmd+Up on a Mac, Ctrl+Home elsewhere). */
+export const TO_START = process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home'
 /** The selection one word to the left (Option+Shift+Left on a Mac, Ctrl+Shift+Left elsewhere). */
 export const SELECT_WORD_LEFT =
   process.platform === 'darwin' ? 'Shift+Alt+ArrowLeft' : 'Shift+Control+ArrowLeft'
