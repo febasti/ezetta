@@ -40,6 +40,11 @@ const chips = (page: Page) => page.locator('.cm-content .cm-cite')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Beleg bearbeiten' })
 const tokens = (page: Page) => dialog(page).locator('.cm-cite-token')
 const search = (page: Page) => dialog(page).locator('input.cm-cite-search')
+/** The place of a work, written in its chip. */
+const place = (page: Page, index = 0) => tokens(page).nth(index).getByLabel('Seite oder Stelle')
+/** The words before a work, typed in the field before its chip. */
+const wordsBefore = (page: Page, index = 0) =>
+  dialog(page).locator('input.cm-cite-words').nth(index)
 /** The form of the citation: a dropdown in front of the field. */
 const form = (page: Page) => dialog(page).getByRole('combobox', { name: /Darstellung/ })
 const results = (page: Page) => dialog(page).getByRole('listbox').getByRole('option')
@@ -293,52 +298,67 @@ test('a key that is still being typed does not join the chip of the group before
   }
 })
 
-test('gives a citation words before and after it, and the kind of its place', async () => {
+test('composes a citation as a line: words, works taken with Enter, the place in the chip', async () => {
   const { app, page } = await open()
   try {
     await chips(page).nth(1).click()
-    await tokens(page).first().click()
-    // The brackets are shown as their parts: the kind of place, and the place.
-    const kind = dialog(page).getByLabel('Art der Stelle')
-    await expect(kind).toHaveValue('page')
-    await expect(page.getByLabel('Seite oder Stelle')).toHaveValue('14')
+    // The place is in the work's chip, as it is written.
+    await expect(tokens(page)).toHaveText(['Jones und Müller 2019×'])
+    await expect(place(page)).toHaveValue('S. 14')
 
-    // Words before the citation are a part of it: in the chip, and in a block in the sheet.
-    await dialog(page).getByLabel('Worte davor').fill('vgl.')
+    // Words typed before the chip are the work's: in the text's chip, and in a block in the sheet,
+    // once the field is left.
+    await wordsBefore(page).fill('vgl.')
+    await search(page).focus()
     await expect(chips(page).nth(1)).toHaveText('(vgl. Jones und Müller 2019, S. 14)')
     await expect.poll(read).toContain('und #[vgl. @jones2019[S. 14]] zeigen')
     await expect(dialog(page)).toBeVisible()
-    await dialog(page).getByLabel('Worte danach').fill('dort mehr')
-    await expect.poll(read).toContain('#[vgl. @jones2019[S. 14, dort mehr]]')
-    await kind.selectOption({ label: 'Vers' })
-    await expect.poll(read).toContain('#[vgl. @jones2019[V. 14, dort mehr]]')
-    await expect(chips(page).nth(1)).toHaveText('(vgl. Jones und Müller 2019, V. 14, dort mehr)')
 
-    // A second work of the citation has words of its own. (With the first one still selected,
-    // the next work chosen would take its place.)
-    await tokens(page).first().click()
-    await search(page).fill('many')
-    await search(page).press('Enter')
-    await expect(tokens(page)).toHaveCount(2)
-    await tokens(page).nth(1).click()
-    await expect(tokens(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
-    // It has no place yet: the kind is a page again, not the one chosen for the work before.
-    await expect(kind).toHaveValue('page')
-    await dialog(page).getByLabel('Worte davor').fill('anders')
+    // What is typed suggests works by its last words. Enter takes the work; the words before it
+    // stay, as its words.
+    await search(page).pressSequentially('anders many')
+    await expect(results(page)).toHaveCount(1)
+    await expect(results(page).first()).toContainText('A et al. 2018')
+    await page.keyboard.press('Enter')
+    await expect(tokens(page)).toHaveText(['Jones und Müller 2019×', 'A et al. 2018×'])
+    await expect.poll(read).toContain('#[vgl. @jones2019[S. 14]; anders @many2018] zeigen')
+    await expect(chips(page).nth(1)).toHaveText(
+      '(vgl. Jones und Müller 2019, S. 14; anders A et al. 2018)',
+    )
+    await expect(wordsBefore(page, 1)).toHaveValue('anders')
+
+    // The place of the new work goes into its chip; a word before the number says its kind.
+    await place(page, 1).fill('V. 3')
+    await expect.poll(read).toContain('anders @many2018[V. 3]] zeigen')
+    await expect(dialog(page).getByLabel('Art der Stelle')).toHaveValue('verse')
+    await dialog(page).getByLabel('Art der Stelle').selectOption({ label: 'Zeile' })
+    await expect.poll(read).toContain('anders @many2018[Z. 3]] zeigen')
+
+    // Words that find no work stay words: behind the last chip they follow its place.
+    await search(page).pressSequentially('dort mehr')
+    await expect(results(page)).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeHidden()
     await expect
       .poll(read)
-      .toContain('#[vgl. @jones2019[V. 14, dort mehr]; anders @many2018] zeigen')
-    await expect(chips(page).nth(1)).toHaveText(
-      '(vgl. Jones und Müller 2019, V. 14, dort mehr; anders A et al. 2018)',
-    )
+      .toContain('#[vgl. @jones2019[S. 14]; anders @many2018[Z. 3, dort mehr]] zeigen')
     // Nothing of the block shows in the text.
     await expect(page.locator('.cm-content')).not.toContainText('#[')
 
+    // After an @, everything typed is the search, however many words.
+    await chips(page).nth(1).click()
+    await search(page).fill('')
+    await search(page).pressSequentially('auch @smith studie')
+    await expect(results(page).first()).toContainText('Smith 2020')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('anders @many2018[Z. 3]; auch @smith2020] zeigen')
+
     // Without words the citations stand side by side again, as they did.
-    await dialog(page).getByLabel('Worte davor').fill('')
-    await tokens(page).nth(0).click()
-    await dialog(page).getByLabel('Worte davor').fill('')
-    await expect.poll(read).toContain('und @jones2019[V. 14, dort mehr] @many2018 zeigen')
+    await wordsBefore(page, 0).fill('')
+    await wordsBefore(page, 1).fill('')
+    await wordsBefore(page, 2).fill('')
+    await search(page).focus()
+    await expect.poll(read).toContain('und @jones2019[S. 14] @many2018[Z. 3] @smith2020 zeigen')
     await expect(dialog(page)).toBeVisible()
   } finally {
     await app.close()
@@ -355,7 +375,7 @@ test('edits the page reference and the form in the editor, and removes a citatio
     await tokens(page).first().click()
     await expect(dialog(page)).toContainText('Smith 2020 – Eine Studie')
 
-    await page.getByLabel('Seite oder Stelle').fill('S. 5')
+    await place(page).fill('S. 5')
     await expect(chips(page).first()).toHaveText('(Smith 2020, S. 5)')
     await expect.poll(read).toContain('Wie @smith2020[S. 5] und')
 
@@ -366,7 +386,7 @@ test('edits the page reference and the form in the editor, and removes a citatio
     await expect.poll(read).toContain('Wie @smith2020[S. 5] und')
 
     // Brackets that do not match are refused, and the text keeps what it had.
-    await page.getByLabel('Seite oder Stelle').fill('S. [5')
+    await place(page).fill('S. [5')
     await expect(page.getByText('Die Klammern in der Angabe passen nicht zusammen.')).toBeVisible()
     expect(await read()).toContain('@smith2020[S. 5]')
 
@@ -404,7 +424,7 @@ test('the Beleg button opens the editor empty: search, add a work, then more, in
     await expect(chips(page).last()).toHaveText('(Jones und Müller 2019)')
     await expect(tokens(page)).toHaveText(['Jones und Müller 2019×'])
     await expect(dialog(page)).toContainText('Jones und Müller 2019 – Ein Buch')
-    await page.getByLabel('Seite oder Stelle').fill('S. 3')
+    await place(page).fill('S. 3')
     await expect.poll(read).toContain('Noch ein Satz @jones2019[S. 3]')
 
     // The same field takes the next work; no other button is needed.
@@ -437,9 +457,11 @@ test("a form chosen before the first work is the new citation's, and the work ro
     await expect.poll(read).toContain('Wie #cite(<jones2019>, form: "prose")')
     await expect(form(page)).toHaveValue('prose')
 
-    // Page reference, flag, and remove sit in one row; the note appears once the work is flagged.
+    // The place is written in the work's chip. The kind of the place, the flag, and remove sit in
+    // one row; the note appears once the work is flagged.
+    await expect(place(page)).toBeVisible()
     const row = dialog(page).locator('.cm-cite-member-row')
-    await expect(row.getByLabel('Seite oder Stelle')).toBeVisible()
+    await expect(row.getByLabel('Art der Stelle')).toHaveValue('page')
     await expect(row.getByRole('button', { name: 'Zu prüfen' })).toHaveAttribute(
       'aria-pressed',
       'false',
@@ -515,7 +537,8 @@ test('a work is changed later without taking the citation out: select it, search
     // Page reference and check mark stay with the citation.
     await expect.poll(read).toContain('Wie @jones2019[S. 4]/*#check: prüfen*/ zeigt.')
     await expect(chips(page).first()).toHaveText('(Jones und Müller 2019, S. 4)')
-    await expect(tokens(page)).toHaveText(['Jones und Müller 2019, S. 4×'])
+    await expect(tokens(page)).toHaveText(['Jones und Müller 2019×'])
+    await expect(place(page)).toHaveValue('S. 4')
   } finally {
     await app.close()
   }
@@ -695,8 +718,7 @@ test('only the group that was edited is made equal, other mixed groups stay as t
 
     // Editing a citation of the group makes the group equal.
     await chips(page).first().click()
-    await tokens(page).first().click()
-    await page.getByLabel('Seite oder Stelle').fill('S. 2')
+    await place(page).fill('S. 2')
     await expect
       .poll(read)
       .toContain(
@@ -739,17 +761,15 @@ test('a group of citations is one chip, edited together, with the works in one f
     await chips(page).first().click()
     await expect(tokens(page)).toHaveText([
       'Smith 2020×',
-      'Jones und Müller 2019, S. 4×',
+      'Jones und Müller 2019×',
       'A et al. 2018×',
     ])
-    await tokens(page).nth(1).click()
-    // The field has the place; its kind (a page) is the pop-up button before it.
-    await expect(page.getByLabel('Seite oder Stelle')).toHaveValue('4')
+    // Each chip has the place of its work, as it is written.
+    await expect(place(page, 1)).toHaveValue('S. 4')
 
     // Each work keeps its own page reference and check mark.
-    await tokens(page).nth(2).click()
-    await page.getByLabel('Seite oder Stelle').fill('S. 9')
-    await tokens(page).nth(0).click()
+    await place(page, 2).fill('S. 9')
+    await tokens(page).nth(0).locator('.cm-cite-token-text').click()
     await dialog(page).getByRole('button', { name: 'Zu prüfen' }).click()
     await expect
       .poll(read)

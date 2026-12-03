@@ -536,6 +536,75 @@ export function setPrefix(
   return insert === doc.slice(from, to) ? null : { from, to, insert }
 }
 
+/** A citation of a group as its parts, from which the group is written anew. */
+export interface GroupPart {
+  key: string
+  /** What its brackets hold, or null. */
+  supplement: string | null
+  form: string | null
+  extra: readonly string[]
+  /** The mark to check it, as it is written behind it; else empty. */
+  check: string
+  /** The words before it; empty for none. */
+  before: string
+}
+
+export function groupParts(doc: string, group: readonly Citation[]): GroupPart[] {
+  return group.map((citation) => ({
+    key: citation.key,
+    supplement: citation.supplement,
+    form: citation.form,
+    extra: citation.extra,
+    check: doc.slice(citation.to, citation.end),
+    before: citation.prefix ?? '',
+  }))
+}
+
+/**
+ * One edit that writes a group anew from its parts, in the place of what `extent` holds (the old
+ * group, or nothing yet): the citations side by side, or in a content block with their words when
+ * one has words before it. Null when nothing changes, or when brackets in a part do not match.
+ */
+export function writeGroup(
+  doc: string,
+  extent: { from: number; to: number },
+  parts: readonly GroupPart[],
+): TextEdit | null {
+  const words = parts.map((part) => cleanWords(part.before))
+  const block = words.some((w) => w !== '')
+  if (parts.some((part) => part.supplement !== null && !balanced(part.supplement))) return null
+  const sources = parts.map((part, index) => {
+    // What follows it decides whether the short form can stand: its mark, the block's end, the
+    // next citation, or the text after the group.
+    const following =
+      part.check !== ''
+        ? part.check
+        : block
+          ? ']'
+          : index === parts.length - 1
+            ? doc.slice(extent.to)
+            : ' '
+    return (
+      citationSource({
+        key: part.key,
+        supplement: part.supplement,
+        form: part.form,
+        extra: part.extra,
+        following,
+      }) + part.check
+    )
+  })
+  const insert = !block
+    ? sources.join(' ')
+    : `#[${sources
+        .map((source, index) => {
+          const lead = words[index] === '' ? '' : `${words[index]} `
+          return `${index === 0 ? '' : words[index] === '' ? ' ' : '; '}${lead}${source}`
+        })
+        .join('')}]`
+  return insert === doc.slice(extent.from, extent.to) ? null : { ...extent, insert }
+}
+
 /** The group a citation belongs to (possibly just itself). */
 export function groupOf(
   citations: readonly Citation[],

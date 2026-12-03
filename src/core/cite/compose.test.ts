@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import {
+  afterText,
+  composeSupplement,
+  gapTexts,
+  placeText,
+  searchIn,
+  worksFromGaps,
+} from './compose'
+
+describe('the words between the chips of a citation', () => {
+  it('are the words before the chip behind them, and after a semicolon the words after the one before', () => {
+    const works = [
+      { before: 'vgl.', after: 'dort mehr' },
+      { before: 'anders', after: '' },
+      { before: '', after: 'passim' },
+    ]
+    const gaps = gapTexts(works)
+    expect(gaps).toEqual(['vgl.', 'dort mehr; anders', '', 'passim'])
+    expect(worksFromGaps(gaps)).toEqual(works)
+    expect(
+      gapTexts([
+        { before: '', after: 'dort mehr' },
+        { before: '', after: '' },
+      ]),
+    ).toEqual(['', 'dort mehr;', ''])
+    expect(worksFromGaps(['', 'dort mehr;', ''])).toEqual([
+      { before: '', after: 'dort mehr' },
+      { before: '', after: '' },
+    ])
+    expect(worksFromGaps(['  weitere   Belege bei '])).toEqual([])
+    expect(gapTexts([])).toEqual([''])
+  })
+})
+
+describe('searchIn', () => {
+  const works = ['kant kritik der reinen vernunft 1998', 'anders die antiquiertheit 1956']
+  const finds = (query: string): boolean =>
+    query !== '' &&
+    works.some((work) =>
+      query
+        .toLowerCase()
+        .split(/\s+/)
+        .every((w) => work.includes(w)),
+    )
+
+  it('searches with the last words that find a work, and leaves the words before them', () => {
+    expect(searchIn('vgl. kant', finds)).toEqual({ query: 'kant', lead: 'vgl. ' })
+    expect(searchIn('kant 1998', finds)).toEqual({ query: 'kant 1998', lead: '' })
+    expect(searchIn('weitere Belege bei', finds)).toBeNull()
+    expect(searchIn('dort mehr; anders kant', finds)).toEqual({
+      query: 'kant',
+      lead: 'dort mehr; anders ',
+    })
+    // A word that is a name too finds its work, until more is typed.
+    expect(searchIn('anders', finds)).toEqual({ query: 'anders', lead: '' })
+  })
+
+  it('takes everything after an @ for the search', () => {
+    expect(searchIn('vgl. @kritik vernunft', finds)).toEqual({
+      query: 'kritik vernunft',
+      lead: 'vgl. ',
+    })
+    expect(searchIn('@', finds)).toEqual({ query: '', lead: '' })
+  })
+})
+
+describe('the place in a chip', () => {
+  it('is what the brackets hold without the words after it, and the brackets are both again', () => {
+    expect(placeText('S. 7, dort mehr')).toBe('S. 7')
+    expect(afterText('S. 7, dort mehr')).toBe('dort mehr')
+    expect(placeText('14')).toBe('14')
+    expect(placeText('passim')).toBe('')
+    expect(afterText('passim')).toBe('passim')
+    expect(placeText(null)).toBe('')
+    expect(composeSupplement('S. 7', 'dort mehr')).toBe('S. 7, dort mehr')
+    expect(composeSupplement('S. 7', '(mit Abbildung)')).toBe('S. 7 (mit Abbildung)')
+    expect(composeSupplement('', 'passim')).toBe('passim')
+    expect(composeSupplement(' ', '')).toBeNull()
+  })
+})

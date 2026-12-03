@@ -7,6 +7,7 @@ import {
   citationSource,
   groupExtent,
   groupForm,
+  groupParts,
   groupOf,
   unifyGroup,
   insertMissing,
@@ -22,6 +23,7 @@ import {
   scanMissingCitations,
   setCheck,
   updateCitation,
+  writeGroup,
   addToCitation,
   insertCitations,
 } from './citations'
@@ -593,5 +595,32 @@ describe('words before a citation, in a content block', () => {
       ['a', 'vgl.'],
       ['b', ''],
     ])
+  })
+
+  it('writes a group anew from its parts: a work put in, words and places changed', () => {
+    const doc = 'Text @a[S. 5]/*#check*/ @b weiter.'
+    const group = citationGroups(scanned(doc), doc)[0]!
+    const parts = groupParts(doc, group)
+    expect(parts.map((p) => [p.key, p.supplement, p.check, p.before])).toEqual([
+      ['a', 'S. 5', '/*#check*/', ''],
+      ['b', null, '', ''],
+    ])
+    const extent = groupExtent(group)
+    expect(writeGroup(doc, extent, parts)).toBeNull()
+    const more = [
+      { ...parts[0]!, before: 'vgl.' },
+      { key: 'c', supplement: 'V. 3', form: null, extra: [], check: '', before: 'anders' },
+      { ...parts[1]!, supplement: 'S. [1' },
+    ]
+    expect(writeGroup(doc, extent, more)).toBeNull() // brackets that do not match
+    more[2] = { ...parts[1]!, supplement: 'dort mehr' }
+    expect(apply(doc, writeGroup(doc, extent, more))).toBe(
+      'Text #[vgl. @a[S. 5]/*#check*/; anders @c[V. 3] @b[dort mehr]] weiter.',
+    )
+    // At a place with nothing yet, and with nothing left.
+    expect(apply('Wort  mehr', writeGroup('Wort  mehr', { from: 5, to: 5 }, [more[1]!]))).toBe(
+      'Wort #[anders @c[V. 3]] mehr',
+    )
+    expect(apply(doc, writeGroup(doc, extent, []))).toBe('Text  weiter.')
   })
 })

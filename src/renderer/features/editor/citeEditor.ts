@@ -6,13 +6,21 @@ import { showTooltip } from '@codemirror/view'
 import type { EditorView, TooltipView } from '@codemirror/view'
 import type { BibEntry } from '@core/bib/bibtex'
 import { chipText, entryLine, matchesQuery } from '@core/bib/cite'
-import { LOCATOR_KINDS, readSupplement, wordsAfter, writeSupplement } from '@core/cite/locator'
+import {
+  afterText,
+  composeSupplement,
+  gapTexts,
+  placeText,
+  searchIn,
+  worksFromGaps,
+} from '@core/cite/compose'
+import { kindWord, LOCATOR_KINDS, readSupplement } from '@core/cite/locator'
 import type { LocatorKind } from '@core/cite/locator'
 import {
-  addToCitation,
   citationGroups,
   groupExtent,
   groupForm,
+  groupParts,
   insertCitations,
   insertMissing,
   isCitableKey,
@@ -24,8 +32,9 @@ import {
   setPrefix,
   unifyGroup,
   updateCitation,
+  writeGroup,
 } from '@core/typst/citations'
-import type { Citation, MissingCitation } from '@core/typst/citations'
+import type { Citation, GroupPart, MissingCitation } from '@core/typst/citations'
 import type { TextEdit } from '@core/typst/figures'
 import { parseTypst } from '@core/typst/parser'
 import { addSourceCitations, setAttribution } from '@core/typst/quotes'
@@ -59,17 +68,14 @@ export interface CiteEditorLabels {
   missingRowDetail: string
   resultsEmpty: string
   resultsNone: string
-  /** The place a citation names (a page, a verse): its field, and the kind of place before it. */
+  /** The place a citation names (a page, a verse), in its chip; and the kind of place, in its row. */
   supplement: string
   supplementPlaceholder: string
   supplementInvalid: string
   kind: string
   kinds: Record<LocatorKind, string>
-  /** The words before a citation ("vgl.") and after its place ("dort weitere Belege"). */
-  prefix: string
-  prefixPlaceholder: string
-  suffix: string
-  suffixPlaceholder: string
+  /** A field of the words that stand before and after the works, between the chips. */
+  words: string
   check: string
   checkNote: string
   checkNotePlaceholder: string
@@ -104,16 +110,26 @@ type Model =
 type Row = { kind: 'missing' } | { kind: 'work'; entry: BibEntry }
 
 /**
- * The citation editor: one place to choose works and to edit them, for a citation that is not in
- * the text yet and for one that is.
+ * The citation editor: one place to compose a citation, for one that is not in the text yet and for
+ * one that is.
  *
- * A field holds the works as chips, with a search after them. Typing searches the bibliography;
- * Enter or a click adds the work (the first one inserts the citation, so its chip appears in the
- * text at once), Backspace in the empty search selects and then removes the last chip. Clicking a
- * chip selects it: a row below shows its page reference and a flag to check it later, and the next
- * work chosen replaces it. The form is the group's, in a dropdown in front of the field; chosen
- * before the first work, it is the new citation's. Every change goes into the sheet at once as a
- * normal transaction, so undo works.
+ * Its field is the citation as a line of text: words, and the works as chips.
+ *
+ *   vgl. ⟦Kant 1998, S. 7⟧ dort mehr; anders ⟦Arendt 1960⟧
+ *
+ * - Typing suggests works, searched with the last words typed; Enter or a click takes the one that
+ *   is marked and makes it a chip. What is not taken stays words. After an `@` everything typed is
+ *   the search, however many words.
+ * - The place of a work (a page, a verse) is written in its chip.
+ * - Words before a chip are the words before that work ("vgl."); behind a semicolon they follow
+ *   the work before it, and behind the last chip they follow that one (`core/cite/compose.ts`).
+ * - Clicking a chip selects it: a row below shows the kind of its place and a flag to check it
+ *   later, and the next work chosen replaces it. Backspace in the empty field at the end selects
+ *   and then removes the last chip.
+ *
+ * The form is the group's, in a dropdown in front of the field; chosen before the first work, it is
+ * the new citation's. Works and places go into the sheet at once, words when the field they are
+ * typed in is left, each as a normal transaction, so undo works.
  */
 function createCiteEditor(view: EditorView): TooltipView {
   const labels = view.state.facet(citeLabelsFacet)!
@@ -123,7 +139,7 @@ function createCiteEditor(view: EditorView): TooltipView {
   dom.setAttribute('role', 'dialog')
   dom.setAttribute('aria-label', labels.editor)
 
-  // --- the field: chips and the search
+  // --- the field: words and chips, and at its end the words behind the last chip
   const field = el('div', 'cm-cite-field')
   const tokens = el('span', 'cm-cite-tokens')
   const search = el('input', 'cm-cite-search')
@@ -161,7 +177,7 @@ function createCiteEditor(view: EditorView): TooltipView {
   const detail = el('div', 'cm-cite-detail')
   const hint = el('div', 'cm-cite-hint', labels.hintSelect)
   const selectedWork = el('div', 'cm-cite-work')
-  // The place: its kind as a pop-up button fused to the field's left, like the form above.
+  // The kind of the work's place: a place typed with its word ("S.", "V.") says it itself.
   const kindSelect = el('select', 'cm-cite-form')
   for (const kind of LOCATOR_KINDS) {
     const option = el('option', '', labels.kinds[kind])
@@ -170,28 +186,8 @@ function createCiteEditor(view: EditorView): TooltipView {
   }
   kindSelect.setAttribute('aria-label', labels.kind)
   kindSelect.title = labels.kind
-  const kindBox = el('span', 'cm-cite-formbox')
+  const kindBox = el('span', 'cm-cite-formbox cm-cite-kind')
   kindBox.append(kindSelect, icon('chevron-down', 14, 'cm-cite-form-chevron'))
-  const supplement = el('input', 'cm-cite-place-input')
-  supplement.type = 'text'
-  supplement.placeholder = labels.supplementPlaceholder
-  supplement.setAttribute('autocomplete', 'off')
-  supplement.spellcheck = false
-  const place = el('div', 'cm-cite-place')
-  place.append(kindBox, supplement)
-  // The words before the citation and after its place.
-  const wordsField = (label: string, placeholder: string): HTMLInputElement => {
-    const input = el('input', 'k-field')
-    input.type = 'text'
-    input.placeholder = placeholder
-    input.setAttribute('aria-label', label)
-    input.setAttribute('autocomplete', 'off')
-    return input
-  }
-  const prefix = wordsField(labels.prefix, labels.prefixPlaceholder)
-  const suffix = wordsField(labels.suffix, labels.suffixPlaceholder)
-  const wordsRow = el('div', 'cm-cite-member-row')
-  wordsRow.append(prefix, suffix)
   const invalid = el('div', 'cm-cite-error', labels.supplementInvalid)
   invalid.hidden = true
   const check = el('button', 'k-icon-button cm-cite-check')
@@ -203,14 +199,14 @@ function createCiteEditor(view: EditorView): TooltipView {
   removeWork.type = 'button'
   removeWork.append(icon('trash', 16))
   const memberRow = el('div', 'cm-cite-member-row')
-  memberRow.append(place, check, removeWork)
+  memberRow.append(kindBox, check, removeWork)
   const note = el('input', 'k-field cm-cite-note')
   note.type = 'text'
   note.placeholder = labels.checkNotePlaceholder
   note.setAttribute('autocomplete', 'off')
   note.setAttribute('aria-label', labels.checkNote)
   const selectedBox = el('div', 'cm-cite-member')
-  selectedBox.append(selectedWork, memberRow, wordsRow, invalid, note)
+  selectedBox.append(selectedWork, memberRow, invalid, note)
   detail.append(hint, selectedBox)
 
   // --- entries of the bibliography that could not be read: works may be missing from the results
@@ -219,7 +215,6 @@ function createCiteEditor(view: EditorView): TooltipView {
   dom.append(top, results, detail, problems)
 
   // --- state of this editor
-  let query = ''
   let active = 0
   /** Index of the selected work in the group. */
   let selected: number | null = null
@@ -235,6 +230,17 @@ function createCiteEditor(view: EditorView): TooltipView {
   let chosenKind: LocatorKind = 'page'
   /** The work whose row is shown, by its place in the group and its key. */
   let shownWork = ''
+  /** The fields of the words before each chip; the words behind the last chip are in `search`. */
+  let gaps: HTMLInputElement[] = []
+  /** The field of each chip's place, and the chips. */
+  let places: HTMLInputElement[] = []
+  let chips: HTMLElement[] = []
+  /** What the chips were built for: they are built anew only when the works change. */
+  let tokenKey = ''
+  /** The field the writer types words or a search in: one of `gaps`, or `search`. */
+  let typing: HTMLInputElement = search
+  /** The fields whose words are not in the sheet yet. */
+  const unsaved = new Set<HTMLInputElement>()
 
   function current(): Model {
     const at = activeNew(view.state)
@@ -258,8 +264,8 @@ function createCiteEditor(view: EditorView): TooltipView {
   const dispatchEdit = (change: TextEdit | TextEdit[]): void =>
     view.dispatch({ changes: change, userEvent: 'input.type' })
   /**
-   * An edit that writes a whole group anew (its block comes, goes, or loses a work): the editor
-   * stays open on the group at its new place, which the old one does not map to.
+   * An edit that writes a whole group anew (its block comes, goes, gains or loses a work): the
+   * editor stays open on the group at its new place, which the old one does not map to.
    */
   const dispatchGroup = (change: TextEdit, index: number | null): void => {
     const before = doc()
@@ -275,6 +281,57 @@ function createCiteEditor(view: EditorView): TooltipView {
       userEvent: 'input.type',
     })
   }
+  /** Every field of words, in the order of the line. */
+  const wordFields = (): HTMLInputElement[] => [...gaps, search]
+
+  // --- the words between the chips
+  /** A group's works with the words the fields have for them, as the group is written from. */
+  function partsWith(members: readonly Citation[], texts: readonly string[]): GroupPart[] | null {
+    const words = worksFromGaps(texts)
+    if (words.length !== members.length) return null
+    return groupParts(doc(), members).map((part, index) => ({
+      ...part,
+      before: words[index]!.before,
+      supplement: composeSupplement(placeText(part.supplement), words[index]!.after),
+    }))
+  }
+
+  /** Writes the words that were typed into the sheet. */
+  function saveWords(): void {
+    if (unsaved.size === 0) return
+    const model = current()
+    if (model.kind !== 'group') return
+    unsaved.clear()
+    const parts = partsWith(
+      model.members,
+      wordFields().map((field_) => field_.value),
+    )
+    const change = parts && writeGroup(doc(), groupExtent(model.members), parts)
+    if (change) dispatchGroup(change, selected)
+  }
+
+  /** The works that can still be chosen: every one that is not in the citation already. */
+  function candidates(model: Model): BibEntry[] {
+    const taken = new Set(model.kind === 'group' ? model.members.map((c) => c.key) : [])
+    return config()
+      .all()
+      .filter((e) => isCitableKey(e.key) && !taken.has(e.key))
+  }
+
+  /** What of the typed text searches for a work, and the words before it; null when nothing searches. */
+  function searching(model: Model): { query: string; lead: string } | null {
+    const text = typing.value
+    // The empty field at the end lists every work, as a place to begin.
+    if (text.trim() === '') return typing === search ? { query: '', lead: '' } : null
+    const works = candidates(model)
+    const found = searchIn(
+      text,
+      (query) => query !== '' && works.some((e) => matchesQuery(e, query)),
+    )
+    if (found) return found
+    // Without a work yet, words have nothing to belong to: all that is typed is the search.
+    return model.kind === 'group' ? null : { query: text.trim(), lead: '' }
+  }
 
   // --- choosing a work
   function choose(row: Row | undefined): void {
@@ -289,8 +346,21 @@ function createCiteEditor(view: EditorView): TooltipView {
       return
     }
     const key = row.entry.key
-    query = ''
-    search.value = ''
+    const lead = searching(model)?.lead ?? typing.value
+    /** The words typed before the search become the words before the work just put in. */
+    const giveWords = (): void => {
+      const words = lead.replaceAll(';', ' ').trim()
+      const now = current()
+      const at = view.state.field(activeCiteField)
+      if (words === '' || now.kind !== 'group' || at?.kind !== 'group') return
+      const index = Math.max(
+        now.members.findIndex((c) => c.from === at.focusAt),
+        0,
+      )
+      const change = setPrefix(doc(), now.members, index, words)
+      if (change) dispatchGroup(change, index)
+    }
+    if (model.kind !== 'group') search.value = ''
     if (model.kind === 'new' && model.attributionOf !== undefined) {
       // A block quote's source: written in its attribution, not in the quoted text.
       const quote = view.state.field(quoteField).find((q) => q.from === model.attributionOf)
@@ -302,6 +372,7 @@ function createCiteEditor(view: EditorView): TooltipView {
         effects: openCiteEffect.of({ from: added.start, focusAt: added.start }),
         userEvent: 'input',
       })
+      giveWords()
     } else if (model.kind === 'new') {
       const result = insertCitations(input(model.at), { keys: [key], form: pendingForm })
       const change = result.changes[0]
@@ -315,6 +386,7 @@ function createCiteEditor(view: EditorView): TooltipView {
         effects: openCiteEffect.of({ from: start, focusAt: start }),
         userEvent: 'input',
       })
+      giveWords()
     } else if (model.kind === 'marker') {
       const edit = resolveMissing(doc(), model.marker, { keys: [key], form: pendingForm })
       const start = edit.from + (edit.insert.startsWith(' ') ? 1 : 0)
@@ -324,20 +396,49 @@ function createCiteEditor(view: EditorView): TooltipView {
         effects: openCiteEffect.of({ from: start, focusAt: start }),
         userEvent: 'input',
       })
+      giveWords()
     } else if (selected !== null && replacing) {
-      // The selected work is replaced: its page reference and check mark stay.
+      // The selected work is replaced: its place, its words and its check mark stay. What was
+      // typed before the search stays where it was typed, as words.
       replacing = false
+      typing.value = lead
+      if (lead.trim() === '') unsaved.delete(typing)
       const edit = updateCitation(doc(), model.members[selected]!, { key })
       if (edit) dispatchEdit(edit)
     } else {
-      const last = model.members[model.members.length - 1]!
-      dispatchEdit(addToCitation(doc(), last, { keys: [key] }))
+      // The work goes in where it was typed: the field's words before the search are its words
+      // (and, before a semicolon, the words after the work before it).
+      const at = wordFields().indexOf(typing)
+      const texts = wordFields().map((field_) => field_.value)
+      texts.splice(at, 1, lead, '')
+      const works = groupParts(doc(), model.members)
+      works.splice(at, 0, {
+        key,
+        supplement: null,
+        form: groupForm(model.members),
+        extra: [],
+        check: '',
+        before: '',
+      })
+      const words = worksFromGaps(texts)
+      const parts = works.map((part, index) => ({
+        ...part,
+        before: words[index]!.before,
+        supplement: composeSupplement(placeText(part.supplement), words[index]!.after),
+      }))
+      unsaved.clear()
+      typing.value = ''
+      const change = writeGroup(doc(), groupExtent(model.members), parts)
+      if (change) dispatchGroup(change, null)
     }
+    typing = search
+    search.focus()
     sync()
   }
 
   // --- taking works out
   function removeAt(index: number): void {
+    saveWords()
     const model = current()
     if (model.kind === 'marker') {
       view.dispatch({ changes: removeMissing(model.marker), effects: closeCiteEffect.of(null) })
@@ -356,18 +457,20 @@ function createCiteEditor(view: EditorView): TooltipView {
           ? undefined
           : view.state.field(quoteField).find((q) => q.from === only.attributionOf)
       // A source with nothing left in it goes too, so no empty `attribution: []` stays behind.
+      const { from, to } = groupExtent(model.members)
       const emptied =
         quote?.attribution &&
         (
-          doc().slice(quote.attribution.innerFrom, only.from) +
-          doc().slice(only.end, quote.attribution.innerTo)
+          doc().slice(quote.attribution.innerFrom, from) +
+          doc().slice(Math.max(to, only.end), quote.attribution.innerTo)
         ).trim() === ''
       const clear = quote && emptied ? setAttribution(doc(), quote, null) : null
       // With its block, if it stood in one: the new citation goes where the block began.
-      const at = groupExtent(model.members).from
       view.dispatch({
         changes: clear ?? change,
-        effects: openNewCiteEffect.of(quote ? { at, attributionOf: quote.from } : { at }),
+        effects: openNewCiteEffect.of(
+          quote ? { at: from, attributionOf: quote.from } : { at: from },
+        ),
         userEvent: 'input.type',
       })
     } else if (model.members[0]!.block) dispatchGroup(change, null)
@@ -375,58 +478,177 @@ function createCiteEditor(view: EditorView): TooltipView {
     search.focus()
   }
 
+  // --- the place of a work, in its chip
+  function writePlace(index: number): void {
+    const model = current()
+    const field_ = places[index]
+    if (model.kind !== 'group' || !model.members[index] || !field_) return
+    const member = model.members[index]
+    let text = field_.value
+    // A bare number takes the word of the kind that was chosen for this work in the row below.
+    const typed = readSupplement(text)
+    if (
+      index === selected &&
+      chosenKind !== 'page' &&
+      typed.locator !== null &&
+      !typed.word &&
+      typed.suffix === ''
+    )
+      text = `${kindWord(chosenKind, config().language)} ${typed.locator}`
+    const supplement = composeSupplement(text, afterText(member.supplement))
+    const result = updateCitation(doc(), member, { supplement })
+    if (result) dispatchEdit(result)
+    const ok = result !== null || (supplement ?? '') === (member.supplement ?? '')
+    field_.setAttribute('aria-invalid', String(!ok))
+    invalid.hidden = ok
+    view.requestMeasure()
+  }
+
   // --- drawing
-  function renderTokens(model: Model): void {
+  /** A field for the words before a chip. */
+  function wordsField(): HTMLInputElement {
+    const field_ = el('input', 'cm-cite-words')
+    field_.type = 'text'
+    field_.setAttribute('autocomplete', 'off')
+    field_.setAttribute('aria-label', labels.words)
+    field_.addEventListener('focus', () => {
+      typing = field_
+      renderResults(current())
+    })
+    field_.addEventListener('input', () => {
+      typing = field_
+      unsaved.add(field_)
+      renderResults(current())
+    })
+    field_.addEventListener('blur', saveWords)
+    field_.addEventListener('keydown', typingKey)
+    return field_
+  }
+
+  function buildTokens(model: Model): void {
     const out: HTMLElement[] = []
-    const token = (text: string, missing: boolean, index: number, onRemove: () => void) => {
+    gaps = []
+    places = []
+    chips = []
+    const token = (missing: boolean, index: number, onRemove: () => void): HTMLElement => {
       const chip = el('span', 'cm-cite-token' + (missing ? ' missing' : ''))
       chip.setAttribute('role', 'button')
-      chip.setAttribute('aria-pressed', String(selected === index))
-      if (selected === index) chip.classList.add('selected')
-      chip.append(el('span', 'cm-cite-token-text', text))
+      chip.append(el('span', 'cm-cite-token-text'))
       const x = el('button', 'cm-cite-token-remove', '×')
       x.type = 'button'
       x.tabIndex = -1
-      x.setAttribute('aria-label', labels.removeChip.replace('{work}', text))
       x.addEventListener('mousedown', (event) => event.preventDefault())
       x.addEventListener('click', (event) => {
         event.stopPropagation()
         onRemove()
       })
-      chip.append(x)
-      // The click selects the work; the search keeps the focus, so typing replaces it.
-      chip.addEventListener('mousedown', (event) => event.preventDefault())
-      chip.addEventListener('click', () => {
+      // A click on the work selects it; the field of words keeps the focus, so typing replaces it.
+      // A click in its place is for writing there.
+      chip.addEventListener('mousedown', (event) => {
+        if (!(event.target as Element).closest('.cm-cite-token-place')) event.preventDefault()
+      })
+      chip.addEventListener('click', (event) => {
+        if ((event.target as Element).closest('.cm-cite-token-place')) return
         selected = selected === index ? null : index
         replacing = selected !== null
+        typing = search
         search.focus()
         sync()
       })
+      chips.push(chip)
       out.push(chip)
+      return chip.appendChild(x)
     }
     if (model.kind === 'group') {
-      const cfg = config()
       model.members.forEach((citation, index) => {
-        const entry = cfg.lookup(citation.key)
-        const text = entry
-          ? chipText(entry, { language: cfg.language, supplement: citation.supplement })
-          : citation.key
-        const lead = citation.prefix ? `${citation.prefix} ` : ''
-        token(lead + text, !entry, index, () => removeAt(index))
+        const gap = wordsField()
+        gaps.push(gap)
+        out.push(gap)
+        const x = token(!config().lookup(citation.key), index, () => removeAt(index))
+        const place = el('input', 'cm-cite-token-place')
+        place.type = 'text'
+        place.placeholder = labels.supplementPlaceholder
+        place.setAttribute('aria-label', `${labels.supplement}: ${citation.key}`)
+        place.setAttribute('autocomplete', 'off')
+        place.spellcheck = false
+        place.addEventListener('focus', () => {
+          // Its row shows below; the next work chosen is added, not put in its place.
+          if (selected === index && !replacing) return
+          selected = index
+          replacing = false
+          sync()
+        })
+        place.addEventListener('input', () => writePlace(index))
+        place.addEventListener('keydown', (event) => {
+          const at = place.selectionStart === place.selectionEnd ? place.selectionStart : null
+          if (event.key === 'ArrowLeft' && at === 0) gaps[index]?.focus()
+          else if (event.key === 'ArrowRight' && at === place.value.length)
+            (gaps[index + 1] ?? search).focus()
+          else return
+          event.preventDefault()
+        })
+        places.push(place)
+        x.before(place)
       })
     } else if (model.kind === 'marker') {
-      token(labels.needed, true, 0, () => removeAt(0))
+      token(true, 0, () => removeAt(0))
     }
+    const focused = dom.contains(document.activeElement)
     tokens.replaceChildren(...out)
+    unsaved.clear()
+    typing = search
+    if (focused && !dom.contains(document.activeElement)) search.focus()
   }
 
-  function computeRows(model: Model): Row[] {
+  function renderTokens(model: Model): void {
+    const members = model.kind === 'group' ? model.members : []
+    const key = `${model.kind}|${members.map((c) => c.key).join('\u0000')}`
+    if (key !== tokenKey) {
+      tokenKey = key
+      buildTokens(model)
+    }
+    const cfg = config()
+    if (model.kind === 'marker') {
+      const chip = chips[0]!
+      chip.firstElementChild!.textContent = labels.needed
+      chip.setAttribute('aria-pressed', String(selected === 0))
+      chip.classList.toggle('selected', selected === 0)
+      chip
+        .querySelector('.cm-cite-token-remove')!
+        .setAttribute('aria-label', labels.removeChip.replace('{work}', labels.needed))
+    }
+    members.forEach((citation, index) => {
+      const chip = chips[index]!
+      const entry = cfg.lookup(citation.key)
+      const text = entry ? chipText(entry, { language: cfg.language }) : citation.key
+      chip.firstElementChild!.textContent = text
+      chip.classList.toggle('missing', !entry)
+      chip.classList.toggle('selected', selected === index)
+      chip.setAttribute('aria-pressed', String(selected === index))
+      chip
+        .querySelector('.cm-cite-token-remove')!
+        .setAttribute('aria-label', labels.removeChip.replace('{work}', text))
+      // Do not overwrite what the writer is typing in.
+      const place = places[index]!
+      if (document.activeElement !== place) place.value = placeText(citation.supplement)
+      chip.classList.toggle('placed', place.value !== '' || document.activeElement === place)
+    })
+    // The words between the chips, as the sheet has them; not where the writer is typing them.
+    const words = gapTexts(
+      members.map((c) => ({ before: c.prefix ?? '', after: afterText(c.supplement) })),
+    )
+    wordFields().forEach((field_, index) => {
+      if (document.activeElement !== field_ && !unsaved.has(field_))
+        field_.value = words[index] ?? ''
+    })
+  }
+
+  function computeRows(model: Model, query: string | null): Row[] {
+    if (query === null) return []
     const out: Row[] = []
     if (model.kind === 'new') out.push({ kind: 'missing' })
-    const taken = new Set(model.kind === 'group' ? model.members.map((c) => c.key) : [])
-    const found = config()
-      .all()
-      .filter((e) => isCitableKey(e.key) && !taken.has(e.key) && matchesQuery(e, query))
+    const found = candidates(model)
+      .filter((e) => matchesQuery(e, query))
       .slice(0, MAX_RESULTS)
     for (const entry of found) out.push({ kind: 'work', entry })
     return out
@@ -434,11 +656,12 @@ function createCiteEditor(view: EditorView): TooltipView {
 
   function renderResults(model: Model): void {
     const cfg = config()
+    const query = searching(model)?.query ?? null
     const members = model.kind === 'group' ? model.members.map((c) => c.key).join(',') : model.kind
-    const key = `${query}|${members}|${cfg.all().length}|${cfg.language}`
+    const key = `${query === null ? 'words' : `search:${query}`}|${members}|${cfg.all().length}|${cfg.language}`
     if (key !== resultsKey) {
       resultsKey = key
-      rows = computeRows(model)
+      rows = computeRows(model, query)
       active = Math.min(
         model.kind === 'new' && rows.length > 1 ? 1 : 0,
         Math.max(rows.length - 1, 0),
@@ -472,7 +695,7 @@ function createCiteEditor(view: EditorView): TooltipView {
       li.addEventListener('click', () => choose(row))
       return li
     })
-    if (rows.filter((r) => r.kind === 'work').length === 0) {
+    if (query !== null && rows.filter((r) => r.kind === 'work').length === 0) {
       const none = el(
         'li',
         'k-row none',
@@ -481,7 +704,7 @@ function createCiteEditor(view: EditorView): TooltipView {
       if (none.textContent) items.push(none)
     }
     results.replaceChildren(...items)
-    search.setAttribute('aria-activedescendant', rows[active] ? `cm-cite-row-${active}` : '')
+    typing.setAttribute('aria-activedescendant', rows[active] ? `cm-cite-row-${active}` : '')
     results.querySelector('.active')?.scrollIntoView?.({ block: 'nearest' })
   }
 
@@ -502,19 +725,14 @@ function createCiteEditor(view: EditorView): TooltipView {
     removeWork.setAttribute('aria-label', removeLabel)
     check.setAttribute('aria-pressed', String(member.check !== null))
     note.hidden = member.check === null
-    supplement.setAttribute('aria-label', `${labels.supplement}: ${member.key}`)
-    // The brackets as their parts: the kind of place, the place, the words after it.
-    const located = readSupplement(member.supplement ?? '')
-    const kind = LOCATOR_KINDS.find((k) => k === located.label)
+    // The kind of its place, as the word before the place says it.
+    const kind = LOCATOR_KINDS.find((k) => k === readSupplement(member.supplement ?? '').label)
     // Another work than before begins with a page, not with the kind chosen for the last one.
     if (shownWork !== `${selected}:${member.key}`) chosenKind = 'page'
     shownWork = `${selected}:${member.key}`
     if (kind) chosenKind = kind
-    // Do not overwrite what the writer is typing in.
     if (document.activeElement !== kindSelect) kindSelect.value = kind ?? chosenKind
-    if (document.activeElement !== supplement) supplement.value = located.locator ?? ''
-    if (document.activeElement !== suffix) suffix.value = wordsAfter(located)
-    if (document.activeElement !== prefix) prefix.value = member.prefix ?? ''
+    // Do not overwrite what the writer is typing in.
     if (document.activeElement !== note) note.value = member.check?.note ?? ''
   }
 
@@ -569,19 +787,29 @@ function createCiteEditor(view: EditorView): TooltipView {
   }
 
   // --- events
-  search.addEventListener('input', () => {
-    query = search.value
-    sync()
-  })
-  search.addEventListener('keydown', (event) => {
+  /** A key in a field of words: the list of works, taking one, and, at the end, the chips. */
+  function typingKey(event: KeyboardEvent): void {
+    const field_ = event.target as HTMLInputElement
     const model = current()
     const members = model.kind === 'group' ? model.members.length : 0
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const caret = field_.selectionStart === field_.selectionEnd ? field_.selectionStart : null
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && rows.length > 0) {
       active = Math.max(0, Math.min(rows.length - 1, active + (event.key === 'ArrowDown' ? 1 : -1)))
       renderResults(model)
     } else if (event.key === 'Enter') {
-      choose(rows[active])
-    } else if (event.key === 'Backspace' && search.value === '' && members > 0) {
+      // The work that is marked is taken. With none, what is typed stays words, and the editor is done.
+      if (rows[active]) choose(rows[active])
+      else {
+        saveWords()
+        closeCite(view)
+        view.focus()
+      }
+    } else if (
+      field_ === search &&
+      event.key === 'Backspace' &&
+      search.value === '' &&
+      members > 0
+    ) {
       // The first press selects the last work, the second takes it out.
       if (selected === null) {
         selected = members - 1
@@ -589,6 +817,7 @@ function createCiteEditor(view: EditorView): TooltipView {
         sync()
       } else removeAt(selected)
     } else if (
+      field_ === search &&
       (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
       search.value === '' &&
       members > 0
@@ -602,10 +831,30 @@ function createCiteEditor(view: EditorView): TooltipView {
       selected = null
       replacing = false
       sync()
+    } else if (field_ !== search && event.key === 'ArrowLeft' && caret === 0) {
+      // From the words into the place of the chip before them, and on from the place into the words.
+      const before = places[gaps.indexOf(field_) - 1]
+      if (!before) return
+      before.focus()
+    } else if (field_ !== search && event.key === 'ArrowRight' && caret === field_.value.length) {
+      const after = places[gaps.indexOf(field_)]
+      if (!after) return
+      after.focus()
     } else return
     event.preventDefault()
     event.stopPropagation()
+  }
+  search.addEventListener('focus', () => {
+    typing = search
+    renderResults(current())
   })
+  search.addEventListener('input', () => {
+    typing = search
+    unsaved.add(search)
+    renderResults(current())
+  })
+  search.addEventListener('blur', saveWords)
+  search.addEventListener('keydown', typingKey)
 
   formSelect.addEventListener('change', () => {
     const form = formSelect.value as (typeof FORMS)[number]
@@ -618,52 +867,20 @@ function createCiteEditor(view: EditorView): TooltipView {
     const edits = unifyGroup(doc(), model.members, form === 'normal' ? null : form)
     if (edits.length > 0) dispatchEdit(edits)
   })
-  /** Writes the brackets of the selected work from the three fields of its place. */
-  function writePlace(): void {
+  kindSelect.addEventListener('change', () => {
+    chosenKind = kindSelect.value as LocatorKind
     const model = current()
     if (model.kind !== 'group' || selected === null) return
     const member = model.members[selected]!
-    let parts = {
-      kind: kindSelect.value as LocatorKind,
-      place: supplement.value,
-      after: suffix.value,
-    }
-    let before = readSupplement(member.supplement ?? '')
-    // A place typed with its word ("S. 14", "V. 3") or with words after it ("5, dort mehr") is
-    // read as the brackets are: the word says the kind, and stays as it is typed.
-    const typed = readSupplement(supplement.value)
-    const kind = LOCATOR_KINDS.find((k) => k === typed.label)
-    if (typed.locator !== null && kind && (typed.word || typed.suffix !== '')) {
-      parts = {
-        kind: typed.word ? kind : parts.kind,
-        place: typed.locator,
-        after: parts.after.trim() === '' ? wordsAfter(typed) : parts.after,
-      }
-      if (typed.word) {
-        before = typed
-        chosenKind = kind
-        kindSelect.value = kind
-      }
-    }
-    const text = writeSupplement(parts, config().language, before)
-    const result = updateCitation(doc(), member, { supplement: text })
-    if (result) dispatchEdit(result)
-    const ok = result !== null || (text ?? '') === (member.supplement ?? '')
-    supplement.setAttribute('aria-invalid', String(!ok))
-    invalid.hidden = ok
-    view.requestMeasure()
-  }
-  supplement.addEventListener('input', writePlace)
-  suffix.addEventListener('input', writePlace)
-  kindSelect.addEventListener('change', () => {
-    chosenKind = kindSelect.value as LocatorKind
-    writePlace()
-  })
-  prefix.addEventListener('input', () => {
-    const model = current()
-    if (model.kind !== 'group' || selected === null) return
-    const change = setPrefix(doc(), model.members, selected, prefix.value)
-    if (change) dispatchGroup(change, selected)
+    // The place that is written gets the word of the kind; one that is typed later takes it then.
+    const located = readSupplement(member.supplement ?? '')
+    if (located.locator === null) return
+    const supplement = composeSupplement(
+      `${kindWord(chosenKind, config().language)} ${located.locator}`,
+      afterText(member.supplement),
+    )
+    const edit = updateCitation(doc(), member, { supplement })
+    if (edit) dispatchEdit(edit)
   })
   check.addEventListener('click', () => {
     const model = current()
@@ -686,8 +903,9 @@ function createCiteEditor(view: EditorView): TooltipView {
 
   // Escape closes the editor, Enter in a field of the row finishes; one undo history.
   dom.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' || (event.key === 'Enter' && event.target !== search)) {
+    if (event.key === 'Escape' || event.key === 'Enter') {
       event.preventDefault()
+      saveWords()
       closeCite(view)
       view.focus()
     } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {

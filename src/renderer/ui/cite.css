@@ -126,8 +126,7 @@
 }
 
 /* The form and the field are one control: a field with the form's pop-up button fused to its left. */
-.cm-cite-top,
-.cm-cite-place {
+.cm-cite-top {
   display: flex;
   align-items: stretch;
   overflow: hidden;
@@ -136,32 +135,8 @@
   background: var(--color-field);
   transition: box-shadow var(--duration);
 }
-.cm-cite-top:focus-within,
-.cm-cite-place:focus-within {
+.cm-cite-top:focus-within {
   box-shadow: 0 0 0 3px var(--color-focus);
-}
-/* The place of the selected work: its kind fused to the field's left, as the form is above. */
-.cm-cite-place {
-  flex: 1;
-  min-width: 0;
-}
-.cm-cite-place-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0 var(--sp-8);
-  border: 0;
-  background: none;
-  color: var(--color-label);
-  font: var(--type-body);
-}
-.cm-cite-place-input::placeholder {
-  color: var(--color-label-tertiary);
-}
-.cm-cite-place-input:focus {
-  outline: none;
-}
-.cm-cite-place:has(.cm-cite-place-input[aria-invalid='true']) {
-  border-color: var(--color-danger);
 }
 .cm-cite-formbox {
   position: relative;
@@ -246,6 +221,49 @@
 }
 .cm-cite-token-remove:hover {
   background: color-mix(in srgb, currentColor 14%, transparent);
+}
+/* The words before a chip, and the place in a chip: fields as wide as what they hold. */
+.cm-cite-words,
+.cm-cite-token-place {
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--type-body);
+  field-sizing: content;
+}
+.cm-cite-words:focus,
+.cm-cite-token-place:focus {
+  outline: none;
+}
+.cm-cite-words {
+  min-width: var(--sp-8);
+  max-width: 100%;
+  color: var(--color-label);
+}
+.cm-cite-token-place {
+  min-width: var(--sp-12);
+  max-width: 16em;
+  color: inherit;
+  font-weight: inherit;
+}
+.cm-cite-token-place::placeholder {
+  color: color-mix(in srgb, currentColor 55%, transparent);
+  font-weight: 400;
+}
+.cm-cite-token-place[aria-invalid='true'] {
+  text-decoration: underline wavy var(--color-danger);
+}
+/* The comma between a work and its place, when it has one. */
+.cm-cite-token.placed .cm-cite-token-text::after {
+  content: ',';
+}
+/* The kind of a place, in the row of the selected work: the pop-up button by itself. */
+.cm-cite-kind {
+  margin-right: auto;
+  overflow: hidden;
+  border: 1px solid var(--color-field-border);
+  border-radius: var(--r-sm);
 }
 .cm-cite-search {
   flex: 1;

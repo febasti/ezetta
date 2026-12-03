@@ -528,7 +528,8 @@ test('the source of a block quote is drawn after its text as chips, never inside
     // A click on the chip opens the citation editor for it.
     await sourceChips(page).click()
     await expect(citeDialog(page)).toBeVisible()
-    await expect(citeDialog(page).locator('.cm-cite-token')).toHaveText(['Smith 2020, S. 12×'])
+    await expect(citeDialog(page).locator('.cm-cite-token')).toHaveText(['Smith 2020×'])
+    await expect(citeDialog(page).getByLabel('Seite oder Stelle')).toHaveValue('S. 12')
   } finally {
     await app.close()
   }

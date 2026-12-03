@@ -499,10 +499,7 @@
           opus: i18n.t('cite.kind.opus'),
           'sub-verbo': i18n.t('cite.kind.sub-verbo'),
         },
-        prefix: i18n.t('cite.prefix'),
-        prefixPlaceholder: i18n.t('cite.prefixPlaceholder'),
-        suffix: i18n.t('cite.suffix'),
-        suffixPlaceholder: i18n.t('cite.suffixPlaceholder'),
+        words: i18n.t('cite.words'),
         form: i18n.t('cite.form'),
         formGroup: (count) => i18n.t('cite.formGroup', { count }),
         forms: {
