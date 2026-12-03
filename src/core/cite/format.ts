@@ -1,0 +1,425 @@
+import CSL from 'citeproc'
+import type { CitationData } from 'citeproc'
+import type { CslDate, CslItem, CslName } from '../bib/csl'
+import { readSupplement } from './locator'
+
+/**
+ * Citations and the list of works, formatted by a citation style (CSL) with citeproc-js, as data
+ * the template sets: runs of text with what is italic, bold and so on. Nothing here is markup of
+ * the compiler's, so no title and no name can be read as one.
+ */
+
+/** A piece of text with its look. */
+export interface Run {
+  t: string
+  i?: true
+  b?: true
+  sc?: true
+  u?: true
+  sup?: true
+  sub?: true
+  /** An address the piece leads to. */
+  url?: string
+  /** The piece is the number of a footnote: the one with this number in the app's own count. */
+  ref?: number
+  /** Where a piece of an entry stands: the number before it (`left`), or a line of its own. */
+  part?: 'left' | 'block' | 'indent'
+}
+
+/** One citation as it is asked for: the works that print together, and where they stand. */
+export interface CiteRequest {
+  works: { key: string; supplement: string | null; prefix: string }[]
+  /** `prose`, `author`, `year`; anything else is the normal form. */
+  form: string | null
+  /**
+   * The footnote it is in, by the app's own count from 1 through the document: the writer's own
+   * note, or the one the style makes of it. 0 in the text with a style that makes none.
+   */
+  unit: number
+  /** It stands in a footnote the writer wrote. */
+  inNote: boolean
+  /** In such a note, the writer's words run on into it: it begins no sentence. */
+  led: boolean
+}
+
+export interface FormattedCite {
+  /** What stands in the text before it: the author's name of a citation in a sentence. */
+  lead: Run[]
+  runs: Run[]
+  /** The style sets it in a footnote of its own, which the template makes. */
+  note: boolean
+  unit: number
+  /** The first of its works that is in the list of works, which it leads to; else null. */
+  work: string | null
+}
+
+export interface FormattedWorks {
+  entries: { key: string; runs: Run[] }[]
+  /** The entries hang: every line after the first is indented. */
+  hanging: boolean
+  /** The entries begin with a number or a mark in a column of its own. */
+  numbered: boolean
+}
+
+export interface Formatted {
+  cites: FormattedCite[]
+  works: FormattedWorks | null
+  /** The style sets citations in footnotes. */
+  notes: boolean
+}
+
+export interface FormatInput {
+  /** The citation style, a CSL file's text. */
+  style: string
+  /** CSL's language files by their language ("de-DE"); "en-US" must be among them. */
+  locales: Readonly<Record<string, string>>
+  /** The document's language ("de", "en-GB"). */
+  language: string
+  items: readonly CslItem[]
+  cites: readonly CiteRequest[]
+  /** Works that are listed without being cited in the text (`form: none`). */
+  uncited?: readonly string[]
+  /** Works that are cited but not listed. */
+  unlisted?: ReadonlySet<string>
+}
+
+// The marks of the output format: private-use characters, which no text has (they are taken out
+// of the text before it is formatted).
+const OPEN = '\uE000'
+const ARG = '\uE001'
+const CLOSE = '\uE002'
+/** Stands for the writer's words before a citation in a note; taken out again. */
+const LED = '\uE003'
+const MARKS = /[\uE000-\uE003]/g
+/** The marks of the looks, which a text must not have; the mark of the writer's words is kept until the end. */
+const LOOK_MARKS = /[\uE000-\uE002]/g
+const LED_MARK = /\uE003 ?/g
+/** The app's count of the footnotes is given to the processor from here on, to find it in its text. */
+const NOTE_BASE = 8_100_000
+const NOTE_NUMBER = /81\d{5}/g
+
+const wrap =
+  (code: string) =>
+  (_state: unknown, text: string): string =>
+    `${OPEN}${code}${ARG}${text}${CLOSE}`
+
+let registered = false
+function register(): void {
+  if (registered) return
+  registered = true
+  const text = CSL.Output.Formats['text']!
+  CSL.Output.Formats['ezetta'] = {
+    ...text,
+    text_escape: (value: string | undefined): string => (value ?? '').replace(LOOK_MARKS, ''),
+    '@font-style/italic': wrap('i'),
+    '@font-style/oblique': wrap('i'),
+    '@font-style/normal': wrap('I'),
+    '@font-variant/small-caps': wrap('c'),
+    '@font-variant/normal': wrap('C'),
+    '@font-weight/bold': wrap('b'),
+    '@font-weight/normal': wrap('B'),
+    '@text-decoration/underline': wrap('u'),
+    '@text-decoration/none': wrap('U'),
+    '@vertical-align/sup': wrap('s'),
+    '@vertical-align/sub': wrap('d'),
+    '@vertical-align/baseline': wrap('S'),
+    '@cite/entry': (_state: unknown, value: string): string => value,
+    '@bibliography/entry': (_state: unknown, value: string): string => value,
+    '@display/block': wrap('k'),
+    '@display/left-margin': wrap('l'),
+    '@display/right-inline': (_state: unknown, value: string): string => value,
+    '@display/indent': wrap('n'),
+    '@URL/true': wrap('w'),
+    '@DOI/true': wrap('o'),
+  }
+}
+
+type Look = Omit<Run, 't'>
+
+const LOOKS: Record<string, (look: Look) => Look> = {
+  i: (look) => ({ ...look, i: true }),
+  I: ({ i: _, ...look }) => look,
+  c: (look) => ({ ...look, sc: true }),
+  C: ({ sc: _, ...look }) => look,
+  b: (look) => ({ ...look, b: true }),
+  B: ({ b: _, ...look }) => look,
+  u: (look) => ({ ...look, u: true }),
+  U: ({ u: _, ...look }) => look,
+  s: ({ sub: _, ...look }) => ({ ...look, sup: true }),
+  d: ({ sup: _, ...look }) => ({ ...look, sub: true }),
+  S: ({ sup: _, sub: __, ...look }) => look,
+  k: (look) => ({ ...look, part: 'block' }),
+  l: (look) => ({ ...look, part: 'left' }),
+  n: (look) => ({ ...look, part: 'indent' }),
+}
+
+const sameLook = (a: Look, b: Look): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** The processor's text with its marks, as runs. */
+export function runsOf(text: string): Run[] {
+  const runs: Run[] = []
+  const push = (t: string, look: Look): void => {
+    if (t === '') return
+    const last = runs.at(-1)
+    if (last && sameLook((({ t: _, ...rest }) => rest)(last), look)) last.t += t
+    else runs.push({ t, ...look })
+  }
+  let at = 0
+  const read = (look: Look): void => {
+    while (at < text.length) {
+      const ch = text[at]!
+      if (ch === CLOSE) {
+        at += 1
+        return
+      }
+      if (ch === OPEN) {
+        const code = text[at + 1]!
+        at += 3 // the mark, its letter, and the mark after it
+        if (code === 'w' || code === 'o') {
+          // An address: its text is the address itself, or a DOI.
+          const start = runs.length
+          const before = at
+          read(look)
+          const shown = text.slice(before, at - 1).replace(MARKS, '')
+          const url = code === 'o' ? `https://doi.org/${shown}` : shown
+          for (const run of runs.slice(start)) run.url = url
+        } else read(LOOKS[code]?.(look) ?? look)
+        continue
+      }
+      const next = text.slice(at).search(/[\uE000\uE002]/)
+      const end = next < 0 ? text.length : at + next
+      push(text.slice(at, end), look)
+      at = end
+    }
+  }
+  read({})
+  return runs
+}
+
+/** The number of a footnote in a text becomes a piece of its own, which the template can count again. */
+function withNoteNumbers(runs: Run[]): Run[] {
+  return runs.flatMap((run) => {
+    const out: Run[] = []
+    let at = 0
+    for (const match of run.t.matchAll(NOTE_NUMBER)) {
+      const unit = Number(match[0]) - NOTE_BASE
+      if (match.index > at) out.push({ ...run, t: run.t.slice(at, match.index) })
+      out.push({ ...run, t: String(unit), ref: unit })
+      at = match.index + match[0].length
+    }
+    if (at === 0) return [run]
+    if (at < run.t.length) out.push({ ...run, t: run.t.slice(at) })
+    return out
+  })
+}
+
+/** Takes `text` off the end (or the start) of the runs, if they end (or start) with it. */
+function without(runs: Run[], text: string, where: 'start' | 'end'): Run[] {
+  if (text === '') return runs
+  const index = where === 'end' ? runs.length - 1 : 0
+  const run = runs[index]
+  if (!run || !(where === 'end' ? run.t.endsWith(text) : run.t.startsWith(text))) return runs
+  const t = where === 'end' ? run.t.slice(0, -text.length) : run.t.slice(text.length)
+  const out = [...runs]
+  if (t === '') out.splice(index, 1)
+  else out[index] = { ...run, t }
+  return out
+}
+
+/** The language file's name for a document language: "de" is "de-DE", what is not there is "en-US". */
+function localeFor(language: string, locales: Readonly<Record<string, string>>): string {
+  const wanted = language.toLowerCase()
+  const names = Object.keys(locales)
+  return (
+    names.find((name) => name.toLowerCase() === wanted) ??
+    names.find((name) => name.toLowerCase().startsWith(`${wanted.slice(0, 2)}-`)) ??
+    'en-US'
+  )
+}
+
+/** An attribute of the `<layout>` in the style's `<citation>`: what stands around every citation. */
+function layoutAffix(style: string, name: 'prefix' | 'suffix'): string {
+  const citation = style.indexOf('<citation')
+  const layout = /<layout\b[^>]*>/.exec(style.slice(Math.max(citation, 0)))?.[0] ?? ''
+  const value = new RegExp(`\\b${name}="([^"]*)"`).exec(layout)?.[1] ?? ''
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+}
+
+export const isNoteStyle = (style: string): boolean =>
+  /<style\b[^>]*\bclass="note"/.test(style.slice(0, style.indexOf('<info') + 1 || 2000))
+
+/**
+ * True for a style that names author and year in the text ("Kant 1998"). Only there does the
+ * processor write the forms that stand in a sentence ("Kant (1998)", "Kant") well: with a style
+ * that sets footnotes or numbers it doubles the name or prints none, so the app writes the name
+ * and the year itself there.
+ */
+const namesAuthors = (style: string): boolean =>
+  /<category\b[^>]*citation-format="(?:author-date|author)"/.test(style)
+
+type Kind = 'normal' | 'prose' | 'author' | 'year'
+const kindOf = (form: string | null): Kind =>
+  form === 'prose' || form === 'author' || form === 'year' ? form : 'normal'
+
+/** A work's authors as a sentence names them: "Kant", "Adorno und Horkheimer", "Smith et al.". */
+function authorsOf(item: CslItem | undefined, key: string, german: boolean): string {
+  const list = (item?.['author'] ?? item?.['editor']) as CslName[] | undefined
+  const names = (list ?? []).map((name) => name.family ?? name.literal ?? '')
+  const others = names.includes('others')
+  const known = names.filter((name) => name !== '' && name !== 'others')
+  if (known.length === 0) return String(item?.['title-short'] ?? item?.['title'] ?? key)
+  if (known.length === 1) return others ? `${known[0]} et al.` : known[0]!
+  if (known.length === 2 && !others) return `${known[0]} ${german ? 'und' : 'and'} ${known[1]}`
+  return `${known[0]} et al.`
+}
+
+/** The year a work appeared, or the words for none. */
+function yearOf(item: CslItem | undefined, german: boolean): string {
+  const date = item?.['issued'] as CslDate | undefined
+  const year = date?.['date-parts']?.[0]?.[0]
+  return year !== undefined ? String(year) : (date?.literal ?? (german ? 'o. J.' : 'n.d.'))
+}
+
+/** Several names or years in a row: "A, B und C". */
+const listed = (parts: string[], german: boolean): string =>
+  parts.length <= 1
+    ? (parts[0] ?? '')
+    : `${parts.slice(0, -1).join(', ')} ${german ? 'und' : 'and'} ${parts.at(-1)}`
+
+/** The first letter of the runs as a capital: a footnote begins a sentence. */
+function capitalized(runs: Run[]): Run[] {
+  const first = runs[0]
+  if (!first || first.ref !== undefined) return runs
+  const t = first.t.replace(/^(\P{L}*)(\p{Ll})/u, (_, lead: string, letter: string) =>
+    /\d/.test(lead) ? lead + letter : lead + letter.toUpperCase(),
+  )
+  return t === first.t ? runs : [{ ...first, t }, ...runs.slice(1)]
+}
+
+export function formatCitations(input: FormatInput): Formatted {
+  register()
+  const notes = isNoteStyle(input.style)
+  const items = new Map(input.items.map((item) => [item.id, item]))
+  const lang = localeFor(input.language, input.locales)
+  const engine = new CSL.Engine(
+    {
+      retrieveLocale: (name) => input.locales[name] ?? input.locales['en-US'] ?? false,
+      retrieveItem: (id) => items.get(id),
+    },
+    input.style,
+    lang,
+    true,
+  )
+  engine.opt.development_extensions['wrap_url_and_doi'] = true
+
+  const german = input.language.toLowerCase().startsWith('de')
+  const authorDate = !notes && namesAuthors(input.style)
+  // What is asked of the processor for each citation, and what the app writes itself: the year
+  // alone always, and the author's name where the style has no way to say it in a sentence.
+  const plan = input.cites.map((cite) => {
+    const kind = kindOf(cite.form)
+    const names = (): string =>
+      listed(
+        cite.works.map((work) => authorsOf(items.get(work.key), work.key, german)),
+        german,
+      )
+    if (kind === 'year')
+      return {
+        own: listed(
+          cite.works.map((work) => yearOf(items.get(work.key), german)),
+          german,
+        ),
+      }
+    if (kind === 'author') return authorDate ? { mode: 'author-only' as const } : { own: names() }
+    if (kind === 'prose' && authorDate) return { mode: 'composite' as const }
+    // In a sentence with a style of footnotes or numbers: the name, then the citation as it is.
+    if (kind === 'prose' && !cite.inNote) return { lead: names() }
+    return {}
+  })
+  // A citation in the writer's own footnote is in that note; one in the text is, with a style that
+  // sets footnotes, in a note the style makes, unless it is only a name or a year.
+  const makesNote = (cite: CiteRequest, index: number): boolean =>
+    notes && !cite.inNote && plan[index]!.own === undefined
+  const uncited = new Set(input.uncited ?? [])
+  const requests: CitationData[] = input.cites.flatMap((cite, index) => {
+    const planned = plan[index]!
+    if (planned.own !== undefined) {
+      // The work is not cited by the processor, but it is a work of the document.
+      for (const work of cite.works) uncited.add(work.key)
+      return []
+    }
+    return [
+      {
+        citationID: `c${index}`,
+        citationItems: cite.works.map((work, at) => {
+          const place = work.supplement === null ? null : readSupplement(work.supplement)
+          // The writer's words before it stand for themselves; the processor only learns of them.
+          const prefix = work.prefix !== '' ? work.prefix : at === 0 && cite.led ? `${LED} ` : ''
+          return {
+            id: work.key,
+            ...(place?.locator ? { locator: place.locator, label: place.label ?? 'page' } : {}),
+            ...(prefix !== '' ? { prefix } : {}),
+            ...(place && place.suffix !== '' ? { suffix: place.suffix } : {}),
+          }
+        }),
+        properties: {
+          noteIndex: cite.inNote || makesNote(cite, index) ? NOTE_BASE + cite.unit : 0,
+          ...(planned.mode ? { mode: planned.mode } : {}),
+        },
+      },
+    ]
+  })
+  const done = engine.rebuildProcessorState(requests, 'ezetta', [...uncited])
+  if (uncited.size > 0) engine.updateUncitedItems([...uncited])
+  const byId = new Map(done.map(([id, , text]) => [id, text]))
+  const [before, after] = [layoutAffix(input.style, 'prefix'), layoutAffix(input.style, 'suffix')]
+
+  const cites = input.cites.map((cite, index): FormattedCite => {
+    const planned = plan[index]!
+    if (planned.own !== undefined)
+      return { lead: [], runs: [{ t: planned.own }], note: false, unit: 0, work: null }
+    const made = makesNote(cite, index)
+    // The mark that stood for the writer's words goes, with its space.
+    let runs = runsOf((byId.get(`c${index}`) ?? '').replace(LED_MARK, ''))
+    // In the writer's own note the citation is a part of the writer's sentence: what a style with
+    // footnotes puts around a whole note (its full stop) is the writer's to write.
+    if (cite.inNote && notes) runs = without(without(runs, after, 'end'), before, 'start')
+    if (made) runs = capitalized(runs)
+    const lead = planned.lead === undefined ? '' : made ? planned.lead : `${planned.lead} `
+    return {
+      lead: lead === '' ? [] : [{ t: lead }],
+      runs: withNoteNumbers(runs),
+      note: made,
+      unit: cite.unit,
+      work: null,
+    }
+  })
+
+  engine.setOutputFormat('ezetta')
+  const list = engine.makeBibliography()
+  let works: FormattedWorks | null = null
+  if (list) {
+    const [params, texts] = list
+    const entries = texts
+      .map((text, index) => ({
+        key: String(params.entry_ids[index]?.[0] ?? ''),
+        runs: withNoteNumbers(runsOf(text.replace(/\s+$/, ''))),
+      }))
+      .filter((entry) => !input.unlisted?.has(entry.key) && entry.runs.length > 0)
+    if (entries.length > 0)
+      works = {
+        entries,
+        hanging: Boolean(params.hangingindent),
+        numbered: Boolean(params['second-field-align']),
+      }
+  }
+  const inList = new Set(works?.entries.map((entry) => entry.key))
+  input.cites.forEach((cite, index) => {
+    cites[index]!.work = cite.works.find((work) => inList.has(work.key))?.key ?? null
+  })
+  return { cites, works, notes }
+}

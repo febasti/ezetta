@@ -183,6 +183,15 @@ Chicago Manual of Style, notes and bibliography, a citation style
   3.0, https://creativecommons.org/licenses/by-sa/3.0/
   https://github.com/citation-style-language/styles
 
+Citation styles and language files of the Citation Style Language (resources/templates/csl/)
+  The styles apa, chicago-author-date, chicago-notes-bibliography, harvard-cite-them-right, ieee,
+  modern-language-association, nature, nlm-citation-sequence and universitat-freiburg-geschichte,
+  and the language files for German and English, unchanged. By the contributors of the Citation
+  Style Language project, each named in its file. Creative Commons Attribution-ShareAlike 3.0,
+  https://creativecommons.org/licenses/by-sa/3.0/
+  https://github.com/citation-style-language/styles
+  https://github.com/citation-style-language/locales
+
 Electron and Chromium (the app's shell)
   Electron is MIT licensed. Chromium and the components it includes carry their own licenses.
   The files LICENSE.electron.txt and LICENSES.chromium.html that come with the app name them all.
@@ -1249,6 +1258,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+------------------------------------------------------------------------------
+
+citeproc 2.4.63 (CPAL-1.0 OR AGPL-1.0)
+
+Copyright (c) 2009-2019 Frank Bennett
+
+	This program is free software: you can redistribute it and/or
+	modify it under EITHER
+
+      * the terms of the Common Public Attribution License (CPAL) as
+	    published by the Open Source Initiative, either version 1 of
+	    the CPAL, or (at your option) any later version; OR
+
+      * the terms of the GNU Affero General Public License (AGPL)
+        as published by the Free Software Foundation, either version
+        3 of the AGPL, or (at your option) any later version.
+
+	This program is distributed in the hope that it will be useful,
+	but WITHOUT ANY WARRANTY; without even the implied warranty of
+	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+	Affero General Public License for more details.
+
+	You should have received copies of the Common Public Attribution
+    License and of the GNU Affero General Public License along with
+    this program.  If not, see <https://opensource.org/licenses/> or
+    <http://www.gnu.org/licenses/> respectively.
 
 ------------------------------------------------------------------------------
 

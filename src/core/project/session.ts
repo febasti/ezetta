@@ -4,6 +4,8 @@ import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
 import { buildTypstProject } from '../export/typstProject'
+import type { DocumentCitations } from '../cite/marks'
+import { citeDocument } from '../cite/document'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
@@ -1063,7 +1065,15 @@ export class ProjectSession {
     profile: ExportProfile,
     template: BuildInput['template'],
     prelude: string,
-    options: { write: boolean; selection?: ExportSelection },
+    options: {
+      write: boolean
+      selection?: ExportSelection
+      /**
+       * A trial: the citations are formatted by the app with this citation style (a CSL file's
+       * text) and these language files, and not by the compiler.
+       */
+      citeproc?: { style: string; locales: Readonly<Record<string, string>> }
+    },
   ): Promise<Outcome<PreparedExport>> {
     const selection = options.selection
     return this.serial(async () => {
@@ -1076,7 +1086,27 @@ export class ProjectSession {
         // writer's file is never changed. With nothing cited that the file has, there is none (the
         // compiler would still print its heading).
         let bibliography: string | null = null
-        const copy = await this.bibliographyCopy(known, citedKeys)
+        const copy = options.citeproc ? null : await this.bibliographyCopy(known, citedKeys)
+        let formatted: DocumentCitations | undefined
+        if (options.citeproc) {
+          const sources: string[] = []
+          for (const path of this.manifest.project.bibliography) {
+            const text = await this.readBibliographyText(path)
+            if (text !== null) sources.push(text)
+          }
+          // The Titelei's texts stand before the sheets.
+          formatted = citeDocument({
+            sheets: [
+              ...checked.filter((s) => !sheets.includes(s)),
+              ...checked.filter((s) => sheets.includes(s)),
+            ],
+            bibliography: sources.join('\n\n'),
+            works: known,
+            style: options.citeproc.style,
+            locales: options.citeproc.locales,
+            language: this.manifest.project.language,
+          })
+        }
         if (copy !== null) {
           if (options.write) await this.fs.writeFileAtomic(`${BUILD_DIR}/bibliography.bib`, copy)
           bibliography = `/${BUILD_DIR}/bibliography.bib`
@@ -1094,6 +1124,7 @@ export class ProjectSession {
           blockQuoteMarks: this.manifest.quotes.blockMarks,
           quoteStyle: this.manifest.quotes.style,
           ...(selection ? { selection } : {}),
+          ...(formatted ? { cited: formatted } : {}),
         })
         if (options.write)
           for (const file of output.files) await this.fs.writeFileAtomic(file.path, file.content)

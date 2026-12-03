@@ -1,0 +1,360 @@
+import { readFileSync } from 'node:fs'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cslLibrary } from '@core/bib/csl'
+import { citeDocument } from '@core/cite/document'
+import type { CiteRequest, Run } from '@core/cite/format'
+import { formatCitations } from '@core/cite/format'
+import { defaultProfile } from '@core/export/profile'
+import type { ExportProfile } from '@core/export/profile'
+import { ProjectSession } from '@core/project/session'
+import { createExporter, loadTemplates, spawnCompiler, spawnEvaluator } from './exporter'
+import { findTypst } from './mathRenderer'
+import type { ProjectHost } from './projectHost'
+import { createRootedFs } from './rootedFs'
+
+/**
+ * The trial in which the app formats the citations itself, with citeproc-js and a CSL style, and
+ * the template sets them from data: what the styles make of the citations, and that the compiler
+ * sets the result (the tests at the end need Typst).
+ */
+
+const csl = (name: string): string => readFileSync(resolve('templates/csl', name), 'utf8')
+const locales = {
+  'de-DE': csl('locales-de-DE.xml'),
+  'en-US': csl('locales-en-US.xml'),
+}
+const BIB = [
+  '@book{kant, author={Kant, Immanuel}, title={Kritik der reinen Vernunft}, editor={Timmermann, Jens}, year={1998}, publisher={Meiner}, location={Hamburg}, langid={ngerman}}',
+  '@book{arendt, author={Arendt, Hannah}, title={Vita activa oder Vom tätigen Leben}, year={1960}, publisher={Kohlhammer}, location={Stuttgart}, langid={ngerman}}',
+  '@incollection{weber, author={Weber, Max}, title={Wissenschaft als Beruf}, booktitle={Gesammelte Aufsätze}, editor={Winckelmann, Johannes}, pages={582--613}, year={1988}, publisher={Mohr}, location={Tübingen}, langid={ngerman}}',
+  '@book{bibel, title={Die Bibel}, year={2016}, publisher={Bibelwerk}, location={Stuttgart}, options={skipbib}, langid={ngerman}}',
+].join('\n')
+const KEYS = new Set(['kant', 'arendt', 'weber', 'bibel'])
+/** A style that names the footnote of the first mention: "Kant (wie Anm. 3), S. 7." */
+const ANM_STYLE = `<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0" default-locale="de-DE">
+  <info><title>wie Anm.</title><id>anm</id><updated>2026-12-03T00:00:00+00:00</updated></info>
+  <citation><layout delimiter="; " suffix=".">
+    <choose>
+      <if position="subsequent">
+        <names variable="author"><name form="short"/></names>
+        <group prefix=" (" suffix=")"><text value="wie Anm. "/><text variable="first-reference-note-number"/></group>
+      </if>
+      <else><names variable="author"><name/></names><text variable="title" prefix=": "/></else>
+    </choose>
+    <group prefix=", "><label variable="locator" form="short" suffix=" "/><text variable="locator"/></group>
+  </layout></citation>
+  <bibliography><layout><text variable="title"/></layout></bibliography>
+</style>`
+const library = cslLibrary(BIB, KEYS, 'de')
+
+const text = (runs: Run[]): string => runs.map((run) => run.t).join('')
+const work = (key: string, supplement: string | null = null, prefix = '') => ({
+  key,
+  supplement,
+  prefix,
+})
+const inText = (unit: number, ...works: CiteRequest['works']): CiteRequest => ({
+  works,
+  form: null,
+  unit,
+  inNote: false,
+  led: false,
+})
+const format = (style: string, cites: CiteRequest[]) =>
+  formatCitations({
+    style: csl(style),
+    locales,
+    language: 'de',
+    items: library.items,
+    cites,
+    unlisted: library.unlisted,
+  })
+
+describe('formatCitations', () => {
+  it('sets a style with footnotes: the first mention, the same place again, words around', () => {
+    const { cites, notes } = format('universitat-freiburg-geschichte.csl', [
+      inText(1, work('kant', 'S. 5')),
+      inText(2, work('kant', 'S. 6', 'vgl. ')),
+      inText(3, work('weber', 'S. 590', 'vgl. '), work('arendt', 'S. 2', 'anders ')),
+      inText(4, work('kant', 'S. 11, dort weitere Belege')),
+      inText(5, work('kant', 'S. 12')),
+    ])
+    expect(notes).toBe(true)
+    expect(cites.map((cite) => cite.note)).toEqual([true, true, true, true, true])
+    expect(cites.map((cite) => text(cite.runs))).toEqual([
+      'Kant, Immanuel: Kritik der reinen Vernunft, hg. von Timmermann, Jens, Hamburg 1998, S. 5.',
+      'Vgl. ebd., S. 6.',
+      'Vgl. Weber, Max: Wissenschaft als Beruf, in: Winckelmann, Johannes (Hg.): Gesammelte Aufsätze, Tübingen 1988, S. 582–613, S. 590; anders Arendt, Hannah: Vita activa oder Vom tätigen Leben, Stuttgart 1960, S. 2.',
+      'Kant: Kritik der reinen Vernunft, S. 11, dort weitere Belege.',
+      'Ebd., S. 12.',
+    ])
+    expect(cites[0]!.runs[0]).toEqual({ t: 'Kant, Immanuel', b: true })
+  })
+
+  it('sets a citation in the writer’s own footnote as a part of the writer’s sentence', () => {
+    const inNote = (unit: number, led: boolean, ...works: CiteRequest['works']): CiteRequest => ({
+      works,
+      form: null,
+      unit,
+      inNote: true,
+      led,
+    })
+    const { cites } = format('universitat-freiburg-geschichte.csl', [
+      inNote(1, false, work('kant', 'S. 5')),
+      inNote(2, true, work('kant', 'S. 6')),
+      inNote(3, false, work('kant', 'S. 7')),
+    ])
+    expect(cites.map((cite) => cite.note)).toEqual([false, false, false])
+    expect(cites.map((cite) => text(cite.runs))).toEqual([
+      'Kant, Immanuel: Kritik der reinen Vernunft, hg. von Timmermann, Jens, Hamburg 1998, S. 5',
+      'ebd., S. 6',
+      'Ebd., S. 7',
+    ])
+  })
+
+  it('prints the kind of place as the style has it', () => {
+    const chicago = format('chicago-notes-bibliography.csl', [
+      inText(1, work('kant', 'S. 5')),
+      inText(2, work('bibel', 'V. 3,16')),
+      inText(3, work('arendt', 'Z. 12')),
+    ])
+    expect(chicago.cites.map((cite) => text(cite.runs).split(', ').at(-1))).toEqual([
+      '5.',
+      '3,16.',
+      'Zeile 12.',
+    ])
+    const apa = format('apa.csl', [inText(0, work('kant', 'Kap. 3'))])
+    expect(apa.notes).toBe(false)
+    expect(apa.cites[0]).toMatchObject({ note: false })
+    expect(text(apa.cites[0]!.runs)).toBe('(Kant, 1998, Kapitel 3)')
+  })
+
+  it('lists the works in the style’s order, without those that stay out of the list', () => {
+    const { works } = format('chicago-notes-bibliography.csl', [
+      inText(1, work('weber')),
+      inText(2, work('kant')),
+      inText(3, work('bibel', 'V. 1')),
+    ])
+    expect(works!.entries.map((entry) => entry.key)).toEqual(['kant', 'weber'])
+    expect(works!.hanging).toBe(true)
+    expect(text(works!.entries[0]!.runs)).toBe(
+      'Kant, Immanuel. Kritik der reinen Vernunft. Herausgegeben von Jens Timmermann. Meiner, 1998.',
+    )
+    expect(works!.entries[0]!.runs[1]).toEqual({ t: 'Kritik der reinen Vernunft', i: true })
+  })
+
+  it('numbers the works for a style that cites by number', () => {
+    const { cites, works } = format('ieee.csl', [inText(0, work('weber')), inText(0, work('kant'))])
+    expect(cites.map((cite) => text(cite.runs))).toEqual(['[1]', '[2]'])
+    expect(works!.numbered).toBe(true)
+    expect(works!.entries[0]!.runs[0]).toEqual({ t: '[1]', part: 'left' })
+  })
+
+  it('names the footnote of the first mention as a number the template counts again', () => {
+    const { cites } = formatCitations({
+      style: ANM_STYLE,
+      locales,
+      language: 'de',
+      items: library.items,
+      cites: [
+        inText(3, work('kant', 'S. 5')),
+        inText(4, work('arendt')),
+        inText(9, work('kant', 'S. 7')),
+      ],
+    })
+    expect(text(cites[2]!.runs)).toBe('Kant (wie Anm. 3), S. 7.')
+    expect(cites[2]!.runs).toContainEqual({ t: '3', ref: 3 })
+  })
+
+  it('writes a name or a year in a sentence itself where the style cannot', () => {
+    const say = (form: string, key = 'kant', supplement: string | null = null): CiteRequest => ({
+      works: [work(key, supplement)],
+      form,
+      unit: form === 'prose' ? 1 : 0,
+      inNote: false,
+      led: false,
+    })
+    const notes = format('universitat-freiburg-geschichte.csl', [
+      say('prose', 'kant', 'S. 5'),
+      say('author', 'weber'),
+      say('year', 'arendt'),
+    ])
+    expect(notes.cites[0]).toMatchObject({ lead: [{ t: 'Kant' }], note: true })
+    expect(text(notes.cites[0]!.runs)).toMatch(/^Kant, Immanuel: Kritik der reinen Vernunft/)
+    expect(notes.cites.slice(1).map((cite) => [text(cite.runs), cite.note])).toEqual([
+      ['Weber', false],
+      ['1960', false],
+    ])
+    // The works that are only named are in the list all the same.
+    expect(notes.works!.entries.map((entry) => entry.key)).toEqual(['arendt', 'kant', 'weber'])
+
+    const numbers = format('ieee.csl', [say('prose')])
+    expect(numbers.cites[0]).toMatchObject({ lead: [{ t: 'Kant ' }], note: false })
+    expect(text(numbers.cites[0]!.runs)).toBe('[1]')
+
+    const apa = format('apa.csl', [say('prose', 'kant', 'S. 5'), say('author'), say('year')])
+    expect(apa.cites.map((cite) => text([...cite.lead, ...cite.runs]))).toEqual([
+      'Kant (1998, S. 5)',
+      'Kant',
+      '1998',
+    ])
+  })
+})
+
+describe('citeDocument', () => {
+  it('counts the footnotes of the document: the writer’s own, and those the style makes', () => {
+    const sheets = [
+      {
+        path: 'a.typ',
+        text: 'Eins.#footnote[Nur Worte.] Zwei @kant[S. 5]. Drei.#footnote[Vgl. @kant[S. 6].]',
+      },
+      {
+        path: 'b.typ',
+        text: 'Vier #cite(<weber>, form: "year"), fünf @kant[S. 9] und nichts #cite(<arendt>, form: none).',
+      },
+    ]
+    const { places, formatted } = citeDocument({
+      sheets,
+      bibliography: BIB,
+      works: KEYS,
+      style: csl('universitat-freiburg-geschichte.csl'),
+      locales,
+      language: 'de',
+    })
+    expect(formatted.cites.map((cite) => [cite.unit, cite.note, text(cite.runs)])).toEqual([
+      [
+        2,
+        true,
+        'Kant, Immanuel: Kritik der reinen Vernunft, hg. von Timmermann, Jens, Hamburg 1998, S. 5.',
+      ],
+      [3, false, 'ebd., S. 6'],
+      [0, false, '1988'],
+      [4, true, 'Ebd., S. 9.'],
+    ])
+    // The writer's note that holds a citation gets a label; the one that prints nothing a place of its own.
+    expect(places.get('a.typ')!.notes).toEqual([{ at: sheets[0]!.text.length, unit: 3 }])
+    expect(places.get('b.typ')!.cites.map((cite) => cite.index)).toEqual([2, 3, null])
+    expect(formatted.works!.entries.map((entry) => entry.key)).toEqual(['arendt', 'kant', 'weber'])
+  })
+})
+
+const binary = findTypst({ override: process.env['EZETTA_TYPST'] })
+const installed = binary !== 'typst'
+const TEMPLATES = resolve('templates')
+
+let dir: string | null = null
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  if (dir) await rm(dir, { recursive: true, force: true })
+  dir = null
+})
+
+/** A project with one sheet, exported with the trial on; `style` is a CSL text in place of the profile's. */
+async function exported(
+  sheet: string,
+  profile: ExportProfile,
+  style?: string,
+): Promise<{ diagnostics: unknown; evaluate: <T>(code: string) => Promise<T> }> {
+  dir = await mkdtemp(join(tmpdir(), 'ez-citeproc-'))
+  const root = join(dir, 'Arbeit')
+  await mkdir(join(root, 'content'), { recursive: true })
+  const fs = createRootedFs(root, () => Promise.resolve())
+  const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
+  if (!created.ok) throw new Error('no project')
+  await writeFile(join(root, 'content', 'belege.typ'), sheet)
+  await writeFile(join(root, 'library.bib'), BIB)
+  const opened = await ProjectSession.open(fs)
+  if (!opened.ok) throw new Error('not opened')
+  vi.stubEnv('EZETTA_CITEPROC', '1')
+  if (style) {
+    await writeFile(join(dir, 'style.csl'), style)
+    vi.stubEnv('EZETTA_CITEPROC_STYLE', join(dir, 'style.csl'))
+  }
+  const exporter = createExporter({
+    host: { session: () => opened.value, root } as unknown as ProjectHost,
+    templatesDir: TEMPLATES,
+    compiler: spawnCompiler(binary),
+    evaluate: spawnEvaluator(binary),
+    available: () => Promise.resolve(installed),
+    pickSavePath: () => Promise.resolve(null),
+    log: () => undefined,
+  })
+  const done = await exporter.preview(profile)
+  expect(done).toMatchObject({ ok: true })
+  return {
+    diagnostics: done.diagnostics,
+    evaluate: async <T>(code: string): Promise<T> => {
+      const run = await spawnEvaluator(binary)(root, code, {
+        fontPaths: [join(TEMPLATES, 'fonts')],
+      })
+      expect(run.code).toBe(0)
+      return JSON.parse(run.stdout) as T
+    },
+  }
+}
+
+const SHEET = [
+  '= Belege',
+  '',
+  'Im Text @kant[S. 5]. Mit Worten #[vgl. @weber[S. 590]; anders @arendt[S. 2]].',
+  '',
+  'In einer Fußnote.#footnote[Vgl. @kant[S. 6]; anders @arendt[S. 3].] Im Satz sagt #cite(<weber>, form: "prose") es.',
+  '',
+  '#quote(block: true, attribution: [@kant[S. 7]])[Ein Zitat mit seiner Quelle.]',
+].join('\n')
+/** The writer's note, and four the style makes: two in the text, the name in the sentence, the quote's source. */
+const NOTES = 5
+
+describe.skipIf(!installed)('citations formatted by the app, with the real Typst compiler', () => {
+  it(
+    'are set by every template, with no citation left to the compiler',
+    { timeout: 240_000 },
+    async () => {
+      const { templates } = await loadTemplates(TEMPLATES)
+      for (const { info } of templates) {
+        const { diagnostics, evaluate } = await exported(SHEET, {
+          ...defaultProfile('chicago-notes'),
+          template: info.id,
+        })
+        expect(diagnostics, info.id).toEqual([])
+        expect(
+          await evaluate('(query(footnote).len(), query(cite).len(), query(<ezetta-works>).len())'),
+          info.id,
+        ).toEqual([NOTES, 0, 1])
+        if (dir) await rm(dir, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it('are set in the text by a style without footnotes', { timeout: 60_000 }, async () => {
+    const { diagnostics, evaluate } = await exported(SHEET, {
+      ...defaultProfile('apa-7'),
+      template: 'monographie',
+    })
+    expect(diagnostics).toEqual([])
+    expect(await evaluate('query(footnote).len()')).toBe(1)
+  })
+
+  it('name another footnote by the number the document gives it', { timeout: 60_000 }, async () => {
+    // A comment that is printed as a footnote is one the app's count does not know: the note of
+    // the first mention is the second of the document, not the first.
+    const sheet = 'Davor./* ein Kommentar */ Eins @kant[S. 5]. Zwei @arendt. Drei @kant[S. 7].'
+    for (const template of ['monographie', 'tufte']) {
+      const { diagnostics, evaluate } = await exported(
+        sheet,
+        { ...defaultProfile('chicago-notes'), template, comments: 'footnote' },
+        ANM_STYLE,
+      )
+      expect(diagnostics, template).toEqual([])
+      expect(
+        await evaluate('query(<ezetta-fn-1>).map(note => counter(footnote).at(note.location()))'),
+        template,
+      ).toEqual([[2]])
+      if (dir) await rm(dir, { recursive: true, force: true })
+    }
+  })
+})

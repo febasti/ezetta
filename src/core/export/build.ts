@@ -29,6 +29,8 @@ import { parseStyle, styleToTypst } from './style'
 import type { ResolvedStyle } from './style'
 import { referenceStyleOf } from './numbering'
 import type { HeadingNumbering, SupplementOverrides } from './numbering'
+import type { DocumentCitations } from '../cite/marks'
+import { CITATIONS_FILE, WORKS_LABEL } from '../cite/marks'
 import { inFootnoteStyleOf, isNoteStyle, typstStyleFor } from './styles'
 import { resolveOptions } from './template'
 import type { OptionValues, TemplateInfo } from './template'
@@ -95,6 +97,12 @@ export interface BuildInput {
    * still the whole export, which the numbers are counted from. Without it, all of them.
    */
   selection?: ExportSelection
+  /**
+   * The citations as the app formatted them (a trial: citeproc-js in place of the compiler's own
+   * citations). The sheets' copies then hold marks, and the template sets them and the list of
+   * works from the data; the compiler gets no bibliography.
+   */
+  cited?: DocumentCitations
 }
 
 export interface ExportFile {
@@ -154,6 +162,7 @@ function metaLiteral(
   binding: string | null,
   citationStyle: string,
   works: readonly string[],
+  cited: DocumentCitations | undefined,
 ): string {
   const authors = titelei.authors.filter((author) => author.name !== '')
   const subtitle = titelei.subtitle
@@ -170,6 +179,7 @@ function metaLiteral(
     'note_citations',
     'footnote_cite_style',
     'cite_keys',
+    'citations',
   ]
   const parts = TITELEI_SLOTS.filter((slot) => titelei.parts.some((part) => part.slot === slot))
   const inFootnote = inFootnoteStyleOf(citationStyle)
@@ -193,14 +203,18 @@ function metaLiteral(
     ...(binding !== null ? [`binding: ${binding}`] : []),
     // The citation style puts citations in footnotes: the source of a block quote then always follows
     // its last word, where the note's number belongs.
-    ...(isNoteStyle(citationStyle) ? ['note_citations: true'] : []),
+    ...((cited ? cited.formatted.notes : isNoteStyle(citationStyle))
+      ? ['note_citations: true']
+      : []),
     // And a citation in a footnote the writer wrote is set as text, by this file beside the engine.
-    ...(inFootnote ? [`footnote_cite_style: ${typstString(inFootnote)}`] : []),
+    ...(inFootnote && !cited ? [`footnote_cite_style: ${typstString(inFootnote)}`] : []),
     // With such a style the engine has to know which references name a work, for the notes in the
     // margin. The comma makes one key a list too.
-    ...(isNoteStyle(citationStyle) && works.length > 0
+    ...(isNoteStyle(citationStyle) && works.length > 0 && !cited
       ? [`cite_keys: (${works.map(typstString).join(', ')},)`]
       : []),
+    // The citations as the app formatted them: the template sets them from this file.
+    ...(cited ? [`citations: json(${typstString(CITATIONS_FILE)})`] : []),
     `version: ${typstString(oneLine(titelei.version))}`,
     ...(titelei.date !== '' ? [`date_text: ${typstString(dayText(titelei.date))}`] : []),
     `parts: (${parts.map((slot) => `${slot}: include ${typstString(`content/${partFile(slot)}`)}`).join(', ')}${parts.length === 0 ? ':' : ''})`,
@@ -261,7 +275,7 @@ export interface CleanedTexts {
  * and listings have no number.
  */
 export function cleanTexts(
-  input: Pick<BuildInput, 'sheets' | 'works' | 'titelei' | 'selection'>,
+  input: Pick<BuildInput, 'sheets' | 'works' | 'titelei' | 'selection' | 'cited'>,
   options: Pick<PreprocessOptions, 'marks' | 'comments' | 'headingText' | 'standard' | 'elsewhere'>,
 ): CleanedTexts {
   const problems: SheetProblem[] = []
@@ -293,14 +307,17 @@ export function cleanTexts(
   const works = input.works
   const unknownWork = works ? (key: string) => !works.has(key) && !labels.has(key) : undefined
 
-  const prepare = (text: string) =>
-    preprocessSheet(text, {
+  const prepare = (text: string, path?: string) => {
+    const cited = path === undefined ? undefined : input.cited?.places.get(path)
+    return preprocessSheet(text, {
       ...options,
       ...(unknownWork ? { unknownWork } : {}),
       unnumbered: (label) => unnumbered.has(label),
+      ...(cited ? { cited } : {}),
     })
+  }
   const clean = (text: string, shown: string): string => {
-    const done = prepare(text)
+    const done = prepare(text, shown)
     for (const problem of done.problems)
       problems.push({
         sheet: shown,
@@ -388,21 +405,33 @@ export function buildExport(input: BuildInput): BuildOutput {
     `// Project: ${oneLine(input.title)}`,
     '#import "prelude.typ": *',
     '#import "template/lib.typ": project',
-    `#show: project.with(${metaLiteral(input.title, input.language, options, titelei, profile.binding !== undefined ? checkBinding(profile.binding) : null, profile.citationStyle, input.bibliography ? [...(input.works ?? [])] : [])})`,
+    `#show: project.with(${metaLiteral(input.title, input.language, options, titelei, profile.binding !== undefined ? checkBinding(profile.binding) : null, profile.citationStyle, input.bibliography ? [...(input.works ?? [])] : [], input.cited)})`,
     ...[quoteStyleSetRule(input.quoteStyle ?? 'auto')].filter((rule) => rule !== null),
     ...(input.blockQuoteMarks ? ['#set quote(quotes: true)'] : []),
     '',
     // A paragraph break between sheets, so the last paragraph of one is not joined to the next.
     includes.join('\n#parbreak()\n'),
-    ...(input.bibliography
-      ? [
-          '',
-          `#bibliography(${typstString(input.bibliography)}, title: ${typstString(bibliographyTitleOf(style, input.language))}, style: ${typstString(typstStyleFor(profile.citationStyle))})`,
-        ]
-      : []),
+    ...(input.cited
+      ? input.cited.formatted.works
+        ? [
+            '',
+            `#metadata((title: ${typstString(bibliographyTitleOf(style, input.language))}))<${WORKS_LABEL}>`,
+          ]
+        : []
+      : input.bibliography
+        ? [
+            '',
+            `#bibliography(${typstString(input.bibliography)}, title: ${typstString(bibliographyTitleOf(style, input.language))}, style: ${typstString(typstStyleFor(profile.citationStyle))})`,
+          ]
+        : []),
     '',
   ].join('\n')
 
+  if (input.cited)
+    files.push({
+      path: `${BUILD_DIR}/${CITATIONS_FILE}`,
+      content: JSON.stringify(input.cited.formatted),
+    })
   files.push(
     { path: MAIN_FILE, content: main },
     { path: `${BUILD_DIR}/prelude.typ`, content: input.prelude },

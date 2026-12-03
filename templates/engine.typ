@@ -1143,6 +1143,8 @@
   // A link to a place in the text (a cross-reference to a heading) is set as the references are,
   // a link to the web as the links are.
   show link: it => {
+    // A citation's link to its work is no link of the writer's: it keeps the citation's look.
+    if it.at("label", default: none) == <ezetta-cite-link> { return it }
     let l = if type(it.dest) == label { style.references } else { style.link }
     set text(..text-args(l))
     let shown = if l.at("fill", default: none) != none { highlight(fill: l.fill, it) } else { it }
@@ -1154,6 +1156,70 @@
     set text(..text-args(c))
     let shown = if c.fill != none { highlight(fill: c.fill, it) } else { it }
     if c.underline { underline(shown) } else { shown }
+  }
+  // Citations the app formatted itself (a trial, `core/cite/`): a sheet has a mark in place of each
+  // citation, and `meta.citations` the pieces of text of each, with what is italic or bold. Nothing
+  // of it is markup: a title or a name is printed as it is. A style with footnotes says which of
+  // them is a note of its own; in a footnote the writer wrote, a citation is a part of the text.
+  let cited = meta.at("citations", default: none)
+  let cite-piece(r) = {
+    let body = if "ref" in r {
+      // The number of another footnote ("wie Anm. 3"), counted again where the document is set.
+      context {
+        let found = query(label("ezetta-fn-" + str(r.ref)))
+        if found.len() == 0 { r.t } else { numbering(fn-format, ..counter(footnote).at(found.first().location())) }
+      }
+    } else { [#r.t] }
+    if r.at("i", default: false) { body = text(style: "italic", body) }
+    if r.at("b", default: false) { body = text(weight: "bold", body) }
+    if r.at("sc", default: false) { body = smallcaps(body) }
+    if r.at("u", default: false) { body = underline(body) }
+    if r.at("sup", default: false) { body = super(body) }
+    if r.at("sub", default: false) { body = sub(body) }
+    if "url" in r { body = link(r.url, body) }
+    body
+  }
+  let cite-pieces(list) = list.map(cite-piece).join()
+  let cite-look(body) = {
+    let c = style.citations
+    set text(..text-args(c))
+    let shown = if c.fill != none { highlight(fill: c.fill, body) } else { body }
+    if c.underline { underline(shown) } else { shown }
+  }
+  show <ezetta-cite>: it => {
+    let one = cited.cites.at(it.value)
+    // The citation leads to its work in the list, if the work is listed.
+    let body = context {
+      let work = if one.work == none { () } else { query(label("ezetta-work-" + one.work)) }
+      if work.len() == 0 { cite-pieces(one.runs) } else [#link(work.first().location(), cite-pieces(one.runs))<ezetta-cite-link>]
+    }
+    // In a sentence, the author's name stands before it ("Kant" and the note, "Kant [1]").
+    cite-look({
+      cite-pieces(one.lead)
+      if one.note [#footnote(body)#label("ezetta-fn-" + str(one.unit))] else { body }
+    })
+  }
+  // The list of works: its heading is one of the chapters', its entries have the template's type,
+  // indent and space; a style that numbers its works has the numbers in a column of their own.
+  show <ezetta-works>: it => {
+    let w = cited.works
+    heading(numbering: none, it.value.title)
+    set text(..text-args(bib))
+    set par(first-line-indent: 0pt)
+    let gap = bib.entry_spacing
+    let hanging = if not w.hanging { 0pt } else if bib.hanging_indent != none { bib.hanging_indent } else { 1.5em }
+    let entry(e, part: none) = [#cite-pieces(e.runs.filter(r => r.at("part", default: none) == part))]
+    let marked(e, body) = [#block(width: 100%, body)#label("ezetta-work-" + e.key)]
+    spaced(bib.line_height, context {
+      let space = if gap != none { gap } else { par.spacing }
+      if w.numbered {
+        grid(columns: (auto, 1fr), column-gutter: 0.65em, row-gutter: space,
+          ..w.entries.map(e => (entry(e, part: "left"), marked(e, entry(e)))).flatten())
+      } else {
+        set block(spacing: space)
+        for e in w.entries { marked(e, par(hanging-indent: hanging, cite-pieces(e.runs))) }
+      }
+    })
   }
   // A reference to a figure, a table or a formula is set as the references are; a citation is not.
   show ref: it => {

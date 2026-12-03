@@ -4,5 +4,10 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },
-  "include": ["tests/e2e/**/*", "tests/perf/**/*", "src/renderer/env.d.ts"]
+  "include": [
+    "tests/e2e/**/*",
+    "tests/perf/**/*",
+    "src/renderer/env.d.ts",
+    "src/core/cite/citeproc.d.ts"
+  ]
 }

@@ -1,6 +1,8 @@
 import type { Tree } from '@lezer/common'
 import { parseArgs, typstString } from '../typst/args'
 import { hasWords } from '../typst/captions'
+import type { SheetPlaces } from '../cite/marks'
+import { CITE_LABEL, noteLabel } from '../cite/marks'
 import { citationOverview } from '../typst/citations'
 import { DIVIDER_MARKER, scanDividers } from '../typst/dividers'
 import { layoutOf, placedMarker } from '../typst/figureLayout'
@@ -59,6 +61,12 @@ export interface PreprocessOptions {
    * (escaped text, no link), or null for a label that is not in such a sheet (`selection.ts`).
    */
   elsewhere?: (label: string, supplement: string | null) => string | null
+  /**
+   * The sheet's citations are formatted by the app (`cite/document.ts`): each becomes a mark the
+   * template sets from the data, and a footnote of the writer's that holds one gets a label, so
+   * that another citation can name its number.
+   */
+  cited?: SheetPlaces
 }
 
 export type Problem =
@@ -208,6 +216,17 @@ export function preprocessSheet(
           // The line breaks of a `#cite(…)` over several lines stay, so the lines keep their numbers.
           insert: `${unknown(key)}${breaksIn(text.slice(from, to))}`,
         })
+
+  if (options.cited) {
+    for (const cite of options.cited.cites)
+      edits.push({
+        from: cite.from,
+        to: cite.to,
+        insert: `${cite.index === null ? '' : `#metadata(${cite.index})<${CITE_LABEL}>`}${breaksIn(text.slice(cite.from, cite.to))}`,
+      })
+    for (const note of options.cited.notes)
+      edits.push({ from: note.at, to: note.at, insert: `<${noteLabel(note.unit)}>` })
+  }
 
   // A figure of any kind whose caption has no words: not numbered, and without the empty caption.
   parsed.iterate({

@@ -314,3 +314,25 @@ describe('for a template that is not the app’s', () => {
     expect(text).toContain('[\\[fehlt?\\]]')
   })
 })
+
+describe('citations the app formatted itself', () => {
+  it('puts a mark in place of each, and a label behind a note that holds one', () => {
+    const input = 'Eins @kant[S. 5] und #cite(<a>,\n  form: none).#footnote[Vgl. @kant.] Ende.\n'
+    const note = input.indexOf('#footnote')
+    const { text } = run(input, {
+      cited: {
+        cites: [
+          { from: input.indexOf('@kant'), to: input.indexOf(' und'), index: 0 },
+          { from: input.indexOf('#cite'), to: input.indexOf('.#footnote'), index: null },
+          { from: input.lastIndexOf('@kant'), to: input.lastIndexOf('@kant') + 5, index: 1 },
+        ],
+        notes: [{ at: input.indexOf(' Ende'), unit: 2 }],
+      },
+    })
+    expect(text).toBe(
+      'Eins #metadata(0)<ezetta-cite> und \n.#footnote[Vgl. #metadata(1)<ezetta-cite>.]<ezetta-fn-2> Ende.\n',
+    )
+    expect(note).toBeGreaterThan(0)
+    expect(lines(text)).toBe(lines(input))
+  })
+})

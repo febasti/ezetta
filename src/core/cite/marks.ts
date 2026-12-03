@@ -1,0 +1,27 @@
+import type { Formatted } from './format'
+
+/**
+ * What the export and the template share of the citations the app formats itself: the places in a
+ * sheet, the names of the marks, the file of the data. It imports no code of the formatter, so
+ * that what only needs these names does not carry the citation processor.
+ */
+
+export interface SheetPlaces {
+  /** Each citation's extent in the sheet, and its place in the data; null for one that prints nothing. */
+  cites: { from: number; to: number; index: number | null }[]
+  /** The writer's footnotes that hold citations: where each ends, and its number in the app's count. */
+  notes: { at: number; unit: number }[]
+}
+
+export interface DocumentCitations {
+  places: Map<string, SheetPlaces>
+  formatted: Formatted
+}
+
+/** Where the formatted citations are written for the compiler, beside the main file. */
+export const CITATIONS_FILE = 'citations.json'
+/** The marks a sheet's copy has in place of a citation, and the template has for the list of works. */
+export const CITE_LABEL = 'ezetta-cite'
+export const WORKS_LABEL = 'ezetta-works'
+/** The label of the footnote with a number in the app's count. */
+export const noteLabel = (unit: number): string => `ezetta-fn-${unit}`

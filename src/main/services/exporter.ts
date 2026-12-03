@@ -53,6 +53,9 @@ import {
 import type { ReferenceStyle } from '@core/export/numbering'
 import {
   CITATION_STYLES,
+  CSL_DIR,
+  CSL_LOCALES,
+  cslFileOf,
   inFootnoteStyleOf,
   IN_FOOTNOTE_STYLES,
   TEMPLATE_STYLE,
@@ -559,6 +562,31 @@ export function createExporter(deps: ExporterDeps): {
    * folder and nothing else of the project.
    */
   const typstFolders = new Map<string, string>()
+  /**
+   * A trial, switched on by `EZETTA_CITEPROC=1`: the citations are formatted by the app with
+   * citeproc-js and the style's CSL file, not by the compiler. `EZETTA_CITEPROC_STYLE` names any
+   * CSL file to try in place of the profile's style.
+   */
+  async function citeprocFor(
+    profile: ExportProfile,
+  ): Promise<{ citeproc?: { style: string; locales: Record<string, string> } }> {
+    if (process.env['EZETTA_CITEPROC'] !== '1' || profile.citationStyle === TEMPLATE_STYLE)
+      return {}
+    const dir = join(deps.templatesDir, CSL_DIR)
+    try {
+      const style = await readFile(
+        process.env['EZETTA_CITEPROC_STYLE'] ?? join(dir, cslFileOf(profile.citationStyle)),
+        'utf8',
+      )
+      const locales: Record<string, string> = {}
+      for (const name of CSL_LOCALES)
+        locales[name] = await readFile(join(dir, `locales-${name}.xml`), 'utf8')
+      return { citeproc: { style, locales } }
+    } catch (cause) {
+      deps.log('The citation style of the citeproc trial could not be read', cause)
+      return {}
+    }
+  }
   /** The project as a Typst project, with what the profile says of highlights, comments and the citation style. */
   async function typstProjectOf(
     profile: ExportProfile,
@@ -641,7 +669,13 @@ export function createExporter(deps: ExporterDeps): {
       ? await prepareTypst(template, profile, session, root, selection)
       : null
     if (!typst)
-      unwrap(await session.prepareExport(profile, template, prelude, { write: true, ...chosen }))
+      unwrap(
+        await session.prepareExport(profile, template, prelude, {
+          write: true,
+          ...chosen,
+          ...(await citeprocFor(profile)),
+        }),
+      )
     if (controller.signal.aborted) return superseded()
     // The old pages go, so a document that got shorter does not keep its last pages.
     await rm(join(root, PREVIEW_DIR), { recursive: true, force: true })
@@ -858,6 +892,7 @@ export function createExporter(deps: ExporterDeps): {
         await session.prepareExport(profile, template, prelude, {
           write: true,
           ...(selection ? { selection } : {}),
+          ...(await citeprocFor(profile)),
         }),
       )
     else await mkdir(join(root, BUILD_DIR), { recursive: true })

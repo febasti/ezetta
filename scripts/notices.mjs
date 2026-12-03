@@ -272,6 +272,15 @@ Chicago Manual of Style, notes and bibliography, a citation style
   3.0, https://creativecommons.org/licenses/by-sa/3.0/
   https://github.com/citation-style-language/styles
 
+Citation styles and language files of the Citation Style Language (resources/templates/csl/)
+  The styles apa, chicago-author-date, chicago-notes-bibliography, harvard-cite-them-right, ieee,
+  modern-language-association, nature, nlm-citation-sequence and universitat-freiburg-geschichte,
+  and the language files for German and English, unchanged. By the contributors of the Citation
+  Style Language project, each named in its file. Creative Commons Attribution-ShareAlike 3.0,
+  https://creativecommons.org/licenses/by-sa/3.0/
+  https://github.com/citation-style-language/styles
+  https://github.com/citation-style-language/locales
+
 Electron and Chromium (the app's shell)
   Electron is MIT licensed. Chromium and the components it includes carry their own licenses.
   The files LICENSE.electron.txt and LICENSES.chromium.html that come with the app name them all.

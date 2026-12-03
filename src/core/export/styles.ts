@@ -56,3 +56,15 @@ export const inFootnoteStyleOf = (id: string): string | null =>
 export const IN_FOOTNOTE_STYLES: readonly string[] = CITATION_STYLES.flatMap((style) =>
   style.inFootnote ? [style.inFootnote] : [],
 )
+
+/**
+ * The CSL file of a stored id in `templates/csl/`, for the trial in which the app formats the
+ * citations itself (`core/cite/`): the compiler's name of the style, but for Chicago's notes.
+ */
+export const CSL_DIR = 'csl'
+export const cslFileOf = (id: string): string => {
+  const name = typstStyleFor(id)
+  return `${name === 'chicago-notes' ? 'chicago-notes-bibliography' : name}.csl`
+}
+/** The language files of CSL that go along (`locales-de-DE.xml`). */
+export const CSL_LOCALES: readonly string[] = ['de-DE', 'en-US', 'en-GB']

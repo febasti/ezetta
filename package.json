@@ -85,5 +85,8 @@
     "vite": "^7.3.7",
     "vitest": "^5.0.3",
     "zod": "^4.6.7"
+  },
+  "dependencies": {
+    "citeproc": "https://codeload.github.com/Juris-M/citeproc-js/tar.gz/56e7ef310154748368665cc8a2be124e3c141832"
   }
 }
