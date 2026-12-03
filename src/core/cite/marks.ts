@@ -23,5 +23,11 @@ export const CITATIONS_FILE = 'citations.json'
 /** The marks a sheet's copy has in place of a citation, and the template has for the list of works. */
 export const CITE_LABEL = 'ezetta-cite'
 export const WORKS_LABEL = 'ezetta-works'
+/**
+ * In a Typst project the citation stays as it is written, in a box with this label and its place in
+ * the data before it: the rules put the formatted citation in the box's place, or leave the
+ * citation to the compiler when there is no data.
+ */
+export const CITED_LABEL = 'ezetta-cited'
 /** The label of the footnote with a number in the app's count. */
 export const noteLabel = (unit: number): string => `ezetta-fn-${unit}`

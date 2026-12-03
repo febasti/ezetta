@@ -1104,6 +1104,33 @@ export class ProjectSession {
     return bibliographyForTypst(sources.join('\n\n'), citedKeys)
   }
 
+  /** The citations of the printed sheets, formatted by the app with a citation style (`cite/document.ts`). */
+  private async citedBy(
+    citeproc: { style: string; locales: Readonly<Record<string, string>> },
+    checked: readonly { path: string; text: string }[],
+    sheets: readonly { path: string; text: string }[],
+    known: ReadonlySet<string>,
+  ): Promise<DocumentCitations> {
+    const sources: string[] = []
+    for (const path of this.manifest.project.bibliography) {
+      const text = await this.readBibliographyText(path)
+      if (text !== null) sources.push(text)
+    }
+    const inText = new Set(sheets)
+    return citeDocument({
+      // The Titelei's texts stand before the sheets.
+      sheets: [
+        ...checked.filter((sheet) => !inText.has(sheet)),
+        ...checked.filter((sheet) => inText.has(sheet)),
+      ],
+      bibliography: sources.join('\n\n'),
+      works: known,
+      style: citeproc.style,
+      locales: citeproc.locales,
+      language: this.manifest.project.language,
+    })
+  }
+
   /**
    * What an export through Pandoc is made from: the sheets in export order, the Titelei, the works
    * of the bibliography and a clean copy of it. Nothing is written.
@@ -1162,26 +1189,9 @@ export class ProjectSession {
         // compiler would still print its heading).
         let bibliography: string | null = null
         const copy = options.citeproc ? null : await this.bibliographyCopy(known, citedKeys)
-        let formatted: DocumentCitations | undefined
-        if (options.citeproc) {
-          const sources: string[] = []
-          for (const path of this.manifest.project.bibliography) {
-            const text = await this.readBibliographyText(path)
-            if (text !== null) sources.push(text)
-          }
-          // The Titelei's texts stand before the sheets.
-          formatted = citeDocument({
-            sheets: [
-              ...checked.filter((s) => !sheets.includes(s)),
-              ...checked.filter((s) => sheets.includes(s)),
-            ],
-            bibliography: sources.join('\n\n'),
-            works: known,
-            style: options.citeproc.style,
-            locales: options.citeproc.locales,
-            language: this.manifest.project.language,
-          })
-        }
+        const formatted = options.citeproc
+          ? await this.citedBy(options.citeproc, checked, sheets, known)
+          : undefined
         if (copy !== null) {
           if (options.write) await this.fs.writeFileAtomic(`${BUILD_DIR}/bibliography.bib`, copy)
           bibliography = `/${BUILD_DIR}/bibliography.bib`
@@ -1249,13 +1259,21 @@ export class ProjectSession {
    * the project.
    */
   async typstProject(
-    options: Pick<TypstProjectInput, 'marks' | 'comments' | 'citationStyle' | 'footnoteStyle'>,
+    options: Pick<
+      TypstProjectInput,
+      'marks' | 'comments' | 'citationStyle' | 'footnoteStyle' | 'ownStyle'
+    > & {
+      /** The app formats the citations, with this style and these language files (`prepareExport`). */
+      citeproc?: { style: string; locales: Readonly<Record<string, string>> }
+    },
     defaults: string,
     selection?: ExportSelection,
   ): Promise<Outcome<TypstProject>> {
     return this.serial(async () => {
       try {
-        const { sheets, parts, known, citedKeys } = await this.exportTexts(selection)
+        const { sheets, parts, checked, known, citedKeys } = await this.exportTexts(selection)
+        const { citeproc, ...rest } = options
+        const cited = citeproc ? await this.citedBy(citeproc, checked, sheets, known) : undefined
         return ok(
           buildTypstProject({
             title: this.manifest.project.title,
@@ -1264,11 +1282,12 @@ export class ProjectSession {
             titelei: { ...this.manifest.titelei, parts },
             bibliography: await this.bibliographyCopy(known, citedKeys),
             works: known,
-            ...options,
+            ...rest,
             blockQuoteMarks: this.manifest.quotes.blockMarks,
             quoteStyle: this.manifest.quotes.style,
             defaults,
             ...(selection ? { selection } : {}),
+            ...(cited ? { cited } : {}),
           }),
         )
       } catch (cause) {

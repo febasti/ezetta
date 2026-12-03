@@ -621,12 +621,18 @@ export function createExporter(deps: ExporterDeps): {
     const defaults = await readFile(join(deps.templatesDir, TYPST_DEFAULTS), 'utf8')
     const citationStyle = profile.citationStyle === TEMPLATE_STYLE ? null : profile.citationStyle
     const inFootnote = citationStyle === null ? null : inFootnoteStyleOf(citationStyle)
+    const { citeproc } = await citeprocFor(profile, session)
     return unwrap(
       await session.typstProject(
         {
           marks: profile.marks,
           comments: profile.comments,
           citationStyle,
+          ...(citeproc ? { citeproc } : {}),
+          // A style of the project's own goes into the folder, for the compiler to format with too.
+          ...(citeproc && styleFileOf(profile.citationStyle) !== null
+            ? { ownStyle: citeproc.style }
+            : {}),
           ...(inFootnote
             ? {
                 footnoteStyle: {

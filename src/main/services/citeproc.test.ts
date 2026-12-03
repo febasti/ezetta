@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cslLibrary } from '@core/bib/csl'
 import { citeDocument } from '@core/cite/document'
@@ -421,6 +421,70 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
         fontPaths: [join(TEMPLATES, 'fonts')],
       })
       expect(JSON.parse(run.stdout)).toEqual([NOTES, 0])
+    },
+  )
+
+  it(
+    'stand in a Typst project as they are written, and are the compiler’s again without their data',
+    { timeout: 90_000 },
+    async () => {
+      dir = await mkdtemp(join(tmpdir(), 'ez-folder-'))
+      const root = join(dir, 'Arbeit')
+      await mkdir(join(root, 'content'), { recursive: true })
+      const fs = createRootedFs(root, () => Promise.resolve())
+      const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
+      if (!created.ok) throw new Error('no project')
+      await writeFile(join(root, 'content', 'belege.typ'), SHEET)
+      await writeFile(join(root, 'library.bib'), BIB)
+      const opened = await ProjectSession.open(fs)
+      if (!opened.ok) throw new Error('not opened')
+      const style = csl('universitat-freiburg-geschichte.csl')
+      const built = await opened.value.typstProject(
+        {
+          marks: 'hide',
+          comments: 'remove',
+          citationStyle: 'styles/freiburg.csl',
+          citeproc: { style, locales },
+          ownStyle: style,
+        },
+        readFileSync(join(TEMPLATES, 'defaults.typ'), 'utf8'),
+      )
+      if (!built.ok) throw new Error('not built')
+      const folder = join(dir, 'typst')
+      for (const file of built.value.files) {
+        await mkdir(dirname(join(folder, file.path)), { recursive: true })
+        await writeFile(join(folder, file.path), file.content)
+      }
+      await writeFile(
+        join(folder, 'main.typ'),
+        '#import "ezetta/project.typ": meta, body, defaults\n#show: defaults\n#body\n#meta.bibliography\n',
+      )
+      // The sheet has its citations as they were written, each in a box the rules replace.
+      const sheet = readFileSync(join(folder, 'ezetta/content/belege.typ'), 'utf8')
+      expect(sheet).toContain('#box[#metadata(0)@kant[S. 5]]<ezetta-cited>')
+      expect(sheet).toContain(
+        '#box[#metadata(1)#[vgl. @weber[S. 590]; anders @arendt[S. 2]]]<ezetta-cited>',
+      )
+      const count = async (): Promise<number[]> => {
+        const run = await spawnEvaluator(binary)(
+          folder,
+          '(query(footnote).len(), query(cite).len(), query(bibliography).len(), query(heading).len())',
+          { main: 'main.typ' },
+        )
+        expect(run.code).toBe(0)
+        return JSON.parse(run.stdout) as number[]
+      }
+      // With the data: the app's citations, a list of works with its heading, nothing of the compiler's.
+      expect(await count()).toEqual([NOTES, 0, 0, 2])
+      // Without: the same folder, cited by the compiler with the style's file.
+      const project = join(folder, 'ezetta/project.typ')
+      await writeFile(
+        project,
+        readFileSync(project, 'utf8').replace('json("citations.json")', 'none'),
+      )
+      const [, cites, lists] = await count()
+      expect(cites).toBeGreaterThan(0)
+      expect(lists).toBe(1)
     },
   )
 })

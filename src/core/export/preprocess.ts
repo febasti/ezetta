@@ -2,7 +2,7 @@ import type { Tree } from '@lezer/common'
 import { parseArgs, typstString } from '../typst/args'
 import { hasWords } from '../typst/captions'
 import type { SheetPlaces } from '../cite/marks'
-import { CITE_LABEL, noteLabel } from '../cite/marks'
+import { CITE_LABEL, CITED_LABEL, noteLabel } from '../cite/marks'
 import { citationOverview } from '../typst/citations'
 import { DIVIDER_MARKER, scanDividers } from '../typst/dividers'
 import { layoutOf, placedMarker } from '../typst/figureLayout'
@@ -218,12 +218,17 @@ export function preprocessSheet(
         })
 
   if (options.cited) {
-    for (const cite of options.cited.cites)
+    for (const cite of options.cited.cites) {
+      const written = text.slice(cite.from, cite.to)
       edits.push({
         from: cite.from,
         to: cite.to,
-        insert: `${cite.index === null ? '' : `#metadata(${cite.index})<${CITE_LABEL}>`}${breaksIn(text.slice(cite.from, cite.to))}`,
+        insert: options.standard
+          ? // For a template that is not the app's the citation stays, in a box the rules replace.
+            `#box[#metadata(${cite.index === null ? 'none' : cite.index})${written}]<${CITED_LABEL}>`
+          : `${cite.index === null ? '' : `#metadata(${cite.index})<${CITE_LABEL}>`}${breaksIn(written)}`,
       })
+    }
     for (const note of options.cited.notes)
       edits.push({ from: note.at, to: note.at, insert: `<${noteLabel(note.unit)}>` })
   }

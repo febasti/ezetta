@@ -7,11 +7,14 @@ import { scanTargets, supplementsFor } from '../typst/targets'
 import { TITELEI_SLOTS } from '../project/paths'
 import { EMPTY_TITELEI, authorLine, cleanTexts, lang, partFile } from './build'
 import type { BuildCounts, BuildInput, ExportFile, SheetProblem, TiteleiInput } from './build'
+import { defaultWord } from './elements'
 import { DEFAULT_HEADING_NUMBERING } from './numbering'
 import { projectPath } from './preprocess'
 import { referencesElsewhere, skipCall } from './selection'
 import type { ExportSelection } from './selection'
 import { typstStyleFor } from './styles'
+import type { DocumentCitations } from '../cite/marks'
+import { CITATIONS_FILE, WORKS_LABEL } from '../cite/marks'
 
 /**
  * A project as a plain Typst project, for a template that is not the app's (one from Typst
@@ -39,6 +42,8 @@ export const TYPST_DIR = 'ezetta'
 export const TYPST_PROJECT_FILE = `${TYPST_DIR}/project.typ`
 export const TYPST_DEFAULTS_FILE = `${TYPST_DIR}/defaults.typ`
 export const TYPST_BIBLIOGRAPHY_FILE = `${TYPST_DIR}/bibliography.bib`
+/** The citation style of the project's own, beside the bibliography. */
+export const TYPST_STYLE_FILE = 'style.csl'
 
 export interface TypstProjectInput {
   title: string
@@ -62,6 +67,14 @@ export interface TypstProjectInput {
    * (`inFootnote` in `styles.ts`), which goes into the folder.
    */
   footnoteStyle?: { name: string; content: string }
+  /**
+   * The citations as the app formatted them (`core/cite/`): the project then has them as data, and
+   * the rules set them in place of the citations in the text. Without the data the citations are
+   * the compiler's again, so the folder can go on without the app.
+   */
+  cited?: DocumentCitations
+  /** A citation style of the project's own (a CSL file's text), which goes into the folder. */
+  ownStyle?: string
   /** The rules around a template (`templates/defaults.typ`). */
   defaults: string
   /** Only these sheets, with the numbers of the whole document (`selection.ts`); absent: all. */
@@ -140,7 +153,18 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
 
   const authors = titelei.authors.filter((author) => author.name !== '')
   const parts = TITELEI_SLOTS.filter((slot) => cleaned.parts.some((part) => part.slot === slot))
-  const style = input.citationStyle === null ? null : typstStyleFor(input.citationStyle)
+  const cited = input.cited
+  // The style the compiler formats with: one it has, or the project's own, from its file here.
+  const style =
+    input.ownStyle !== undefined
+      ? TYPST_STYLE_FILE
+      : input.citationStyle === null
+        ? null
+        : typstStyleFor(input.citationStyle)
+  const compilers =
+    input.bibliography === null
+      ? 'none'
+      : `bibliography("bibliography.bib"${style === null ? '' : `, style: ${typstString(style)}`})`
   const meta = [
     `title: ${typstString(oneLine(input.title))}`,
     `subtitle: ${typstString(oneLine(titelei.subtitle))}`,
@@ -161,9 +185,9 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     `date: ${dateLiteral(titelei.date)}`,
     `parts: (${parts.map((slot) => `${slot}: include ${typstString(`content/${partFile(slot)}`)}`).join(', ')}${parts.length === 0 ? ':' : ''})`,
     `bibliography: ${
-      input.bibliography === null
-        ? 'none'
-        : `bibliography("bibliography.bib"${style === null ? '' : `, style: ${typstString(style)}`})`
+      !cited
+        ? compilers
+        : `if citations == none { ${compilers} } else { ${cited.formatted.works ? `[#metadata((title: ${typstString(defaultWord('bibliography', 'title_text', input.language) ?? '')}))<${WORKS_LABEL}>]` : 'none'} }`
     }`,
   ]
   const project = [
@@ -176,11 +200,19 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     `// Project: ${oneLine(input.title)}`,
     '#import "defaults.typ": rules',
     '',
+    ...(cited
+      ? [
+          '// The citations as Ezetta formatted them, in the citation style of the document. With `none`',
+          '// in place of the file, Typst formats them itself, from the citations in the text.',
+          `#let citations = json(${typstString(CITATIONS_FILE)})`,
+          '',
+        ]
+      : []),
     '#let meta = (',
     ...meta.map((entry) => `  ${entry},`),
     ')',
     '',
-    `#let defaults = rules.with(lang: meta.lang, quotes: ${quotesLiteral(input.quoteStyle ?? 'auto')}, quote-marks: ${input.blockQuoteMarks ? 'true' : 'auto'}${input.footnoteStyle ? `, footnote-cite-style: ${typstString(input.footnoteStyle.name)}` : ''})`,
+    `#let defaults = rules.with(lang: meta.lang, quotes: ${quotesLiteral(input.quoteStyle ?? 'auto')}, quote-marks: ${input.blockQuoteMarks ? 'true' : 'auto'}${input.footnoteStyle ? `, footnote-cite-style: ${typstString(input.footnoteStyle.name)}` : ''}${cited ? ', citations: citations' : ''})`,
     '',
     // A paragraph break between sheets, so the last paragraph of one is not joined to the next.
     '#let body = [',
@@ -211,6 +243,12 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     ...(input.bibliography === null
       ? []
       : [{ path: TYPST_BIBLIOGRAPHY_FILE, content: input.bibliography }]),
+    ...(cited
+      ? [{ path: `${TYPST_DIR}/${CITATIONS_FILE}`, content: JSON.stringify(cited.formatted) }]
+      : []),
+    ...(input.ownStyle !== undefined
+      ? [{ path: `${TYPST_DIR}/${TYPST_STYLE_FILE}`, content: input.ownStyle }]
+      : []),
   ]
   return {
     files,

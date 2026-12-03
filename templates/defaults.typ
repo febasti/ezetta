@@ -24,8 +24,59 @@
   )
 }
 
-#let rules(lang: "en", quotes: auto, quote-marks: auto, footnote-cite-style: none, doc) = {
+// Citations the app formatted itself (`citations`, the data of `citations.json`): pieces of text
+// with what is italic, bold and so on. Nothing of it is markup, so a title is printed as it is.
+// A piece can be the number of another footnote ("wie Anm. 3"), which is counted where it is set.
+#let cite-pieces(list) = list.map(r => {
+  let body = if "ref" in r {
+    context {
+      let found = query(label("ezetta-fn-" + str(r.ref)))
+      if found.len() == 0 { r.t } else { numbering(footnote.numbering, ..counter(footnote).at(found.first().location())) }
+    }
+  } else { [#r.t] }
+  if r.at("i", default: false) { body = text(style: "italic", body) }
+  if r.at("b", default: false) { body = text(weight: "bold", body) }
+  if r.at("sc", default: false) { body = smallcaps(body) }
+  if r.at("u", default: false) { body = underline(body) }
+  if r.at("sup", default: false) { body = super(body) }
+  if r.at("sub", default: false) { body = sub(body) }
+  if "url" in r { body = link(r.url, body) }
+  body
+}).join()
+
+#let rules(lang: "en", quotes: auto, quote-marks: auto, footnote-cite-style: none, citations: none, doc) = {
   set text(lang: lang)
+  // A citation is written in the text as Typst has it, in a box with its place in the data before
+  // it. With the data, the formatted citation stands in the box's place: as it is, or in a footnote
+  // where the citation style sets one. Without the data the citation is Typst's own.
+  show <ezetta-cited>: it => {
+    if citations == none { return it.body }
+    let mark = if it.body.has("children") { it.body.children.first() } else { it.body }
+    let place = mark.at("value", default: none)
+    if place == none { return none }
+    let one = citations.cites.at(place)
+    let body = context {
+      let work = if one.work == none { () } else { query(label("ezetta-work-" + one.work)) }
+      if work.len() == 0 { cite-pieces(one.runs) } else { link(work.first().location(), cite-pieces(one.runs)) }
+    }
+    cite-pieces(one.lead)
+    if one.note [#footnote(body)#label("ezetta-fn-" + str(one.unit))] else { body }
+  }
+  // The list of works that goes with them: a heading, and the entries as the style has them.
+  show <ezetta-works>: it => {
+    if citations == none or citations.works == none { return none }
+    let w = citations.works
+    heading(numbering: none, it.value.title)
+    set par(first-line-indent: 0pt)
+    let entry(e, part: none) = [#cite-pieces(e.runs.filter(r => r.at("part", default: none) == part))]
+    let marked(e, body) = [#block(width: 100%, body)#label("ezetta-work-" + e.key)]
+    if w.numbered {
+      grid(columns: (auto, 1fr), column-gutter: 0.65em, row-gutter: 0.65em,
+        ..w.entries.map(e => (entry(e, part: "left"), marked(e, entry(e)))).flatten())
+    } else {
+      for e in w.entries { marked(e, par(hanging-indent: if w.hanging { 1.5em } else { 0pt }, cite-pieces(e.runs))) }
+    }
+  }
   // With citations in footnotes, a citation that already stands in a footnote is set as text; the
   // style would otherwise make a footnote in the footnote.
   show footnote.entry: set cite(style: footnote-cite-style) if footnote-cite-style != none

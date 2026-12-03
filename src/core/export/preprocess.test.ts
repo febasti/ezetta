@@ -335,4 +335,21 @@ describe('citations the app formatted itself', () => {
     expect(note).toBeGreaterThan(0)
     expect(lines(text)).toBe(lines(input))
   })
+
+  it('keeps a citation as it is written for a template that is not the app’s, in a box', () => {
+    const input = 'Eins #[vgl. @kant[S. 5]] und #cite(<a>, form: none).\n'
+    const { text } = run(input, {
+      standard: { root: '/ezetta' },
+      cited: {
+        cites: [
+          { from: input.indexOf('#[vgl.'), to: input.indexOf(' und'), index: 0 },
+          { from: input.indexOf('#cite'), to: input.lastIndexOf('.'), index: null },
+        ],
+        notes: [],
+      },
+    })
+    expect(text).toBe(
+      'Eins #box[#metadata(0)#[vgl. @kant[S. 5]]]<ezetta-cited> und #box[#metadata(none)#cite(<a>, form: none)]<ezetta-cited>.\n',
+    )
+  })
 })

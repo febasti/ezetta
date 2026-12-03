@@ -7,7 +7,7 @@
   import { pageGeometry } from '@core/export/page'
   import { checkPageSize, PAPERS } from '@core/export/paper'
   import { checkBinding } from '@core/export/profile'
-  import { styleFileOf, TEMPLATE_STYLE } from '@core/export/styles'
+  import { TEMPLATE_STYLE } from '@core/export/styles'
   import { numberIn } from '@core/export/template'
   import { exporting } from './export.svelte'
 
@@ -216,7 +216,7 @@
     </Checkbox>
   {:else if field === 'citationStyle' && info}
     <!-- The last choice is no style: it asks for a CSL file, which becomes a style of the project's
-         own. Such a style is set by the app's templates only. -->
+         own. -->
     <Select
       {id}
       {label}
@@ -226,12 +226,8 @@
         ...(exporting.isTypst
           ? [{ value: TEMPLATE_STYLE, label: i18n.t('export.citationStyle.template') }]
           : []),
-        ...info.styles
-          .filter((s) => !exporting.isTypst || styleFileOf(s.id) === null)
-          .map((s) => ({ value: s.id, label: s.label })),
-        ...(exporting.isTypst
-          ? []
-          : [{ value: STYLE_FROM_FILE, label: i18n.t('export.citationStyle.file') }]),
+        ...info.styles.map((s) => ({ value: s.id, label: s.label })),
+        { value: STYLE_FROM_FILE, label: i18n.t('export.citationStyle.file') },
       ]}
       disabled={exporting.busy}
       onchange={(chosen) => {
