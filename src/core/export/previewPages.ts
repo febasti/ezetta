@@ -149,6 +149,8 @@ export const PLACED_ELEMENTS = [
  * - A heading below the fourth level is set as the fourth; a link to a place in the text is a
  *   reference, as a reference with no element is a citation; the ground of code in the text is a
  *   highlight the engine makes, not one of the writer's.
+ * - Citations the app formatted itself are marks in the text (`<ezetta-cite>`), and their list of
+ *   works is one (`<ezetta-works>`), see `cite/marks.ts`.
  */
 export const PLACES_QUERY = `{
   let at(it) = { let p = it.location().position(); (p.page, p.x.pt(), p.y.pt()) }
@@ -180,10 +182,10 @@ export const PLACES_QUERY = `{
     figure: block(outer(query(selector(figure.where(kind: image)).or(image)), (image,), it => if it.func() == figure { images(it.body) } else { 0 })),
     table: block(query(table)),
     references: inline(query(selector(ref).or(link)).filter(r => if r.func() == ref { r.element != none } else { type(r.dest) == label })),
-    citations: inline(query(cite)),
+    citations: inline(query(selector(cite).or(<ezetta-cite>))),
     footnote: inline(query(footnote)),
     contents: block(query(outline)),
-    bibliography: block(query(bibliography)),
+    bibliography: block(query(selector(bibliography).or(<ezetta-works>))),
     code: block(query(raw.where(block: true))),
     code_inline: inline(query(raw.where(block: false))),
     equation: apart(query(math.equation)).map(e => at(e) + (not e.block,)),

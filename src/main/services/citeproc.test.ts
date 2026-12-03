@@ -7,6 +7,7 @@ import { cslLibrary } from '@core/bib/csl'
 import { citeDocument } from '@core/cite/document'
 import type { CiteRequest, Run } from '@core/cite/format'
 import { formatCitations } from '@core/cite/format'
+import { PLACES_QUERY } from '@core/export/previewPages'
 import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
 import { ProjectSession } from '@core/project/session'
@@ -240,6 +241,25 @@ describe('citeDocument', () => {
     expect(places.get('b.typ')!.cites.map((cite) => cite.index)).toEqual([2, 3, null])
     expect(formatted.works!.entries.map((entry) => entry.key)).toEqual(['arendt', 'kant', 'weber'])
   })
+
+  it('takes the writer’s full stop behind a citation that ends a sentence itself', () => {
+    const bib = '@book{frage, author={Kant, Immanuel}, title={Was ist Aufklärung?}, year={1784}}'
+    const sheets = [{ path: 'a.typ', text: 'Eins.#footnote[Dazu @frage[S. 5]. Und @frage.]' }]
+    const { places } = citeDocument({
+      sheets,
+      bibliography: bib,
+      works: new Set(['frage']),
+      style: csl('universitat-freiburg-geschichte.csl'),
+      locales,
+      language: 'de',
+    })
+    const text = sheets[0]!.text
+    expect(places.get('a.typ')!.cites.map((cite) => text.slice(cite.from, cite.to))).toEqual([
+      // The first mention ends in its year, the second in the title's question mark.
+      '@frage[S. 5]',
+      '@frage.',
+    ])
+  })
 })
 
 const binary = findTypst({ override: process.env['EZETTA_TYPST'] })
@@ -337,6 +357,9 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
     })
     expect(diagnostics).toEqual([])
     expect(await evaluate('query(footnote).len()')).toBe(1)
+    // The template editor finds the citations and the list of works, as it finds the compiler's own.
+    const places = await evaluate<{ citations: unknown[]; bibliography: unknown[] }>(PLACES_QUERY)
+    expect([places.citations.length, places.bibliography.length]).toEqual([6, 1])
   })
 
   it('name another footnote by the number the document gives it', { timeout: 60_000 }, async () => {

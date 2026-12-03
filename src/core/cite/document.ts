@@ -91,5 +91,13 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
     uncited,
     unlisted: library.unlisted,
   })
+  // A citation that ends a sentence itself ("… Was ist Aufklärung?", "S. 5 f.") takes the writer's
+  // full stop behind it, which would be a second one.
+  for (const sheet of input.sheets)
+    for (const cite of places.get(sheet.path)?.cites ?? []) {
+      if (cite.index === null || sheet.text[cite.to] !== '.') continue
+      const { runs, note } = formatted.cites[cite.index]!
+      if (!note && /[.?!]$/.test(runs.at(-1)?.t ?? '')) cite.to += 1
+    }
   return { places, formatted }
 }
