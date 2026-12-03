@@ -23,8 +23,11 @@ export function readableForComparison(source: string): string {
     citation: (group) => {
       const parts = group.map((c) => {
         const entry = bibliography.lookup(c.key)
-        if (entry) return chipText(entry, { language, form: c.form, supplement: c.supplement })
-        return c.supplement ? `${c.key}, ${c.supplement}` : c.key
+        // With the words before it ("vgl."), as its chip has them.
+        const lead = c.prefix ? `${c.prefix} ` : ''
+        if (entry)
+          return lead + chipText(entry, { language, form: c.form, supplement: c.supplement })
+        return lead + (c.supplement ? `${c.key}, ${c.supplement}` : c.key)
       })
       const joined = parts.join('; ')
       return group.every((c) => isParenthetical(c.form)) ? `(${joined})` : joined

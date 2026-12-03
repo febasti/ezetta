@@ -1,7 +1,7 @@
 import type { Tree } from '@lezer/common'
 import type { SyntaxNode } from '@lezer/common'
 import type { EditorView } from '@codemirror/view'
-import { citationGroups, scanCitations } from '@core/typst/citations'
+import { citationGroups, groupExtent, scanCitations } from '@core/typst/citations'
 import type { Citation } from '@core/typst/citations'
 import { parseTypst } from '@core/typst/parser'
 import { chipElement, chipSides, groupChipFor } from '../../editor/citeWidget'
@@ -40,9 +40,12 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
   const cite = view.state.facet(citeConfig)
   const marks = view.state.facet(quoteConfig).marks
   const groups = citationGroups(scanCitations(tree, source), source)
-  const starts = new Map<number, Citation[]>(groups.map((group) => [group[0]!.from, group]))
+  // A group is drawn from where it starts: at its first citation, or at the block around them.
+  const starts = new Map<number, Citation[]>(
+    groups.map((group) => [groupExtent(group).from, group]),
+  )
   const inside = (pos: number): Citation[] | undefined =>
-    groups.find((group) => group[0]!.from <= pos && pos < group.at(-1)!.end)
+    groups.find((group) => groupExtent(group).from <= pos && pos < groupExtent(group).to)
 
   /** Words into `parent`; in prose every three dots are the ellipsis the PDF prints. */
   const text = (parent: Node, from: number, to: number, prose = false): void => {
@@ -61,8 +64,7 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
   ): void => {
     let pos = from
     const chip = (group: Citation[]): void => {
-      const from = group[0]!.from
-      const to = group.at(-1)!.end
+      const { from, to } = groupExtent(group)
       parent.appendChild(
         chipElement(groupChipFor(group, cite), cite, {
           active: false,
@@ -70,7 +72,7 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
           ...chipSides(source.slice(Math.max(0, from - 1), from), source.slice(to, to + 1)),
         }),
       )
-      pos = Math.max(pos, group.at(-1)!.end)
+      pos = Math.max(pos, to)
     }
     // The text between nodes may hold the start of a citation as well.
     const plain = (a: number, b: number): void => {
@@ -88,8 +90,8 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
     for (let child = node?.firstChild ?? null; child; child = child.nextSibling) {
       if (child.to <= pos || child.from >= to) continue
       const group = starts.get(child.from) ?? inside(child.from)
-      if (group && group[0]!.from >= pos) {
-        plain(pos, group[0]!.from)
+      if (group && groupExtent(group).from >= pos) {
+        plain(pos, groupExtent(group).from)
         chip(group)
         if (child.to <= pos) continue
       }

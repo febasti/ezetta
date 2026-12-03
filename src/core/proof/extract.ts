@@ -1,6 +1,6 @@
 import type { SyntaxNodeRef, Tree } from '@lezer/common'
 import { parseArgs, skipGroup } from '../typst/args'
-import { citationGroups, scanCitations } from '../typst/citations'
+import { citationGroups, groupExtent, scanCitations } from '../typst/citations'
 import { originalOf, scanQuotes } from '../typst/quotes'
 import { scanTables } from '../typst/tables'
 import type { Table } from '../typst/tables'
@@ -97,11 +97,8 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
   // Citations and references first: they claim their whole extent, whatever is inside it.
   const citations = scanCitations(tree, doc)
   for (const group of citationGroups(citations, doc)) {
-    atoms.push({
-      from: group[0]!.from,
-      to: group[group.length - 1]!.end,
-      as: standIns.citation(group.map((c) => c.key)),
-    })
+    // With the block around them, if they stand in one: its words are the citation's.
+    atoms.push({ ...groupExtent(group), as: standIns.citation(group.map((c) => c.key)) })
   }
   for (const ref of scanCrossRefs(tree, doc))
     atoms.push({ from: ref.from, to: ref.to, as: standIns.reference(ref) })

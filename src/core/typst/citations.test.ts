@@ -5,6 +5,7 @@ import {
   citationGroups,
   citationOverview,
   citationSource,
+  groupExtent,
   groupForm,
   groupOf,
   unifyGroup,
@@ -13,7 +14,9 @@ import {
   missingAt,
   missingSource,
   removeCitation,
+  removeFromGroup,
   removeMissing,
+  setPrefix,
   resolveMissing,
   scanCitations,
   scanMissingCitations,
@@ -514,5 +517,81 @@ describe('citations in the attribution of a block quote', () => {
     expect(citationOverview(long).works.map(([key]) => key)).toEqual(['kant1781'])
     // A source of free text has no citation in it, and an inline quote has no attribution.
     expect(scan('#quote(block: true, attribution: [Goethe, _Faust_])[Text]')).toEqual([])
+  })
+})
+
+describe('words before a citation, in a content block', () => {
+  const scanned = scan
+
+  it('reads the block and each citation’s words, and takes its citations for one group', () => {
+    const doc = 'Text #[vgl. @a[S. 5]/*#check*/; anders @b] und @c @d, #[kein Beleg].'
+    const citations = scanned(doc)
+    expect(
+      citations.map((c) => [
+        c.key,
+        c.prefix ?? null,
+        c.block ? doc.slice(c.block.from, c.block.to) : null,
+      ]),
+    ).toEqual([
+      ['a', 'vgl.', '#[vgl. @a[S. 5]/*#check*/; anders @b]'],
+      ['b', 'anders', '#[vgl. @a[S. 5]/*#check*/; anders @b]'],
+      ['c', null, null],
+      ['d', null, null],
+    ])
+    const groups = citationGroups(citations, doc)
+    expect(groups.map((group) => group.map((c) => c.key).join('+'))).toEqual(['a+b', 'c+d'])
+    expect(groupExtent(groups[0]!)).toEqual({ from: 5, to: doc.indexOf(' und') })
+    // A place in the block's words is the block's first citation.
+    expect(citationAt(citations, 6)?.key).toBe('a')
+    expect(citationAt(citations, doc.indexOf('kein'))).toBeNull()
+  })
+
+  it('gives a citation words, changes them, and takes them away', () => {
+    const plain = 'Text @a[S. 5] @b weiter.'
+    const group = citationGroups(scanned(plain), plain)[0]!
+    const one = apply(plain, setPrefix(plain, group, 0, 'vgl.'))
+    expect(one).toBe('Text #[vgl. @a[S. 5] @b] weiter.')
+    const both = apply(one, setPrefix(one, citationGroups(scanned(one), one)[0]!, 1, ' anders  '))
+    expect(both).toBe('Text #[vgl. @a[S. 5]; anders @b] weiter.')
+    const changed = apply(
+      both,
+      setPrefix(both, citationGroups(scanned(both), both)[0]!, 0, 'siehe [auch]'),
+    )
+    expect(changed).toBe('Text #[siehe auch @a[S. 5]; anders @b] weiter.')
+    let back = apply(
+      changed,
+      setPrefix(changed, citationGroups(scanned(changed), changed)[0]!, 0, ''),
+    )
+    back = apply(back, setPrefix(back, citationGroups(scanned(back), back)[0]!, 1, ''))
+    expect(back).toBe(plain)
+    expect(setPrefix(plain, group, 0, ' ')).toBeNull()
+  })
+
+  it('does not let a citation join the text after the block when the block goes', () => {
+    const doc = 'Wort #[vgl. @a]s weiter.'
+    const group = citationGroups(scanned(doc), doc)[0]!
+    expect(apply(doc, setPrefix(doc, group, 0, ''))).toBe('Wort #cite(<a>)s weiter.')
+  })
+
+  it('takes a work out of a block with its words, and the block with its last work', () => {
+    const doc = 'Text #[vgl. @a; anders @b; auch @c] weiter.'
+    const group = citationGroups(scanned(doc), doc)[0]!
+    const less = apply(doc, removeFromGroup(doc, group, 1))
+    expect(less).toBe('Text #[vgl. @a; auch @c] weiter.')
+    const single = 'Text #[vgl. @a] weiter.'
+    expect(
+      apply(single, removeFromGroup(single, citationGroups(scanned(single), single)[0]!, 0)),
+    ).toBe('Text  weiter.')
+  })
+
+  it('adds a work to a block behind the last one', () => {
+    const doc = 'Text #[vgl. @a] weiter.'
+    const last = scanned(doc)[0]!
+    const more = apply(doc, addToCitation(doc, last, { keys: ['b'] }))
+    expect(more).toBe('Text #[vgl. @a @b] weiter.')
+    expect(citationGroups(scanned(more), more)[0]!.map((c) => [c.key, c.prefix ?? ''])).toEqual([
+      ['a', 'vgl.'],
+      ['b', ''],
+    ])
   })
 })

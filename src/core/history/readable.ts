@@ -1,6 +1,6 @@
 import type { SyntaxNode } from '@lezer/common'
 import { parseArgs } from '../typst/args'
-import { citationGroups, scanCitations } from '../typst/citations'
+import { citationGroups, groupExtent, scanCitations } from '../typst/citations'
 import type { Citation } from '../typst/citations'
 import { parseTypst } from '../typst/parser'
 import { scanCrossRefs } from '../typst/targets'
@@ -50,7 +50,7 @@ export function readableSheet(doc: string, options: ReadableOptions, depth = 0):
   const tree = parseTypst(doc)
   const edits: Edit[] = []
   for (const group of citationGroups(scanCitations(tree, doc), doc))
-    edits.push({ from: group[0]!.from, to: group.at(-1)!.end, insert: options.citation(group) })
+    edits.push({ ...groupExtent(group), insert: options.citation(group) })
   for (const ref of scanCrossRefs(tree, doc))
     edits.push({ from: ref.from, to: ref.to, insert: options.reference(ref) })
   /** Inside a citation or a reference, which is replaced as a whole. */

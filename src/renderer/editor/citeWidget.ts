@@ -11,16 +11,20 @@ import { sameData } from './sameData'
 /** The chip's text and whether the work is in the bibliography. */
 export function chipFor(citation: Citation, config: CiteConfig): { text: string; found: boolean } {
   const entry = config.lookup(citation.key)
+  // The words before it ("vgl.") are a part of the citation, as they are in the PDF.
+  const lead = citation.prefix ? `${citation.prefix} ` : ''
   if (!entry) {
     const page = citation.supplement?.trim()
-    return { text: page ? `${citation.key}, ${page}` : citation.key, found: false }
+    return { text: lead + (page ? `${citation.key}, ${page}` : citation.key), found: false }
   }
   return {
-    text: chipText(entry, {
-      language: config.language,
-      form: citation.form,
-      supplement: citation.supplement,
-    }),
+    text:
+      lead +
+      chipText(entry, {
+        language: config.language,
+        form: citation.form,
+        supplement: citation.supplement,
+      }),
     found: true,
   }
 }

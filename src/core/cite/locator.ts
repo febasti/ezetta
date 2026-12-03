@@ -8,6 +8,8 @@
 export interface Located {
   /** The kind of place, by CSL's name for it; null without a place. */
   label: string | null
+  /** The word that names the kind, as it is written ("S.", "pp."); empty for a bare number. */
+  word?: string
   locator: string | null
   /** The words after the place, as they are printed (with the comma before them). */
   suffix: string
@@ -73,13 +75,94 @@ export function readSupplement(supplement: string): Located {
     while (taken < parts.length && isPlace(parts[taken]!)) taken += 1
   }
   if (taken === 0) return { label: null, locator: null, suffix: afterCitation(text) }
-  const after = parts.slice(taken).join(', ')
+  let place = parts.slice(0, taken).join(', ')
+  let after = parts.slice(taken).join(', ')
+  after = after === '' ? '' : `, ${after}`
+  // Words in brackets right behind the place are words after it: "S. 5 (mit Abbildung)".
+  const bracket = place.indexOf(' (')
+  if (bracket > 0) {
+    after = place.slice(bracket) + after
+    place = place.slice(0, bracket)
+  }
   return {
     label: lead?.label ?? 'page',
-    locator: parts.slice(0, taken).join(', '),
-    suffix: after === '' ? '' : `, ${after}`,
+    word: lead ? text.slice(0, lead.length) : '',
+    locator: place,
+    suffix: after,
   }
 }
+
+/** The kinds of place a citation can name, by CSL's names, in the order a list offers them. */
+export const LOCATOR_KINDS = [
+  'page',
+  'chapter',
+  'section',
+  'paragraph',
+  'volume',
+  'book',
+  'part',
+  'verse',
+  'line',
+  'column',
+  'folio',
+  'note',
+  'figure',
+  'table',
+  'issue',
+  'opus',
+  'sub-verbo',
+] as const
+export type LocatorKind = (typeof LOCATOR_KINDS)[number]
+
+/** The word a kind of place is written with, in German and in English. */
+const KIND_WORDS: Record<LocatorKind, { de: string; en: string }> = {
+  page: { de: 'S.', en: 'p.' },
+  chapter: { de: 'Kap.', en: 'ch.' },
+  section: { de: '§', en: '§' },
+  paragraph: { de: 'Abs.', en: 'para.' },
+  volume: { de: 'Bd.', en: 'vol.' },
+  book: { de: 'Buch', en: 'bk.' },
+  part: { de: 'Teil', en: 'pt.' },
+  verse: { de: 'V.', en: 'v.' },
+  line: { de: 'Z.', en: 'l.' },
+  column: { de: 'Sp.', en: 'col.' },
+  folio: { de: 'fol.', en: 'fol.' },
+  note: { de: 'Anm.', en: 'n.' },
+  figure: { de: 'Abb.', en: 'fig.' },
+  table: { de: 'Tab.', en: 'tbl.' },
+  issue: { de: 'Nr.', en: 'no.' },
+  opus: { de: 'op.', en: 'op.' },
+  'sub-verbo': { de: 's. v.', en: 's.v.' },
+}
+
+export const kindWord = (kind: LocatorKind, language: string): string =>
+  KIND_WORDS[kind][language.toLowerCase().startsWith('de') ? 'de' : 'en']
+
+/**
+ * The brackets of a citation from their parts: the kind of place, the place, and the words after
+ * it. `before` is what the brackets held, so that a word that is there is kept as it is written
+ * ("pp.", "Seite") while the kind stays the same, and a page that had no word gets none.
+ * Null for nothing at all.
+ */
+export function writeSupplement(
+  parts: { kind: LocatorKind; place: string; after: string },
+  language: string,
+  before?: Located,
+): string | null {
+  const place = parts.place.trim()
+  const after = parts.after.trim()
+  if (place === '') return after === '' ? null : after
+  const kept = before && before.label === parts.kind && before.locator !== null
+  const word = kept ? (before.word ?? '') : kindWord(parts.kind, language)
+  const lead = word === '' ? place : `${word} ${place}`
+  if (after === '') return lead
+  return /^[(,;]/.test(after)
+    ? `${lead}${after.startsWith('(') ? ' ' : ''}${after}`
+    : `${lead}, ${after}`
+}
+
+/** The words after a place as a field shows them: without the comma that parts them from it. */
+export const wordsAfter = (located: Located): string => located.suffix.replace(/^,?\s*/, '')
 
 /** Words after a citation: with a comma before them, unless they bring their own opening. */
 const afterCitation = (text: string): string => (/^[,;.:([]/.test(text) ? ` ${text}` : `, ${text}`)

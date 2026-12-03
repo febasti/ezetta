@@ -47,4 +47,10 @@ describe('readableSheet', () => {
   it('leaves text without markup as it is', () => {
     expect(readableSheet('Ein Satz.\n\nNoch einer.\n', options)).toBe('Ein Satz.\n\nNoch einer.\n')
   })
+
+  it('reads a citation with words before it as one citation, without its block', () => {
+    expect(readableSheet('Text #[vgl. @kuhn1962[S. 4]; anders @eco1977] weiter.', options)).toBe(
+      'Text (kuhn1962, S. 4; eco1977) weiter.',
+    )
+  })
 })

@@ -6,8 +6,12 @@ import { showTooltip } from '@codemirror/view'
 import type { EditorView, TooltipView } from '@codemirror/view'
 import type { BibEntry } from '@core/bib/bibtex'
 import { chipText, entryLine, matchesQuery } from '@core/bib/cite'
+import { LOCATOR_KINDS, readSupplement, wordsAfter, writeSupplement } from '@core/cite/locator'
+import type { LocatorKind } from '@core/cite/locator'
 import {
   addToCitation,
+  citationGroups,
+  groupExtent,
   groupForm,
   insertCitations,
   insertMissing,
@@ -15,12 +19,15 @@ import {
   removeFromGroup,
   removeMissing,
   resolveMissing,
+  scanCitations,
   setCheck,
+  setPrefix,
   unifyGroup,
   updateCitation,
 } from '@core/typst/citations'
 import type { Citation, MissingCitation } from '@core/typst/citations'
 import type { TextEdit } from '@core/typst/figures'
+import { parseTypst } from '@core/typst/parser'
 import { addSourceCitations, setAttribution } from '@core/typst/quotes'
 import {
   activeCiteField,
@@ -52,9 +59,17 @@ export interface CiteEditorLabels {
   missingRowDetail: string
   resultsEmpty: string
   resultsNone: string
+  /** The place a citation names (a page, a verse): its field, and the kind of place before it. */
   supplement: string
   supplementPlaceholder: string
   supplementInvalid: string
+  kind: string
+  kinds: Record<LocatorKind, string>
+  /** The words before a citation ("vgl.") and after its place ("dort weitere Belege"). */
+  prefix: string
+  prefixPlaceholder: string
+  suffix: string
+  suffixPlaceholder: string
   check: string
   checkNote: string
   checkNotePlaceholder: string
@@ -146,11 +161,37 @@ function createCiteEditor(view: EditorView): TooltipView {
   const detail = el('div', 'cm-cite-detail')
   const hint = el('div', 'cm-cite-hint', labels.hintSelect)
   const selectedWork = el('div', 'cm-cite-work')
-  const supplement = el('input', 'k-field')
+  // The place: its kind as a pop-up button fused to the field's left, like the form above.
+  const kindSelect = el('select', 'cm-cite-form')
+  for (const kind of LOCATOR_KINDS) {
+    const option = el('option', '', labels.kinds[kind])
+    option.value = kind
+    kindSelect.append(option)
+  }
+  kindSelect.setAttribute('aria-label', labels.kind)
+  kindSelect.title = labels.kind
+  const kindBox = el('span', 'cm-cite-formbox')
+  kindBox.append(kindSelect, icon('chevron-down', 14, 'cm-cite-form-chevron'))
+  const supplement = el('input', 'cm-cite-place-input')
   supplement.type = 'text'
   supplement.placeholder = labels.supplementPlaceholder
   supplement.setAttribute('autocomplete', 'off')
   supplement.spellcheck = false
+  const place = el('div', 'cm-cite-place')
+  place.append(kindBox, supplement)
+  // The words before the citation and after its place.
+  const wordsField = (label: string, placeholder: string): HTMLInputElement => {
+    const input = el('input', 'k-field')
+    input.type = 'text'
+    input.placeholder = placeholder
+    input.setAttribute('aria-label', label)
+    input.setAttribute('autocomplete', 'off')
+    return input
+  }
+  const prefix = wordsField(labels.prefix, labels.prefixPlaceholder)
+  const suffix = wordsField(labels.suffix, labels.suffixPlaceholder)
+  const wordsRow = el('div', 'cm-cite-member-row')
+  wordsRow.append(prefix, suffix)
   const invalid = el('div', 'cm-cite-error', labels.supplementInvalid)
   invalid.hidden = true
   const check = el('button', 'k-icon-button cm-cite-check')
@@ -162,14 +203,14 @@ function createCiteEditor(view: EditorView): TooltipView {
   removeWork.type = 'button'
   removeWork.append(icon('trash', 16))
   const memberRow = el('div', 'cm-cite-member-row')
-  memberRow.append(supplement, check, removeWork)
+  memberRow.append(place, check, removeWork)
   const note = el('input', 'k-field cm-cite-note')
   note.type = 'text'
   note.placeholder = labels.checkNotePlaceholder
   note.setAttribute('autocomplete', 'off')
   note.setAttribute('aria-label', labels.checkNote)
   const selectedBox = el('div', 'cm-cite-member')
-  selectedBox.append(selectedWork, memberRow, invalid, note)
+  selectedBox.append(selectedWork, memberRow, wordsRow, invalid, note)
   detail.append(hint, selectedBox)
 
   // --- entries of the bibliography that could not be read: works may be missing from the results
@@ -190,6 +231,10 @@ function createCiteEditor(view: EditorView): TooltipView {
   let resultsKey = ''
   /** The form chosen before the first work: the new citation is written with it. */
   let pendingForm: (typeof FORMS)[number] = 'normal'
+  /** The kind of place chosen while the place is still empty; a place that is written says its own. */
+  let chosenKind: LocatorKind = 'page'
+  /** The work whose row is shown, by its place in the group and its key. */
+  let shownWork = ''
 
   function current(): Model {
     const at = activeNew(view.state)
@@ -212,6 +257,24 @@ function createCiteEditor(view: EditorView): TooltipView {
   })
   const dispatchEdit = (change: TextEdit | TextEdit[]): void =>
     view.dispatch({ changes: change, userEvent: 'input.type' })
+  /**
+   * An edit that writes a whole group anew (its block comes, goes, or loses a work): the editor
+   * stays open on the group at its new place, which the old one does not map to.
+   */
+  const dispatchGroup = (change: TextEdit, index: number | null): void => {
+    const before = doc()
+    const after = before.slice(0, change.from) + change.insert + before.slice(change.to)
+    const group = citationGroups(scanCitations(parseTypst(after), after), after).find(
+      (g) => groupExtent(g).from === change.from,
+    )
+    const focus = group?.[Math.min(index ?? 0, group.length - 1)]
+    view.dispatch({
+      changes: change,
+      effects:
+        group && focus ? openCiteEffect.of({ from: group[0]!.from, focusAt: focus.from }) : [],
+      userEvent: 'input.type',
+    })
+  }
 
   // --- choosing a work
   function choose(row: Row | undefined): void {
@@ -300,14 +363,15 @@ function createCiteEditor(view: EditorView): TooltipView {
           doc().slice(only.end, quote.attribution.innerTo)
         ).trim() === ''
       const clear = quote && emptied ? setAttribution(doc(), quote, null) : null
+      // With its block, if it stood in one: the new citation goes where the block began.
+      const at = groupExtent(model.members).from
       view.dispatch({
         changes: clear ?? change,
-        effects: openNewCiteEffect.of(
-          quote ? { at: only.from, attributionOf: quote.from } : { at: only.from },
-        ),
+        effects: openNewCiteEffect.of(quote ? { at, attributionOf: quote.from } : { at }),
         userEvent: 'input.type',
       })
-    } else dispatchEdit(change)
+    } else if (model.members[0]!.block) dispatchGroup(change, null)
+    else dispatchEdit(change)
     search.focus()
   }
 
@@ -347,7 +411,8 @@ function createCiteEditor(view: EditorView): TooltipView {
         const text = entry
           ? chipText(entry, { language: cfg.language, supplement: citation.supplement })
           : citation.key
-        token(text, !entry, index, () => removeAt(index))
+        const lead = citation.prefix ? `${citation.prefix} ` : ''
+        token(lead + text, !entry, index, () => removeAt(index))
       })
     } else if (model.kind === 'marker') {
       token(labels.needed, true, 0, () => removeAt(0))
@@ -438,8 +503,18 @@ function createCiteEditor(view: EditorView): TooltipView {
     check.setAttribute('aria-pressed', String(member.check !== null))
     note.hidden = member.check === null
     supplement.setAttribute('aria-label', `${labels.supplement}: ${member.key}`)
+    // The brackets as their parts: the kind of place, the place, the words after it.
+    const located = readSupplement(member.supplement ?? '')
+    const kind = LOCATOR_KINDS.find((k) => k === located.label)
+    // Another work than before begins with a page, not with the kind chosen for the last one.
+    if (shownWork !== `${selected}:${member.key}`) chosenKind = 'page'
+    shownWork = `${selected}:${member.key}`
+    if (kind) chosenKind = kind
     // Do not overwrite what the writer is typing in.
-    if (document.activeElement !== supplement) supplement.value = member.supplement ?? ''
+    if (document.activeElement !== kindSelect) kindSelect.value = kind ?? chosenKind
+    if (document.activeElement !== supplement) supplement.value = located.locator ?? ''
+    if (document.activeElement !== suffix) suffix.value = wordsAfter(located)
+    if (document.activeElement !== prefix) prefix.value = member.prefix ?? ''
     if (document.activeElement !== note) note.value = member.check?.note ?? ''
   }
 
@@ -543,18 +618,52 @@ function createCiteEditor(view: EditorView): TooltipView {
     const edits = unifyGroup(doc(), model.members, form === 'normal' ? null : form)
     if (edits.length > 0) dispatchEdit(edits)
   })
-  supplement.addEventListener('input', () => {
+  /** Writes the brackets of the selected work from the three fields of its place. */
+  function writePlace(): void {
     const model = current()
     if (model.kind !== 'group' || selected === null) return
-    const result = updateCitation(doc(), model.members[selected]!, {
-      supplement: supplement.value,
-    })
+    const member = model.members[selected]!
+    let parts = {
+      kind: kindSelect.value as LocatorKind,
+      place: supplement.value,
+      after: suffix.value,
+    }
+    let before = readSupplement(member.supplement ?? '')
+    // A place typed with its word ("S. 14", "V. 3") or with words after it ("5, dort mehr") is
+    // read as the brackets are: the word says the kind, and stays as it is typed.
+    const typed = readSupplement(supplement.value)
+    const kind = LOCATOR_KINDS.find((k) => k === typed.label)
+    if (typed.locator !== null && kind && (typed.word || typed.suffix !== '')) {
+      parts = {
+        kind: typed.word ? kind : parts.kind,
+        place: typed.locator,
+        after: parts.after.trim() === '' ? wordsAfter(typed) : parts.after,
+      }
+      if (typed.word) {
+        before = typed
+        chosenKind = kind
+        kindSelect.value = kind
+      }
+    }
+    const text = writeSupplement(parts, config().language, before)
+    const result = updateCitation(doc(), member, { supplement: text })
     if (result) dispatchEdit(result)
-    const ok =
-      result !== null || supplement.value.trim() === (model.members[selected]!.supplement ?? '')
+    const ok = result !== null || (text ?? '') === (member.supplement ?? '')
     supplement.setAttribute('aria-invalid', String(!ok))
     invalid.hidden = ok
     view.requestMeasure()
+  }
+  supplement.addEventListener('input', writePlace)
+  suffix.addEventListener('input', writePlace)
+  kindSelect.addEventListener('change', () => {
+    chosenKind = kindSelect.value as LocatorKind
+    writePlace()
+  })
+  prefix.addEventListener('input', () => {
+    const model = current()
+    if (model.kind !== 'group' || selected === null) return
+    const change = setPrefix(doc(), model.members, selected, prefix.value)
+    if (change) dispatchGroup(change, selected)
   })
   check.addEventListener('click', () => {
     const model = current()

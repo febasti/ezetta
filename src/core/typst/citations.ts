@@ -1,5 +1,5 @@
 import type { Tree } from '@lezer/common'
-import { balanced, parseArgs, stringValue, typstString } from './args'
+import { balanced, parseArgs, skipGroup, stringValue, typstString } from './args'
 import { parseTypst } from './parser'
 import type { EditInput, EditResult } from './edit'
 import { insideOpaque } from './edit'
@@ -27,6 +27,14 @@ import type { TextEdit } from './figures'
  * Typst prints something broken ("Jones, 2019; Smith (2020)"), so the editor keeps them equal.
  *
  * `form: none` prints nothing in the text, but the work still appears in the bibliography.
+ *
+ * Words before a citation ("vgl.", "siehe auch") are written in a content block around it, and so
+ * are several works that print together with words of their own:
+ *
+ *   `#[vgl. @kant[S. 7]]`    `#[vgl. @weber[S. 590]; anders @arendt[S. 2]]`
+ *
+ * The compiler prints the block as it is written. Where the app formats the citations, the words
+ * belong to the citation: in its brackets, or in its footnote.
  */
 
 export interface Citation {
@@ -50,6 +58,10 @@ export interface Citation {
    * The citation is written like any other, inside the brackets of the argument.
    */
   attributionOf?: number
+  /** The words before it, when it stands in a content block and has some: "vgl.". */
+  prefix?: string
+  /** The content block it stands in with the citations that print with it, `#[` to `]`. */
+  block?: { from: number; to: number }
 }
 
 const RESERVED = /^(?:fig|tbl|eq|sec|lst)-/
@@ -92,6 +104,67 @@ export const isCitableKey = (key: string): boolean => KEY.test(key) && !RESERVED
 /** The text between the brackets of a supplement. */
 const insideBrackets = (doc: string, from: number, to: number): string =>
   doc.slice(from + 1, to - 1)
+
+/** A mark to check a citation, which may stand between two citations of a block. */
+const CHECK_MARKS = /\/\*\s*#\s*check[^]*?\*\//g
+
+/**
+ * The content blocks (`#[…]`) of a text that hold citations and words and nothing else: the form in
+ * which words before a citation are written. `spans` are the citations, in the order of the text.
+ */
+export function citationBlocks(
+  doc: string,
+  spans: readonly { from: number; to: number }[],
+): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = []
+  for (let at = doc.indexOf('#['); at >= 0; at = doc.indexOf('#[', at + 2)) {
+    if (doc[at - 1] === '\\') continue
+    const end = skipGroup(doc, at + 1, doc.length)
+    if (end < 0) continue
+    const inside = spans.filter((span) => span.from > at && span.to < end)
+    if (inside.length === 0) continue
+    // Between the citations: words (no call, no other block, no end of a paragraph).
+    let rest = ''
+    let from = at + 2
+    for (const span of inside) {
+      rest += doc.slice(from, span.from)
+      from = span.to
+    }
+    rest += doc.slice(from, end - 1)
+    if (/[#[\]]|\n\s*\n/.test(rest.replace(CHECK_MARKS, ''))) continue
+    out.push({ from: at, to: end })
+  }
+  return out
+}
+
+/** The words before a work in a block, without what parts them from the work before ("; "). */
+export const wordsBefore = (text: string): string =>
+  text
+    .replace(CHECK_MARKS, '')
+    .replace(/^[\s;,]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Gives the citations that stand in a content block their block and their words. */
+function inBlocks(citations: Citation[], doc: string): Citation[] {
+  if (!doc.includes('#[')) return citations
+  const sorted = [...citations].sort((a, b) => a.from - b.from)
+  const blocks = citationBlocks(
+    doc,
+    sorted.map((c) => ({ from: c.from, to: c.end })),
+  )
+  for (const block of blocks) {
+    let at = block.from + 2
+    for (const citation of sorted) {
+      if (citation.from <= block.from || citation.end >= block.to) continue
+      citation.block = block
+      const words = wordsBefore(doc.slice(at, citation.from))
+      if (words !== '') citation.prefix = words
+      at = citation.end
+    }
+  }
+  return citations
+}
 
 export function scanCitations(tree: Tree, doc: string): Citation[] {
   const out: Citation[] = []
@@ -175,7 +248,7 @@ export function scanCitations(tree: Tree, doc: string): Citation[] {
       return false
     },
   })
-  return out
+  return inBlocks(out, doc)
 }
 
 /** Everything a sheet cites, for the list of works: where each work is cited, and the markers. */
@@ -293,7 +366,12 @@ export function citationAt(
   from: number,
   to = from,
 ): Citation | null {
-  return citations.find((c) => c.from <= from && c.end >= to) ?? null
+  return (
+    citations.find((c) => c.from <= from && c.end >= to) ??
+    // In the words of a block, or at its brackets: the block's first citation.
+    citations.find((c) => c.block && c.block.from <= from && c.block.to >= to) ??
+    null
+  )
 }
 
 // --- writing --------------------------------------------------------------------------------------
@@ -379,10 +457,83 @@ export function citationGroups(
   for (const citation of citations) {
     const last = groups.at(-1)
     const previous = last?.at(-1)
-    if (last && previous && GROUP_GAP.test(text(previous.end, citation.from))) last.push(citation)
+    // The citations of one block print together, whatever words are between them.
+    const together = citation.block
+      ? previous?.block?.from === citation.block.from
+      : previous !== undefined &&
+        !previous.block &&
+        GROUP_GAP.test(text(previous.end, citation.from))
+    if (last && together) last.push(citation)
     else groups.push([citation])
   }
   return groups
+}
+
+/** What a group takes of the text: its citations, or the block around them. */
+export function groupExtent(group: readonly Citation[]): { from: number; to: number } {
+  const block = group[0]?.block
+  return block ?? { from: group[0]!.from, to: group[group.length - 1]!.end }
+}
+
+/** Words before a citation as they can be written in a block: on one line, with nothing that ends it. */
+const cleanWords = (words: string): string =>
+  words
+    .replace(/[#[\]@]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/**
+ * A group as it is written: the citations side by side, or, when one has words before it, in a
+ * content block with the words. `words` are those of each citation, in the group's order.
+ */
+function groupText(
+  doc: string,
+  group: readonly Citation[],
+  words: readonly string[],
+  to: number,
+): string {
+  if (group.length === 0) return ''
+  const sources = group.map((citation) => doc.slice(citation.from, citation.end))
+  if (words.every((w) => w === '')) {
+    // Without a block the last citation meets the text after the group: a short form may not join it.
+    const last = group[group.length - 1]!
+    if (last.kind === 'short' && !shortFormHolds(doc, to, last.supplement !== null))
+      sources[sources.length - 1] =
+        citationSource({
+          key: last.key,
+          supplement: last.supplement,
+          form: last.form,
+          extra: last.extra,
+          following: doc.slice(to),
+        }) + doc.slice(last.to, last.end)
+    return sources.join(' ')
+  }
+  return `#[${sources
+    .map((source, index) => {
+      const lead = words[index] === '' ? '' : `${words[index]} `
+      return `${index === 0 ? '' : words[index] === '' ? ' ' : '; '}${lead}${source}`
+    })
+    .join('')}]`
+}
+
+/**
+ * One edit that gives a citation of a group words before it ("vgl."), or takes them away (an empty
+ * text). The group is written anew: in a content block while one of its citations has words, and
+ * side by side again when none has. Null when nothing changes.
+ */
+export function setPrefix(
+  doc: string,
+  group: readonly Citation[],
+  index: number,
+  words: string,
+): TextEdit | null {
+  if (!group[index]) return null
+  const all = group.map((citation, at) =>
+    at === index ? cleanWords(words) : (citation.prefix ?? ''),
+  )
+  const { from, to } = groupExtent(group)
+  const insert = groupText(doc, group, all, to)
+  return insert === doc.slice(from, to) ? null : { from, to, insert }
 }
 
 /** The group a citation belongs to (possibly just itself). */
@@ -428,6 +579,21 @@ export function unifyGroup(
  */
 export function removeFromGroup(doc: string, group: readonly Citation[], index: number): TextEdit {
   const member = group[index]!
+  if (member.block) {
+    // In a block the rest is written anew, each citation with its own words.
+    const rest = group.filter((_, at) => at !== index)
+    const { from, to } = member.block
+    return {
+      from,
+      to,
+      insert: groupText(
+        doc,
+        rest,
+        rest.map((citation) => citation.prefix ?? ''),
+        to,
+      ),
+    }
+  }
   const next = group[index + 1]
   const previous = group[index - 1]
   if (next) return { from: member.from, to: next.from, insert: '' }

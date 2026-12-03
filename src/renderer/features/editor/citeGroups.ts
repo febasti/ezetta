@@ -2,7 +2,7 @@ import { Annotation } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { ViewPlugin } from '@codemirror/view'
 import type { EditorView, ViewUpdate } from '@codemirror/view'
-import { citationGroups, unifyGroup } from '@core/typst/citations'
+import { citationGroups, groupExtent, unifyGroup } from '@core/typst/citations'
 import type { TextEdit } from '@core/typst/figures'
 import { citeField } from '../../editor/citeState'
 
@@ -55,12 +55,12 @@ class Unifier {
     const edits = new Map<number, TextEdit>()
     for (const range of this.touched) {
       const group = groups.find(
-        (g) => g[0]!.from <= range.to + 1 && g[g.length - 1]!.end >= range.from - 1,
+        (g) => groupExtent(g).from <= range.to + 1 && groupExtent(g).to >= range.from - 1,
       )
       if (!group) continue
       const fixes = unifyGroup(doc, group)
       if (fixes.length === 0) continue // equal already
-      const inside = caret.from <= group[group.length - 1]!.end && caret.to >= group[0]!.from
+      const inside = caret.from <= groupExtent(group).to && caret.to >= groupExtent(group).from
       if (inside && view.hasFocus)
         keep.push(range) // still typing here
       else for (const fix of fixes) edits.set(fix.from, fix)

@@ -1,4 +1,5 @@
-import { parseArgs, skipGroup, stringValue } from '../typst/args'
+import { parseArgs, stringValue } from '../typst/args'
+import { citationBlocks, wordsBefore } from '../typst/citations'
 import { parseTypst } from '../typst/parser'
 
 /**
@@ -135,29 +136,6 @@ function walk(
   })
 }
 
-/** The content blocks (`#[…]`) of a text that hold citations and words only. */
-function blocksOf(text: string, found: readonly Found[]): { from: number; to: number }[] {
-  const out: { from: number; to: number }[] = []
-  for (let at = text.indexOf('#['); at >= 0; at = text.indexOf('#[', at + 2)) {
-    if (text[at - 1] === '\\') continue
-    const end = skipGroup(text, at + 1, text.length)
-    if (end < 0) continue
-    const inside = found.filter((c) => c.from > at && c.to < end)
-    if (inside.length === 0) continue
-    // Between the citations: words and nothing else (no call, no block, no end of a paragraph).
-    let rest = ''
-    let from = at + 2
-    for (const c of inside) {
-      rest += text.slice(from, c.from)
-      from = c.to
-    }
-    rest += text.slice(from, end - 1)
-    if (/[#[\]]|\n\s*\n/.test(rest)) continue
-    out.push({ from: at, to: end })
-  }
-  return out
-}
-
 /** Words that end in a full stop without ending a sentence ("Vgl.", "u. a."), without the stop. */
 const ABBREVIATIONS = new Set(
   'vgl vergl cf s u a z b d h bzw etc ebd ders dies hrsg hg anm bes insb sog ca zit n o i e g viz esp ed eds trans übers aufl bd nr'.split(
@@ -173,10 +151,10 @@ function endsSentence(words: string): boolean {
   return last === undefined || !ABBREVIATIONS.has(last)
 }
 
-/** The words before a work in a block: without what parts them from the work before, with a space after. */
-const wordsBefore = (text: string): string => {
-  const words = text.replace(/^[\s;,]+/, '').replace(/\s+/g, ' ')
-  return words.trim() === '' ? '' : `${words.trimEnd()} `
+/** The words before a work in a block, with the space that parts them from it. */
+const wordsWithSpace = (text: string): string => {
+  const words = wordsBefore(text)
+  return words === '' ? '' : `${words} `
 }
 
 /**
@@ -194,7 +172,7 @@ export function collectCitations(text: string, isWork: (key: string) => boolean)
     const index = notes.findIndex((note) => note.from < pos && pos < note.to)
     return index < 0 ? null : index
   }
-  const blocks = blocksOf(text, found)
+  const blocks = citationBlocks(text, found)
 
   const clusters: Cluster[] = []
   let block: { from: number; to: number } | undefined
@@ -206,7 +184,7 @@ export function collectCitations(text: string, isWork: (key: string) => boolean)
       current.works.push({
         key: citation.key,
         supplement: citation.supplement,
-        prefix: wordsBefore(text.slice(last!.to, citation.from)),
+        prefix: wordsWithSpace(text.slice(last!.to, citation.from)),
       })
       current.form ??= citation.form
     } else if (
@@ -241,7 +219,7 @@ export function collectCitations(text: string, isWork: (key: string) => boolean)
           {
             key: citation.key,
             supplement: citation.supplement,
-            prefix: inBlock ? wordsBefore(text.slice(inBlock.from + 2, citation.from)) : '',
+            prefix: inBlock ? wordsWithSpace(text.slice(inBlock.from + 2, citation.from)) : '',
           },
         ],
         form: citation.form,

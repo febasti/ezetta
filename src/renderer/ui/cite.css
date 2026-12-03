@@ -126,7 +126,8 @@
 }
 
 /* The form and the field are one control: a field with the form's pop-up button fused to its left. */
-.cm-cite-top {
+.cm-cite-top,
+.cm-cite-place {
   display: flex;
   align-items: stretch;
   overflow: hidden;
@@ -135,8 +136,32 @@
   background: var(--color-field);
   transition: box-shadow var(--duration);
 }
-.cm-cite-top:focus-within {
+.cm-cite-top:focus-within,
+.cm-cite-place:focus-within {
   box-shadow: 0 0 0 3px var(--color-focus);
+}
+/* The place of the selected work: its kind fused to the field's left, as the form is above. */
+.cm-cite-place {
+  flex: 1;
+  min-width: 0;
+}
+.cm-cite-place-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--sp-8);
+  border: 0;
+  background: none;
+  color: var(--color-label);
+  font: var(--type-body);
+}
+.cm-cite-place-input::placeholder {
+  color: var(--color-label-tertiary);
+}
+.cm-cite-place-input:focus {
+  outline: none;
+}
+.cm-cite-place:has(.cm-cite-place-input[aria-invalid='true']) {
+  border-color: var(--color-danger);
 }
 .cm-cite-formbox {
   position: relative;

@@ -78,6 +78,13 @@ describe('proofUnits', () => {
     expect(source(unit!)).toBe(doc.slice(unit!.from, unit!.to))
   })
 
+  it('takes a citation with words before it, in its block, for one citation', () => {
+    const doc = 'Das zeigt sich #[vgl. @smith2020[S. 4]; anders @jones2019] deutlich.\n'
+    const [unit] = units(doc)
+    expect(read(unit!)).toBe('Das zeigt sich smith2020; jones2019 deutlich.')
+    expect(source(unit!)).toBe(doc.slice(unit!.from, unit!.to))
+  })
+
   it('stands in for inline formulas, and drops display formulas and code', () => {
     const doc = 'Die Größe $x^2$ wächst.\n\n$ E = m c^2 $\n\n#let a = 1\nUnd `code` bleibt.\n'
     const found = units(doc)

@@ -1,4 +1,4 @@
-import { citationGroups } from '@core/typst/citations'
+import { citationGroups, groupExtent } from '@core/typst/citations'
 import type { Citation, MissingCitation } from '@core/typst/citations'
 import type { CrossRef } from '@core/typst/targets'
 import { referenceText } from '@core/typst/targets'
@@ -110,11 +110,11 @@ export class ChipMarkup {
   /** Draws a group of citations as one chip, from the first one (the others are inside it). */
   private addGroup(group: Citation[]): void {
     const { b } = this
-    const from = group[0]!.from
-    const to = group[group.length - 1]!.end
+    // With the block around them, if the group stands in one: its brackets and words are the chip's.
+    const { from, to } = groupExtent(group)
     b.addWidget(
       new CiteWidget(groupChipFor(group, this.settings), this.settings, {
-        active: this.activeFrom === from,
+        active: this.activeFrom === group[0]!.from,
         selected: b.selected(from, to),
         ...chipSides(b.doc.sliceString(Math.max(0, from - 1), from), b.doc.sliceString(to, to + 1)),
       }),
