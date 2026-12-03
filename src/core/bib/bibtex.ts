@@ -347,6 +347,46 @@ export function rawEntries(text: string): RawEntry[] {
   return out
 }
 
+/** An entry with every field it has, as written (macros put in, LaTeX not yet read). */
+export interface BibFields {
+  key: string
+  type: string
+  /** By the field's name in lower case; the first of a name that is there twice. */
+  fields: Map<string, string>
+}
+
+/**
+ * Every entry of the file with all its fields, the first of a key only: for what needs more of a
+ * work than the editor shows (`csl.ts`). Entries that are not closed or have no key are left out.
+ */
+export function parseBibFields(text: string): BibFields[] {
+  const out: BibFields[] = []
+  const macros = new Map<string, string>()
+  const seen = new Set<string>()
+  for (const entry of rawEntries(text)) {
+    if (entry.type === 'string') {
+      const [name, ...rest] = splitTopLevel(entry.body, /^=/)
+      if (name && rest.length > 0)
+        macros.set(name.trim().toLowerCase(), valueOf(rest.join('='), macros))
+      continue
+    }
+    if (entry.key === null || /\s/.test(entry.key) || seen.has(entry.key)) continue
+    seen.add(entry.key)
+    const comma = entry.body.indexOf(',')
+    out.push({
+      key: entry.key,
+      type: entry.type,
+      fields: fieldsOf(comma < 0 ? '' : entry.body.slice(comma + 1), macros),
+    })
+  }
+  return out
+}
+
+/** The names of a field (`author`, `editor`): its people, and whether it ends in "and others". */
+export function parseNameList(value: string | undefined): { names: BibName[]; etAl: boolean } {
+  return parseNames(value)
+}
+
 /** The text up to the closing bracket that matches the opening one, with braces and quotes respected. */
 function readBody(
   text: string,
