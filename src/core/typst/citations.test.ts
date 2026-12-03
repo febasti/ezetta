@@ -8,7 +8,6 @@ import {
   groupForm,
   groupOf,
   unifyGroup,
-  insertCitation,
   insertMissing,
   isCitableKey,
   missingAt,
@@ -172,38 +171,6 @@ describe('updateCitation', () => {
   })
 })
 
-describe('insertCitation', () => {
-  const at = (doc: string, from: number, to = from) => ({ doc, tree: parseTypst(doc), from, to })
-  const run = (doc: string, from: number, options: Parameters<typeof insertCitation>[1]) => {
-    const result = insertCitation(at(doc, from), options)
-    const edit = result.changes[0]
-    return {
-      out: edit ? doc.slice(0, edit.from) + edit.insert + doc.slice(edit.to) : doc,
-      caret: result.anchor,
-    }
-  }
-
-  it('inserts at the caret, with a space unless one is there', () => {
-    expect(run('Wie hier.', 8, { key: 'a' }).out).toBe('Wie hier @a.')
-    expect(run('Wie hier. Ja.', 9, { key: 'a' }).out).toBe('Wie hier. @a Ja.')
-    expect(run('Wie hier ', 9, { key: 'a' }).out).toBe('Wie hier @a')
-    expect(run('Wie (', 5, { key: 'a' }).out).toBe('Wie (@a')
-    expect(run('', 0, { key: 'a' }).out).toBe('@a')
-  })
-
-  it('puts the caret after the citation', () => {
-    const { out, caret } = run('Satz ', 5, { key: 'smith2020', supplement: 'S. 14' })
-    expect(out).toBe('Satz @smith2020[S. 14]')
-    expect(caret).toBe(out.length)
-  })
-
-  it('does nothing in code, raw text, math, and comments, or for a key that cannot be a reference', () => {
-    expect(run('`code`', 3, { key: 'a' }).out).toBe('`code`')
-    expect(run('$x y$', 3, { key: 'a' }).out).toBe('$x y$')
-    expect(run('Text', 2, { key: 'a/b' }).out).toBe('Text')
-  })
-})
-
 describe('form: none', () => {
   it('is read and written without quotes', () => {
     const doc = 'Text #cite(<a>, form: none) hier.'
@@ -270,12 +237,6 @@ describe('the check mark', () => {
 
   it('cannot hold anything that would end the comment', () => {
     expect(checkSource('a */ b /* c\nd')).toBe('/*#check: a * / b / * c d*/')
-  })
-
-  it('is added when a citation is inserted', () => {
-    const at = { doc: 'Satz ', tree: parseTypst('Satz '), from: 5, to: 5 }
-    const result = insertCitation(at, { key: 'a', check: true })
-    expect(result.changes[0]!.insert).toBe('@a/*#check*/')
   })
 })
 

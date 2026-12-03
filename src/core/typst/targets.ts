@@ -336,12 +336,6 @@ export function referenceText(
   return `${supplements[target.kind]} ${number}`
 }
 
-/** The target with the label, if any sheet has it. */
-export const findTarget = (
-  targets: readonly NumberedTarget[],
-  label: string,
-): NumberedTarget | undefined => targets.find((t) => t.label === label)
-
 // --- labels ---------------------------------------------------------------------------------------
 
 const TRANSLITERATE: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }

@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AUTO_INTERVAL_MS,
-  autoVersionDue,
   decodeMessage,
   encodeMessage,
   isBinary,
@@ -78,16 +76,6 @@ describe('sheets', () => {
     expect(sheetTitle('\n\nNur Text hier.\n')).toBe('Nur Text hier.')
     expect(sheetTitle('')).toBe('')
     expect(sheetTitle(`${'wort '.repeat(40)}`).endsWith('…')).toBe(true)
-  })
-})
-
-describe('autoVersionDue', () => {
-  it('needs a change, and an old enough last version', () => {
-    expect(autoVersionDue(null, 1000, true)).toBe(true)
-    expect(autoVersionDue(null, 1000, false)).toBe(false)
-    expect(autoVersionDue(0, AUTO_INTERVAL_MS - 1, true)).toBe(false)
-    expect(autoVersionDue(0, AUTO_INTERVAL_MS, true)).toBe(true)
-    expect(autoVersionDue(0, AUTO_INTERVAL_MS * 3, false)).toBe(false)
   })
 })
 

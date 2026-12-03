@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commentAt, commentSource, commentWords, removeComment, scanComments } from './comments'
+import { commentSource, commentWords, removeComment, scanComments } from './comments'
 import { parseTypst } from './parser'
 
 const scan = (doc: string) => scanComments(parseTypst(doc), doc)
@@ -38,17 +38,6 @@ describe('scanComments', () => {
       '`/* roh */`',
     ])
       expect(scan(doc), doc).toEqual([])
-  })
-})
-
-describe('commentAt', () => {
-  it('is the comment a caret is in or next to', () => {
-    const doc = 'A /* b */ C'
-    const comments = scan(doc)
-    expect(commentAt(comments, 2)?.text).toBe('b')
-    expect(commentAt(comments, 9)?.text).toBe('b')
-    expect(commentAt(comments, 1)).toBeNull()
-    expect(commentAt(comments, 10)).toBeNull()
   })
 })
 

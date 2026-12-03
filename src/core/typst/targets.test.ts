@@ -7,7 +7,6 @@ import { scanTables } from './tables'
 import {
   crossRefAt,
   crossRefSource,
-  findTarget,
   fromTuple,
   labelEdit,
   labelsIn,
@@ -154,7 +153,6 @@ describe('numberTargets', () => {
       ['fig-b', '2'],
       ['eq-b', '2'],
     ])
-    expect(findTarget(numbered, 'fig-b')).toMatchObject({ path: 'b.typ', index: 1 })
   })
 
   it('numbers headings by level, padding a skipped level with zero as Typst does', () => {

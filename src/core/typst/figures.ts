@@ -169,11 +169,6 @@ export function scanFigures(tree: Tree, doc: string): Figure[] {
   return out
 }
 
-/** The figure whose extent contains the range. */
-export function figureAt(figures: readonly Figure[], from: number, to = from): Figure | null {
-  return figures.find((f) => f.from <= from && f.end >= to) ?? null
-}
-
 // --- writing --------------------------------------------------------------------------------------
 
 export interface FigureOptions {
@@ -324,30 +319,4 @@ export function replaceFigureImage(figure: Figure, path: string, width?: string)
   return figure.empty
     ? { from: figure.pathFrom, to: figure.pathTo, insert: call }
     : { from: figure.pathFrom, to: figure.pathTo, insert: typstString(path) }
-}
-
-/**
- * The edit that removes a figure. A figure that stands on its own lines takes its lines with it,
- * and one of the blank lines around it, so no gap is left. Anything else only loses its own text.
- */
-export function removeFigure(doc: string, figure: Figure): TextEdit {
-  const lineStart = doc.lastIndexOf('\n', figure.from - 1) + 1
-  const nl = doc.indexOf('\n', figure.end)
-  const lineEnd = nl < 0 ? doc.length : nl
-  const alone =
-    doc.slice(lineStart, figure.from).trim() === '' && doc.slice(figure.end, lineEnd).trim() === ''
-  if (!alone) return { from: figure.from, to: figure.end, insert: '' }
-  // Take the line break after the figure and the blank line that follows it, or the one before it.
-  let to = nl < 0 ? doc.length : nl + 1
-  if (
-    nl >= 0 &&
-    doc.slice(to, doc.indexOf('\n', to) < 0 ? doc.length : doc.indexOf('\n', to)).trim() === ''
-  ) {
-    const next = doc.indexOf('\n', to)
-    to = next < 0 ? doc.length : next + 1
-    return { from: lineStart, to, insert: '' }
-  }
-  let from = lineStart
-  if (from >= 2 && doc[from - 1] === '\n' && doc[from - 2] === '\n') from -= 1
-  return { from, to, insert: '' }
 }

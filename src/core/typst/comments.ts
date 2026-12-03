@@ -43,11 +43,6 @@ export function scanComments(tree: Tree, doc: string): Comment[] {
   return out
 }
 
-/** The comment around the range: a caret inside it or at one of its edges, or a selection within it. */
-export function commentAt(comments: readonly Comment[], from: number, to = from): Comment | null {
-  return comments.find((comment) => comment.from <= from && comment.to >= to) ?? null
-}
-
 /**
  * The source of a comment with these words. What would end the comment early or open another one
  * inside it (`*\/`, `/*`) is pulled apart, and line breaks become spaces: a comment is one run of

@@ -19,7 +19,6 @@ import {
   removeQuote,
   scanQuotes,
   setAttribution,
-  toggleEpigraph,
   toggleInlineQuote,
   unwrapInline,
   quoteInputRule,
@@ -458,21 +457,6 @@ describe('addSourceCitations', () => {
   })
 })
 
-describe('toggleEpigraph', () => {
-  it('puts the label behind a block quote, and takes it off again', () => {
-    const doc = '#quote(block: true)[Motto]'
-    const made = applyAll(doc, [toggleEpigraph(scan(doc)[0]!)!])
-    expect(made).toBe('#quote(block: true)[Motto] <epigraph>')
-    expect(scan(made)[0]!.epigraph).toBe(true)
-    const back = applyAll(made, [toggleEpigraph(scan(made)[0]!)!])
-    expect(back).toBe(doc)
-  })
-
-  it('does nothing for an inline quote', () => {
-    expect(toggleEpigraph(scan('#quote[Text]')[0]!)).toBeNull()
-  })
-})
-
 describe('translations', () => {
   const ORIGINAL = '#quote(block: true, attribution: [@platon[21d]])[ὅτι ἃ μὴ οἶδα]'
   const PAIR = `${ORIGINAL}\n\n#quote(block: true, attribution: [Übers. d. Verf.])[was ich nicht weiß] <translation>`
@@ -517,9 +501,8 @@ describe('translations', () => {
     ).toBeNull()
   })
 
-  it('are neither made epigraphs nor quotes in the text', () => {
+  it('are not made quotes in the text', () => {
     const quotes = scan(PAIR)
-    expect(toggleEpigraph(quotes[1]!)).toBeNull()
     expect(quoteToInline(PAIR, quotes[1]!)).toBeNull()
   })
 

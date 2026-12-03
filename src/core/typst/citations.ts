@@ -539,29 +539,6 @@ export function insertMissing(input: EditInput): EditResult {
 }
 
 /**
- * Inserts a citation of `key` at the end of the selection, with a space before it unless it follows
- * a space or an opening bracket (`Wort@key` is not a citation). The caret ends up after it. Does nothing
- * in code, math, raw text, or comments.
- */
-export function insertCitation(
-  input: EditInput,
-  options: { key: string; supplement?: string | null; form?: string | null; check?: boolean },
-): EditResult {
-  const { doc, to } = input
-  if (insideOpaque(input.tree, to) || !isCitableKey(options.key))
-    return { changes: [], anchor: input.from, head: input.to }
-  const source = citationSource({ ...options, following: doc.slice(to) })
-  const before = doc[to - 1]
-  const space = before !== undefined && !/[\s([{"„“‚‘-]/.test(before) ? ' ' : ''
-  const insert = space + source + (options.check ? checkSource() : '')
-  return {
-    changes: [{ from: to, to, insert }],
-    anchor: to + insert.length,
-    head: to + insert.length,
-  }
-}
-
-/**
  * Inserts citations of several works next to each other, with a space between, which Typst prints
  * as one group: "(Doe, 2018; Jones, 2019)". Keys that cannot be references are left out.
  */

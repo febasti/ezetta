@@ -412,14 +412,6 @@ export function blockQuoteAt(quotes: readonly Quote[], pos: number): Quote | nul
     .reduce<Quote | null>((inner, q) => (inner && inner.from > q.from ? inner : q), null)
 }
 
-/** Makes a block quote an epigraph (the label `<epigraph>` behind it), or takes the label off again. */
-export function toggleEpigraph(quote: Quote): TextEdit | null {
-  if (!quote.block || quote.translation) return null
-  return quote.epigraph
-    ? { from: quote.to, to: quote.end, insert: '' }
-    : { from: quote.to, to: quote.to, insert: ' <epigraph>' }
-}
-
 /**
  * Makes an inline quote a block quote of its own: the paragraph is split before and after it. The
  * citation right behind the quote is its source: it moves into the quote's attribution, where it is

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  figureAt,
   figureSource,
   newFigureId,
   PLACEHOLDER,
-  removeFigure,
   replaceFigureImage,
   scanFigures,
   updateFigure,
@@ -108,12 +106,10 @@ describe('scanFigures', () => {
     expect(scan('/* #image("a.png") */ und `#image("b.png")`')).toEqual([])
   })
 
-  it('keeps arguments it has no field for, and finds the figure around a range', () => {
+  it('keeps arguments it has no field for', () => {
     const doc = '#figure(image("a.png"), caption: [x], placement: top, supplement: [Bild])'
     const figures = scan(doc)
     expect(figures).toHaveLength(1)
-    expect(figureAt(figures, 20)?.from).toBe(0)
-    expect(figureAt(figures, doc.length + 5)).toBeNull()
   })
 })
 
@@ -207,11 +203,6 @@ describe('placeholder figures', () => {
   it('ignore a width, as they have no image to size', () => {
     expect(updateFigure(DOC, scan(DOC)[0]!, { width: '50%' })).toBeNull()
   })
-
-  it('can be removed like any figure', () => {
-    const doc = `Vor.\n\n${DOC}\n\nNach.\n`
-    expect(apply(doc, removeFigure(doc, scan(doc)[0]!))).toBe('Vor.\n\nNach.\n')
-  })
 })
 
 describe('replaceFigureImage', () => {
@@ -296,22 +287,5 @@ describe('updateFigure', () => {
     expect(edit('#image("a.png")', { alt: 'Ein "Bild"' })).toBe(
       '#image("a.png", alt: "Ein \\"Bild\\"")',
     )
-  })
-})
-
-describe('removeFigure', () => {
-  const remove = (doc: string): string => apply(doc, removeFigure(doc, scan(doc)[0]!))
-  it('takes a figure on its own lines with one blank line, so no gap is left', () => {
-    expect(remove(`Vor.\n\n${FIGURE}\n\nNach.`)).toBe('Vor.\n\nNach.')
-    expect(remove(`${FIGURE}\n\nNach.`)).toBe('Nach.')
-    expect(remove(`Vor.\n\n${FIGURE}`)).toBe('Vor.\n')
-    expect(remove(FIGURE)).toBe('')
-  })
-  it('takes the comment that says where the figure stands with it', () => {
-    expect(remove(`Vor.\n\n${FIGURE} /* #layout: own-page */\n\nNach.`)).toBe('Vor.\n\nNach.')
-  })
-  it('only takes its own text when it shares a line, as an inline image does', () => {
-    expect(remove('Ein #box(image("a.png")) Wort')).toBe('Ein  Wort')
-    expect(remove('Text #image("a.png") mehr')).toBe('Text  mehr')
   })
 })

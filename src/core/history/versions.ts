@@ -102,8 +102,3 @@ export function sheetTitle(content: string): string {
   }
   return ''
 }
-
-/** True when a new automatic version is due: something changed, and the last one is old enough. */
-export function autoVersionDue(lastAt: number | null, now: number, changed: boolean): boolean {
-  return changed && (lastAt === null || now - lastAt >= AUTO_INTERVAL_MS)
-}
