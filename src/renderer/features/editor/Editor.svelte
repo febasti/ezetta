@@ -61,6 +61,7 @@
   import { proof } from '../proof/proof.svelte'
   import { proofConfig, proofing } from './proofing'
   import { searchExtension } from '../../editor/search'
+  import { limitedSearch } from '../../lib/limitedSearch'
   import { search } from './search.svelte'
   import { unifyCitationGroups } from './citeGroups'
   import { citeEditor, citeLabelsFacet } from './citeEditor'
@@ -443,7 +444,7 @@
       refEditor,
       proofC.of(proofSettings()),
       proofing,
-      searchExtension({ onState: (state) => search.receive(state) }),
+      searchExtension({ onState: (state) => search.receive(state), limited: limitedSearch }),
       refLabelsFacet.of({
         editor: i18n.t('xref.editor'),
         search: i18n.t('xref.search'),

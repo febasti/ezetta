@@ -1,5 +1,6 @@
 import { TITELEI } from '@core/project/paths'
 import { flattenSheets } from '@core/project/tree'
+import { SLOW } from '@core/search/job'
 import type { SearchOptions } from '@core/search/search'
 import { hitsOf, neighbour } from '@core/search/sheets'
 import type { Hit, SheetHits } from '@core/search/sheets'
@@ -8,7 +9,9 @@ import {
   endSearch,
   findNext,
   replaceAll,
+  replaceAllAsked,
   replaceCurrent,
+  searchSettled,
   selectMatch,
   selectedSearchText,
   setQuery,
@@ -47,6 +50,12 @@ class SearchStore {
   position = $state(0)
   invalid = $state(false)
   truncated = $state(false)
+  /** The open sheet's matches are being looked for (a regular expression, by the worker). */
+  awaiting = $state(false)
+  /** The search of the open sheet was stopped at its time limit. */
+  private slowHere = $state(false)
+  /** The search of the other sheets was stopped at its time limit. */
+  private slowOthers = $state(false)
 
   /** The open sheet's first matches with their lines, for the list. */
   localHits = $state.raw<readonly Hit[]>([])
@@ -162,6 +171,11 @@ class SearchStore {
     return 0
   })
 
+  /** The expression takes too long on these texts: the search was stopped, and nothing is known. */
+  get slow(): boolean {
+    return this.slowHere || (this.wide && this.slowOthers)
+  }
+
   private get options(): SearchOptions {
     return {
       query: this.query,
@@ -177,6 +191,8 @@ class SearchStore {
     this.position = state.current >= 0 ? state.current + 1 : 0
     this.invalid = state.invalid
     this.truncated = state.truncated
+    this.awaiting = state.awaiting !== false
+    this.slowHere = state.slow
     const text = this.wide && state.matches.length > 0 ? editor.currentText() : null
     this.localHits = text === null ? [] : hitsOf(text, state.matches)
     const path = editor.path
@@ -207,6 +223,7 @@ class SearchStore {
     this.position = 0
     this.localHits = []
     this.others = []
+    this.slowOthers = false
     this.pending = null
     this.told = null
     this.othersTicket += 1
@@ -219,7 +236,15 @@ class SearchStore {
     const view = editor.view
     if (view) setQuery(view, this.query === '' ? null : this.options)
     if (this.query === '')
-      this.receive({ options: null, matches: [], current: -1, invalid: false, truncated: false })
+      this.receive({
+        options: null,
+        matches: [],
+        current: -1,
+        invalid: false,
+        truncated: false,
+        awaiting: false,
+        slow: false,
+      })
     this.readOthers()
   }
 
@@ -233,6 +258,7 @@ class SearchStore {
     const ticket = ++this.othersTicket
     if (!this.open || !this.wide || this.query === '') {
       this.others = []
+      this.slowOthers = false
       return
     }
     this.othersTimer = setTimeout(() => {
@@ -246,9 +272,11 @@ class SearchStore {
     const paths = this.order.filter((path) => path !== open)
     const found =
       paths.length === 0
-        ? { sheets: [] }
+        ? { sheets: [], slow: false }
         : await call(window.api.search.find({ options: this.options, paths }))
-    if (ticket === this.othersTicket && found !== null) this.others = found.sheets
+    if (ticket !== this.othersTicket || found === null) return
+    this.others = found.sheets
+    this.slowOthers = found.slow
   }
 
   /** Reads the other sheets now and waits for the answer: what is asked about next is what is there. */
@@ -262,6 +290,7 @@ class SearchStore {
     if (!this.open) return this.show()
     const view = editor.view
     if (!view) return
+    if (this.later(view, () => this.next(forward))) return
     // At the sheet's last match the next one is the first of the next sheet that has one.
     if (this.wide && stepLeaves(view, forward)) {
       const place = neighbour(this.order, this.sheets, editor.path, forward)
@@ -290,9 +319,22 @@ class SearchStore {
     if (field?.isConnected) field.focus()
   }
 
+  /**
+   * While the worker still looks for the open sheet's matches, what was asked for is done when it
+   * has answered (a query typed and Enter pressed right away). True when it was put off.
+   */
+  private later(view: NonNullable<typeof editor.view>, again: () => void): boolean {
+    if (!this.awaiting) return false
+    void searchSettled(view).then(() => {
+      if (this.open && editor.view === view) again()
+    })
+    return true
+  }
+
   replaceOne(): void {
     const view = editor.view
     if (!view) return
+    if (this.later(view, () => this.replaceOne())) return
     replaceCurrent(view, this.replacement)
     // The sheet's last match is replaced: on to the next sheet that has one.
     if (this.wide && this.count === 0) {
@@ -304,6 +346,7 @@ class SearchStore {
   replaceEverything(): void {
     const view = editor.view
     if (!view) return
+    if (this.later(view, () => this.replaceEverything())) return
     if (this.wide) {
       void this.replaceInScope()
       return
@@ -335,6 +378,8 @@ class SearchStore {
   private async replaceAsked(): Promise<void> {
     const view = editor.view
     if (!view || this.query === '') return
+    // Nothing is replaced on a count that is not known.
+    if (this.slow || this.awaiting) return
     if (!this.sheets.some((sheet) => sheet.path !== editor.path)) {
       const count = replaceAll(view, this.replacement)
       if (count > 0) notify('info', i18n.t('search.replaced', { count }))
@@ -365,14 +410,19 @@ class SearchStore {
       )
       if (written === null) return null
       project.apply(written.snapshot)
+      // Stopped at the time limit: no sheet was written, and the open one is left alone too.
+      if (written.slow) return { written, count: SLOW as number | typeof SLOW }
       // With the query that was asked about (the field may hold another by now), in whichever
       // editor shows the sheet now.
       const now = editor.view
-      const count = now && editor.path === open ? replaceAll(now, replacement, options) : 0
+      const count =
+        now && editor.path === open ? await replaceAllAsked(now, replacement, options) : 0
       return { written, count }
     })
     if (result === null) return
-    const { written: done, count: here } = result
+    const { written: done } = result
+    if (result.count === SLOW) notify('error', i18n.t('search.slow'), 12_000)
+    const here = result.count === SLOW ? 0 : result.count
     const sheets = done.sheets + (here > 0 ? 1 : 0)
     if (done.failed.length > 0)
       notify('error', i18n.t('search.replaceFailed', { count: done.failed.length }), 12_000)

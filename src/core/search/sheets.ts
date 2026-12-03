@@ -101,6 +101,25 @@ export function searchSheet(
   }
 }
 
+/**
+ * What several sheets hold of a query, in the order given: the sheets with a match, each with its
+ * count and its first matches, of which `HITS_LISTED` are listed over all sheets.
+ */
+export function searchSheets(
+  sheets: readonly { path: string; text: string }[],
+  options: SearchOptions,
+): SheetHits[] {
+  const out: SheetHits[] = []
+  let room = HITS_LISTED
+  for (const sheet of sheets) {
+    const found = searchSheet(sheet.path, sheet.text, options, Math.min(HITS_PER_SHEET, room))
+    if (!found || found.count === 0) continue
+    room -= found.hits.length
+    out.push(found)
+  }
+  return out
+}
+
 /** The text with every match replaced, and how many there were. */
 export function replaceInText(
   text: string,

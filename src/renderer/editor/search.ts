@@ -1,8 +1,11 @@
 import { EditorSelection, Facet, StateEffect, StateField } from '@codemirror/state'
-import type { EditorState, Extension } from '@codemirror/state'
-import { Decoration, EditorView } from '@codemirror/view'
-import { findMatches, replacementFor, replacementsFor } from '@core/search/search'
-import type { SearchOptions, TextMatch } from '@core/search/search'
+import type { ChangeDesc, EditorState, Extension } from '@codemirror/state'
+import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
+import type { ViewUpdate } from '@codemirror/view'
+import { needsLimit, SLOW, SUPERSEDED } from '@core/search/job'
+import type { AnswerOf, SearchJob } from '@core/search/job'
+import { compileSearch, findMatches, replacementFor, replacementsFor } from '@core/search/search'
+import type { SearchOptions, SearchResult, TextMatch } from '@core/search/search'
 import { sourceText } from './source'
 
 /**
@@ -10,6 +13,11 @@ import { sourceText } from './source'
  * and draws them; the bar around it (a Svelte component) only sets the query and asks for the next
  * match. Matches are found in the source text, so a match inside hidden syntax is selected like any
  * other, which reveals it.
+ *
+ * A regular expression is searched for by a worker under a time limit (`SearchConfig.limited`),
+ * since one that runs away would hold the window: its matches come a moment after the question.
+ * Until then the state is `awaiting`, with the matches of the text before in their new places (so
+ * nothing flickers while the writer types in the sheet), and nothing is replaced or stepped to.
  */
 
 export interface SearchState {
@@ -19,6 +27,13 @@ export interface SearchState {
   current: number
   invalid: boolean
   truncated: boolean
+  /**
+   * The matches are being looked for by the worker: for a new query (`'query'`: the first match is
+   * then shown) or for a text that changed (`'text'`).
+   */
+  awaiting: false | 'query' | 'text'
+  /** The search was stopped at its time limit: the expression takes too long on this text. */
+  slow: boolean
 }
 
 const EMPTY: SearchState = {
@@ -27,6 +42,8 @@ const EMPTY: SearchState = {
   current: -1,
   invalid: false,
   truncated: false,
+  awaiting: false,
+  slow: false,
 }
 
 /** Sets the query, or ends the search with null. */
@@ -34,6 +51,19 @@ const setSearch = StateEffect.define<SearchOptions | null>()
 /** Points at the first match that starts at or after a position (wrapping around). */
 const focusFrom = StateEffect.define<number>()
 const focusIndex = StateEffect.define<number>()
+/** What the worker found, or that it was stopped at its limit. */
+const found = StateEffect.define<SearchResult | typeof SLOW>()
+
+/** The matches of the text before, where they are after a change; what was changed away is left out. */
+function moved(matches: readonly TextMatch[], changes: ChangeDesc): TextMatch[] {
+  const out: TextMatch[] = []
+  for (const match of matches) {
+    const from = changes.mapPos(match.from, 1)
+    const to = changes.mapPos(match.to, -1)
+    if (to > from) out.push({ from, to })
+  }
+  return out
+}
 
 function firstFrom(matches: readonly TextMatch[], pos: number): number {
   const at = matches.findIndex((m) => m.from >= pos)
@@ -47,33 +77,66 @@ export const searchField = StateField.define<SearchState>({
     let anchor: number | null = null
     let index: number | null = null
     let recompute = tr.docChanged
+    let asked = false
+    let answer: SearchResult | typeof SLOW | null = null
     for (const effect of tr.effects) {
-      if (effect.is(setSearch)) {
+      if (effect.is(found)) answer = effect.value
+      else if (effect.is(setSearch)) {
         options = effect.value
         recompute = true
+        asked = true
         const before = value.matches[value.current]
         anchor = before ? tr.changes.mapPos(before.from, -1) : tr.state.selection.main.from
       } else if (effect.is(focusFrom)) anchor = effect.value
       else if (effect.is(focusIndex)) index = effect.value
     }
     if (!options) return value.options === null ? value : EMPTY
-    let { matches, invalid, truncated } = value
+    let { matches, invalid, truncated, awaiting, slow } = value
     if (recompute) {
-      const found = findMatches(sourceText(tr.state), options)
-      matches = found.matches
-      invalid = found.invalid
-      truncated = found.truncated
       if (anchor === null) {
         const before = value.matches[value.current]
         anchor = before ? tr.changes.mapPos(before.from, -1) : tr.state.selection.main.from
+      }
+      if (tr.state.facet(searchConfig).limited && needsLimit(options)) {
+        // The worker is asked (by `asker`, which sees this state); an answer that is under way
+        // is for a text or a query that is no longer there.
+        answer = null
+        invalid = compileSearch(options) === null
+        matches = asked || invalid ? [] : moved(value.matches, tr.changes)
+        truncated = !asked && !invalid && value.truncated
+        awaiting = invalid ? false : asked || value.awaiting === 'query' ? 'query' : 'text'
+        slow = false
+      } else {
+        const result = findMatches(sourceText(tr.state), options)
+        matches = result.matches
+        invalid = result.invalid
+        truncated = result.truncated
+        awaiting = false
+        slow = false
+      }
+    }
+    if (answer !== null && awaiting) {
+      slow = answer === SLOW
+      matches = answer === SLOW ? [] : answer.matches
+      truncated = answer !== SLOW && answer.truncated
+      awaiting = false
+      if (anchor === null) {
+        const before = value.matches[value.current]
+        anchor = before ? before.from : tr.state.selection.main.from
       }
     }
     let current = value.current
     if (index !== null) current = Math.min(index, matches.length - 1)
     else if (anchor !== null) current = firstFrom(matches, anchor)
-    if (matches === value.matches && current === value.current && options === value.options)
+    if (
+      matches === value.matches &&
+      current === value.current &&
+      options === value.options &&
+      awaiting === value.awaiting &&
+      slow === value.slow
+    )
       return value
-    return { options, matches, current, invalid, truncated }
+    return { options, matches, current, invalid, truncated, awaiting, slow }
   },
   provide: (field) =>
     EditorView.decorations.compute([field], (state) => {
@@ -92,6 +155,14 @@ export const searchField = StateField.define<SearchState>({
 export interface SearchConfig {
   /** Called with the new state whenever it changed, for the bar's counter. */
   onState: (state: SearchState) => void
+  /**
+   * Does a search under a time limit, away from the window (`lib/limitedSearch.ts`). Without it
+   * every search is done at once, here.
+   */
+  limited?: <J extends SearchJob>(
+    job: J,
+    key?: string,
+  ) => Promise<AnswerOf<J> | typeof SLOW | typeof SUPERSEDED>
 }
 
 const searchConfig = Facet.define<SearchConfig, SearchConfig>({
@@ -106,10 +177,89 @@ const searchTheme = EditorView.baseTheme({
   },
 })
 
+/** The match to stand at once the worker has answered: asked for while the matches were awaited. */
+const wanted = new WeakMap<EditorView, MatchPlace>()
+/** Who waits for the worker's answer (`searchSettled`). */
+const waiters = new WeakMap<EditorView, (() => void)[]>()
+let askers = 0
+
+function release(view: EditorView): void {
+  const waiting = waiters.get(view)
+  if (!waiting) return
+  waiters.delete(view)
+  for (const go of waiting) go()
+}
+
+/**
+ * Resolves when the matches of the view are known: at once, unless the worker is looking. What the
+ * writer asks for in that moment (the next match, a replacement) is done when it has answered.
+ */
+export function searchSettled(view: EditorView): Promise<void> {
+  if (!stateOf(view).awaiting) return Promise.resolve()
+  return new Promise((resolve) => {
+    waiters.set(view, [...(waiters.get(view) ?? []), resolve])
+  })
+}
+
+/**
+ * Asks the worker whenever the state awaits matches, and hands its answer to the state: unless the
+ * text or the query is another one by then, whose own answer is under way.
+ */
+const asker = ViewPlugin.fromClass(
+  class {
+    private readonly key = `find:${(askers += 1)}`
+    private gone = false
+
+    constructor(private readonly view: EditorView) {
+      this.ask(view)
+    }
+
+    update(update: ViewUpdate): void {
+      const state = update.state.field(searchField)
+      const before = update.startState.field(searchField)
+      if (!state.awaiting) return release(update.view)
+      if (update.docChanged || state.options !== before.options || !before.awaiting)
+        this.ask(update.view)
+    }
+
+    destroy(): void {
+      this.gone = true
+      release(this.view)
+    }
+
+    private ask(view: EditorView): void {
+      const { options, awaiting } = stateOf(view)
+      const limited = view.state.facet(searchConfig).limited
+      if (!awaiting || !options || !limited) return
+      const { doc } = view.state
+      const current = (): boolean =>
+        !this.gone && view.state.doc === doc && stateOf(view).options === options
+      void limited({ kind: 'find', text: sourceText(view.state), options }, this.key).then(
+        (answer) => {
+          if (answer === SUPERSEDED || !current()) return
+          view.dispatch({ effects: found.of(answer) })
+          const place = wanted.get(view)
+          wanted.delete(view)
+          const { matches, current: at } = stateOf(view)
+          if (place) selectMatch(view, place)
+          else if (awaiting === 'query' && matches[at])
+            view.dispatch({ effects: scrollTo(matches[at]) })
+        },
+        (cause: unknown) => {
+          // The worker could not be started: said as a search that could not be done.
+          console.error('search worker', cause)
+          if (current()) view.dispatch({ effects: found.of(SLOW) })
+        },
+      )
+    }
+  },
+)
+
 export function searchExtension(config: SearchConfig): Extension {
   return [
     searchConfig.of(config),
     searchField,
+    asker,
     searchTheme,
     EditorView.updateListener.of((update) => {
       const state = update.state.field(searchField)
@@ -128,6 +278,7 @@ function scrollTo(match: TextMatch): StateEffect<unknown> {
 
 /** Sets the query. The first match from the caret on is pointed at and scrolled into view. */
 export function setQuery(view: EditorView, options: SearchOptions | null): void {
+  wanted.delete(view)
   view.dispatch({ effects: setSearch.of(options) })
   const { matches, current } = stateOf(view)
   const match = matches[current]
@@ -147,8 +298,8 @@ function select(view: EditorView, index: number): void {
 
 /** Moves to the next or the previous match, starting from the current one and wrapping around. */
 export function findNext(view: EditorView, forward: boolean): void {
-  const { matches, current } = stateOf(view)
-  if (matches.length === 0) return
+  const { matches, current, awaiting } = stateOf(view)
+  if (matches.length === 0 || awaiting) return
   const sel = view.state.selection.main
   let index: number
   if (current >= 0 && matches[current]!.from === sel.from && matches[current]!.to === sel.to)
@@ -185,9 +336,13 @@ export function stepLeaves(view: EditorView, forward: boolean): boolean {
  */
 export type MatchPlace = { from: number; index?: number } | { last: true }
 
-/** Selects one match of the sheet. */
+/** Selects one match of the sheet; while the matches are awaited, as soon as they are there. */
 export function selectMatch(view: EditorView, place: MatchPlace): void {
-  const { matches } = stateOf(view)
+  const { matches, awaiting } = stateOf(view)
+  if (awaiting) {
+    wanted.set(view, place)
+    return
+  }
   if (matches.length === 0) return
   if ('last' in place) select(view, matches.length - 1)
   else if (place.index !== undefined) select(view, Math.min(place.index, matches.length - 1))
@@ -196,9 +351,9 @@ export function selectMatch(view: EditorView, place: MatchPlace): void {
 
 /** Replaces the current match and moves on to the next one. Returns false when there was none. */
 export function replaceCurrent(view: EditorView, replacement: string): boolean {
-  const { options, matches, current } = stateOf(view)
+  const { options, matches, current, awaiting } = stateOf(view)
   const match = matches[current]
-  if (!options || !match) return false
+  if (!options || !match || awaiting) return false
   const insert = replacementFor(view.state.doc.toString(), match, options, replacement)
   const end = match.from + insert.length
   view.dispatch({
@@ -212,21 +367,43 @@ export function replaceCurrent(view: EditorView, replacement: string): boolean {
   return true
 }
 
+/** Replaces every match the editor has in one step (one undo). Returns how many were replaced. */
+export function replaceAll(view: EditorView, replacement: string): number {
+  const { options, matches, awaiting } = stateOf(view)
+  if (!options || matches.length === 0 || awaiting) return 0
+  const changes = replacementsFor(view.state.doc.toString(), matches, options, replacement)
+  view.dispatch({ changes, userEvent: 'input.replace' })
+  return changes.length
+}
+
 /**
- * Replaces every match in one step (one undo). Returns how many were replaced.
- *
- * With `asked`, the matches are those of that query in the text as it is now, all of them, whatever
- * the bar's query is by now and however many the editor draws: a replacement over several sheets
- * was asked about a while ago, and the sheets that are not open are replaced in without a limit.
+ * Replaces every match of `asked` in the text as it is now, in one step: all of them, whatever the
+ * bar's query is by now and however many the editor draws. A replacement over several sheets was
+ * asked about a while ago, and the sheets that are not open are replaced in without a limit.
+ * Returns how many were replaced, or `SLOW` when the search was stopped at its time limit.
  */
-export function replaceAll(view: EditorView, replacement: string, asked?: SearchOptions): number {
-  const state = stateOf(view)
-  const options = asked ?? state.options
-  if (!options) return 0
-  const text = view.state.doc.toString()
-  const matches = asked ? findMatches(text, asked, Number.POSITIVE_INFINITY).matches : state.matches
+export async function replaceAllAsked(
+  view: EditorView,
+  replacement: string,
+  asked: SearchOptions,
+): Promise<number | typeof SLOW> {
+  const limited = view.state.facet(searchConfig).limited
+  let text = view.state.doc.toString()
+  let matches: readonly TextMatch[]
+  if (limited && needsLimit(asked)) {
+    // The text may change while the worker looks: then it looks again, at the text there is.
+    for (let tries = 0; ; tries += 1) {
+      const { doc } = view.state
+      const answer = await limited({ kind: 'find', text, options: asked, all: true })
+      if (answer === SLOW || answer === SUPERSEDED) return SLOW
+      matches = answer.matches
+      if (view.state.doc === doc) break
+      if (tries === 2) return SLOW
+      text = view.state.doc.toString()
+    }
+  } else matches = findMatches(text, asked, Number.POSITIVE_INFINITY).matches
   if (matches.length === 0) return 0
-  const changes = replacementsFor(text, matches, options, replacement)
+  const changes = replacementsFor(text, matches, asked, replacement)
   view.dispatch({ changes, userEvent: 'input.replace' })
   return changes.length
 }

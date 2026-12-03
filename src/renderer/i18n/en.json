@@ -236,6 +236,7 @@
   "search.close": "Close",
   "search.none": "No results",
   "search.invalid": "Invalid expression",
+  "search.slow": "The expression takes too long",
   "search.replaced": "Replaced: {count}",
   "search.scope": "Search in: {scope}",
   "search.matches": "{count, plural, one {# match} other {# matches}}",

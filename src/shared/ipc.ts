@@ -946,6 +946,8 @@ export const ipc = {
           ),
           /** The query is not a valid regular expression. */
           invalid: z.boolean(),
+          /** The search was stopped at its time limit: what the sheets hold is not known. */
+          slow: z.boolean(),
         })
         .strict(),
     ),
@@ -972,6 +974,8 @@ export const ipc = {
           sheets: z.number(),
           failed: z.array(z.string()),
           versioned: z.boolean(),
+          /** The search was stopped at its time limit: nothing was replaced. */
+          slow: z.boolean(),
         })
         .strict(),
     ),

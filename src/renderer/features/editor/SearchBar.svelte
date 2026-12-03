@@ -44,7 +44,9 @@
   ]
 
   const count = $derived(search.wide ? search.total : search.count)
-  const listed = $derived(search.wide && search.listed && search.query !== '' && !search.invalid)
+  const listed = $derived(
+    search.wide && search.listed && search.query !== '' && !search.invalid && !search.slow,
+  )
 
   // The other sheets are read again when the project changed (a sheet was saved, moved, added) or
   // another group was chosen.
@@ -78,6 +80,9 @@
   const status = $derived.by(() => {
     if (search.query === '') return ''
     if (search.invalid) return i18n.t('search.invalid')
+    if (search.slow) return i18n.t('search.slow')
+    // The worker is still looking: nothing is said until it has answered.
+    if (count === 0 && search.awaiting) return ''
     if (count === 0) return i18n.t('search.none')
     if (search.wide)
       return `${search.totalPosition} / ${search.total}${search.totalTruncated ? '+' : ''}`
@@ -137,7 +142,9 @@
             search.query = v
             search.apply()
           }}
-          invalid={search.invalid || (search.query !== '' && count === 0)}
+          invalid={search.invalid ||
+            search.slow ||
+            (search.query !== '' && count === 0 && !search.awaiting)}
           placeholder={i18n.t('search.find')}
           label={i18n.t('search.find')}
           onkeydown={onQueryKeydown}

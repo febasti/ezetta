@@ -7,6 +7,7 @@ import { SHEET_EXT, isSafeRelativePath, newSheetName } from '@core/project/paths
 import type { FileSystem } from '@core/ports'
 import { ProjectSession } from '@core/project/session'
 import type { OpError, Outcome, ProjectSnapshot } from '@core/project/session'
+import type { SearchEngine } from '@core/search/job'
 import type { SearchOptions } from '@core/search/search'
 import { IpcFailure } from '@shared/ipc'
 import type { ProjectChangedDto } from '@shared/project'
@@ -57,6 +58,8 @@ export interface ProjectHostDeps {
   /** Conflict copies appeared in the project folder, or went. */
   emitConflicts?: (payload: { conflicts: ConflictCopy[] }) => void
   log: (message: string, cause?: unknown) => void
+  /** Who searches the sheets by regular expression: a thread with a time limit. Tests go without. */
+  search?: SearchEngine
   watch?: typeof watchProject
   /** The versions of a project folder. Tests pass a fake. */
   history?: (root: string) => ProjectHistory
@@ -155,6 +158,7 @@ export class ProjectHost {
         language,
       )
       if (!session.ok) throw fromError(session.error)
+      if (this.deps.search) session.value.useSearch(this.deps.search)
       return this.attachNow(path, session.value)
     })
   }
@@ -260,6 +264,7 @@ export class ProjectHost {
     }
     const session = await ProjectSession.open(createRootedFs(path, this.deps.trashItem))
     if (!session.ok) throw fromError(session.error)
+    if (this.deps.search) session.value.useSearch(this.deps.search)
     return this.attachNow(path, session.value)
   }
 
@@ -477,6 +482,7 @@ export class ProjectHost {
     sheets: number
     failed: string[]
     versioned: boolean
+    slow: boolean
   }> {
     const open = this.open_
     if (!open) throw new IpcFailure('no_project', 'No project is open')
@@ -489,7 +495,7 @@ export class ProjectHost {
         throw new IpcFailure('io', `No version could be saved before replacing: ${String(cause)}`)
       }
     }
-    const { replaced, failed } = unwrap(
+    const { replaced, failed, slow } = unwrap(
       await open.session.replaceInSheets(paths, options, replacement),
     )
     if (replaced.length > 0)
@@ -503,6 +509,7 @@ export class ProjectHost {
       sheets: replaced.length,
       failed,
       versioned,
+      slow,
     }
   }
 

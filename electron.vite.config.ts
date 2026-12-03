@@ -13,7 +13,16 @@ const alias = {
 export default defineConfig({
   main: {
     resolve: { alias },
-    build: { externalizeDeps: false, rollupOptions: { input: resolve('src/main/index.ts') } },
+    build: {
+      externalizeDeps: false,
+      rollupOptions: {
+        // The search by regular expression runs in a thread of its own, started from this file.
+        input: {
+          index: resolve('src/main/index.ts'),
+          searchWorker: resolve('src/main/searchWorker.ts'),
+        },
+      },
+    },
   },
   preload: {
     resolve: { alias },

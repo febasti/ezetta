@@ -56,7 +56,8 @@ import { withWord } from '../proof/issues'
 import { contentHash } from './contentHash'
 import { compileSearch } from '../search/search'
 import type { SearchOptions } from '../search/search'
-import { HITS_LISTED, HITS_PER_SHEET, replaceInText, searchSheet } from '../search/sheets'
+import { inlineSearch, needsLimit, SLOW, SUPERSEDED } from '../search/job'
+import type { SearchEngine } from '../search/job'
 import type { SheetHits } from '../search/sheets'
 
 export type OpErrorCode =
@@ -272,6 +273,8 @@ export class ProjectSession {
   /** Set while project.toml on disk cannot be read. Nothing is written until it is fixed. */
   private manifestProblem: { problem: 'unreadable' | 'version'; detail: string } | null = null
   private manifestWarnings: string[] = []
+  /** Who searches by regular expression: under a time limit, where one was given. */
+  private limitedSearch: SearchEngine = inlineSearch
 
   private constructor(
     private readonly fs: FileSystem,
@@ -449,61 +452,105 @@ export class ProjectSession {
 
   // --- search across sheets -------------------------------------------------------------------
 
+  /** Searches by regular expression are done by `engine` from now on (a worker with a time limit). */
+  useSearch(engine: SearchEngine): void {
+    this.limitedSearch = engine
+  }
+
+  /** A regular expression can run away, so it goes to the engine with the limit. */
+  private searchEngine(options: SearchOptions): SearchEngine {
+    return needsLimit(options) ? this.limitedSearch : inlineSearch
+  }
+
   /**
    * What the sheets hold of a query, in the order asked: the sheets with a match, each with its
    * count and its first matches, of which `HITS_LISTED` are listed over all sheets. The files are
-   * read as they are on disk now. Sheets that are invalid, gone or unreadable are left out.
+   * read as they are on disk now. Sheets that are invalid, gone or unreadable are left out. `slow`
+   * says that the search was stopped at its time limit: nothing is known then.
    */
   async searchSheets(
     paths: readonly string[],
     options: SearchOptions,
-  ): Promise<Outcome<{ sheets: SheetHits[]; invalid: boolean }>> {
-    return this.serial(async () => {
-      if (options.query !== '' && compileSearch(options) === null)
-        return ok({ sheets: [], invalid: true })
-      const sheets: SheetHits[] = []
-      let room = HITS_LISTED
+  ): Promise<Outcome<{ sheets: SheetHits[]; invalid: boolean; slow: boolean }>> {
+    // The files are read in the queue, as every read; the search itself is not: it can take its
+    // whole time limit, and a save must not wait for it.
+    const read = await this.serial(async () => {
+      if (options.query === '' || compileSearch(options) === null) return null
+      const sheets: { path: string; text: string }[] = []
       for (const path of paths) {
         if (this.checkSheetPath(path)) continue
-        let content: string
         try {
-          content = await this.fs.readFile(projectFile(path))
+          sheets.push({ path, text: await this.fs.readFile(projectFile(path)) })
         } catch {
-          continue
+          // gone since the last look at the disk
         }
-        const found = searchSheet(path, content, options, Math.min(HITS_PER_SHEET, room))
-        if (!found || found.count === 0) continue
-        room -= found.hits.length
-        sheets.push(found)
       }
-      return ok({ sheets, invalid: false })
+      return sheets
     })
+    if (read === null) return ok({ sheets: [], invalid: options.query !== '', slow: false })
+    try {
+      const found = await this.searchEngine(options).run({ kind: 'sheets', sheets: read, options })
+      if (found === SLOW) return ok({ sheets: [], invalid: false, slow: true })
+      // Asked again meanwhile: whoever asked this is waiting for the newer answer, not this one.
+      if (found === SUPERSEDED) return ok({ sheets: [], invalid: false, slow: false })
+      return ok({ sheets: found, invalid: false, slow: false })
+    } catch (cause) {
+      return fail('io', String(cause))
+    }
   }
 
   /**
    * Replaces every match in the sheets, each file written atomically. The caller has kept the
    * state before (a version) and tells the window afterwards: the session does not take the new
    * texts for known, so the next look at the disk finds them as changes. A sheet that cannot be
-   * read or written is named in `failed`, and the others are still done.
+   * read or written is named in `failed`, and the others are still done. With `slow` the search
+   * was stopped at its time limit, and nothing was written.
    */
   async replaceInSheets(
     paths: readonly string[],
     options: SearchOptions,
     replacement: string,
   ): Promise<
-    Outcome<{ replaced: { path: string; file: string; count: number }[]; failed: string[] }>
+    Outcome<{
+      replaced: { path: string; file: string; count: number }[]
+      failed: string[]
+      slow: boolean
+    }>
   > {
     return this.serial(async () => {
-      if (compileSearch(options) === null) return ok({ replaced: [], failed: [] })
       const replaced: { path: string; file: string; count: number }[] = []
       const failed: string[] = []
+      if (compileSearch(options) === null) return ok({ replaced, failed, slow: false })
+      const sheets: { path: string; file: string; before: string }[] = []
       for (const path of new Set(paths)) {
         if (this.checkSheetPath(path)) continue
         const file = projectFile(path)
         try {
-          const before = await this.fs.readFile(file)
-          const after = replaceInText(before, options, replacement)
-          if (after.count === 0 || after.text === before) continue
+          sheets.push({ path, file, before: await this.fs.readFile(file) })
+        } catch {
+          failed.push(path)
+        }
+      }
+      // All texts are worked out before the first is written: a search that is stopped at its
+      // limit has changed no file. The queue is held meanwhile, so no save comes between the
+      // reading and the writing.
+      let texts: { text: string; count: number }[] | typeof SLOW | typeof SUPERSEDED
+      try {
+        texts = await this.searchEngine(options).run({
+          kind: 'replace',
+          texts: sheets.map((sheet) => sheet.before),
+          options,
+          replacement,
+        })
+      } catch (cause) {
+        return fail('io', String(cause))
+      }
+      if (texts === SUPERSEDED) return fail('io', 'The search was stopped')
+      if (texts === SLOW) return ok({ replaced, failed: [], slow: true })
+      for (const [at, { path, file, before }] of sheets.entries()) {
+        const after = texts[at]
+        if (!after || after.count === 0 || after.text === before) continue
+        try {
           await this.fs.writeFileAtomic(file, after.text)
           replaced.push({ path, file, count: after.count })
         } catch {
@@ -511,7 +558,7 @@ export class ProjectSession {
         }
       }
       if (replaced.length > 0) this.revision += 1
-      return ok({ replaced, failed })
+      return ok({ replaced, failed, slow: false })
     })
   }
 

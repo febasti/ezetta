@@ -6,6 +6,7 @@ import type { GroupNode, SheetNode } from './tree'
 import { parseManifest } from './manifest'
 import { ProjectSession } from './session'
 import { contentHash } from './contentHash'
+import { inlineSearch, SLOW } from '../search/job'
 import type { SearchOptions } from '../search/search'
 import type { Outcome } from './session'
 import { defaultProfile } from '../export/profile'
@@ -1363,7 +1364,51 @@ describe('search across sheets', () => {
   it('says that a regular expression is not valid', async () => {
     const session = await open(project())
     const found = expectOk(await session.searchSheets(ALL, query('(', { regexp: true })))
-    expect(found).toEqual({ sheets: [], invalid: true })
+    expect(found).toEqual({ sheets: [], invalid: true, slow: false })
+  })
+
+  it('hands a regular expression to the engine with the time limit, and a plain query not', async () => {
+    const session = await open(project())
+    const kinds: string[] = []
+    session.useSearch({
+      run: (job) => {
+        kinds.push(job.kind)
+        return inlineSearch.run(job)
+      },
+    })
+    expectOk(await session.searchSheets(ALL, query('Idee')))
+    expectOk(await session.replaceInSheets(ALL, query('gibt es nicht'), 'x'))
+    expect(kinds).toEqual([])
+    const found = expectOk(await session.searchSheets(ALL, query('Ide+', { regexp: true })))
+    expect(found.sheets.map((s) => s.path)).toEqual(['notizen/ideen.typ'])
+    expectOk(await session.replaceInSheets(ALL, query('gibt es nich+t', { regexp: true }), 'x'))
+    expect(kinds).toEqual(['sheets', 'replace'])
+  })
+
+  it('says that a search was stopped at its limit, and writes nothing then', async () => {
+    const fs = project()
+    const session = await open(fs)
+    session.useSearch({ run: () => Promise.resolve(SLOW) })
+    const before = new Map(fs.files)
+    const found = expectOk(await session.searchSheets(ALL, query('(e+)+$', { regexp: true })))
+    expect(found).toEqual({ sheets: [], invalid: false, slow: true })
+    const done = expectOk(
+      await session.replaceInSheets(ALL, query('(e+)+$', { regexp: true }), 'x'),
+    )
+    expect(done).toEqual({ replaced: [], failed: [], slow: true })
+    expect(new Map(fs.files)).toEqual(before)
+  })
+
+  it('lets a sheet be saved while a search takes its time', async () => {
+    const fs = project()
+    const session = await open(fs)
+    let answer: (slow: typeof SLOW) => void = () => {}
+    session.useSearch({ run: () => new Promise((resolve) => (answer = resolve)) })
+    const searching = session.searchSheets(ALL, query('(e+)+$', { regexp: true }))
+    expectOk(await session.writeSheet('methoden/design.typ', 'Neu.'))
+    expect(fs.files.get('content/methoden/design.typ')).toBe('Neu.')
+    answer(SLOW)
+    expect(expectOk(await searching).slow).toBe(true)
   })
 
   it('replaces in every sheet named and leaves the others as they are', async () => {

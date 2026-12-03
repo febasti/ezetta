@@ -236,6 +236,7 @@
   "search.close": "Schließen",
   "search.none": "Keine Treffer",
   "search.invalid": "Ungültiger Ausdruck",
+  "search.slow": "Der Ausdruck braucht zu lange",
   "search.replaced": "Ersetzt: {count}",
   "search.scope": "Suchen in: {scope}",
   "search.matches": "{count, plural, one {# Stelle} other {# Stellen}}",

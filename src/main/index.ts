@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path'
 import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron'
 import { events } from '@shared/ipc'
 import { sendEvent } from './ipc/events'
+import { createLimitedSearch } from './services/limitedSearch'
 import { createMathRenderer, findTypst, spawnTypst } from './services/mathRenderer'
 import {
   attachedServer,
@@ -220,6 +221,7 @@ void app.whenReady().then(async () => {
 
   const host = new ProjectHost({
     settings,
+    search: createLimitedSearch(join(__dirname, 'searchWorker.js')),
     trashItem: (absPath) => shell.trashItem(absPath),
     pickFolderToOpen: (title) => openPath(folder(title)),
     pickNewProjectPath: (title) =>
