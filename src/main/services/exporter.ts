@@ -51,7 +51,12 @@ import {
   parseTypstTemplate,
 } from '@core/export/typstTemplate'
 import type { ReferenceStyle } from '@core/export/numbering'
-import { CITATION_STYLES, TEMPLATE_STYLE } from '@core/export/styles'
+import {
+  CITATION_STYLES,
+  inFootnoteStyleOf,
+  IN_FOOTNOTE_STYLES,
+  TEMPLATE_STYLE,
+} from '@core/export/styles'
 import { TYPST_DIR, buildTypstProject } from '@core/export/typstProject'
 import type { TypstProject } from '@core/export/typstProject'
 import { isInside } from '../security/paths'
@@ -120,6 +125,13 @@ export async function loadTemplates(
     const engine = await readFile(join(dir, 'engine.typ'), 'utf8').catch(() => '')
     // The margin notes (a vendored package) are shared like the engine, which imports them.
     const marginNotes = await readFile(join(dir, 'marginalia.typ'), 'utf8').catch(() => '')
+    // So are the citation styles for citations inside a footnote, which the engine names.
+    const footnoteStyles = await Promise.all(
+      IN_FOOTNOTE_STYLES.map(async (path) => ({
+        path,
+        content: await readFile(join(dir, path), 'utf8').catch(() => ''),
+      })),
+    )
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue
       const folder = join(dir, entry.name)
@@ -139,6 +151,7 @@ export async function loadTemplates(
       if (engine && !files.some((file) => file.path === 'lib.typ'))
         files.push({ path: 'lib.typ', content: engine })
       if (marginNotes) files.push({ path: 'marginalia.typ', content: marginNotes })
+      files.push(...footnoteStyles.filter((style) => style.content !== ''))
       templates.push({ info: info.value, files, custom: null, fontsDir: null, typst: null })
     }
   } catch {
@@ -553,12 +566,22 @@ export function createExporter(deps: ExporterDeps): {
     selection?: ExportSelection,
   ): Promise<TypstProject> {
     const defaults = await readFile(join(deps.templatesDir, TYPST_DEFAULTS), 'utf8')
+    const citationStyle = profile.citationStyle === TEMPLATE_STYLE ? null : profile.citationStyle
+    const inFootnote = citationStyle === null ? null : inFootnoteStyleOf(citationStyle)
     return unwrap(
       await session.typstProject(
         {
           marks: profile.marks,
           comments: profile.comments,
-          citationStyle: profile.citationStyle === TEMPLATE_STYLE ? null : profile.citationStyle,
+          citationStyle,
+          ...(inFootnote
+            ? {
+                footnoteStyle: {
+                  name: inFootnote,
+                  content: await readFile(join(deps.templatesDir, inFootnote), 'utf8'),
+                },
+              }
+            : {}),
         },
         defaults,
         selection,

@@ -9,12 +9,23 @@ export interface CitationStyle {
   label: string
   /** The style puts its citations in footnotes. */
   notes?: boolean
+  /**
+   * For a style with footnotes: the file in `templates/` that sets a citation which already stands
+   * in a footnote, as text. Without it the compiler makes a footnote in the footnote.
+   */
+  inFootnote?: string
 }
 
 export const CITATION_STYLES: readonly CitationStyle[] = [
   { id: 'apa-7', typst: 'apa', label: 'APA 7 (Autor, Jahr)' },
   { id: 'chicago-author-date', typst: 'chicago-author-date', label: 'Chicago (Autor, Jahr)' },
-  { id: 'chicago-notes', typst: 'chicago-notes', label: 'Chicago (Fußnoten)', notes: true },
+  {
+    id: 'chicago-notes',
+    typst: 'chicago-notes',
+    label: 'Chicago (Fußnoten)',
+    notes: true,
+    inFootnote: 'chicago-notes-in-footnote.csl',
+  },
   { id: 'harvard', typst: 'harvard-cite-them-right', label: 'Harvard' },
   { id: 'mla', typst: 'modern-language-association', label: 'MLA' },
   { id: 'ieee', typst: 'ieee', label: 'IEEE (Nummern)' },
@@ -36,3 +47,12 @@ export const typstStyleFor = (id: string): string =>
 /** Whether the style for a stored id puts its citations in footnotes. */
 export const isNoteStyle = (id: string): boolean =>
   CITATION_STYLES.find((style) => style.id === id)?.notes === true
+
+/** The file for citations inside a footnote of a stored id, or null for a style that needs none. */
+export const inFootnoteStyleOf = (id: string): string | null =>
+  CITATION_STYLES.find((style) => style.id === id)?.inFootnote ?? null
+
+/** All such files, which go along with the templates. */
+export const IN_FOOTNOTE_STYLES: readonly string[] = CITATION_STYLES.flatMap((style) =>
+  style.inFootnote ? [style.inFootnote] : [],
+)

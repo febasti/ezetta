@@ -1143,7 +1143,7 @@ export class ProjectSession {
    * the project.
    */
   async typstProject(
-    options: Pick<TypstProjectInput, 'marks' | 'comments' | 'citationStyle'>,
+    options: Pick<TypstProjectInput, 'marks' | 'comments' | 'citationStyle' | 'footnoteStyle'>,
     defaults: string,
     selection?: ExportSelection,
   ): Promise<Outcome<TypstProject>> {

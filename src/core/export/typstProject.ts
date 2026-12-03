@@ -57,6 +57,11 @@ export interface TypstProjectInput {
   citationStyle: string | null
   blockQuoteMarks: boolean
   quoteStyle?: QuoteStyle
+  /**
+   * For a citation style with footnotes: the style for a citation that already stands in one
+   * (`inFootnote` in `styles.ts`), which goes into the folder.
+   */
+  footnoteStyle?: { name: string; content: string }
   /** The rules around a template (`templates/defaults.typ`). */
   defaults: string
   /** Only these sheets, with the numbers of the whole document (`selection.ts`); absent: all. */
@@ -175,7 +180,7 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     ...meta.map((entry) => `  ${entry},`),
     ')',
     '',
-    `#let defaults = rules.with(lang: meta.lang, quotes: ${quotesLiteral(input.quoteStyle ?? 'auto')}, quote-marks: ${input.blockQuoteMarks ? 'true' : 'auto'})`,
+    `#let defaults = rules.with(lang: meta.lang, quotes: ${quotesLiteral(input.quoteStyle ?? 'auto')}, quote-marks: ${input.blockQuoteMarks ? 'true' : 'auto'}${input.footnoteStyle ? `, footnote-cite-style: ${typstString(input.footnoteStyle.name)}` : ''})`,
     '',
     // A paragraph break between sheets, so the last paragraph of one is not joined to the next.
     '#let body = [',
@@ -192,6 +197,9 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
   const files: ExportFile[] = [
     { path: TYPST_PROJECT_FILE, content: project },
     { path: TYPST_DEFAULTS_FILE, content: input.defaults },
+    ...(input.footnoteStyle
+      ? [{ path: `${TYPST_DIR}/${input.footnoteStyle.name}`, content: input.footnoteStyle.content }]
+      : []),
     ...cleaned.sheets.map((sheet) => ({
       path: `${TYPST_DIR}/content/${sheet.path}`,
       content: sheet.text,

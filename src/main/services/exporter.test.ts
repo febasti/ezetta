@@ -139,6 +139,7 @@ describe('loadTemplates', () => {
     ])
     const thesis = templates.find((t) => t.info.id === 'monographie')!
     expect(thesis.files.map((f) => f.path).sort()).toEqual([
+      'chicago-notes-in-footnote.csl',
       'lib.typ',
       'marginalia.typ',
       'style.toml',

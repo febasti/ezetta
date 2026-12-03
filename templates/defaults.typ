@@ -24,8 +24,11 @@
   )
 }
 
-#let rules(lang: "en", quotes: auto, quote-marks: auto, doc) = {
+#let rules(lang: "en", quotes: auto, quote-marks: auto, footnote-cite-style: none, doc) = {
   set text(lang: lang)
+  // With citations in footnotes, a citation that already stands in a footnote is set as text; the
+  // style would otherwise make a footnote in the footnote.
+  show footnote.entry: set cite(style: footnote-cite-style) if footnote-cite-style != none
   // The quotation marks the project chose, and whether a block quote has them.
   set smartquote(quotes: quotes)
   set quote(quotes: quote-marks)

@@ -29,7 +29,7 @@ import { parseStyle, styleToTypst } from './style'
 import type { ResolvedStyle } from './style'
 import { referenceStyleOf } from './numbering'
 import type { HeadingNumbering, SupplementOverrides } from './numbering'
-import { isNoteStyle, typstStyleFor } from './styles'
+import { inFootnoteStyleOf, isNoteStyle, typstStyleFor } from './styles'
 import { resolveOptions } from './template'
 import type { OptionValues, TemplateInfo } from './template'
 
@@ -152,7 +152,8 @@ function metaLiteral(
   options: OptionValues,
   titelei: TiteleiInput,
   binding: string | null,
-  noteCitations: boolean,
+  citationStyle: string,
+  works: readonly string[],
 ): string {
   const authors = titelei.authors.filter((author) => author.name !== '')
   const subtitle = titelei.subtitle
@@ -167,8 +168,11 @@ function metaLiteral(
     'parts',
     'binding',
     'note_citations',
+    'footnote_cite_style',
+    'cite_keys',
   ]
   const parts = TITELEI_SLOTS.filter((slot) => titelei.parts.some((part) => part.slot === slot))
+  const inFootnote = inFootnoteStyleOf(citationStyle)
   const entries = [
     `title: ${typstString(oneLine(title))}`,
     `lang: ${typstString(lang(language))}`,
@@ -189,7 +193,14 @@ function metaLiteral(
     ...(binding !== null ? [`binding: ${binding}`] : []),
     // The citation style puts citations in footnotes: the source of a block quote then always follows
     // its last word, where the note's number belongs.
-    ...(noteCitations ? ['note_citations: true'] : []),
+    ...(isNoteStyle(citationStyle) ? ['note_citations: true'] : []),
+    // And a citation in a footnote the writer wrote is set as text, by this file beside the engine.
+    ...(inFootnote ? [`footnote_cite_style: ${typstString(inFootnote)}`] : []),
+    // With such a style the engine has to know which references name a work, for the notes in the
+    // margin. The comma makes one key a list too.
+    ...(isNoteStyle(citationStyle) && works.length > 0
+      ? [`cite_keys: (${works.map(typstString).join(', ')},)`]
+      : []),
     `version: ${typstString(oneLine(titelei.version))}`,
     ...(titelei.date !== '' ? [`date_text: ${typstString(dayText(titelei.date))}`] : []),
     `parts: (${parts.map((slot) => `${slot}: include ${typstString(`content/${partFile(slot)}`)}`).join(', ')}${parts.length === 0 ? ':' : ''})`,
@@ -377,7 +388,7 @@ export function buildExport(input: BuildInput): BuildOutput {
     `// Project: ${oneLine(input.title)}`,
     '#import "prelude.typ": *',
     '#import "template/lib.typ": project',
-    `#show: project.with(${metaLiteral(input.title, input.language, options, titelei, profile.binding !== undefined ? checkBinding(profile.binding) : null, isNoteStyle(profile.citationStyle))})`,
+    `#show: project.with(${metaLiteral(input.title, input.language, options, titelei, profile.binding !== undefined ? checkBinding(profile.binding) : null, profile.citationStyle, input.bibliography ? [...(input.works ?? [])] : [])})`,
     ...[quoteStyleSetRule(input.quoteStyle ?? 'auto')].filter((rule) => rule !== null),
     ...(input.blockQuoteMarks ? ['#set quote(quotes: true)'] : []),
     '',

@@ -1062,6 +1062,28 @@
       dash: if fn.separator_style == "solid" { none } else { fn.separator_style },
     ))
   }
+  // A citation style with footnotes makes the note itself, also of a citation that already stands in
+  // a footnote the writer wrote: a footnote in the footnote. There the citation is set as text, by
+  // the same style written for that (`inFootnote` in `core/export/styles.ts`). The notes the style
+  // makes are finished text already and are not touched by this. A show-set rule, since it holds
+  // also where a rule below builds the entry anew.
+  let cite-style = meta.at("footnote_cite_style", default: none)
+  let in-note(body) = if cite-style == none { body } else {
+    set cite(style: cite-style)
+    body
+  }
+  show footnote.entry: set cite(style: cite-style) if cite-style != none
+  // A citation written `@key` is a reference until the compiler has looked for a label of that name,
+  // which takes a pass of its own: the note a style makes of it comes a pass later than that of a
+  // `cite`. A note in the margin then does not find its place within Typst's five passes, and notes
+  // print over one another. The build names the works' keys (`cite_keys`, for such a style only), so
+  // with the notes in the margin a reference to one is a citation from the first pass on. A label of
+  // the same name is still found afterwards, and Typst says what is wrong.
+  show ref: it => {
+    let work = notes-in-margin and str(it.target) in meta.at("cite_keys", default: ())
+    if not work or it.element != none { return it }
+    cite(it.target, supplement: if it.supplement == auto { none } else { it.supplement })
+  }
   show footnote.entry: set text(..text-args(fn))
   show footnote.entry: it => spaced(fn.line_height, it)
   set footnote.entry(
@@ -1086,10 +1108,10 @@
         numbering: (..i) => [#fn-entry(numbering(fn-format, ..i))#if not runs-in { h(0.3em) }],
         anchor-numbering: (..i) => fn-marker(numbering(fn-format, ..i)),
         text-style: text-args(fn),
-        it.body,
+        in-note(it.body),
       )
     } else {
-      marginalia.note(numbering: (..i) => super(numbering(fn-format, ..i)), text-style: text-args(fn), it.body)
+      marginalia.note(numbering: (..i) => super(numbering(fn-format, ..i)), text-style: text-args(fn), in-note(it.body))
     }
   } else if own-marker {
     // The marker links to its note, as Typst's own does.

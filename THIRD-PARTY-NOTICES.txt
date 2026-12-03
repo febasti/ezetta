@@ -176,6 +176,13 @@ Marginalia 0.3.1, margin notes for Typst (resources/templates/marginalia.typ)
   resources/templates/marginalia.UNLICENSE.
   https://typst.app/universe/package/marginalia
 
+Chicago Manual of Style, notes and bibliography, a citation style
+(resources/templates/chicago-notes-in-footnote.csl)
+  By Andrew Dunning and the contributors of the Citation Style Language styles. Changed for
+  citations inside a footnote, as the file says at its top. Creative Commons Attribution-ShareAlike
+  3.0, https://creativecommons.org/licenses/by-sa/3.0/
+  https://github.com/citation-style-language/styles
+
 Electron and Chromium (the app's shell)
   Electron is MIT licensed. Chromium and the components it includes carry their own licenses.
   The files LICENSE.electron.txt and LICENSES.chromium.html that come with the app name them all.

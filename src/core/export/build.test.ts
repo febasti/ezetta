@@ -220,6 +220,24 @@ describe('buildExport', () => {
     expect(main('1cm); #panic("x"')).not.toContain('binding:')
   })
 
+  it('names the works’ keys to the engine, for a citation style with footnotes only', () => {
+    const main = (citationStyle: string, works: string[], bibliography: string | null) =>
+      buildExport(
+        input({
+          profile: { ...input().profile, citationStyle },
+          works: new Set(works),
+          bibliography,
+        }),
+      ).files.find((file) => file.path === '_build/main.typ')!.content
+    expect(main('chicago-notes', ['kant'], '/library.bib')).toContain('cite_keys: ("kant",)')
+    expect(main('chicago-notes', ['kant', 'a"b'], '/library.bib')).toContain(
+      'cite_keys: ("kant", "a\\"b",)',
+    )
+    expect(main('apa-7', ['kant'], '/library.bib')).not.toContain('cite_keys')
+    expect(main('chicago-notes', [], '/library.bib')).not.toContain('cite_keys')
+    expect(main('chicago-notes', ['kant'], null)).not.toContain('cite_keys')
+  })
+
   it('writes the title of the bibliography the template sets', () => {
     const plain = buildExport({ ...input(), bibliography: '/library.bib' })
     expect(file(plain, '_build/main.typ')).toContain('title: "Literaturverzeichnis"')
