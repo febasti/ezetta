@@ -44,6 +44,11 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['a citation of the year only', /form: "year"/],
   ['a citation of the author only', /form: "author"/],
   ['a group of citations', /@[a-z]+\d{4} @[a-z]+\d{4}/],
+  [
+    'a citation with words before its works',
+    /#\[[^\]\n@]+@[a-z]+\d{4}[^\n]*; [^\]\n@]+@[a-z]+\d{4}\]/,
+  ],
+  ['a citation of a place that is no page', /@[a-z]+\d{4}\[(?:Kap|ch)\. \d+\]/],
   ['a place that still needs a citation', /\/\*#cite-needed\*\//],
   ['a citation marked to check', /\/\*#check: [^*]+\*\//],
   ['a footnote', /#footnote\[/],

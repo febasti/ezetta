@@ -1,12 +1,14 @@
 = Citations and literature <sec-citations>
 
-Citations refer to works from your bibliography file, here `library.bib` in the project. You maintain the file outside Ezetta, with a reference manager for example; Ezetta reads it and notices when it changes. Which files apply is set in the settings under “Project”: there you can add more and see what each holds.
+Citations refer to works from your bibliography file, here `library.bib` in the project. You maintain the file outside Ezetta, with a reference manager for example; Ezetta reads it and notices when it changes. A bibliography file is a BibTeX file or a CSL-JSON file, as Zotero writes it. Which files apply is set in the settings under “Project”: there you can add more and see what each holds.
 
 You place a citation with the button "Citation" in the bar or by typing \@ and searching for the work. In the text it appears as a small mark that shows how it will print: Kant describes the Enlightenment as the exit from "self-incurred immaturity" @kant1784[p. 481]. The page number belongs to the citation and is a field in the editor, not text.
 
 == Forms of a citation <sec-forms>
 
 A citation has five forms. It stands in parentheses, as with Kuhn and Eco @kuhn1962 @eco1977, or as part of the sentence: #cite(<kuhn1962>, form: "prose") describes revolutions in science. You can print only the year (#cite(<eco1977>, form: "year")) or only the author (#cite(<eco1977>, form: "author")) just the same. The fifth form prints nothing but lists the work in the bibliography. Several citations in a row become a group, which one window edits.
+
+In the field of the citation window you write the citation the way it is read: words before and after as text, the works as marks, and in each mark the place. The words then stand inside the parentheses #[cf. @kuhn1962[ch. 2]; but see @eco1977]. A place need not be a page: you choose the word before the number from a list, such as chapter, verse or line, and the citation style sets it. You choose the style under "Document Setup", from a CSL file of your own too.
 
 == Open citations and citations to check <sec-open>
 

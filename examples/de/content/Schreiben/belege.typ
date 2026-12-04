@@ -1,12 +1,14 @@
 = Belege und Literatur <sec-belege>
 
-Belege verweisen auf Werke aus deiner Literaturdatei, hier `library.bib` im Projekt. Die Datei pflegst du außerhalb von Ezetta, zum Beispiel mit einem Literaturprogramm; Ezetta liest sie und merkt, wenn sie sich ändert. Welche Dateien gelten, legst du in den Einstellungen unter „Projekt“ fest: Dort kannst du weitere hinzufügen und siehst, was jede enthält.
+Belege verweisen auf Werke aus deiner Literaturdatei, hier `library.bib` im Projekt. Die Datei pflegst du außerhalb von Ezetta, zum Beispiel mit einem Literaturprogramm; Ezetta liest sie und merkt, wenn sie sich ändert. Eine Literaturdatei ist eine BibTeX-Datei oder eine CSL-JSON-Datei, wie Zotero sie schreibt. Welche Dateien gelten, legst du in den Einstellungen unter „Projekt“ fest: Dort kannst du weitere hinzufügen und siehst, was jede enthält.
 
 Einen Beleg setzt du mit der Taste „Beleg“ in der Leiste oder indem du \@ tippst und das Werk suchst. Im Text erscheint er als kleine Marke, die anzeigt, wie er gedruckt wird: Kant beschreibt die Aufklärung als Ausgang aus der „selbstverschuldeten Unmündigkeit“ @kant1784[S. 481]. Die Seitenzahl gehört zum Beleg und ist im Editor ein Feld, kein Text.
 
 == Formen eines Belegs <sec-formen>
 
 Ein Beleg hat fünf Formen. Er steht in Klammern, wie bei Kuhn und Eco @kuhn1962 @eco1977, oder als Teil des Satzes: #cite(<kuhn1962>, form: "prose") beschreibt Revolutionen in der Wissenschaft. Nur das Jahr (#cite(<eco1977>, form: "year")) oder nur den Autor (#cite(<eco1977>, form: "author")) kannst du ebenso drucken lassen. Die fünfte Form druckt nichts, führt das Werk aber im Literaturverzeichnis auf. Mehrere Belege hintereinander werden zu einer Gruppe, die ein Beleg-Fenster bearbeitet.
+
+Im Feld des Beleg-Fensters schreibst du den Beleg so, wie er gelesen wird: Worte davor und danach als Text, die Werke als Marken, und in jeder Marke die Stelle. Die Worte stehen dann mit in der Klammer #[vgl. @kuhn1962[Kap. 2]; anders @eco1977]. Eine Stelle muss keine Seite sein: Das Wort vor der Zahl wählst du aus einer Liste, etwa Kapitel, Vers oder Zeile, und der Zitierstil setzt es. Den Stil wählst du unter „Dokument einrichten“, auch aus einer eigenen CSL-Datei.
 
 == Offene und zu prüfende Belege <sec-offen>
 
