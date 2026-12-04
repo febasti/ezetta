@@ -14,7 +14,12 @@ declare module 'citeproc' {
   export interface CitationData {
     citationID: string
     citationItems: CitationItem[]
-    properties: { noteIndex: number; mode?: 'composite' | 'author-only' | 'suppress-author' }
+    properties: {
+      noteIndex: number
+      mode?: 'composite' | 'author-only' | 'suppress-author'
+      /** The works stay in the order they are given in; a style would sort them. */
+      unsorted?: boolean
+    }
   }
   export interface BibliographyParams {
     hangingindent?: number | boolean

@@ -432,6 +432,9 @@ export function formatCitations(input: FormatInput): Formatted {
         properties: {
           noteIndex: cite.inNote || makesNote(cite, index) ? NOTE_BASE + cite.unit : 0,
           ...(planned.mode ? { mode: planned.mode } : {}),
+          // Words before a work say how the works stand to one another ("vgl. …; anders …"): the
+          // order is the writer's, where a style would sort the works by name or year.
+          ...(cite.works.some((work) => work.prefix !== '') ? { unsorted: true } : {}),
         },
       },
     ]

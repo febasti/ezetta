@@ -328,6 +328,21 @@ describe('the citations of an older project', () => {
     ).toEqual(['Kant', 'Kant (9)'])
   })
 
+  it('keeps the writer’s order of the works where words stand before them', () => {
+    expect(
+      made('apa.csl', [
+        said(null, work('kant'), work('arendt')),
+        said(null, work('kant', 'S. 7', 'vgl. '), work('arendt', null, 'anders ')),
+        said(null, work('weber'), work('arendt', null, 'anders ')),
+      ]),
+    ).toEqual([
+      // Without words the style sorts the works by name.
+      '(Arendt, 1960; Kant, 1998)',
+      '(vgl. Kant, 1998, S. 7; anders Arendt, 1960)',
+      '(Weber, 1988; anders Arendt, 1960)',
+    ])
+  })
+
   it('names the author before a number in the writer’s own footnote too', () => {
     const inNote: CiteRequest = {
       works: [work('kant', 'S. 6')],
