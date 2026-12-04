@@ -33,6 +33,17 @@ describe('sheetPreview', () => {
     expect(lines).toEqual([[0, 'Ein starker Satz mit … und @smith2020.']])
   })
 
+  it('shows a block of citations as its words and keys, without its brackets', () => {
+    expect(
+      preview('Ein Satz @kant[S. 7] und einer mit Worten #[vgl. @kant[S. 7]; anders @arendt].')
+        .lines,
+    ).toEqual([[0, 'Ein Satz @kant[S. 7] und einer mit Worten vgl. @kant[S. 7]; anders @arendt.']])
+    // Another block is left as it is written.
+    expect(preview('Ein #[Block mit Worten] bleibt.').lines).toEqual([
+      [0, 'Ein #[Block mit Worten] bleibt.'],
+    ])
+  })
+
   it('keeps the words of raw text without its backticks', () => {
     expect(preview('Die Datei `library.bib` und ```typ #set``` hier.\n').lines).toEqual([
       [0, 'Die Datei library.bib und #set hier.'],

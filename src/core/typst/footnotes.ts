@@ -122,9 +122,20 @@ const REMOVED = new Set([
  * `scope` is the tree of the whole text, or a node that holds the range (a heading, say). Given the
  * node, only its part of the tree is looked at; from the whole tree, finding the range means passing
  * the nodes of everything before it, which for each of many headings in a long sheet adds up.
+ *
+ * `leaveOut` are parts of the text that are left out as well (citations, where only words are wanted).
  */
-export function plainText(scope: Tree | SyntaxNode, doc: string, from: number, to: number): string {
+export function plainText(
+  scope: Tree | SyntaxNode,
+  doc: string,
+  from: number,
+  to: number,
+  leaveOut: readonly { from: number; to: number }[] = [],
+): string {
   const removed: [number, number][] = []
+  for (const part of leaveOut)
+    if (part.from < to && part.to > from)
+      removed.push([Math.max(part.from, from), Math.min(part.to, to)])
   const enter = (ref: SyntaxNodeRef): false | undefined => {
     if (REMOVED.has(ref.name)) {
       removed.push([Math.max(ref.from, from), Math.min(ref.to, to)])

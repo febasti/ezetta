@@ -824,6 +824,37 @@ test('a group of citations is one chip, edited together, with the works in one f
   }
 })
 
+test('a citation with words is one chip in the continuous view and beside the sheet, and words and keys in the sheet’s card', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    'Ein Satz mit Worten #[vgl. @smith2020[S. 7]; anders @jones2019] und weiter.\n',
+  )
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    await expect(chips(page)).toHaveText(['(vgl. Smith 2020, S. 7; anders Jones und Müller 2019)'])
+    // The card of the sheet has the words and the keys, and none of the block's brackets.
+    const card = page.locator('[role=option][data-path="methoden/design.typ"]')
+    await expect(card).toContainText('mit Worten vgl. @smith2020[S. 7]; anders @jones2019 und')
+    // Beside the sheet it is read as it is written in the editor.
+    await card.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Daneben öffnen' }).click()
+    const side = page.getByRole('region', { name: /nur zum Lesen/ })
+    await expect(side.locator('.cm-cite')).toHaveText([
+      '(vgl. Smith 2020, S. 7; anders Jones und Müller 2019)',
+    ])
+    await expect(side.locator('.cm-content')).not.toContainText('#[')
+    // And in the continuous view of the group.
+    await page.locator('[role=treeitem][data-path="methoden"]').click()
+    const flow = page.locator('[data-testid=flow] .cm-content')
+    await expect(flow.locator('.cm-cite').first()).toHaveText(
+      '(vgl. Smith 2020, S. 7; anders Jones und Müller 2019)',
+    )
+    await expect(flow).not.toContainText('#[')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a literature file can be CSL data: its works are cited like any other, and the file is followed', async () => {
   // As Zotero writes it: a list of works, the citation key as the id.
   const external = join(sandbox.base, 'zotero-export.json')
