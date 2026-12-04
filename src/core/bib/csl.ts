@@ -1,5 +1,5 @@
 import type { BibFields, BibName } from './bibtex'
-import { latexToText, parseBibFields, parseNameList } from './bibtex'
+import { latexToText, parseBibFields, parseNameList, withoutTags } from './bibtex'
 
 /**
  * The works of a BibTeX or BibLaTeX file as CSL data (CSL-JSON), which a CSL processor formats
@@ -182,11 +182,12 @@ function dateOf(value: string | undefined, month?: string): CslDate | undefined 
 
 /** A title with its subtitle: "Title: Subtitle", or with a space after a title that ends a sentence. */
 function titled(title: string | undefined, subtitle: string | undefined): string | undefined {
-  const main = title ? latexToText(title) : ''
-  const sub = subtitle ? latexToText(subtitle) : ''
+  // A title keeps its looks (what is italic in it) and the words whose case is protected.
+  const main = title ? latexToText(title, true) : ''
+  const sub = subtitle ? latexToText(subtitle, true) : ''
   if (main === '') return sub === '' ? undefined : sub
   if (sub === '') return main
-  return /[?!.:]$/.test(main) ? `${main} ${sub}` : `${main}: ${sub}`
+  return /[?!.:]$/.test(withoutTags(main)) ? `${main} ${sub}` : `${main}: ${sub}`
 }
 
 /** What a child takes from the entry it names with `crossref`, by the child's field names. */
@@ -246,7 +247,10 @@ function itemOf(
   set('translator', names(fields.get('translator')))
   set('container-author', names(fields.get('bookauthor')))
   set('title', titled(fields.get('title'), fields.get('subtitle')))
-  set('title-short', text('shorttitle'))
+  set(
+    'title-short',
+    fields.get('shorttitle') ? latexToText(fields.get('shorttitle')!, true) : undefined,
+  )
   if (type.startsWith('article') || type === 'review') {
     set('container-title', text('journaltitle', 'journal'))
     set('container-title-short', text('shortjournal'))

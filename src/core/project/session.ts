@@ -1179,8 +1179,8 @@ export class ProjectSession {
       write: boolean
       selection?: ExportSelection
       /**
-       * A trial: the citations are formatted by the app with this citation style (a CSL file's
-       * text) and these language files, and not by the compiler.
+       * The citations are formatted by the app with this citation style (a CSL file's text) and
+       * these language files. Without it the compiler cites.
        */
       citeproc?: { style: string; locales: Readonly<Record<string, string>> }
     },

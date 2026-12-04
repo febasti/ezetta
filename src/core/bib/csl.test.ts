@@ -25,6 +25,14 @@ describe('cslLibrary', () => {
     })
   })
 
+  it('keeps what is italic in a title, and the words whose case is protected', () => {
+    const item = one(
+      '@book{x, title={Goethes \\emph{Faust}?}, subtitle={Eine {DNA}-Analyse}, shorttitle={\\emph{Faust}}, year={2020}}',
+    )
+    expect(item.title).toBe('Goethes <i>Faust</i>? Eine <span class="nocase">DNA</span>-Analyse')
+    expect(item['title-short']).toBe('<i>Faust</i>')
+  })
+
   it('reads a chapter: the book it is in, its pages, a subtitle', () => {
     const item = one(
       '@incollection{weber, author={Weber, Max}, title={Wissenschaft als Beruf}, subtitle={Ein Vortrag}, booktitle={Gesammelte Aufs{\\"a}tze}, pages={582--613}, date={1988-03}}',

@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { latexToText, parseBibtex, parseName } from './bibtex'
 
 describe('latexToText', () => {
+  it('keeps the looks and the protected case of a title when asked to', () => {
+    expect(latexToText('A {DNA} study of \\emph{Faust}')).toBe('A DNA study of Faust')
+    expect(latexToText('A {DNA} study of \\emph{Faust}', true)).toBe(
+      'A <span class="nocase">DNA</span> study of <i>Faust</i>',
+    )
+    expect(
+      latexToText('{\\it Sein} und \\textbf{Zeit}, \\enquote{so} H\\textsubscript{2}O', true),
+    ).toBe('<i>Sein</i> und <b>Zeit</b>, "so" H<sub>2</sub>O')
+    // One span for a group, whatever is in it; an accent in braces is no protected word.
+    expect(latexToText('{{B}erlin} und {\\"O}sterreich, {klein}', true)).toBe(
+      '<span class="nocase">Berlin</span> und Österreich, klein',
+    )
+    expect(latexToText('{The }Title', true)).toBe('<span class="nocase">The</span> Title')
+  })
+
   it('turns accents, special letters, and dashes into Unicode', () => {
     expect(latexToText('M{\\"u}ller')).toBe('Müller')
     expect(latexToText('Schr\\"{o}dinger')).toBe('Schrödinger')

@@ -100,8 +100,44 @@ const LETTERS: Record<string, string> = {
   TH: 'Þ',
 }
 
-/** LaTeX in a field value to plain Unicode text: accents, dashes, and braces that protect case. */
-export function latexToText(raw: string): string {
+/** The commands that give their text a look, by the tag CSL data has for it. */
+const LOOK_COMMANDS: Record<string, string> = {
+  emph: 'i',
+  textit: 'i',
+  textsl: 'i',
+  mkbibemph: 'i',
+  textbf: 'b',
+  mkbibbold: 'b',
+  textsc: 'sc',
+  textsuperscript: 'sup',
+  textsubscript: 'sub',
+}
+/** The same as a declaration in a group: `{\em text}`. */
+const LOOK_DECLARATIONS = /^\\(em|it|itshape|sl|slshape|bf|bfseries|sc|scshape)(?![a-zA-Z])\s*/
+const DECLARED: Record<string, string> = {
+  em: 'i',
+  it: 'i',
+  itshape: 'i',
+  sl: 'i',
+  slshape: 'i',
+  bf: 'b',
+  bfseries: 'b',
+  sc: 'sc',
+  scshape: 'sc',
+}
+const QUOTE_COMMANDS = new Set(['enquote', 'mkbibquote'])
+
+/** A title as a citation processor reads it: without the tags of its looks. */
+export const withoutTags = (text: string): string =>
+  text.replace(/<\/?(?:i|b|sc|sup|sub)>|<span class="nocase">|<\/span>/g, '')
+
+/**
+ * LaTeX in a field value to plain Unicode text: accents, dashes, and braces that protect case.
+ * With `rich` the looks are kept as the tags CSL data has for them (`<i>`, `<b>`, `<sc>`, `<sup>`,
+ * `<sub>`), what is quoted has quotation marks, and a group in braces that has a capital is one
+ * whose case a citation style leaves alone (`<span class="nocase">`).
+ */
+export function latexToText(raw: string, rich = false): string {
   let out = ''
   let i = 0
   const n = raw.length
@@ -118,7 +154,7 @@ export function latexToText(raw: string): string {
       }
       const inner = raw.slice(start, i)
       i += 1
-      return latexToText(inner)
+      return latexToText(inner, rich)
     }
     if (raw[i] === '\\') {
       const word = /^\\([a-zA-Z]+)/.exec(raw.slice(i))
@@ -144,6 +180,9 @@ export function latexToText(raw: string): string {
           else if (raw[i] === ' ') i += 1
         } else if (word === 'textendash') out += '–'
         else if (word === 'textemdash') out += '—'
+        else if (rich && raw[i] === '{' && LOOK_COMMANDS[word])
+          out += `<${LOOK_COMMANDS[word]}>${argument()}</${LOOK_COMMANDS[word]}>`
+        else if (rich && raw[i] === '{' && QUOTE_COMMANDS.has(word)) out += `"${argument()}"`
         else if (raw[i] === '{')
           out += argument() // \emph{text}, \textit{text}: keep the text
         else if (raw[i] === ' ') i += 1
@@ -157,6 +196,33 @@ export function latexToText(raw: string): string {
         out += next // \& \% \_ \$ \# \{ \}
         i += 2
       }
+    } else if (rich && ch === '{') {
+      // A group in braces: a look that is declared in it, or text whose case is kept.
+      let depth = 0
+      const start = i + 1
+      for (; i < n; i += 1) {
+        if (raw[i] === '\\') i += 1
+        else if (raw[i] === '{') depth += 1
+        else if (raw[i] === '}' && --depth === 0) break
+      }
+      const inner = raw.slice(start, i)
+      i += 1
+      const declared = LOOK_DECLARATIONS.exec(inner)
+      const text = latexToText(declared ? inner.slice(declared[0].length) : inner, true)
+      const tag = declared ? DECLARED[declared[1]!] : undefined
+      const kept = !declared && !inner.startsWith('\\') && /\p{Lu}/u.test(withoutTags(text))
+      // The spaces at the group's edges part words.
+      out +=
+        (/^\s/.test(inner) ? ' ' : '') +
+        (text === ''
+          ? ''
+          : tag
+            ? `<${tag}>${text}</${tag}>`
+            : kept
+              ? // One span around the whole group, whatever groups are in it.
+                `<span class="nocase">${text.replace(/<span class="nocase">|<\/span>/g, '')}</span>`
+              : text) +
+        (/\s$/.test(inner) ? ' ' : '')
     } else if (ch === '{' || ch === '}') {
       i += 1
     } else if (ch === '~') {

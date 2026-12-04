@@ -15,7 +15,7 @@ import type { PageChoice } from '@core/export/page'
 import { parseStyle } from '@core/export/style'
 import { resolveOptions } from '@core/export/template'
 import { ProjectSession } from '@core/project/session'
-import { loadTemplates } from './exporter'
+import { bundledCiteStyle, loadTemplates } from './exporter'
 import { findTypst } from './mathRenderer'
 import { createRootedFs } from './rootedFs'
 
@@ -1428,7 +1428,11 @@ async function exportPages(variant: (typeof VARIANTS)[number]): Promise<string[]
     ...variant.page,
     options: resolveOptions(template.info, variant.options),
   }
-  const built = await opened.value.prepareExport(profile, template, prelude, { write: true })
+  const built = await opened.value.prepareExport(profile, template, prelude, {
+    write: true,
+    // The citations are the app's, as in every export.
+    citeproc: await bundledCiteStyle(TEMPLATES, profile.citationStyle),
+  })
   if (!built.ok) throw new Error('not prepared')
   execFileSync(
     binary,

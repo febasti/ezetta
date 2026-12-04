@@ -1157,7 +1157,7 @@
     let shown = if c.fill != none { highlight(fill: c.fill, it) } else { it }
     if c.underline { underline(shown) } else { shown }
   }
-  // Citations the app formatted itself (a trial, `core/cite/`): a sheet has a mark in place of each
+  // Citations the app formatted itself (`core/cite/`): a sheet has a mark in place of each
   // citation, and `meta.citations` the pieces of text of each, with what is italic or bold. Nothing
   // of it is markup: a title or a name is printed as it is. A style with footnotes says which of
   // them is a note of its own; in a footnote the writer wrote, a citation is a part of the text.

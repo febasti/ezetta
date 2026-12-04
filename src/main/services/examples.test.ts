@@ -3,7 +3,7 @@ import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { loadTemplates } from './exporter'
+import { bundledCiteStyle, loadTemplates } from './exporter'
 import { defaultProfile } from '@core/export/profile'
 import { resolveOptions } from '@core/export/template'
 import { MAIN_FILE } from '@core/export/build'
@@ -217,7 +217,10 @@ describe('the example project', () => {
             ...defaultProfile('apa-7'),
             options: resolveOptions(template.info, {}),
           }
-          const built = await session.prepareExport(profile, template, prelude, { write: true })
+          const built = await session.prepareExport(profile, template, prelude, {
+            write: true,
+            citeproc: await bundledCiteStyle(TEMPLATES, profile.citationStyle),
+          })
           if (!built.ok) throw new Error(JSON.stringify(built.error))
           // Citations that the bibliography does not have, and marks that are meant to be open.
           expect(built.value.unknownCitations).toEqual([])
@@ -254,7 +257,10 @@ describe('the example project', () => {
           const { templates, prelude } = await loadTemplates(TEMPLATES)
           const template = templates.find((t) => t.info.id === id)!
           const profile = { ...defaultProfile('apa-7'), options: resolveOptions(template.info, {}) }
-          const built = await session.prepareExport(profile, template, prelude, { write: true })
+          const built = await session.prepareExport(profile, template, prelude, {
+            write: true,
+            citeproc: await bundledCiteStyle(TEMPLATES, profile.citationStyle),
+          })
           if (!built.ok) throw new Error(JSON.stringify(built.error))
           execFileSync(
             binary,

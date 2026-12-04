@@ -495,6 +495,21 @@ const wire = (d: Diagnostic): WireDiagnostic => ({
 /** The folder of the sheets' copies in a Typst project, as the compiler names it. */
 const TYPST_COPIES = `${TYPST_DIR}/content/`
 
+/**
+ * A citation style of the app's by its stored id (an id the app does not know is its first style),
+ * as the app formats citations with it: the CSL file's text from `templates/csl/`, and CSL's
+ * language files, which every style needs.
+ */
+export async function bundledCiteStyle(
+  templatesDir: string,
+  id: string,
+): Promise<{ style: string; locales: Record<string, string> }> {
+  const locales: Record<string, string> = {}
+  for (const name of CSL_LOCALES)
+    locales[name] = await readFile(join(templatesDir, CSL_DIR, `locales-${name}.xml`), 'utf8')
+  return { style: await readFile(join(templatesDir, CSL_DIR, cslFileOf(id)), 'utf8'), locales }
+}
+
 /** What the compiler said of a Typst project: a message about its main file says so. */
 const wireTypst = (output: string): WireDiagnostic[] =>
   parseDiagnostics(output, TYPST_COPIES).map((d) => ({
@@ -572,41 +587,26 @@ export function createExporter(deps: ExporterDeps): {
    * folder and nothing else of the project.
    */
   const typstFolders = new Map<string, string>()
-  /** CSL's language files, which every style needs. */
-  async function cslLocales(): Promise<Record<string, string>> {
-    const locales: Record<string, string> = {}
-    for (const name of CSL_LOCALES)
-      locales[name] = await readFile(
-        join(deps.templatesDir, CSL_DIR, `locales-${name}.xml`),
-        'utf8',
-      )
-    return locales
-  }
   /**
-   * Whether the app formats the citations itself (with citeproc-js), and with which style. It does
-   * for a style of the project's own, a CSL file in its folder `styles/`. For a style of the app's
-   * it is a trial, switched on by `EZETTA_CITEPROC=1`; `EZETTA_CITEPROC_STYLE` then names any CSL
-   * file to try in place of the profile's style.
+   * The citation style the app formats the citations with (citeproc-js, `core/cite/`): a style of
+   * the app's from `templates/csl/`, or one of the project's own, a CSL file in its folder
+   * `styles/`. A style of the project's that is gone, and an id the app does not know, are the
+   * app's first style. Nothing for a Typst template that sets the style itself, and when no style
+   * can be read: the compiler cites then.
    */
   async function citeprocFor(
     profile: ExportProfile,
     session: ReturnType<ProjectHost['session']>,
   ): Promise<{ citeproc?: { style: string; locales: Record<string, string> } }> {
+    if (profile.citationStyle === TEMPLATE_STYLE) return {}
     const own = styleFileOf(profile.citationStyle)
-    const trial = process.env['EZETTA_CITEPROC'] === '1'
-    if (profile.citationStyle === TEMPLATE_STYLE || (own === null && !trial)) return {}
     try {
-      const style =
-        own !== null
-          ? await session.citationStyleText(own)
-          : await readFile(
-              process.env['EZETTA_CITEPROC_STYLE'] ??
-                join(deps.templatesDir, CSL_DIR, cslFileOf(profile.citationStyle)),
-              'utf8',
-            )
-      // A style of the project's that is gone: the compiler sets the citations, in its own first style.
-      if (style === null) return {}
-      return { citeproc: { style, locales: await cslLocales() } }
+      const bundled = await bundledCiteStyle(
+        deps.templatesDir,
+        own === null ? profile.citationStyle : '',
+      )
+      const style = own !== null ? await session.citationStyleText(own) : null
+      return { citeproc: style === null ? bundled : { ...bundled, style } }
     } catch (cause) {
       deps.log('The citation style could not be read', cause)
       return {}

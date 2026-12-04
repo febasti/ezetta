@@ -59,8 +59,8 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
       if (event.note >= 0) unitOfNote.set(event.note, (unit += 1))
       else {
         const { form } = found.clusters[event.cluster]!
-        // Only a name or a year, or nothing at all: no note is made of it.
-        const inline = form === 'author' || form === 'year' || form === 'none'
+        // Only a name or a year, the work in full, or nothing at all: no note is made of it.
+        const inline = form === 'author' || form === 'year' || form === 'full' || form === 'none'
         unitOfCluster.set(event.cluster, notes && !inline ? (unit += 1) : 0)
         if (notes && !inline) here.made = (here.made ?? 0) + 1
       }

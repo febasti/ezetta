@@ -80,9 +80,8 @@ test('an error in a sheet is shown where the pages would be', async () => {
 })
 
 test('citations do not stop the pages: an unknown work, a flawed bibliography, a chapter', async () => {
-  // A Zotero-like file with what the compiler would refuse the whole document for: an entry that
-  // is not closed, a key used twice, a date it cannot read; and a chapter, whose book's title it
-  // would print twice.
+  // A Zotero-like file with what would stop a whole document: an entry that is not closed, a key
+  // used twice, a date that is words; and a chapter with its book.
   await writeFile(
     join(sandbox.projectDir, 'library.bib'),
     [
@@ -104,12 +103,18 @@ test('citations do not stop the pages: an unknown work, a flawed bibliography, a
     // The pages come, rather than "Die Vorschau konnte nicht erstellt werden".
     await expect(pages(page).first()).toBeVisible({ timeout: 60_000 })
     await expect(pane(page).getByRole('alert')).toHaveCount(0)
-    // The writer's file is left as it was; the compiler read a clean copy of the cited works.
+    // The writer's file is left as it was; the citations are made of the works that can be read.
     expect(await readFile(join(sandbox.projectDir, 'library.bib'), 'utf8')).toContain('Kaputt')
-    const copy = await readFile(join(sandbox.projectDir, '_build/bibliography.bib'), 'utf8')
-    expect(copy).toContain('@inbook{lee2018')
-    expect(copy).toContain('year = {1900}')
-    expect(copy).not.toContain('dup')
+    const cited = JSON.parse(
+      await readFile(join(sandbox.projectDir, '_build/citations.json'), 'utf8'),
+    ) as { works: { entries: { key: string; runs: { t: string }[] }[] } }
+    const listed = new Map(
+      cited.works.entries.map((entry) => [entry.key, entry.runs.map((run) => run.t).join('')]),
+    )
+    expect([...listed.keys()].sort()).toEqual(['lee2018', 'old', 'smith2020'])
+    // The chapter names its book once, and the year that is words is a year.
+    expect(listed.get('lee2018')!.split('Handbuch')).toHaveLength(2)
+    expect(listed.get('old')).toContain('1900')
     // The unknown works print as placeholders.
     const sheet = await readFile(
       join(sandbox.projectDir, '_build/content/methoden/design.typ'),

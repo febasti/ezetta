@@ -98,7 +98,7 @@ export interface BuildInput {
    */
   selection?: ExportSelection
   /**
-   * The citations as the app formatted them (a trial: citeproc-js in place of the compiler's own
+   * The citations as the app formatted them (with citeproc-js, in place of the compiler's own
    * citations). The sheets' copies then hold marks, and the template sets them and the list of
    * works from the data; the compiler gets no bibliography.
    */

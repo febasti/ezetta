@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { cslLibrary } from '@core/bib/csl'
 import { citeDocument } from '@core/cite/document'
 import type { CiteRequest, Run } from '@core/cite/format'
@@ -18,8 +18,8 @@ import type { ProjectHost } from './projectHost'
 import { createRootedFs } from './rootedFs'
 
 /**
- * The trial in which the app formats the citations itself, with citeproc-js and a CSL style, and
- * the template sets them from data: what the styles make of the citations, and that the compiler
+ * The app formats the citations itself, with citeproc-js and a CSL style, and the template sets
+ * them from data: what the styles make of the citations, and that the compiler
  * sets the result (the tests at the end need Typst).
  */
 
@@ -276,6 +276,108 @@ describe('formatCitations', () => {
   })
 })
 
+describe('the citations of an older project', () => {
+  const said = (form: string | null, ...works: CiteRequest['works']): CiteRequest => ({
+    works,
+    form,
+    unit: 0,
+    inNote: false,
+    led: false,
+  })
+  const made = (style: string, cites: CiteRequest[]) =>
+    format(style, cites).cites.map((cite) => text([...cite.lead, ...cite.runs]))
+
+  it('reads a place and the words around it as Typst’s markup, which they were', () => {
+    const cites = [
+      said(null, work('kant', 'S. 5--7')),
+      said(null, work('kant', 'S.~5 f.')),
+      said(null, work('kant', 'S. 5\\, 7')),
+      said(null, work('kant', 'S. 5 #emph[f.]')),
+      said(null, work('arendt', 's. v. "Sein"')),
+    ]
+    expect(made('apa.csl', cites)).toEqual([
+      '(Kant, 1998, S. 5–7)',
+      // The style parts the word from the place itself.
+      '(Kant, 1998, S. 5 f.)',
+      '(Kant, 1998, S. 5, 7)',
+      '(Kant, 1998, S. 5 f.)',
+      '(Arendt, 1960, Sub verbo „Sein“)',
+    ])
+    const [words] = format('apa.csl', [
+      said(null, work('kant', 'S. 5, _passim_ und *fett*', 'vgl. _etwa_ ')),
+    ]).cites
+    expect(words!.runs).toEqual([
+      { t: '(vgl. ' },
+      { t: 'etwa', i: true },
+      { t: ' Kant, 1998, S. 5, ' },
+      { t: 'passim', i: true },
+      { t: ' und ' },
+      { t: 'fett', b: true },
+      { t: ')' },
+    ])
+    // The year alone, written by the app, has the place as text.
+    expect(made('ieee.csl', [said('year', work('kant', 'S. 5--7'))])).toEqual(['1998, S. 5–7'])
+  })
+
+  it('names the author alone in a sentence where the style has nothing but a place to add', () => {
+    expect(
+      made('modern-language-association.csl', [
+        said('prose', work('kant')),
+        said('prose', work('kant', 'S. 9')),
+      ]),
+    ).toEqual(['Kant', 'Kant (9)'])
+  })
+
+  it('names the author before a number in the writer’s own footnote too', () => {
+    const inNote: CiteRequest = {
+      works: [work('kant', 'S. 6')],
+      form: 'prose',
+      unit: 1,
+      inNote: true,
+      led: true,
+    }
+    expect(made('ieee.csl', [inNote])).toEqual(['Kant [1, S. 6]'])
+    // A style of footnotes says the name itself there.
+    expect(made('universitat-freiburg-geschichte.csl', [inNote])[0]).toMatch(/^Kant, Immanuel: /)
+  })
+
+  it('sets a citation in the full form as the list of works has the work', () => {
+    const full = [said('full', work('kant')), said(null, work('arendt'))]
+    const apa = format('apa.csl', full)
+    expect(text(apa.cites[0]!.runs)).toBe(
+      'Kant, I. (1998). Kritik der reinen Vernunft (J. Timmermann, Hrsg.). Meiner.',
+    )
+    expect(apa.cites[0]!.note).toBe(false)
+    expect(apa.works!.entries.map((entry) => entry.key)).toEqual(['arendt', 'kant'])
+    // Without the number the list puts before it; and no footnote is made of it.
+    const ieee = format('ieee.csl', full)
+    expect(text(ieee.cites[0]!.runs)).toMatch(/^I\. Kant, Kritik der reinen Vernunft/)
+    const notes = format('chicago-notes-bibliography.csl', full)
+    expect(notes.cites.map((cite) => cite.note)).toEqual([false, true])
+  })
+
+  it('prints what is italic in a title of the literature file', () => {
+    const items = cslLibrary(
+      '@article{dna, author={Lee, Kim}, title={A {DNA} study of \\emph{Faust}}, journal={Nature}, volume={3}, year={2020}, langid={english}}',
+      new Set(['dna']),
+      'de',
+    ).items
+    const { works } = formatCitations({
+      style: csl('chicago-author-date.csl'),
+      locales,
+      language: 'de',
+      items,
+      cites: [said(null, work('dna'))],
+    })
+    // The style sets an English title in capitals: the protected word stays as it is.
+    expect(works!.entries[0]!.runs.slice(0, 3)).toEqual([
+      { t: 'Lee, Kim. 2020. „A DNA Study of ' },
+      { t: 'Faust', i: true },
+      { t: '“. ' },
+    ])
+  })
+})
+
 describe('citeDocument', () => {
   it('counts the footnotes of the document: the writer’s own, and those the style makes', () => {
     const sheets = [
@@ -379,14 +481,12 @@ const TEMPLATES = resolve('templates')
 
 let dir: string | null = null
 afterEach(async () => {
-  vi.unstubAllEnvs()
   if (dir) await rm(dir, { recursive: true, force: true })
   dir = null
 })
 
 /**
- * A project with one sheet, exported with the trial on; `style` is a CSL text in place of the
- * profile's. `also` adds sheets behind it (by their file's name) and prints only some of all.
+ * A project with one sheet, exported; `style` is a CSL text in place of the profile's style. `also` adds sheets behind it (by their file's name) and prints only some of all.
  */
 async function exported(
   sheet: string,
@@ -404,13 +504,13 @@ async function exported(
   for (const [name, text] of Object.entries(also?.sheets ?? {}))
     await writeFile(join(root, 'content', name), text)
   await writeFile(join(root, 'library.bib'), BIB)
+  // A style of the test's own is one of the project's, in its folder of styles.
+  if (style) {
+    await mkdir(join(root, 'styles'), { recursive: true })
+    await writeFile(join(root, 'styles', 'style.csl'), style)
+  }
   const opened = await ProjectSession.open(fs)
   if (!opened.ok) throw new Error('not opened')
-  vi.stubEnv('EZETTA_CITEPROC', '1')
-  if (style) {
-    await writeFile(join(dir, 'style.csl'), style)
-    vi.stubEnv('EZETTA_CITEPROC_STYLE', join(dir, 'style.csl'))
-  }
   const exporter = createExporter({
     host: { session: () => opened.value, root } as unknown as ProjectHost,
     templatesDir: TEMPLATES,
@@ -420,7 +520,10 @@ async function exported(
     pickSavePath: () => Promise.resolve(null),
     log: () => undefined,
   })
-  const done = await exporter.preview(profile, also?.selection)
+  const done = await exporter.preview(
+    style ? { ...profile, citationStyle: 'styles/style.csl' } : profile,
+    also?.selection,
+  )
   expect(done).toMatchObject({ ok: true })
   return {
     diagnostics: done.diagnostics,
@@ -531,48 +634,44 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
     },
   )
 
-  it(
-    'are formatted by the app for a style of the project’s own, without the trial’s switch',
-    { timeout: 60_000 },
-    async () => {
-      dir = await mkdtemp(join(tmpdir(), 'ez-style-'))
-      const root = join(dir, 'Arbeit')
-      await mkdir(join(root, 'content'), { recursive: true })
-      const fs = createRootedFs(root, () => Promise.resolve())
-      const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
-      if (!created.ok) throw new Error('no project')
-      await writeFile(join(root, 'content', 'belege.typ'), SHEET)
-      await writeFile(join(root, 'library.bib'), BIB)
-      const opened = await ProjectSession.open(fs)
-      if (!opened.ok) throw new Error('not opened')
-      const exporter = createExporter({
-        host: { session: () => opened.value, root } as unknown as ProjectHost,
-        templatesDir: TEMPLATES,
-        compiler: spawnCompiler(binary),
-        evaluate: spawnEvaluator(binary),
-        available: () => Promise.resolve(installed),
-        pickSavePath: () => Promise.resolve(null),
-        pickStyleFile: () =>
-          Promise.resolve(resolve('templates/csl/universitat-freiburg-geschichte.csl')),
-        log: () => undefined,
-      })
-      const style = await exporter.addStyle('Stil', 'CSL')
-      expect(style).toEqual({
-        id: 'styles/universitat-freiburg-geschichte.csl',
-        label: 'Albert-Ludwigs-Universität Freiburg - Geschichte (Deutsch)',
-      })
-      expect((await exporter.info()).styles.at(-1)).toEqual(style)
-      const done = await exporter.preview({
-        ...defaultProfile(style!.id),
-        template: 'monographie',
-      })
-      expect(done).toMatchObject({ ok: true, diagnostics: [] })
-      const run = await spawnEvaluator(binary)(root, '(query(footnote).len(), query(cite).len())', {
-        fontPaths: [join(TEMPLATES, 'fonts')],
-      })
-      expect(JSON.parse(run.stdout)).toEqual([NOTES, 0])
-    },
-  )
+  it('are formatted by the app for a style of the project’s own', { timeout: 60_000 }, async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ez-style-'))
+    const root = join(dir, 'Arbeit')
+    await mkdir(join(root, 'content'), { recursive: true })
+    const fs = createRootedFs(root, () => Promise.resolve())
+    const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
+    if (!created.ok) throw new Error('no project')
+    await writeFile(join(root, 'content', 'belege.typ'), SHEET)
+    await writeFile(join(root, 'library.bib'), BIB)
+    const opened = await ProjectSession.open(fs)
+    if (!opened.ok) throw new Error('not opened')
+    const exporter = createExporter({
+      host: { session: () => opened.value, root } as unknown as ProjectHost,
+      templatesDir: TEMPLATES,
+      compiler: spawnCompiler(binary),
+      evaluate: spawnEvaluator(binary),
+      available: () => Promise.resolve(installed),
+      pickSavePath: () => Promise.resolve(null),
+      pickStyleFile: () =>
+        Promise.resolve(resolve('templates/csl/universitat-freiburg-geschichte.csl')),
+      log: () => undefined,
+    })
+    const style = await exporter.addStyle('Stil', 'CSL')
+    expect(style).toEqual({
+      id: 'styles/universitat-freiburg-geschichte.csl',
+      label: 'Albert-Ludwigs-Universität Freiburg - Geschichte (Deutsch)',
+    })
+    expect((await exporter.info()).styles.at(-1)).toEqual(style)
+    const done = await exporter.preview({
+      ...defaultProfile(style!.id),
+      template: 'monographie',
+    })
+    expect(done).toMatchObject({ ok: true, diagnostics: [] })
+    const run = await spawnEvaluator(binary)(root, '(query(footnote).len(), query(cite).len())', {
+      fontPaths: [join(TEMPLATES, 'fonts')],
+    })
+    expect(JSON.parse(run.stdout)).toEqual([NOTES, 0])
+  })
 
   it(
     'stand in a Typst project as they are written, and are the compiler’s again without their data',

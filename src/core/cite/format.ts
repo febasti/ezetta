@@ -1,7 +1,9 @@
 import CSL from 'citeproc'
 import type { CitationData } from 'citeproc'
+import { withoutTags } from '../bib/bibtex'
 import type { CslDate, CslItem, CslName } from '../bib/csl'
 import { readSupplement } from './locator'
+import { cslWords, plainWords } from './words'
 
 /**
  * Citations and the list of works, formatted by a citation style (CSL) with citeproc-js, as data
@@ -28,8 +30,9 @@ export interface Run {
 
 /** One citation as it is asked for: the works that print together, and where they stand. */
 export interface CiteRequest {
+  /** The works, with their place and the words before them as the sheet has them (Typst's markup). */
   works: { key: string; supplement: string | null; prefix: string }[]
-  /** `prose`, `author`, `year`; anything else is the normal form. */
+  /** `prose`, `author`, `year`, `full`; anything else is the normal form. */
   form: string | null
   /**
    * The footnote it is in, by the app's own count from 1 through the document: the writer's own
@@ -102,6 +105,8 @@ const MARKS = /[\uE000-\uE003]/g
 /** The marks of the looks, which a text must not have; the mark of the writer's words is kept until the end. */
 const LOOK_MARKS = /[\uE000-\uE002]/g
 const LED_MARK = /\uE003 ?/g
+/** The tags of a look in the words given to the processor (`cslWords`). */
+const LOOK_TAGS = /<\/?(?:i|b|sc|sup|sub)>/g
 /** The app's count of the footnotes is given to the processor from here on, to find it in its text. */
 const NOTE_BASE = 8_100_000
 const NOTE_NUMBER = /81\d{5}/g
@@ -284,7 +289,7 @@ const citesByNumber = (style: string): boolean =>
 export const knowsType = (style: string, type: string): boolean =>
   new RegExp(`<(?:if|else-if)\\b[^>]*\\btype="[^"]*(?<![\\w-])${type}(?![\\w-])[^"]*"`).test(style)
 
-type Kind = 'normal' | 'prose' | 'author' | 'year'
+type Kind = 'normal' | 'prose' | 'author' | 'year' | 'full'
 
 /** How one citation is made: by the processor (in a `mode`, or as it is), or by the app (`own`). */
 interface Plan {
@@ -295,9 +300,11 @@ interface Plan {
   lead?: string
   /** Without what the style puts around a citation (its brackets). */
   bare?: true
+  /** The works as the list of works has them, in the text. */
+  full?: true
 }
 const kindOf = (form: string | null): Kind =>
-  form === 'prose' || form === 'author' || form === 'year' ? form : 'normal'
+  form === 'prose' || form === 'author' || form === 'year' || form === 'full' ? form : 'normal'
 
 /** A work's authors as a sentence names them: "Kant", "Adorno und Horkheimer", "Smith et al.". */
 function authorsOf(item: CslItem | undefined, key: string, german: boolean): string {
@@ -305,7 +312,8 @@ function authorsOf(item: CslItem | undefined, key: string, german: boolean): str
   const names = (list ?? []).map((name) => name.family ?? name.literal ?? '')
   const others = names.includes('others')
   const known = names.filter((name) => name !== '' && name !== 'others')
-  if (known.length === 0) return String(item?.['title-short'] ?? item?.['title'] ?? key)
+  if (known.length === 0)
+    return withoutTags(String(item?.['title-short'] ?? item?.['title'] ?? key))
   if (known.length === 1) return others ? `${known[0]} et al.` : known[0]!
   if (known.length === 2 && !others) return `${known[0]} ${german ? 'und' : 'and'} ${known[1]}`
   return `${known[0]} et al.`
@@ -323,6 +331,10 @@ const listed = (parts: string[], german: boolean): string =>
   parts.length <= 1
     ? (parts[0] ?? '')
     : `${parts.slice(0, -1).join(', ')} ${german ? 'und' : 'and'} ${parts.at(-1)}`
+
+/** True for a work that is cited with a place. */
+const placed = (work: { supplement: string | null }): boolean =>
+  work.supplement !== null && readSupplement(plainWords(work.supplement)).locator !== null
 
 /** The first letter of the runs as a capital: a footnote begins a sentence. */
 function capitalized(runs: Run[]): Run[] {
@@ -370,25 +382,31 @@ export function formatCitations(input: FormatInput): Formatted {
             own: listed(
               cite.works.map((work) => {
                 const year = yearOf(items.get(work.key), german)
-                return work.supplement ? `${year}, ${work.supplement}` : year
+                return work.supplement ? `${year}, ${plainWords(work.supplement)}` : year
               }),
               german,
             ),
           }
     if (kind === 'author') return authorDate ? { mode: 'author-only' } : { own: names() }
+    if (kind === 'full') return { full: true }
+    // A style that names the author alone (MLA) has nothing to say after the name in a sentence
+    // but a place.
+    if (kind === 'prose' && authorDate && !namesYears(input.style) && !cite.works.some(placed))
+      return { own: names() }
     if (kind === 'prose' && authorDate) return { mode: 'composite' }
-    // In a sentence with a style of footnotes or numbers: the name, then the citation as it is.
-    if (kind === 'prose' && !cite.inNote) return { lead: names() }
+    // In a sentence with a style of footnotes or numbers: the name, then the citation as it is. In
+    // the writer's own footnote a style of footnotes names the author itself.
+    if (kind === 'prose' && !(cite.inNote && notes)) return { lead: names() }
     return {}
   })
   // A citation in the writer's own footnote is in that note; one in the text is, with a style that
   // sets footnotes, in a note the style makes, unless it is only a name or a year.
   const makesNote = (cite: CiteRequest, index: number): boolean =>
-    notes && !cite.inNote && plan[index]!.own === undefined
+    notes && !cite.inNote && plan[index]!.own === undefined && !plan[index]!.full
   const uncited = new Set(input.uncited ?? [])
   const requests: CitationData[] = input.cites.flatMap((cite, index) => {
     const planned = plan[index]!
-    if (planned.own !== undefined) {
+    if (planned.own !== undefined || planned.full) {
       // The work is not cited by the processor, but it is a work of the document.
       for (const work of cite.works) uncited.add(work.key)
       return []
@@ -397,12 +415,16 @@ export function formatCitations(input: FormatInput): Formatted {
       {
         citationID: `c${index}`,
         citationItems: cite.works.map((work, at) => {
-          const place = work.supplement === null ? null : readSupplement(work.supplement)
+          const place = work.supplement === null ? null : readSupplement(cslWords(work.supplement))
           // The writer's words before it stand for themselves; the processor only learns of them.
-          const prefix = work.prefix !== '' ? work.prefix : at === 0 && cite.led ? `${LED} ` : ''
+          const prefix =
+            work.prefix !== '' ? cslWords(work.prefix) : at === 0 && cite.led ? `${LED} ` : ''
           return {
             id: work.key,
-            ...(place?.locator ? { locator: place.locator, label: place.label ?? 'page' } : {}),
+            // The processor reads no look in a place: it is text alone there.
+            ...(place?.locator
+              ? { locator: place.locator.replace(LOOK_TAGS, ''), label: place.label ?? 'page' }
+              : {}),
             ...(prefix !== '' ? { prefix } : {}),
             ...(place && place.suffix !== '' ? { suffix: place.suffix } : {}),
           }
@@ -421,8 +443,8 @@ export function formatCitations(input: FormatInput): Formatted {
 
   const cites = input.cites.map((cite, index): FormattedCite => {
     const planned = plan[index]!
-    if (planned.own !== undefined)
-      return { lead: [], runs: [{ t: planned.own }], note: false, unit: 0, work: null }
+    if (planned.own !== undefined || planned.full)
+      return { lead: [], runs: [{ t: planned.own ?? '' }], note: false, unit: 0, work: null }
     const made = makesNote(cite, index)
     // The mark that stood for the writer's words goes, with its space.
     let runs = runsOf((byId.get(`c${index}`) ?? '').replace(LED_MARK, ''))
@@ -447,17 +469,27 @@ export function formatCitations(input: FormatInput): Formatted {
   let works: FormattedWorks | null = null
   if (list) {
     const [params, texts] = list
-    const entries = texts
-      .map((text, index) => ({
-        key: String(params.entry_ids[index]?.[0] ?? ''),
-        runs: withNoteNumbers(runsOf(text.replace(/\s+$/, ''))),
-      }))
-      .filter(
-        (entry) =>
-          entry.runs.length > 0 &&
-          (byNumber || !input.unlisted?.has(entry.key)) &&
-          (!input.listed || input.listed.has(entry.key)),
-      )
+    const all = texts.map((text, index) => ({
+      key: String(params.entry_ids[index]?.[0] ?? ''),
+      runs: withNoteNumbers(runsOf(text.replace(/\s+$/, ''))),
+    }))
+    // A citation in the full form is its works as the list has them, without the list's number.
+    const whole = new Map(all.map((entry) => [entry.key, entry.runs]))
+    plan.forEach((planned, index) => {
+      if (!planned.full) return
+      cites[index]!.runs = input.cites[index]!.works.flatMap((work, at) => [
+        ...(at > 0 ? [{ t: '; ' }] : []),
+        ...(whole.get(work.key) ?? [])
+          .filter((run) => run.part !== 'left')
+          .map(({ part: _, ...run }): Run => run),
+      ])
+    })
+    const entries = all.filter(
+      (entry) =>
+        entry.runs.length > 0 &&
+        (byNumber || !input.unlisted?.has(entry.key)) &&
+        (!input.listed || input.listed.has(entry.key)),
+    )
     if (entries.length > 0)
       works = {
         entries,

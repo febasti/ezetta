@@ -58,6 +58,8 @@ function leadingLabel(text: string): { label: string; length: number } | null {
 const isPlace = (part: string): boolean =>
   /^(?:\d|[ivxlcdm]+\b)/i.test(part) &&
   !part
+    // The tags of a look ("5 <i>f.</i>") are no words.
+    .replace(/<\/?[a-z]+>/g, '')
     .split(/[^\p{L}]+/u)
     .some((word) => word.length > 2 && !/^(?:und|and|bis|[ivxlcdm]+)$/i.test(word))
 
