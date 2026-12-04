@@ -659,6 +659,29 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
     expect([places.citations.length, places.bibliography.length]).toEqual([7, 1])
   })
 
+  it(
+    'are set in the cells of a table, also of a table in a figure',
+    { timeout: 60_000 },
+    async () => {
+      // A table with a caption is the first argument of its figure: its cells are text all the same.
+      const sheet = [
+        '= Tabelle',
+        '',
+        '#figure(table(columns: 2, table.header[A][nach @kant],',
+        '  [bloß @arendt[S. 3]], [x], table.cell(colspan: 2)[und #cite(<weber>, form: "prose")]),',
+        '  caption: [Werte nach @weber]) <tbl-werte>',
+        '',
+        '#table(columns: 1, [ohne Abbildung @kant[S. 3]])',
+      ].join('\n')
+      const { diagnostics, evaluate } = await exported(sheet, {
+        ...defaultProfile('apa-7'),
+        template: 'monographie',
+      })
+      expect(diagnostics).toEqual([])
+      expect(await evaluate('(query(<ezetta-cite>).len(), query(cite).len())')).toEqual([5, 0])
+    },
+  )
+
   it('name another footnote by the number the document gives it', { timeout: 60_000 }, async () => {
     // A comment that is printed as a footnote is one the app's count does not know: the note of
     // the first mention is the second of the document, not the first.

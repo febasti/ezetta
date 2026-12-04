@@ -1,4 +1,4 @@
-import { parseArgs, stringValue } from '../typst/args'
+import { parseArgs, skipGroup, stringValue } from '../typst/args'
 import { citationBlocks, wordsBefore } from '../typst/citations'
 import { parseTypst } from '../typst/parser'
 
@@ -110,7 +110,7 @@ function walk(
         return false
       }
       // The content of arguments (a caption, a table's cell, the source of a quote) is text too.
-      if (args && depth < 4)
+      if (args && depth < 6)
         for (const arg of parseArgs(text, args.from, args.to - 1)) {
           // The source of a quote may be the work's label alone, which the compiler cites.
           const bare =
@@ -126,14 +126,54 @@ function walk(
               form: null,
               label: true,
             })
-          if (text[arg.valueFrom] !== '[' || text[arg.valueTo - 1] !== ']') continue
-          const inner = text.slice(arg.valueFrom + 1, arg.valueTo - 1)
-          if (inner.includes('@') || inner.includes('cite') || inner.includes('footnote'))
-            walk(inner, base + arg.valueFrom + 1, depth + 1, isWork, found, notes)
+          walkValue(text, base, arg.valueFrom, arg.valueTo, depth, isWork, found, notes)
         }
       return undefined
     },
   })
+}
+
+/** A function called where a value stands: `table(…)`, `table.header[…][…]`, `table.cell(…)[…]`. */
+const CALL = /^[\p{L}_][\p{L}\p{N}_.-]*(?=[([])/u
+const MAY_CITE = /@|cite|footnote/
+
+/**
+ * The text in a value: content in brackets, and what a function called there holds (the table of
+ * a figure, the cells of a table, a cell with its own settings), in its arguments and in the
+ * content blocks behind them.
+ */
+function walkValue(
+  text: string,
+  base: number,
+  from: number,
+  to: number,
+  depth: number,
+  isWork: (key: string) => boolean,
+  found: Found[],
+  notes: { from: number; to: number }[],
+): void {
+  if (depth >= 6 || !MAY_CITE.test(text.slice(from, to))) return
+  if (text[from] === '[') {
+    if (text[to - 1] === ']' && skipGroup(text, from, to) === to)
+      walk(text.slice(from + 1, to - 1), base + from + 1, depth + 1, isWork, found, notes)
+    return
+  }
+  const call = CALL.exec(text.slice(from, to))
+  if (!call) return
+  let at = from + call[0].length
+  if (text[at] === '(') {
+    const end = skipGroup(text, at, to)
+    if (end < 0) return
+    for (const arg of parseArgs(text, at, end - 1))
+      walkValue(text, base, arg.valueFrom, arg.valueTo, depth + 1, isWork, found, notes)
+    at = end
+  }
+  while (text[at] === '[') {
+    const end = skipGroup(text, at, to)
+    if (end < 0) return
+    walk(text.slice(at + 1, end - 1), base + at + 1, depth + 1, isWork, found, notes)
+    at = end
+  }
 }
 
 /** Words that end in a full stop without ending a sentence ("Vgl.", "u. a."), without the stop. */

@@ -47,6 +47,31 @@ describe('collectCitations', () => {
     expect(clusters.map((c) => c.led)).toEqual([false, true, false])
   })
 
+  it('finds the citations and footnotes in the cells of a table, also of a table in a figure', () => {
+    const sheet = [
+      '#figure(table(columns: 2, table.header[A][nach @kant],',
+      '  [bloß @arendt[S. 3]], table.cell(colspan: 2)[und #cite(<weber>, form: "prose")],',
+      '  [mit Fußnote#footnote[Siehe @bibel.]], [#[vgl. @kant[S. 9]]]), caption: [Nach @arendt]) <tbl-a>',
+      '',
+      '#table(columns: 1, [ohne Abbildung @weber])',
+    ].join('\n')
+    const { clusters, notes } = collectCitations(sheet, works)
+    expect(
+      clusters.map((c) => [sheet.slice(c.from, c.to), c.note, c.works[0]!.prefix, c.form]),
+    ).toEqual([
+      ['@kant', null, '', null],
+      ['@arendt[S. 3]', null, '', null],
+      ['#cite(<weber>, form: "prose")', null, '', 'prose'],
+      ['@bibel', 0, '', null],
+      ['#[vgl. @kant[S. 9]]', null, 'vgl. ', null],
+      ['@arendt', null, '', null],
+      ['@weber', null, '', null],
+    ])
+    expect(notes.map((note) => sheet.slice(note.from, note.to))).toEqual([
+      '#footnote[Siehe @bibel.]',
+    ])
+  })
+
   it('takes a quote’s source written as the work’s label alone for a citation', () => {
     const sheet = '#quote(block: true, attribution: <kant>)[Zitat.] und @arendt'
     const { clusters } = collectCitations(sheet, works)
