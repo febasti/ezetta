@@ -510,6 +510,23 @@ export async function bundledCiteStyle(
   return { style: await readFile(join(templatesDir, CSL_DIR, cslFileOf(id)), 'utf8'), locales }
 }
 
+/**
+ * The citation style of a project's exports, as the app formats citations with it: a style of the
+ * app's by its id, or one of the project's own, a CSL file in its folder `styles/`, whose text
+ * `ownText` reads. A style of the project's that is gone, and an id the app does not know, are the
+ * app's first style.
+ */
+export async function projectCiteStyle(
+  templatesDir: string,
+  citationStyle: string,
+  ownText: (file: string) => Promise<string | null>,
+): Promise<{ style: string; locales: Record<string, string> }> {
+  const own = styleFileOf(citationStyle)
+  const bundled = await bundledCiteStyle(templatesDir, own === null ? citationStyle : '')
+  const style = own !== null ? await ownText(own) : null
+  return style === null ? bundled : { ...bundled, style }
+}
+
 /** What the compiler said of a Typst project: a message about its main file says so. */
 const wireTypst = (output: string): WireDiagnostic[] =>
   parseDiagnostics(output, TYPST_COPIES).map((d) => ({
@@ -599,14 +616,12 @@ export function createExporter(deps: ExporterDeps): {
     session: ReturnType<ProjectHost['session']>,
   ): Promise<{ citeproc?: { style: string; locales: Record<string, string> } }> {
     if (profile.citationStyle === TEMPLATE_STYLE) return {}
-    const own = styleFileOf(profile.citationStyle)
     try {
-      const bundled = await bundledCiteStyle(
-        deps.templatesDir,
-        own === null ? profile.citationStyle : '',
-      )
-      const style = own !== null ? await session.citationStyleText(own) : null
-      return { citeproc: style === null ? bundled : { ...bundled, style } }
+      return {
+        citeproc: await projectCiteStyle(deps.templatesDir, profile.citationStyle, (file) =>
+          session.citationStyleText(file),
+        ),
+      }
     } catch (cause) {
       deps.log('The citation style could not be read', cause)
       return {}

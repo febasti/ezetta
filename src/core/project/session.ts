@@ -60,8 +60,7 @@ import type { DiskDir, GroupNode, SheetNode, SheetStats, Warning } from './tree'
 import { exportOrder, findNode, NO_STATS, outsideGroups, reconcile } from './tree'
 import { parseCslJson } from '../bib/cslJson'
 import { entryOf, readWorks } from '../bib/library'
-import type { CslName } from '../bib/csl'
-import { bibTextOf, cslLibraryOf, formatOfPath } from '../bib/sources'
+import { bibTextOf, formatOfPath } from '../bib/sources'
 import type { BibSource } from '../bib/sources'
 import type { BibEntry, BibLibrary, BibProblem } from '../bib/bibtex'
 import type { FootnoteRestart } from '../typst/footnotes'
@@ -166,8 +165,8 @@ export interface PandocSources {
   works: Map<string, BibEntry>
   /** The text of a bibliography file with only the cited works, or null for none. */
   bibliography: string | null
-  /** The cited works as CSL data (the text of a CSL-JSON file), or null for none. */
-  citedWorks: string | null
+  /** The citations as the app formatted them, when a citation style was given. */
+  cited: DocumentCitations | null
   blockQuoteMarks: boolean
   quoteStyle: QuoteStyle
 }
@@ -1107,34 +1106,6 @@ export class ProjectSession {
     return bibliographyForTypst(sources.join('\n\n'), citedKeys)
   }
 
-  /**
-   * The cited works as CSL data, for a program that formats citations from it; null when nothing
-   * that is cited is in the literature files. "And others" at the end of a list of names, which
-   * only this app's own formatting reads, is left out.
-   */
-  private async citedWorksData(
-    known: ReadonlySet<string>,
-    citedKeys: ReadonlySet<string>,
-  ): Promise<string | null> {
-    if (![...citedKeys].some((key) => known.has(key))) return null
-    const { items } = cslLibraryOf(
-      await this.bibliographySources(),
-      citedKeys,
-      this.manifest.project.language,
-    )
-    const named = (value: unknown): boolean =>
-      !(value !== null && typeof value === 'object' && (value as CslName).literal === 'others')
-    const plain = items.map((item) =>
-      Object.fromEntries(
-        Object.entries(item).map(([name, value]) => [
-          name,
-          Array.isArray(value) ? value.filter(named) : value,
-        ]),
-      ),
-    )
-    return `${JSON.stringify(plain, null, 1)}\n`
-  }
-
   /** The literature files that can be read, in their order, each with its kind. */
   private async bibliographySources(): Promise<BibSource[]> {
     const sources: BibSource[] = []
@@ -1177,12 +1148,16 @@ export class ProjectSession {
 
   /**
    * What an export through Pandoc is made from: the sheets in export order, the Titelei, the works
-   * of the bibliography and a clean copy of it. Nothing is written.
+   * of the bibliography and a clean copy of it. With `citeproc` (a citation style and CSL's
+   * language files) the citations are formatted as an export to PDF has them. Nothing is written.
    */
-  async pandocSources(): Promise<Outcome<PandocSources>> {
+  async pandocSources(citeproc?: {
+    style: string
+    locales: Readonly<Record<string, string>>
+  }): Promise<Outcome<PandocSources>> {
     return this.serial(async () => {
       try {
-        const { sheets, parts, known, citedKeys } = await this.exportTexts()
+        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts()
         return ok({
           title: this.manifest.project.title,
           language: this.manifest.project.language,
@@ -1190,7 +1165,7 @@ export class ProjectSession {
           titelei: { ...this.manifest.titelei, parts },
           works: new Map(this.bibliography.library.entries.map((entry) => [entry.key, entry])),
           bibliography: await this.bibliographyCopy(known, citedKeys),
-          citedWorks: await this.citedWorksData(known, citedKeys),
+          cited: citeproc ? await this.citedBy(citeproc, all, checked, sheets, known) : null,
           blockQuoteMarks: this.manifest.quotes.blockMarks,
           quoteStyle: this.manifest.quotes.style,
         })

@@ -397,6 +397,7 @@ void app.whenReady().then(async () => {
         : pandocCandidates({ platform: process.platform, home: homedir(), env: process.env })
     },
     typst: typstBinary,
+    templatesDir: bundledTemplates,
     pickSavePath: (title, filterName, extension, fileName) =>
       savePath(
         { title, defaultPath: fileName, filters: [{ name: filterName, extensions: [extension] }] },
@@ -404,8 +405,6 @@ void app.whenReady().then(async () => {
       ),
     pickLook: (title, filterName, extensions) =>
       openPath(file(title, filterName, [...extensions]), 'EZETTA_TEST_PANDOC_LOOK'),
-    pickStyle: (title, filterName) =>
-      openPath(file(title, filterName, ['csl']), 'EZETTA_TEST_PANDOC_STYLE'),
     log,
   })
   proof.onState((state) => sendEvent(contents(), events.proof.statusChanged, { state }))

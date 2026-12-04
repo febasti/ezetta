@@ -22,7 +22,7 @@ const input = (text: string, more: Partial<PandocInput> = {}): PandocInput => ({
   listing: 'figure',
   numbers: 'text',
   captions: 'numbered',
-  citations: 'citeproc',
+  citations: 'keys',
   works: new Map(readLibrary(BIB).entries.map((entry) => [entry.key, entry])),
   bibliography: '/tmp/library.bib',
   csl: null,

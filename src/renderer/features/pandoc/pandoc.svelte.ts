@@ -88,23 +88,6 @@ class PandocStore {
     this.info = { ...this.info, looks }
   }
 
-  /** Whether the chosen format takes a citation style: LaTeX has biblatex's own. */
-  get styled(): boolean {
-    return PANDOC_TRAITS[this.format].citations !== 'biblatex'
-  }
-
-  /** Asks for the citation style of the exports, a CSL file, or goes back to Pandoc's own. */
-  async chooseStyle(choose: boolean): Promise<void> {
-    const answer = await call(
-      window.api.pandoc.style({
-        choose,
-        dialogTitle: i18n.t('pandoc.style.choose'),
-        filterName: i18n.t('pandoc.style.filter'),
-      }),
-    )
-    if (answer && this.info) this.info = { ...this.info, style: answer.style }
-  }
-
   async run(): Promise<void> {
     if (this.busy || this.info?.state !== 'ready') return
     this.busy = true

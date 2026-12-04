@@ -105,10 +105,16 @@ export interface PandocTraits {
    */
   captions: 'numbered' | 'plain'
   /**
-   * The citations: written out by Pandoc, kept as keys (Pandoc's Markdown), or as commands of
-   * biblatex. Kept as keys or commands, the output names the bibliography file beside it.
+   * The citations: the text the app formatted with the project's citation style, the same as the
+   * PDF has; or, where the output is worked on further, kept as keys (Pandoc's Markdown) or as
+   * commands of biblatex, with the bibliography file beside the output.
    */
-  citations: 'citeproc' | 'keys' | 'biblatex'
+  citations: 'formatted' | 'keys' | 'biblatex'
+  /**
+   * How the output numbers its footnotes: through the document, or anew in each chapter (the
+   * chapters of an e-book are files of their own).
+   */
+  footnotes: 'document' | 'chapter'
 }
 
 const PHOTOS = ['.png', '.jpg', '.jpeg', '.gif']
@@ -126,7 +132,8 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     look: { kind: 'word', option: '--reference-doc', extensions: ['docx'] },
     numbers: 'text',
     captions: 'numbered',
-    citations: 'citeproc',
+    citations: 'formatted',
+    footnotes: 'document',
   },
   latex: {
     to: 'latex',
@@ -141,6 +148,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     numbers: 'latex',
     captions: 'plain',
     citations: 'biblatex',
+    footnotes: 'document',
   },
   markdown: {
     // Pandoc's own Markdown, with the quotation marks as they are written.
@@ -156,6 +164,7 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     numbers: 'quarto',
     captions: 'plain',
     citations: 'keys',
+    footnotes: 'document',
   },
   html: {
     // One file: the images and the stylesheet are in it, and the formulas are MathML.
@@ -170,7 +179,8 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     look: { kind: 'css', option: '--css', extensions: ['css'] },
     numbers: 'text',
     captions: 'numbered',
-    citations: 'citeproc',
+    citations: 'formatted',
+    footnotes: 'document',
   },
   epub: {
     to: 'epub3',
@@ -184,7 +194,8 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     look: { kind: 'css', option: '--css', extensions: ['css'] },
     numbers: 'text',
     captions: 'numbered',
-    citations: 'citeproc',
+    citations: 'formatted',
+    footnotes: 'chapter',
   },
 }
 
@@ -228,9 +239,9 @@ export function filesFolder(fileName: string): string {
 }
 
 /**
- * The arguments that write the document (`input`, the JSON file) as `output`. With a bibliography
- * (`citations`) the works are formatted by Pandoc itself (`--citeproc`), or left to biblatex, or
- * kept as keys, as the format has it. Images are looked for in `resourcePath`; the look comes from
+ * The arguments that write the document (`input`, the JSON file) as `output`. Pandoc formats no
+ * citation: they are text already, or, with a bibliography beside the output (`citations`), left
+ * to biblatex or kept as keys, as the format has it. Images are looked for in `resourcePath`; the look comes from
  * the writer's file (`look`: a Word file, a template, a stylesheet) when there is one. `header` is
  * the file with `pandocHeader`, for a format that has one. Where the output counts for itself,
  * `numberHeadings` has it number the headings.
@@ -246,7 +257,7 @@ export function pandocArgs(options: {
   header?: string | null
 }): string[] {
   const traits = PANDOC_TRAITS[options.format]
-  const cite = { citeproc: ['--citeproc'], biblatex: ['--biblatex'], keys: [] }[traits.citations]
+  const cite = { formatted: [], biblatex: ['--biblatex'], keys: [] }[traits.citations]
   return [
     '--from',
     'json',

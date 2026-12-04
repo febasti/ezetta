@@ -1,4 +1,5 @@
 import type { BibEntry } from '../../bib/bibtex'
+import type { DocumentCitations } from '../../cite/marks'
 import { TITELEI_SLOTS, slotPath } from '../../project/paths'
 import { parseTypst } from '../../typst/parser'
 import { quoteMarks } from '../../typst/quoteStyle'
@@ -10,13 +11,14 @@ import { defaultWord } from '../elements'
 import { DEFAULT_HEADING_NUMBERING } from '../numbering'
 import { PANDOC_API_VERSION, attr, div, styledAs, words } from './ast'
 import type { Block, Inline, MetaValue, PandocDocument, Styles } from './ast'
+import { noteNumbers, numberNotes, worksBlock } from './cited'
 import { SheetConverter } from './convert'
 import type { FormulaResult, PandocProblem, Shared } from './convert'
 
 /**
  * The project as one document in Pandoc's format: the title page fields as its metadata, the
- * Titelei's texts, the sheets in export order, and the place of the bibliography. Pandoc writes the
- * file from it; nothing of a template is in it.
+ * Titelei's texts, the sheets in export order, and the list of works. Pandoc writes the file from
+ * it; nothing of a template is in it.
  *
  * Numbers are the app's own: a heading, a figure, a table, a formula and a listing carry their
  * number as text, and a reference names it ("Abbildung 3"), so the document says the same in every
@@ -41,12 +43,22 @@ export interface PandocInput {
   /** A caption: with its number as text before it, or its words alone (see `Shared.captions`). */
   captions: 'numbered' | 'plain'
   /** How a citation reaches the output (see `Shared.citations`). */
-  citations: 'citeproc' | 'keys' | 'biblatex'
+  citations: 'formatted' | 'keys' | 'biblatex'
+  /**
+   * The citations and the list of works as the app formatted them with the project's citation
+   * style (`core/cite/`), for an output that has them as text (`formatted`).
+   */
+  cited?: DocumentCitations | null
+  /**
+   * How the output numbers its footnotes: through the document, or anew in each chapter. A
+   * citation that names a footnote ("wie Anm. 3") says the number the reader sees.
+   */
+  footnotes?: 'document' | 'chapter'
   /** The works of the bibliography by key; null when there is none to look in. */
   works: ReadonlyMap<string, BibEntry> | null
-  /** The bibliography file Pandoc reads, or the output names beside it, or null for none. */
+  /** The bibliography file the output names beside it (citations as keys or commands), or null. */
   bibliography: string | null
-  /** The citation style file (CSL) Pandoc reads, or null for its own. */
+  /** The citation style file (CSL) the output names beside it, or null for none. */
   csl: string | null
   /** The style biblatex cites and lists in (`biblatexStyle`), or null for its own. */
   biblioStyle?: string | null
@@ -128,6 +140,8 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     numbers: input.numbers,
     captions: input.captions,
     citations: input.citations,
+    formatted: input.citations === 'formatted' ? (input.cited ?? null) : null,
+    notes: noteNumbers(),
     commentAuthor: input.titelei.authors.find((author) => author.name !== '')?.name ?? '',
     quotes: quoteMarks(input.language, input.quoteStyle),
     blockQuoteMarks: input.blockQuoteMarks,
@@ -178,18 +192,23 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
   const body = input.sheets.flatMap((sheet) => convert(sheet.path, sheet.text))
 
   const back: Block[] = []
-  const listed = shared.cited.size > 0 && input.bibliography !== null
+  const works = shared.formatted?.formatted.works ?? null
+  // Citations that stay keys or commands need the works at hand, in the file beside the output.
+  const listed =
+    input.citations !== 'formatted' && shared.cited.size > 0 && input.bibliography !== null
   const listTitle = defaultWord('bibliography', 'title_text', input.language) ?? ''
-  // biblatex prints the works and their heading itself.
-  if (listed && input.citations !== 'biblatex')
-    back.push(
-      {
-        t: 'Header',
-        c: [1, attr('', ['unnumbered']), words(listTitle)],
-      },
-      // Where Pandoc puts the works it formats.
-      div(attr('refs'), []),
-    )
+  const listHead: Block = { t: 'Header', c: [1, attr('', ['unnumbered']), words(listTitle)] }
+  // The works as the app formatted them, each with the name its citations lead to.
+  if (works) back.push(listHead, worksBlock(works, shared.notes))
+  // Where the program that formats the keys puts the works; biblatex prints them and their
+  // heading itself.
+  else if (listed && input.citations === 'keys') back.push(listHead, div(attr('refs'), []))
+  // A citation that names a footnote says its number in the output.
+  numberNotes(
+    [...(abstract ?? []), ...front, ...body, ...back],
+    shared.notes,
+    input.footnotes === 'chapter' ? 'chapter' : 'never',
+  )
 
   const authors = input.titelei.authors.filter((author) => author.name.trim() !== '')
   const meta: Record<string, MetaValue> = {
@@ -207,7 +226,6 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
   if (abstract) meta['abstract'] = { t: 'MetaBlocks', c: abstract }
   if (listed) {
     meta['bibliography'] = { t: 'MetaString', c: input.bibliography! }
-    if (input.citations === 'citeproc') meta['link-citations'] = { t: 'MetaBool', c: true }
     if (input.citations === 'biblatex') {
       if (listTitle !== '') meta['biblio-title'] = inlines(words(listTitle))
       if (input.biblioStyle) meta['biblio-style'] = { t: 'MetaString', c: input.biblioStyle }

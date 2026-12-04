@@ -13,6 +13,7 @@ import {
 import type { PandocFormat } from '@core/export/pandoc/program'
 import { ProjectSession } from '@core/project/session'
 import { EXAMPLE_LANGUAGES } from './exampleProject'
+import { bundledCiteStyle } from './exporter'
 import { findTypst } from './mathRenderer'
 import { createPandocExporter, findPandoc } from './pandocExporter'
 import type { PandocProgram } from './pandocExporter'
@@ -33,6 +34,7 @@ const candidates = pandocCandidates({
 })
 const typst = findTypst({ override: process.env['EZETTA_TYPST'] })
 const EXAMPLES = resolve('examples')
+const TEMPLATES = resolve('templates')
 
 let pandoc: PandocProgram | null = null
 beforeAll(async () => {
@@ -131,16 +133,15 @@ function exporter(
   root: string,
   target: string | null,
   found: readonly string[] = candidates,
-  style: string | null = null,
 ) {
   const host = { session: () => session, root } as unknown as ProjectHost
   return createPandocExporter({
     host,
     candidates: () => [...found],
     typst,
+    templatesDir: TEMPLATES,
     pickSavePath: () => Promise.resolve(target),
     pickLook: () => Promise.resolve(null),
-    pickStyle: () => Promise.resolve(style),
     log: () => undefined,
   })
 }
@@ -178,7 +179,7 @@ describe('without Pandoc', () => {
   it('says that Pandoc is missing, and exports nothing', async () => {
     const { root, session, target } = await project()
     const none = exporter(session, root, target, [join(root, 'no-such-pandoc')])
-    expect(await none.info()).toEqual({ state: 'missing', version: null, looks: {}, style: null })
+    expect(await none.info()).toEqual({ state: 'missing', version: null, looks: {} })
     expect(await none.run(REQUEST)).toEqual({
       ok: false,
       reason: 'no_pandoc',
@@ -217,10 +218,21 @@ describe('with Pandoc', () => {
       'Siehe Abschnitt\u00A02 und Gleichung\u00A0(1) und Abbildung\u00A01 und Tabelle\u00A01.',
     )
     expect(text).toContain('Zurück zu Abschnitt\u00A01.')
-    // Pandoc formats the citations and lists the work.
-    expect(text).toMatch(/Beleg \(Smith 2020, 4\)/)
-    expect(text).toContain('Mit Worten (vgl. Smith 2020, 7–9).')
-    expect(text).toContain('Smith, Anna. 2020. Eine Studie.')
+    // The citations and the list are the app's, in the project's citation style (APA), as the
+    // PDF has them: Pandoc formats nothing.
+    expect(text).toContain('Beleg (Smith, 2020, S. 4)')
+    expect(text).toContain('Mit Worten (vgl. Smith, 2020, S. 7–9).')
+    expect(text).toContain('Ein Fuß mit (Smith, 2020).')
+    expect(text).toContain('Smith, A. (2020). Eine Studie.')
+    // The list has Word's own style for it, and a citation leads to its work there.
+    const xml = execFileSync('unzip', ['-p', target, 'word/document.xml'], {
+      encoding: 'utf8',
+      maxBuffer: 64_000_000,
+    })
+    expect(xml).toMatch(/<w:pStyle w:val="Bibliography" ?\/>/)
+    expect(xml.replace(/<(?!\/?w:hyperlink)[^>]+>/g, '')).toMatch(
+      /<w:hyperlink [^>]*w:anchor="[^"]+"[^>]*>\(Smith, 2020, S\. 4\)<\/w:hyperlink>/,
+    )
     expect(body).toContain('Abbildung\u00A01: Ein Bild')
     expect(text).toContain('Tabelle\u00A01: Werte')
     expect(text).toContain('Ein langes Zitat, das in einem eigenen Block steht.')
@@ -317,6 +329,8 @@ describe('with Pandoc', () => {
     expect(head).toContain('title: Meine Arbeit')
     expect(head).toContain('lang: de')
     expect(head).toContain('bibliography: Arbeit-files/bibliography.bib')
+    // The project's citation style goes along, for the program that formats the keys.
+    expect(head).toContain('csl: Arbeit-files/citation-style.csl')
     // Nothing in the file is a number written as text: a caption is its words alone with the
     // label at the figure or table, a heading has no number, and a reference is the key Quarto
     // reads. The head has Quarto number the headings.
@@ -335,6 +349,7 @@ describe('with Pandoc', () => {
     // An SVG image is a file Markdown takes as it is.
     expect((await readdir(files!)).sort()).toEqual([
       'bibliography.bib',
+      'citation-style.csl',
       'formula-1.png',
       'image-1.png',
       'image-2.svg',
@@ -343,20 +358,26 @@ describe('with Pandoc', () => {
     expect(text).not.toContain('custom-style')
   })
 
-  /** The project with the writer's citation style chosen, exported in a format. */
-  async function styled(format: PandocFormat) {
-    const { root, session, target } = await project()
-    const style = join(dirname(root), 'Mein Stil.csl')
-    await writeFile(style, CSL)
+  /** The project with a citation style of its own (a CSL file in `styles/`), exported in a format. */
+  async function styled(format: PandocFormat, csl = CSL, sheets: Record<string, string> = {}) {
+    const { root, target } = await project()
+    await mkdir(join(root, 'styles'), { recursive: true })
+    const style = join(root, 'styles', 'mein-stil.csl')
+    await writeFile(style, csl)
+    for (const [path, text] of Object.entries(sheets))
+      await writeFile(join(root, 'content', path), text)
+    const session = await open(root)
+    const saved = await session.saveExportProfile({
+      ...session.exportProfile(),
+      citationStyle: 'styles/mein-stil.csl',
+    })
+    expect(saved.ok).toBe(true)
     const file = target.replace(/\.docx$/, `.${PANDOC_TRAITS[format].extension}`)
-    const pandocExport = exporter(session, root, file, candidates, style)
-    const choice = { choose: true, dialogTitle: 'Stil', filterName: 'CSL' }
-    expect(await pandocExport.style(choice)).toEqual({ style: 'Mein Stil.csl' })
-    expect((await pandocExport.info()).style).toBe('Mein Stil.csl')
-    return { pandocExport, file, style, run: () => pandocExport.run({ ...REQUEST, format }) }
+    const pandocExport = exporter(session, root, file)
+    return { file, style, run: () => pandocExport.run({ ...REQUEST, format }) }
   }
 
-  it('writes citations and works in the citation style the writer chose', async ({ skip }) => {
+  it('writes citations and works in the citation style of the project', async ({ skip }) => {
     if (!pandoc || typst === 'typst') skip()
     for (const format of ['docx', 'html'] as const) {
       const { file, run } = await styled(format)
@@ -369,7 +390,7 @@ describe('with Pandoc', () => {
           : (await readFile(file, 'utf8')).replace(/<[^>]+>/g, '')
       expect(text).toContain('Beleg {Eine Studie}')
       expect(text).toContain('WERK: Eine Studie')
-      expect(text).not.toContain('Smith 2020')
+      expect(text).not.toContain('Smith, 2020')
       await rm(dir!, { recursive: true, force: true })
     }
   })
@@ -395,23 +416,82 @@ describe('with Pandoc', () => {
     )
   })
 
-  it('says when the citation style file is gone, and goes back to Pandoc’s own when asked', async ({
+  it('formats with the app’s first style when the project’s style file is gone', async ({
     skip,
   }) => {
     if (!pandoc || typst === 'typst') skip()
-    const { pandocExport, file, style, run } = await styled('html')
+    const { file, style, run } = await styled('html')
     await rm(style)
-    expect(await run()).toEqual({
-      ok: false,
-      reason: 'no_style',
-      problems: [],
-      message: 'Mein Stil.csl',
-    })
-    expect(await pandocExport.style({ choose: false, dialogTitle: '', filterName: '' })).toEqual({
-      style: null,
-    })
-    expect((await run()).ok).toBe(true)
-    expect(await readFile(file, 'utf8')).toContain('Smith 2020')
+    const result = await run()
+    expect(result.ok, result.message).toBe(true)
+    expect(await readFile(file, 'utf8')).toContain('Smith, 2020')
+  })
+
+  /**
+   * A style of footnotes that names the note a work was first cited in: the title at first, then
+   * "wie Anm." and that note's number, each with the place behind it.
+   */
+  const NOTES = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">',
+    '  <info><title>Noten</title><id>ezetta-test-notes</id><updated>2026-01-01T00:00:00+00:00</updated></info>',
+    '  <citation><layout suffix="." delimiter="; "><choose>',
+    '    <if position="subsequent"><text value="wie Anm. "/><text variable="first-reference-note-number"/></if>',
+    '    <else><text variable="title" font-style="italic"/></else>',
+    '  </choose><text variable="locator" prefix=", "/></layout></citation>',
+    '  <bibliography><layout><text variable="title"/></layout></bibliography>',
+    '</style>',
+    '',
+  ].join('\n')
+  const NOTE_SHEETS = {
+    'einleitung/einleitung.typ': [
+      '= Einleitung',
+      '',
+      'Eine eigene Fußnote.#footnote[Ohne Beleg.] Der erste Beleg @smith2020[S. 4].',
+      '',
+      'Der zweite @smith2020[S. 9].',
+    ].join('\n'),
+    'methoden/design.typ': ['= Methoden', '', 'Im zweiten Kapitel @smith2020.'].join('\n'),
+  }
+
+  it('sets the citations of a style of footnotes as footnotes, each mark at its word', async ({
+    skip,
+  }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const { file, run } = await styled('docx', NOTES, NOTE_SHEETS)
+    const result = await run()
+    expect(result.ok, result.message).toBe(true)
+    const { text } = readBack(file)
+    // The mark follows the word without a space, and the full stop is the writer's.
+    expect(text).toContain('Eine eigene Fußnote.[1] Der erste Beleg[2].')
+    expect(text).toContain('Der zweite[3].')
+    expect(text).toContain('[2] Eine Studie, 4.')
+    // The note a work was first cited in is named by the number the file gives it: the writer's
+    // own note before it counts.
+    expect(text).toContain('[3] Wie Anm. 2, 9.')
+    expect(text).toContain('[4] Wie Anm. 2.')
+  })
+
+  it('names a footnote by its number in the chapter of an e-book', async ({ skip }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const sheets = {
+      // The work is first cited in the second chapter here, in that chapter's second note.
+      'einleitung/einleitung.typ': '= Einleitung\n\nEine Fußnote.#footnote[Ohne Beleg.]',
+      'methoden/design.typ': [
+        '= Methoden',
+        '',
+        'Noch eine.#footnote[Auch ohne.] Der erste Beleg @smith2020, der zweite @smith2020.',
+      ].join('\n'),
+    }
+    const { file, run } = await styled('epub', NOTES, sheets)
+    const result = await run()
+    expect(result.ok, result.message).toBe(true)
+    const chapter = execFileSync('unzip', ['-p', file, 'EPUB/text/ch002.xhtml'], {
+      encoding: 'utf8',
+    }).replace(/<[^>]+>/g, '')
+    // The chapter's notes start at 1: the work's first note is its second, not the document's third.
+    expect(chapter).toContain('Wie Anm. 2.')
+    expect(chapter).not.toContain('Wie Anm. 3')
   })
 
   it('sets a term list as the list of terms each format has', async ({ skip }) => {
@@ -465,7 +545,7 @@ describe('with Pandoc', () => {
       { encoding: 'utf8' },
     )
     expect(text).toContain('1 Einleitung')
-    expect(text).toContain('Smith, Anna. 2020. Eine Studie.')
+    expect(text).toContain('Smith, A. (2020). Eine Studie.')
   })
 
   for (const language of EXAMPLE_LANGUAGES)
@@ -493,7 +573,8 @@ describe('with Pandoc', () => {
       expect(result.problems).toEqual([])
       const { text, body } = readBack(target)
       expect(body).toMatch(language === 'de' ? /Abbildung\u00A01: / : /Figure\u00A01: /)
-      expect(text).toMatch(/Kant, Immanuel\. 1784\./)
+      // The list of works is the app's, in the example's style (APA).
+      expect(text).toMatch(/Kant, I\. \(1784\)\./)
     })
 })
 
@@ -505,7 +586,8 @@ describe('the example projects', () => {
       dir = await mkdtemp(join(tmpdir(), 'ezetta-pandoc-test-'))
       const root = join(dir, language)
       await cp(join(EXAMPLES, language), root, { recursive: true })
-      const sources = (await (await open(root)).pandocSources()) as {
+      const style = await bundledCiteStyle(TEMPLATES, 'apa-7')
+      const sources = (await (await open(root)).pandocSources(style)) as {
         ok: true
         value: Awaited<ReturnType<ProjectSession['pandocSources']>> extends infer R
           ? R extends { ok: true; value: infer V }
@@ -524,7 +606,7 @@ describe('the example projects', () => {
         listing: 'figure',
         numbers: 'text',
         captions: 'numbered',
-        citations: 'citeproc',
+        citations: 'formatted',
         numberHeadings: true,
       })
       // Formulas are not converted here, so only they are left to say.

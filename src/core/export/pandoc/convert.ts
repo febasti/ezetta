@@ -1,6 +1,7 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { authorText, yearText } from '../../bib/cite'
 import type { BibEntry } from '../../bib/bibtex'
+import type { DocumentCitations, SheetPlaces } from '../../cite/marks'
 import { plainWords } from '../../cite/words'
 import { own } from '../../own'
 import { parseArgs, stringValue } from '../../typst/args'
@@ -48,6 +49,8 @@ import {
   words,
 } from './ast'
 import type { Alignment, Block, Caption, Cell, Citation, Inline, Row, Styles } from './ast'
+import { citeInlines } from './cited'
+import type { NoteNumbers } from './cited'
 
 /**
  * A sheet as blocks of Pandoc's document. The sheet is read with the app's own parser and scanners,
@@ -101,10 +104,17 @@ export interface Shared {
    */
   captions: 'numbered' | 'plain'
   /**
-   * How a citation reaches the output: formatted by Pandoc (`citeproc`), as the key Pandoc's
-   * Markdown has for it (`keys`), or as a command of biblatex.
+   * How a citation reaches the output: as the text the app formatted (`formatted`), as the key
+   * Pandoc's Markdown has for it (`keys`), or as a command of biblatex.
    */
-  citations: 'citeproc' | 'keys' | 'biblatex'
+  citations: 'formatted' | 'keys' | 'biblatex'
+  /**
+   * The citations as the app formatted them with the project's citation style, the same as the
+   * PDF has them; null where the output keeps its citations for the program that reads it next.
+   */
+  formatted: DocumentCitations | null
+  /** The footnotes a citation can name, until the document stands (`numberNotes`). */
+  notes: NoteNumbers
   /** Who a Word comment is by. */
   commentAuthor: string
   quotes: QuoteMarks
@@ -176,6 +186,23 @@ function inlineOnly(blocks: readonly Block[]): Inline[] {
 const byStart = <T extends { from: number }>(items: readonly T[]): Map<number, T> =>
   new Map(items.map((item) => [item.from, item]))
 
+type Place = SheetPlaces['cites'][number]
+
+const isBlank = (inline: Inline | undefined): boolean =>
+  inline !== undefined && (inline.t === 'Space' || inline.t === 'SoftBreak')
+
+/** True for a citation that is a footnote and nothing before it: its mark follows the last word. */
+function isNoteMark(inlines: readonly Inline[]): boolean {
+  const first = inlines[0]
+  return first?.t === 'Cite' && first.c[1][0]?.t === 'Note'
+}
+
+/** Puts a citation behind what stands there: the mark of a footnote without the space before it. */
+function joinCited(before: Inline[], cited: readonly Inline[]): void {
+  if (isNoteMark(cited)) while (isBlank(before[before.length - 1])) before.pop()
+  before.push(...cited)
+}
+
 export class SheetConverter {
   private readonly tree: Tree
   private readonly figures: Map<number, Figure>
@@ -189,16 +216,21 @@ export class SheetConverter {
   private readonly citationBlocks = new Map<number, SheetCitation[]>()
   private readonly crossRefs: Map<number, CrossRef>
   private readonly comments: Map<number, Comment>
+  /** The citations the app formatted that start in this text, with their places in the sheet. */
+  private readonly places: readonly Place[]
+  /** The writer's footnotes a citation can name, by where each ends in this text. */
+  private readonly noteUnits: ReadonlyMap<number, number>
 
   /**
    * `numbers`: the numbered things of this text by where they start. `origin`: the sheet the text
-   * is of, and where in it the text starts, for the lines of the problems.
+   * is of, and where in it the text starts, for the lines of the problems and the places of the
+   * citations; `apart` for a text that is not a piece of the sheet as it is written.
    */
   constructor(
     private readonly shared: Shared,
     private readonly text: string,
     private readonly numbers: ReadonlyMap<number, NumberedTarget>,
-    private readonly origin: { sheet: string; source: string; base: number },
+    private readonly origin: { sheet: string; source: string; base: number; apart?: true },
   ) {
     const tree = parseTypst(text)
     this.tree = tree
@@ -219,6 +251,14 @@ export class SheetConverter {
     }
     this.crossRefs = byStart(scanCrossRefs(tree, text))
     this.comments = byStart(scanComments(tree, text))
+    const formatted = origin.apart ? undefined : shared.formatted?.places.get(origin.sheet)
+    const [start, end] = [origin.base, origin.base + text.length]
+    this.places = (formatted?.cites ?? []).filter((p) => p.from >= start && p.from < end)
+    this.noteUnits = new Map(
+      (formatted?.notes ?? [])
+        .filter((note) => note.at > start && note.at <= end)
+        .map((note) => [note.at - start, note.unit]),
+    )
   }
 
   blocks(): Block[] {
@@ -345,6 +385,15 @@ export class SheetConverter {
     let pos = from
     for (let i = 0; i < kids.length; i += 1) {
       const kid = kids[i]!
+      const place = this.placeOf(kid)
+      if (place) {
+        const taken = this.taken(place, kids, i)
+        gap(pos, Math.max(pos, taken.from))
+        joinCited(run, this.formatted(place))
+        i = taken.last
+        pos = taken.to
+        continue
+      }
       // A block of citations is the citation, from its opening bracket on.
       const cited = this.citations.get(kid.from)?.block
       gap(pos, cited ? Math.max(pos, cited.from) : kid.from)
@@ -510,7 +559,7 @@ export class SheetConverter {
     const blocks = content ? this.blocksIn(content, quote.openTo, quote.closeFrom) : []
     const source = quote.attribution
       ? tidy(this.child(quote.attribution.innerFrom, quote.attribution.innerTo).inlines())
-      : []
+      : this.labelledSource(quote)
     if (quote.epigraph) {
       if (this.shared.styles === 'word')
         return [
@@ -530,10 +579,19 @@ export class SheetConverter {
     if (source.length > 0) {
       // Citations follow the last word of the quote; a source in words stands on a line of its own.
       const cited = source.every((inline) => inline.t === 'Cite' || inline.t === 'Space')
-      if (cited && last?.t === 'Para') last.c.push(SPACE, ...source)
+      if (cited && last?.t === 'Para')
+        joinCited(last.c, [SPACE, ...source].slice(isNoteMark(source) ? 1 : 0))
       else blocks.push(para(cited ? source : [str('—'), SPACE, ...source]))
     }
     return [{ t: 'BlockQuote', c: blocks }]
+  }
+
+  /** The source of a quote that is a work's label alone (`attribution: <kant>`), as its citation. */
+  private labelledSource(quote: Quote): Inline[] {
+    if (!quote.args) return []
+    const [from, to] = [this.origin.base + quote.args.from, this.origin.base + quote.args.to]
+    const place = this.places.find((p) => p.label !== undefined && p.from >= from && p.to <= to)
+    return place ? this.formatted(place) : []
   }
 
   /** Whether LaTeX counts: nothing carries its number as text then. */
@@ -613,6 +671,7 @@ export class SheetConverter {
           : new SheetConverter(this.shared, cellText, new Map(), {
               ...this.origin,
               base: this.origin.base + table.from,
+              apart: true,
             })
         let blocks = content.blocks()
         if (rowKind(model, r) === 'subhead')
@@ -759,6 +818,15 @@ export class SheetConverter {
     let pos = from
     for (let i = 0; i < kids.length; i += 1) {
       const kid = kids[i]!
+      const place = this.placeOf(kid)
+      if (place) {
+        const taken = this.taken(place, kids, i)
+        out.push(...this.plainText(pos, Math.max(pos, taken.from)))
+        joinCited(out, this.formatted(place))
+        i = taken.last
+        pos = taken.to
+        continue
+      }
       const block = this.citations.get(kid.from)?.block
       // A block of citations is the citation, from its opening bracket on.
       out.push(...this.plainText(pos, block ? Math.max(pos, block.from) : kid.from))
@@ -865,7 +933,11 @@ export class SheetConverter {
     if (name === 'footnote') {
       const content = contents[0]
       const blocks = content ? this.child(...this.contentRange(content)).blocks() : []
-      return [{ t: 'Note', c: blocks.length > 0 ? blocks : [para([])] }]
+      const note: Inline = { t: 'Note', c: blocks.length > 0 ? blocks : [para([])] }
+      // A citation elsewhere may name this footnote by its number.
+      const unit = this.noteUnits.get(node.to)
+      if (unit !== undefined) this.shared.notes.units.set(note, unit)
+      return [note]
     }
     const quote = this.quotes.get(node.from)
     if (quote) {
@@ -911,8 +983,46 @@ export class SheetConverter {
   private reference(node: SyntaxNode): Inline[] {
     const crossRef = this.crossRefs.get(node.from)
     if (crossRef) return this.crossReference(crossRef)
+    const place = this.placeOf(node)
+    if (place) return this.formatted(place)
     const citation = this.citations.get(node.from)
     return citation ? this.cite([citation]) : [str(this.read(node.from, node.to))]
+  }
+
+  /**
+   * The citation the app formatted that a node is a part of: the citation itself, one of several
+   * that print together, or what stands in the content block around them.
+   */
+  private placeOf(node: { from: number; to: number }): Place | undefined {
+    if (this.places.length === 0) return undefined
+    const [from, to] = [this.origin.base + node.from, this.origin.base + node.to]
+    return this.places.find((place) => place.from <= from && to <= place.to)
+  }
+
+  /** What a formatted citation takes of this text, and the last of the nodes that are a part of it. */
+  private taken(
+    place: Place,
+    kids: readonly SyntaxNode[],
+    start: number,
+  ): { from: number; to: number; last: number } {
+    const to = place.to - this.origin.base
+    let last = start
+    while (last + 1 < kids.length && kids[last + 1]!.from < to) last += 1
+    return { from: place.from - this.origin.base, to: Math.max(to, kids[last]!.to), last }
+  }
+
+  /** A citation as the app formatted it: the same text the PDF has. */
+  private formatted(place: Place): Inline[] {
+    const { shared } = this
+    // A work that is only listed prints nothing here.
+    if (place.index === null || !shared.formatted) return []
+    const one = shared.formatted.formatted.cites[place.index]
+    if (!one) return []
+    const [from, to] = [place.from - this.origin.base, place.to - this.origin.base]
+    const keys = place.label
+      ? [place.label]
+      : [...this.citations.values()].filter((c) => c.from >= from && c.from < to).map((c) => c.key)
+    return citeInlines(one, keys, shared.notes)
   }
 
   private crossReference(ref: Pick<CrossRef, 'from' | 'label' | 'supplement'>): Inline[] {
@@ -985,7 +1095,8 @@ export class SheetConverter {
         continue
       }
       const next = this.citations.get(kid.from)
-      if (!next || !GROUP_GAP.test(this.text.slice(previous.end, kid.from))) break
+      if (!next || this.placeOf(kid) || !GROUP_GAP.test(this.text.slice(previous.end, kid.from)))
+        break
       citations.push(next)
       last = i
     }
@@ -1032,6 +1143,12 @@ export class SheetConverter {
         continue
       }
       shared.cited.add(citation.key)
+      // The app formats the citations, and this one is none it found (it stands in a text that
+      // is not the sheet's as written): the key stands for it.
+      if (shared.citations === 'formatted') {
+        text([str(`[${citation.key}]`)])
+        continue
+      }
       // The place and the words are Typst's markup: what they print goes on ("5--7" is "5–7").
       const supplement = plainWords(citation.supplement ?? '').trim()
       const suffix = supplement === '' ? [] : [str(','), SPACE, ...words(supplement)]

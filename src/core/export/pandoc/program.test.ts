@@ -79,7 +79,6 @@ describe('pandocArgs', () => {
       'json',
       '--to',
       'docx',
-      '--citeproc',
       '--resource-path',
       '/project',
       '--reference-doc',
@@ -170,9 +169,7 @@ describe('pandocArgs', () => {
 
   it('writes HTML as one file with MathML, and an EPUB, each with a stylesheet when one is named', () => {
     const html = args('html', '/my.css')
-    expect(html).toEqual(
-      expect.arrayContaining(['--standalone', '--embed-resources', '--mathml', '--citeproc']),
-    )
+    expect(html).toEqual(expect.arrayContaining(['--standalone', '--embed-resources', '--mathml']))
     expect(html).not.toContain('--number-sections')
     expect(after(html, '--css')).toBe('/my.css')
     const epub = args('epub', '/my.css')
@@ -198,8 +195,12 @@ describe('pandocArgs', () => {
       'markdown',
     ])
     expect(
-      PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].citations !== 'citeproc'),
+      PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].citations !== 'formatted'),
     ).toEqual(['latex', 'markdown'])
+    // The chapters of an e-book are files of their own, each with its footnotes from 1.
+    expect(
+      PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].footnotes === 'chapter'),
+    ).toEqual(['epub'])
     // Comments of the file itself are Word's alone.
     expect(PANDOC_FORMATS.filter((format) => PANDOC_TRAITS[format].comments === 'word')).toEqual([
       'docx',
