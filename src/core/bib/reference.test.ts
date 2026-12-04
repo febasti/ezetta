@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBibtex } from './bibtex'
+import { readLibrary } from './library'
 import { referencePieces, referenceText } from './reference'
 
 const BIB = `
@@ -37,7 +37,7 @@ const BIB = `
   title = {Report on Health}, url = {https://who.int/report}
 }
 `
-const library = parseBibtex(BIB)
+const library = readLibrary(BIB)
 const entry = (key: string) => library.entries.find((e) => e.key === key)!
 
 describe('referenceText', () => {
@@ -75,7 +75,7 @@ describe('referenceText', () => {
   })
 
   it('keeps the comma before "&" between two authors, but not between two editors', () => {
-    const two = parseBibtex(
+    const two = readLibrary(
       '@book{t, author = {Jones, Mary and Müller, Jörg}, title = {B}, year = {2019}}',
     ).entries[0]!
     expect(referenceText(two, 'de')).toBe('Jones, M., & Müller, J. (2019). B.')
@@ -93,7 +93,7 @@ describe('referenceText', () => {
   })
 
   it('makes do with what an entry has', () => {
-    const bare = parseBibtex('@misc{x, title = {Nur ein Titel}}').entries[0]!
+    const bare = readLibrary('@misc{x, title = {Nur ein Titel}}').entries[0]!
     expect(referenceText(bare, 'de')).toBe('Nur ein Titel. (o. J.).')
   })
 })

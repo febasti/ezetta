@@ -686,6 +686,31 @@ describe('the bibliography', () => {
         file: 'zotero.json',
       },
     ])
+    // An export through Pandoc gets the cited works as CSL data, from both kinds of file.
+    fs.files.set(
+      'library.bib',
+      '@book{smith2020, author = {Smith, Anna and others}, title = {Eine Studie}, year = {2020}}',
+    )
+    fs.files.set('content/methoden/design.typ', 'Zwei Belege @smith2020 @arendt1960.')
+    await session.refresh(['library.bib', 'content/methoden/design.typ'])
+    const sources = expectOk(await session.pandocSources())
+    expect(JSON.parse(sources.citedWorks!)).toEqual([
+      {
+        id: 'smith2020',
+        type: 'book',
+        // "And others" is this app's own sign: another program would print it as a name.
+        author: [{ family: 'Smith', given: 'Anna' }],
+        title: 'Eine Studie',
+        issued: { 'date-parts': [[2020]] },
+      },
+      {
+        id: 'arendt1960',
+        type: 'book',
+        title: 'Vita activa',
+        author: [{ family: 'Arendt', given: 'Hannah' }],
+        issued: { 'date-parts': [[1960]] },
+      },
+    ])
     // A project needs no BibTeX file: with the files of CSL data alone its works are all there.
     expectOk(await session.removeBibliography('library.bib'))
     expect(session.snapshot().bibliographyFiles.map((file) => file.path)).toEqual([

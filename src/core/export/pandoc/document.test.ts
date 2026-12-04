@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBibtex } from '../../bib/bibtex'
+import { readLibrary } from '../../bib/library'
 import { EMPTY_TITELEI } from '../build'
 import { textOf } from './ast'
 import type { Block, Inline } from './ast'
@@ -23,7 +23,7 @@ const input = (text: string, more: Partial<PandocInput> = {}): PandocInput => ({
   numbers: 'text',
   captions: 'numbered',
   citations: 'citeproc',
-  works: new Map(parseBibtex(BIB).entries.map((entry) => [entry.key, entry])),
+  works: new Map(readLibrary(BIB).entries.map((entry) => [entry.key, entry])),
   bibliography: '/tmp/library.bib',
   csl: null,
   blockQuoteMarks: false,

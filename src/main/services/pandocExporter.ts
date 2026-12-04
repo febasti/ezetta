@@ -113,6 +113,8 @@ const DRAWN = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.pdf', '.webp']
 const PICTURE_PPI = 300
 /** The name of the bibliography file, in the temporary folder or beside the output. */
 const BIBLIOGRAPHY = 'bibliography.bib'
+/** The works as CSL data, which Pandoc formats citations from. */
+const WORKS_DATA = 'bibliography.json'
 /** The name of the citation style beside an output that names it. */
 const CITATION_STYLE = 'citation-style.csl'
 
@@ -371,6 +373,10 @@ export function createPandocExporter(deps: PandocExporterDeps): {
             await mkdir(join(dir, beside), { recursive: true })
             await writeFile(join(dir, beside, BIBLIOGRAPHY), sources.bibliography)
             bibliography = `${beside}/${BIBLIOGRAPHY}`
+          } else if (traits.citations === 'citeproc' && sources.citedWorks !== null) {
+            // Pandoc formats the citations itself: from the works as CSL data, as the app has them.
+            bibliography = join(dir, WORKS_DATA)
+            await writeFile(bibliography, sources.citedWorks)
           } else {
             bibliography = join(dir, BIBLIOGRAPHY)
             await writeFile(bibliography, sources.bibliography)

@@ -11,6 +11,11 @@ export interface CslName {
   family?: string
   given?: string
   literal?: string
+  /** "van" in "van Beethoven", which stays with the family name. */
+  'non-dropping-particle'?: string
+  /** A particle that goes with the given name where the family name stands first. */
+  'dropping-particle'?: string
+  suffix?: string
 }
 
 export interface CslDate {
@@ -269,12 +274,14 @@ function itemOf(
   set('page', text('pages')?.replace(/\s*[–—]\s*|\s*--?\s*/g, '-'))
   set('number-of-pages', text('pagetotal'))
   set('chapter-number', text('chapter'))
+  // Who brought it out: the publisher, the university of a thesis, the institution of a report;
+  // failing that the organization behind it.
   set(
     'publisher',
     text('publisher') ??
       (type === 'thesis' || type === 'report' || type === 'paper-conference'
         ? text('institution', 'school', 'organization')
-        : undefined),
+        : text('organization')),
   )
   set('publisher-place', text('location', 'address'))
   set('edition', text('edition'))
@@ -302,14 +309,14 @@ const skipped = (fields: Map<string, string>): boolean =>
   /(?:^|,)\s*skipbib\s*(?:=\s*true\s*)?(?:,|$)/i.test(fields.get('options') ?? '')
 
 /**
- * The works with these keys (and no others) as CSL data. `language` is the document's, for the
+ * The works with these keys (and no others) as CSL data; all the file's works without keys. `language` is the document's, for the
  * words the file leaves to it (the kind of a thesis).
  * A classical work (`entrysubtype = classical`) is CSL's `classic` unless `classic` is false: a
  * citation style without rules for that kind prints less of it than of the book it is.
  */
 export function cslLibrary(
   text: string,
-  keys: ReadonlySet<string>,
+  keys: ReadonlySet<string> | null,
   language: string,
   options: { classic?: boolean } = {},
 ): CslLibrary {
@@ -318,7 +325,7 @@ export function cslLibrary(
   const items: CslItem[] = []
   const unlisted = new Set<string>()
   for (const entry of entries) {
-    if (!keys.has(entry.key)) continue
+    if (keys && !keys.has(entry.key)) continue
     const fields = withParent(entry, byKey)
     items.push(itemOf(entry, fields, language, options.classic ?? true))
     if (skipped(fields)) unlisted.add(entry.key)

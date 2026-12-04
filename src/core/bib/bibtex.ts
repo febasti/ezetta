@@ -1,7 +1,9 @@
 /**
- * A tolerant reader for BibTeX and BibLaTeX files, as exported by Zotero with Better
- * BibTeX. It reads what the editor needs to show and find a work (key, authors, year, title) and
- * never throws: a damaged entry is skipped and reported, the rest still loads.
+ * A tolerant reader for BibTeX and BibLaTeX files, as exported by Zotero with Better BibTeX: the
+ * entries with their fields, LaTeX as text, names, and what of a file cannot be read. It never
+ * throws: a damaged entry is skipped and reported, the rest still loads. The works themselves are
+ * CSL data (`csl.ts`); what the editor shows of a work (`BibEntry`) is made from that
+ * (`library.ts`), whatever kind of file the work comes from.
  */
 
 export interface BibName {
@@ -133,7 +135,7 @@ const QUOTE_COMMANDS = new Set(['enquote', 'mkbibquote'])
 
 /** A title as a citation processor reads it: without the tags of its looks. */
 export const withoutTags = (text: string): string =>
-  text.replace(/<\/?(?:i|b|sc|sup|sub)>|<span class="nocase">|<\/span>/g, '')
+  text.replace(/<\/?(?:i|b|sc|sup|sub)>|<span [^<>]*>|<\/span>/g, '')
 
 /**
  * LaTeX in a field value to plain Unicode text: accents, dashes, and braces that protect case.
@@ -320,11 +322,12 @@ function parseNames(value: string | undefined): { names: BibName[]; etAl: boolea
   return { names, etAl }
 }
 
-/** Reads the whole file. */
-export function parseBibtex(text: string): BibLibrary {
-  const entries: BibEntry[] = []
+/**
+ * What of the file cannot be read as a work, entry by entry. The works themselves are read as CSL
+ * data (`csl.ts`), which leaves out the same entries.
+ */
+export function bibProblems(text: string): BibProblem[] {
   const problems: BibProblem[] = []
-  const macros = new Map<string, string>()
   const seen = new Set<string>()
   const lineOf = (pos: number): number => {
     let line = 1
@@ -352,12 +355,7 @@ export function parseBibtex(text: string): BibLibrary {
     }
     pos = body.end
     if (type === 'comment' || type === 'preamble') continue
-    if (type === 'string') {
-      const [name, ...rest] = splitTopLevel(body.text, /^=/)
-      if (name && rest.length > 0)
-        macros.set(name.trim().toLowerCase(), valueOf(rest.join('='), macros))
-      continue
-    }
+    if (type === 'string') continue
     const comma = body.text.indexOf(',')
     const key = (comma < 0 ? body.text : body.text.slice(0, comma)).trim()
     if (key === '' || /\s/.test(key)) {
@@ -369,9 +367,8 @@ export function parseBibtex(text: string): BibLibrary {
       continue
     }
     seen.add(key)
-    entries.push(entryOf(key, type, comma < 0 ? '' : body.text.slice(comma + 1), macros))
   }
-  return { entries, problems }
+  return problems
 }
 
 /** An entry of the file as it is written: its type, its key (null for `@string` and the like), and its text. */
@@ -501,67 +498,4 @@ function fieldsOf(body: string, macros: Map<string, string>): Map<string, string
     fields.set(name, valueOf(part.slice(eq + 1), macros))
   }
   return fields
-}
-
-function entryOf(key: string, type: string, body: string, macros: Map<string, string>): BibEntry {
-  const fields = fieldsOf(body, macros)
-  const text = (...names: string[]): string | null => {
-    for (const name of names) {
-      const value = fields.get(name)
-      if (value) {
-        const clean = latexToText(value)
-        if (clean !== '') return clean
-      }
-    }
-    return null
-  }
-  const authors = parseNames(fields.get('author'))
-  const editors = parseNames(fields.get('editor'))
-  const organization = text('organization', 'institution')
-  const rawYear = text('year') ?? text('date')
-  const year = rawYear ? (/\d{4}/.exec(rawYear)?.[0] ?? rawYear) : null
-  return {
-    key,
-    type,
-    authors:
-      authors.names.length > 0 || !organization
-        ? authors.names
-        : [{ family: organization, given: '', literal: true }],
-    editors: editors.names,
-    etAl: authors.names.length > 0 ? authors.etAl : editors.etAl,
-    year,
-    title: text('title'),
-    container: text('journaltitle', 'journal', 'booktitle', 'publisher'),
-    details: detailsOf(fields),
-  }
-}
-
-/** The fields of a full reference that the entry has; the DOI and URL as written, not as LaTeX. */
-function detailsOf(fields: Map<string, string>): BibDetails | undefined {
-  const text = (...names: string[]): string | undefined => {
-    for (const name of names) {
-      const value = fields.get(name)
-      if (value) {
-        const clean = latexToText(value).trim()
-        if (clean !== '') return clean
-      }
-    }
-    return undefined
-  }
-  const raw = (name: string): string | undefined => fields.get(name)?.trim() || undefined
-  const all: BibDetails = {
-    journal: text('journaltitle', 'journal'),
-    booktitle: text('booktitle'),
-    publisher: text('publisher'),
-    place: text('location', 'address'),
-    volume: text('volume'),
-    number: text('number', 'issue'),
-    pages: text('pages'),
-    edition: text('edition'),
-    school: text('school', 'institution'),
-    doi: raw('doi'),
-    url: raw('url'),
-  }
-  const present = Object.entries(all).filter(([, value]) => value !== undefined)
-  return present.length > 0 ? (Object.fromEntries(present) as BibDetails) : undefined
 }

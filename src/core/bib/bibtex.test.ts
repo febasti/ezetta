@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { latexToText, parseBibtex, parseName } from './bibtex'
+import { latexToText, parseName } from './bibtex'
+import { readLibrary } from './library'
 
 describe('latexToText', () => {
   it('keeps the looks and the protected case of a title when asked to', () => {
@@ -107,8 +108,8 @@ const SAMPLE = `
 @online{noauthor, organization = {Amt}, title = {Seite}, year = {n.d.}}
 `
 
-describe('parseBibtex', () => {
-  const { entries, problems } = parseBibtex(SAMPLE)
+describe('a BibTeX file as the editor shows it', () => {
+  const { entries, problems } = readLibrary(SAMPLE)
   const get = (key: string) => entries.find((e) => e.key === key)!
 
   it('reads every entry and ignores comments, preambles, and strings', () => {
@@ -150,7 +151,9 @@ describe('parseBibtex', () => {
     expect(get('many').authors).toHaveLength(1)
     expect(get('editors').authors).toEqual([])
     expect(get('editors').editors[0]!.family).toBe('Eder')
-    expect(get('noauthor').authors[0]).toMatchObject({ family: 'Amt', literal: true })
+    // An organization brings a work out; it is its author only where the file says so.
+    expect(get('noauthor').authors).toEqual([])
+    expect(get('noauthor').container).toBe('Amt')
   })
 
   it('keeps a year that is not a number', () => {
@@ -158,7 +161,7 @@ describe('parseBibtex', () => {
   })
 
   it('skips a damaged entry and a repeated key, and says where', () => {
-    const result = parseBibtex(
+    const result = readLibrary(
       '@article{a, title={Ok}, year={2000}}\n@article{b, title={Open\n@article{a, title={Twice}}\n@book{c, title={Fine}}',
     )
     expect(result.entries.map((e) => e.key)).toEqual(['a', 'c'])
@@ -169,12 +172,12 @@ describe('parseBibtex', () => {
   })
 
   it('reads an empty or meaningless file as an empty library', () => {
-    expect(parseBibtex('')).toEqual({ entries: [], problems: [] })
-    expect(parseBibtex('just some text with an @ sign')).toEqual({ entries: [], problems: [] })
+    expect(readLibrary('')).toEqual({ entries: [], problems: [] })
+    expect(readLibrary('just some text with an @ sign')).toEqual({ entries: [], problems: [] })
   })
 
   it('handles entries in round brackets and keys with colons', () => {
-    const result = parseBibtex('@book(key:1, title = {X}, year = {1999})')
+    const result = readLibrary('@book(key:1, title = {X}, year = {1999})')
     expect(result.entries[0]).toMatchObject({ key: 'key:1', year: '1999' })
   })
 })

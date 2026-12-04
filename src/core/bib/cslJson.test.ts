@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { parseBibtex } from './bibtex'
 import { cslLibrary } from './csl'
 import { cslJsonToBib, parseCslJson } from './cslJson'
+import { readLibrary } from './library'
 import { bibTextOf, cslLibraryOf, formatOfPath } from './sources'
 
 const WORKS = JSON.stringify(
@@ -87,7 +87,7 @@ describe('parseCslJson', () => {
 describe('cslJsonToBib', () => {
   it('writes the works as BibTeX the editor reads', () => {
     const bib = cslJsonToBib(parseCslJson(WORKS).items)
-    const { entries, problems } = parseBibtex(bib)
+    const { entries, problems } = readLibrary(bib)
     expect(problems).toEqual([])
     expect(entries.map((entry) => [entry.key, entry.type, entry.year, entry.title])).toEqual([
       ['kant1998', 'book', '1998', 'Kritik der reinen Vernunft'],

@@ -58,9 +58,10 @@ import {
 import type { TiteleiSlot } from './paths'
 import type { DiskDir, GroupNode, SheetNode, SheetStats, Warning } from './tree'
 import { exportOrder, findNode, NO_STATS, outsideGroups, reconcile } from './tree'
-import { parseBibtex } from '../bib/bibtex'
-import { cslJsonToBib, parseCslJson } from '../bib/cslJson'
-import { bibTextOf, formatOfPath } from '../bib/sources'
+import { parseCslJson } from '../bib/cslJson'
+import { entryOf, readWorks } from '../bib/library'
+import type { CslName } from '../bib/csl'
+import { bibTextOf, cslLibraryOf, formatOfPath } from '../bib/sources'
 import type { BibSource } from '../bib/sources'
 import type { BibEntry, BibLibrary, BibProblem } from '../bib/bibtex'
 import type { FootnoteRestart } from '../typst/footnotes'
@@ -165,6 +166,8 @@ export interface PandocSources {
   works: Map<string, BibEntry>
   /** The text of a bibliography file with only the cited works, or null for none. */
   bibliography: string | null
+  /** The cited works as CSL data (the text of a CSL-JSON file), or null for none. */
+  citedWorks: string | null
   blockQuoteMarks: boolean
   quoteStyle: QuoteStyle
 }
@@ -1104,6 +1107,34 @@ export class ProjectSession {
     return bibliographyForTypst(sources.join('\n\n'), citedKeys)
   }
 
+  /**
+   * The cited works as CSL data, for a program that formats citations from it; null when nothing
+   * that is cited is in the literature files. "And others" at the end of a list of names, which
+   * only this app's own formatting reads, is left out.
+   */
+  private async citedWorksData(
+    known: ReadonlySet<string>,
+    citedKeys: ReadonlySet<string>,
+  ): Promise<string | null> {
+    if (![...citedKeys].some((key) => known.has(key))) return null
+    const { items } = cslLibraryOf(
+      await this.bibliographySources(),
+      citedKeys,
+      this.manifest.project.language,
+    )
+    const named = (value: unknown): boolean =>
+      !(value !== null && typeof value === 'object' && (value as CslName).literal === 'others')
+    const plain = items.map((item) =>
+      Object.fromEntries(
+        Object.entries(item).map(([name, value]) => [
+          name,
+          Array.isArray(value) ? value.filter(named) : value,
+        ]),
+      ),
+    )
+    return `${JSON.stringify(plain, null, 1)}\n`
+  }
+
   /** The literature files that can be read, in their order, each with its kind. */
   private async bibliographySources(): Promise<BibSource[]> {
     const sources: BibSource[] = []
@@ -1159,6 +1190,7 @@ export class ProjectSession {
           titelei: { ...this.manifest.titelei, parts },
           works: new Map(this.bibliography.library.entries.map((entry) => [entry.key, entry])),
           bibliography: await this.bibliographyCopy(known, citedKeys),
+          citedWorks: await this.citedWorksData(known, citedKeys),
           blockQuoteMarks: this.manifest.quotes.blockMarks,
           quoteStyle: this.manifest.quotes.style,
         })
@@ -1397,11 +1429,12 @@ export class ProjectSession {
     const files: BibliographyFile[] = []
     paths.forEach((path, i) => {
       const text = texts[i] ?? null
-      // A file of CSL data is read as one, and shown as the BibTeX its works make: what cannot be
-      // cited of it is what the file itself says.
-      const data = formatOfPath(path) === 'csl-json' ? parseCslJson(text ?? '[]') : null
-      const read = parseBibtex(data ? cslJsonToBib(data.items) : (text ?? ''))
-      const library = data ? { entries: read.entries, problems: data.problems } : read
+      // The works of a file are CSL data, whatever the file is; the editor shows them from that.
+      const works =
+        text === null
+          ? { items: [], problems: [] }
+          : readWorks({ text, format: formatOfPath(path) }, this.manifest.project.language)
+      const library = { entries: works.items.map(entryOf), problems: works.problems }
       let shadowed = 0
       for (const entry of library.entries) {
         if (seen.has(entry.key)) shadowed += 1
