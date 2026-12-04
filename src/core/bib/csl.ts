@@ -214,7 +214,12 @@ function withParent(entry: BibFields, byKey: Map<string, BibFields>): Map<string
   return fields
 }
 
-function itemOf(entry: BibFields, fields: Map<string, string>, language: string): CslItem {
+function itemOf(
+  entry: BibFields,
+  fields: Map<string, string>,
+  language: string,
+  classic: boolean,
+): CslItem {
   const text = (...keys: string[]): string | undefined => {
     for (const key of keys) {
       const value = fields.get(key)
@@ -228,7 +233,7 @@ function itemOf(entry: BibFields, fields: Map<string, string>, language: string)
   const raw = (key: string): string | undefined => fields.get(key)?.trim() || undefined
   const subtype = text('entrysubtype')?.toLowerCase()
   let type = TYPES[entry.type] ?? 'document'
-  if (subtype === 'classical') type = 'classic'
+  if (subtype === 'classical' && classic) type = 'classic'
   else if (type === 'article-journal' && subtype === 'magazine') type = 'article-magazine'
   else if (type === 'article-journal' && subtype === 'newspaper') type = 'article-newspaper'
 
@@ -295,8 +300,15 @@ const skipped = (fields: Map<string, string>): boolean =>
 /**
  * The works with these keys (and no others) as CSL data. `language` is the document's, for the
  * words the file leaves to it (the kind of a thesis).
+ * A classical work (`entrysubtype = classical`) is CSL's `classic` unless `classic` is false: a
+ * citation style without rules for that kind prints less of it than of the book it is.
  */
-export function cslLibrary(text: string, keys: ReadonlySet<string>, language: string): CslLibrary {
+export function cslLibrary(
+  text: string,
+  keys: ReadonlySet<string>,
+  language: string,
+  options: { classic?: boolean } = {},
+): CslLibrary {
   const entries = parseBibFields(text)
   const byKey = new Map(entries.map((entry) => [entry.key, entry]))
   const items: CslItem[] = []
@@ -304,7 +316,7 @@ export function cslLibrary(text: string, keys: ReadonlySet<string>, language: st
   for (const entry of entries) {
     if (!keys.has(entry.key)) continue
     const fields = withParent(entry, byKey)
-    items.push(itemOf(entry, fields, language))
+    items.push(itemOf(entry, fields, language, options.classic ?? true))
     if (skipped(fields)) unlisted.add(entry.key)
   }
   return { items, unlisted }

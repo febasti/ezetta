@@ -1,7 +1,7 @@
 import { cslLibrary } from '../bib/csl'
 import { collectCitations } from './collect'
 import type { CiteRequest } from './format'
-import { formatCitations, isNoteStyle } from './format'
+import { formatCitations, isNoteStyle, knowsType } from './format'
 import type { DocumentCitations, SheetPlaces } from './marks'
 
 /**
@@ -11,11 +11,17 @@ import type { DocumentCitations, SheetPlaces } from './marks'
  * A citation style counts footnotes: "ebd." is said of the note before, "wie Anm. 3" names one.
  * So every footnote of the document has a number here, in the order of the text: those the writer
  * wrote, and those the style makes of the citations in the text.
+ *
+ * An export of some sheets is formatted as the whole document: the sheets that are left out count
+ * for the first mention of a work, the footnotes, the numbers of a numbered style and the letters
+ * after a year. Only the printed sheets get their citations, and the list has only their works.
  */
 
 export interface CiteDocumentInput {
-  /** The sheets that are printed, in the order they are printed in. */
+  /** The sheets of the document, in the order they are printed in. */
   sheets: readonly { path: string; text: string }[]
+  /** The paths of the sheets that are printed, when not all are. */
+  printed?: ReadonlySet<string>
   /** The literature files' text, one after the other. */
   bibliography: string
   /** The keys of the works the bibliography has. */
@@ -31,10 +37,14 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
   const requests: CiteRequest[] = []
   const uncited: string[] = []
   const cited = new Set<string>()
+  /** The works of the printed sheets, and the citations of the others. */
+  const listed = new Set<string>()
+  const leftOut = new Set<number>()
   let unit = 0
   for (const sheet of input.sheets) {
+    const printed = !input.printed || input.printed.has(sheet.path)
     const found = collectCitations(sheet.text, (key) => input.works.has(key))
-    const here: SheetPlaces = { cites: [], notes: [] }
+    const here: SheetPlaces = { cites: [], notes: [], made: 0 }
     // The writer's notes and the citations in the text, in the order of the text: each note, and
     // each citation the style makes a note of, is the next footnote.
     const unitOfNote = new Map<number, number>()
@@ -52,30 +62,36 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
         // Only a name or a year, or nothing at all: no note is made of it.
         const inline = form === 'author' || form === 'year' || form === 'none'
         unitOfCluster.set(event.cluster, notes && !inline ? (unit += 1) : 0)
+        if (notes && !inline) here.made = (here.made ?? 0) + 1
       }
     }
     const labelled = new Set<number>()
     found.clusters.forEach((cluster, index) => {
-      for (const work of cluster.works) cited.add(work.key)
+      for (const work of cluster.works) {
+        cited.add(work.key)
+        if (printed) listed.add(work.key)
+      }
       if (cluster.form === 'none') {
         uncited.push(...cluster.works.map((work) => work.key))
-        here.cites.push({ from: cluster.from, to: cluster.to, index: null })
+        if (printed) here.cites.push({ from: cluster.from, to: cluster.to, index: null })
         return
       }
       const inNote = cluster.note !== null
-      if (inNote && !labelled.has(cluster.note!)) {
+      if (!printed) leftOut.add(requests.length)
+      else if (inNote && !labelled.has(cluster.note!)) {
         labelled.add(cluster.note!)
         here.notes.push({
           at: found.notes[cluster.note!]!.to,
           unit: unitOfNote.get(cluster.note!)!,
         })
       }
-      here.cites.push({
-        from: cluster.from,
-        to: cluster.to,
-        index: requests.length,
-        ...(cluster.label ? { label: cluster.works[0]!.key } : {}),
-      })
+      if (printed)
+        here.cites.push({
+          from: cluster.from,
+          to: cluster.to,
+          index: requests.length,
+          ...(cluster.label ? { label: cluster.works[0]!.key } : {}),
+        })
       requests.push({
         works: cluster.works,
         form: cluster.form,
@@ -86,7 +102,9 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
     })
     places.set(sheet.path, here)
   }
-  const library = cslLibrary(input.bibliography, cited, input.language)
+  const library = cslLibrary(input.bibliography, cited, input.language, {
+    classic: knowsType(input.style, 'classic'),
+  })
   const formatted = formatCitations({
     style: input.style,
     locales: input.locales,
@@ -95,7 +113,13 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
     cites: requests,
     uncited,
     unlisted: library.unlisted,
+    ...(input.printed ? { listed } : {}),
   })
+  // A citation that is not printed has no text in the data.
+  for (const index of leftOut) {
+    const cite = formatted.cites[index]!
+    formatted.cites[index] = { ...cite, lead: [], runs: [], work: null }
+  }
   // A citation that ends a sentence itself ("… Was ist Aufklärung?", "S. 5 f.") takes the writer's
   // full stop behind it, which would be a second one.
   for (const sheet of input.sheets)

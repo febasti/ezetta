@@ -15,6 +15,11 @@ export interface SheetPlaces {
   cites: { from: number; to: number; index: number | null; label?: string }[]
   /** The writer's footnotes that hold citations: where each ends, and its number in the app's count. */
   notes: { at: number; unit: number }[]
+  /**
+   * How many footnotes the citation style makes of the sheet's citations in the text. A sheet that
+   * is left out of an export counts them on for the sheets that follow.
+   */
+  made?: number
 }
 
 export interface DocumentCitations {

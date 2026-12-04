@@ -1104,9 +1104,14 @@ export class ProjectSession {
     return bibliographyForTypst(sources.join('\n\n'), citedKeys)
   }
 
-  /** The citations of the printed sheets, formatted by the app with a citation style (`cite/document.ts`). */
+  /**
+   * The citations of the export, formatted by the app with a citation style (`cite/document.ts`).
+   * `all` are the sheets and the Titelei's texts, `checked` those of them that are printed: the
+   * others count (the first mention of a work, the footnotes), and get no citations.
+   */
   private async citedBy(
     citeproc: { style: string; locales: Readonly<Record<string, string>> },
+    all: readonly { path: string; text: string }[],
     checked: readonly { path: string; text: string }[],
     sheets: readonly { path: string; text: string }[],
     known: ReadonlySet<string>,
@@ -1120,9 +1125,12 @@ export class ProjectSession {
     return citeDocument({
       // The Titelei's texts stand before the sheets.
       sheets: [
-        ...checked.filter((sheet) => !inText.has(sheet)),
-        ...checked.filter((sheet) => inText.has(sheet)),
+        ...all.filter((sheet) => !inText.has(sheet)),
+        ...all.filter((sheet) => inText.has(sheet)),
       ],
+      ...(checked.length < all.length
+        ? { printed: new Set(checked.map((sheet) => sheet.path)) }
+        : {}),
       bibliography: sources.join('\n\n'),
       works: known,
       style: citeproc.style,
@@ -1190,7 +1198,7 @@ export class ProjectSession {
         let bibliography: string | null = null
         const copy = options.citeproc ? null : await this.bibliographyCopy(known, citedKeys)
         const formatted = options.citeproc
-          ? await this.citedBy(options.citeproc, checked, sheets, known)
+          ? await this.citedBy(options.citeproc, all, checked, sheets, known)
           : undefined
         if (copy !== null) {
           if (options.write) await this.fs.writeFileAtomic(`${BUILD_DIR}/bibliography.bib`, copy)
@@ -1271,9 +1279,11 @@ export class ProjectSession {
   ): Promise<Outcome<TypstProject>> {
     return this.serial(async () => {
       try {
-        const { sheets, parts, checked, known, citedKeys } = await this.exportTexts(selection)
+        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts(selection)
         const { citeproc, ...rest } = options
-        const cited = citeproc ? await this.citedBy(citeproc, checked, sheets, known) : undefined
+        const cited = citeproc
+          ? await this.citedBy(citeproc, all, checked, sheets, known)
+          : undefined
         return ok(
           buildTypstProject({
             title: this.manifest.project.title,

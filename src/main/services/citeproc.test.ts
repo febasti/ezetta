@@ -10,6 +10,7 @@ import { formatCitations } from '@core/cite/format'
 import { PLACES_QUERY } from '@core/export/previewPages'
 import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
+import type { ExportSelection } from '@core/export/selection'
 import { ProjectSession } from '@core/project/session'
 import { createExporter, loadTemplates, spawnCompiler, spawnEvaluator } from './exporter'
 import { findTypst } from './mathRenderer'
@@ -155,6 +156,41 @@ describe('formatCitations', () => {
     expect(works!.entries[0]!.runs[0]).toEqual({ t: '[1]', part: 'left' })
   })
 
+  it('lists a work that stays out of the list all the same where its number must lead to it', () => {
+    const { cites, works } = format('ieee.csl', [
+      inText(0, work('weber')),
+      inText(0, work('bibel', 'V. 1')),
+      inText(0, work('kant')),
+    ])
+    expect(cites.map((cite) => text(cite.runs))).toEqual(['[1]', '[2, V. 1]', '[3]'])
+    expect(works!.entries.map((entry) => entry.key)).toEqual(['weber', 'bibel', 'kant'])
+    expect(works!.entries.map((entry) => entry.runs[0]!.t)).toEqual(['[1]', '[2]', '[3]'])
+  })
+
+  it('gives a classical work as one only to a style that has rules for it', () => {
+    const bib =
+      '@book{en, author={Aristoteles}, title={Nikomachische Ethik}, shorttitle={EN}, editor={Bywater, Ingram}, year={1894}, publisher={Clarendon}, location={Oxford}, entrysubtype={classical}}'
+    const cited = (style: string) =>
+      citeDocument({
+        sheets: [{ path: 'a.typ', text: 'Eins @en[1094a].' }],
+        bibliography: bib,
+        works: new Set(['en']),
+        style: csl(style),
+        locales,
+        language: 'de',
+      }).formatted
+    // Chicago cites a classical work by its short title, and has no year for it.
+    expect(text(cited('chicago-author-date.csl').cites[0]!.runs)).toBe('(Aristoteles, EN, 1094a)')
+    // A style without such rules sets the book it is, whole.
+    const freiburg = cited('universitat-freiburg-geschichte.csl')
+    expect(text(freiburg.works!.entries[0]!.runs)).toBe(
+      'Aristoteles: Nikomachische Ethik, hg. von Bywater, Ingram, Oxford 1894.',
+    )
+    expect(text(cited('ieee.csl').works!.entries[0]!.runs)).toBe(
+      '[1]Aristoteles, Nikomachische Ethik. Oxford: Clarendon, 1894.',
+    )
+  })
+
   it('names the footnote of the first mention as a number the template counts again', () => {
     const { cites } = formatCitations({
       style: ANM_STYLE,
@@ -204,6 +240,40 @@ describe('formatCitations', () => {
       '1998',
     ])
   })
+
+  it('keeps the letter of a year two works share, and the place, where the year stands alone', () => {
+    const bib = [
+      '@book{eco1, author={Eco, Umberto}, title={Wie man eine Arbeit schreibt}, year={1977}}',
+      '@book{eco2, author={Eco, Umberto}, title={Zeichen}, year={1977}}',
+    ].join('\n')
+    const items = cslLibrary(bib, new Set(['eco1', 'eco2']), 'de').items
+    const say = (form: string | null, key: string, supplement: string | null): CiteRequest => ({
+      works: [work(key, supplement)],
+      form,
+      unit: 0,
+      inNote: false,
+      led: false,
+    })
+    const cites = [
+      say(null, 'eco1', null),
+      say('year', 'eco2', 'S. 7'),
+      say('year', 'eco1', null),
+      say('prose', 'eco2', null),
+    ]
+    const made = (style: string) =>
+      formatCitations({ style: csl(style), locales, language: 'de', items, cites }).cites.map(
+        (cite) => text([...cite.lead, ...cite.runs]),
+      )
+    expect(made('apa.csl')).toEqual(['(Eco, 1977a)', '1977b, S. 7', '1977a', 'Eco (1977b)'])
+    expect(made('chicago-author-date.csl')).toEqual([
+      '(Eco 1977a)',
+      '1977b, 7',
+      '1977a',
+      'Eco (1977b)',
+    ])
+    // A style that names no year has no letter for one: the year as the work has it.
+    expect(made('ieee.csl').slice(1, 3)).toEqual(['1977, S. 7', '1977'])
+  })
 })
 
 describe('citeDocument', () => {
@@ -242,6 +312,47 @@ describe('citeDocument', () => {
     expect(formatted.works!.entries.map((entry) => entry.key)).toEqual(['arendt', 'kant', 'weber'])
   })
 
+  it('formats some sheets as a part of the whole document', () => {
+    const sheets = [
+      { path: 'a.typ', text: 'Eins @kant[S. 5]. Zwei @weber.#footnote[Nur Worte.]' },
+      { path: 'b.typ', text: 'Drei @kant[S. 9] und @arendt.' },
+    ]
+    const cited = (style: string) =>
+      citeDocument({
+        sheets,
+        printed: new Set(['b.typ']),
+        bibliography: BIB,
+        works: KEYS,
+        style: csl(style),
+        locales,
+        language: 'de',
+      })
+    const notes = cited('universitat-freiburg-geschichte.csl')
+    // The sheet that is left out has no places, and says how many footnotes its citations make.
+    expect(notes.places.get('a.typ')).toEqual({ cites: [], notes: [], made: 2 })
+    expect(notes.places.get('b.typ')!.cites.map((cite) => cite.index)).toEqual([2, 3])
+    // Kant was named in the sheet before: the short form, in the fourth footnote of the document.
+    expect(notes.formatted.cites.map((cite) => [cite.unit, text(cite.runs)])).toEqual([
+      [1, ''],
+      [2, ''],
+      [4, 'Kant: Kritik der reinen Vernunft, S. 9.'],
+      [5, 'Arendt, Hannah: Vita activa oder Vom tätigen Leben, Stuttgart 1960.'],
+    ])
+    // The list has the works of the printed sheet.
+    expect(notes.formatted.works!.entries.map((entry) => entry.key)).toEqual(['arendt', 'kant'])
+
+    // A numbered style keeps the numbers of the whole document.
+    const numbers = cited('ieee.csl')
+    expect(numbers.formatted.cites.slice(2).map((cite) => text(cite.runs))).toEqual([
+      '[1, S. 9]',
+      '[3]',
+    ])
+    expect(numbers.formatted.works!.entries.map((entry) => entry.runs[0]!.t)).toEqual([
+      '[1]',
+      '[3]',
+    ])
+  })
+
   it('takes the writer’s full stop behind a citation that ends a sentence itself', () => {
     const bib = '@book{frage, author={Kant, Immanuel}, title={Was ist Aufklärung?}, year={1784}}'
     const sheets = [{ path: 'a.typ', text: 'Eins.#footnote[Dazu @frage[S. 5]. Und @frage.]' }]
@@ -273,11 +384,15 @@ afterEach(async () => {
   dir = null
 })
 
-/** A project with one sheet, exported with the trial on; `style` is a CSL text in place of the profile's. */
+/**
+ * A project with one sheet, exported with the trial on; `style` is a CSL text in place of the
+ * profile's. `also` adds sheets behind it (by their file's name) and prints only some of all.
+ */
 async function exported(
   sheet: string,
   profile: ExportProfile,
   style?: string,
+  also?: { sheets: Record<string, string>; selection: ExportSelection },
 ): Promise<{ diagnostics: unknown; evaluate: <T>(code: string) => Promise<T> }> {
   dir = await mkdtemp(join(tmpdir(), 'ez-citeproc-'))
   const root = join(dir, 'Arbeit')
@@ -286,6 +401,8 @@ async function exported(
   const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
   if (!created.ok) throw new Error('no project')
   await writeFile(join(root, 'content', 'belege.typ'), sheet)
+  for (const [name, text] of Object.entries(also?.sheets ?? {}))
+    await writeFile(join(root, 'content', name), text)
   await writeFile(join(root, 'library.bib'), BIB)
   const opened = await ProjectSession.open(fs)
   if (!opened.ok) throw new Error('not opened')
@@ -303,7 +420,7 @@ async function exported(
     pickSavePath: () => Promise.resolve(null),
     log: () => undefined,
   })
-  const done = await exporter.preview(profile)
+  const done = await exporter.preview(profile, also?.selection)
   expect(done).toMatchObject({ ok: true })
   return {
     diagnostics: done.diagnostics,
@@ -386,6 +503,33 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
       if (dir) await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it(
+    'count on in an export of some sheets: the footnotes of the sheets left out, the style’s too',
+    { timeout: 60_000 },
+    async () => {
+      // The sheet that is left out has a footnote the style makes and one the writer wrote.
+      const before = 'Eins @kant[S. 5]. Zwei.#footnote[Nur Worte.]'
+      for (const template of ['monographie', 'tufte']) {
+        const { diagnostics, evaluate } = await exported(
+          before,
+          { ...defaultProfile('chicago-notes'), template },
+          ANM_STYLE,
+          {
+            sheets: { 'zwei.typ': 'Drei @kant[S. 9].' },
+            selection: { sheets: ['zwei.typ'], titelei: false },
+          },
+        )
+        expect(diagnostics, template).toEqual([])
+        // The one footnote that is printed is the third of the document.
+        expect(
+          await evaluate('query(footnote).map(note => counter(footnote).at(note.location()))'),
+          template,
+        ).toEqual([[3]])
+        if (dir) await rm(dir, { recursive: true, force: true })
+      }
+    },
+  )
 
   it(
     'are formatted by the app for a style of the project’s own, without the trial’s switch',

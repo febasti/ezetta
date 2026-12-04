@@ -335,6 +335,9 @@ export function cleanTexts(
   for (const sheet of input.sheets) {
     if (chosen && !chosen.has(sheet.path)) {
       skipped = skippedBy(sheet.text, prepare(sheet.text).text, skipped)
+      // With citations the app formats: the footnotes the citation style makes of its citations.
+      const made = input.cited?.places.get(sheet.path)?.made ?? 0
+      if (made > 0) skipped = { ...skipped, footnotes: skipped.footnotes + made }
       continue
     }
     sheets.push({

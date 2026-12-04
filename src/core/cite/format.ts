@@ -79,8 +79,16 @@ export interface FormatInput {
   cites: readonly CiteRequest[]
   /** Works that are listed without being cited in the text (`form: none`). */
   uncited?: readonly string[]
-  /** Works that are cited but not listed. */
+  /**
+   * Works that are cited but not listed. A style that cites by number or by a label lists them all
+   * the same: the number in the text must lead to a work.
+   */
   unlisted?: ReadonlySet<string>
+  /**
+   * The works the list may hold, when not every citation is printed (an export of some sheets): the
+   * others count for the numbers, the letters after a year and the first mention, and are not listed.
+   */
+  listed?: ReadonlySet<string>
 }
 
 // The marks of the output format: private-use characters, which no text has (they are taken out
@@ -261,7 +269,33 @@ export const isNoteStyle = (style: string): boolean =>
 const namesAuthors = (style: string): boolean =>
   /<category\b[^>]*citation-format="(?:author-date|author)"/.test(style)
 
+/** True for a style that names the year too: only there can a year have a letter ("1977a"). */
+const namesYears = (style: string): boolean =>
+  /<category\b[^>]*citation-format="author-date"/.test(style)
+
+/** True for a style that cites by a number or a label, which the list of works resolves. */
+const citesByNumber = (style: string): boolean =>
+  /<category\b[^>]*citation-format="(?:numeric|label)"/.test(style)
+
+/**
+ * True for a style that has rules of its own for a kind of work (CSL's `type`, as `classic`). A
+ * style without them sets such a work by its rules for anything else, which print less of it.
+ */
+export const knowsType = (style: string, type: string): boolean =>
+  new RegExp(`<(?:if|else-if)\\b[^>]*\\btype="[^"]*(?<![\\w-])${type}(?![\\w-])[^"]*"`).test(style)
+
 type Kind = 'normal' | 'prose' | 'author' | 'year'
+
+/** How one citation is made: by the processor (in a `mode`, or as it is), or by the app (`own`). */
+interface Plan {
+  /** The whole citation, written by the app. */
+  own?: string
+  mode?: 'composite' | 'author-only' | 'suppress-author'
+  /** The author's name, which stands in the sentence before the citation. */
+  lead?: string
+  /** Without what the style puts around a citation (its brackets). */
+  bare?: true
+}
 const kindOf = (form: string | null): Kind =>
   form === 'prose' || form === 'author' || form === 'year' ? form : 'normal'
 
@@ -318,24 +352,31 @@ export function formatCitations(input: FormatInput): Formatted {
 
   const german = input.language.toLowerCase().startsWith('de')
   const authorDate = !notes && namesAuthors(input.style)
-  // What is asked of the processor for each citation, and what the app writes itself: the year
-  // alone always, and the author's name where the style has no way to say it in a sentence.
-  const plan = input.cites.map((cite) => {
+  // What is asked of the processor for each citation, and what the app writes itself: the
+  // author's name and the year alone, where the style has no way to say them in a sentence.
+  const plan = input.cites.map((cite): Plan => {
     const kind = kindOf(cite.form)
     const names = (): string =>
       listed(
         cite.works.map((work) => authorsOf(items.get(work.key), work.key, german)),
         german,
       )
+    // The year alone: the style's own where it names years, with the letter it gives a year that
+    // two works of an author share; else the year as the work has it, and the place behind it.
     if (kind === 'year')
-      return {
-        own: listed(
-          cite.works.map((work) => yearOf(items.get(work.key), german)),
-          german,
-        ),
-      }
-    if (kind === 'author') return authorDate ? { mode: 'author-only' as const } : { own: names() }
-    if (kind === 'prose' && authorDate) return { mode: 'composite' as const }
+      return authorDate && namesYears(input.style)
+        ? { mode: 'suppress-author', bare: true }
+        : {
+            own: listed(
+              cite.works.map((work) => {
+                const year = yearOf(items.get(work.key), german)
+                return work.supplement ? `${year}, ${work.supplement}` : year
+              }),
+              german,
+            ),
+          }
+    if (kind === 'author') return authorDate ? { mode: 'author-only' } : { own: names() }
+    if (kind === 'prose' && authorDate) return { mode: 'composite' }
     // In a sentence with a style of footnotes or numbers: the name, then the citation as it is.
     if (kind === 'prose' && !cite.inNote) return { lead: names() }
     return {}
@@ -387,7 +428,8 @@ export function formatCitations(input: FormatInput): Formatted {
     let runs = runsOf((byId.get(`c${index}`) ?? '').replace(LED_MARK, ''))
     // In the writer's own note the citation is a part of the writer's sentence: what a style with
     // footnotes puts around a whole note (its full stop) is the writer's to write.
-    if (cite.inNote && notes) runs = without(without(runs, after, 'end'), before, 'start')
+    if ((cite.inNote && notes) || planned.bare)
+      runs = without(without(runs, after, 'end'), before, 'start')
     if (made) runs = capitalized(runs)
     const lead = planned.lead === undefined ? '' : made ? planned.lead : `${planned.lead} `
     return {
@@ -401,6 +443,7 @@ export function formatCitations(input: FormatInput): Formatted {
 
   engine.setOutputFormat('ezetta')
   const list = engine.makeBibliography()
+  const byNumber = citesByNumber(input.style)
   let works: FormattedWorks | null = null
   if (list) {
     const [params, texts] = list
@@ -409,7 +452,12 @@ export function formatCitations(input: FormatInput): Formatted {
         key: String(params.entry_ids[index]?.[0] ?? ''),
         runs: withNoteNumbers(runsOf(text.replace(/\s+$/, ''))),
       }))
-      .filter((entry) => !input.unlisted?.has(entry.key) && entry.runs.length > 0)
+      .filter(
+        (entry) =>
+          entry.runs.length > 0 &&
+          (byNumber || !input.unlisted?.has(entry.key)) &&
+          (!input.listed || input.listed.has(entry.key)),
+      )
     if (entries.length > 0)
       works = {
         entries,
