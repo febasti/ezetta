@@ -3,7 +3,9 @@ import {
   afterText,
   composeSupplement,
   gapTexts,
+  placeParts,
   placeText,
+  placeUnder,
   searchIn,
   worksFromGaps,
 } from './compose'
@@ -77,5 +79,29 @@ describe('the place in a chip', () => {
     expect(composeSupplement('S. 7', '(mit Abbildung)')).toBe('S. 7 (mit Abbildung)')
     expect(composeSupplement('', 'passim')).toBe('passim')
     expect(composeSupplement(' ', '')).toBeNull()
+  })
+
+  it('is shown in its parts: the kind, the word as written, and the place', () => {
+    expect(placeParts('S. 7, dort mehr')).toEqual({ kind: 'page', word: 'S.', place: '7' })
+    expect(placeParts('Verse 3–5')).toEqual({ kind: 'verse', word: 'Verse', place: '3–5' })
+    expect(placeParts('14')).toEqual({ kind: 'page', word: '', place: '14' })
+    expect(placeParts('passim')).toEqual({ kind: 'page', word: '', place: '' })
+    expect(placeParts(null)).toEqual({ kind: 'page', word: '', place: '' })
+  })
+
+  it('is written with the word of its kind, so that it is read as a place again', () => {
+    expect(placeUnder('S.', '14', 'de')).toBe('S. 14')
+    expect(placeUnder('V.', '3,16', 'de')).toBe('V. 3,16')
+    // A bare number stays bare; what is no number gets the page's word.
+    expect(placeUnder('', '15', 'de')).toBe('15')
+    expect(placeUnder('', 'Vorwort', 'de')).toBe('S. Vorwort')
+    expect(placeUnder('', 'Vorwort', 'en')).toBe('p. Vorwort')
+    expect(placeUnder('S.', ' ', 'de')).toBe('')
+    // Half-typed places are places too: nothing of them becomes words after the work.
+    for (const typed of ['S', 'S.', 'x', 'Vorw']) {
+      const written = composeSupplement(placeUnder('S.', typed, 'de'), 'dort mehr')
+      expect(placeParts(written).place).toBe(typed)
+      expect(afterText(written)).toBe('dort mehr')
+    }
   })
 })

@@ -1,4 +1,5 @@
-import { readSupplement, wordsAfter } from './locator'
+import { kindWord, LOCATOR_KINDS, readSupplement, wordsAfter } from './locator'
+import type { LocatorKind } from './locator'
 
 /**
  * A citation as it is composed in one line, the way a footnote is written: words, a work, its
@@ -85,6 +86,34 @@ export function placeText(supplement: string | null): string {
   const located = readSupplement(supplement ?? '')
   if (located.locator === null) return ''
   return located.word ? `${located.word} ${located.locator}` : located.locator
+}
+
+/**
+ * The place of a citation in its parts, as the chip shows them: the kind, the kind's word as it is
+ * written (empty for a bare number, which is a page), and the place itself. The place is empty
+ * when the brackets name none.
+ */
+export function placeParts(supplement: string | null): {
+  kind: LocatorKind
+  word: string
+  place: string
+} {
+  const located = readSupplement(supplement ?? '')
+  const kind = LOCATOR_KINDS.find((k) => k === located.label) ?? 'page'
+  return { kind, word: located.word ?? '', place: located.locator ?? '' }
+}
+
+/**
+ * A place typed under a kind, as the brackets hold it: with the kind's word before it. A place
+ * without a word (a bare number) gets the page's word when it is no number, so that it is still
+ * read as a place and not as words after the work.
+ */
+export function placeUnder(word: string, place: string, language: string): string {
+  const text = place.trim()
+  if (text === '') return ''
+  const lead =
+    word !== '' || readSupplement(text).locator === text ? word : kindWord('page', language)
+  return lead === '' ? text : `${lead} ${text}`
 }
 
 /** The words after the place, from what the brackets hold. */

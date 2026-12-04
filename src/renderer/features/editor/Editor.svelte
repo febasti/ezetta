@@ -509,8 +509,6 @@
           author: i18n.t('cite.form.author'),
           none: i18n.t('cite.form.none'),
         },
-        remove: i18n.t('cite.remove'),
-        removeWork: i18n.t('cite.removeWork'),
         check: i18n.t('cite.check'),
         checkNote: i18n.t('cite.checkNoteLabel'),
         checkNotePlaceholder: i18n.t('cite.checkNotePlaceholder'),

@@ -528,8 +528,9 @@ test('the source of a block quote is drawn after its text as chips, never inside
     // A click on the chip opens the citation editor for it.
     await sourceChips(page).click()
     await expect(citeDialog(page)).toBeVisible()
-    await expect(citeDialog(page).locator('.cm-cite-token')).toHaveText(['Smith 2020×'])
-    await expect(citeDialog(page).getByLabel('Seite oder Stelle')).toHaveValue('S. 12')
+    await expect(citeDialog(page).locator('.cm-cite-token-text')).toHaveText(['Smith 2020'])
+    await expect(citeDialog(page).getByLabel('Seite oder Stelle')).toHaveValue('12')
+    await expect(citeDialog(page).getByLabel('Art der Stelle')).toHaveValue('page')
   } finally {
     await app.close()
   }
@@ -555,7 +556,9 @@ test('a block quote without a source offers one while the caret is in it, and th
       .toContain('#quote(block: true, attribution: [@jones2019[S. 3]])[Ein Block.]')
 
     // Taking the last work out takes the empty source away with it.
-    await citeDialog(page).getByRole('button', { name: 'Beleg entfernen' }).click()
+    await citeDialog(page)
+      .getByRole('button', { name: /^Entfernen/ })
+      .click()
     await expect.poll(read).toContain('#quote(block: true)[Ein Block.]')
   } finally {
     await app.close()

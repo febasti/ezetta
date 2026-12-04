@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readSupplement, wordsAfter, writeSupplement } from './locator'
+import { readSupplement, typedKind } from './locator'
 
 describe('readSupplement', () => {
   it('reads the kind of place from the word before it, in German and English', () => {
@@ -80,55 +80,32 @@ describe('readSupplement', () => {
   })
 })
 
-describe('writeSupplement', () => {
-  const write = (kind: 'page' | 'verse' | 'line', place: string, after = '', before?: string) =>
-    writeSupplement(
-      { kind, place, after },
-      'de',
-      before === undefined ? undefined : readSupplement(before),
-    )
-
-  it('writes the kind of place as its word in the document’s language', () => {
-    expect(write('page', '5')).toBe('S. 5')
-    expect(write('verse', '3,16')).toBe('V. 3,16')
-    expect(writeSupplement({ kind: 'line', place: '12', after: '' }, 'en')).toBe('l. 12')
+describe('typedKind', () => {
+  it('reads the kind a typed place begins with, and keeps the word as typed', () => {
+    expect(typedKind('V. 3')).toEqual({ kind: 'verse', word: 'V.', rest: '3' })
+    expect(typedKind('Seiten 5–7')).toEqual({ kind: 'page', word: 'Seiten', rest: '5–7' })
+    expect(typedKind('§ 5')).toEqual({ kind: 'section', word: '§', rest: '5' })
+    expect(typedKind('V.')).toEqual({ kind: 'verse', word: 'V.', rest: '' })
+    expect(typedKind('Vers ')).toEqual({ kind: 'verse', word: 'Vers', rest: '' })
   })
 
-  it('keeps the word that is written while the kind stays, and writes a new kind’s own', () => {
-    expect(write('page', '6–8', '', 'pp. 5')).toBe('pp. 6–8')
-    expect(write('page', '15', '', '14')).toBe('15')
-    expect(write('verse', '14', '', '14')).toBe('V. 14')
-    expect(write('page', '14', '', 'Z. 14')).toBe('S. 14')
+  it('waits while the word may still become a longer one', () => {
+    expect(typedKind('S.')).toBeNull()
+    expect(typedKind('S. ')).toBeNull()
+    expect(typedKind('S. 1')).toEqual({ kind: 'page', word: 'S.', rest: '1' })
+    expect(typedKind('s. v')).toBeNull()
+    expect(typedKind('s. v. Freiheit')).toEqual({
+      kind: 'sub-verbo',
+      word: 's. v.',
+      rest: 'Freiheit',
+    })
+    expect(typedKind('Vers')).toBeNull()
+    expect(typedKind('Verse 3')).toEqual({ kind: 'verse', word: 'Verse', rest: '3' })
   })
 
-  it('writes the words after the place behind it, and alone when there is no place', () => {
-    expect(write('page', '5', 'dort weitere Belege')).toBe('S. 5, dort weitere Belege')
-    expect(write('page', '5', '(mit Abbildung)')).toBe('S. 5 (mit Abbildung)')
-    expect(write('page', '', 'passim')).toBe('passim')
-    expect(write('page', ' ', '')).toBeNull()
-  })
-
-  it('gives back what it reads', () => {
-    for (const text of [
-      'S. 5',
-      '14',
-      'pp. 5–7',
-      'S. 6, dort weitere Belege',
-      'V. 3,16',
-      'passim',
-    ]) {
-      const read = readSupplement(text)
-      expect(
-        writeSupplement(
-          {
-            kind: (read.label ?? 'page') as 'page',
-            place: read.locator ?? '',
-            after: wordsAfter(read),
-          },
-          'de',
-          read,
-        ),
-      ).toBe(text)
-    }
+  it('finds no kind in a place that names none', () => {
+    expect(typedKind('14')).toBeNull()
+    expect(typedKind('Vorwort')).toBeNull()
+    expect(typedKind('')).toBeNull()
   })
 })

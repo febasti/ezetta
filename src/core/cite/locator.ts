@@ -139,26 +139,20 @@ export const kindWord = (kind: LocatorKind, language: string): string =>
   KIND_WORDS[kind][language.toLowerCase().startsWith('de') ? 'de' : 'en']
 
 /**
- * The brackets of a citation from their parts: the kind of place, the place, and the words after
- * it. `before` is what the brackets held, so that a word that is there is kept as it is written
- * ("pp.", "Seite") while the kind stays the same, and a page that had no word gets none.
- * Null for nothing at all.
+ * The kind a place begins with as it is typed ("V. 3", "Seiten 5"): the kind, its word as typed,
+ * and the place without it. Null while the text names no kind, and while it may still become a
+ * longer word ("s." may become "s. v.", "Vers" may become "Verse").
  */
-export function writeSupplement(
-  parts: { kind: LocatorKind; place: string; after: string },
-  language: string,
-  before?: Located,
-): string | null {
-  const place = parts.place.trim()
-  const after = parts.after.trim()
-  if (place === '') return after === '' ? null : after
-  const kept = before && before.label === parts.kind && before.locator !== null
-  const word = kept ? (before.word ?? '') : kindWord(parts.kind, language)
-  const lead = word === '' ? place : `${word} ${place}`
-  if (after === '') return lead
-  return /^[(,;]/.test(after)
-    ? `${lead}${after.startsWith('(') ? ' ' : ''}${after}`
-    : `${lead}, ${after}`
+export function typedKind(text: string): { kind: LocatorKind; word: string; rest: string } | null {
+  const typed = text.trimStart()
+  const lead = leadingLabel(typed)
+  if (!lead) return null
+  const rest = typed.slice(lead.length)
+  // A word without a full stop is whole only before a space.
+  if (rest === '' && !/[.§¶]$/.test(typed)) return null
+  const lower = typed.toLowerCase()
+  if (BY_WORD.some(([word]) => word.length > lower.length && word.startsWith(lower))) return null
+  return { kind: lead.label as LocatorKind, word: typed.slice(0, lead.length), rest: rest.trim() }
 }
 
 /** The words after a place as a field shows them: without the comma that parts them from it. */

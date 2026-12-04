@@ -225,7 +225,7 @@
 /* The words before a chip, and the place in a chip: fields as wide as what they hold. */
 .cm-cite-words,
 .cm-cite-token-place {
-  height: 20px;
+  height: 16px;
   padding: 0;
   border: 0;
   background: none;
@@ -239,31 +239,66 @@
 .cm-cite-words {
   min-width: var(--sp-8);
   max-width: 100%;
+  height: 20px;
   color: var(--color-label);
 }
+/* The place of a work is a chip in its chip, on the field's ground: the kind of place, which opens
+ * a menu, and the place. Without a place it is a faint chip that only says what it is for. */
+.cm-cite-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  height: 16px;
+  margin-left: 2px;
+  padding: 0 var(--sp-4);
+  border-radius: calc(var(--r-sm) - 1px);
+  background: var(--color-field);
+  color: var(--color-label);
+  font-weight: 400;
+  cursor: text;
+}
+.cm-cite-sub:not(.placed, .open) {
+  background: color-mix(in srgb, var(--color-field) 50%, transparent);
+}
+.cm-cite-sub:not(.placed, .open) .cm-cite-sub-kind {
+  display: none;
+}
+.cm-cite-sub-kind {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  color: var(--color-label-secondary);
+  cursor: default;
+}
+.cm-cite-sub-kind:hover,
+.cm-cite-sub-kind:focus-within {
+  color: var(--color-accent);
+}
+/* The menu is the system's: the control itself lies unseen over the kind's word. */
+.cm-cite-sub-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: default;
+}
 .cm-cite-token-place {
-  min-width: var(--sp-12);
+  min-width: var(--sp-8);
   max-width: 16em;
   color: inherit;
-  font-weight: inherit;
 }
 .cm-cite-token-place::placeholder {
-  color: color-mix(in srgb, currentColor 55%, transparent);
-  font-weight: 400;
+  color: var(--color-accent);
+  opacity: 0.7;
 }
 .cm-cite-token-place[aria-invalid='true'] {
   text-decoration: underline wavy var(--color-danger);
-}
-/* The comma between a work and its place, when it has one. */
-.cm-cite-token.placed .cm-cite-token-text::after {
-  content: ',';
-}
-/* The kind of a place, in the row of the selected work: the pop-up button by itself. */
-.cm-cite-kind {
-  margin-right: auto;
-  overflow: hidden;
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--r-sm);
 }
 .cm-cite-search {
   flex: 1;
@@ -329,15 +364,17 @@
   color: var(--color-danger);
 }
 
-/* The selected work, under a hairline: its title, then page reference, flag, and remove. */
+/* The selected work, under a hairline: the work in full with the flag at its end, then the note. */
 .cm-cite-member {
   display: flex;
   flex-direction: column;
   gap: var(--sp-8);
-  padding-top: var(--sp-12);
+  padding-top: var(--sp-8);
   border-top: 1px solid var(--color-separator);
 }
 .cm-cite-work {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   color: var(--color-label-secondary);
   font: var(--type-caption);
@@ -360,7 +397,7 @@
 .cm-cite-member-row {
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
+  gap: var(--sp-8);
 }
 .cm-cite-check .on,
 .cm-cite-check[aria-pressed='true'] .off {
@@ -373,9 +410,6 @@
 .cm-cite-check[aria-pressed='true'] {
   background: var(--color-mark);
   color: var(--color-warning);
-}
-.cm-cite-remove:hover:not(:disabled) {
-  color: var(--color-danger);
 }
 /* The note of a flagged work, marked with the flag's colour. */
 .k-field.cm-cite-note {
