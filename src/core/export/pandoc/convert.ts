@@ -1,6 +1,7 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { authorText, yearText } from '../../bib/cite'
 import type { BibEntry } from '../../bib/bibtex'
+import { plainWords } from '../../cite/words'
 import { own } from '../../own'
 import { parseArgs, stringValue } from '../../typst/args'
 import { hasWords } from '../../typst/captions'
@@ -184,6 +185,8 @@ export class SheetConverter {
   private readonly codeBlocks: Map<number, CodeBlock>
   private readonly listings: Map<number, CodeBlock>
   private readonly citations: Map<number, SheetCitation>
+  /** The citations of each content block that holds some, by the block's start. */
+  private readonly citationBlocks = new Map<number, SheetCitation[]>()
   private readonly crossRefs: Map<number, CrossRef>
   private readonly comments: Map<number, Comment>
 
@@ -207,6 +210,13 @@ export class SheetConverter {
     this.codeBlocks = byStart(blocks)
     this.listings = new Map(blocks.flatMap((b) => (b.listing ? [[b.outerFrom, b] as const] : [])))
     this.citations = byStart(scanCitations(tree, text))
+    // A content block with citations is one citation, with the block's words before its works.
+    for (const citation of this.citations.values()) {
+      if (!citation.block) continue
+      const members = this.citationBlocks.get(citation.block.from)
+      if (members) members.push(citation)
+      else this.citationBlocks.set(citation.block.from, [citation])
+    }
     this.crossRefs = byStart(scanCrossRefs(tree, text))
     this.comments = byStart(scanComments(tree, text))
   }
@@ -335,7 +345,9 @@ export class SheetConverter {
     let pos = from
     for (let i = 0; i < kids.length; i += 1) {
       const kid = kids[i]!
-      gap(pos, kid.from)
+      // A block of citations is the citation, from its opening bracket on.
+      const cited = this.citations.get(kid.from)?.block
+      gap(pos, cited ? Math.max(pos, cited.from) : kid.from)
       pos = kid.to
       if (kid.name === 'Heading') {
         flush()
@@ -366,7 +378,7 @@ export class SheetConverter {
         const group = this.citationGroup(kids, i)
         run.push(...this.cite(group.citations))
         i = group.last
-        pos = kids[i]!.to
+        pos = group.to
         continue
       }
       run.push(...this.inline(kid))
@@ -747,12 +759,17 @@ export class SheetConverter {
     let pos = from
     for (let i = 0; i < kids.length; i += 1) {
       const kid = kids[i]!
-      out.push(...this.plainText(pos, kid.from))
+      const block = this.citations.get(kid.from)?.block
+      // A block of citations is the citation, from its opening bracket on.
+      out.push(...this.plainText(pos, block ? Math.max(pos, block.from) : kid.from))
       if (this.citations.has(kid.from)) {
         const group = this.citationGroup(kids, i)
         out.push(...this.cite(group.citations))
         i = group.last
-      } else out.push(...this.inline(kid))
+        pos = group.to
+        continue
+      }
+      out.push(...this.inline(kid))
       pos = kids[i]!.to
     }
     out.push(...this.plainText(pos, to))
@@ -942,11 +959,21 @@ export class SheetConverter {
     return [link(inlines, `#${ref.label}`)]
   }
 
-  /** The citations that stand together from `kids[start]` on, as Typst groups them. */
+  /**
+   * The citations that stand together from `kids[start]` on, as Typst groups them, and where what
+   * they take of the text ends. Those of a content block are one, with the block's words: the
+   * block is theirs.
+   */
   private citationGroup(
     kids: readonly SyntaxNode[],
     start: number,
-  ): { citations: SheetCitation[]; last: number } {
+  ): { citations: SheetCitation[]; last: number; to: number } {
+    const block = this.citations.get(kids[start]!.from)!.block
+    if (block) {
+      let last = start
+      while (last + 1 < kids.length && kids[last + 1]!.to <= block.to) last += 1
+      return { citations: this.citationBlocks.get(block.from) ?? [], last, to: block.to }
+    }
     const citations = [this.citations.get(kids[start]!.from)!]
     let last = start
     for (let i = start + 1; i < kids.length; i += 1) {
@@ -962,7 +989,7 @@ export class SheetConverter {
       citations.push(next)
       last = i
     }
-    return { citations, last }
+    return { citations, last, to: kids[last]!.to }
   }
 
   private cite(group: readonly SheetCitation[]): Inline[] {
@@ -1005,8 +1032,11 @@ export class SheetConverter {
         continue
       }
       shared.cited.add(citation.key)
-      const supplement = citation.supplement?.trim() ?? ''
+      // The place and the words are Typst's markup: what they print goes on ("5--7" is "5–7").
+      const supplement = plainWords(citation.supplement ?? '').trim()
       const suffix = supplement === '' ? [] : [str(','), SPACE, ...words(supplement)]
+      const before = plainWords(citation.prefix ?? '').trim()
+      const prefix = before === '' ? [] : words(before)
       if (citation.form === 'none') {
         shared.nocite.add(citation.key)
         continue
@@ -1017,11 +1047,12 @@ export class SheetConverter {
         (citation.form === 'year' || citation.form === 'author')
       ) {
         const command = citation.form === 'year' ? 'citeyear' : 'citeauthor'
-        text(
-          supplement === ''
+        text([
+          ...(prefix.length > 0 ? [...prefix, SPACE] : []),
+          ...(supplement === ''
             ? [latex(`\\${command}{${citation.key}}`)]
-            : [latex(`\\${command}[`), ...words(supplement), latex(`]{${citation.key}}`)],
-        )
+            : [latex(`\\${command}[`), ...words(supplement), latex(`]{${citation.key}}`)]),
+        ])
         continue
       }
       // Pandoc has no form for the name or the year alone: the words are written here, and the work
@@ -1032,12 +1063,12 @@ export class SheetConverter {
           citation.form === 'year'
             ? yearText(work, shared.language)
             : authorText(work, shared.language)
-        text([...words(said), ...suffix])
+        text([...(prefix.length > 0 ? [...prefix, SPACE] : []), ...words(said), ...suffix])
         continue
       }
       const entry: Citation = {
         citationId: citation.key,
-        citationPrefix: [],
+        citationPrefix: prefix,
         citationSuffix: suffix,
         citationMode: { t: citation.form === 'prose' ? 'AuthorInText' : 'NormalCitation' },
         citationNoteNum: 0,

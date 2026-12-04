@@ -57,6 +57,9 @@ const SHEETS: Record<string, string> = {
     'Ein Satz mit ::Markierung::, einer Fußnote#footnote[Ein Fuß mit @smith2020.] und Beleg @smith2020[S. 4].',
     '/* Das ist noch offen */',
     '',
+    // Words before a citation are a part of it.
+    'Mit Worten #[vgl. @smith2020[S. 7--9]].',
+    '',
     'Siehe @sec-methoden und @eq-energie und @fig-bild und @tbl-werte.',
     '',
     '$ E = m c^2 $ <eq-energie>',
@@ -216,6 +219,7 @@ describe('with Pandoc', () => {
     expect(text).toContain('Zurück zu Abschnitt\u00A01.')
     // Pandoc formats the citations and lists the work.
     expect(text).toMatch(/Beleg \(Smith 2020, 4\)/)
+    expect(text).toContain('Mit Worten (vgl. Smith 2020, 7–9).')
     expect(text).toContain('Smith, Anna. 2020. Eine Studie.')
     expect(body).toContain('Abbildung\u00A01: Ein Bild')
     expect(text).toContain('Tabelle\u00A01: Werte')
@@ -282,6 +286,7 @@ describe('with Pandoc', () => {
     // The citations are commands of biblatex, and the works are in the file beside it.
     // biblatex writes the word for the page itself.
     expect(text).toContain('\\autocite[4]{smith2020}')
+    expect(text).toContain('Mit Worten \\autocite[vgl.][7--9]{smith2020}.')
     expect(text).toMatch(/\\usepackage\[style=authoryear,[^\]]*\]\{biblatex\}/)
     expect(text).toContain('\\addbibresource{Arbeit-files/bibliography.bib}')
     expect(text).toContain('\\printbibliography[title=Literaturverzeichnis]')
@@ -324,6 +329,7 @@ describe('with Pandoc', () => {
     expect(text).not.toMatch(/Abbildung\u00A01|Tabelle\u00A01|\(1\)|# \d/)
     // The citations are keys, and the place of the works is left for who formats them.
     expect(text).toContain('Beleg [@smith2020, S. 4]')
+    expect(text).toContain('Mit Worten [vgl. @smith2020, S. 7–9].')
     expect(text).not.toContain('Smith, Anna. 2020.')
     expect(text).toContain('\n# Literaturverzeichnis {.unnumbered}\n')
     // An SVG image is a file Markdown takes as it is.

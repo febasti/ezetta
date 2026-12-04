@@ -406,6 +406,29 @@ describe('references and citations', () => {
     ])
   })
 
+  it('makes a block of citations one, with the words before each work', () => {
+    const inlines = first(
+      'So #[vgl. @kant1784[S. 3--5]; anders @eco1977] und in einer Fußnote.#footnote[Siehe #[bes. @eco1977[S.~9]].]',
+    )
+    const cites = find(inlines, 'Cite')
+    expect(
+      cites.map((cite) =>
+        cite.c[0].map((c) => [textOf(c.citationPrefix), c.citationId, textOf(c.citationSuffix)]),
+      ),
+    ).toEqual([
+      [
+        // The place is what the markup prints: the dash, not two hyphens.
+        ['vgl.', 'kant1784', ', S. 3–5'],
+        ['anders', 'eco1977', ''],
+      ],
+      [['bes.', 'eco1977', ', S. 9']],
+    ])
+    // Nothing of the block is left as text.
+    expect(textOf(inlines.filter((inline) => inline.t !== 'Cite' && inline.t !== 'Note'))).toBe(
+      'So  und in einer Fußnote.',
+    )
+  })
+
   it('knows the forms: in the text, the year, the author, and listed only', () => {
     const built = build(
       '#cite(<kant1784>, form: "prose") sagt es, im Jahr #cite(<eco1977>, form: "year"), so #cite(<eco1977>, form: "author", supplement: [S. 9]). #cite(<kant1784>, form: none)',
