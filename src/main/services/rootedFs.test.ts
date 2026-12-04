@@ -167,6 +167,10 @@ describe('paths on Windows', () => {
       expect(onWindows(path), path).toBe(false)
     // Elsewhere an absolute path is a path on this computer.
     expect(externalPathAllowed('/Users/a/Zotero/lit.bib', 'darwin')).toBe(true)
+    // A file of CSL data is a literature file too.
+    expect(externalPathAllowed('/Users/a/Zotero/lit.json', 'darwin')).toBe(true)
+    expect(onWindows('C:\\Users\\a\\lit.json')).toBe(true)
+    expect(onWindows('\\\\server\\share\\lit.json')).toBe(false)
     expect(externalPathAllowed('lit.bib', 'linux')).toBe(false)
     expect(externalPathAllowed('/Users/a/lit.txt', 'linux')).toBe(false)
     await expect(

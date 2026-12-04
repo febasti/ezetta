@@ -215,7 +215,7 @@ const bibliographySchema = z
     problems: z.array(
       z
         .object({
-          kind: z.enum(['unclosed', 'no_key', 'duplicate']),
+          kind: z.enum(['unclosed', 'no_key', 'duplicate', 'bad_key', 'unreadable']),
           line: z.number().int(),
           key: z.string().optional(),
           file: z.string().optional(),

@@ -641,6 +641,58 @@ describe('the bibliography', () => {
     expect(fs.files.get('/home/me/zotero/library.bib')).toContain('jones2019')
   })
 
+  it('takes a file of CSL data as a literature file, and says what it cannot cite of it', async () => {
+    const fs = project()
+    fs.files.set(
+      'refs/zotero.json',
+      [
+        '[',
+        '  {"id": "arendt1960", "type": "book", "title": "Vita activa", "author": [{"family": "Arendt", "given": "Hannah"}], "issued": {"date-parts": [[1960]]}},',
+        '  {"id": "http://zotero.org/users/1/items/XY", "type": "book", "title": "Ohne Schlüssel"}',
+        ']',
+      ].join('\n'),
+    )
+    fs.files.set('refs/config.json', '{"no": "list"}')
+    fs.files.set(
+      '/home/me/zotero/export.json',
+      '[{"id": "weber1988", "type": "book", "title": "Wissenschaft als Beruf"}]',
+    )
+    const session = await open(fs)
+    expectOk(await session.addBibliography('refs/zotero.json'))
+    expectOk(await session.addBibliography('/home/me/zotero/export.json'))
+    // A file that is no list of works is refused.
+    expect(await session.addBibliography('refs/config.json')).toMatchObject({
+      ok: false,
+      error: { code: 'not_a_bibliography' },
+    })
+    const files = session.snapshot().bibliographyFiles
+    expect(files.slice(1)).toEqual([
+      { path: 'refs/zotero.json', works: 1, shadowed: 0, missing: false },
+      { path: '/home/me/zotero/export.json', works: 1, shadowed: 0, missing: false },
+    ])
+    expect(session.externalBibliographies()).toEqual(['/home/me/zotero/export.json'])
+    const arendt = session.library().entries.find((entry) => entry.key === 'arendt1960')
+    expect(arendt).toMatchObject({
+      type: 'book',
+      year: '1960',
+      title: 'Vita activa',
+      authors: [{ family: 'Arendt', given: 'Hannah', literal: false }],
+    })
+    expect(session.library().problems).toEqual([
+      {
+        kind: 'bad_key',
+        line: 3,
+        key: 'http://zotero.org/users/1/items/XY',
+        file: 'zotero.json',
+      },
+    ])
+    // The file changes on the disk: its works are read again.
+    fs.files.set('refs/zotero.json', '[{"id": "neu2026", "type": "book", "title": "Neu"}]')
+    await session.refresh(['refs/zotero.json'])
+    expect(session.library().entries.map((entry) => entry.key)).toContain('neu2026')
+    expect(session.library().problems).toEqual([])
+  })
+
   it('takes a file inside the project by its relative path, and refuses what is not BibTeX', async () => {
     const fs = project()
     fs.files.set('refs/mine.bib', BIB)

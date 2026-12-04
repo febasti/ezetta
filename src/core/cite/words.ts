@@ -33,8 +33,8 @@ const SHORTHANDS: [written: string, printed: string][] = [
   ['---', '—'],
   ['--', '–'],
   ['...', '…'],
-  ['-?', '­'],
-  ['~', ' '],
+  ['-?', '\u00AD'],
+  ['~', '\u00A0'],
 ]
 
 const isWord = (ch: string | undefined): boolean => ch !== undefined && /[\p{L}\p{N}]/u.test(ch)

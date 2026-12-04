@@ -4,7 +4,7 @@ import { cslWords, plainWords, typstPieces } from './words'
 describe('the words of a citation as a citation style gets them', () => {
   it('reads the shorthands as the signs they print', () => {
     expect(plainWords('S. 5--7')).toBe('S. 5–7')
-    expect(plainWords('S.~5 f.')).toBe('S. 5 f.')
+    expect(plainWords('S.~5 f.')).toBe('S.\u00A05 f.')
     expect(plainWords('a --- b ...')).toBe('a — b …')
   })
 

@@ -378,6 +378,62 @@ describe('the citations of an older project', () => {
   })
 })
 
+describe('a literature file of CSL data', () => {
+  const WORKS = JSON.stringify([
+    {
+      id: 'beethoven',
+      type: 'book',
+      title: 'Briefe',
+      author: [{ family: 'Beethoven', given: 'Ludwig', 'non-dropping-particle': 'van' }],
+      publisher: 'Henle',
+      'publisher-place': 'München',
+      issued: { 'date-parts': [[1996]] },
+      language: 'de-DE',
+    },
+    // The same key as the BibTeX file has: the file that stands first has the work.
+    {
+      id: 'kant',
+      type: 'book',
+      title: 'Aus der anderen Datei',
+      issued: { 'date-parts': [[2001]] },
+    },
+  ])
+  const cited = (bibliography: Parameters<typeof citeDocument>[0]['bibliography']) => {
+    const { formatted } = citeDocument({
+      sheets: [{ path: 'a.typ', text: 'Eins @beethoven[S. 5] und zwei @kant.' }],
+      bibliography,
+      works: new Set(['beethoven', 'kant']),
+      style: csl('apa.csl'),
+      locales,
+      language: 'de',
+    })
+    return {
+      cites: formatted.cites.map((cite) => text(cite.runs)),
+      works: formatted.works!.entries.map((entry) => text(entry.runs)),
+    }
+  }
+
+  it('is formatted from its works as they are, with the parts of a name BibTeX has no place for', () => {
+    const { cites, works } = cited([
+      { text: BIB, format: 'bibtex' },
+      { text: WORKS, format: 'csl-json' },
+    ])
+    expect(cites).toEqual(['(van Beethoven, 1996, S. 5)', '(Kant, 1998)'])
+    expect(works).toEqual([
+      'Kant, I. (1998). Kritik der reinen Vernunft (J. Timmermann, Hrsg.). Meiner.',
+      'van Beethoven, L. (1996). Briefe. Henle.',
+    ])
+  })
+
+  it('has the work of a key when it stands before the other file', () => {
+    const { cites } = cited([
+      { text: WORKS, format: 'csl-json' },
+      { text: BIB, format: 'bibtex' },
+    ])
+    expect(cites[1]).toBe('(Aus der anderen Datei, 2001)')
+  })
+})
+
 describe('citeDocument', () => {
   it('counts the footnotes of the document: the writer’s own, and those the style makes', () => {
     const sheets = [

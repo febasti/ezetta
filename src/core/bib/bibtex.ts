@@ -45,11 +45,12 @@ export interface BibDetails {
 
 /**
  * An entry of a bibliography file that could not be read: it is not closed, it has no key, or its
- * key is one an entry before it has (`duplicate`, with the key). The app says it in the writer's
- * language.
+ * key is one an entry before it has (`duplicate`, with the key). In a CSL-JSON file also: its key
+ * is none a citation can be written with (`bad_key`, with the key), or the whole file is no list
+ * of works (`unreadable`). The app says it in the writer's language.
  */
 export interface BibProblem {
-  kind: 'unclosed' | 'no_key' | 'duplicate'
+  kind: 'unclosed' | 'no_key' | 'duplicate' | 'bad_key' | 'unreadable'
   /** The line the entry starts in. */
   line: number
   key?: string
@@ -81,6 +82,9 @@ const ACCENTS: Record<string, string> = {
   b: '̱',
 }
 const LETTERS: Record<string, string> = {
+  textbackslash: '\\',
+  textasciitilde: '~',
+  textasciicircum: '^',
   ss: 'ß',
   o: 'ø',
   O: 'Ø',

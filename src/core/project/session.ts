@@ -59,6 +59,9 @@ import type { TiteleiSlot } from './paths'
 import type { DiskDir, GroupNode, SheetNode, SheetStats, Warning } from './tree'
 import { exportOrder, findNode, NO_STATS, outsideGroups, reconcile } from './tree'
 import { parseBibtex } from '../bib/bibtex'
+import { cslJsonToBib, parseCslJson } from '../bib/cslJson'
+import { bibTextOf, formatOfPath } from '../bib/sources'
+import type { BibSource } from '../bib/sources'
 import type { BibEntry, BibLibrary, BibProblem } from '../bib/bibtex'
 import type { FootnoteRestart } from '../typst/footnotes'
 import { withWord } from '../proof/issues'
@@ -1096,12 +1099,19 @@ export class ProjectSession {
     citedKeys: ReadonlySet<string>,
   ): Promise<string | null> {
     if (![...citedKeys].some((key) => known.has(key))) return null
-    const sources: string[] = []
+    // A file of CSL data is written as BibTeX for it.
+    const sources = (await this.bibliographySources()).map(bibTextOf)
+    return bibliographyForTypst(sources.join('\n\n'), citedKeys)
+  }
+
+  /** The literature files that can be read, in their order, each with its kind. */
+  private async bibliographySources(): Promise<BibSource[]> {
+    const sources: BibSource[] = []
     for (const path of this.manifest.project.bibliography) {
       const text = await this.readBibliographyText(path)
-      if (text !== null) sources.push(text)
+      if (text !== null) sources.push({ text, format: formatOfPath(path) })
     }
-    return bibliographyForTypst(sources.join('\n\n'), citedKeys)
+    return sources
   }
 
   /**
@@ -1116,11 +1126,6 @@ export class ProjectSession {
     sheets: readonly { path: string; text: string }[],
     known: ReadonlySet<string>,
   ): Promise<DocumentCitations> {
-    const sources: string[] = []
-    for (const path of this.manifest.project.bibliography) {
-      const text = await this.readBibliographyText(path)
-      if (text !== null) sources.push(text)
-    }
     const inText = new Set(sheets)
     return citeDocument({
       // The Titelei's texts stand before the sheets.
@@ -1131,7 +1136,7 @@ export class ProjectSession {
       ...(checked.length < all.length
         ? { printed: new Set(checked.map((sheet) => sheet.path)) }
         : {}),
-      bibliography: sources.join('\n\n'),
+      bibliography: await this.bibliographySources(),
       works: known,
       style: citeproc.style,
       locales: citeproc.locales,
@@ -1392,7 +1397,11 @@ export class ProjectSession {
     const files: BibliographyFile[] = []
     paths.forEach((path, i) => {
       const text = texts[i] ?? null
-      const library = parseBibtex(text ?? '')
+      // A file of CSL data is read as one, and shown as the BibTeX its works make: what cannot be
+      // cited of it is what the file itself says.
+      const data = formatOfPath(path) === 'csl-json' ? parseCslJson(text ?? '[]') : null
+      const read = parseBibtex(data ? cslJsonToBib(data.items) : (text ?? ''))
+      const library = data ? { entries: read.entries, problems: data.problems } : read
       let shadowed = 0
       for (const entry of library.entries) {
         if (seen.has(entry.key)) shadowed += 1
@@ -1413,14 +1422,22 @@ export class ProjectSession {
     this.bibliography = { stamp, library: { entries, problems }, files }
   }
 
-  /** Whether `path` can be a literature file of the project: a .bib file that can be read. */
+  /**
+   * Whether `path` can be a literature file of the project: a BibTeX file (.bib) or a file of CSL
+   * data (.json) that can be read; the second must be a list of works.
+   */
   private async checkBibliography(path: string): Promise<Outcome<null>> {
-    if (!/\.(bib|bibtex)$/i.test(path))
-      return fail('not_a_bibliography', 'A literature file must be a .bib file')
+    if (!/\.(bib|bibtex|json)$/i.test(path))
+      return fail('not_a_bibliography', 'A literature file must be a .bib or a CSL-JSON file')
     if (!isExternalPath(path) && !isSafeRelativePath(path))
       return fail('invalid_path', 'This path is not allowed')
-    if ((await this.readBibliographyText(path)) === null)
-      return fail('not_a_bibliography', 'This file cannot be read')
+    const text = await this.readBibliographyText(path)
+    if (text === null) return fail('not_a_bibliography', 'This file cannot be read')
+    if (
+      formatOfPath(path) === 'csl-json' &&
+      parseCslJson(text).problems.some((problem) => problem.kind === 'unreadable')
+    )
+      return fail('not_a_bibliography', 'This file is no list of works in CSL-JSON')
     return ok(null)
   }
 

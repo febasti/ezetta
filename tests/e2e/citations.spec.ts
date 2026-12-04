@@ -824,6 +824,55 @@ test('a group of citations is one chip, edited together, with the works in one f
   }
 })
 
+test('a literature file can be CSL data: its works are cited like any other, and the file is followed', async () => {
+  // As Zotero writes it: a list of works, the citation key as the id.
+  const external = join(sandbox.base, 'zotero-export.json')
+  const works = (year: number): string =>
+    JSON.stringify([
+      {
+        id: 'unknown1',
+        type: 'book',
+        title: 'Briefe',
+        author: [{ family: 'Beethoven', given: 'Ludwig', 'non-dropping-particle': 'van' }],
+        issued: { 'date-parts': [[year]] },
+      },
+      { id: 'http://zotero.org/users/1/items/XY', type: 'book', title: 'Ohne Schlüssel' },
+    ])
+  await writeFile(external, works(1996))
+  const { app, page } = await launch(sandbox, { env: { EZETTA_TEST_BIB: external } })
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await expect(chips(page).nth(2)).toHaveClass(/missing/)
+    await page.keyboard.press(`${MOD}+,`)
+    const settings = page.getByRole('dialog', { name: 'Einstellungen' })
+    await settings.getByRole('tab', { name: 'Projekt' }).click()
+    const files = settings.getByRole('list', { name: 'Literaturdateien' }).getByRole('listitem')
+    await settings.getByRole('button', { name: 'Datei hinzufügen …' }).click()
+    await expect(files).toHaveCount(2)
+    await expect(files.nth(1)).toContainText('zotero-export.json')
+    // The work without a key that can be cited is not one of the file's works.
+    await expect(files.nth(1)).toContainText('1 Werk')
+    await settings.getByRole('button', { name: 'Schließen' }).click()
+    await expect(chips(page).nth(2)).toHaveText('(van Beethoven 1996)')
+    expect(await readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')).toContain(
+      JSON.stringify(external),
+    )
+
+    // Another program writes the file: the editor follows.
+    await writeFile(external, works(1997))
+    await expect(chips(page).nth(2)).toHaveText('(van Beethoven 1997)')
+
+    // The citation editor says that the file has a work that cannot be cited, and which.
+    await chips(page).nth(2).click()
+    await expect(dialog(page).locator('.cm-cite-problems')).toHaveAttribute(
+      'title',
+      /Zeile 1: Mit „http:\/\/zotero\.org\/users\/1\/items\/XY“ lässt sich kein Beleg schreiben/,
+    )
+  } finally {
+    await app.close()
+  }
+})
+
 test('the literature files are a list in the settings: one from outside the project is added, read where it is, and the first one taken out', async () => {
   const external = join(sandbox.base, 'zotero-export.bib')
   await writeFile(external, '@book{unknown1, author = {Neu, Nora}, title = {Neu}, year = {2024}}\n')

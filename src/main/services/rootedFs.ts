@@ -69,7 +69,7 @@ const MAX_EXTERNAL_BYTES = 50 * 1024 * 1024
 
 /**
  * Whether a path outside a project may be read (and watched) as a literature file: an absolute path
- * to a BibTeX file. On Windows only one on a drive: a path that names another computer
+ * to a BibTeX file or to a file of CSL data (.json). On Windows only one on a drive: a path that names another computer
  * (`\\server\share\…`, `//server/share/…`) or a device makes Windows call it up, and a project
  * file that came from someone else could name any. A share is reached through a drive letter.
  */
@@ -77,7 +77,7 @@ export function externalPathAllowed(
   absPath: string,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  if (!/^\.(bib|bibtex)$/i.test(extname(absPath))) return false
+  if (!/^\.(bib|bibtex|json)$/i.test(extname(absPath))) return false
   return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(absPath) : isAbsolute(absPath)
 }
 
@@ -133,7 +133,7 @@ export function createRootedFs(
       return readFile(await confined(path), 'utf8')
     },
     async readExternalText(absPath) {
-      // Only an absolute path to a regular BibTeX file of a sensible size, never a link elsewhere.
+      // Only an absolute path to a regular literature file of a sensible size, never a link elsewhere.
       if (!externalPathAllowed(absPath, platform))
         throw new Error(`Not a bibliography file: ${absPath}`)
       const real = await realpath(absPath)

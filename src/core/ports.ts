@@ -16,7 +16,7 @@ export interface FileSystem {
   readFile(path: string): Promise<string>
   /**
    * Reads a text file outside the project that the writer chose, such as a bibliography that another
-   * program writes. Takes an absolute path; only for `.bib` files, with a size limit. Read only:
+   * program writes. Takes an absolute path; only for literature files (`.bib`, `.json`), with a size limit. Read only:
    * nothing outside the project is ever written.
    */
   readExternalText(absPath: string): Promise<string>

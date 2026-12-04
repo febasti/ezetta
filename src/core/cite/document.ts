@@ -1,4 +1,5 @@
-import { cslLibrary } from '../bib/csl'
+import type { BibSource } from '../bib/sources'
+import { cslLibraryOf } from '../bib/sources'
 import { collectCitations } from './collect'
 import type { CiteRequest } from './format'
 import { formatCitations, isNoteStyle, knowsType } from './format'
@@ -22,8 +23,8 @@ export interface CiteDocumentInput {
   sheets: readonly { path: string; text: string }[]
   /** The paths of the sheets that are printed, when not all are. */
   printed?: ReadonlySet<string>
-  /** The literature files' text, one after the other. */
-  bibliography: string
+  /** The literature files in their order; a text alone is BibTeX, one file or several. */
+  bibliography: string | readonly BibSource[]
   /** The keys of the works the bibliography has. */
   works: ReadonlySet<string>
   style: string
@@ -102,7 +103,11 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
     })
     places.set(sheet.path, here)
   }
-  const library = cslLibrary(input.bibliography, cited, input.language, {
+  const sources =
+    typeof input.bibliography === 'string'
+      ? [{ text: input.bibliography, format: 'bibtex' as const }]
+      : input.bibliography
+  const library = cslLibraryOf(sources, cited, input.language, {
     classic: knowsType(input.style, 'classic'),
   })
   const formatted = formatCitations({
