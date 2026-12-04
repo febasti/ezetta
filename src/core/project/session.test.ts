@@ -686,6 +686,13 @@ describe('the bibliography', () => {
         file: 'zotero.json',
       },
     ])
+    // A project needs no BibTeX file: with the files of CSL data alone its works are all there.
+    expectOk(await session.removeBibliography('library.bib'))
+    expect(session.snapshot().bibliographyFiles.map((file) => file.path)).toEqual([
+      'refs/zotero.json',
+      '/home/me/zotero/export.json',
+    ])
+    expect(session.library().entries.map((entry) => entry.key)).toEqual(['arendt1960', 'weber1988'])
     // The file changes on the disk: its works are read again.
     fs.files.set('refs/zotero.json', '[{"id": "neu2026", "type": "book", "title": "Neu"}]')
     await session.refresh(['refs/zotero.json'])
