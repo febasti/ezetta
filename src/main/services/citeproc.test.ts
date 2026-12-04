@@ -682,6 +682,27 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
     },
   )
 
+  it(
+    'print a citation the app does not read as its key, and export all the same',
+    { timeout: 60_000 },
+    async () => {
+      // Code of the compiler's is not the app's to read: the citations in it stay as written, and
+      // the document has no bibliography of the compiler's to set them from.
+      const sheet = [
+        'Ein Beleg @kant[S. 5].',
+        '',
+        '#let verborgen = [Hier @arendt und #cite(<weber>, form: "prose").]',
+        '#verborgen',
+      ].join('\n')
+      const { diagnostics, evaluate } = await exported(sheet, {
+        ...defaultProfile('apa-7'),
+        template: 'monographie',
+      })
+      expect(diagnostics).toEqual([])
+      expect(await evaluate('query(<ezetta-cite>).len()')).toBe(1)
+    },
+  )
+
   it('name another footnote by the number the document gives it', { timeout: 60_000 }, async () => {
     // A comment that is printed as a footnote is one the app's count does not know: the note of
     // the first mention is the second of the document, not the first.

@@ -163,6 +163,7 @@ function metaLiteral(
   citationStyle: string,
   works: readonly string[],
   cited: DocumentCitations | undefined,
+  stray: readonly string[] = [],
 ): string {
   const authors = titelei.authors.filter((author) => author.name !== '')
   const subtitle = titelei.subtitle
@@ -180,6 +181,7 @@ function metaLiteral(
     'footnote_cite_style',
     'cite_keys',
     'citations',
+    'stray_citations',
   ]
   const parts = TITELEI_SLOTS.filter((slot) => titelei.parts.some((part) => part.slot === slot))
   const inFootnote = inFootnoteStyleOf(citationStyle)
@@ -215,6 +217,11 @@ function metaLiteral(
       : []),
     // The citations as the app formatted them: the template sets them from this file.
     ...(cited ? [`citations: json(${typstString(CITATIONS_FILE)})`] : []),
+    // And the works that are still cited as written, in a construct the app does not read: the
+    // template prints their keys, where the compiler would find no bibliography and stop.
+    ...(cited && stray.length > 0
+      ? [`stray_citations: (${stray.map(typstString).join(', ')},)`]
+      : []),
     `version: ${typstString(oneLine(titelei.version))}`,
     ...(titelei.date !== '' ? [`date_text: ${typstString(dayText(titelei.date))}`] : []),
     `parts: (${parts.map((slot) => `${slot}: include ${typstString(`content/${partFile(slot)}`)}`).join(', ')}${parts.length === 0 ? ':' : ''})`,
@@ -255,6 +262,27 @@ function headingTexts(
 const bibliographyTitleOf = (style: ResolvedStyle, language: string): string => {
   const own = style['bibliography']?.['title_text']
   return typeof own === 'string' ? own : (defaultWord('bibliography', 'title_text', language) ?? '')
+}
+
+/**
+ * The works that a text for the compiler still names as a citation (`@key`, `<key>`) although the
+ * app formats the citations: those in a construct the app does not read, as code of the
+ * compiler's. In nearly every document there is none.
+ */
+function strayCitations(
+  texts: readonly { text: string }[],
+  works: ReadonlySet<string> | undefined,
+): string[] {
+  const found = new Set<string>()
+  if (!works || works.size === 0) return []
+  for (const { text } of texts)
+    for (const match of text.matchAll(/[@<]([\p{L}\p{N}_][\p{L}\p{N}_:.-]*)/gu)) {
+      // A key does not end in a stop or a colon: that is the sentence's.
+      const key = match[1]!.replace(/[:.-]+$/, '')
+      if (works.has(key)) found.add(key)
+      else if (works.has(match[1]!)) found.add(match[1]!)
+    }
+  return [...found]
 }
 
 /** The sheets and the texts of the Titelei as the compiler gets them, and what was found in them. */
@@ -408,7 +436,7 @@ export function buildExport(input: BuildInput): BuildOutput {
     `// Project: ${oneLine(input.title)}`,
     '#import "prelude.typ": *',
     '#import "template/lib.typ": project',
-    `#show: project.with(${metaLiteral(input.title, input.language, options, titelei, profile.binding !== undefined ? checkBinding(profile.binding) : null, profile.citationStyle, input.bibliography ? [...(input.works ?? [])] : [], input.cited)})`,
+    `#show: project.with(${metaLiteral(input.title, input.language, options, titelei, profile.binding !== undefined ? checkBinding(profile.binding) : null, profile.citationStyle, input.bibliography ? [...(input.works ?? [])] : [], input.cited, input.cited ? strayCitations([...cleaned.sheets, ...cleaned.parts], input.works) : [])})`,
     ...[quoteStyleSetRule(input.quoteStyle ?? 'auto')].filter((rule) => rule !== null),
     ...(input.blockQuoteMarks ? ['#set quote(quotes: true)'] : []),
     '',

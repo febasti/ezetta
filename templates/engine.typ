@@ -1150,8 +1150,17 @@
     let shown = if l.at("fill", default: none) != none { highlight(fill: l.fill, it) } else { it }
     if l.at("underline", default: false) { underline(shown) } else { shown }
   }
+  // The citations as the app formatted them (see below), or none when the compiler cites. With
+  // them the document has no bibliography of the compiler's, and a citation of a work that is
+  // still written out (in a construct the app does not read; the build names these works,
+  // `stray_citations`) would stop the export: it prints as its key, in the colour of what is
+  // missing. A reference to a label that is not there is still the compiler's to refuse.
+  let cited = meta.at("citations", default: none)
+  let stray-keys = meta.at("stray_citations", default: ())
+  let stray(key) = text(fill: rgb("#c9473b"))[\[#key\]]
   // A citation (the text the citation style makes of `@key`) has its own look.
   show cite: it => {
+    if cited != none and str(it.key) in stray-keys { return stray(str(it.key)) }
     let c = style.citations
     set text(..text-args(c))
     let shown = if c.fill != none { highlight(fill: c.fill, it) } else { it }
@@ -1161,7 +1170,6 @@
   // citation, and `meta.citations` the pieces of text of each, with what is italic or bold. Nothing
   // of it is markup: a title or a name is printed as it is. A style with footnotes says which of
   // them is a note of its own; in a footnote the writer wrote, a citation is a part of the text.
-  let cited = meta.at("citations", default: none)
   let cite-piece(r) = {
     let body = if "ref" in r {
       // The number of another footnote ("wie Anm. 3"), counted again where the document is set.
@@ -1223,7 +1231,9 @@
   }
   // A reference to a figure, a table or a formula is set as the references are; a citation is not.
   show ref: it => {
-    if it.element == none { return it }
+    if it.element == none {
+      return if cited != none and str(it.target) in stray-keys { stray(str(it.target)) } else { it }
+    }
     let r = style.references
     set text(..text-args(r))
     let shown = if r.fill != none { highlight(fill: r.fill, it) } else { it }

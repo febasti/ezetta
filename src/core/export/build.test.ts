@@ -220,6 +220,28 @@ describe('buildExport', () => {
     expect(main('1cm); #panic("x"')).not.toContain('binding:')
   })
 
+  it('names the works that are still cited as written when the app formats the citations', () => {
+    const main = (text: string) =>
+      file(
+        buildExport({
+          ...input(),
+          sheets: [{ path: 'a.typ', text }],
+          works: new Set(['kant', 'arendt']),
+          // The app found one citation, which the sheet's copy has a mark for.
+          cited: {
+            places: new Map([['a.typ', { cites: [{ from: 4, to: 9, index: 0 }], notes: [] }]]),
+            formatted: { cites: [], works: null, notes: false },
+          },
+        }),
+        '_build/main.typ',
+      )
+    // Code of the compiler's is not read: what it cites would find no bibliography.
+    expect(main('Ein @kant.\n\n#let x = [Hier @arendt. Und #cite(<kant>).]')).toContain(
+      'stray_citations: ("arendt", "kant",)',
+    )
+    expect(main('Ein @kant. Mehr nicht, auch kein @sec-a.')).not.toContain('stray_citations')
+  })
+
   it('names the works’ keys to the engine, for a citation style with footnotes only', () => {
     const main = (citationStyle: string, works: string[], bibliography: string | null) =>
       buildExport(
