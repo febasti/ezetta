@@ -134,6 +134,60 @@ describe('footnotes', () => {
   })
 })
 
+describe('characters', () => {
+  const chars = (text: string): number => analyzeSheet(text).chars
+
+  it('counts letters, punctuation and the spaces between words', () => {
+    const stats = analyzeSheet('Die Größe wächst um 12 Prozent.')
+    expect(stats.chars).toBe(31)
+    expect(stats.spaces).toBe(5)
+  })
+
+  it('counts a run of spaces and a single line break as one space', () => {
+    expect(chars('eins   zwei\ndrei')).toBe(14)
+    expect(chars('eins \\\nzwei')).toBe(9)
+  })
+
+  it('counts nothing between paragraphs, headings and list items', () => {
+    expect(chars('= Titel\nText\n\n  \nMehr')).toBe(13)
+    expect(chars('- eins\n- zwei\n+ drei\n/ Begriff: vier\n1. fünf')).toBe(29)
+  })
+
+  it('leaves out markup, comments, labels, math and raw text', () => {
+    expect(chars('_betont_ und *wichtig* <sec-x>')).toBe(18)
+    expect(chars('a /* b */ c // d\ne')).toBe(5)
+    expect(chars('Wert $x^2$ und `code` ende')).toBe(13)
+  })
+
+  it('counts dashes, ellipses, escapes and a non-breaking space as one character', () => {
+    expect(chars('a--b---c...')).toBe(6)
+    const stats = analyzeSheet('S.~5 \\* \\u{1F600}')
+    expect(stats.chars).toBe(8)
+    expect(stats.spaces).toBe(3)
+    expect(chars('Silben-?trennung')).toBe(14)
+  })
+
+  it('counts a citation or reference as long as its key, without its locator', () => {
+    expect(chars('Siehe @kant[S. 14].')).toBe(11)
+    expect(chars('Wie #cite(<kant>, supplement: [S. 14]) zeigt')).toBe(14)
+  })
+
+  it('counts a character with a combining mark, and one outside the basic plane, once', () => {
+    expect(chars('a\u0308b 😀')).toBe(4)
+  })
+
+  it('counts the characters of footnotes apart from the body', () => {
+    const stats = analyzeSheet('Text.#footnote[Eine Notiz.] Weiter.')
+    expect(stats.chars).toBe(13)
+    expect(stats.footnoteChars).toBe(11)
+    expect(stats.spaces).toBe(2)
+  })
+
+  it('leaves out the arguments of a figure, as the words do', () => {
+    expect(chars('Vor\n\n#figure(image("a.png"), caption: [Ein Bild])\n\nNach')).toBe(7)
+  })
+})
+
 describe('footnote summary', () => {
   it('counts notes, and the notes after the last level-1 heading', () => {
     const stats = analyzeSheet('A#footnote[a]\n\n= H\n\nB#footnote[b] C#footnote[c]')

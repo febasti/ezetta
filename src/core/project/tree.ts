@@ -24,6 +24,12 @@ export interface SheetStats {
   words: number
   /** Words inside footnotes, counted separately from the body. */
   footnoteWords: number
+  /** Characters of the body, the spaces between words included; see `text.ts`. */
+  chars: number
+  /** Characters inside footnotes, the spaces included. */
+  footnoteChars: number
+  /** The spaces among the characters of the body and the footnotes. */
+  spaces: number
   /** What names the sheet in lists: its first heading, or its first words. Empty for an empty sheet. */
   title: string
   /** The first few lines, for the sheet row: `[level, text]`, level 0 for a paragraph. */
@@ -63,6 +69,9 @@ export type SheetTarget = [
 export const NO_STATS: SheetStats = {
   words: 0,
   footnoteWords: 0,
+  chars: 0,
+  footnoteChars: 0,
+  spaces: 0,
   title: '',
   preview: [],
   footnotes: 0,

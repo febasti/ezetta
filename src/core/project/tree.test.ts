@@ -88,6 +88,9 @@ describe('reconcile', () => {
     const { root } = reconcile(defaultManifest('T'), disk, (path) => ({
       words: path.length,
       footnoteWords: 0,
+      chars: 0,
+      footnoteChars: 0,
+      spaces: 0,
       footnotes: 0,
       footnotesAfterChapter: null,
       figures: 0,

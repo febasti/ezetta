@@ -9,9 +9,16 @@ export const WORDS_PER_MINUTE = 200
 /** A printed page of academic prose holds about this many words. */
 export const WORDS_PER_PAGE = 300
 
+/** A German standard page (Normseite): 30 lines of 60 characters, spaces included. */
+export const CHARS_PER_STANDARD_PAGE = 1800
+
 export interface Counts {
   words: number
   footnoteWords: number
+  /** Characters of the body and of the footnotes, spaces included, and the spaces among them. */
+  chars: number
+  footnoteChars: number
+  spaces: number
   footnotes: number
   figures: number
   tables: number
@@ -27,6 +34,9 @@ const uniqueCount = (values: readonly string[]): number =>
 const empty = (): Counts => ({
   words: 0,
   footnoteWords: 0,
+  chars: 0,
+  footnoteChars: 0,
+  spaces: 0,
   footnotes: 0,
   figures: 0,
   tables: 0,
@@ -49,6 +59,9 @@ class StatsStore {
       counts: {
         words: editor.liveStats.words,
         footnoteWords: editor.liveStats.footnoteWords,
+        chars: editor.liveStats.chars,
+        footnoteChars: editor.liveStats.footnoteChars,
+        spaces: editor.liveStats.spaces,
         footnotes: node.footnotes,
         figures: node.figures,
         tables: node.tables,
@@ -79,6 +92,9 @@ class StatsStore {
         }
         total.words += node.words
         total.footnoteWords += node.footnoteWords
+        total.chars += node.chars
+        total.footnoteChars += node.footnoteChars
+        total.spaces += node.spaces
         total.footnotes += node.footnotes
         total.figures += node.figures
         total.tables += node.tables

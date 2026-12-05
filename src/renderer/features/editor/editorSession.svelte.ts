@@ -82,9 +82,17 @@ class EditorStore {
   conflict = $state(false)
   /** The open file is gone from the project (moved or deleted outside the app). */
   orphaned = $state(false)
-  liveStats = $state<Pick<SheetStats, 'words' | 'footnoteWords' | 'annotations'>>({
+  liveStats = $state<
+    Pick<
+      SheetStats,
+      'words' | 'footnoteWords' | 'chars' | 'footnoteChars' | 'spaces' | 'annotations'
+    >
+  >({
     words: 0,
     footnoteWords: 0,
+    chars: 0,
+    footnoteChars: 0,
+    spaces: 0,
     annotations: [],
   })
   /** Paragraph style at the caret, for the status bar and the toolbar. */

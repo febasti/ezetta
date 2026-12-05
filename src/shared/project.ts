@@ -18,6 +18,9 @@ export interface SheetNodeDto {
   goal: number | null
   words: number
   footnoteWords: number
+  chars: number
+  footnoteChars: number
+  spaces: number
   title: string
   preview: [level: number, text: string][]
   footnotes: number
@@ -67,6 +70,9 @@ const sheetNode: z.ZodType<SheetNodeDto> = z.object({
   goal: z.number().nullable(),
   words: z.number(),
   footnoteWords: z.number(),
+  chars: z.number(),
+  footnoteChars: z.number(),
+  spaces: z.number(),
   title: z.string(),
   preview: z.array(z.tuple([z.number(), z.string()])),
   footnotes: z.number(),

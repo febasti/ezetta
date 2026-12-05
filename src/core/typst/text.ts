@@ -16,6 +16,12 @@ import { sheetPreview } from './preview'
  * Footnote text is counted separately. The text of function arguments, such as figure captions,
  * is not counted.
  *
+ * Characters are counted over the same text, with its punctuation and the spaces between words:
+ * a run of spaces and single line breaks inside a paragraph is one space, and nothing stands
+ * between two paragraphs, headings or list items (as a word processor counts them). Markup and
+ * list markers are no characters; `--`, `---`, `...`, an escape and `~` print as one. A citation
+ * or reference counts as long as its key, a stand-in for what the citation style prints.
+ *
  * The words are found by a tolerant scanner over the source, not by walking the syntax tree.
  * It never throws: anything it does not understand is skipped.
  */
@@ -37,14 +43,33 @@ const CODE_LINE_KEYWORDS = new Set([
   'else',
 ])
 const URL_START = /^https?:\/\/\S+/
+/** What starts a heading, a list item, a numbered item or a term at the start of a line. */
+const BLOCK_MARKER = /^(?:=+|[-+/]|\d+\.)[ \t]+/
+const MARK = /\p{M}/u
 
 interface Counter {
   body: number
   footnote: number
+  chars: { body: number; footnote: number }
+  /** The spaces among the characters, of the body and the footnotes. */
+  spaces: number
+  /** Whitespace was passed: a space stands before the next character, if it is in the same block. */
+  gap: boolean
+  /** A character was counted since the last paragraph, heading or list item began. */
+  printed: boolean
 }
 
+const newCounter = (): Counter => ({
+  body: 0,
+  footnote: 0,
+  chars: { body: 0, footnote: 0 },
+  spaces: 0,
+  gap: false,
+  printed: false,
+})
+
 export function analyzeSheet(text: string): SheetStats {
-  const counter: Counter = { body: 0, footnote: 0 }
+  const counter = newCounter()
   scanMarkup(text, 0, text.length, 'body', counter)
   const tree = parseTypst(text)
   const preview = sheetPreview(tree, text)
@@ -55,6 +80,9 @@ export function analyzeSheet(text: string): SheetStats {
   return {
     words: counter.body,
     footnoteWords: counter.footnote,
+    chars: counter.chars.body,
+    footnoteChars: counter.chars.footnote,
+    spaces: counter.spaces,
     title: preview.title,
     preview: preview.lines,
     footnotes: summary.count,
@@ -71,13 +99,50 @@ export function analyzeSheet(text: string): SheetStats {
 
 /** The words of the text that would print, without its footnotes (the word count alone, without parsing). */
 export function countWords(text: string): number {
-  const counter: Counter = { body: 0, footnote: 0 }
+  const counter = newCounter()
   scanMarkup(text, 0, text.length, 'body', counter)
   return counter.body
 }
 
 function addWord(counter: Counter, sink: 'body' | 'footnote'): void {
   counter[sink] += 1
+}
+
+/** Counts `n` characters that print, after the space that waits before them. */
+function print(counter: Counter, sink: 'body' | 'footnote', n: number, spaces = false): void {
+  if (counter.gap && counter.printed) {
+    counter.chars[sink] += 1
+    counter.spaces += 1
+  }
+  counter.gap = false
+  counter.printed = true
+  counter.chars[sink] += n
+  if (spaces) counter.spaces += n
+}
+
+/** A paragraph, heading or list item begins: no space stands before its first character. */
+function blockBreak(counter: Counter): void {
+  counter.gap = false
+  counter.printed = false
+}
+
+/** The characters of `src` from `from` to `to`: code points, without combining marks. */
+function glyphs(src: string, from: number, to: number): number {
+  let n = 0
+  for (let i = from; i < to; i += 1) {
+    const c = src.charCodeAt(i)
+    if (c >= 0xdc00 && c <= 0xdfff) continue
+    if (c >= 0x300 && MARK.test(src[i]!)) continue
+    n += 1
+  }
+  return n
+}
+
+/** Whether only spaces stand between `from` and the next line break (or the end). */
+function blankLine(src: string, from: number, to: number): boolean {
+  let i = from
+  while (i < to && (src[i] === ' ' || src[i] === '\t' || src[i] === '\r')) i += 1
+  return i >= to || src[i] === '\n'
 }
 
 function scanMarkup(
@@ -89,16 +154,49 @@ function scanMarkup(
 ): void {
   let i = from
   let lineStart = true
+  let heading = false
   while (i < to) {
+    if (lineStart) {
+      lineStart = false
+      let j = i
+      while (j < to && (src[j] === ' ' || src[j] === '\t')) j += 1
+      const marker = BLOCK_MARKER.exec(src.slice(j, Math.min(to, j + 12)))
+      if (marker) {
+        blockBreak(counter)
+        heading = marker[0].startsWith('=')
+        i = j + marker[0].length
+        continue
+      }
+    }
     const ch = src[i]!
-    if (lineStart) lineStart = false
     if (ch === '\n') {
       lineStart = true
+      i += 1
+      if (heading || blankLine(src, i, to)) blockBreak(counter)
+      else counter.gap = true
+      heading = false
+      continue
+    }
+    if (ch === ' ' || ch === '\t' || ch === '\r') {
+      counter.gap = true
       i += 1
       continue
     }
     if (ch === '\\') {
-      i += 2
+      const next = i + 1 < to ? src[i + 1]! : ' '
+      if (next === ' ' || next === '\t' || next === '\r' || next === '\n') {
+        // A line break: the whitespace after it is the space.
+        i += 1
+        continue
+      }
+      if (next === 'u' && src[i + 2] === '{') {
+        const end = src.indexOf('}', i + 3)
+        print(counter, sink, 1)
+        i = end < 0 || end >= to ? to : end + 1
+        continue
+      }
+      print(counter, sink, 1)
+      i += 1 + (next.charCodeAt(0) >= 0xd800 && next.charCodeAt(0) <= 0xdbff ? 2 : 1)
       continue
     }
     if (ch === '/' && src[i + 1] === '*') {
@@ -125,6 +223,7 @@ function scanMarkup(
       const match = URL_START.exec(src.slice(i, to))
       if (match) {
         addWord(counter, sink)
+        print(counter, sink, glyphs(src, i, i + match[0].length))
         i += match[0].length
         continue
       }
@@ -142,6 +241,7 @@ function scanMarkup(
       )
         j += 1
       addWord(counter, sink)
+      print(counter, sink, j - i - 1)
       i = src[j] === '[' ? skipContent(src, j, to) : j
       continue
     }
@@ -161,10 +261,28 @@ function scanMarkup(
         else break
       }
       addWord(counter, sink)
+      print(counter, sink, glyphs(src, i, j))
       i = j
       continue
     }
-    i += 1
+    // Markup that prints nothing of its own: strong, emphasis, the brackets of a content block.
+    if (ch === '*' || ch === '_' || ch === '[' || ch === ']') {
+      i += 1
+      continue
+    }
+    if (ch === '~') {
+      print(counter, sink, 1, true)
+      i += 1
+      continue
+    }
+    if (ch === '-' && src[i + 1] === '?') {
+      i += 2
+      continue
+    }
+    const run =
+      src.startsWith('---', i) || src.startsWith('...', i) ? 3 : src.startsWith('--', i) ? 2 : 1
+    print(counter, sink, 1)
+    i += run === 1 && ch.charCodeAt(0) >= 0xd800 && ch.charCodeAt(0) <= 0xdbff ? 2 : run
   }
 }
 
@@ -189,7 +307,11 @@ function scanExpression(
   if (CODE_LINE_KEYWORDS.has(name)) return skipCodeLine(src, j, to)
   i = j
   if (i < to && src[i] === '(') i = skipCode(src, i, to)
-  if (name === 'cite') addWord(counter, sink)
+  if (name === 'cite') {
+    addWord(counter, sink)
+    const key = /<([^>\s]+)>/.exec(src.slice(j, i))
+    print(counter, sink, key ? key[1]!.length : 1)
+  }
   // A bracket at `to` or after it is not part of the text scanned here. The scan always moves on:
   // content that is not closed ends at `to`, where `skipContent` would stay.
   while (i < to && src[i] === '[') {
