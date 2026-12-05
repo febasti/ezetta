@@ -99,7 +99,14 @@ describe('open and create', () => {
   it('creates the skeleton of a new project and refuses an existing one', async () => {
     const fs = new MemoryFs()
     const session = expectOk(await ProjectSession.create(fs, 'Neu', 'de'))
-    expect([...fs.files.keys()].sort()).toEqual(['dictionary.txt', 'library.bib', 'project.toml'])
+    // Its literature file is CSL data, a list without works, and the project file names it.
+    expect([...fs.files.keys()].sort()).toEqual(['dictionary.txt', 'library.json', 'project.toml'])
+    expect(fs.files.get('library.json')).toBe('[]\n')
+    expect(fs.files.get('project.toml')).toContain('bibliography = "library.json"')
+    expect(session.snapshot().bibliographyFiles).toEqual([
+      { path: 'library.json', works: 0, shadowed: 0, missing: false },
+    ])
+    expect(session.library()).toEqual({ entries: [], problems: [] })
     expect(fs.dirs.has('content') && fs.dirs.has('assets')).toBe(true)
     expect(session.snapshot().tree.children).toEqual([])
     expect(await ProjectSession.create(fs, 'Nochmal')).toMatchObject({

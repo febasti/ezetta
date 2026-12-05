@@ -74,13 +74,14 @@ describe('parseCslJson', () => {
   })
 
   it('holds nothing of a file that is no list of works, and says so', () => {
-    for (const text of ['', '{"items": []}', '[{"id": "a"', '"words"'])
+    for (const text of ['{"items": []}', '[{"id": "a"', '"words"'])
       expect(parseCslJson(text), text).toEqual({
         items: [],
         problems: [{ kind: 'unreadable', line: 1 }],
       })
-    // An empty list is a file without works.
-    expect(parseCslJson('\uFEFF[]')).toEqual({ items: [], problems: [] })
+    // An empty list is a file without works, and so is a file with nothing in it.
+    for (const text of ['\uFEFF[]', '', '\uFEFF \n'])
+      expect(parseCslJson(text), text).toEqual({ items: [], problems: [] })
   })
 })
 

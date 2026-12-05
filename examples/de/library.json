@@ -1,0 +1,41 @@
+[
+  {
+    "id": "kant1784",
+    "type": "article-journal",
+    "author": [{ "family": "Kant", "given": "Immanuel" }],
+    "title": "Beantwortung der Frage: Was ist Aufklärung?",
+    "container-title": "Berlinische Monatsschrift",
+    "volume": "4",
+    "page": "481-494",
+    "issued": { "date-parts": [[1784]] }
+  },
+  {
+    "id": "kuhn1962",
+    "type": "book",
+    "author": [{ "family": "Kuhn", "given": "Thomas S." }],
+    "title": "The Structure of Scientific Revolutions",
+    "publisher": "University of Chicago Press",
+    "publisher-place": "Chicago",
+    "issued": { "date-parts": [[1962]] }
+  },
+  {
+    "id": "eco1977",
+    "type": "book",
+    "author": [{ "family": "Eco", "given": "Umberto" }],
+    "title": "Come si fa una tesi di laurea",
+    "publisher": "Bompiani",
+    "publisher-place": "Milano",
+    "issued": { "date-parts": [[1977]] }
+  },
+  {
+    "id": "knuth1984",
+    "type": "article-journal",
+    "author": [{ "family": "Knuth", "given": "Donald E." }],
+    "title": "Literate Programming",
+    "container-title": "The Computer Journal",
+    "issue": "2",
+    "volume": "27",
+    "page": "97-111",
+    "issued": { "date-parts": [[1984]] }
+  }
+]

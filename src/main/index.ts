@@ -236,7 +236,7 @@ void app.whenReady().then(async () => {
       openPath(file(title, filterName, ['zip']), 'EZETTA_TEST_RESTORE_ZIP'),
     pickRestoreFolder: (title) => openPath(folder(title), 'EZETTA_TEST_RESTORE_TO'),
     pickBibliographyFile: (title, filterName) =>
-      openPath(file(title, filterName, ['bib', 'bibtex', 'json']), 'EZETTA_TEST_BIB'),
+      openPath(file(title, filterName, ['json', 'bib', 'bibtex']), 'EZETTA_TEST_BIB'),
     examples: {
       examplesDir: resourceDir('examples'),
       copiesDir: join(app.getPath('userData'), 'examples'),

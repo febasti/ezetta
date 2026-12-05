@@ -309,8 +309,10 @@ export class ProjectSession {
       const manifest = defaultManifest(title, language)
       await fs.mkdir(CONTENT_DIR)
       await fs.mkdir('assets')
+      // An empty literature file: a list without works, where the file is CSL data.
       for (const library of manifest.project.bibliography)
-        if (!(await fs.exists(library))) await fs.writeFileAtomic(library, '')
+        if (!(await fs.exists(library)))
+          await fs.writeFileAtomic(library, formatOfPath(library) === 'csl-json' ? '[]\n' : '')
       if (!(await fs.exists(manifest.proofing.dictionary)))
         await fs.writeFileAtomic(manifest.proofing.dictionary, '')
       await fs.writeFileAtomic(MANIFEST_FILE, serializeManifest(manifest))

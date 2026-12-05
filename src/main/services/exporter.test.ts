@@ -74,6 +74,8 @@ async function project(sheets: Record<string, string> = SHEETS) {
   const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
   if (!created.ok) throw new Error('no project')
   await writeFile(join(root, 'library.bib'), BIB)
+  // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
+  if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
   await mkdir(join(root, 'assets'), { recursive: true })
   await writeFile(join(root, 'assets', 'bild.png'), PNG)
   for (const [path, text] of Object.entries(sheets)) {

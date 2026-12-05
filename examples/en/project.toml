@@ -2,7 +2,7 @@
 version = 1
 title = "Example project"
 language = "en"
-bibliography = "library.bib"
+bibliography = "library.json"
 citation_style = "apa-7"
 
 [goals]

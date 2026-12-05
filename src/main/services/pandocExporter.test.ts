@@ -107,6 +107,8 @@ async function project(): Promise<{ root: string; session: ProjectSession; targe
   const created = await ProjectSession.create(fs, 'Meine Arbeit', 'de')
   if (!created.ok) throw new Error('no project')
   await writeFile(join(root, 'library.bib'), BIB)
+  // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
+  if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
   await mkdir(join(root, 'assets'), { recursive: true })
   await writeFile(join(root, 'assets', 'bild.png'), PNG)
   await writeFile(join(root, 'assets', 'zeichnung.svg'), SVG)

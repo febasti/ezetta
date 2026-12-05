@@ -54,6 +54,8 @@ async function project(sheet = SHEET) {
   await mkdir(join(root, 'content'), { recursive: true })
   await writeFile(join(root, 'content', 'belege.typ'), sheet)
   await writeFile(join(root, 'library.bib'), LIBRARY)
+  // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
+  if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
   const opened = await ProjectSession.open(fs)
   if (!opened.ok) throw new Error('not opened')
   return { root, session: opened.value }

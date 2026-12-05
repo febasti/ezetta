@@ -1394,6 +1394,8 @@ async function exportPages(variant: (typeof VARIANTS)[number]): Promise<string[]
   })
   if (!titelei.ok) throw new Error('no title page fields')
   await writeFile(join(root, 'library.bib'), variant.bib ?? BIB)
+  // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
+  if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
   await mkdir(join(root, 'assets'), { recursive: true })
   await writeFile(join(root, 'assets', 'bild.png'), PNG)
   for (const [path, text] of Object.entries({ ...SHEETS, ...variant.extraSheets })) {

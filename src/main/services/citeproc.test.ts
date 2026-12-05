@@ -575,6 +575,8 @@ async function exported(
   for (const [name, text] of Object.entries(also?.sheets ?? {}))
     await writeFile(join(root, 'content', name), text)
   await writeFile(join(root, 'library.bib'), BIB)
+  // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
+  if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
   // A style of the test's own is one of the project's, in its folder of styles.
   if (style) {
     await mkdir(join(root, 'styles'), { recursive: true })
@@ -758,6 +760,8 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
     if (!created.ok) throw new Error('no project')
     await writeFile(join(root, 'content', 'belege.typ'), SHEET)
     await writeFile(join(root, 'library.bib'), BIB)
+    // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
+    if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
     const opened = await ProjectSession.open(fs)
     if (!opened.ok) throw new Error('not opened')
     const exporter = createExporter({
@@ -800,6 +804,8 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
       if (!created.ok) throw new Error('no project')
       await writeFile(join(root, 'content', 'belege.typ'), SHEET)
       await writeFile(join(root, 'library.bib'), BIB)
+      // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
+      if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
       const opened = await ProjectSession.open(fs)
       if (!opened.ok) throw new Error('not opened')
       const style = csl('universitat-freiburg-geschichte.csl')

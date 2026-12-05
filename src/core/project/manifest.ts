@@ -119,7 +119,13 @@ export interface ParsedManifest {
   warnings: string[]
 }
 
-export const DEFAULT_BIBLIOGRAPHY = 'library.bib'
+/** The literature file of a new project: CSL data, the app's own model of a work. */
+export const DEFAULT_BIBLIOGRAPHY = 'library.json'
+/**
+ * What a project file without the entry means: the file every project had before the entry was
+ * always written. A project that relies on it keeps its works.
+ */
+export const LEGACY_BIBLIOGRAPHY = 'library.bib'
 export const DEFAULT_DICTIONARY = 'dictionary.txt'
 
 export function defaultManifest(title: string, language = 'de'): Manifest {
@@ -165,7 +171,8 @@ function takeKnown(table: TomlTable, known: readonly string[]): TomlTable {
 
 /**
  * The literature files as the project file names them: one path (as every project had it), or a
- * list of paths. Without the entry it is the project's own `library.bib`; an empty list is none.
+ * list of paths. Without the entry it is the project's own `library.bib`, as it was before a project
+ * file always had the entry; an empty list is none.
  */
 function readBibliography(value: unknown, fallback: string[]): string[] {
   if (typeof value === 'string') return value === '' ? [] : [value]
@@ -213,7 +220,7 @@ export function parseManifest(
       version: 1,
       title: base.project.title,
       language: base.project.language,
-      bibliography: readBibliography(project['bibliography'], base.project.bibliography),
+      bibliography: readBibliography(project['bibliography'], [LEGACY_BIBLIOGRAPHY]),
       citationStyle: str(project['citation_style'], base.project.citationStyle),
     },
     goals: {},

@@ -46,6 +46,8 @@ function elementLines(text: string): number[] {
 }
 
 export function parseCslJson(text: string): CslJsonFile {
+  // A file with nothing in it has no works, and nothing is wrong with it.
+  if (text.replace(/^\uFEFF/, '').trim() === '') return { items: [], problems: [] }
   let data: unknown
   try {
     data = JSON.parse(text.replace(/^\uFEFF/, ''))

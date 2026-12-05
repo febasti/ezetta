@@ -88,6 +88,13 @@ describe('parseManifest', () => {
       '/home/me/b.bib',
     ])
 
+    // A project file from before the entry was always written means the project's `library.bib`;
+    // a new project has a file of CSL data, and says so.
+    const old = parseOk('[project]\nversion = 1\ntitle = "X"\n')
+    expect(old.manifest.project.bibliography).toEqual(['library.bib'])
+    expect(defaultManifest('Neu').project.bibliography).toEqual(['library.json'])
+    expect(serializeManifest(defaultManifest('Neu'))).toContain('bibliography = "library.json"')
+
     // None at all is kept as none: the project's own file does not come back by itself.
     const none = parseOk('[project]\nversion = 1\ntitle = "X"\nbibliography = []\n')
     expect(none.manifest.project.bibliography).toEqual([])
