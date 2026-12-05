@@ -402,6 +402,47 @@ describe('the entries of the editor', () => {
     expect(style['title_page_author']!['text_case']).toBe('normal')
     expect(style['heading_2']!['text_case']).toBe('lower')
   })
+  it('set the title page in a box: its distances are the page’s margins until it has its own', () => {
+    const { style, problems } = resolveStyle({
+      element: {
+        page: { margin_top: '12%', margin_inside: '3cm' },
+        title_page: { margin_inside: '0%', fill: '#102030', padding: '8%', border_left: true },
+      },
+    })
+    expect(problems).toEqual([])
+    expect(style['title_page']).toMatchObject({
+      margin_top: '12%',
+      margin_inside: '0%',
+      fill: '#102030',
+      padding: '8%',
+      border_left: true,
+      border_right: false,
+      text_block: 'full',
+      space_below: '0pt',
+    })
+    // The lines of the box have a look only while a side has one; the box has no gap to the text
+    // beside the padding.
+    const box = elementById('title_page')!
+    expect(box.props).not.toContain('border_gap')
+    expect(isShown('border_color', { ...style['title_page'] })).toBe(true)
+    expect(isShown('border_color', { ...style['title_page'], border_left: false })).toBe(false)
+  })
+  it('give each part of the title page a place: at the top unless it says another', () => {
+    for (const id of SUB_ELEMENTS['title_page']!)
+      expect(elementById(id)!.props, id).toContain('zone')
+    const { style, problems } = resolveStyle({
+      element: { title_page_title: { zone: 'middle' }, title_page_date: { zone: 'bottom' } },
+    })
+    expect(problems).toEqual([])
+    expect(SUB_ELEMENTS['title_page']!.map((id) => style[id]!['zone'])).toEqual([
+      'middle',
+      'top',
+      'top',
+      'bottom',
+    ])
+    expect(checkValue(PROPS['zone']!, 'side')).toBeNull()
+    expect(checkValue(PROPS['text_block']!, 'center')).toBe('center')
+  })
   it('give each level of heading a ground, and its padding only with one', () => {
     for (const id of ['heading_1', 'heading_2', 'heading_3', 'heading_4']) {
       expect(elementById(id)!.props, id).toEqual(expect.arrayContaining(['fill', 'padding']))

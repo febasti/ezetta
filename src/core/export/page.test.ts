@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentStyle, pageGeometry, paperCm, withPage } from './page'
+import { documentStyle, pageGeometry, paperCm, titleBoxGeometry, withPage } from './page'
 import { checkPageSize } from './paper'
 import { parseStyle } from './style'
 
@@ -131,5 +131,54 @@ describe('where the text stands on the page', () => {
     // Notes stand beside the text only with one column.
     const columns = pageGeometry({ ...style, page: { ...style['page'], columns: '2' } })
     expect(columns.notes).toBe(0)
+  })
+})
+
+describe('the box of the title page', () => {
+  const PAGE =
+    '[element.page]\npaper = "a4"\nmargin_top = "10%"\nmargin_bottom = "3cm"\nmargin_inside = "20%"\nmargin_outside = "10mm"\n'
+  const box = (values = '', binding: string | null = null) =>
+    titleBoxGeometry(styleOf(`${PAGE}[element.title_page]\n${values}`), binding)
+
+  it('is the text area until the template says how far it is from the page’s edges', () => {
+    const g = box()
+    expect([g.top, g.bottom, g.inside, g.outside].map((n) => Number(n.toFixed(2)))).toEqual([
+      2.97, 3, 4.2, 1,
+    ])
+    expect(g.text).toBeCloseTo(21 - 4.2 - 1)
+  })
+
+  it('takes each distance as a length or a share of the page, down to nothing', () => {
+    const g = box(
+      'margin_top = "0%"\nmargin_bottom = "5%"\nmargin_inside = "0"\nmargin_outside = "2cm"',
+    )
+    expect(g.top).toBe(0)
+    expect(g.bottom).toBeCloseTo(1.485)
+    expect(g.inside).toBe(0)
+    expect(g.outside).toBe(2)
+    // A distance below nothing is nothing.
+    expect(box('margin_top = "-2cm"').top).toBe(0)
+  })
+
+  it('keeps clear of the binding, and has no column of notes and one column', () => {
+    const style = styleOf(
+      `${PAGE}columns = "2"\n[element.footnote]\nplacement = "margin"\nmargin_width = "20%"\n[element.title_page]\nmargin_inside = "0%"\nmargin_outside = "0%"`,
+    )
+    const g = titleBoxGeometry(style, '1cm')
+    expect(g.binding).toBe(1)
+    expect(g.notes).toBe(0)
+    expect(g.columns).toBe(1)
+    expect(g.text).toBeCloseTo(20)
+  })
+
+  it('is the text area in a direction where it would leave less than a fifth of the page', () => {
+    const narrow = box('margin_inside = "50%"\nmargin_outside = "31%"\nmargin_top = "40%"')
+    expect(narrow.inside).toBeCloseTo(4.2)
+    expect(narrow.outside).toBeCloseTo(1)
+    // Down, the box is still a good share of the page: it is kept.
+    expect(narrow.top).toBeCloseTo(11.88)
+    const low = box('margin_top = "45%"\nmargin_bottom = "45%"')
+    expect(low.top).toBeCloseTo(2.97)
+    expect(low.bottom).toBeCloseTo(3)
   })
 })

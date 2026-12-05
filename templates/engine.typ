@@ -1242,41 +1242,113 @@
 
   // Title page, contents, lists: the front matter has roman page numbers, the text starts at 1.
   if title-page {
-    set page(numbering: none, header: none, footer: none)
+    // Everything on the title page stands in one box. Its edges are counted from the page's edges
+    // (unset, a distance is the page's margin, so the box is the text area); it is the page's text
+    // area for this one page, so that a ground reaches as far as the box does. A box that would
+    // leave less than a fifth of the page is the text area instead.
+    let tp = style.title_page
+    let edge(value, whole) = calc.max(0pt, fixed(value, whole))
+    let (box-top, box-bottom) = (edge(tp.margin_top, page-height), edge(tp.margin_bottom, page-height))
+    let (box-inside, box-outside) = (edge(tp.margin_inside, page-width) + binding, edge(tp.margin_outside, page-width))
+    if box-top + box-bottom > page-height * 80% { (box-top, box-bottom) = (margin-top, margin-bottom) }
+    if box-inside + box-outside > page-width * 80% { (box-inside, box-outside) = (inside, margin-outside) }
+    set page(
+      numbering: none,
+      header: none,
+      footer: none,
+      margin: if facing {
+        (top: box-top, bottom: box-bottom, inside: box-inside, outside: box-outside)
+      } else {
+        (top: box-top, bottom: box-bottom, left: box-inside, right: box-outside)
+      },
+    )
     show: unjustified
     // The lines of the title page are not paragraphs of the text: none of them is indented.
     set par(first-line-indent: 0pt)
-    let part(c, content) = align(align-of(c.align), text(..text-args(c), cased(c.text_case, content)))
-    v(style.title_page.space_above)
-    part(style.title_page_title, meta.title)
+    // The parts in the order they are printed, each with where it stands (the top, the middle or
+    // the bottom of the box) and the space above it, which is the distance to the part before it
+    // in the same place: the first there has none.
+    let plain(c, content) = text(..text-args(c), cased(c.text_case, content))
+    let entry(c, content, gap: none) = (zone: c.zone, gap: gap, body: align(align-of(c.align), plain(c, content)), plain: plain(c, content))
+    let parts = (entry(style.title_page_title, meta.title),)
     if meta.at("subtitle", default: "") != "" {
-      v(style.title_page_subtitle.above)
-      part(style.title_page_subtitle, meta.at("subtitle"))
+      parts.push(entry(style.title_page_subtitle, meta.at("subtitle"), gap: style.title_page_subtitle.above))
     }
     let authors = meta.at("authors", default: ())
     if authors.len() == 1 and authors.first().affiliation == "" {
-      v(style.title_page_author.above)
-      part(style.title_page_author, author)
+      parts.push(entry(style.title_page_author, author, gap: style.title_page_author.above))
     } else if authors.len() > 0 {
       // Several authors, or an affiliation: a line each, the affiliation below the name.
-      v(style.title_page_author.above)
-      part(style.title_page_author, for (i, a) in authors.enumerate() {
+      parts.push(entry(style.title_page_author, for (i, a) in authors.enumerate() {
         if i > 0 { linebreak() }
         a.name
         if a.affiliation != "" {
           linebreak()
           text(size: 0.85em, a.affiliation)
         }
-      })
+      }, gap: style.title_page_author.above))
     } else if author != "" {
-      v(style.title_page_author.above)
-      part(style.title_page_author, author)
+      parts.push(entry(style.title_page_author, author, gap: style.title_page_author.above))
     }
-    v(style.title_page_date.above)
-    part(style.title_page_date, meta.at("date_text", default: datetime.today().display("[day].[month].[year]")))
+    parts.push(entry(style.title_page_date, meta.at("date_text", default: datetime.today().display("[day].[month].[year]")), gap: style.title_page_date.above))
     if meta.at("version", default: "") != "" {
-      part(style.title_page_date, [Version #meta.version])
+      parts.push(entry(style.title_page_date, [Version #meta.version]))
     }
+    // The lines of the box are drawn inside its edge, and the text keeps the padding from them.
+    let weight = calc.max(0pt, fixed(tp.border_thickness, 0pt))
+    let side(on) = if on { (paint: tp.border_color, thickness: weight) } else { none }
+    let lined = tp.border_top or tp.border_bottom or tp.border_left or tp.border_right
+    let padding = calc.max(0pt, fixed(tp.padding, page-width))
+    let inset(on) = padding + if on { weight } else { 0pt }
+    let (inset-top, inset-bottom) = (inset(tp.border_top), inset(tp.border_bottom))
+    let (inset-left, inset-right) = (inset(tp.border_left), inset(tp.border_right))
+    layout(outer => {
+      let room = (width: outer.width - inset-left - inset-right, height: outer.height - inset-top - inset-bottom)
+      // A space down is a length or a share of the room the box leaves the text.
+      let down(value) = fixed(value, room.height)
+      // The text is as wide as the box, or as wide as its longest line and stands at a side of the
+      // box or in its middle; where each part's lines stand is said inside that width.
+      let width = if tp.text_block == "full" { room.width } else {
+        calc.min(room.width, calc.max(..parts.map(p => measure(width: room.width, p.plain).width)) + 0.01pt)
+      }
+      let across = if tp.text_block == "full" { left } else { align-of(tp.text_block) }
+      let stack-of(zone, lead: 0pt) = {
+        let mine = parts.filter(p => p.zone == zone)
+        if mine.len() == 0 { none } else {
+          block(width: width, {
+            if lead != 0pt { v(lead) }
+            for (i, p) in mine.enumerate() {
+              if i > 0 and p.gap != none { v(down(p.gap)) }
+              p.body
+            }
+          })
+        }
+      }
+      let (top-part, middle-part, bottom-part) = (stack-of("top", lead: down(tp.space_above)), stack-of("middle"), stack-of("bottom"))
+      let high(it) = if it == none { 0pt } else { measure(it).height }
+      let below = calc.max(0pt, down(tp.space_below))
+      // The box holds its text: where the text is higher than the box, the box grows downwards.
+      let height = calc.max(room.height, high(top-part) + high(middle-part) + high(bottom-part) + below)
+      // The middle is the middle of the box, as far as the top and the bottom leave it room there.
+      let middle-at = calc.min(
+        calc.max((height - high(middle-part)) / 2, high(top-part)),
+        calc.max(height - below - high(bottom-part) - high(middle-part), high(top-part)),
+      )
+      block(width: 100%, height: height + inset-top + inset-bottom, fill: tp.fill, breakable: false, {
+        if lined {
+          place(dx: weight / 2, dy: weight / 2, rect(
+            width: 100% - weight,
+            height: 100% - weight,
+            stroke: (top: side(tp.border_top), bottom: side(tp.border_bottom), left: side(tp.border_left), right: side(tp.border_right)),
+          ))
+        }
+        pad(top: inset-top, bottom: inset-bottom, left: inset-left, right: inset-right, block(width: 100%, height: height, {
+          if top-part != none { place(top + across, top-part) }
+          if middle-part != none { place(top + across, dy: middle-at, middle-part) }
+          if bottom-part != none { place(top + across, dy: height - below - high(bottom-part), bottom-part) }
+        }))
+      })
+    })
     // The next page counts from the page before it, so a header on the first text page shows 1.
     counter(page).update(0)
     pagebreak()

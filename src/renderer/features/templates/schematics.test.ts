@@ -50,14 +50,40 @@ describe('the pictures of the template editor', () => {
     expect(pageBox(geometry({}, '1cm'), true, 176, 224).bind).toBeGreaterThan(0)
   })
 
+  it('draw the distances of the title page’s box as they are, down to nothing', () => {
+    const exact = (margin: string) =>
+      pageBox(geometry({ margin_inside: margin }), false, 176, 224, true).inside
+    expect(exact('0cm')).toBe(0)
+    expect(exact('10%')).toBeGreaterThan(exact('2%'))
+    // Never the whole page: something of the box is left to see.
+    const box = pageBox(geometry({ margin_inside: '95%' }), false, 176, 224, true)
+    expect(box.inside).toBeLessThan(box.pw)
+  })
+
+  it('set the box of the title page, its lines, then the text, and each part’s place before its values', () => {
+    const title = panelLayout(ELEMENTS.find((e) => e.id === 'title_page')!)
+    expect(title.groups.map((g) => g.id)).toEqual(['title_box', 'border', 'title_text'])
+    expect(title.groups[0]!.ids).toEqual([
+      'margin_top',
+      'margin_bottom',
+      'margin_inside',
+      'margin_outside',
+      'fill',
+      'padding',
+    ])
+    expect(title.lead).toEqual([])
+    const lead = (id: string) => panelLayout(ELEMENTS.find((e) => e.id === id)!).lead
+    expect(lead('title_page_title')).toEqual(['zone', 'align'])
+    expect(lead('title_page_author')).toEqual(['zone', 'above', 'align'])
+  })
+
   it('leave every property of every element in the panel exactly once', () => {
     for (const element of ELEMENTS) {
-      const { groups, lines, gap, head } = panelLayout(element)
+      const { groups, lines, lead } = panelLayout(element)
       const shown = [
         ...groups.flatMap((g) => g.ids),
         ...lines.flatMap((l) => [l.toggle, ...l.fields]),
-        ...(gap ? [gap] : []),
-        ...(head ? [head] : []),
+        ...lead,
       ]
       // The paper is the document's: its setup has it, the template's page does not.
       const own = element.props.filter(

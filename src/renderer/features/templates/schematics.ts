@@ -68,15 +68,24 @@ export interface PageBox {
   gap: number
 }
 
-export function pageBox(page: PageGeometry, facing: boolean, maxW: number, maxH: number): PageBox {
+export function pageBox(
+  page: PageGeometry,
+  facing: boolean,
+  maxW: number,
+  maxH: number,
+  /** The margins as they are, down to nothing: the box of the title page may reach the page's edge. */
+  exact = false,
+): PageBox {
   const count = facing ? 2 : 1
   const r = Math.min(2.5, Math.max(0.4, page.width / page.height))
   const ph = Math.round(Math.min(maxH, maxW / (count * r)))
   const pw = Math.round(ph * r)
   /** A margin of `value` out of `total` centimetres on a side of `size` pixels. */
   const side = (value: number, total: number, size: number): number => {
+    const share = Math.round((value / total) * size)
+    if (exact) return Math.min(Math.round(size * 0.8), Math.max(0, share))
     const most = Math.round(size * 0.3)
-    return Math.min(most, Math.max(Math.min(6, most), Math.round((value / total) * size)))
+    return Math.min(most, Math.max(Math.min(6, most), share))
   }
   return {
     count,
@@ -107,45 +116,36 @@ export interface PanelGroup {
 }
 
 /**
- * The parts of an element that stand one under another on the page (the title page: the title, the
- * subtitle, the author, the date) are shown in that order, the space between two of them as a gap
- * between their settings: the property, by part, that is that space.
+ * The values of an element set before its sections, each a row: for a part of the title page, where
+ * on the page it stands (at the top, in the middle or at the bottom of the box), the space above it
+ * and where its lines stand.
  */
-export const GAPS: Readonly<Record<string, string>> = {
-  title_page: 'space_above',
-  title_page_subtitle: 'above',
-  title_page_author: 'above',
-  title_page_date: 'above',
+export const LEADS: Readonly<Record<string, readonly string[]>> = {
+  title_page_title: ['zone', 'align'],
+  title_page_subtitle: ['zone', 'above', 'align'],
+  title_page_author: ['zone', 'above', 'align'],
+  title_page_date: ['zone', 'above', 'align'],
 }
 
-/** The value set beside an element's name, by element: where a part of the title page stands. */
-export const HEADS: Readonly<Record<string, string>> = {
-  title_page_title: 'align',
-  title_page_subtitle: 'align',
-  title_page_author: 'align',
-  title_page_date: 'align',
-}
+/** The sections of the title page in their order: the box, its lines, then the text in it. */
+const TITLE_ORDER = ['title_box', 'border', 'title_text']
 
 const LINE_IDS = new Set(LINE_SECTIONS.flatMap((section) => [section.toggle, ...section.fields]))
 
 /**
  * The properties of an element in groups: the sections in their order, a last group for what no
- * section names, and the lines of a heading on their own. The space above a part of the title page and
- * where it stands are set beside its name, so they leave the rows: every property is shown exactly
- * once.
+ * section names, and the lines of a heading on their own. What a part of the title page sets
+ * before its sections (`LEADS`) leaves the rows: every property is shown exactly once.
  */
 export function panelLayout(el: ElementDef): {
   groups: PanelGroup[]
   lines: (typeof LINE_SECTIONS)[number][]
   titled: boolean
-  /** The space above the element, drawn as a gap before it (the parts of the title page). */
-  gap?: string
-  /** The value set beside the element's name (where a part of the title page stands). */
-  head?: string
+  /** The values set before the sections, in their order. */
+  lead: readonly string[]
 } {
-  const gap = GAPS[el.id]
-  const head = HEADS[el.id]
-  const placed = new Set([...(gap ? [gap] : []), ...(head ? [head] : [])])
+  const lead = (LEADS[el.id] ?? []).filter((id) => el.props.includes(id))
+  const placed = new Set(lead)
   // The paper is the document's: it is set in its setup, not in a template.
   const plain = el.props.filter(
     (id) => !LINE_IDS.has(id) && !(el.id === 'page' && DOCUMENT_PAGE_PROPS.includes(id)),
@@ -172,6 +172,9 @@ export function panelLayout(el: ElementDef): {
     groups.sort((a, b) => Number(b.id === 'running') - Number(a.id === 'running'))
   // The look of a list's bullets follows the choice of them, which is in the list's group.
   if (el.id === 'list') groups.sort((a, b) => Number(a.id === 'marker') - Number(b.id === 'marker'))
+  // The lines of the title page's box belong to the box: they follow it, before the text's values.
+  if (el.id === 'title_page')
+    groups.sort((a, b) => TITLE_ORDER.indexOf(a.id) - TITLE_ORDER.indexOf(b.id))
   // The space around a list is drawn in the list's own picture, with its other distances: one
   // section holds them all.
   const around = groups.findIndex((group) => group.id === 'arrangement')
@@ -182,11 +185,5 @@ export function panelLayout(el: ElementDef): {
   }
   const lines = LINE_SECTIONS.filter((section) => el.props.includes(section.toggle))
   // Titles over the groups only help when there is more than one group.
-  return {
-    groups,
-    lines,
-    titled: groups.length + lines.length > 1,
-    ...(gap ? { gap } : {}),
-    ...(head ? { head } : {}),
-  }
+  return { groups, lines, titled: groups.length + lines.length > 1, lead }
 }

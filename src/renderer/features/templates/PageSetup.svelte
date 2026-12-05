@@ -15,6 +15,10 @@
    * choices that change the whole page, the pages' layout and the columns, are in a row over it, and the
    * space between the columns is set under the choice of them. The binding offset of the document, which
    * is set elsewhere, shows as a hatched strip at the inner edge.
+   *
+   * The title page is drawn with it too (`TitlePage.svelte`): one page, the right-hand one, whose
+   * bands are the distances of the title page's box to the page's edges, as they are (down to
+   * nothing), and what stands in the box in place of the columns of text (`area`).
    */
   interface Props {
     element: ElementDef
@@ -26,8 +30,23 @@
     control: Snippet<[ElementDef, string]>
     /** The value whose row of the panel is pointed at or has the focus, to mark it on the page. */
     hot?: string | null
+    /** One page only, the right-hand one of two that face each other: the title page. */
+    alone?: boolean
+    /** The margins as they are, down to nothing and up to most of the page. */
+    exact?: boolean
+    /** What stands where the text does, in place of its columns. */
+    area?: Snippet
   }
-  let { element, page: geometry, facing, control, hot: outer = null }: Props = $props()
+  let {
+    element,
+    page: geometry,
+    facing,
+    control,
+    hot: outer = null,
+    alone = false,
+    exact = false,
+    area,
+  }: Props = $props()
 
   const lang = $derived(i18n.locale)
   const name = (id: string): string => propLabel(element.id, PROPS[id]!, lang)
@@ -35,11 +54,11 @@
   let over = $state<string | null>(null)
   const hot = $derived(over ?? outer)
 
-  const box = $derived(pageBox(geometry, facing, 176, 224))
+  const box = $derived(pageBox(geometry, facing && !alone, 176, 224, exact))
   /** Each page: which side its inner edge is on, and the room it leaves the text on each side. */
   const pages = $derived(
     Array.from({ length: box.count }, (_, i) => {
-      const innerLeft = !(facing && i === 0)
+      const innerLeft = box.count === 1 || i === 1
       return {
         innerLeft,
         marked: i === box.count - 1,
@@ -114,14 +133,25 @@
                   : 'right'}: 0; width: {box.bind}px"
               ></span>
             {/if}
-            <!-- The text, in its columns. -->
-            <div
-              class="text"
-              style="top: {box.top}px; bottom: {box.bottom}px; left: {page.left}px; right: {page.right}px; grid-template-columns: repeat({box.columns}, 1fr); column-gap: {box.gap}px"
-            >
-              {#each Array.from({ length: box.columns }, (_, c) => c) as c (c)}<span class="column"
-                ></span>{/each}
-            </div>
+            {#if area}
+              <!-- What stands where the text does. -->
+              <div
+                class="area"
+                style="top: {box.top}px; bottom: {box.bottom}px; left: {page.left}px; right: {page.right}px"
+              >
+                {@render area()}
+              </div>
+            {:else}
+              <!-- The text, in its columns. -->
+              <div
+                class="text"
+                style="top: {box.top}px; bottom: {box.bottom}px; left: {page.left}px; right: {page.right}px; grid-template-columns: repeat({box.columns}, 1fr); column-gap: {box.gap}px"
+              >
+                {#each Array.from({ length: box.columns }, (_, c) => c) as c (c)}<span
+                    class="column"
+                  ></span>{/each}
+              </div>
+            {/if}
             {#if box.columns > 1}
               <span
                 class="band gap"
@@ -261,6 +291,10 @@
   .text {
     position: absolute;
     display: grid;
+  }
+  .area {
+    position: absolute;
+    display: flex;
   }
   .column {
     display: block;

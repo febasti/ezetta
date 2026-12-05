@@ -58,6 +58,7 @@
   import TypeSpecimen from './TypeSpecimen.svelte'
   import EpigraphPage from './EpigraphPage.svelte'
   import DividerPage from './DividerPage.svelte'
+  import TitlePage from './TitlePage.svelte'
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import Section from '../../ui/kit/Section.svelte'
   import Segmented from '../../ui/kit/Segmented.svelte'
@@ -207,6 +208,7 @@
   /** The picture a section starts with, by element and section: what its values are about, drawn. */
   const FIGURES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     margins: { page: 'page' },
+    title_box: { title_page: 'title' },
     arrangement: {
       body: 'paragraph',
       heading: 'heading',
@@ -726,6 +728,17 @@
         control={tag}
         hot={hotIn(element)}
       />
+    {:else if kind === 'title'}
+      <TitlePage
+        {element}
+        {values}
+        resolved={editor.resolved}
+        binding={editor.profile?.binding ?? null}
+        facing={facing(element)}
+        control={tag}
+        hot={hotIn(element)}
+        emCm={bodyCm()}
+      />
     {:else if kind === 'paragraph'}
       <ParagraphSetup {element} {values} control={tag} />
     {:else if kind === 'heading'}
@@ -999,11 +1012,10 @@
         </p>
       {/if}
       {#each members as member, index (member.id)}
-        {@const { gap, head } = panelLayout(member)}
-        {@const spaced = gap !== undefined && isShown(gap, valuesOf(member))}
+        {@const lead = panelLayout(member).lead.filter((id) => isShown(id, valuesOf(member)))}
         <!-- A part of the element (a caption, a part of the title page) follows it under a
-             hairline and its name, with its own sections: always there, as every section is. The
-             space above a part and where it stands are its first rows. -->
+             hairline and its name, with its own sections: always there, as every section is. Where
+             a part of the title page stands and the space above it are its first rows. -->
         {#if index > 0}
           <div class="sub-head">
             <h3 class="sub">{member[lang]}</h3>
@@ -1011,10 +1023,9 @@
             <PlaceStepper element={member.id} name={member[lang]} />
           </div>
         {/if}
-        {#if spaced || (index > 0 && head)}
+        {#if lead.length > 0}
           <div class="rows lead">
-            {#if spaced}{@render row(member, gap!)}{/if}
-            {#if index > 0 && head}{@render row(member, head)}{/if}
+            {#each lead as id (id)}{@render row(member, id)}{/each}
           </div>
         {/if}
         {@render sections(member)}

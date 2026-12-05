@@ -164,6 +164,17 @@ const VALUE_LABELS: Record<string, Record<string, { de: string; en: string }>> =
     custom: { de: 'Eigenes Zeichen', en: 'A mark of your own' },
     space: { de: 'Nur Abstand', en: 'Space only' },
   },
+  zone: {
+    top: { de: 'Oben', en: 'Top' },
+    middle: { de: 'Mitte', en: 'Middle' },
+    bottom: { de: 'Unten', en: 'Bottom' },
+  },
+  text_block: {
+    full: { de: 'So breit wie die Fläche', en: 'As wide as the box' },
+    left: { de: 'Schmal, links', en: 'Narrow, at the left' },
+    center: { de: 'Schmal, in der Mitte', en: 'Narrow, in the middle' },
+    right: { de: 'Schmal, rechts', en: 'Narrow, at the right' },
+  },
   line_above_style: LINE_STYLE_LABELS,
   line_below_style: LINE_STYLE_LABELS,
   divider_style: LINE_STYLE_LABELS,
@@ -568,6 +579,9 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('column_gap', 'length', 'Spaltenabstand', 'Column gap'),
     prop('span_columns', 'bool', 'Über alle Spalten', 'Across all columns'),
     prop('space_above', 'length', 'Abstand oben', 'Space at the top'),
+    prop('space_below', 'length', 'Abstand unten', 'Space at the bottom'),
+    prop('zone', 'enum', 'Bereich', 'Zone', ['top', 'middle', 'bottom']),
+    prop('text_block', 'enum', 'Textblock', 'Text block', ['full', 'left', 'center', 'right']),
     prop('indent', 'length', 'Einzug', 'Indent'),
   ].map((p) => [p.id, p]),
 )
@@ -829,6 +843,19 @@ const BORDER_PROPS = [
   'border_gap',
 ]
 const DIVIDER_PROPS = idsOf([DIVIDER])
+/** The lines around the box of the title page: the sides and one look, at the box's own edge. */
+const TITLE_BORDER_PROPS = BORDER_PROPS.filter((id) => id !== 'border_gap')
+/** The type and the alignment of a part of the title page. */
+const TITLE_PART = [
+  'font',
+  'size',
+  'weight',
+  'italic',
+  'text_case',
+  'letter_spacing',
+  'color',
+  'align',
+] as const
 
 /**
  * How the editor groups the properties of an element: the type, the arrangement, numbering and
@@ -873,6 +900,20 @@ export const PROP_SECTIONS: readonly {
     only: ['terms'],
   },
   {
+    id: 'title_box',
+    de: 'Fläche',
+    en: 'Box',
+    props: ['margin_top', 'margin_bottom', 'margin_inside', 'margin_outside', 'fill', 'padding'],
+    only: ['title_page'],
+  },
+  {
+    id: 'title_text',
+    de: 'Text',
+    en: 'Text',
+    props: ['text_block', 'space_above', 'space_below'],
+    only: ['title_page'],
+  },
+  {
     id: 'type',
     de: 'Schrift',
     en: 'Type',
@@ -901,6 +942,7 @@ export const PROP_SECTIONS: readonly {
     de: 'Anordnung',
     en: 'Arrangement',
     props: [
+      'zone',
       'align',
       'justify',
       'hyphenate',
@@ -1705,26 +1747,56 @@ export const ELEMENTS: readonly ElementDef[] = [
     { underline: false },
   ),
   el('highlight', null, 'text', 'Markierung', 'Highlight', ['fill'], { fill: '#fff2a8' }),
-  el('title_page', null, 'title', 'Titelseite', 'Title page', ['space_above'], {
-    space_above: '6cm',
-  }),
+  // The title page: everything on it stands in one box, which is the text area unless it says how
+  // far it is from the page's edges (unset, a distance is the page's margin), and which can have a
+  // ground and a line on any side. The box has a top, a middle and a bottom, and each part says
+  // where it stands. The text is as wide as the box, or as wide as its longest line and then
+  // stands at the left, in the middle or at the right of the box.
   el(
-    'title_page_title',
-    'body',
+    'title_page',
+    'page',
     'title',
-    'Titel',
-    'Title',
-    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align'],
-    { size: '2.6em', weight: 'bold', align: 'center' },
+    'Titelseite',
+    'Title page',
+    [
+      'margin_top',
+      'margin_bottom',
+      'margin_inside',
+      'margin_outside',
+      'fill',
+      'padding',
+      ...TITLE_BORDER_PROPS,
+      'text_block',
+      'space_above',
+      'space_below',
+    ],
+    {
+      padding: '0pt',
+      border_top: false,
+      border_bottom: false,
+      border_left: false,
+      border_right: false,
+      border_color: '#000000',
+      border_thickness: '1pt',
+      text_block: 'full',
+      space_above: '6cm',
+      space_below: '0pt',
+    },
   ),
+  el('title_page_title', 'body', 'title', 'Titel', 'Title', [...TITLE_PART, 'zone'], {
+    size: '2.6em',
+    weight: 'bold',
+    align: 'center',
+    zone: 'top',
+  }),
   el(
     'title_page_subtitle',
     'body',
     'title',
     'Untertitel',
     'Subtitle',
-    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align', 'above'],
-    { size: '1.3em', align: 'center', above: '0.8em' },
+    [...TITLE_PART, 'zone', 'above'],
+    { size: '1.3em', align: 'center', zone: 'top', above: '0.8em' },
   ),
   el(
     'title_page_author',
@@ -1732,18 +1804,15 @@ export const ELEMENTS: readonly ElementDef[] = [
     'title',
     'Autorin oder Autor',
     'Author',
-    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align', 'above'],
-    { size: '1.2em', align: 'center', above: '3em' },
+    [...TITLE_PART, 'zone', 'above'],
+    { size: '1.2em', align: 'center', zone: 'top', above: '3em' },
   ),
-  el(
-    'title_page_date',
-    'body',
-    'title',
-    'Datum',
-    'Date',
-    ['font', 'size', 'weight', 'italic', 'text_case', 'letter_spacing', 'color', 'align', 'above'],
-    { size: '0.9em', align: 'center', above: '2em' },
-  ),
+  el('title_page_date', 'body', 'title', 'Datum', 'Date', [...TITLE_PART, 'zone', 'above'], {
+    size: '0.9em',
+    align: 'center',
+    zone: 'top',
+    above: '2em',
+  }),
 ]
 
 const BY_ID = new Map(ELEMENTS.map((e) => [e.id, e]))

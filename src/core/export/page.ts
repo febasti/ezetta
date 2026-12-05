@@ -151,3 +151,29 @@ export function pageGeometry(style: ResolvedStyle, binding: string | null = null
     line: (text - gap * (columns - 1)) / columns,
   }
 }
+
+/**
+ * The box of the title page as the engine sets it, in the shape of a page's geometry: everything on
+ * the title page stands in a box whose edges are counted from the page's edges (`title_page`'s
+ * distances, which are the page's margins where the template sets none, so the box is the text
+ * area). The binding takes its strip at the inner edge as on every page. A distance below nothing
+ * is nothing, and a box that would leave less than a fifth of the page in a direction is the text
+ * area in that direction.
+ */
+export function titleBoxGeometry(
+  style: ResolvedStyle,
+  binding: string | null = null,
+): PageGeometry {
+  const page = pageGeometry(style, binding)
+  const box = style['title_page'] ?? {}
+  const em = bodyEmCm(style)
+  const edge = (prop: string, whole: number): number =>
+    Math.max(0, lengthIn(box[prop], whole, em) ?? 0)
+  let [top, bottom] = [edge('margin_top', page.height), edge('margin_bottom', page.height)]
+  let [inside, outside] = [edge('margin_inside', page.width), edge('margin_outside', page.width)]
+  if (top + bottom > page.height * 0.8) [top, bottom] = [page.top, page.bottom]
+  if (inside + page.binding + outside > page.width * 0.8)
+    [inside, outside] = [page.inside, page.outside]
+  const text = page.width - inside - outside - page.binding
+  return { ...page, top, bottom, inside, outside, notes: 0, columns: 1, gap: 0, text, line: text }
+}

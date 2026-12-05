@@ -10,7 +10,7 @@ import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
 import { mergeSets, parseSets, setsToToml } from '@core/export/custom'
 import type { Sets } from '@core/export/custom'
-import { pageGeometry, withPage } from '@core/export/page'
+import { pageGeometry, titleBoxGeometry, withPage } from '@core/export/page'
 import type { PageChoice } from '@core/export/page'
 import { parseStyle } from '@core/export/style'
 import { resolveOptions } from '@core/export/template'
@@ -226,6 +226,54 @@ const VARIANTS: {
         preface: 'Dieses Buch ist aus Vorlesungen entstanden.\n\nEs will etwas anderes sein.',
         acknowledgements: 'Mein Dank gilt allen, die gelesen haben.',
       },
+    },
+  },
+  // The title page in a box: a ground over the whole page with the text narrow in its middle and
+  // the author at the foot; and a frame that keeps its distance from the page's edges.
+  {
+    name: 'titel-flaeche',
+    template: 'monographie',
+    options: { author: 'A. Autor', subtitle: 'Eine Untersuchung' },
+    sets: {
+      title_page: {
+        margin_top: '0%',
+        margin_bottom: '0%',
+        margin_inside: '0%',
+        margin_outside: '0%',
+        fill: '#1f3a5f',
+        padding: '12%',
+        text_block: 'center',
+        space_below: '4%',
+      },
+      title_page_title: { zone: 'middle', align: 'left', color: '#ffffff' },
+      title_page_subtitle: { zone: 'middle', align: 'left', color: '#ffffff' },
+      title_page_author: { zone: 'bottom', align: 'left', color: '#ffffff' },
+      title_page_date: { zone: 'bottom', align: 'left', color: '#ffffff' },
+    },
+  },
+  {
+    name: 'titel-rahmen',
+    template: 'bericht',
+    options: { author: 'A. Autor', subtitle: 'Eine Untersuchung' },
+    sets: {
+      title_page: {
+        margin_top: '8%',
+        margin_bottom: '8%',
+        margin_inside: '8%',
+        margin_outside: '8%',
+        padding: '1.5cm',
+        border_top: true,
+        border_bottom: true,
+        border_left: true,
+        border_right: true,
+        border_color: '#333333',
+        border_thickness: '1.5pt',
+        space_above: '0cm',
+      },
+      title_page_author: { zone: 'top', above: '0cm' },
+      title_page_title: { zone: 'middle' },
+      title_page_subtitle: { zone: 'middle' },
+      title_page_date: { zone: 'bottom' },
     },
   },
   {
@@ -1628,6 +1676,272 @@ describe.skipIf(!installed || !pinned)('the page of a document', () => {
     expect(rightEdge(share.pages[1]!, true)).toBeCloseTo(rightEdge(fixed.pages[1]!, true), 0)
     expect((21 - 4.2) * PT - rightEdge(share.pages[1]!, true)).toBeGreaterThanOrEqual(0)
     expect((21 - 4.2) * PT - rightEdge(share.pages[1]!, true)).toBeLessThan(9)
+  })
+})
+
+/** How far a group or a shape of a page is moved: `translate(x)`, `translate(x y)` or a matrix. */
+const offsetOf = (tag: string): [number, number] => {
+  const move = /translate\(([^\s)]+)(?: ([^\s)]+))?\)|matrix\((?:\S+ ){4}(\S+) ([^\s)]+)\)/.exec(
+    tag,
+  )
+  return move ? [Number(move[1] ?? move[3]), Number(move[2] ?? move[4] ?? 0)] : [0, 0]
+}
+
+/**
+ * A rectangle drawn on a page (a ground, a frame), found by one of its attributes: its corner and
+ * its size in points. A frame is drawn along the middle of its line.
+ */
+const drawnBox = (
+  svg: string,
+  attribute: string,
+): { x: number; y: number; width: number; height: number } | null => {
+  const stack: [number, number][] = []
+  let x = 0
+  let y = 0
+  for (const [tag] of svg.split('<defs>')[0]!.matchAll(/<g\b[^>]*>|<\/g>|<path\b[^>]*>/g)) {
+    if (tag === '</g>') {
+      const [dx, dy] = stack.pop()!
+      x -= dx
+      y -= dy
+    } else if (tag.startsWith('<g')) {
+      if (tag.endsWith('/>')) continue
+      const [dx, dy] = offsetOf(tag)
+      stack.push([dx, dy])
+      x += dx
+      y += dy
+    } else if (tag.includes(attribute)) {
+      const shape = /d="M 0 0v (\S+)h (\S+)v /.exec(tag)
+      if (!shape) continue
+      const [dx, dy] = offsetOf(tag)
+      return { x: x + dx, y: y + dy, width: Number(shape[2]), height: Number(shape[1]) }
+    }
+  }
+  return null
+}
+
+/** The lines of text on a page: the baseline of each and where its first and its last letter start, in points. */
+const textLines = (svg: string): { y: number; left: number; right: number }[] => {
+  const lines = new Map<number, { y: number; left: number; right: number }>()
+  const stack: [number, number][] = []
+  let x = 0
+  let y = 0
+  for (const [tag] of svg.split('<defs>')[0]!.matchAll(/<g\b[^>]*>|<\/g>|<use\b[^>]*>/g)) {
+    if (tag === '</g>') {
+      const [dx, dy] = stack.pop()!
+      x -= dx
+      y -= dy
+    } else if (tag.startsWith('<g')) {
+      if (tag.endsWith('/>')) continue
+      const [dx, dy] = offsetOf(tag)
+      stack.push([dx, dy])
+      x += dx
+      y += dy
+    } else {
+      const at = x + Number(/ x="([^"]+)"/.exec(tag)?.[1] ?? 0)
+      const line = lines.get(Math.round(y)) ?? { y, left: at, right: at }
+      lines.set(Math.round(y), {
+        y,
+        left: Math.min(line.left, at),
+        right: Math.max(line.right, at),
+      })
+    }
+  }
+  return [...lines.values()].sort((a, b) => a.y - b.y)
+}
+
+describe.skipIf(!installed || !pinned)('the box of the title page', () => {
+  const PT = 72 / 2.54
+  const GROUND = '#ddeeff'
+  /** The title page of a template with values of its own, and the box the app's sum gives it, in points. */
+  const titled = async (
+    name: string,
+    sets: Sets,
+    page: PageChoice = { facing: 'single' },
+    binding?: string,
+  ) => {
+    const template = 'monographie'
+    await exportPages({
+      name,
+      template,
+      options: { author: 'A. Autor', subtitle: 'Eine Untersuchung' },
+      page,
+      sets,
+      ...(binding ? { binding } : {}),
+    })
+    const { templates } = await loadTemplates(TEMPLATES)
+    const style = templates
+      .find((t) => t.info.id === template)!
+      .files.find((f) => f.path === 'style.toml')!.content
+    const merged = setsToToml(mergeSets(parseSets(style), sets))
+    const cm = titleBoxGeometry(withPage(parseStyle(merged).style, page), binding ?? null)
+    const left = (cm.inside + cm.binding) * PT
+    const top = cm.top * PT
+    return {
+      svg: svgPages.get(name)![0]!,
+      box: {
+        left,
+        top,
+        right: (cm.width - cm.outside) * PT,
+        bottom: (cm.height - cm.bottom) * PT,
+      },
+    }
+  }
+  const edges = (svg: string, attribute = `fill="${GROUND}"`) => {
+    const found = drawnBox(svg, attribute)!
+    return {
+      left: found.x,
+      top: found.y,
+      right: found.x + found.width,
+      bottom: found.y + found.height,
+    }
+  }
+  const near = (
+    found: Record<'left' | 'top' | 'right' | 'bottom', number>,
+    wanted: Record<'left' | 'top' | 'right' | 'bottom', number>,
+  ): void => {
+    for (const side of ['left', 'top', 'right', 'bottom'] as const)
+      expect(found[side], side).toBeCloseTo(wanted[side], 1)
+  }
+
+  it('is the text area until the template says how far it is from the page’s edges', async () => {
+    const { svg, box } = await titled('box-plain', { title_page: { fill: GROUND } })
+    near(edges(svg), box)
+    // Monographie on A4: a tenth of the page above the text.
+    expect(box.top).toBeCloseTo(2.97 * PT, 1)
+  })
+
+  it('stands as far from each edge as it says, a share of the page or a length', async () => {
+    const sets = {
+      title_page: {
+        fill: GROUND,
+        margin_top: '10%',
+        margin_bottom: '4cm',
+        margin_inside: '5%',
+        margin_outside: '30%',
+      },
+    }
+    const { svg, box } = await titled('box-shares', sets)
+    near(edges(svg), box)
+    expect(box.left).toBeCloseTo(1.05 * PT, 1)
+    expect(box.bottom).toBeCloseTo((29.7 - 4) * PT, 1)
+    // On another paper the shares are kept, the length is the length.
+    const small = await titled('box-shares-a5', sets, { paper: 'a5', facing: 'single' })
+    near(edges(small.svg), small.box)
+    expect(small.box.left).toBeCloseTo(0.74 * PT, 1)
+  })
+
+  it('reaches the page’s edges with distances of nothing, and keeps clear of the binding', async () => {
+    const whole = {
+      fill: GROUND,
+      margin_top: '0%',
+      margin_bottom: '0%',
+      margin_inside: '0%',
+      margin_outside: '0%',
+    }
+    const { svg } = await titled('box-whole', { title_page: whole })
+    near(edges(svg), { left: 0, top: 0, right: 21 * PT, bottom: 29.7 * PT })
+    // In a book the title page is a right-hand page: its inner edge is the left one.
+    const bound = await titled('box-bound', { title_page: whole }, { facing: 'facing' }, '1cm')
+    near(edges(bound.svg), bound.box)
+    expect(bound.box.left).toBeCloseTo(1 * PT, 1)
+  })
+
+  it('is the text area when its distances would leave less than a fifth of the page', async () => {
+    const { svg, box } = await titled('box-none', {
+      title_page: { fill: GROUND, margin_top: '50%', margin_bottom: '45%', margin_inside: '90%' },
+    })
+    near(edges(svg), box)
+    expect(box.top).toBeCloseTo(2.97 * PT, 1)
+  })
+
+  it('draws its lines inside its edge, on the sides that have one', async () => {
+    const { svg, box } = await titled('box-lines', {
+      title_page: {
+        margin_top: '8%',
+        margin_bottom: '8%',
+        margin_inside: '8%',
+        margin_outside: '8%',
+        border_top: true,
+        border_bottom: true,
+        border_left: true,
+        border_right: true,
+        border_color: '#123456',
+        border_thickness: '4pt',
+      },
+    })
+    // The line is drawn along its middle: half its weight inside the box's edge.
+    const frame = edges(svg, 'stroke="#123456"')
+    near(frame, {
+      left: box.left + 2,
+      top: box.top + 2,
+      right: box.right - 2,
+      bottom: box.bottom - 2,
+    })
+  })
+
+  it('has a top, a middle and a bottom, and each part says where it stands', async () => {
+    const { svg, box } = await titled('box-zones', {
+      title_page: { fill: GROUND, padding: '1cm', space_above: '0cm', space_below: '2cm' },
+      title_page_author: { zone: 'top', above: '0cm' },
+      title_page_title: { zone: 'middle' },
+      title_page_subtitle: { zone: 'middle' },
+      title_page_date: { zone: 'bottom' },
+    })
+    const lines = textLines(svg)
+    expect(lines).toHaveLength(4)
+    const [author, title, subtitle, date] = lines
+    // The author at the top, under the padding: its baseline a line below it.
+    expect(author!.y - (box.top + PT)).toBeGreaterThan(5)
+    expect(author!.y - (box.top + PT)).toBeLessThan(20)
+    // The title and the subtitle around the middle of the box.
+    const middle = (box.top + box.bottom) / 2
+    expect(title!.y).toBeLessThan(middle)
+    expect(subtitle!.y).toBeGreaterThan(middle)
+    expect(Math.abs((title!.y + subtitle!.y) / 2 - middle)).toBeLessThan(25)
+    // The date at the bottom: on the padding and the space under the text.
+    expect(box.bottom - 3 * PT - date!.y).toBeGreaterThanOrEqual(0)
+    expect(box.bottom - 3 * PT - date!.y).toBeLessThan(8)
+  })
+
+  it('sets the text as wide as its longest line where the template says so, at a side of the box or in its middle', async () => {
+    const narrow = (text_block: string) =>
+      titled(`box-block-${text_block}`, {
+        title_page: { fill: GROUND, text_block },
+        title_page_title: { align: 'left' },
+        title_page_subtitle: { align: 'left' },
+        title_page_author: { align: 'left' },
+        title_page_date: { align: 'left' },
+      })
+    const full = await narrow('full')
+    const center = await narrow('center')
+    const right = await narrow('right')
+    for (const { svg } of [full, center, right]) {
+      // Every part's lines start at one edge.
+      const lefts = textLines(svg).map((line) => line.left)
+      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(0.5)
+    }
+    const start = (svg: string): number => textLines(svg)[0]!.left
+    const reach = (svg: string): number => Math.max(...textLines(svg).map((line) => line.right))
+    expect(start(full.svg)).toBeCloseTo(full.box.left, 0)
+    // In the middle: as much room on the left as on the right (the last letter's width apart).
+    const before = start(center.svg) - center.box.left
+    const after = center.box.right - reach(center.svg)
+    expect(before).toBeGreaterThan(60)
+    expect(Math.abs(before - after)).toBeLessThan(30)
+    // At the right: the longest line ends at the box's edge.
+    expect(start(right.svg)).toBeGreaterThan(start(center.svg) + 60)
+    expect(right.box.right - reach(right.svg)).toBeLessThan(30)
+  })
+
+  it('holds its text: a box too low for it grows downwards', async () => {
+    const { svg, box } = await titled('box-grows', {
+      title_page: { fill: GROUND, margin_top: '40%', margin_bottom: '40%', space_above: '8cm' },
+    })
+    const ground = edges(svg)
+    expect(ground.top).toBeCloseTo(box.top, 1)
+    expect(ground.bottom).toBeGreaterThan(box.bottom + 2 * PT)
+    const last = textLines(svg).at(-1)!
+    expect(last.y).toBeLessThan(ground.bottom)
   })
 })
 

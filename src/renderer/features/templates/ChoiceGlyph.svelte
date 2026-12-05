@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * A choice of the template editor as a small picture, 22 × 16, in the colour of the text: where a
-   * caption stands, where a figure stands, the border of a code block, where the source of a block quote stands, the side of a block quote that has a line, where a translation stands, the rules of a table, the line above the footnotes, the
+   * caption stands, where a figure stands, the border of a code block, where the source of a block quote stands, the side of a block quote that has a line, where a translation stands, where a part of the title page stands, the rules of a table, the line above the footnotes, the
    * mark of a divider. The choices of the page (a
    * page upright or across, one page or two, the columns) are the app's icons instead, as wide. The
    * segmented control around it says the choice's name.
@@ -118,6 +118,17 @@
         <path class="stroke thin" d="M7.5 4.5h4.5M7.5 7h4.5M7.5 9.5h4.5M7.5 12h4.5" />
         <rect class="fill" x="13" y="4" width="2" height="5" rx="0.5" />
       {/if}
+    {:else if prop === 'zone'}
+      <!-- A part of the title page at the top, in the middle or at the bottom of the page. -->
+      <rect class="stroke faint" x="5.5" y="0.5" width="11" height="15" rx="1" />
+      <rect
+        class="fill"
+        x="7.5"
+        y={value === 'top' ? 2.5 : value === 'bottom' ? 11.5 : 7}
+        width="7"
+        height="2"
+        rx="0.5"
+      />
     {:else if prop === 'number_style'}
       <rect class="fill" x="3" y="3" width="4" height="4" rx="0.5" />
       <rect class="fill soft" x="9" y="4" width="10" height="2.5" rx="1" />

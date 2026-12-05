@@ -1602,6 +1602,57 @@ test('a value of a part is changed in the entry it is shown in', async () => {
   }
 })
 
+test('the title page stands in a box with a ground and lines, and each part at its top, in its middle or at its bottom', async () => {
+  const { app, page } = await open()
+  try {
+    await openEditor(page)
+    await makeCopy(page, 'Kasten')
+    const toml = () => readFile(style('kasten'), 'utf8').catch(() => '')
+    await choose(page, 'Titelseite')
+    const properties = editor(page).locator('.columns > .properties')
+    // The box, its lines, then the text in it; the picture of the page is the box's.
+    await expect(properties.locator('h4')).toContainText(['Fläche', 'Linien', 'Text'])
+    await expect(properties.locator('.figure .paper')).toHaveCount(1)
+
+    // Until it is set, a distance of the box is the page's margin, and can be taken from it again.
+    const top = properties.locator('#prop-title_page-margin_top')
+    await expect(top).toHaveValue('10')
+    await top.fill('0%')
+    await top.press('Tab')
+    await expect.poll(toml).toMatch(/\[element\.title_page\][^[]*margin_top = "0%"/)
+    await properties
+      .getByRole('button', { name: /^Zurück zu 10 ?% \(„Papier und Ränder“\)$/ })
+      .click()
+    await expect.poll(toml).not.toContain('margin_top')
+
+    // A ground, and a line at the left: its colour and weight come with the first side.
+    await setColor(page, 'prop-title_page-fill', '#1f3a5f')
+    const thickness = properties.locator('#prop-title_page-border_thickness')
+    await expect(thickness).toHaveCount(0)
+    await properties.locator('#prop-title_page-border_left').click()
+    await expect(thickness).toBeVisible()
+    await properties.getByLabel('Textblock').selectOption({ label: 'Schmal, in der Mitte' })
+    await expect.poll(toml).toMatch(/\[element\.title_page\][^[]*fill = "#1f3a5f"/)
+    await expect.poll(toml).toMatch(/\[element\.title_page\][^[]*border_left = true/)
+    await expect.poll(toml).toMatch(/\[element\.title_page\][^[]*text_block = "center"/)
+
+    // Each part says where it stands: the author at the bottom, shown in the picture too.
+    const places = properties.getByRole('radiogroup', { name: 'Bereich' })
+    await expect(places).toHaveCount(4)
+    await expect(places.nth(2).getByRole('radio', { name: 'Oben' })).toBeChecked()
+    await places.nth(2).getByRole('radio', { name: 'Unten' }).click()
+    await expect.poll(toml).toMatch(/\[element\.title_page_author\][^[]*zone = "bottom"/)
+    await expect(properties.locator('.figure .zone.bottom .bar')).toHaveCount(1)
+    await expect(properties.locator('.figure .zone.top .bar')).toHaveCount(3)
+
+    // The pages are set with it.
+    await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
+    await expect(editor(page).getByRole('alert')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the elements are in groups that open and close: the headings under one entry, the quotes in four kinds', async () => {
   const { app, page } = await open()
   try {
