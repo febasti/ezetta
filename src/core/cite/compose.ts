@@ -81,8 +81,13 @@ export function searchIn(
   return null
 }
 
-/** The place of a citation as its chip shows it: with the word of its kind, as written ("S. 7"). */
-export function placeText(supplement: string | null): string {
+/**
+ * The place of a citation as its chip shows it: with the word of its kind, as written ("S. 7").
+ * Here and below, `whole` is for a passage (a work cited by a short form): all the brackets hold
+ * is its place, as it is written, with no kind and no words after it.
+ */
+export function placeText(supplement: string | null, whole = false): string {
+  if (whole) return (supplement ?? '').trim()
   const located = readSupplement(supplement ?? '')
   if (located.locator === null) return ''
   return located.word ? `${located.word} ${located.locator}` : located.locator
@@ -93,11 +98,15 @@ export function placeText(supplement: string | null): string {
  * written (empty for a bare number, which is a page), and the place itself. The place is empty
  * when the brackets name none.
  */
-export function placeParts(supplement: string | null): {
+export function placeParts(
+  supplement: string | null,
+  whole = false,
+): {
   kind: LocatorKind
   word: string
   place: string
 } {
+  if (whole) return { kind: 'page', word: '', place: (supplement ?? '').trim() }
   const located = readSupplement(supplement ?? '')
   const kind = LOCATOR_KINDS.find((k) => k === located.label) ?? 'page'
   return { kind, word: located.word ?? '', place: located.locator ?? '' }
@@ -108,17 +117,17 @@ export function placeParts(supplement: string | null): {
  * without a word (a bare number) gets the page's word when it is no number, so that it is still
  * read as a place and not as words after the work.
  */
-export function placeUnder(word: string, place: string, language: string): string {
+export function placeUnder(word: string, place: string, language: string, whole = false): string {
   const text = place.trim()
-  if (text === '') return ''
+  if (text === '' || whole) return text
   const lead =
     word !== '' || readSupplement(text).locator === text ? word : kindWord('page', language)
   return lead === '' ? text : `${lead} ${text}`
 }
 
 /** The words after the place, from what the brackets hold. */
-export const afterText = (supplement: string | null): string =>
-  wordsAfter(readSupplement(supplement ?? ''))
+export const afterText = (supplement: string | null, whole = false): string =>
+  whole ? '' : wordsAfter(readSupplement(supplement ?? ''))
 
 /** What the brackets hold, from the place as it is typed and the words after it; null for nothing. */
 export function composeSupplement(place: string, after: string): string | null {

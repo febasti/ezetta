@@ -1,3 +1,4 @@
+import { passageText } from '../cite/passage'
 import type { BibEntry } from './bibtex'
 
 /**
@@ -43,11 +44,24 @@ export function yearText(entry: BibEntry, language: string): string {
   return entry.year ?? (language.startsWith('de') ? WORDS.de.noYear : WORDS.en.noYear)
 }
 
+/**
+ * How a work that is cited by a short form is named where no place stands: the short form, or the
+ * work's name where the short form is only the mark for the place.
+ */
+export const shortFormName = (entry: BibEntry, language: string): string =>
+  passageText(entry.shortForm ?? '', null) || authorText(entry, language)
+
 /** The chip's text for a work found in the library. (`none` prints nothing in the PDF, but the chip still names the work.) */
 export function chipText(
   entry: BibEntry,
   options: { language: string; form?: string | null; supplement?: string | null },
 ): string {
+  // A passage is its short form and its place, in every form: what the PDF prints.
+  if (entry.shortForm !== undefined)
+    return (
+      passageText(entry.shortForm, options.supplement ?? null) ||
+      shortFormName(entry, options.language)
+    )
   const author = authorText(entry, options.language)
   const year = yearText(entry, options.language)
   const supplement = options.supplement?.trim()
@@ -86,6 +100,12 @@ export function entryDetail(
 /** The line that tells a work apart in a list or a tooltip: authors, year, title. */
 export function entryLine(entry: BibEntry, language: string): string {
   const title = entry.title ?? ''
+  // A work that is cited by a short form has it first, then whose it is.
+  if (entry.shortForm !== undefined) {
+    const short = shortFormName(entry, language)
+    const whose = entry.authors.length + entry.editors.length > 0 ? authorText(entry, language) : ''
+    return [short, whose === short ? '' : whose, title].filter((part) => part !== '').join(' – ')
+  }
   return `${authorText(entry, language)} ${yearText(entry, language)}${title ? ` – ${title}` : ''}`
 }
 
@@ -95,6 +115,7 @@ export function matchesQuery(entry: BibEntry, query: string): boolean {
   if (words.length === 0) return true
   const haystack = [
     entry.key,
+    entry.shortForm ?? '',
     ...entry.authors.map((a) => `${a.family} ${a.given}`),
     ...entry.editors.map((a) => `${a.family} ${a.given}`),
     entry.year ?? '',

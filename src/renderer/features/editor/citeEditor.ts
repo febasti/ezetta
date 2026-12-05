@@ -134,6 +134,11 @@ type Row = { kind: 'missing' } | { kind: 'work'; entry: BibEntry }
 function createCiteEditor(view: EditorView): TooltipView {
   const labels = view.state.facet(citeLabelsFacet)!
   const config = () => view.state.facet(citeConfig)
+  /**
+   * True for a work that is cited by a short form: its citation is a passage, and all its brackets
+   * hold is the place, as it is written, with no kind and no words after it.
+   */
+  const whole = (key: string): boolean => config().lookup(key)?.shortForm !== undefined
 
   const dom = el('div', 'cm-cite-editor k-popover')
   dom.setAttribute('role', 'dialog')
@@ -290,7 +295,10 @@ function createCiteEditor(view: EditorView): TooltipView {
     return groupParts(doc(), members).map((part, index) => ({
       ...part,
       before: words[index]!.before,
-      supplement: composeSupplement(placeText(part.supplement), words[index]!.after),
+      supplement: composeSupplement(
+        placeText(part.supplement, whole(part.key)),
+        words[index]!.after,
+      ),
     }))
   }
 
@@ -422,7 +430,10 @@ function createCiteEditor(view: EditorView): TooltipView {
       const parts = works.map((part, index) => ({
         ...part,
         before: words[index]!.before,
-        supplement: composeSupplement(placeText(part.supplement), words[index]!.after),
+        supplement: composeSupplement(
+          placeText(part.supplement, whole(part.key)),
+          words[index]!.after,
+        ),
       }))
       unsaved.clear()
       typing.value = ''
@@ -482,8 +493,10 @@ function createCiteEditor(view: EditorView): TooltipView {
     const field_ = places[index]
     if (model.kind !== 'group' || !model.members[index] || !field_) return
     const member = model.members[index]
-    // A kind's word typed before the place ("V. 3") chooses the kind, and leaves the field.
-    const typed = typedKind(field_.value)
+    const passage = whole(member.key)
+    // A kind's word typed before the place ("V. 3") chooses the kind, and leaves the field. A
+    // passage has no kind: what is typed is its place.
+    const typed = passage ? null : typedKind(field_.value)
     if (typed) {
       kinds[index] = typed.kind
       kindWords[index] = typed.word
@@ -491,9 +504,9 @@ function createCiteEditor(view: EditorView): TooltipView {
     }
     // The space typed behind the kind's word is no part of the place.
     if (/^\s/.test(field_.value)) field_.value = field_.value.trimStart()
-    const after = held?.index === index ? held.after : afterText(member.supplement)
+    const after = held?.index === index ? held.after : afterText(member.supplement, passage)
     const supplement = composeSupplement(
-      placeUnder(kindWords[index] ?? '', field_.value, config().language),
+      placeUnder(kindWords[index] ?? '', field_.value, config().language, passage),
       after,
     )
     const result = updateCitation(doc(), member, { supplement })
@@ -627,7 +640,10 @@ function createCiteEditor(view: EditorView): TooltipView {
         place.addEventListener('focus', () => {
           const now = current()
           const member = now.kind === 'group' ? now.members[index] : undefined
-          held = { index, after: afterText(member?.supplement ?? null) }
+          held = {
+            index,
+            after: afterText(member?.supplement ?? null, member ? whole(member.key) : false),
+          }
           attend()
         })
         place.addEventListener('blur', () => {
@@ -692,7 +708,7 @@ function createCiteEditor(view: EditorView): TooltipView {
       // The place and its kind, as the sheet has them. Not what the writer is typing in.
       const place = places[index]!
       if (document.activeElement !== place) {
-        const parts = placeParts(citation.supplement)
+        const parts = placeParts(citation.supplement, whole(citation.key))
         place.value = parts.place
         if (parts.place !== '') {
           kinds[index] = parts.kind
@@ -703,13 +719,15 @@ function createCiteEditor(view: EditorView): TooltipView {
       kindLabels[index]!.textContent = kindWords[index] || kindWord(kind, cfg.language)
       kindSelects[index]!.value = kind
       subs[index]!.classList.toggle('placed', place.value !== '')
+      // A passage's place has no kind to choose.
+      subs[index]!.classList.toggle('whole', whole(citation.key))
     })
     // The words between the chips, as the sheet has them; not where the writer is typing them, and
     // not what the brackets read as words while a place is half typed.
     const words = gapTexts(
       members.map((c, index) => ({
         before: c.prefix ?? '',
-        after: held?.index === index ? held.after : afterText(c.supplement),
+        after: held?.index === index ? held.after : afterText(c.supplement, whole(c.key)),
       })),
     )
     wordFields().forEach((field_, index) => {
@@ -802,6 +820,11 @@ function createCiteEditor(view: EditorView): TooltipView {
   }
 
   function renderForm(model: Model): void {
+    // Passages alone have no author and no year to name: those forms are not offered.
+    const passages = model.kind === 'group' && model.members.every((member) => whole(member.key))
+    for (const option of formSelect.options)
+      if (option !== otherForm)
+        option.hidden = passages && (option.value === 'year' || option.value === 'author')
     if (model.kind !== 'group') {
       formSelect.value = pendingForm
       formSelect.setAttribute('aria-label', labels.form)

@@ -105,3 +105,20 @@ describe('the place in a chip', () => {
     }
   })
 })
+
+describe('the place of a passage', () => {
+  it('is all the brackets hold, as it is written: no kind, and no words after it', () => {
+    expect(placeText('Joh 3,16, mit Parallelen', true)).toBe('Joh 3,16, mit Parallelen')
+    expect(placeParts(' A 51/B 75 ', true)).toEqual({ kind: 'page', word: '', place: 'A 51/B 75' })
+    expect(afterText('1,5, dort mehr', true)).toBe('')
+    expect(placeText(null, true)).toBe('')
+  })
+
+  it('is written as it is typed, with no word of a kind before it', () => {
+    // A place that is no number would get the page's word in an ordinary citation.
+    expect(placeUnder('', 'Joh 3,16', 'de')).toBe('S. Joh 3,16')
+    expect(placeUnder('', ' Joh 3,16 ', 'de', true)).toBe('Joh 3,16')
+    expect(placeUnder('V.', '1,5', 'de', true)).toBe('1,5')
+    expect(placeUnder('', '  ', 'de', true)).toBe('')
+  })
+})

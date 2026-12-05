@@ -97,3 +97,14 @@ describe('referenceText', () => {
     expect(referenceText(bare, 'de')).toBe('Nur ein Titel. (o. J.).')
   })
 })
+
+describe('a work that is cited by a short form', () => {
+  it('has it before its reference, to be found by', () => {
+    const { entries } = readLibrary(
+      '@book{en, author={Aristoteles}, title={Nikomachische Ethik}, publisher={Clarendon}, address={Oxford}, year={1894}, shorthand={Arist. EN}}\n@book{bibel, title={Die Bibel}, year={2016}, shorthand={*}}',
+    )
+    expect(referenceText(entries[0]!, 'de')).toMatch(/^Arist\. EN = Aristoteles\. \(1894\)\. /)
+    // A short form that is only the mark for the place names nothing.
+    expect(referenceText(entries[1]!, 'de')).toMatch(/^Die Bibel/)
+  })
+})

@@ -209,6 +209,7 @@ const bibliographySchema = z
             })
             .strict()
             .optional(),
+          shortForm: z.string().optional(),
         })
         .strict(),
     ),

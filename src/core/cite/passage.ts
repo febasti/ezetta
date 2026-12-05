@@ -47,6 +47,12 @@ export function passagePieces(shortForm: string, place: string | null): Piece[] 
 const lookOf = ({ t: _, ...look }: Piece): string => JSON.stringify(look)
 const sameLook = (a: Piece, b: Piece): boolean => lookOf(a) === lookOf(b)
 
+/** The passage as text alone. */
+export const passageText = (shortForm: string, place: string | null): string =>
+  passagePieces(shortForm, place)
+    .map((piece) => piece.t)
+    .join('')
+
 /**
  * The form of a citation that holds passages. A citation of passages alone has three: the normal
  * one, as words of the sentence (`prose`, which the forms that name an author or a year are read

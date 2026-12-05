@@ -26,6 +26,11 @@ export interface BibEntry {
   container: string | null
   /** What a full reference needs beyond that, each field only when the file has it. */
   details?: BibDetails
+  /**
+   * The short form the work is cited by ("Hdt.", "KrV"), when it has one: a citation of it is a
+   * passage, which prints as the short form and the place (`core/cite/passage.ts`).
+   */
+  shortForm?: string
 }
 
 /** The fields of a full reference: where and how a work was published, and where to find it. */

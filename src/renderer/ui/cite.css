@@ -260,7 +260,8 @@
 .cm-cite-sub:not(.placed, .open) {
   background: color-mix(in srgb, var(--color-field) 50%, transparent);
 }
-.cm-cite-sub:not(.placed, .open) .cm-cite-sub-kind {
+.cm-cite-sub:not(.placed, .open) .cm-cite-sub-kind,
+.cm-cite-sub.whole .cm-cite-sub-kind {
   display: none;
 }
 .cm-cite-sub-kind {

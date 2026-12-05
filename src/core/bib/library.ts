@@ -3,6 +3,7 @@ import { bibProblems, withoutTags } from './bibtex'
 import type { CslDate, CslItem, CslName } from './csl'
 import { cslLibrary } from './csl'
 import { parseCslJson } from './cslJson'
+import { shortFormOf } from './shortForm'
 import type { BibSource } from './sources'
 
 /**
@@ -117,6 +118,7 @@ export function entryOf(item: CslItem): BibEntry {
     url: text(item['URL']),
   }
   const present = Object.entries(all).filter(([, value]) => value !== undefined)
+  const shortForm = shortFormOf(item)
   return {
     key: item.id,
     type,
@@ -127,6 +129,7 @@ export function entryOf(item: CslItem): BibEntry {
     title: text(item['title']) ?? null,
     container: container ?? publisher ?? null,
     ...(present.length > 0 ? { details: Object.fromEntries(present) as BibDetails } : {}),
+    ...(shortForm !== null ? { shortForm } : {}),
   }
 }
 

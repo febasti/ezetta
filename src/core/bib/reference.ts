@@ -1,3 +1,4 @@
+import { passageText } from '../cite/passage'
 import type { BibEntry, BibName } from './bibtex'
 
 /**
@@ -109,6 +110,9 @@ export function referencePieces(entry: BibEntry, languageTag: string): Piece[] {
   const out: Piece[] = []
   const plain = (text: string): void => void out.push({ text })
   const italic = (text: string): void => void out.push({ text, italic: true })
+  // A work that is cited by a short form is found by it: "Hdt. = Herodot …".
+  const short = entry.shortForm === undefined ? '' : passageText(entry.shortForm, null)
+  if (short !== '') plain(`${short} = `)
 
   const type = entry.type
   const isArticle = type === 'article' || (!!d.journal && !d.booktitle)

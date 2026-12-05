@@ -107,3 +107,36 @@ describe('entryDetail', () => {
     expect(bare).toMatchObject({ year: 'n.d.', title: 'smith2020', container: '' })
   })
 })
+
+describe('a work that is cited by a short form', () => {
+  const herodot = entry({
+    key: 'hdt',
+    type: 'classic',
+    authors: [{ family: 'Herodot', given: '', literal: true }],
+    year: null,
+    title: null,
+    container: null,
+    shortForm: 'Hdt.',
+  })
+  const bibel = entry({ key: 'bibel', authors: [], title: 'Die Bibel', shortForm: '* (LUT)' })
+
+  it('has a chip that says what the PDF prints: the short form and the place, in every form', () => {
+    expect(chipText(herodot, { language: 'de', supplement: ' 1,5 ' })).toBe('Hdt. 1,5')
+    for (const form of ['prose', 'year', 'author', 'none'])
+      expect(chipText(herodot, { language: 'de', form, supplement: '1,5' })).toBe('Hdt. 1,5')
+    expect(chipText(bibel, { language: 'de', supplement: 'Joh 3,16' })).toBe('Joh 3,16 (LUT)')
+    // Without a place the work is named by its short form, or by its name where that is only a mark.
+    expect(chipText(herodot, { language: 'de' })).toBe('Hdt.')
+    expect(chipText(bibel, { language: 'de' })).toBe('(LUT)')
+    expect(
+      chipText(entry({ authors: [], title: 'Die Bibel', shortForm: '*' }), { language: 'de' }),
+    ).toBe('Die Bibel')
+  })
+
+  it('is found by its short form, and listed with it first', () => {
+    expect(matchesQuery(herodot, 'hdt.')).toBe(true)
+    expect(matchesQuery(bibel, 'lut')).toBe(true)
+    expect(entryLine(herodot, 'de')).toBe('Hdt. – Herodot')
+    expect(entryLine(bibel, 'de')).toBe('(LUT) – Die Bibel')
+  })
+})

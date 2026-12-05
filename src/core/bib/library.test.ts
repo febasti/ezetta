@@ -105,3 +105,13 @@ describe('a literature file', () => {
     expect(works.problems).toEqual([{ kind: 'no_key', line: 1 }])
   })
 })
+
+describe('the short form of a work', () => {
+  it('is among what the editor knows of it, from either kind of file', () => {
+    expect(entryOf({ id: 'hdt', type: 'classic', 'citation-label': 'Hdt.' }).shortForm).toBe('Hdt.')
+    expect(readLibrary('@book{krv, title={Kritik}, shorthand={KrV}}').entries[0]!.shortForm).toBe(
+      'KrV',
+    )
+    expect('shortForm' in entryOf({ id: 'kant', type: 'book', title: 'Kritik' })).toBe(false)
+  })
+})
