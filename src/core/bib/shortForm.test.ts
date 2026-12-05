@@ -43,12 +43,17 @@ describe('shortFormOf', () => {
 })
 
 describe('namesEdition', () => {
-  it('is true for a work with an editor, a translator or a publisher', () => {
+  it('is true for a work with an editor, a translator or a publisher, or an archive that keeps it', () => {
     expect(namesEdition({ id: 'a', type: 'classic', author: [{ literal: 'Herodot' }] })).toBe(false)
     expect(namesEdition({ id: 'a', type: 'classic', publisher: ' ' })).toBe(false)
     expect(namesEdition({ id: 'a', type: 'classic', editor: [] })).toBe(false)
     expect(namesEdition({ id: 'a', type: 'classic', publisher: 'Clarendon' })).toBe(true)
     expect(namesEdition({ id: 'a', type: 'classic', translator: [{ family: 'Voß' }] })).toBe(true)
+    expect(namesEdition({ id: 'a', type: 'manuscript', archive: 'Stadtarchiv Freiburg' })).toBe(
+      true,
+    )
+    // A shelf mark alone names no archive.
+    expect(namesEdition({ id: 'a', type: 'manuscript', archive_location: 'C1 12' })).toBe(false)
     expect(namesEdition(undefined)).toBe(false)
   })
 })

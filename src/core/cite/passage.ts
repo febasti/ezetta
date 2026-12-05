@@ -20,6 +20,14 @@ import { typstPieces } from './words'
 export function passagePieces(shortForm: string, place: string | null): Piece[] {
   const where = typstPieces((place ?? '').trim())
   const mark = shortForm.indexOf(PLACE_MARK)
+  if (mark >= 0 && where.length === 0) {
+    // Without a place, what parted it from the words around the mark goes with it: "StadtAF, C1
+    // 12, *" is "StadtAF, C1 12", and "Bibel, * (LUT)" is "Bibel (LUT)".
+    const before = shortForm.slice(0, mark).replace(/[\s,;:]+$/, '')
+    const after = shortForm.slice(mark + PLACE_MARK.length).replace(/^[\s,;:]+/, '')
+    const text = before !== '' && after !== '' ? `${before} ${after}` : before + after
+    return text === '' ? [] : [{ t: text }]
+  }
   const pieces: Piece[] =
     mark < 0
       ? [{ t: where.length > 0 ? `${shortForm} ` : shortForm }, ...where]
@@ -36,12 +44,7 @@ export function passagePieces(shortForm: string, place: string | null): Piece[] 
     if (last && sameLook(last, piece)) last.t += piece.t
     else out.push({ ...piece })
   }
-  // Without a place, what stood around the mark has a space too many at its edge.
-  const first = out[0]
-  if (first) first.t = first.t.trimStart()
-  const last = out.at(-1)
-  if (last) last.t = last.t.trimEnd()
-  return out.filter((piece) => piece.t !== '')
+  return out
 }
 
 const lookOf = ({ t: _, ...look }: Piece): string => JSON.stringify(look)

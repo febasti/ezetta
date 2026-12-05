@@ -29,6 +29,11 @@ export function shortFormOf(item: CslItem | undefined): string | null {
 const filled = (value: CslItem[string]): boolean =>
   Array.isArray(value) ? value.length > 0 : value !== undefined && String(value).trim() !== ''
 
-/** True for a work whose entry names an edition: only then is a work with a short form listed. */
+/**
+ * True for a work whose entry names an edition: an editor, a translator or a publisher, or the
+ * archive that keeps it, which is to a record what an edition is to a text. Only then is a work
+ * with a short form listed.
+ */
 export const namesEdition = (item: CslItem | undefined): boolean =>
-  item !== undefined && ['editor', 'translator', 'publisher'].some((name) => filled(item[name]))
+  item !== undefined &&
+  ['editor', 'translator', 'publisher', 'archive'].some((name) => filled(item[name]))

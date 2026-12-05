@@ -32,7 +32,7 @@ export interface BibEntry {
    */
   shortForm?: string
   /**
-   * Such a work's entry names no edition (no editor, translator or publisher): it is cited by its
+   * Such a work's entry names no edition (no editor, translator, publisher or archive): it is cited by its
    * short form alone, is in no list of works, and has no year or place of publication to show.
    */
   noEdition?: true

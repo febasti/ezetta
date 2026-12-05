@@ -24,6 +24,15 @@ describe('passagePieces', () => {
     expect(text(passagePieces('Hdt.', '  '))).toBe('Hdt.')
     expect(text(passagePieces('* (LUT)', null))).toBe('(LUT)')
     expect(passagePieces('*', null)).toEqual([])
+    // What parted the place from the words around it goes with it.
+    expect(text(passagePieces('StadtAF, C1 Ratsprotokolle 12, *', null))).toBe(
+      'StadtAF, C1 Ratsprotokolle 12',
+    )
+    expect(text(passagePieces('Bibel, * (LUT)', ' '))).toBe('Bibel (LUT)')
+    expect(text(passagePieces('*: Vulgata', null))).toBe('Vulgata')
+    expect(text(passagePieces('StadtAF, C1 Ratsprotokolle 12, *', 'fol. 4r'))).toBe(
+      'StadtAF, C1 Ratsprotokolle 12, fol. 4r',
+    )
   })
 
   it('reads the place as Typst’s markup, which it is in the sheet', () => {

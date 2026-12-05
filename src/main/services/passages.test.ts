@@ -199,4 +199,45 @@ describe('a passage', () => {
     // Nothing to list without a work that has a short form.
     expect(cited(APA, 'A @kant[S. 5].', true).shortForms).toBeUndefined()
   })
+
+  it('of a record in an archive is its shelf mark and the leaf, and the record is listed with its archive', () => {
+    const record = {
+      id: 'rat',
+      type: 'manuscript',
+      title: 'Protokoll der Sitzung des Stadtrats',
+      issued: { 'date-parts': [[1848, 3, 18]] },
+      archive: 'Stadtarchiv Freiburg',
+      'archive-place': 'Freiburg i. Br.',
+      archive_collection: 'Ratsprotokolle',
+      archive_location: 'C1 Ratsprotokolle 12',
+      'citation-label': 'StadtAF, C1 Ratsprotokolle 12, *',
+    }
+    const of = (style: string, sheet: string, shortFormsListed = false) =>
+      citeDocument({
+        sheets: [{ path: 'a.typ', text: sheet }],
+        bibliography: [{ text: JSON.stringify([record]), format: 'csl-json' }],
+        works: new Set(['rat']),
+        style: csl(style),
+        locales,
+        language: 'de',
+        ...(shortFormsListed ? { shortFormsListed } : {}),
+      }).formatted
+    // The same in a style that has rules for archives and in one that has none.
+    for (const style of [NOTES, EBD])
+      expect(of(style, 'A @rat[fol. 4r]. B @rat.').cites.map((cite) => text(cite.runs))).toEqual([
+        'StadtAF, C1 Ratsprotokolle 12, fol. 4r.',
+        // Without a leaf, the comma that parted it from the shelf mark goes too.
+        'StadtAF, C1 Ratsprotokolle 12.',
+      ])
+    // The archive is to a record what an edition is to a text: the record is listed, as the style
+    // writes it.
+    const entry =
+      '„Protokoll der Sitzung des Stadtrats“. 18. März 1848. C1 Ratsprotokolle 12. Ratsprotokolle. Stadtarchiv Freiburg, Freiburg i. Br.'
+    expect(of(NOTES, 'A @rat[fol. 4r].').works!.entries.map((e) => text(e.runs))).toEqual([entry])
+    const listed = of(NOTES, 'A @rat[fol. 4r].', true)
+    expect(listed.works).toBeNull()
+    expect(listed.shortForms!.map((e) => [e.short, text(e.runs)])).toEqual([
+      ['StadtAF, C1 Ratsprotokolle 12', entry],
+    ])
+  })
 })
