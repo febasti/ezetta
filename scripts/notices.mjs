@@ -66,13 +66,29 @@ function bundled() {
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice)(\.|-|$)/i
 
+/**
+ * Where a package's own description is wrong or its license text has another name. citeproc-js
+ * says "AGPL-1.0" in its package.json, but its license is the AGPL in version 3 or later (or the
+ * CPAL); the app uses it under the AGPL, whose text the package has in a file of that name.
+ */
+const CORRECTIONS = {
+  citeproc: {
+    spdx: 'CPAL-1.0 OR AGPL-3.0-or-later; used here under the AGPL',
+    files: ['AGPLv3'],
+  },
+}
+
 function licenseOf(name) {
   const info = packageJson(name)
+  const correction = CORRECTIONS[name]
   const spdx =
-    typeof info.license === 'string' ? info.license : (info.license?.type ?? 'see the package')
+    correction?.spdx ??
+    (typeof info.license === 'string' ? info.license : (info.license?.type ?? 'see the package'))
   const texts = readdirSync(packageDir(name))
-    .filter((file) => LICENSE_FILE.test(file))
-    .sort()
+    .filter((file) => LICENSE_FILE.test(file) || correction?.files.includes(file))
+    .sort(
+      (a, b) => Number(LICENSE_FILE.test(b)) - Number(LICENSE_FILE.test(a)) || a.localeCompare(b),
+    )
     .map((file) =>
       readFileSync(join(packageDir(name), file), 'utf8')
         .replace(/\r\n/g, '\n')
