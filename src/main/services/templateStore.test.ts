@@ -254,8 +254,9 @@ describe('the writer’s own templates', () => {
     it('shows the options of the base with its defaults', async () => {
       const id = await store().create('essay', 'Meine')
       const { options } = await store().get(id)
-      const title = options.find((o) => o.id === 'title_page')!
-      expect(title).toMatchObject({ default: false, baseDefault: false, hidden: false })
+      // Essay prints its title above the text.
+      const title = options.find((o) => o.id === 'title_place')!
+      expect(title).toMatchObject({ default: 'head', baseDefault: 'head', hidden: false })
       expect(
         (await store().get('monographie')).options.some((o) => o.id === 'chapter_new_page'),
       ).toBe(true)
@@ -263,11 +264,11 @@ describe('the writer’s own templates', () => {
 
     it('changes a default and hides an option, in the template only', async () => {
       const id = await store().create('essay', 'Meine')
-      await store().setOption(id, 'title_page', { default: true })
+      await store().setOption(id, 'title_place', { default: 'page' })
       const options = await store().setOption(id, 'contents', { default: true, hidden: true })
-      expect(options.find((o) => o.id === 'title_page')).toMatchObject({
-        default: true,
-        baseDefault: false,
+      expect(options.find((o) => o.id === 'title_place')).toMatchObject({
+        default: 'page',
+        baseDefault: 'head',
       })
       expect(options.find((o) => o.id === 'contents')).toMatchObject({
         default: true,
@@ -279,8 +280,8 @@ describe('the writer’s own templates', () => {
       const essay = templates.find((t) => t.info.id === 'essay')!
       expect(essay.info.options.find((o) => o.id === 'contents')?.hidden).toBeUndefined()
       // Back to the base's.
-      const back = await store().setOption(id, 'title_page', { default: null })
-      expect(back.find((o) => o.id === 'title_page')).toMatchObject({ default: false })
+      const back = await store().setOption(id, 'title_place', { default: null })
+      expect(back.find((o) => o.id === 'title_place')).toMatchObject({ default: 'head' })
     })
 
     it('refuses a value the option does not take, and an option the base does not have', async () => {
@@ -333,7 +334,8 @@ describe('the writer’s own templates', () => {
         default: false,
         hidden: true,
       })
-      expect(options.find((o) => o.id === 'title_page')).toMatchObject({ default: true })
+      // The switch "Titelseite" of an earlier version is the choice of where the title stands.
+      expect(options.find((o) => o.id === 'title_place')).toMatchObject({ default: 'page' })
       expect(options.some((o) => o.id === 'nope')).toBe(false)
     })
   })

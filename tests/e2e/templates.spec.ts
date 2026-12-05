@@ -1095,9 +1095,10 @@ test('the options of the export dialog can get another default, or not be offere
       .getByRole('navigation', { name: 'Elemente' })
       .getByRole('button', { name: 'Optionen', exact: true })
       .click()
-    const title = editor(page).getByLabel('Titelseite', { exact: true })
-    await expect(title).toBeChecked()
-    await title.uncheck()
+    // Where the title stands is a choice of three: here its default becomes "above the text".
+    const title = editor(page).locator('#option-title_place')
+    await expect(title).toHaveValue('page')
+    await title.selectOption({ label: 'Über dem Text' })
     const figures = editor(page).locator('.option', { hasText: 'Abbildungsverzeichnis' })
     await figures.getByLabel('Im Exportdialog anbieten').uncheck()
     const contents = editor(page).getByLabel('Inhaltsverzeichnis', { exact: true })
@@ -1110,7 +1111,7 @@ test('the options of the export dialog can get another default, or not be offere
     // The export dialog shows the defaults, and not the option that is left out.
     await showExport(page)
     const dialog = editor(page)
-    await expect(dialog.getByLabel('Titelseite')).not.toBeChecked()
+    await expect(dialog.locator('#export-option-title_place')).toHaveValue('head')
     await expect(dialog.getByLabel('Inhaltsverzeichnis')).not.toBeChecked()
     await expect(dialog.getByLabel('Abbildungsverzeichnis')).toHaveCount(0)
 
@@ -1119,7 +1120,7 @@ test('the options of the export dialog can get another default, or not be offere
     await card(page, 'Monographie').click()
     await showExport(page)
     await expect(dialog.getByLabel('Abbildungsverzeichnis')).toHaveCount(1)
-    await expect(dialog.getByLabel('Titelseite')).toBeChecked()
+    await expect(dialog.locator('#export-option-title_place')).toHaveValue('page')
   } finally {
     await app.close()
   }
@@ -1672,7 +1673,7 @@ test('the title page stands in a box with a ground and lines, and each part at i
   }
 })
 
-test('without a title page the title stands above the text, unless the document has none; the title page’s date and rule are set', async () => {
+test('the title stands on a page of its own, above the text or nowhere; the title page’s date and rule are set', async () => {
   const { app, page } = await open()
   try {
     await openEditor(page)
@@ -1692,20 +1693,23 @@ test('without a title page the title stands above the text, unless the document 
     await expect(length).toBeVisible()
     await expect.poll(toml).toMatch(/\[element\.title_page_title\][^[]*line_below = true/)
 
-    // The title above the text is a choice only while there is no title page.
-    const document = properties.locator('.rows').first()
-    await expect(document.getByLabel('Titel über dem Text')).toHaveCount(0)
-    await document.getByLabel('Titelseite', { exact: true }).uncheck()
-    const above = document.getByLabel('Titel über dem Text')
-    await expect(above).toBeChecked()
+    // Where the title stands is the document's choice of three, shown at the top of the panel.
+    const place = properties.locator('#document-title_page-option-title_place')
+    await expect(place).toHaveValue('page')
+    await expect(place.locator('option')).toHaveText([
+      'Auf eigener Seite',
+      'Über dem Text',
+      'Kein Titel',
+    ])
+    await place.selectOption({ label: 'Über dem Text' })
     await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
-    await above.uncheck()
-    await expect(above).not.toBeChecked()
+    await place.selectOption({ label: 'Kein Titel' })
+    await expect(editor(page).getByRole('alert')).toHaveCount(0)
 
-    // Its parts are set under "Titelkopf", where the same two choices stand.
+    // The parts of the title above the text are set under "Titelkopf", with the same choice.
     await choose(page, 'Titelkopf')
-    await expect(properties.getByLabel('Titel über dem Text')).not.toBeChecked()
+    await expect(properties.locator('#document-title_head-option-title_place')).toHaveValue('none')
     await properties
       .locator('#prop-title_head_author-author_layout')
       .selectOption({ label: 'Untereinander' })

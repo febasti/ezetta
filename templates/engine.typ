@@ -275,10 +275,10 @@
   let room = page-width - margin-inside - margin-outside - binding - notes
   let column-gap = if cols > 1 { fixed(style.page.column_gap, room) } else { 0pt }
   let inside = margin-inside + binding
-  let title-page = meta.at("title_page", default: true)
-  // Without a title page the title stands above the text, at the head of its first page, unless
-  // the document says it has no title at all.
-  let title-head = not title-page and meta.at("title_head", default: true)
+  // Where the title stands: on a page of its own, above the text, or nowhere.
+  let title-place = meta.at("title_place", default: "page")
+  let title-page = title-place == "page"
+  let title-head = title-place == "head"
   let parts = meta.at("parts", default: (:))
   let part-titles = if meta.lang == "de" {
     (abstract: "Abstract", preface: "Vorwort", acknowledgements: "Danksagung")

@@ -32,7 +32,7 @@
   import { GLYPHS } from './glyphs'
   import { lengthCm, measureCm, panelLayout } from './schematics'
   import type { PanelGroup } from './schematics'
-  import { numberIn, optionApplies } from '@core/export/template'
+  import { numberIn } from '@core/export/template'
   import { fontProblemText } from './fontProblems'
   import type { ElementDef, PropDef } from '@core/export/elements'
   import type { StyleValue } from '@core/export/style'
@@ -285,8 +285,8 @@
     page: ['paper', 'orientation', 'page_width', 'page_height', 'facing', 'binding'],
     body: ['option:line_height', 'hyphenate'],
     heading_1: ['option:chapter_new_page'],
-    title_page: ['option:title_page', 'option:title_head'],
-    title_head: ['option:title_page', 'option:title_head'],
+    title_page: ['option:title_place'],
+    title_head: ['option:title_place'],
     contents: ['option:contents'],
     list_of_figures: ['option:list_of_figures'],
     list_of_tables: ['option:list_of_tables'],
@@ -316,9 +316,7 @@
         return [{ field, label, bool: field === 'hyphenate' }]
       }
       const option = exportTemplate?.options.find((o) => o.id === field.slice('option:'.length))
-      return option &&
-        !option.hidden &&
-        optionApplies(exportTemplate!, option.id, editor.profile?.options ?? {})
+      return option && !option.hidden
         ? [{ field, label: option.label[lang], bool: option.type === 'bool' }]
         : []
     }),

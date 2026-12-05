@@ -18,7 +18,7 @@ label = { de = "Papier", en = "Paper" }
 values = ["a4", "us-letter"]
 
 [[options]]
-id = "title_page"
+id = "contents"
 type = "bool"
 default = true
 label = { de = "Titelseite", en = "Title page" }
@@ -75,7 +75,7 @@ describe('buildExport', () => {
         '// Project: Meine "Arbeit"',
         '#import "prelude.typ": *',
         '#import "template/lib.typ": project',
-        '#show: project.with((title: "Meine \\"Arbeit\\"", lang: "de", author: "", authors: (), subtitle: "", version: "", parts: (:), paper: "us-letter", title_page: true))',
+        '#show: project.with((title: "Meine \\"Arbeit\\"", lang: "de", author: "", authors: (), subtitle: "", version: "", parts: (:), paper: "us-letter", contents: true))',
         '',
         '#include "content/einleitung/einleitung.typ"',
         '#parbreak()',
@@ -277,7 +277,7 @@ describe('buildExport', () => {
       }),
     )
     expect(file(output, '_build/main.typ')).toContain(
-      '(title: "Meine \\"Arbeit\\"", lang: "de", author: "", authors: (), subtitle: "", version: "", parts: (:), paper: "a4", title_page: true)',
+      '(title: "Meine \\"Arbeit\\"", lang: "de", author: "", authors: (), subtitle: "", version: "", parts: (:), paper: "a4", contents: true)',
     )
   })
 
@@ -428,7 +428,7 @@ describe('citation styles', () => {
 
 describe('parseTemplate', () => {
   it('reads the options, and rejects a file without an id', () => {
-    expect(INFO.options.map((o) => o.id)).toEqual(['paper', 'title_page'])
+    expect(INFO.options.map((o) => o.id)).toEqual(['paper', 'contents'])
     expect(parseTemplate('[template]\nname = "x"').ok).toBe(false)
     expect(parseTemplate('not toml [').ok).toBe(false)
   })
@@ -501,11 +501,11 @@ describe('buildExport of a selection', () => {
       '_build/main.typ',
     )
     expect(without).toContain('parts: (:)')
-    expect(without).toContain('title_page: false')
+    expect(without).toContain('contents: false')
     const withIt = buildExport(
       input({ sheets, titelei, selection: { sheets: ['c/drei.typ'], titelei: true } }),
     )
-    expect(file(withIt, '_build/main.typ')).toContain('title_page: true')
+    expect(file(withIt, '_build/main.typ')).toContain('contents: true')
     expect(file(withIt, '_build/main.typ')).toContain('abstract: include')
   })
 })

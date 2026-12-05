@@ -105,11 +105,16 @@ describe('skipCall', () => {
 })
 
 describe('selectionOptions', () => {
-  const options = { title_page: true, contents: true, list_of_figures: true, line_height: '1.5' }
+  const options = {
+    title_place: 'page',
+    contents: true,
+    list_of_figures: true,
+    line_height: '1.5',
+  }
 
   it('turns the front matter off for a selection without it', () => {
     expect(selectionOptions(options, { sheets: ['a.typ'], titelei: false })).toEqual({
-      title_page: false,
+      title_place: 'none',
       contents: false,
       list_of_figures: false,
       line_height: '1.5',

@@ -168,17 +168,20 @@ describe('parseManifest', () => {
     const { manifest, warnings } = parseOk(text)
     expect(warnings).toEqual([])
     // What the app works with has only what it knows.
-    expect(manifest.exports[0]!.options).toEqual({ title_page: true })
+    // The switch "Titelseite" of an earlier version is the choice of where the title stands.
+    expect(manifest.exports[0]!.options).toEqual({ title_place: 'page' })
     expect(manifest.titelei.authors[0]).toMatchObject({ name: 'A', affiliation: 'B' })
     // A profile saved from the dialog takes the place of the first: the rest of it stays.
     manifest.exports = [{ ...manifest.exports[0]!, marks: 'show' }, ...manifest.exports.slice(1)]
     const written = serializeManifest(manifest)
     expect(written).toContain('paper_stock = "recycled"')
+    expect(written).toContain('title_place = "page"')
+    expect(written).not.toContain('title_page')
     expect(written).toContain('copies = 3')
     expect(written).toContain('orcid = "0000-0001"')
     const again = parseOk(written).manifest
     expect(again.exports.map((p) => p.name)).toEqual(['Abgabe', 'Zweite'])
-    expect(again.exports[0]).toMatchObject({ marks: 'show', options: { title_page: true } })
+    expect(again.exports[0]).toMatchObject({ marks: 'show', options: { title_place: 'page' } })
     expect(again.extras.exports).toEqual([{ paper_stock: 'recycled', options: { copies: 3 } }, {}])
     expect(serializeManifest(again)).toBe(written)
   })
@@ -441,6 +444,23 @@ name = "Anna Beck"
     const { manifest } = parseOk(titelei)
     expect(parseOk(serializeManifest(manifest)).manifest.titelei).toEqual(manifest.titelei)
     expect(serializeManifest(defaultManifest('Leer'))).not.toContain('[titelei]')
+  })
+
+  it('reads the switches of the title of an earlier version as where the title stands', () => {
+    const profile = (options: string) =>
+      parseOk(
+        `[project]\nversion = 1\ntitle = "Alt"\n\n[[export]]\nname = "PDF"\n\n[export.options]\n${options}\n`,
+      ).manifest.exports[0]!.options
+    expect(profile('title_page = true\ncontents = true')).toEqual({
+      title_place: 'page',
+      contents: true,
+    })
+    // Without a title page the title stands above the text, unless that was switched off too.
+    expect(profile('title_page = false')).toEqual({ title_place: 'head' })
+    expect(profile('title_page = false\ntitle_head = false')).toEqual({ title_place: 'none' })
+    // A profile that already says where the title stands keeps that.
+    expect(profile('title_page = true\ntitle_place = "none"')).toEqual({ title_place: 'none' })
+    expect(profile('contents = false')).toEqual({ contents: false })
   })
 
   it('ignores a date that is not a day, with a warning', () => {

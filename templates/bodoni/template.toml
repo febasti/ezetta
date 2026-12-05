@@ -17,18 +17,18 @@ min = 1
 max = 3
 label = { de = "Zeilenabstand", en = "Line spacing" }
 
+# Where the title stands: on a page of its own, above the text (with the authors and the
+# abstract), or nowhere.
 [[options]]
-id = "title_page"
-type = "bool"
-default = true
-label = { de = "Titelseite", en = "Title page" }
-
-# Without a title page the title, the authors and the abstract stand above the text.
-[[options]]
-id = "title_head"
-type = "bool"
-default = true
-label = { de = "Titel über dem Text", en = "Title above the text" }
+id = "title_place"
+type = "enum"
+default = "page"
+label = { de = "Titel", en = "Title" }
+values = [
+  { id = "page", label = { de = "Auf eigener Seite", en = "On a page of its own" } },
+  { id = "head", label = { de = "Über dem Text", en = "Above the text" } },
+  { id = "none", label = { de = "Kein Titel", en = "No title" } },
+]
 
 [[options]]
 id = "contents"

@@ -255,7 +255,7 @@ describe('fontFileName', () => {
 describe('options of a custom template', () => {
   const label = { de: 'x', en: 'x' }
   const base: TemplateOption[] = [
-    { id: 'title_page', type: 'bool', label, default: true },
+    { id: 'contents', type: 'bool', label, default: true },
     {
       id: 'paper',
       type: 'enum',
@@ -274,23 +274,42 @@ describe('options of a custom template', () => {
       id: 'a',
       name: 'A',
       base: 'essay',
-      options: { title_page: { default: false, hidden: true }, author: { default: 'Ich' } },
+      options: { contents: { default: false, hidden: true }, author: { default: 'Ich' } },
     })
     expect(parseCustom(text)?.options).toEqual({
-      title_page: { default: false, hidden: true },
+      contents: { default: false, hidden: true },
       author: { default: 'Ich' },
     })
   })
 
+  it('read the switch "Titelseite" of an earlier version as the choice of where the title stands', () => {
+    const custom = (options: string) =>
+      parseCustom(`id = "a"\nname = "A"\nbase = "essay"\n${options}`)?.options
+    expect(custom('[options.title_page]\ndefault = true\nhidden = true')).toEqual({
+      title_place: { default: 'page', hidden: true },
+    })
+    // Off, the title stands above the text, unless that was switched off too.
+    expect(custom('[options.title_page]\ndefault = false')).toEqual({
+      title_place: { default: 'head' },
+    })
+    expect(
+      custom('[options.title_page]\ndefault = false\n[options.title_head]\ndefault = false'),
+    ).toEqual({ title_place: { default: 'none' } })
+    // A template that already says where the title stands keeps that.
+    expect(
+      custom('[options.title_page]\ndefault = true\n[options.title_place]\ndefault = "none"'),
+    ).toEqual({ title_place: { default: 'none' } })
+  })
+
   it('ignore what is not an option change', () => {
     const text =
-      'id = "a"\nname = "A"\nbase = "b"\n[options.title_page]\ndefault = 3\nhidden = "yes"\n[options."Bad Key"]\nhidden = true'
+      'id = "a"\nname = "A"\nbase = "b"\n[options.contents]\ndefault = 3\nhidden = "yes"\n[options."Bad Key"]\nhidden = true'
     expect(parseCustom(text)?.options).toEqual({})
   })
 
   it('change a default and hide an option, as far as the option takes the value', () => {
     const changed = applyOptionOverrides(base, {
-      title_page: { default: false, hidden: true },
+      contents: { default: false, hidden: true },
       paper: { default: 'us-letter' },
       author: { default: 'x'.repeat(600) },
     })
@@ -318,9 +337,9 @@ describe('options of a custom template', () => {
   })
 
   it('make an option that is not offered keep its default whatever a profile says', () => {
-    const options = applyOptionOverrides(base, { title_page: { default: false, hidden: true } })
+    const options = applyOptionOverrides(base, { contents: { default: false, hidden: true } })
     const info = { id: 'a', name: label, description: label, options }
-    expect(resolveOptions(info, { title_page: true })).toMatchObject({ title_page: false })
+    expect(resolveOptions(info, { contents: true })).toMatchObject({ contents: false })
     expect(resolveOptions(info, { paper: 'us-letter' })).toMatchObject({ paper: 'us-letter' })
   })
 })

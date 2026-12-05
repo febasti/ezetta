@@ -105,14 +105,14 @@ describe.skipIf(!installed)('the title of a document, with the real Typst compil
       // The chapters of a book start a page: after the title page, the first is on the second.
       expect(page.chapters).toEqual([2, 3])
 
-      const head = await set({ template: 'monographie', options: { title_page: false } })
+      const head = await set({ template: 'monographie', options: { title_place: 'head' } })
       expect(head.titles).toMatchObject([{ kind: 'head', page: 1 }])
       // Right under the title block the first chapter stays on its page; the next starts its own.
       expect(head.chapters).toEqual([1, 2])
 
       const none = await set({
         template: 'monographie',
-        options: { title_page: false, title_head: false },
+        options: { title_place: 'none' },
       })
       expect(none.titles).toEqual([])
       expect(none.chapters).toEqual([1, 2])

@@ -5,6 +5,7 @@ import type { NumberedTarget, Supplements } from '../typst/targets'
 import type { HeadingNumbering } from './numbering'
 import { escapeContent } from './preprocess'
 import type { OptionValues } from './template'
+import { TITLE_PLACE } from './template'
 
 /**
  * An export of a selection: only the chosen sheets are printed, but every number in them is the one
@@ -22,8 +23,7 @@ export interface ExportSelection {
 
 /** The options of every template that print the front matter: off for a selection without it. */
 export const FRONT_MATTER_OPTIONS = [
-  'title_page',
-  'title_head',
+  'title_place',
   'contents',
   'list_of_figures',
   'list_of_tables',
@@ -37,7 +37,9 @@ export function selectionOptions(
 ): OptionValues {
   if (!selection || selection.titelei) return options
   const out = { ...options }
-  for (const key of FRONT_MATTER_OPTIONS) if (key in out) out[key] = false
+  // The title is neither on a page of its own nor above the text; the lists are off.
+  for (const key of FRONT_MATTER_OPTIONS)
+    if (key in out) out[key] = key === TITLE_PLACE ? 'none' : false
   return out
 }
 

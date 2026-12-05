@@ -38,7 +38,7 @@ test('exports the sheets chosen in the sidebar, with the numbers of the whole do
     // The front matter is left out, and its options are not offered while it is.
     const front = dialog(page).getByRole('checkbox', { name: 'Titelei und Verzeichnisse' })
     await expect(front).not.toBeChecked()
-    await expect(dialog(page).getByRole('checkbox', { name: 'Titelseite' })).toHaveCount(0)
+    await expect(dialog(page).locator('#export-option-title_place')).toHaveCount(0)
 
     await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
     await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
@@ -57,7 +57,7 @@ test('exports the sheets chosen in the sidebar, with the numbers of the whole do
 
     // With the front matter, its options are there again.
     await front.check()
-    await expect(dialog(page).getByRole('checkbox', { name: 'Titelseite' })).toBeVisible()
+    await expect(dialog(page).locator('#export-option-title_place')).toBeVisible()
     // And back to the whole project: the comment in the other sheet counts again.
     await dialog(page).getByRole('button', { name: 'Ganzes Projekt exportieren' }).click()
     await expect(dialog(page)).not.toContainText('ausgewähltes Blatt')

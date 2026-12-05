@@ -21,7 +21,7 @@ export interface Miniature {
   /** Values set on top of the template's style: the small page, no header and footer, the headings. */
   sets: Sets
   /** Options set for the picture: no title page, no contents, no lists of figures or tables. */
-  options: Record<string, boolean>
+  options: Record<string, string | boolean>
 }
 
 /** The taster's page in centimetres: its size, and the small margins round the text. */
@@ -249,8 +249,7 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
     sheet,
     sets,
     options: {
-      title_page: false,
-      title_head: false,
+      title_place: 'none',
       contents: false,
       list_of_figures: false,
       list_of_tables: false,

@@ -123,23 +123,36 @@ export function numberIn(text: string, min: number, max: number): string | null 
 
 export type OptionValues = Record<string, string | boolean>
 
+/** The option that says where the title stands, and its values. */
+export const TITLE_PLACE = 'title_place'
+export type TitlePlace = 'page' | 'head' | 'none'
+
 /**
- * Whether an option has a say, given the values of the others: the title above the text is a
- * choice only for a document without a title page.
+ * Where the title stands, from the two switches an earlier version had: "Titelseite" on was a page
+ * of its own; off, the title stands above the text, unless that was switched off too.
  */
-export const optionApplies = (
-  info: Pick<TemplateInfo, 'options'>,
-  id: string,
-  given: OptionValues,
-): boolean => {
-  if (id !== 'title_head') return true
-  const page = info.options.find((o) => o.id === 'title_page')
-  if (!page || page.type !== 'bool' || page.hidden) return true
-  return (typeof given['title_page'] === 'boolean' ? given['title_page'] : page.default) === false
+export const legacyTitlePlace = (page: unknown, head: unknown): TitlePlace | null =>
+  typeof page !== 'boolean' ? null : page ? 'page' : head === false ? 'none' : 'head'
+
+/**
+ * Option values with the title's place where an earlier version's switches say it: `title_page`
+ * and `title_head` become `title_place`, unless that is given already.
+ */
+export function withTitlePlace<T extends string | boolean>(
+  given: Record<string, T>,
+): Record<string, T> {
+  if (!('title_page' in given) && !('title_head' in given)) return given
+  const { title_page: page, title_head: head, ...rest } = given
+  const place = legacyTitlePlace(page, head)
+  return place !== null && rest[TITLE_PLACE] === undefined
+    ? { ...rest, [TITLE_PLACE]: place as T }
+    : (rest as Record<string, T>)
 }
 
 /** The options with a value each: what the profile has, as far as the template knows it, else the default. */
-export function resolveOptions(info: TemplateInfo, given: OptionValues): OptionValues {
+export function resolveOptions(info: TemplateInfo, values: OptionValues): OptionValues {
+  // What an earlier version's switches say of the title, for a template that has the choice.
+  const given = info.options.some((o) => o.id === TITLE_PLACE) ? withTitlePlace(values) : values
   const out: OptionValues = {}
   for (const option of info.options) {
     // An option that is not offered cannot have been chosen: what an earlier profile says is ignored.

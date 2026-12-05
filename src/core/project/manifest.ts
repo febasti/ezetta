@@ -1,3 +1,4 @@
+import { withTitlePlace } from '../export/template'
 import { parse, stringify } from 'smol-toml'
 import { put } from '../own'
 import { isTable } from '../toml'
@@ -578,6 +579,13 @@ function readProfiles(
         if (typeof v === 'string' || typeof v === 'boolean') options[key] = v
         else otherOptions[key] = v
       }
+    // The switch "Titelseite" (and, for a short while, "Titel über dem Text") became one choice of
+    // where the title stands.
+    if ('title_page' in options || 'title_head' in options) {
+      const placed = withTitlePlace(options)
+      for (const key of Object.keys(options)) delete options[key]
+      Object.assign(options, placed)
+    }
     // The templates' option "Zeilenabstand: Normal / Weit" became the option "Zeilenabstand", a
     // factor of single spacing: "Weit" was one and a half, "Normal" the template's.
     const oldSpacing = options['line_spacing']

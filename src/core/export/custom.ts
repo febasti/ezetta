@@ -3,7 +3,7 @@ import { parse, stringify } from 'smol-toml'
 import { isTable } from '../toml'
 import { ALL_OF, ELEMENTS, PROPS, isModifier } from './elements'
 import { checkValue, elementTables } from './style'
-import { numberIn } from './template'
+import { TITLE_PLACE, legacyTitlePlace, numberIn } from './template'
 import type { TemplateOption } from './template'
 
 /**
@@ -169,6 +169,20 @@ export function parseCustom(text: string): CustomInfo | null {
       override.default = typeof value === 'string' ? value.slice(0, 500) : value
     if (typeof raw['hidden'] === 'boolean') override.hidden = raw['hidden']
     if (Object.keys(override).length > 0) options[key] = override
+  }
+  // The switch "Titelseite" became the choice of where the title stands: a default and whether
+  // the dialog offers it are carried over.
+  const { title_page: page, title_head: head } = options
+  if (page || head) {
+    delete options['title_page']
+    delete options['title_head']
+    const place = legacyTitlePlace(page?.default, head?.default)
+    const hidden = page?.hidden ?? head?.hidden
+    if (options[TITLE_PLACE] === undefined && (place !== null || hidden !== undefined))
+      options[TITLE_PLACE] = {
+        ...(place !== null ? { default: place } : {}),
+        ...(hidden !== undefined ? { hidden } : {}),
+      }
   }
   return { id, name: name.trim().slice(0, MAX_NAME), base: currentTemplateId(base), options }
 }

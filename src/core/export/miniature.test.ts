@@ -35,8 +35,7 @@ describe('the taster of a template', () => {
           slot_right: 'none',
         })
       expect(options).toEqual({
-        title_page: false,
-        title_head: false,
+        title_place: 'none',
         contents: false,
         list_of_figures: false,
         list_of_tables: false,

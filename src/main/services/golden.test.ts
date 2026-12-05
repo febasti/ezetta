@@ -342,7 +342,7 @@ const VARIANTS: {
   {
     name: 'titelkopf-buch',
     template: 'monographie',
-    options: { author: 'A. Autor', title_page: false, contents: false },
+    options: { author: 'A. Autor', title_place: 'head', contents: false },
     titelei: {
       parts: {
         abstract: `Die Arbeit untersucht, wie sich der Blick des Erzählers verändert. ${LONG}`,
@@ -687,7 +687,7 @@ const VARIANTS: {
   {
     name: 'monographie-pruef',
     template: 'monographie',
-    options: { title_page: false, title_head: false },
+    options: { title_place: 'none' },
     comments: 'footnote',
     marks: 'show',
   },
@@ -695,7 +695,7 @@ const VARIANTS: {
   {
     name: 'essay-titel',
     template: 'essay',
-    options: { author: 'A. Autor', title_page: true, contents: true },
+    options: { author: 'A. Autor', title_place: 'page', contents: true },
   },
   {
     name: 'essay-ueberschriften',
@@ -931,7 +931,7 @@ const VARIANTS: {
   {
     name: 'essay-schriften',
     template: 'essay',
-    options: { author: 'A. Autor', title_page: true, contents: true },
+    options: { author: 'A. Autor', title_place: 'page', contents: true },
     sets: {
       heading: { letter_spacing: '0.08em', font: 'DejaVu Sans Mono' },
       quote: { font: 'DejaVu Sans Mono', size: '0.8em' },
@@ -1248,13 +1248,13 @@ const VARIANTS: {
   {
     name: 'monographie-rechts',
     template: 'monographie',
-    options: { title_page: false, title_head: false, contents: false },
+    options: { title_place: 'none', contents: false },
     sets: { heading_1: { break_before: 'odd' } },
   },
   {
     name: 'monographie-einzelseiten',
     template: 'monographie',
-    options: { title_page: false, title_head: false, contents: false },
+    options: { title_place: 'none', contents: false },
     sets: {
       page: { facing: 'single', margin_inside: '4cm', margin_outside: '2cm' },
       heading_1: { break_before: 'odd' },
@@ -1269,7 +1269,7 @@ const VARIANTS: {
   {
     name: 'monographie-doppelseiten',
     template: 'monographie',
-    options: { title_page: false, title_head: false, contents: false },
+    options: { title_place: 'none', contents: false },
     sets: {
       page: { facing: 'facing', margin_inside: '4cm', margin_outside: '2cm' },
       heading_1: { break_before: 'odd' },
@@ -1707,7 +1707,7 @@ const firstLine = (svg: string): number => {
 
 describe.skipIf(!installed || !pinned)('the page of a document', () => {
   const PT = 72 / 2.54
-  const plain = { title_page: false, title_head: false, contents: false }
+  const plain = { title_place: 'none', contents: false }
   /** The pages of a template on a paper, and where its style says the text stands there. */
   const set = async (name: string, template: string, page: PageChoice, sets?: Sets) => {
     await exportPages({ name, template, options: plain, page, ...(sets ? { sets } : {}) })
@@ -2048,7 +2048,7 @@ describe.skipIf(!installed || !pinned)('the space above a heading', () => {
     await exportPages({
       name,
       template: 'monographie',
-      options: { title_page: false, title_head: false, contents: false },
+      options: { title_place: 'none', contents: false },
       sets: { header: bare, footer: bare, heading_1: heading },
     })
     return firstLine(svgPages.get(name)![0]!)
@@ -2116,7 +2116,7 @@ describe.skipIf(!installed || !pinned)('the opening of a chapter', () => {
     await exportPages({
       name,
       template: 'monographie',
-      options: { title_page: false, title_head: false, contents: false },
+      options: { title_place: 'none', contents: false },
       sets: { header: bare, footer: bare, ...sets },
     })
     return svgPages.get(name)![0]!

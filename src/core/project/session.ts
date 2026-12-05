@@ -21,7 +21,7 @@ import {
   STYLES_DIR,
 } from '../export/styles'
 import type { ExportSelection } from '../export/selection'
-import { resolveOptions } from '../export/template'
+import { TITLE_PLACE, resolveOptions } from '../export/template'
 import type { ExportProfile } from '../export/profile'
 import { citationOverview } from '../typst/citations'
 import type { QuoteStyle } from '../typst/quoteStyle'
@@ -1314,7 +1314,7 @@ export class ProjectSession {
               })
         // The authors are printed on the title page, or above the text where there is none.
         const printed = selectionOptions(resolveOptions(template.info, profile.options), selection)
-        const titled = printed['title_page'] !== false || printed['title_head'] !== false
+        const titled = printed[TITLE_PLACE] !== 'none'
         const noAuthors = titled && !this.manifest.titelei.authors.some((a) => a.name !== '')
         return ok({ ...output, unknownCitations, emptyPassages, emptyImages, noAuthors })
       } catch (cause) {
