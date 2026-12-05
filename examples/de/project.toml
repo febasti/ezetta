@@ -11,6 +11,8 @@ words = 3000
 [titelei]
 subtitle = "Ein Rundgang durch Ezetta"
 version = "1.0"
+head = "Universität Beispielstadt\nInstitut für Schreibforschung"
+foot = "Ein Beispielprojekt"
 
 [[titelei.authors]]
 name = "Erika Mustermann"

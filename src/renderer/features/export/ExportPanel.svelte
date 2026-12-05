@@ -15,6 +15,7 @@
   import { fontProblemText } from '../templates/fontProblems'
   import { elementById, PROPS } from '@core/export/elements'
   import { FRONT_MATTER_OPTIONS } from '@core/export/selection'
+  import { optionApplies } from '@core/export/template'
   import DocumentField from './DocumentField.svelte'
   import { MAIN, exporting } from './export.svelte'
   import { EXPORT_ICON } from './groupIcons'
@@ -35,7 +36,12 @@
   )
   /** What the template offers, as the document's own settings. */
   const offered = $derived(
-    template?.options.filter((o) => !o.hidden && !leftOut.includes(o.id)) ?? [],
+    template?.options.filter(
+      (o) =>
+        !o.hidden &&
+        !leftOut.includes(o.id) &&
+        optionApplies(template, o.id, exporting.profile?.options ?? {}),
+    ) ?? [],
   )
   /** The chosen sheets named in the panel; the rest are counted. */
   const NAMED = 4

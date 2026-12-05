@@ -197,6 +197,9 @@ describe('the example project', () => {
         const { titelei } = (await open(await copyOf(language))).snapshot()
         expect(titelei.subtitle).not.toBe('')
         expect(titelei.version).not.toBe('')
+        // And what only the title page prints: lines above the title and at its foot.
+        expect(titelei.head.split('\n').length).toBeGreaterThanOrEqual(2)
+        expect(titelei.foot).not.toBe('')
         expect(titelei.authors.length).toBeGreaterThanOrEqual(2)
         expect(titelei.authors.every((a) => a.name !== '' && a.affiliation !== '')).toBe(true)
         expect(titelei.slots.abstract?.words).toBeGreaterThan(20)

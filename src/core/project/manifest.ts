@@ -46,6 +46,45 @@ export interface TiteleiFields {
   /** Empty: the day of the export. Otherwise a fixed day, `YYYY-MM-DD`. */
   date: string
   version: string
+  /**
+   * Lines printed above the title (an institution, a series) and at the foot of the title page
+   * (the kind of work, a supervisor, a place): a few lines of plain text each, a line break
+   * between two lines.
+   */
+  head: string
+  foot: string
+  /** A picture for the title page (a seal, a logo): a file of the project, `assets/…`; empty for none. */
+  image: string
+}
+
+/** How many lines the text above the title and the text at the foot can have, and how long a line is. */
+export const TITELEI_LINES = 8
+export const TITELEI_LINE_LENGTH = 300
+
+/**
+ * A text of a few lines as the title page takes it: each line trimmed, empty lines at its ends
+ * dropped, no control characters. Null for a text with too many lines or too long a line.
+ */
+export function titeleiLines(value: string): string | null {
+  const lines = value.split(/\r\n|\r|\n/).map((line) => line.trim())
+  while (lines.length > 0 && lines[0] === '') lines.shift()
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  if (lines.length > TITELEI_LINES) return null
+  if (lines.some((line) => line.length > TITELEI_LINE_LENGTH)) return null
+  if (lines.some((line) => [...line].some((c) => c.charCodeAt(0) < 32))) return null
+  return lines.join('\n')
+}
+
+/** A picture of the project for the title page: a path under `assets/` that names an image, or null. */
+export function titeleiImage(value: string): string | null {
+  const path = value.trim()
+  if (path === '') return ''
+  if (path.length > 300 || [...path].some((c) => c.charCodeAt(0) < 32)) return null
+  const parts = path.split('/')
+  if (parts[0] !== 'assets' || parts.length < 2) return null
+  if (parts.some((part) => part === '' || part === '.' || part === '..' || part.includes('\\')))
+    return null
+  return /\.(png|jpe?g|gif|svg|webp)$/i.test(path) ? path : null
 }
 
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -138,7 +177,7 @@ export function defaultManifest(title: string, language = 'de'): Manifest {
       citationStyle: 'apa-7',
     },
     goals: {},
-    titelei: { subtitle: '', authors: [], date: '', version: '' },
+    titelei: { subtitle: '', authors: [], date: '', version: '', head: '', foot: '', image: '' },
     footnotes: { restart: 'continuous' },
     quotes: { blockMarks: false, style: 'auto' },
     history: { enabled: true },
@@ -253,7 +292,15 @@ export function parseManifest(
         'citation_style',
       ]),
       goals: takeKnown(goals, ['words']),
-      titelei: takeKnown(titelei, ['subtitle', 'authors', 'date', 'version']),
+      titelei: takeKnown(titelei, [
+        'subtitle',
+        'authors',
+        'date',
+        'version',
+        'head',
+        'foot',
+        'image',
+      ]),
       proofing: takeKnown(proofing, [
         'language',
         'level',
@@ -435,11 +482,24 @@ function readTitelei(table: TomlTable, warnings: string[]): TiteleiFields {
   else if (table['authors'] !== undefined) warnings.push('titelei.authors')
   const date = text('date')
   if (date !== '' && !DATE_PATTERN.test(date)) warnings.push('titelei.date')
+  // A text of a few lines, and the picture: what is not one is left out with a warning.
+  const lines = (key: string): string => {
+    const value = table[key]
+    if (value === undefined) return ''
+    const read = typeof value === 'string' ? titeleiLines(value) : null
+    if (read === null) warnings.push(`titelei.${key}`)
+    return read ?? ''
+  }
+  const image = typeof table['image'] === 'string' ? titeleiImage(table['image']) : null
+  if (table['image'] !== undefined && image === null) warnings.push('titelei.image')
   return {
     subtitle: text('subtitle'),
     authors,
     date: DATE_PATTERN.test(date) ? date : '',
     version: text('version'),
+    head: lines('head'),
+    foot: lines('foot'),
+    image: image ?? '',
   }
 }
 
@@ -466,6 +526,9 @@ function titeleiToml(fields: TiteleiFields, extras: TomlTable): TomlTable {
     ...(fields.subtitle !== '' ? { subtitle: fields.subtitle } : {}),
     ...(fields.date !== '' ? { date: fields.date } : {}),
     ...(fields.version !== '' ? { version: fields.version } : {}),
+    ...(fields.head !== '' ? { head: fields.head } : {}),
+    ...(fields.foot !== '' ? { foot: fields.foot } : {}),
+    ...(fields.image !== '' ? { image: fields.image } : {}),
     ...(fields.authors.length > 0
       ? {
           authors: fields.authors.map((a) => ({

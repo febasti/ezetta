@@ -123,6 +123,9 @@ export const titeleiSchema = z.object({
   authors: z.array(authorSchema),
   date: z.string(),
   version: z.string(),
+  head: z.string(),
+  foot: z.string(),
+  image: z.string(),
   slots: z.object({
     abstract: sheetNode.nullable(),
     dedication: sheetNode.nullable(),

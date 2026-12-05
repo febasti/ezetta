@@ -6,6 +6,7 @@ import {
   PROPS,
   SETUP_ELEMENTS,
   SUB_ELEMENTS,
+  defaultWord,
   elementById,
   isListed,
   isShown,
@@ -331,6 +332,16 @@ describe('styleToTypst', () => {
   })
 })
 
+/** The parts of the title page that are words in a type of their own, in the order they print. */
+const WORDS = [
+  'title_page_head',
+  'title_page_title',
+  'title_page_subtitle',
+  'title_page_author',
+  'title_page_date',
+  'title_page_foot',
+]
+
 describe('the entries of the editor', () => {
   it('list every element once: on its own, below the element it belongs to, or in the setup panel', () => {
     const below = Object.values(SUB_ELEMENTS).flat()
@@ -358,10 +369,23 @@ describe('the entries of the editor', () => {
     expect(SUB_ELEMENTS['code']).toEqual(['code_inline', 'code_caption'])
     expect(SUB_ELEMENTS['terms']).toEqual(['terms_term'])
     expect(SUB_ELEMENTS['title_page']).toEqual([
+      'title_page_image',
+      'title_page_head',
       'title_page_title',
       'title_page_subtitle',
+      'title_page_mark',
       'title_page_author',
+      'title_page_affiliation',
       'title_page_date',
+      'title_page_version',
+      'title_page_foot',
+    ])
+    expect(SUB_ELEMENTS['title_head']).toEqual([
+      'title_head_title',
+      'title_head_subtitle',
+      'title_head_author',
+      'title_head_date',
+      'title_head_abstract',
     ])
   })
   it('keep the number of a chapter below the chapter, there while it has a line of its own', () => {
@@ -392,8 +416,7 @@ describe('the entries of the editor', () => {
   })
   it('have small letters as a letter case, and a letter case for each part of the title page', () => {
     expect(checkValue(PROPS['text_case']!, 'lower')).toBe('lower')
-    for (const id of SUB_ELEMENTS['title_page']!)
-      expect(elementById(id)!.props, id).toContain('text_case')
+    for (const id of WORDS) expect(elementById(id)!.props, id).toContain('text_case')
     const { style, problems } = resolveStyle({
       element: { title_page_title: { text_case: 'upper' }, heading_2: { text_case: 'lower' } },
     })
@@ -428,20 +451,69 @@ describe('the entries of the editor', () => {
     expect(isShown('border_color', { ...style['title_page'], border_left: false })).toBe(false)
   })
   it('give each part of the title page a place: at the top unless it says another', () => {
-    for (const id of SUB_ELEMENTS['title_page']!)
-      expect(elementById(id)!.props, id).toContain('zone')
+    // The affiliation stands with its author and the version with the date: no place of their own.
+    const placed = SUB_ELEMENTS['title_page']!.filter(
+      (id) => id !== 'title_page_affiliation' && id !== 'title_page_version',
+    )
+    for (const id of placed) expect(elementById(id)!.props, id).toContain('zone')
     const { style, problems } = resolveStyle({
       element: { title_page_title: { zone: 'middle' }, title_page_date: { zone: 'bottom' } },
     })
     expect(problems).toEqual([])
-    expect(SUB_ELEMENTS['title_page']!.map((id) => style[id]!['zone'])).toEqual([
+    expect(WORDS.slice(1, 5).map((id) => style[id]!['zone'])).toEqual([
       'middle',
       'top',
       'top',
       'bottom',
     ])
+    // The lines at the foot stand at the bottom until the template says otherwise.
+    expect(style['title_page_foot']!['zone']).toBe('bottom')
     expect(checkValue(PROPS['zone']!, 'side')).toBeNull()
     expect(checkValue(PROPS['text_block']!, 'center')).toBe('center')
+  })
+  it('print nothing new on a title page until the template or the document asks for it', () => {
+    const { style } = resolveStyle({})
+    // No mark, no rule at the title, the date in digits, the authors one to a line.
+    expect(style['title_page_mark']!['divider_mark']).toBe('space')
+    expect(style['title_page_title']).toMatchObject({ line_above: false, line_below: false })
+    expect(style['title_page_date']!['date_format']).toBe('numeric')
+    expect(style['title_page_author']!['author_layout']).toBe('lines')
+    // The affiliation and the version look as the author and the date do, the affiliation smaller.
+    const own = resolveStyle({
+      element: {
+        title_page_author: { font: 'Jost', color: '#112233', weight: 'medium' },
+        title_page_date: { size: '0.8em', color: '#445566' },
+        title_page_version: { color: '#778899' },
+      },
+    }).style
+    expect(own['title_page_affiliation']).toMatchObject({
+      font: 'Jost',
+      color: '#112233',
+      weight: 'medium',
+      size: '0.85em',
+    })
+    expect(own['title_page_version']).toMatchObject({ size: '0.8em', color: '#778899' })
+  })
+  it('set the title above the text in the look of the title page, in sizes of its own', () => {
+    const { style, problems } = resolveStyle({
+      element: {
+        title_page_title: { font: 'Jost', color: '#112233', size: '3em', align: 'left' },
+        title_page_date: { date_format: 'long' },
+        title_head_author: { author_layout: 'lines' },
+      },
+    })
+    expect(problems).toEqual([])
+    expect(style['title_head_title']).toMatchObject({
+      font: 'Jost',
+      color: '#112233',
+      align: 'left',
+      size: '1.8em',
+    })
+    expect(style['title_head_date']!['date_format']).toBe('long')
+    expect(style['title_head_author']!['author_layout']).toBe('lines')
+    expect(resolveStyle({}).style['title_head_author']!['author_layout']).toBe('row')
+    expect(style['title_head']).toMatchObject({ span_columns: true, below: '2em' })
+    expect(defaultWord('title_head_abstract', 'title_text', 'de')).toBe('Abstract')
   })
   it('give each level of heading a ground, and its padding only with one', () => {
     for (const id of ['heading_1', 'heading_2', 'heading_3', 'heading_4']) {

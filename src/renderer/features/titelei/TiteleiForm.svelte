@@ -8,12 +8,15 @@
   import Segmented from '../../ui/kit/Segmented.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
   import { project } from '../sidebar/project.svelte'
+  import { call } from '../../lib/api'
   import { scrollbar } from '../../ui/scrollbar'
 
   /**
    * The title page fields: the title, the authors (name and affiliation, in the order they print),
-   * the date and the version. Every field is saved when it is left (Return or the focus moving on);
-   * what is typed is kept as a draft until then, and a snapshot that comes back does not replace it.
+   * the date and the version; and what only a title page prints: a few lines above the title, a few
+   * at its foot, and a picture. Every field is saved when it is left (Return or the focus moving
+   * on); what is typed is kept as a draft until then, and a snapshot that comes back does not
+   * replace it.
    */
   interface Author {
     name: string
@@ -25,17 +28,24 @@
   let subtitle = $state(project.titelei?.subtitle ?? '')
   let version = $state(project.titelei?.version ?? '')
   let date = $state(project.titelei?.date ?? '')
+  let head = $state(project.titelei?.head ?? '')
+  let foot = $state(project.titelei?.foot ?? '')
   let authors = $state<Author[]>(structuredClone($state.snapshot(project.titelei?.authors ?? [])))
 
   // A change that comes from outside (the file edited by hand, a version restored) replaces the
   // draft, but only when it is a change: an echo of what was just saved leaves what is typed.
-  let seen: Record<'title' | 'subtitle' | 'version' | 'date' | 'authors', string> | null = null
+  let seen: Record<
+    'title' | 'subtitle' | 'version' | 'date' | 'authors' | 'head' | 'foot',
+    string
+  > | null = null
   $effect(() => {
     const next = {
       title: project.snapshot?.title ?? '',
       subtitle: titelei?.subtitle ?? '',
       version: titelei?.version ?? '',
       date: titelei?.date ?? '',
+      head: titelei?.head ?? '',
+      foot: titelei?.foot ?? '',
       authors: JSON.stringify(titelei?.authors ?? []),
     }
     if (seen !== null) {
@@ -43,6 +53,8 @@
       if (next.subtitle !== seen.subtitle) subtitle = next.subtitle
       if (next.version !== seen.version) version = next.version
       if (next.date !== seen.date) date = next.date
+      if (next.head !== seen.head) head = next.head
+      if (next.foot !== seen.foot) foot = next.foot
       if (next.authors !== seen.authors) authors = JSON.parse(next.authors) as Author[]
     }
     seen = next
@@ -58,7 +70,13 @@
     // An empty title is refused: the field shows the one the project has.
     if (title.trim() === '') title = project.snapshot?.title ?? ''
   }
-  const save = (patch: { subtitle?: string; version?: string; date?: string }): void => {
+  const save = (patch: {
+    subtitle?: string
+    version?: string
+    date?: string
+    head?: string
+    foot?: string
+  }): void => {
     sent(
       Object.fromEntries(
         Object.entries(patch).map(([key, value]) => [key, value.trim()]),
@@ -80,6 +98,17 @@
     next.splice(index + by, 0, author!)
     authors = next
     void saveAuthors()
+  }
+  /** The picture of the title page: a file of the project, chosen with the system's dialog. */
+  const image = $derived(titelei?.image ?? '')
+  const chooseImage = async (): Promise<void> => {
+    const chosen = await call(
+      window.api.project.chooseImage({
+        dialogTitle: i18n.t('dialog.chooseImage'),
+        filterName: i18n.t('dialog.imageFilter'),
+      }),
+    )
+    if (chosen?.path) await project.setTitelei({ image: chosen.path })
   }
   const today = (): string => new Date().toISOString().slice(0, 10)
   const setDate = (value: string): void => {
@@ -210,6 +239,49 @@
         </FormRow>
       </Form>
     </Section>
+
+    <Section title={i18n.t('titelei.section.page')} region={false}>
+      <Form>
+        <FormRow label={i18n.t('titelei.field.head')} for="titelei-head">
+          <TextField
+            id="titelei-head"
+            lines={3}
+            placeholder={i18n.t('titelei.field.head.hint')}
+            value={head}
+            onvalue={(v) => (head = v)}
+            onchange={() => save({ head })}
+          />
+        </FormRow>
+        <FormRow label={i18n.t('titelei.field.foot')} for="titelei-foot">
+          <TextField
+            id="titelei-foot"
+            lines={3}
+            placeholder={i18n.t('titelei.field.foot.hint')}
+            value={foot}
+            onvalue={(v) => (foot = v)}
+            onchange={() => save({ foot })}
+          />
+        </FormRow>
+        <FormRow label={i18n.t('titelei.field.image')}>
+          <div class="picture">
+            {#if image !== ''}
+              <span class="file" title={image}>{image.split('/').pop()}</span>
+            {/if}
+            <Button onclick={() => void chooseImage()}
+              >{i18n.t(image === '' ? 'titelei.image.choose' : 'titelei.image.change')}</Button
+            >
+            {#if image !== ''}
+              <IconButton
+                icon="x"
+                size="sm"
+                label={i18n.t('titelei.image.remove')}
+                onclick={() => void project.setTitelei({ image: '' })}
+              />
+            {/if}
+          </div>
+        </FormRow>
+      </Form>
+    </Section>
   </div>
 </div>
 
@@ -268,6 +340,20 @@
     background: var(--color-field);
     color: var(--color-label);
     font: var(--type-body);
+  }
+  .picture {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-8);
+    min-width: 0;
+    min-height: var(--control-md);
+  }
+  .file {
+    overflow: hidden;
+    min-width: 0;
+    color: var(--color-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .day:focus-visible {
     outline: none;

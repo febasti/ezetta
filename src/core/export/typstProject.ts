@@ -5,7 +5,7 @@ import { QUOTE_STYLE_MARKS } from '../typst/quoteStyle'
 import type { QuoteStyle } from '../typst/quoteStyle'
 import { scanTargets, supplementsFor } from '../typst/targets'
 import { TITELEI_SLOTS } from '../project/paths'
-import { EMPTY_TITELEI, authorLine, cleanTexts, lang, partFile } from './build'
+import { EMPTY_TITELEI, authorLine, cleanTexts, dateLiteral, lang, partFile } from './build'
 import type { BuildCounts, BuildInput, ExportFile, SheetProblem, TiteleiInput } from './build'
 import { defaultWord } from './elements'
 import { DEFAULT_HEADING_NUMBERING } from './numbering'
@@ -88,18 +88,6 @@ export interface TypstProject {
   assets: { from: string; to: string }[]
   problems: SheetProblem[]
   counts: BuildCounts
-}
-
-/** A day as the manifest keeps it (`2026-10-31`) as a Typst date; anything else is the day of the compile. */
-function dateLiteral(iso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  if (!match) return 'datetime.today()'
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
-  if (month < 1 || month > 12 || day < 1 || day > 31) return 'datetime.today()'
-  // A day the month does not have (the 31st of June) would stop the compiler.
-  const real = new Date(Date.UTC(year, month - 1, day))
-  if (real.getUTCMonth() !== month - 1) return 'datetime.today()'
-  return `datetime(year: ${year}, month: ${month}, day: ${day})`
 }
 
 /** A list of Typst values as an array literal: one item needs its comma. */

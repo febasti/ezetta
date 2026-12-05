@@ -11,6 +11,8 @@ words = 3000
 [titelei]
 subtitle = "A tour of Ezetta"
 version = "1.0"
+head = "University of Exampleton\nDepartment of Writing Research"
+foot = "An example project"
 
 [[titelei.authors]]
 name = "Jane Doe"

@@ -121,10 +121,18 @@ export interface PanelGroup {
  * and where its lines stand.
  */
 export const LEADS: Readonly<Record<string, readonly string[]>> = {
-  title_page_title: ['zone', 'align'],
+  title_page_image: ['zone', 'above', 'align'],
+  title_page_head: ['zone', 'above', 'align'],
+  title_page_title: ['zone', 'above', 'align'],
   title_page_subtitle: ['zone', 'above', 'align'],
+  title_page_mark: ['zone', 'above', 'align'],
   title_page_author: ['zone', 'above', 'align'],
   title_page_date: ['zone', 'above', 'align'],
+  title_page_foot: ['zone', 'above', 'align'],
+  title_head_title: ['align'],
+  title_head_subtitle: ['above', 'align'],
+  title_head_author: ['above', 'align'],
+  title_head_date: ['above', 'align'],
 }
 
 /** The sections of the title page in their order: the box, its lines, then the text in it. */

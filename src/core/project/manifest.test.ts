@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { defaultManifest, parseManifest, serializeManifest } from './manifest'
+import {
+  TITELEI_LINES,
+  defaultManifest,
+  parseManifest,
+  serializeManifest,
+  titeleiImage,
+  titeleiLines,
+} from './manifest'
 import { patchItem } from './operations'
 
 const sample = `
@@ -388,8 +395,46 @@ name = "Anna Beck"
         { name: 'Felix Schorn', affiliation: 'Universität Hamburg' },
         { name: 'Anna Beck', affiliation: '' },
       ],
+      head: '',
+      foot: '',
+      image: '',
     })
     expect(serializeManifest(manifest)).toContain('mood = "unknown key"')
+  })
+
+  it('reads the lines above the title and at the foot, and the picture, and writes them back', () => {
+    const more = titelei.replace(
+      'mood = "unknown key"',
+      'head = "Universität Hamburg\\n  Institut für Proben  \\n"\nfoot = "Dissertation"\nimage = "assets/siegel.png"',
+    )
+    const { manifest, warnings } = parseOk(more)
+    expect(warnings).toEqual([])
+    expect(manifest.titelei).toMatchObject({
+      head: 'Universität Hamburg\nInstitut für Proben',
+      foot: 'Dissertation',
+      image: 'assets/siegel.png',
+    })
+    expect(parseOk(serializeManifest(manifest)).manifest.titelei).toEqual(manifest.titelei)
+  })
+
+  it('leaves out, with a warning, a text of too many lines and a picture that is no file of the project', () => {
+    const lines = Array.from({ length: TITELEI_LINES + 1 }, (_, i) => `Zeile ${i}`).join('\\n')
+    const { manifest, warnings } = parseOk(
+      titelei.replace(
+        'mood = "unknown key"',
+        `head = "${lines}"\nfoot = 3\nimage = "../anderswo/bild.png"`,
+      ),
+    )
+    expect(manifest.titelei).toMatchObject({ head: '', foot: '', image: '' })
+    expect(warnings).toEqual(
+      expect.arrayContaining(['titelei.head', 'titelei.foot', 'titelei.image']),
+    )
+    // A picture is a file under `assets/` that names an image.
+    expect(titeleiImage('assets/a/b.SVG')).toBe('assets/a/b.SVG')
+    expect(titeleiImage('')).toBe('')
+    for (const bad of ['bild.png', 'assets/', 'assets/../x.png', 'assets/text.txt', '/etc/x.png'])
+      expect(titeleiImage(bad), bad).toBeNull()
+    expect(titeleiLines('  a  \r\n\r\n b \n\n')).toBe('a\n\nb')
   })
 
   it('round-trips and writes nothing for an empty page', () => {

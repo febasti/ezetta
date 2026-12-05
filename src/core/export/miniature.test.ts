@@ -36,6 +36,7 @@ describe('the taster of a template', () => {
         })
       expect(options).toEqual({
         title_page: false,
+        title_head: false,
         contents: false,
         list_of_figures: false,
         list_of_tables: false,

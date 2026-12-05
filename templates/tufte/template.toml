@@ -24,6 +24,13 @@ type = "bool"
 default = false
 label = { de = "Titelseite", en = "Title page" }
 
+# Without a title page the title, the authors and the abstract stand above the text.
+[[options]]
+id = "title_head"
+type = "bool"
+default = true
+label = { de = "Titel über dem Text", en = "Title above the text" }
+
 [[options]]
 id = "contents"
 type = "bool"

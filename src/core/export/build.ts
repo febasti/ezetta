@@ -14,7 +14,7 @@ import { checkBinding } from './profile'
 import { defaultWord } from './elements'
 import type { ExportProfile } from './profile'
 import { documentStyle } from './page'
-import { preprocessSheet } from './preprocess'
+import { preprocessSheet, projectPath } from './preprocess'
 import type { PreprocessOptions } from './preprocess'
 import {
   isNothing,
@@ -64,6 +64,9 @@ export const EMPTY_TITELEI: TiteleiInput = {
   authors: [],
   date: '',
   version: '',
+  head: '',
+  foot: '',
+  image: '',
   parts: [],
 }
 
@@ -146,12 +149,29 @@ export function authorLine(names: readonly string[], language: string): string {
 }
 
 /** `2026-10-31` as the title page prints a day: `31.10.2026`. */
-const dayText = (iso: string): string => iso.split('-').reverse().join('.')
+/** A day as the manifest keeps it (`2026-10-31`) as a Typst date; anything else is the day of the compile. */
+export function dateLiteral(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!match) return 'datetime.today()'
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  if (month < 1 || month > 12 || day < 1 || day > 31) return 'datetime.today()'
+  // A day the month does not have (the 31st of June) would stop the compiler.
+  const real = new Date(Date.UTC(year, month - 1, day))
+  if (real.getUTCMonth() !== month - 1) return 'datetime.today()'
+  return `datetime(year: ${year}, month: ${month}, day: ${day})`
+}
+
+/** The lines of a text as a list of strings for the template (the comma makes one line a list too). */
+const lineList = (text: string): string =>
+  `(${text
+    .split('\n')
+    .map((line) => typstString(oneLine(line)))
+    .join(', ')},)`
 
 /**
  * The dictionary the template's `project(meta, …)` receives: the title, the language, the options,
  * and the fields of the title page. `author` is the line of all names; `authors` the list with the
- * affiliations; `date_text` is there only for a fixed day (else the template prints the day of the
+ * affiliations; `date` is there only for a fixed day (else the template prints the day of the
  * export); `parts` holds the Titelei's sheets as content.
  */
 function metaLiteral(
@@ -173,8 +193,11 @@ function metaLiteral(
     'author',
     'authors',
     'subtitle',
-    'date_text',
+    'date',
     'version',
+    'head',
+    'foot',
+    'image',
     'parts',
     'binding',
     'note_citations',
@@ -223,7 +246,15 @@ function metaLiteral(
       ? [`stray_citations: (${stray.map(typstString).join(', ')},)`]
       : []),
     `version: ${typstString(oneLine(titelei.version))}`,
-    ...(titelei.date !== '' ? [`date_text: ${typstString(dayText(titelei.date))}`] : []),
+    // A fixed day; without one the template prints the day of the export.
+    ...(titelei.date !== '' ? [`date: ${dateLiteral(titelei.date)}`] : []),
+    // The lines above the title and at the foot of the title page, and its picture (a path from
+    // the project's folder, which the compiler reads from any file).
+    ...(titelei.head !== '' ? [`head: ${lineList(titelei.head)}`] : []),
+    ...(titelei.foot !== '' ? [`foot: ${lineList(titelei.foot)}`] : []),
+    ...(titelei.image !== '' && projectPath(titelei.image) !== null
+      ? [`image: ${typstString(`/${projectPath(titelei.image)}`)}`]
+      : []),
     `parts: (${parts.map((slot) => `${slot}: include ${typstString(`content/${partFile(slot)}`)}`).join(', ')}${parts.length === 0 ? ':' : ''})`,
     ...Object.entries(options)
       .filter(([key]) => /^[a-z][a-z0-9_]*$/.test(key) && !own.includes(key))

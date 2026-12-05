@@ -250,6 +250,7 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
     sets,
     options: {
       title_page: false,
+      title_head: false,
       contents: false,
       list_of_figures: false,
       list_of_tables: false,

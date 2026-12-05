@@ -448,6 +448,9 @@ class ProjectStore {
     authors?: { name: string; affiliation: string }[]
     date?: string
     version?: string
+    head?: string
+    foot?: string
+    image?: string
   }): Promise<void> {
     const result = await call(window.api.project.setTitelei(patch))
     if (result) this.apply(result.snapshot)

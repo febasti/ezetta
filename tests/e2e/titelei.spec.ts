@@ -69,6 +69,21 @@ test('the title page fields are edited on the Titelei page and kept in project.t
       'Der Erzähler im Zweifel',
     )
     await expect.poll(manifest).toContain('title = "Der Erzähler im Zweifel"')
+
+    // What only a title page prints: a few lines above the title and at its foot. Return is a line
+    // break there, and the lines are kept when the field is left.
+    const head = page.getByLabel('Text über dem Titel')
+    await head.click()
+    await page.keyboard.type('Universität Hamburg')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Institut für Germanistik')
+    const foot = page.getByLabel('Text am Fuß')
+    await foot.fill('Dissertation')
+    await foot.blur()
+    await expect.poll(manifest).toContain('head = "Universität Hamburg\\nInstitut für Germanistik"')
+    await expect.poll(manifest).toContain('foot = "Dissertation"')
+    // No picture yet: the button offers to choose one.
+    await expect(page.getByRole('button', { name: 'Bild auswählen …' })).toBeVisible()
   } finally {
     await app.close()
   }

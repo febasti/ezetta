@@ -681,6 +681,9 @@ describe('the document', () => {
         ],
         date: '2026-10-31',
         version: '',
+        head: '',
+        foot: '',
+        image: '',
         parts: [
           { slot: 'abstract', text: 'Kurz gesagt.' },
           { slot: 'preface', text: 'Vorab.' },
@@ -709,6 +712,9 @@ describe('the document', () => {
       authors: [],
       date: '',
       version: '',
+      head: '',
+      foot: '',
+      image: '',
       parts: [{ slot: 'dedication' as const, text: 'Für alle.' }],
     }
     const head = (styles: PandocInput['styles']) =>

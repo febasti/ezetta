@@ -123,6 +123,21 @@ export function numberIn(text: string, min: number, max: number): string | null 
 
 export type OptionValues = Record<string, string | boolean>
 
+/**
+ * Whether an option has a say, given the values of the others: the title above the text is a
+ * choice only for a document without a title page.
+ */
+export const optionApplies = (
+  info: Pick<TemplateInfo, 'options'>,
+  id: string,
+  given: OptionValues,
+): boolean => {
+  if (id !== 'title_head') return true
+  const page = info.options.find((o) => o.id === 'title_page')
+  if (!page || page.type !== 'bool' || page.hidden) return true
+  return (typeof given['title_page'] === 'boolean' ? given['title_page'] : page.default) === false
+}
+
 /** The options with a value each: what the profile has, as far as the template knows it, else the default. */
 export function resolveOptions(info: TemplateInfo, given: OptionValues): OptionValues {
   const out: OptionValues = {}

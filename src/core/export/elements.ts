@@ -164,6 +164,16 @@ const VALUE_LABELS: Record<string, Record<string, { de: string; en: string }>> =
     custom: { de: 'Eigenes Zeichen', en: 'A mark of your own' },
     space: { de: 'Nur Abstand', en: 'Space only' },
   },
+  date_format: {
+    numeric: { de: 'In Ziffern (05.12.2026)', en: 'In digits (05.12.2026)' },
+    long: { de: 'Ausgeschrieben (5. Dezember 2026)', en: 'In words (5 December 2026)' },
+    month_year: { de: 'Monat und Jahr (Dezember 2026)', en: 'Month and year (December 2026)' },
+    year: { de: 'Nur das Jahr (2026)', en: 'The year only (2026)' },
+  },
+  author_layout: {
+    lines: { de: 'Untereinander', en: 'One to a line' },
+    row: { de: 'Nebeneinander', en: 'Side by side' },
+  },
   zone: {
     top: { de: 'Oben', en: 'Top' },
     middle: { de: 'Mitte', en: 'Middle' },
@@ -581,6 +591,9 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('space_above', 'length', 'Abstand oben', 'Space at the top'),
     prop('space_below', 'length', 'Abstand unten', 'Space at the bottom'),
     prop('zone', 'enum', 'Bereich', 'Zone', ['top', 'middle', 'bottom']),
+    prop('date_format', 'enum', 'Form', 'Form', ['numeric', 'long', 'month_year', 'year']),
+    prop('author_layout', 'enum', 'Mehrere Autoren', 'Several authors', ['lines', 'row']),
+    prop('label_line', 'bool', 'Bezeichnung auf eigener Zeile', 'Label on a line of its own'),
     prop('text_block', 'enum', 'Textblock', 'Text block', ['full', 'left', 'center', 'right']),
     prop('indent', 'length', 'Einzug', 'Indent'),
   ].map((p) => [p.id, p]),
@@ -600,7 +613,7 @@ export interface ElementDef {
 
 export const GROUPS: readonly { id: string; de: string; en: string }[] = [
   { id: 'page', de: 'Seite', en: 'Page' },
-  { id: 'title', de: 'Titelseite', en: 'Title page' },
+  { id: 'title', de: 'Titel', en: 'Title' },
   { id: 'text', de: 'Text', en: 'Text' },
   { id: 'headings', de: 'Überschriften', en: 'Headings' },
   { id: 'lists', de: 'Listen', en: 'Lists' },
@@ -628,7 +641,25 @@ export const SUB_ELEMENTS: Readonly<Record<string, readonly string[]>> = {
   code: ['code_inline', 'code_caption'],
   terms: ['terms_term'],
   heading_1: ['heading_1_number'],
-  title_page: ['title_page_title', 'title_page_subtitle', 'title_page_author', 'title_page_date'],
+  title_page: [
+    'title_page_image',
+    'title_page_head',
+    'title_page_title',
+    'title_page_subtitle',
+    'title_page_mark',
+    'title_page_author',
+    'title_page_affiliation',
+    'title_page_date',
+    'title_page_version',
+    'title_page_foot',
+  ],
+  title_head: [
+    'title_head_title',
+    'title_head_subtitle',
+    'title_head_author',
+    'title_head_date',
+    'title_head_abstract',
+  ],
 }
 
 /**
@@ -718,6 +749,23 @@ const LABELS_FOR: Readonly<Record<string, Readonly<Record<string, { de: string; 
   heading_1_number: {
     below: { de: 'Abstand zum Titel', en: 'Distance to the title' },
   },
+  title_page_title: {
+    line_above: { de: 'Linie über dem Titel', en: 'Line above the title' },
+    line_below: { de: 'Linie unter dem Titel', en: 'Line below the title' },
+  },
+  title_page_mark: {
+    width: { de: 'Länge der Linie', en: 'Length of the rule' },
+    rule_width: { de: 'Stärke der Linie', en: 'Weight of the rule' },
+  },
+  title_head: {
+    above: { de: 'Abstand oben', en: 'Space at the top' },
+    below: { de: 'Abstand zum Text', en: 'Distance to the text' },
+  },
+  title_head_abstract: {
+    title_text: { de: 'Bezeichnung', en: 'Label' },
+    label_weight: { de: 'Schnitt der Bezeichnung', en: 'Weight of the label' },
+    label_style: { de: 'Schriftstil der Bezeichnung', en: 'Style of the label' },
+  },
   terms: {
     item_spacing: { de: 'Abstand zwischen den Begriffen', en: 'Space between items' },
     padding: { de: 'Innenabstand ohne Linie', en: 'Padding without a line' },
@@ -753,6 +801,7 @@ const DEFAULT_WORDS: Readonly<
   list_of_figures: { list_title: { de: 'Abbildungsverzeichnis', en: 'List of figures' } },
   list_of_tables: { list_title: { de: 'Tabellenverzeichnis', en: 'List of tables' } },
   list_of_listings: { list_title: { de: 'Listingverzeichnis', en: 'List of listings' } },
+  title_head_abstract: { title_text: { de: 'Abstract', en: 'Abstract' } },
 }
 
 /** The word printed for an unset word or title, in a document language (`de`, `en-GB`, …); null when there is none. */
@@ -883,7 +932,28 @@ export const PROP_SECTIONS: readonly {
       'above',
       'below',
     ],
-    only: ['divider'],
+    only: ['divider', 'title_page_mark'],
+  },
+  {
+    id: 'date',
+    de: 'Datum',
+    en: 'Date',
+    props: ['date_format'],
+    only: ['title_page_date', 'title_head_date'],
+  },
+  {
+    id: 'authors',
+    de: 'Autoren',
+    en: 'Authors',
+    props: ['author_layout'],
+    only: ['title_page_author', 'title_head_author'],
+  },
+  {
+    id: 'abstract_label',
+    de: 'Bezeichnung',
+    en: 'Label',
+    props: ['title_text', 'label_line', 'label_weight', 'label_style'],
+    only: ['title_head_abstract'],
   },
   {
     id: 'initial',
@@ -1783,12 +1853,50 @@ export const ELEMENTS: readonly ElementDef[] = [
       space_below: '0pt',
     },
   ),
-  el('title_page_title', 'body', 'title', 'Titel', 'Title', [...TITLE_PART, 'zone'], {
-    size: '2.6em',
-    weight: 'bold',
+  // The parts of the title page, in the order they are printed. Each says where it stands (the
+  // top, the middle or the bottom of the box) and how far it is from the part before it there.
+  el('title_page_image', null, 'title', 'Bild', 'Picture', ['width', 'align', 'zone', 'above'], {
+    width: '30%',
     align: 'center',
     zone: 'top',
+    above: '0pt',
   }),
+  el(
+    'title_page_head',
+    'body',
+    'title',
+    'Text über dem Titel',
+    'Text above the title',
+    [...TITLE_PART, 'line_height', 'zone', 'above'],
+    { size: '1em', align: 'center', zone: 'top', above: '0pt' },
+  ),
+  el(
+    'title_page_title',
+    'body',
+    'title',
+    'Titel',
+    'Title',
+    [...TITLE_PART, 'line_height', 'zone', 'above', ...LINE_PROPS],
+    {
+      size: '2.6em',
+      weight: 'bold',
+      align: 'center',
+      zone: 'top',
+      above: '2em',
+      line_above: false,
+      line_above_style: 'single',
+      line_above_color: '#000000',
+      line_above_thickness: '0.5pt',
+      line_above_width: '30%',
+      line_above_distance: '0.6em',
+      line_below: false,
+      line_below_style: 'single',
+      line_below_color: '#000000',
+      line_below_thickness: '0.5pt',
+      line_below_width: '30%',
+      line_below_distance: '0.6em',
+    },
+  ),
   el(
     'title_page_subtitle',
     'body',
@@ -1798,21 +1906,146 @@ export const ELEMENTS: readonly ElementDef[] = [
     [...TITLE_PART, 'zone', 'above'],
     { size: '1.3em', align: 'center', zone: 'top', above: '0.8em' },
   ),
+  // A mark under the title and the subtitle: a divider's marks, and none until the template
+  // chooses one ("space only").
+  el(
+    'title_page_mark',
+    null,
+    'title',
+    'Zeichen',
+    'Mark',
+    [
+      'divider_mark',
+      'divider_text',
+      'font',
+      'size',
+      'color',
+      'width',
+      'rule_style',
+      'rule_width',
+      'align',
+      'zone',
+      'above',
+    ],
+    {
+      divider_mark: 'space',
+      width: '3cm',
+      rule_style: 'single',
+      rule_width: '0.5pt',
+      align: 'center',
+      zone: 'top',
+      above: '1.5em',
+    },
+  ),
   el(
     'title_page_author',
     'body',
     'title',
     'Autorin oder Autor',
     'Author',
-    [...TITLE_PART, 'zone', 'above'],
-    { size: '1.2em', align: 'center', zone: 'top', above: '3em' },
+    [...TITLE_PART, 'zone', 'above', 'author_layout'],
+    { size: '1.2em', align: 'center', zone: 'top', above: '3em', author_layout: 'lines' },
   ),
-  el('title_page_date', 'body', 'title', 'Datum', 'Date', [...TITLE_PART, 'zone', 'above'], {
-    size: '0.9em',
-    align: 'center',
-    zone: 'top',
-    above: '2em',
+  // The affiliation stands under its author's name, in the author's look unless it has its own.
+  el(
+    'title_page_affiliation',
+    'title_page_author',
+    'title',
+    'Einrichtung',
+    'Affiliation',
+    ['font', 'size', 'weight', 'letter_spacing', 'color'],
+    { size: '0.85em' },
+  ),
+  el(
+    'title_page_date',
+    'body',
+    'title',
+    'Datum',
+    'Date',
+    [...TITLE_PART, 'zone', 'above', 'date_format'],
+    { size: '0.9em', align: 'center', zone: 'top', above: '2em', date_format: 'numeric' },
+  ),
+  // The version stands under the date, in the date's look unless it has its own.
+  el('title_page_version', 'title_page_date', 'title', 'Version', 'Version', [
+    'font',
+    'size',
+    'weight',
+    'letter_spacing',
+    'color',
+  ]),
+  el(
+    'title_page_foot',
+    'body',
+    'title',
+    'Text am Fuß',
+    'Text at the foot',
+    [...TITLE_PART, 'line_height', 'zone', 'above'],
+    { size: '0.9em', align: 'center', zone: 'bottom', above: '2em' },
+  ),
+  // The title above the text, for a document without a title page: the title, the subtitle, the
+  // authors and the date at the head of the first page, the abstract under them, then the text.
+  // Each part looks as its part of the title page does, in a size of its own.
+  el('title_head', null, 'title', 'Titelkopf', 'Title block', ['span_columns', 'above', 'below'], {
+    span_columns: true,
+    above: '0pt',
+    below: '2em',
   }),
+  el('title_head_title', 'title_page_title', 'title', 'Titel', 'Title', [...TITLE_PART], {
+    size: '1.8em',
+  }),
+  el(
+    'title_head_subtitle',
+    'title_page_subtitle',
+    'title',
+    'Untertitel',
+    'Subtitle',
+    [...TITLE_PART, 'above'],
+    { size: '1.15em', above: '0.5em' },
+  ),
+  el(
+    'title_head_author',
+    'title_page_author',
+    'title',
+    'Autorin oder Autor',
+    'Author',
+    [...TITLE_PART, 'above', 'author_layout'],
+    { size: '1em', above: '1.2em', author_layout: 'row' },
+  ),
+  el(
+    'title_head_date',
+    'title_page_date',
+    'title',
+    'Datum',
+    'Date',
+    [...TITLE_PART, 'above', 'date_format'],
+    { size: '0.9em', above: '0.6em' },
+  ),
+  el(
+    'title_head_abstract',
+    'body',
+    'title',
+    'Abstract',
+    'Abstract',
+    [
+      ...TEXT,
+      'line_height',
+      'indent_left',
+      'indent_right',
+      'above',
+      'title_text',
+      'label_line',
+      'label_weight',
+      'label_style',
+    ],
+    {
+      size: '0.92em',
+      indent_left: '2em',
+      indent_right: '2em',
+      above: '1.5em',
+      label_line: true,
+      label_weight: 'bold',
+    },
+  ),
 ]
 
 const BY_ID = new Map(ELEMENTS.map((e) => [e.id, e]))

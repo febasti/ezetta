@@ -201,6 +201,9 @@ const VARIANTS: {
     authors?: { name: string; affiliation: string }[]
     date?: string
     version?: string
+    head?: string
+    foot?: string
+    image?: string
     parts?: Record<string, string>
   }
 }[] = [
@@ -274,6 +277,80 @@ const VARIANTS: {
       title_page_title: { zone: 'middle' },
       title_page_subtitle: { zone: 'middle' },
       title_page_date: { zone: 'bottom' },
+    },
+  },
+  // Everything a title page can carry: a picture, lines above the title and at the foot, a rule
+  // and a mark under the title, the affiliations and the version in a look of their own, the date
+  // in words.
+  {
+    name: 'titel-angaben',
+    template: 'monographie',
+    options: { subtitle: 'Eine Untersuchung' },
+    titelei: {
+      authors: [
+        { name: 'A. Autor', affiliation: 'Universität Beispiel' },
+        { name: 'B. Beispiel', affiliation: 'Institut für Proben' },
+      ],
+      date: '2026-10-31',
+      version: '1.2',
+      head: 'Universität Beispiel\nInstitut für Proben',
+      foot: 'Dissertation zur Erlangung des Doktorgrades\nBetreut von C. Dritte\nBeispielstadt',
+      image: 'assets/bild.png',
+    },
+    sets: {
+      title_page: { space_above: '0cm' },
+      title_page_image: { width: '12%' },
+      title_page_head: { above: '1em', text_case: 'smallcaps' },
+      title_page_title: {
+        zone: 'middle',
+        line_below: true,
+        line_below_style: 'double',
+        line_below_width: '4cm',
+      },
+      title_page_subtitle: { zone: 'middle' },
+      title_page_mark: { zone: 'middle', divider_mark: 'asterism', above: '2em' },
+      title_page_author: { zone: 'middle', above: '2em', author_layout: 'row' },
+      title_page_affiliation: { color: '#666666', size: '0.7em' },
+      title_page_date: { zone: 'bottom', date_format: 'long' },
+      title_page_version: { color: '#666666' },
+      title_page_foot: { above: '1.5em' },
+    },
+  },
+  // The title above the text: in a journal's two columns, with everything the Titelei has; and in
+  // a book whose chapters start a page, where the first follows the title block.
+  {
+    name: 'titelkopf',
+    template: 'zeitschrift',
+    options: { subtitle: 'Eine Untersuchung', contents: true },
+    titelei: {
+      authors: [
+        { name: 'A. Autor', affiliation: 'Universität Beispiel' },
+        { name: 'B. Beispiel', affiliation: 'Universität Beispiel' },
+        { name: 'C. Dritte', affiliation: 'Institut für Proben' },
+      ],
+      date: '2026-10-31',
+      version: '1.2',
+      parts: {
+        dedication: 'Für alle, die zuhören.',
+        abstract: `Die Arbeit untersucht, wie sich der Blick des Erzählers verändert. @smith2020 ${LONG}`,
+        preface: 'Dieses Heft ist aus Vorlesungen entstanden.',
+        acknowledgements: 'Mein Dank gilt allen, die gelesen haben.',
+      },
+    },
+    sets: { title_head_date: { date_format: 'month_year' } },
+  },
+  {
+    name: 'titelkopf-buch',
+    template: 'monographie',
+    options: { author: 'A. Autor', title_page: false, contents: false },
+    titelei: {
+      parts: {
+        abstract: `Die Arbeit untersucht, wie sich der Blick des Erzählers verändert. ${LONG}`,
+      },
+    },
+    sets: {
+      title_head: { above: '2cm', below: '1cm' },
+      title_head_abstract: { label_line: false, italic: true, title_text: 'Zusammenfassung' },
     },
   },
   {
@@ -610,7 +687,7 @@ const VARIANTS: {
   {
     name: 'monographie-pruef',
     template: 'monographie',
-    options: { title_page: false },
+    options: { title_page: false, title_head: false },
     comments: 'footnote',
     marks: 'show',
   },
@@ -1155,13 +1232,13 @@ const VARIANTS: {
   {
     name: 'monographie-rechts',
     template: 'monographie',
-    options: { title_page: false, contents: false },
+    options: { title_page: false, title_head: false, contents: false },
     sets: { heading_1: { break_before: 'odd' } },
   },
   {
     name: 'monographie-einzelseiten',
     template: 'monographie',
-    options: { title_page: false, contents: false },
+    options: { title_page: false, title_head: false, contents: false },
     sets: {
       page: { facing: 'single', margin_inside: '4cm', margin_outside: '2cm' },
       heading_1: { break_before: 'odd' },
@@ -1176,7 +1253,7 @@ const VARIANTS: {
   {
     name: 'monographie-doppelseiten',
     template: 'monographie',
-    options: { title_page: false, contents: false },
+    options: { title_page: false, title_head: false, contents: false },
     sets: {
       page: { facing: 'facing', margin_inside: '4cm', margin_outside: '2cm' },
       heading_1: { break_before: 'odd' },
@@ -1439,6 +1516,9 @@ async function exportPages(variant: (typeof VARIANTS)[number]): Promise<string[]
     subtitle: typeof variant.options['subtitle'] === 'string' ? variant.options['subtitle'] : '',
     date: variant.titelei?.date ?? '',
     version: variant.titelei?.version ?? '',
+    head: variant.titelei?.head ?? '',
+    foot: variant.titelei?.foot ?? '',
+    image: variant.titelei?.image ?? '',
   })
   if (!titelei.ok) throw new Error('no title page fields')
   await writeFile(join(root, 'library.bib'), variant.bib ?? BIB)
@@ -1611,7 +1691,7 @@ const firstLine = (svg: string): number => {
 
 describe.skipIf(!installed || !pinned)('the page of a document', () => {
   const PT = 72 / 2.54
-  const plain = { title_page: false, contents: false }
+  const plain = { title_page: false, title_head: false, contents: false }
   /** The pages of a template on a paper, and where its style says the text stands there. */
   const set = async (name: string, template: string, page: PageChoice, sets?: Sets) => {
     await exportPages({ name, template, options: plain, page, ...(sets ? { sets } : {}) })
@@ -1952,7 +2032,7 @@ describe.skipIf(!installed || !pinned)('the space above a heading', () => {
     await exportPages({
       name,
       template: 'monographie',
-      options: { title_page: false, contents: false },
+      options: { title_page: false, title_head: false, contents: false },
       sets: { header: bare, footer: bare, heading_1: heading },
     })
     return firstLine(svgPages.get(name)![0]!)
@@ -2020,7 +2100,7 @@ describe.skipIf(!installed || !pinned)('the opening of a chapter', () => {
     await exportPages({
       name,
       template: 'monographie',
-      options: { title_page: false, contents: false },
+      options: { title_page: false, title_head: false, contents: false },
       sets: { header: bare, footer: bare, ...sets },
     })
     return svgPages.get(name)![0]!

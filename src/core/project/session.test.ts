@@ -1251,6 +1251,41 @@ describe('the Titelei', () => {
     ).toBe(false)
   })
 
+  it('keeps the lines above the title and at the foot, and the picture; the export leaves out a picture that is gone', async () => {
+    const fs = project()
+    const session = await open(fs)
+    expectOk(
+      await session.setTitelei({
+        head: ' Universität Hamburg \n Institut für Proben\n',
+        foot: 'Dissertation',
+        image: 'assets/siegel.png',
+      }),
+    )
+    expect((await open(fs)).snapshot().titelei).toMatchObject({
+      head: 'Universität Hamburg\nInstitut für Proben',
+      foot: 'Dissertation',
+      image: 'assets/siegel.png',
+    })
+    for (const bad of [
+      { head: Array(9).fill('Zeile').join('\n') },
+      { foot: 'x'.repeat(301) },
+      { image: '../bild.png' },
+      { image: 'assets/notiz.txt' },
+    ])
+      expect((await session.setTitelei(bad)).ok).toBe(false)
+    const main = async (): Promise<string> =>
+      (await exportFiles(session)).files.find((f) => f.path === '_build/main.typ')?.content ?? ''
+    // The file is not in the project: the title page is printed without it.
+    expect(await main()).toContain('head: ("Universität Hamburg", "Institut für Proben",)')
+    expect(await main()).toContain('foot: ("Dissertation",)')
+    expect(await main()).not.toContain('image: ')
+    fs.put('assets/siegel.png', 'png')
+    expect(await main()).toContain('image: "/assets/siegel.png"')
+    // Emptied, the fields are gone from the file.
+    expectOk(await session.setTitelei({ head: '', foot: '', image: '' }))
+    expect(fs.files.get('project.toml')).not.toMatch(/head|foot|image/)
+  })
+
   it('keeps what the file holds of an author beyond the form, through the form', async () => {
     const fs = project()
     fs.files.set(

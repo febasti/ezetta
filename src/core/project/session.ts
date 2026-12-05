@@ -28,7 +28,7 @@ import { scanTargets } from '../typst/targets'
 import { parseTypst } from '../typst/parser'
 import { assetFileName, ASSETS_DIR, imageTypeOf, MAX_ASSET_BYTES } from './assets'
 import { defaultManifest, parseManifest, serializeManifest } from './manifest'
-import { DATE_PATTERN } from './manifest'
+import { DATE_PATTERN, titeleiImage, titeleiLines } from './manifest'
 import type { Author, ItemSettings, Manifest, TiteleiFields } from './manifest'
 import { addEntry, moveEntry, patchItem, removeEntry, withOrder } from './operations'
 import {
@@ -785,6 +785,17 @@ export class ProjectSession {
         if (patch.date !== '' && !DATE_PATTERN.test(patch.date)) return fail('invalid_name', 'date')
         next.date = patch.date
       }
+      for (const key of ['head', 'foot'] as const) {
+        if (patch[key] === undefined) continue
+        const value = titeleiLines(patch[key])
+        if (value === null) return fail('invalid_name', key)
+        next[key] = value
+      }
+      if (patch.image !== undefined) {
+        const value = titeleiImage(patch.image)
+        if (value === null) return fail('invalid_name', 'image')
+        next.image = value
+      }
       if (patch.authors !== undefined) {
         if (patch.authors.length > MAX_AUTHORS) return fail('invalid_name', 'authors')
         const authors: Author[] = []
@@ -1227,7 +1238,17 @@ export class ProjectSession {
           prelude,
           bibliography,
           works: known,
-          titelei: { ...this.manifest.titelei, parts },
+          // A picture of the title page that is no longer in the project is left out: the compiler
+          // would stop at a file it does not find.
+          titelei: {
+            ...this.manifest.titelei,
+            image:
+              this.manifest.titelei.image !== '' &&
+              (await this.fs.exists(this.manifest.titelei.image))
+                ? this.manifest.titelei.image
+                : '',
+            parts,
+          },
           blockQuoteMarks: this.manifest.quotes.blockMarks,
           quoteStyle: this.manifest.quotes.style,
           ...(selection ? { selection } : {}),
@@ -1263,11 +1284,10 @@ export class ProjectSession {
                 sheet: sheet.path,
                 line: sheet.text.slice(0, figure.from).split('\n').length,
               })
-        const titlePage =
-          selectionOptions(resolveOptions(template.info, profile.options), selection)[
-            'title_page'
-          ] !== false
-        const noAuthors = titlePage && !this.manifest.titelei.authors.some((a) => a.name !== '')
+        // The authors are printed on the title page, or above the text where there is none.
+        const printed = selectionOptions(resolveOptions(template.info, profile.options), selection)
+        const titled = printed['title_page'] !== false || printed['title_head'] !== false
+        const noAuthors = titled && !this.manifest.titelei.authors.some((a) => a.name !== '')
         return ok({ ...output, unknownCitations, emptyImages, noAuthors })
       } catch (cause) {
         return fail('io', String(cause))

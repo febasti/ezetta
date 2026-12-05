@@ -447,6 +447,9 @@ export const ipc = {
           authors: z.array(authorSchema).max(30).optional(),
           date: z.string().max(10).optional(),
           version: z.string().max(300).optional(),
+          head: z.string().max(4000).optional(),
+          foot: z.string().max(4000).optional(),
+          image: z.string().max(300).optional(),
         })
         .strict(),
       withSnapshot,

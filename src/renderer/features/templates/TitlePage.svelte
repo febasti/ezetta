@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { SUB_ELEMENTS, elementById } from '@core/export/elements'
+  import { elementById } from '@core/export/elements'
   import type { ElementDef } from '@core/export/elements'
   import { lengthIn, titleBoxGeometry } from '@core/export/page'
   import type { ResolvedStyle } from '@core/export/style'
@@ -77,14 +77,18 @@
   const trail = $derived(
     drawn(values['space_below'], roomCm, size.height, Math.round(size.height * 0.5)),
   )
+  /** The parts the picture draws: the four every title page has. What a document may add (a picture, lines above the title and at the foot, a mark) is not drawn. */
+  const DRAWN = ['title_page_title', 'title_page_subtitle', 'title_page_author', 'title_page_date']
   /**
    * The parts in the order they are printed, with where each stands and the space above it: the
    * distance to the part before it in the same place, which the first there does not have.
    */
   const parts = $derived.by(() => {
-    const placed = (SUB_ELEMENTS['title_page'] ?? [])
-      .filter((id) => elementById(id) !== undefined)
-      .map((id) => ({ id, own: resolved[id] ?? {}, zone: String(resolved[id]?.['zone'] ?? 'top') }))
+    const placed = DRAWN.filter((id) => elementById(id) !== undefined).map((id) => ({
+      id,
+      own: resolved[id] ?? {},
+      zone: String(resolved[id]?.['zone'] ?? 'top'),
+    }))
     return placed.map(({ id, own, zone }, index) => {
       const first = placed.findIndex((part) => part.zone === zone) === index
       const gap = first

@@ -73,8 +73,13 @@ describe('the pictures of the template editor', () => {
     ])
     expect(title.lead).toEqual([])
     const lead = (id: string) => panelLayout(ELEMENTS.find((e) => e.id === id)!).lead
-    expect(lead('title_page_title')).toEqual(['zone', 'align'])
+    expect(lead('title_page_title')).toEqual(['zone', 'above', 'align'])
     expect(lead('title_page_author')).toEqual(['zone', 'above', 'align'])
+    // The affiliation and the version stand with the author and the date: they have a type only.
+    expect(lead('title_page_affiliation')).toEqual([])
+    // A part of the title above the text has no place to choose.
+    expect(lead('title_head_title')).toEqual(['align'])
+    expect(lead('title_head_date')).toEqual(['above', 'align'])
   })
 
   it('leave every property of every element in the panel exactly once', () => {

@@ -104,6 +104,9 @@ describe('the project file', () => {
           ],
           date: '2026-10-31',
           version: '1.2',
+          head: '',
+          foot: '',
+          image: '',
           parts: [{ slot: 'abstract', text: 'Kurz ::gesagt::.\n' }],
         },
       }),
@@ -122,7 +125,18 @@ describe('the project file', () => {
     const today = (date: string): boolean =>
       fileOf(
         buildTypstProject(
-          input({ titelei: { subtitle: '', authors: [], date, version: '', parts: [] } }),
+          input({
+            titelei: {
+              subtitle: '',
+              authors: [],
+              date,
+              version: '',
+              head: '',
+              foot: '',
+              image: '',
+              parts: [],
+            },
+          }),
         ),
         TYPST_PROJECT_FILE,
       ).includes('date: datetime.today(),')

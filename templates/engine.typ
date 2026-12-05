@@ -195,6 +195,50 @@
   (out.join(), due)
 }
 
+// The mark of a divider or of the title page: three asterisks, an asterism, a rule, a mark of the
+// template's own, or nothing (space only).
+#let mark-of(c) = {
+  let ink = if c.color == none { black } else { c.color }
+  if c.divider_mark == "line" {
+    ruled(c.width, ink, c.rule_width, c.rule_style)
+  } else if c.divider_mark == "custom" {
+    // A mark of the template's own: printed as text, in the mark's type.
+    if c.divider_text != none { text(..text-args(c, italic: false), c.divider_text) }
+  } else if c.divider_mark == "asterism" {
+    text(..text-args(c, italic: false), "⁂")
+  } else if c.divider_mark == "asterisks" {
+    text(..text-args(c, italic: false), [\*#h(1em)\*#h(1em)\*])
+  }
+}
+
+// The names of the months, by the document's language: a date in words is written with them, and
+// in digits in a language that has none here.
+#let month-names = (
+  de: ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"),
+  en: ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
+  fr: ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"),
+  es: ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"),
+  it: ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"),
+)
+// A day in the form a template chooses: in digits, in words, the month and the year, or the year.
+#let date-in(day, form, lang) = {
+  let names = month-names.at(lang, default: none)
+  let (d, y) = (str(day.day()), str(day.year()))
+  if form == "year" { y }
+  else if names == none {
+    if form == "month_year" { day.display("[month].[year]") } else { day.display("[day].[month].[year]") }
+  } else {
+    let month = names.at(day.month() - 1)
+    let of = if lang == "es" { " de " } else { " " }
+    if form == "month_year" { month + of + y }
+    else if form == "long" {
+      if lang == "de" { d + ". " + month + " " + y }
+      else if lang == "fr" and d == "1" { "1er " + month + " " + y }
+      else { d + of + month + of + y }
+    } else { day.display("[day].[month].[year]") }
+  }
+}
+
 #let project(meta, body) = {
   let bd = style.body
   let paper = if style.page.paper == "b5" { "iso-b5" } else { style.page.paper }
@@ -232,6 +276,15 @@
   let column-gap = if cols > 1 { fixed(style.page.column_gap, room) } else { 0pt }
   let inside = margin-inside + binding
   let title-page = meta.at("title_page", default: true)
+  // Without a title page the title stands above the text, at the head of its first page, unless
+  // the document says it has no title at all.
+  let title-head = not title-page and meta.at("title_head", default: true)
+  let parts = meta.at("parts", default: (:))
+  let part-titles = if meta.lang == "de" {
+    (abstract: "Abstract", preface: "Vorwort", acknowledgements: "Danksagung")
+  } else {
+    (abstract: "Abstract", preface: "Preface", acknowledgements: "Acknowledgements")
+  }
   let contents = meta.at("contents", default: true)
   let author = meta.at("author", default: "")
 
@@ -395,66 +448,72 @@
     let level = calc.min(it.level, 4)
     let hs = style.at("heading_" + str(level))
     let kind = style.heading
-    let fresh = hs.break_before != "none" and (it.level > 1 or meta.at("chapter_new_page", default: true))
-    if fresh {
-      // "odd": the heading starts on a right-hand page, with a blank page before it where needed.
-      pagebreak(weak: true, to: if hs.break_before == "odd" and facing { "odd" } else { none })
-      // The space above a heading that starts its page is kept: this is how low a chapter opens. A
-      // block's own space above is dropped at the top of a page, which is right for a heading that
-      // only happens to stand there.
-      v(hs.above)
+    let breaks = hs.break_before != "none" and (it.level > 1 or meta.at("chapter_new_page", default: true))
+    let set-heading(fresh) = {
+      if fresh {
+        // "odd": the heading starts on a right-hand page, with a blank page before it where needed.
+        pagebreak(weak: true, to: if hs.break_before == "odd" and facing { "odd" } else { none })
+        // The space above a heading that starts its page is kept: this is how low a chapter opens. A
+        // block's own space above is dropped at the top of a page, which is right for a heading that
+        // only happens to stand there.
+        v(hs.above)
+      }
+      let c = kind + hs
+      set text(..text-args(c))
+      // A decorative line: as long as `width`, in the alignment of the heading, `distance` from the text.
+      let rule(side) = ruled(
+        c.at("line_" + side + "_width"),
+        c.at("line_" + side + "_color"),
+        c.at("line_" + side + "_thickness"),
+        c.at("line_" + side + "_style"),
+      )
+      block(above: if fresh { 0pt } else { hs.above }, below: hs.below, sticky: kind.keep_with_next, width: 100%, spaced(kind.line_height, {
+        set align(align-of(c.align))
+        set par(spacing: 0pt)
+        show: unjustified
+        set block(spacing: 0pt)
+        if c.line_above {
+          rule("above")
+          v(c.line_above_distance)
+        }
+        let title = cased(c.text_case, it.body)
+        // The number: a text before it, a text after it, and a gap to the title.
+        let prefix = if c.number_prefix == none { "" } else { c.number_prefix }
+        let suffix = if c.number_suffix == none { "" } else { c.number_suffix }
+        let numbered = it.numbering != none and it.level <= depth
+        let words = if numbered and it.level == 1 and hs.number_line {
+          // A chapter's number on a line of its own over the title, in a look of its own.
+          let n = style.heading_1_number
+          block(text(..text-args(n), cased(n.text_case, [#prefix#counter(heading).display(it.numbering)#suffix])))
+          v(n.below)
+          block(title)
+        } else if numbered and c.number_style == "hanging" {
+          // Lines after the first start under the title, not under the number.
+          let num = [#prefix#counter(heading).display(it.numbering)#suffix]
+          context par(hanging-indent: measure(num).width + c.number_gap)[#num#h(c.number_gap)#title]
+        } else {
+          [
+            #if numbered {
+              prefix
+              counter(heading).display(it.numbering)
+              suffix
+              h(c.number_gap)
+            }
+            #title
+          ]
+        }
+        // A ground behind the heading: a bar as wide as the text, the words in it with the padding.
+        if hs.fill != none { block(width: 100%, fill: hs.fill, inset: hs.padding, words) } else { words }
+        if c.line_below {
+          v(c.line_below_distance)
+          rule("below")
+        }
+      }))
     }
-    let c = kind + hs
-    set text(..text-args(c))
-    // A decorative line: as long as `width`, in the alignment of the heading, `distance` from the text.
-    let rule(side) = ruled(
-      c.at("line_" + side + "_width"),
-      c.at("line_" + side + "_color"),
-      c.at("line_" + side + "_thickness"),
-      c.at("line_" + side + "_style"),
-    )
-    block(above: if fresh { 0pt } else { hs.above }, below: hs.below, sticky: kind.keep_with_next, width: 100%, spaced(kind.line_height, {
-      set align(align-of(c.align))
-      set par(spacing: 0pt)
-      show: unjustified
-      set block(spacing: 0pt)
-      if c.line_above {
-        rule("above")
-        v(c.line_above_distance)
-      }
-      let title = cased(c.text_case, it.body)
-      // The number: a text before it, a text after it, and a gap to the title.
-      let prefix = if c.number_prefix == none { "" } else { c.number_prefix }
-      let suffix = if c.number_suffix == none { "" } else { c.number_suffix }
-      let numbered = it.numbering != none and it.level <= depth
-      let words = if numbered and it.level == 1 and hs.number_line {
-        // A chapter's number on a line of its own over the title, in a look of its own.
-        let n = style.heading_1_number
-        block(text(..text-args(n), cased(n.text_case, [#prefix#counter(heading).display(it.numbering)#suffix])))
-        v(n.below)
-        block(title)
-      } else if numbered and c.number_style == "hanging" {
-        // Lines after the first start under the title, not under the number.
-        let num = [#prefix#counter(heading).display(it.numbering)#suffix]
-        context par(hanging-indent: measure(num).width + c.number_gap)[#num#h(c.number_gap)#title]
-      } else {
-        [
-          #if numbered {
-            prefix
-            counter(heading).display(it.numbering)
-            suffix
-            h(c.number_gap)
-          }
-          #title
-        ]
-      }
-      // A ground behind the heading: a bar as wide as the text, the words in it with the padding.
-      if hs.fill != none { block(width: 100%, fill: hs.fill, inset: hs.padding, words) } else { words }
-      if c.line_below {
-        v(c.line_below_distance)
-        rule("below")
-      }
-    }))
+    // Under a title block the first chapter follows it on its page, whatever starts a page after it.
+    if title-head and it.level == 1 and breaks {
+      context set-heading(query(heading.where(level: 1)).first().location() != it.location())
+    } else { set-heading(breaks) }
   }
 
   // Headers and footers: three places (left, centre, right), each with the page number, the title
@@ -499,6 +558,8 @@
   let bar(c, divider-side) = context {
     // A page that a picture covers has no head and no foot.
     if query(<ezetta-full-page>).any(m => m.location().page() == here().page()) { return none }
+    // The page that starts with the title block has no running head.
+    if divider-side == "below" and query(<ezetta-title-head>).any(m => m.location().page() == here().page()) { return none }
     let on-chapter-page = query(heading.where(level: 1)).any(h => h.location().page() == here().page())
     if c.skip_chapter_start and on-chapter-page { return none }
     let (l, m, r) = (c.slot_left, c.slot_center, c.slot_right)
@@ -671,20 +732,7 @@
   // between two passages, set apart by space above and below, drawn as three asterisks, an asterism,
   // a short rule, a mark of the template's own, or nothing (space only).
   let dv = style.divider
-  show <divider>: _ => {
-    let ink = if dv.color == none { black } else { dv.color }
-    let mark = if dv.divider_mark == "line" {
-      ruled(dv.width, ink, dv.rule_width, dv.rule_style)
-    } else if dv.divider_mark == "custom" {
-      // A mark of the template's own: printed as text, in the divider's type.
-      if dv.divider_text != none { text(..text-args(dv, italic: false), dv.divider_text) }
-    } else if dv.divider_mark == "asterism" {
-      text(..text-args(dv, italic: false), "⁂")
-    } else if dv.divider_mark == "asterisks" {
-      text(..text-args(dv, italic: false), [\*#h(1em)\*#h(1em)\*])
-    }
-    block(width: 100%, above: dv.above, below: dv.below, align(align-of(dv.align), mark))
-  }
+  show <divider>: _ => block(width: 100%, above: dv.above, below: dv.below, align(align-of(dv.align), mark-of(dv)))
   // Captions: above or below, with a mark after the number, aligned as the template says.
   let caption-mark(c) = if c.caption_separator == "period" { [. ] } else if c.caption_separator == "dash" { [ – ] } else if c.caption_separator == "space" { [ ] } else { [: ] }
   let caption-side(c) = if c.caption_position == "above" { top } else { bottom }
@@ -1211,6 +1259,10 @@
   // indent and space; a style that numbers its works has the numbers in a column of their own.
   show <ezetta-works>: it => {
     let w = cited.works
+    if title-head and "acknowledgements" in parts {
+      heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
+      parts.acknowledgements
+    }
     heading(numbering: none, it.value.title)
     set text(..text-args(bib))
     set par(first-line-indent: 0pt)
@@ -1241,6 +1293,35 @@
   }
 
   // Title page, contents, lists: the front matter has roman page numbers, the text starts at 1.
+  // What the title page and the title block share: a part's words in its type, the authors, the day.
+  let plain(c, content) = text(..text-args(c), cased(c.text_case, content))
+  let authors = meta.at("authors", default: ())
+  // The authors one to a line, the affiliation under each name; or the names in one line and the
+  // affiliations, each once, in a line under it. None where the document names no author.
+  let authors-of(layout) = {
+    let place(name) = text(..text-args(style.title_page_affiliation, italic: false), name)
+    if authors.len() == 0 { if author != "" { author } else { none } }
+    else if layout == "row" {
+      author
+      let places = authors.map(a => a.affiliation).filter(a => a != "").dedup()
+      if places.len() > 0 {
+        linebreak()
+        place(places.join(" · "))
+      }
+    } else if authors.len() == 1 and authors.first().affiliation == "" { author }
+    else {
+      for (i, a) in authors.enumerate() {
+        if i > 0 { linebreak() }
+        a.name
+        if a.affiliation != "" {
+          linebreak()
+          place(a.affiliation)
+        }
+      }
+    }
+  }
+  // The day the title carries: a fixed one, or the day of the export.
+  let day = meta.at("date", default: datetime.today())
   if title-page {
     // Everything on the title page stands in one box. Its edges are counted from the page's edges
     // (unset, a distance is the page's margin, so the box is the text area); it is the page's text
@@ -1268,31 +1349,56 @@
     // The parts in the order they are printed, each with where it stands (the top, the middle or
     // the bottom of the box) and the space above it, which is the distance to the part before it
     // in the same place: the first there has none.
-    let plain(c, content) = text(..text-args(c), cased(c.text_case, content))
-    let entry(c, content, gap: none) = (zone: c.zone, gap: gap, body: align(align-of(c.align), plain(c, content)), plain: plain(c, content))
-    let parts = (entry(style.title_page_title, meta.title),)
+    let entry(c, body, plain, gap: none) = (zone: c.zone, gap: gap, body: align(align-of(c.align), body), plain: plain)
+    let words(c, content, gap: none) = {
+      let set-words = spaced(c.at("line_height", default: none), plain(c, content))
+      entry(c, set-words, set-words, gap: gap)
+    }
+    let entries = ()
+    // A picture (a seal, a logo): as wide as the template says, a share of the text's width.
+    if meta.at("image", default: none) != none {
+      let c = style.title_page_image
+      entries.push(entry(c, image(meta.image, width: c.width), none, gap: c.above))
+    }
+    if meta.at("head", default: ()).len() > 0 {
+      entries.push(words(style.title_page_head, meta.head.join(linebreak()), gap: style.title_page_head.above))
+    }
+    // The title, with a rule above or below it where the template has one.
+    let tt = style.title_page_title
+    let title = words(tt, meta.title, gap: tt.above)
+    if tt.line_above or tt.line_below {
+      let rule(side) = block(ruled(tt.at("line_" + side + "_width"), tt.at("line_" + side + "_color"), tt.at("line_" + side + "_thickness"), tt.at("line_" + side + "_style")))
+      title.body = align(align-of(tt.align), {
+        set block(spacing: 0pt)
+        if tt.line_above { rule("above"); v(tt.line_above_distance) }
+        block(title.plain)
+        if tt.line_below { v(tt.line_below_distance); rule("below") }
+      })
+    }
+    entries.push(title)
     if meta.at("subtitle", default: "") != "" {
-      parts.push(entry(style.title_page_subtitle, meta.at("subtitle"), gap: style.title_page_subtitle.above))
+      entries.push(words(style.title_page_subtitle, meta.at("subtitle"), gap: style.title_page_subtitle.above))
     }
-    let authors = meta.at("authors", default: ())
-    if authors.len() == 1 and authors.first().affiliation == "" {
-      parts.push(entry(style.title_page_author, author, gap: style.title_page_author.above))
-    } else if authors.len() > 0 {
-      // Several authors, or an affiliation: a line each, the affiliation below the name.
-      parts.push(entry(style.title_page_author, for (i, a) in authors.enumerate() {
-        if i > 0 { linebreak() }
-        a.name
-        if a.affiliation != "" {
-          linebreak()
-          text(size: 0.85em, a.affiliation)
-        }
-      }, gap: style.title_page_author.above))
-    } else if author != "" {
-      parts.push(entry(style.title_page_author, author, gap: style.title_page_author.above))
+    let mark = style.title_page_mark
+    if mark.divider_mark != "space" {
+      entries.push(entry(mark, mark-of(mark), mark-of(mark), gap: mark.above))
     }
-    parts.push(entry(style.title_page_date, meta.at("date_text", default: datetime.today().display("[day].[month].[year]")), gap: style.title_page_date.above))
+    let names = authors-of(style.title_page_author.author_layout)
+    if names != none {
+      entries.push(words(style.title_page_author, names, gap: style.title_page_author.above))
+    }
+    let td = style.title_page_date
+    // The mark says what kind of title the document has and the day as it is printed: it is not drawn.
+    [#metadata((kind: "page", date: date-in(day, td.date_format, meta.lang))) <ezetta-title>]
+    entries.push(words(td, date-in(day, td.date_format, meta.lang), gap: td.above))
     if meta.at("version", default: "") != "" {
-      parts.push(entry(style.title_page_date, [Version #meta.version]))
+      // The version under the date, in the date's look unless it has its own.
+      let look = text-args(td) + text-args(style.title_page_version, italic: false)
+      let version = text(..look, cased(td.text_case, [Version #meta.version]))
+      entries.push(entry(td, version, version))
+    }
+    if meta.at("foot", default: ()).len() > 0 {
+      entries.push(words(style.title_page_foot, meta.foot.join(linebreak()), gap: style.title_page_foot.above))
     }
     // The lines of the box are drawn inside its edge, and the text keeps the padding from them.
     let weight = calc.max(0pt, fixed(tp.border_thickness, 0pt))
@@ -1309,11 +1415,11 @@
       // The text is as wide as the box, or as wide as its longest line and stands at a side of the
       // box or in its middle; where each part's lines stand is said inside that width.
       let width = if tp.text_block == "full" { room.width } else {
-        calc.min(room.width, calc.max(..parts.map(p => measure(width: room.width, p.plain).width)) + 0.01pt)
+        calc.min(room.width, calc.max(..entries.filter(p => p.plain != none).map(p => measure(width: room.width, p.plain).width)) + 0.01pt)
       }
       let across = if tp.text_block == "full" { left } else { align-of(tp.text_block) }
       let stack-of(zone, lead: 0pt) = {
-        let mine = parts.filter(p => p.zone == zone)
+        let mine = entries.filter(p => p.zone == zone)
         if mine.len() == 0 { none } else {
           block(width: width, {
             if lead != 0pt { v(lead) }
@@ -1353,34 +1459,9 @@
     counter(page).update(0)
     pagebreak()
   }
-  // The Titelei's texts (dedication, abstract, preface, acknowledgements) come after the title page,
-  // before the contents, and are counted with the front matter.
-  let parts = meta.at("parts", default: (:))
-  let part-titles = if meta.lang == "de" {
-    (abstract: "Abstract", preface: "Vorwort", acknowledgements: "Danksagung")
-  } else {
-    (abstract: "Abstract", preface: "Preface", acknowledgements: "Acknowledgements")
-  }
+  // The contents and the lists of figures, of tables and of listings.
   let lists = meta.at("list_of_figures", default: false) or meta.at("list_of_tables", default: false) or meta.at("list_of_listings", default: false)
-  let front = parts.len() > 0 or contents or lists
-  if front {
-    set page(numbering: page-numbering.front, header: none, footer: footer-bar)
-    counter(page).update(1)
-    let started = false
-    for slot in ("dedication", "abstract", "preface", "acknowledgements") {
-      if slot in parts {
-        if started { pagebreak() }
-        started = true
-        if slot == "dedication" {
-          set par(justify: false)
-          align(center + horizon, emph(parts.dedication))
-        } else {
-          heading(level: 1, numbering: none, outlined: false, part-titles.at(slot))
-          with-initials(parts.at(slot), front-width, due: true)
-        }
-      }
-    }
-    if started and (contents or lists) { pagebreak() }
+  let indexes = {
     if contents {
       let toc = style.contents
       let args = (indent: toc.indent)
@@ -1401,9 +1482,109 @@
     if meta.at("list_of_figures", default: false) { list-of(style.list_of_figures, if meta.lang == "de" { "Abbildungsverzeichnis" } else { "List of figures" }, image) }
     if meta.at("list_of_tables", default: false) { list-of(style.list_of_tables, if meta.lang == "de" { "Tabellenverzeichnis" } else { "List of tables" }, table) }
     if meta.at("list_of_listings", default: false) { list-of(style.list_of_listings, if meta.lang == "de" { "Listingverzeichnis" } else { "List of listings" }, raw) }
+  }
+  // The Titelei's texts (dedication, abstract, preface, acknowledgements) come after the title page,
+  // before the contents, and are counted with the front matter. Under a title block there is no
+  // front matter: its texts stand with the text (below).
+  let front = not title-head and (parts.len() > 0 or contents or lists)
+  if front {
+    set page(numbering: page-numbering.front, header: none, footer: footer-bar)
+    counter(page).update(1)
+    let started = false
+    for slot in ("dedication", "abstract", "preface", "acknowledgements") {
+      if slot in parts {
+        if started { pagebreak() }
+        started = true
+        if slot == "dedication" {
+          set par(justify: false)
+          align(center + horizon, emph(parts.dedication))
+        } else {
+          heading(level: 1, numbering: none, outlined: false, part-titles.at(slot))
+          with-initials(parts.at(slot), front-width, due: true)
+        }
+      }
+    }
+    if started and (contents or lists) { pagebreak() }
+    indexes
     counter(page).update(0)
     pagebreak()
   }
+  // The title block: the title, the subtitle, the authors and the date at the head of the first
+  // page of the text, the dedication and the abstract under them; then the contents and the lists
+  // where the document has them, and the preface. The acknowledgements stand before the list of
+  // works, or at the end of a text without one.
+  let th = style.title_head
+  let opening = if not title-head { none } else {
+    let block-of = {
+      [#metadata(none) <ezetta-title-head>]
+      [#metadata((kind: "head", date: date-in(day, style.title_head_date.date_format, meta.lang))) <ezetta-title>]
+      let lines = ()
+      lines.push((gap: none, body: align(align-of(style.title_head_title.align), plain(style.title_head_title, meta.title))))
+      if meta.at("subtitle", default: "") != "" {
+        let c = style.title_head_subtitle
+        lines.push((gap: c.above, body: align(align-of(c.align), plain(c, meta.at("subtitle")))))
+      }
+      let ha = style.title_head_author
+      let names = authors-of(ha.author_layout)
+      if names != none { lines.push((gap: ha.above, body: align(align-of(ha.align), plain(ha, names)))) }
+      let hd = style.title_head_date
+      let dated = {
+        date-in(day, hd.date_format, meta.lang)
+        if meta.at("version", default: "") != "" [ · Version #meta.version]
+      }
+      lines.push((gap: hd.above, body: align(align-of(hd.align), plain(hd, dated))))
+      if "dedication" in parts {
+        lines.push((gap: ha.above, body: align(align-of(ha.align), emph(parts.dedication))))
+      }
+      {
+        show: unjustified
+        // The lines of the title block are not paragraphs of the text: none of them is indented.
+        set par(first-line-indent: 0pt)
+        for l in lines {
+          if l.gap != none { v(l.gap) }
+          l.body
+        }
+      }
+      if "abstract" in parts {
+        let ab = style.title_head_abstract
+        let word = if ab.title_text != none { ab.title_text } else { part-titles.abstract }
+        let label-args = (weight: ab.label_weight)
+        if ab.label_style != "inherit" { label-args.insert("style", ab.label_style) }
+        v(ab.above)
+        pad(left: ab.indent_left, right: ab.indent_right, {
+          set text(..text-args(ab))
+          spaced(ab.line_height, if ab.label_line {
+            block(below: 0.6em, text(..label-args, word))
+            parts.abstract
+          } else {
+            // The label runs into the first line of the abstract.
+            text(..label-args, word + ".")
+            h(0.5em)
+            parts.abstract
+          })
+        })
+      }
+    }
+    // As wide as the text (all its columns where it reaches across them): a part's lines stand in that width.
+    let head = block(width: 100%, pad(top: th.above, block-of))
+    if cols > 1 and th.span_columns { place(top, scope: "parent", float: true, clearance: th.below, head) } else {
+      head
+      v(th.below)
+    }
+    indexes
+    if "preface" in parts {
+      heading(level: 1, numbering: none, outlined: false, part-titles.preface)
+      parts.preface
+    }
+  }
+  // The acknowledgements of a text with a title block and no list of works: at its end.
+  let closing = if title-head and "acknowledgements" in parts {
+    context if query(<ezetta-works>).len() == 0 and query(bibliography).len() == 0 {
+      heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
+      parts.acknowledgements
+    }
+  } else { none }
+  let set-text = if title-head { opening + with-initials(body, text-width) + closing } else { with-initials(body, text-width) }
   // The text is set in columns (the front matter above stays in one).
   set columns(gutter: if cols > 1 { column-gap } else { style.page.column_gap })
   // A figure may float across all the columns, at the top or the bottom of the page.
@@ -1411,10 +1592,10 @@
     set figure(placement: auto, scope: "parent")
     set page(numbering: page-numbering.body, columns: cols, header: header-bar, footer: footer-bar)
     counter(page).update(1)
-    notes-layout(with-initials(body, text-width))
+    notes-layout(set-text)
   } else {
     set page(numbering: page-numbering.body, columns: cols, header: header-bar, footer: footer-bar)
     counter(page).update(1)
-    notes-layout(with-initials(body, text-width))
+    notes-layout(set-text)
   }
 }

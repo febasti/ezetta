@@ -1293,11 +1293,12 @@ test('a chapter can begin with an initial, its number on a line of its own, and 
     await expect.poll(toml).toMatch(/\[element\.heading_1\][^[]*fill = "#000000"/)
     await expect(padding).toBeVisible()
 
-    // Each part of the title page has a letter case, and small letters are one of them.
+    // Each part of the title page that is words has a letter case, and small letters are one of
+    // them: the lines above the title, the title, the subtitle, the author, the date, the foot.
     await choose(page, 'Titelseite')
     const cases = editor(page).getByRole('radiogroup', { name: 'Schreibweise' })
-    await expect(cases).toHaveCount(4)
-    await cases.first().getByRole('radio', { name: 'Kleinbuchstaben' }).click()
+    await expect(cases).toHaveCount(6)
+    await cases.nth(1).getByRole('radio', { name: 'Kleinbuchstaben' }).click()
     await expect.poll(toml).toMatch(/\[element\.title_page_title\][^[]*text_case = "lower"/)
   } finally {
     await app.close()
@@ -1539,15 +1540,15 @@ test('the list has one entry for what belongs together: the epigraph with its so
       'Quelle des Epigraphs',
       'Beschriftung der Abbildung',
       'Beschriftung der Tabelle',
-      'Titel',
       'Untertitel',
       'Autorin oder Autor',
       'Datum',
     ])
       await expect(entry(gone)).toHaveCount(0)
-    // No group of its own for the title page: it is an entry among the page's.
-    await expect(nav.getByRole('heading', { name: 'Titelseite', exact: true })).toHaveCount(0)
-    await expect(entry('Titelseite')).toHaveCount(1)
+    // The title has two entries: on a page of its own, and above the text.
+    await entry('Titel').click()
+    const titles = nav.getByRole('group', { name: 'Titel', exact: true })
+    await expect(titles.getByRole('button')).toHaveText(['Titelseite', 'Titelkopf'])
 
     const sections = (name: string) =>
       editor(page).locator('.properties h3.sub').getByText(name, { exact: true })
@@ -1560,8 +1561,16 @@ test('the list has one entry for what belongs together: the epigraph with its so
     await expect(sections('Beschriftung der Tabelle')).toBeVisible()
     await expect(editor(page).getByLabel('Stellung')).toHaveCount(1)
     await choose(page, 'Titelseite')
-    for (const part of ['Titel', 'Untertitel', 'Autorin oder Autor', 'Datum'])
+    for (const part of ['Titel', 'Untertitel', 'Autorin oder Autor', 'Einrichtung', 'Datum'])
       await expect(sections(part)).toBeVisible()
+    await choose(page, 'Titelkopf')
+    await expect(editor(page).locator('.properties h3.sub')).toHaveText([
+      'Titel',
+      'Untertitel',
+      'Autorin oder Autor',
+      'Datum',
+      'Abstract',
+    ])
   } finally {
     await app.close()
   }
@@ -1574,13 +1583,20 @@ test('a value of a part is changed in the entry it is shown in', async () => {
     await makeCopy(page, 'Teile')
     const nav = editor(page).getByRole('navigation', { name: 'Elemente' })
     await choose(page, 'Titelseite')
-    // The title page has four parts, each under its name with its values: nothing folds.
+    // The title page has its parts in the order they print, each under its name with its values:
+    // nothing folds.
     const properties = editor(page).locator('.columns > .properties')
     await expect(properties.locator('h3.sub')).toHaveText([
+      'Bild',
+      'Text über dem Titel',
       'Titel',
       'Untertitel',
+      'Zeichen',
       'Autorin oder Autor',
+      'Einrichtung',
       'Datum',
+      'Version',
+      'Text am Fuß',
     ])
     await expect(properties.locator(':is(h3, h4) [aria-expanded]')).toHaveCount(0)
     // The space above a part and where it stands are rows of the part, like its other values.
@@ -1611,7 +1627,8 @@ test('the title page stands in a box with a ground and lines, and each part at i
     await choose(page, 'Titelseite')
     const properties = editor(page).locator('.columns > .properties')
     // The box, its lines, then the text in it; the picture of the page is the box's.
-    await expect(properties.locator('h4')).toContainText(['Fläche', 'Linien', 'Text'])
+    for (const name of ['Fläche', 'Linien', 'Text'])
+      await expect(properties.getByRole('heading', { name, exact: true }).first()).toBeVisible()
     await expect(properties.locator('.figure .paper')).toHaveCount(1)
 
     // Until it is set, a distance of the box is the page's margin, and can be taken from it again.
@@ -1638,15 +1655,61 @@ test('the title page stands in a box with a ground and lines, and each part at i
 
     // Each part says where it stands: the author at the bottom, shown in the picture too.
     const places = properties.getByRole('radiogroup', { name: 'Bereich' })
-    await expect(places).toHaveCount(4)
-    await expect(places.nth(2).getByRole('radio', { name: 'Oben' })).toBeChecked()
-    await places.nth(2).getByRole('radio', { name: 'Unten' }).click()
+    // The picture, the lines above the title, the title, the subtitle, the mark, the author, the
+    // date, the lines at the foot.
+    await expect(places).toHaveCount(8)
+    await expect(places.nth(5).getByRole('radio', { name: 'Oben' })).toBeChecked()
+    await places.nth(5).getByRole('radio', { name: 'Unten' }).click()
     await expect.poll(toml).toMatch(/\[element\.title_page_author\][^[]*zone = "bottom"/)
     await expect(properties.locator('.figure .zone.bottom .bar')).toHaveCount(1)
     await expect(properties.locator('.figure .zone.top .bar')).toHaveCount(3)
 
     // The pages are set with it.
     await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
+    await expect(editor(page).getByRole('alert')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('without a title page the title stands above the text, unless the document has none; the title page’s date and rule are set', async () => {
+  const { app, page } = await open()
+  try {
+    await openEditor(page)
+    await makeCopy(page, 'Kopf')
+    const toml = () => readFile(style('kopf'), 'utf8').catch(() => '')
+
+    // The date in words, and a rule under the title with its look.
+    await choose(page, 'Titelseite')
+    const properties = editor(page).locator('.columns > .properties')
+    await properties
+      .locator('#prop-title_page_date-date_format')
+      .selectOption({ label: 'Ausgeschrieben (5. Dezember 2026)' })
+    await expect.poll(toml).toMatch(/\[element\.title_page_date\][^[]*date_format = "long"/)
+    const length = properties.locator('#prop-title_page_title-line_below_width')
+    await expect(length).toHaveCount(0)
+    await properties.getByLabel('Linie unter dem Titel').check()
+    await expect(length).toBeVisible()
+    await expect.poll(toml).toMatch(/\[element\.title_page_title\][^[]*line_below = true/)
+
+    // The title above the text is a choice only while there is no title page.
+    const document = properties.locator('.rows').first()
+    await expect(document.getByLabel('Titel über dem Text')).toHaveCount(0)
+    await document.getByLabel('Titelseite', { exact: true }).uncheck()
+    const above = document.getByLabel('Titel über dem Text')
+    await expect(above).toBeChecked()
+    await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
+    await expect(editor(page).getByRole('alert')).toHaveCount(0)
+    await above.uncheck()
+    await expect(above).not.toBeChecked()
+
+    // Its parts are set under "Titelkopf", where the same two choices stand.
+    await choose(page, 'Titelkopf')
+    await expect(properties.getByLabel('Titel über dem Text')).not.toBeChecked()
+    await properties
+      .locator('#prop-title_head_author-author_layout')
+      .selectOption({ label: 'Untereinander' })
+    await expect.poll(toml).toMatch(/\[element\.title_head_author\][^[]*author_layout = "lines"/)
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
   } finally {
     await app.close()
@@ -1668,7 +1731,7 @@ test('the elements are in groups that open and close: the headings under one ent
       /Monographie\s*Vorlage/,
       /^\s*Dokument einrichten/,
       'Seite',
-      'Titelseite',
+      'Titel',
       'Text',
       'Überschriften',
       'Listen',
@@ -1725,14 +1788,7 @@ test('the elements are in groups that open and close: the headings under one ent
       await inside('Zitate').getByRole('button', { name: 'Blockzitat' }).evaluate(left),
     ).toBeGreaterThan(await group('Zitate').evaluate(left))
     await expect(inside('Zitate').locator('svg')).toHaveCount(0)
-    for (const name of [
-      'Dokument einrichten',
-      'Seite',
-      'Titelseite',
-      'Text',
-      'Überschriften',
-      'Listen',
-    ])
+    for (const name of ['Dokument einrichten', 'Seite', 'Titel', 'Text', 'Überschriften', 'Listen'])
       await expect(
         nav
           .getByRole('button', { name: new RegExp(`^${name}`) })

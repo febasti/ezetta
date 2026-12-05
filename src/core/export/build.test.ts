@@ -308,6 +308,9 @@ describe('buildExport', () => {
           authors: [{ name: 'B"\n#panic()', affiliation: 'C"\n#panic()' }],
           date: '',
           version: '',
+          head: '',
+          foot: '',
+          image: '',
           parts: [],
         },
       }),
@@ -332,6 +335,9 @@ describe('buildExport', () => {
           ],
           date: '2026-10-31',
           version: '1.0',
+          head: '',
+          foot: '',
+          image: '',
           parts: [
             { slot: 'preface', text: 'Ein Vorwort.' },
             { slot: 'abstract', text: 'Kurz gesagt.' },
@@ -344,7 +350,7 @@ describe('buildExport', () => {
     expect(main).toContain(
       'authors: ((name: "Felix Schorn", affiliation: "Universität Hamburg"), (name: "Anna Beck", affiliation: ""))',
     )
-    expect(main).toContain('date_text: "31.10.2026"')
+    expect(main).toContain('date: datetime(year: 2026, month: 10, day: 31)')
     expect(main).toContain('version: "1.0"')
     expect(main).toContain(
       'parts: (abstract: include "content/titelei/abstract.typ", preface: include "content/titelei/preface.typ")',
@@ -361,6 +367,9 @@ describe('buildExport', () => {
             authors: [{ name: 'A. Autor', affiliation: '' }],
             date: '',
             version: '',
+            head: '',
+            foot: '',
+            image: '',
             parts: [],
           },
         }),
@@ -368,7 +377,7 @@ describe('buildExport', () => {
       '_build/main.typ',
     )
     expect(main).toContain('authors: ((name: "A. Autor", affiliation: ""),)')
-    expect(main).not.toContain('date_text')
+    expect(main).not.toContain('date: ')
   })
 
   it('counts what is open in the sheets', () => {
@@ -442,6 +451,9 @@ describe('buildExport of a selection', () => {
     authors: [],
     date: '',
     version: '',
+    head: '',
+    foot: '',
+    image: '',
     parts: [{ slot: 'abstract' as const, text: 'Kurz.' }],
   }
 

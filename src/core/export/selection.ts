@@ -23,6 +23,7 @@ export interface ExportSelection {
 /** The options of every template that print the front matter: off for a selection without it. */
 export const FRONT_MATTER_OPTIONS = [
   'title_page',
+  'title_head',
   'contents',
   'list_of_figures',
   'list_of_tables',
