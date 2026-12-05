@@ -3,6 +3,7 @@ import type { CitationData } from 'citeproc'
 import { withoutTags } from '../bib/bibtex'
 import type { CslDate, CslItem, CslName } from '../bib/csl'
 import { readSupplement } from './locator'
+import { indexMacros } from './styleMacros'
 import { cslWords, plainWords } from './words'
 
 /**
@@ -120,6 +121,7 @@ let registered = false
 function register(): void {
   if (registered) return
   registered = true
+  indexMacros()
   const text = CSL.Output.Formats['text']!
   CSL.Output.Formats['ezetta'] = {
     ...text,

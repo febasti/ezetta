@@ -42,6 +42,30 @@ declare module 'citeproc' {
     makeBibliography(): [BibliographyParams, string[]] | false
   }
   export const Output: { Formats: Record<string, Record<string, unknown>> }
-  const CSL: { Engine: typeof Engine; Output: typeof Output }
+  /** An element of a style as the processor reads it. */
+  export interface XmlNode {
+    name: string
+    attrs: Record<string, string>
+    children: (XmlNode | string)[]
+  }
+  /** A style that was read, and the processor's ways through it. */
+  export class XmlJSON {
+    constructor(style: XmlNode)
+    dataObj: XmlNode
+    /** Every element of that name in `node` and below it, in the style's order; with `value`, only those whose `name` attribute is it. */
+    getNodesByName(
+      node: XmlNode | undefined,
+      name: string,
+      value?: string,
+      into?: XmlNode[],
+    ): XmlNode[]
+  }
+  export function parseXml(text: string): XmlNode
+  const CSL: {
+    Engine: typeof Engine
+    Output: typeof Output
+    XmlJSON: typeof XmlJSON
+    parseXml: typeof parseXml
+  }
   export default CSL
 }
