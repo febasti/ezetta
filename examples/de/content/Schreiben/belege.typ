@@ -10,6 +10,10 @@ Ein Beleg hat fünf Formen. Er steht in Klammern, wie bei Kuhn und Eco @kuhn1962
 
 Im Feld des Beleg-Fensters schreibst du den Beleg so, wie er gelesen wird: Worte davor und danach als Text, die Werke als Marken, und in jeder Marke die Stelle. Die Worte stehen dann mit in der Klammer #[vgl. @kuhn1962[Kap. 2]; anders @eco1977]. Eine Stelle muss keine Seite sein: Das Wort vor der Zahl wählst du aus einer Liste, etwa Kapitel, Vers oder Zeile, und der Zitierstil setzt es. Den Stil wählst du unter „Dokument einrichten“, auch aus einer eigenen CSL-Datei.
 
+== Stellen <sec-stellen>
+
+Manche Werke belegt man nicht mit Autor und Jahr, sondern mit einer festen Kurzform und der Stelle: Herodot will von kleinen und großen Städten gleichermaßen erzählen @herodot[1,5], und nach Aristoteles strebt jede Kunst und jede Untersuchung nach einem Gut @aristoteles[1094a]. Eine solche Stelle wird in jedem Zitierstil gleich gedruckt. Dafür hat das Werk in der Literaturdatei eine Kurzform, hier „Hdt.“ und „Arist. EN“; in Zotero trägst du sie im Feld „Extra“ ein, als Zeile `Citation Label: Hdt.`. Alles in der Marke ist dann die Stelle, so wie du sie schreibst. Ein Stern in der Kurzform steht für die Stelle: Mit `*` allein wird nur die Stelle gedruckt, wie bei einer Bibelstelle, mit `* (LUT)` folgt die Ausgabe auf die Stelle. Im Literaturverzeichnis steht ein solches Werk, wenn sein Eintrag eine Ausgabe nennt, wie hier die Ethik.
+
 == Offene und zu prüfende Belege <sec-offen>
 
 Zwei Marken helfen, wenn der Beleg noch fehlt oder noch geprüft werden muss. Hier fehlt ein Beleg: Die Zahl der Abschlussarbeiten pro Jahr steigt/*#cite-needed*/. Und hier ist eine Seitenzahl noch nicht gesichert: @knuth1984[S. 97]/*#check: Seitenzahl prüfen*/. Beide sind Absicht; der Export zählt sie vor dem Speichern und sagt dir, was noch offen ist.

@@ -37,5 +37,22 @@
     "volume": "27",
     "page": "97-111",
     "issued": { "date-parts": [[1984]] }
+  },
+  {
+    "id": "herodot",
+    "type": "classic",
+    "author": [{ "literal": "Herodotus" }],
+    "citation-label": "Hdt."
+  },
+  {
+    "id": "aristoteles",
+    "type": "classic",
+    "author": [{ "literal": "Aristotle" }],
+    "title": "Ethica Nicomachea",
+    "editor": [{ "family": "Bywater", "given": "Ingram" }],
+    "publisher": "Clarendon Press",
+    "publisher-place": "Oxford",
+    "issued": { "date-parts": [[1894]] },
+    "citation-label": "Arist. EN"
   }
 ]

@@ -10,6 +10,10 @@ A citation has five forms. It stands in parentheses, as with Kuhn and Eco @kuhn1
 
 In the field of the citation window you write the citation the way it is read: words before and after as text, the works as marks, and in each mark the place. The words then stand inside the parentheses #[cf. @kuhn1962[ch. 2]; but see @eco1977]. A place need not be a page: you choose the word before the number from a list, such as chapter, verse or line, and the citation style sets it. You choose the style under "Document Setup", from a CSL file of your own too.
 
+== Passages <sec-passages>
+
+Some works are not cited by author and year but by a fixed short form and the place: Herodotus means to tell of small cities and great ones alike @herodot[1.5], and for Aristotle every art and every inquiry aims at some good @aristoteles[1094a]. Such a passage prints the same in every citation style. For that the work has a short form in the bibliography file, here "Hdt." and "Arist. EN"; in Zotero you enter it in the field "Extra", as a line `Citation Label: Hdt.`. Everything in the mark is then the place, as you write it. An asterisk in the short form stands for the place: with `*` alone only the place is printed, as for a verse of the Bible, and with `* (KJV)` the edition follows the place. Such a work is in the bibliography when its entry names an edition, as the Ethics does here.
+
 == Open citations and citations to check <sec-open>
 
 Two marks help when a citation is still missing or still has to be checked. Here one is missing: the number of theses per year is rising/*#cite-needed*/. And here a page number is not yet secured: @knuth1984[p. 97]/*#check: check page number*/. Both are intentional; the export counts them before saving and tells you what is still open.

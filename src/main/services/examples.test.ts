@@ -49,6 +49,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     /#\[[^\]\n@]+@[a-z]+\d{4}[^\n]*; [^\]\n@]+@[a-z]+\d{4}\]/,
   ],
   ['a citation of a place that is no page', /@[a-z]+\d{4}\[(?:Kap|ch)\. \d+\]/],
+  ['a passage: a work cited by its short form and the place', /@(?:herodot|aristoteles)\[[^\]]+\]/],
   ['a place that still needs a citation', /\/\*#cite-needed\*\//],
   ['a citation marked to check', /\/\*#check: [^*]+\*\//],
   ['a footnote', /#footnote\[/],
