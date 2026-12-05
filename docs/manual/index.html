@@ -1,0 +1,3474 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ezetta Manual</title>
+    <meta
+      name="description"
+      content="The manual of Ezetta, a desktop app for writing long academic texts in Typst."
+    />
+    <style>
+      :root {
+        --paper: #fbfaf7;
+        --ground: #f3f1ec;
+        --card: #ffffff;
+        --ink: #1f1f1d;
+        --muted: #63625d;
+        --faint: #8d8b84;
+        --rule: #e3e0d8;
+        --accent: #2c6166;
+        --accent-soft: #e3eeee;
+        --note: #f6f0df;
+        --note-rule: #d9c48e;
+        --code: #efece5;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 24px rgba(0, 0, 0, 0.06);
+        --serif:
+          'Iowan Old Style', 'Palatino Linotype', Palatino, 'Libertinus Serif', Georgia, serif;
+        --sans:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', 'Helvetica Neue', Arial,
+          sans-serif;
+        --mono: ui-monospace, 'SF Mono', 'IBM Plex Mono', Menlo, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #1b1b1a;
+          --ground: #222220;
+          --card: #262624;
+          --ink: #e9e7e1;
+          --muted: #aaa79f;
+          --faint: #85837c;
+          --rule: #363532;
+          --accent: #7fb6b9;
+          --accent-soft: #23393b;
+          --note: #2c2819;
+          --note-rule: #6d5f33;
+          --code: #2c2b28;
+          --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 24px rgba(0, 0, 0, 0.3);
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 24px;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 16.5px/1.62 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: var(--accent);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+      a:hover {
+        text-decoration-thickness: 2px;
+      }
+
+      /* Layout: the contents on the left, the text in a column. */
+      .layout {
+        display: grid;
+        grid-template-columns: 290px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+      nav.toc {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow-y: auto;
+        background: var(--ground);
+        border-right: 1px solid var(--rule);
+        padding: 28px 20px 40px 24px;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      nav.toc .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 6px;
+        text-decoration: none;
+        color: var(--ink);
+      }
+      nav.toc .brand img {
+        width: 30px;
+        height: 30px;
+      }
+      nav.toc .brand span {
+        font: 600 20px/1 var(--serif);
+        letter-spacing: 0.01em;
+      }
+      nav.toc .sub {
+        color: var(--faint);
+        font-size: 12.5px;
+        margin: 0 0 22px 40px;
+      }
+      nav.toc ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        counter-reset: part;
+      }
+      nav.toc > ol > li {
+        counter-increment: part;
+        margin: 0 0 2px;
+      }
+      nav.toc > ol > li > a::before {
+        content: counter(part) '  ';
+        color: var(--faint);
+        font-variant-numeric: tabular-nums;
+        display: inline-block;
+        width: 1.7em;
+      }
+      nav.toc a {
+        color: var(--muted);
+        text-decoration: none;
+        display: block;
+        padding: 3px 8px;
+        border-radius: 6px;
+      }
+      nav.toc a:hover {
+        color: var(--ink);
+        background: var(--rule);
+      }
+      nav.toc a.here {
+        color: var(--ink);
+        background: var(--card);
+        box-shadow: 0 0 0 1px var(--rule);
+      }
+      nav.toc ol ol {
+        padding-left: 1.7em;
+        margin: 1px 0 6px;
+        display: none;
+      }
+      nav.toc li.open > ol {
+        display: block;
+      }
+      nav.toc ol ol a {
+        font-size: 13px;
+        padding: 2px 8px;
+      }
+
+      main {
+        padding: 56px 56px 120px;
+      }
+      .column {
+        max-width: 760px;
+        margin: 0 auto;
+      }
+      header.title {
+        margin-bottom: 48px;
+      }
+      header.title h1 {
+        font: 500 46px/1.1 var(--serif);
+        margin: 0 0 12px;
+        letter-spacing: -0.005em;
+      }
+      header.title p {
+        color: var(--muted);
+        font-size: 18px;
+        margin: 0;
+      }
+      header.title .meta {
+        margin-top: 14px;
+        font-size: 13.5px;
+        color: var(--faint);
+      }
+
+      section.part {
+        padding-top: 28px;
+        margin-top: 44px;
+        border-top: 1px solid var(--rule);
+      }
+      h2 {
+        font: 500 32px/1.2 var(--serif);
+        margin: 0 0 18px;
+      }
+      h2 .num {
+        color: var(--faint);
+        font-weight: 400;
+        margin-right: 0.35em;
+      }
+      h3 {
+        font: 600 20px/1.3 var(--serif);
+        margin: 38px 0 10px;
+      }
+      h4 {
+        font: 600 15px/1.4 var(--sans);
+        margin: 26px 0 6px;
+        text-transform: none;
+      }
+      p,
+      ul,
+      ol,
+      dl,
+      table {
+        margin: 0 0 14px;
+      }
+      ul,
+      ol {
+        padding-left: 1.3em;
+      }
+      li {
+        margin: 3px 0;
+      }
+      li > ul,
+      li > ol {
+        margin: 4px 0;
+      }
+      .lead {
+        font-size: 18px;
+        color: var(--muted);
+      }
+      strong {
+        font-weight: 600;
+      }
+      .ui {
+        font-weight: 600;
+        white-space: nowrap;
+      } /* a name the app shows: a button, a menu entry */
+      code,
+      .path {
+        font: 0.88em/1 var(--mono);
+        background: var(--code);
+        border-radius: 4px;
+        padding: 2px 5px;
+      }
+      pre {
+        font: 13.5px/1.55 var(--mono);
+        background: var(--code);
+        border-radius: 8px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        margin: 0 0 16px;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+        line-height: inherit;
+      }
+      kbd {
+        font: 600 12.5px/1 var(--sans);
+        display: inline-block;
+        padding: 3px 6px 4px;
+        min-width: 1.6em;
+        text-align: center;
+        border: 1px solid var(--rule);
+        border-bottom-width: 2px;
+        border-radius: 5px;
+        background: var(--card);
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .note,
+      .tip {
+        background: var(--note);
+        border-left: 3px solid var(--note-rule);
+        border-radius: 0 8px 8px 0;
+        padding: 12px 16px;
+        margin: 18px 0;
+        font-size: 15.5px;
+      }
+      .tip {
+        background: var(--accent-soft);
+        border-left-color: var(--accent);
+      }
+      .note > :last-child,
+      .tip > :last-child {
+        margin-bottom: 0;
+      }
+      .note b,
+      .tip b {
+        font-weight: 600;
+      }
+
+      figure {
+        margin: 22px 0 26px;
+      }
+      figure.wide {
+        margin-left: -120px;
+        margin-right: -120px;
+      }
+      figure img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        margin: 0 auto;
+        border-radius: 8px;
+        border: 1px solid var(--rule);
+        box-shadow: var(--shadow);
+        background: var(--card);
+        cursor: zoom-in;
+      }
+      figure.small img {
+        max-width: 360px;
+      }
+      figure.medium img {
+        max-width: 560px;
+      }
+      figcaption {
+        color: var(--muted);
+        font-size: 14px;
+        margin-top: 10px;
+        text-align: center;
+        padding: 0 24px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        align-items: start;
+      }
+      .pair figure {
+        margin: 0;
+      }
+      .trio {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        align-items: start;
+        margin: 22px 0;
+      }
+      .trio figure {
+        margin: 0;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--rule);
+      }
+      th {
+        font-weight: 600;
+        font-size: 13px;
+        color: var(--muted);
+        border-bottom-width: 2px;
+      }
+      td:first-child {
+        white-space: nowrap;
+      }
+      table.wrap td:first-child {
+        white-space: normal;
+      }
+      td kbd {
+        margin: 1px 0;
+      }
+      dl dt {
+        font-weight: 600;
+        margin-top: 10px;
+      }
+      dl dd {
+        margin: 2px 0 0 0;
+        color: var(--ink);
+      }
+
+      .templates {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px 22px;
+        font-size: 15px;
+      }
+      .templates div b {
+        font-weight: 600;
+      }
+      .templates div {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      /* The enlarged picture. */
+      .zoom {
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 20, 18, 0.82);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+        cursor: zoom-out;
+        padding: 2vw;
+      }
+      .zoom.open {
+        display: flex;
+      }
+      .zoom img {
+        max-width: 96vw;
+        max-height: 94vh;
+        border-radius: 8px;
+        box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+        background: #fff;
+      }
+
+      .menu-toggle {
+        display: none;
+      }
+      @media (max-width: 1280px) {
+        figure.wide {
+          margin-left: 0;
+          margin-right: 0;
+        }
+      }
+      @media (max-width: 900px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        nav.toc {
+          position: static;
+          height: auto;
+          border-right: 0;
+          border-bottom: 1px solid var(--rule);
+        }
+        nav.toc ol ol {
+          display: none !important;
+        }
+        main {
+          padding: 32px 20px 80px;
+        }
+        .pair,
+        .trio,
+        .templates {
+          grid-template-columns: 1fr;
+        }
+        header.title h1 {
+          font-size: 36px;
+        }
+      }
+      @media print {
+        nav.toc {
+          display: none;
+        }
+        .layout {
+          display: block;
+        }
+        main {
+          padding: 0;
+        }
+        figure img {
+          box-shadow: none;
+        }
+        section.part {
+          break-before: page;
+          border-top: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <nav class="toc" aria-label="Contents">
+        <a class="brand" href="#top"><img src="images/logo.png" alt="" /><span>Ezetta</span></a>
+        <p class="sub">Manual for version 0.14</p>
+        <ol>
+          <li>
+            <a href="#introduction">Introduction</a>
+            <ol>
+              <li><a href="#idea">The idea</a></li>
+              <li><a href="#install">Installing</a></li>
+              <li><a href="#keys">About the keys</a></li>
+            </ol>
+          </li>
+          <li>
+            <a href="#start">Getting started</a>
+            <ol>
+              <li><a href="#welcome-screen">The welcome screen</a></li>
+              <li><a href="#example">The example project</a></li>
+              <li><a href="#new-project">A new project</a></li>
+            </ol>
+          </li>
+          <li>
+            <a href="#window">The window</a>
+            <ol>
+              <li><a href="#toolbar">Toolbar</a></li>
+              <li><a href="#left-sidebar">Left sidebar</a></li>
+              <li><a href="#editor-area">Writing area</a></li>
+              <li><a href="#right-sidebar">Right sidebar</a></li>
+              <li><a href="#status-bar">Status bar</a></li>
+              <li><a href="#project-menu">Project menu</a></li>
+            </ol>
+          </li>
+          <li>
+            <a href="#organising">Organising a project</a>
+            <ol>
+              <li><a href="#groups">Groups</a></li>
+              <li><a href="#sheets">Sheets</a></li>
+              <li><a href="#status">Status and goals</a></li>
+              <li><a href="#scrapsheets">Scrapsheets and material</a></li>
+              <li><a href="#continuous">Several sheets at once</a></li>
+              <li><a href="#side-by-side">Two sheets side by side</a></li>
+              <li><a href="#outline">The outline</a></li>
+            </ol>
+          </li>
+          <li><a href="#front-matter">Front matter and title</a></li>
+          <li>
+            <a href="#writing">Writing</a>
+            <ol>
+              <li><a href="#paragraphs">Paragraphs and line breaks</a></li>
+              <li><a href="#paste">Pasting text</a></li>
+              <li><a href="#formatting">Emphasis and formatting</a></li>
+              <li><a href="#links">Links</a></li>
+              <li><a href="#headings">Headings</a></li>
+              <li><a href="#lists">Lists and term lists</a></li>
+              <li><a href="#slash">The slash menu</a></li>
+              <li><a href="#dividers">Dividers</a></li>
+              <li><a href="#source">Seeing the source</a></li>
+            </ol>
+          </li>
+          <li>
+            <a href="#citations">Citations and literature</a>
+            <ol>
+              <li><a href="#literature-files">Literature files</a></li>
+              <li><a href="#insert-citation">Placing a citation</a></li>
+              <li><a href="#citation-editor">The citation window</a></li>
+              <li><a href="#citation-forms">Forms of a citation</a></li>
+              <li><a href="#open-citations">Open and doubtful citations</a></li>
+              <li><a href="#passages">Passages and short forms</a></li>
+              <li><a href="#literature-tab">The Literature tab</a></li>
+              <li><a href="#citation-style">Citation styles</a></li>
+            </ol>
+          </li>
+          <li><a href="#footnotes">Footnotes</a></li>
+          <li><a href="#quotes">Quotations</a></li>
+          <li><a href="#figures">Figures and images</a></li>
+          <li><a href="#tables">Tables</a></li>
+          <li><a href="#formulas">Formulas</a></li>
+          <li><a href="#code">Code</a></li>
+          <li><a href="#crossrefs">Cross-references</a></li>
+          <li><a href="#notes">Highlights and comments</a></li>
+          <li>
+            <a href="#checking">Checking and statistics</a>
+            <ol>
+              <li><a href="#proofing">Spelling and grammar</a></li>
+              <li><a href="#synonyms">Synonyms</a></li>
+              <li><a href="#statistics">Statistics</a></li>
+            </ol>
+          </li>
+          <li><a href="#search">Find and replace</a></li>
+          <li>
+            <a href="#versions">Versions and backup</a>
+            <ol>
+              <li><a href="#versions-tab">Versions</a></li>
+              <li><a href="#backup">Backup</a></li>
+              <li><a href="#synced">Several computers</a></li>
+            </ol>
+          </li>
+          <li>
+            <a href="#export">Exporting as PDF</a>
+            <ol>
+              <li><a href="#export-dialog">The dialog</a></li>
+              <li><a href="#document-setup">Document Setup</a></li>
+              <li><a href="#templates">The templates</a></li>
+              <li><a href="#template-editor">Your own templates</a></li>
+              <li><a href="#preview">The preview</a></li>
+              <li><a href="#open-items">What is still open</a></li>
+              <li><a href="#title-page">Title page and title block</a></li>
+              <li><a href="#export-selection">Only some sheets</a></li>
+              <li><a href="#typst-templates">Typst templates</a></li>
+            </ol>
+          </li>
+          <li><a href="#pandoc">Word, LaTeX and other formats</a></li>
+          <li><a href="#settings">Settings</a></li>
+          <li><a href="#shortcuts">Keyboard shortcuts</a></li>
+          <li>
+            <a href="#files">The files on disk</a>
+            <ol>
+              <li><a href="#layout-on-disk">The project folder</a></li>
+              <li><a href="#project-toml">project.toml</a></li>
+              <li><a href="#syntax">The Typst the editor writes</a></li>
+            </ol>
+          </li>
+          <li><a href="#safety">Your data and privacy</a></li>
+          <li><a href="#help">Questions and problems</a></li>
+        </ol>
+      </nav>
+
+      <main id="top">
+        <div class="column">
+          <header class="title">
+            <h1>The Ezetta Manual</h1>
+            <p>Everything Ezetta does, from the first sheet to the finished PDF.</p>
+            <p class="meta">
+              For Ezetta 0.14 on macOS, Linux and Windows. The pictures show the English interface;
+              the German one has the same places.
+            </p>
+          </header>
+
+          <!-- ============================================================ -->
+          <section class="part" id="introduction">
+            <h2><span class="num">1</span>Introduction</h2>
+
+            <p class="lead">
+              Ezetta is a desktop app for writing long academic texts, such as a doctoral thesis, a
+              book or a long report. It is free software under the GNU General Public License,
+              version 3 or later.
+            </p>
+
+            <h3 id="idea">The idea</h3>
+            <p>Three ideas shape everything in Ezetta.</p>
+            <ol>
+              <li>
+                <strong>The text is plain Typst in ordinary files.</strong> Every piece of your text
+                is a file in the format of <a href="https://typst.app">Typst</a>, in a small, fixed
+                selection of it. Nothing is kept in a hidden format: the files can be read,
+                compared, versioned and changed without Ezetta, and they will still be readable in
+                twenty years.
+              </li>
+              <li>
+                <strong>The editor shows the text as you think of it.</strong> While you write, a
+                citation is a small mark that says “Kant 1784, p. 481”, a footnote stands in the
+                margin beside its paragraph, a table is a table you type into, and a formula is
+                drawn. The Typst syntax behind them stays out of the way, and you can show it
+                whenever you like.
+              </li>
+              <li>
+                <strong>The look belongs to the export, not to the text.</strong> Your sheets
+                contain no fonts, no margins and no colours. How the pages look is decided by a
+                <em>template</em> when you export. The same text can be set as a monograph, a
+                journal article or a manuscript for review, without touching a word.
+              </li>
+            </ol>
+            <p>
+              A project is split into <strong>sheets</strong>, short texts that you arrange in
+              <strong>groups</strong>, which are folders on disk. The structure of the finished
+              document comes from the headings in the text, not from the folders. You can move a
+              sheet around without changing a single chapter number by hand: the numbers,
+              cross-references and footnotes are counted again everywhere.
+            </p>
+
+            <h3 id="install">Installing</h3>
+            <p>
+              The packages are on the
+              <a href="https://github.com/febasti/ezetta/releases">releases page</a>. They bring
+              everything Ezetta needs: the Typst compiler, the LanguageTool checker, a Java runtime
+              for it, and the thesaurus files. Nothing else has to be installed. Only the export to
+              Word, LaTeX, Markdown, HTML and EPUB needs
+              <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, which you install yourself.
+            </p>
+            <table>
+              <tr>
+                <th>System</th>
+                <th>File</th>
+              </tr>
+              <tr>
+                <td>macOS, Apple Silicon</td>
+                <td><code>Ezetta-&lt;version&gt;-arm64.dmg</code></td>
+              </tr>
+              <tr>
+                <td>macOS, Intel</td>
+                <td><code>Ezetta-&lt;version&gt;-x64.dmg</code></td>
+              </tr>
+              <tr>
+                <td>Linux, 64 bit</td>
+                <td><code>Ezetta-&lt;version&gt;-x86_64.AppImage</code></td>
+              </tr>
+              <tr>
+                <td>Windows, 64 bit</td>
+                <td><code>Ezetta-Setup-&lt;version&gt;-x64.exe</code></td>
+              </tr>
+            </table>
+            <dl>
+              <dt>macOS</dt>
+              <dd>
+                Open the dmg and drag Ezetta into Applications. The app is not notarized, so the
+                first start needs your permission once: open Ezetta, then open System Settings,
+                Privacy &amp; Security, and choose <span class="ui">Open Anyway</span>. On macOS 14
+                and older, a right click on the app and <span class="ui">Open</span> does the same.
+              </dd>
+              <dt>Linux</dt>
+              <dd>
+                Make the AppImage executable (<code>chmod +x Ezetta-*.AppImage</code>) and start it.
+                AppImages need FUSE 2 (<code>libfuse2</code>, or <code>fuse2</code> on Arch).
+                Without it, start it with <code>--appimage-extract-and-run</code>.
+              </dd>
+              <dt>Windows</dt>
+              <dd>
+                Run the installer. It installs Ezetta for your user account and needs no
+                administrator rights. SmartScreen warns the first time because the installer is not
+                signed: choose <span class="ui">More info</span>, then
+                <span class="ui">Run anyway</span>.
+              </dd>
+            </dl>
+            <div class="note">
+              <p>
+                <b>A pre-release.</b> Ezetta is in active development. Expect rough edges, and keep
+                a copy of anything that matters. Ezetta itself keeps versions and can make backups
+                (see <a href="#versions">Versions and backup</a>).
+              </p>
+            </div>
+
+            <h3 id="keys">About the keys in this manual</h3>
+            <p>
+              The shortcuts are written as they are on a Mac, with <kbd>Cmd</kbd> and
+              <kbd>Option</kbd>. On Windows and Linux, read <kbd>Ctrl</kbd> for <kbd>Cmd</kbd> and
+              <kbd>Alt</kbd> for <kbd>Option</kbd>. (Opened on Windows or Linux, this page shows the
+              keys of that system.) Every shortcut can be changed in the settings, see
+              <a href="#shortcuts">Keyboard shortcuts</a>.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="start">
+            <h2><span class="num">2</span>Getting started</h2>
+
+            <h3 id="welcome-screen">The welcome screen</h3>
+            <p>
+              When no project is open, Ezetta shows the welcome screen. It offers four ways in, and
+              below them the projects you opened recently.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/welcome.png"
+                alt="The welcome screen with four choices"
+                loading="lazy"
+              />
+              <figcaption>The welcome screen</figcaption>
+            </figure>
+            <dl>
+              <dt>Create a new project</dt>
+              <dd>Asks for a place and a name, and makes a new project folder there.</dd>
+              <dt>Open a folder as a project</dt>
+              <dd>Opens an existing project folder (one that has a <code>project.toml</code>).</dd>
+              <dt>Explore the example project</dt>
+              <dd>Opens a tour of Ezetta, written in Ezetta.</dd>
+              <dt>Restore from a backup</dt>
+              <dd>
+                Unpacks a backup file (a zip that Ezetta wrote) into a new folder and opens it. This
+                is the way back on a new computer; see <a href="#backup">Backup</a>.
+              </dd>
+            </dl>
+            <p>
+              In the settings (<span class="ui">General</span>) you can choose that Ezetta opens the
+              last project at the start instead of this screen.
+            </p>
+
+            <h3 id="example">The example project</h3>
+            <p>
+              The example project, in English and German, explains Ezetta and shows at the same time
+              what can be written with it: every heading, citation, footnote, table and formula in
+              it is real. Click anywhere to see how it was made. You always work on a copy: the
+              original that comes with the app is never changed. If you open the example again after
+              changing it, Ezetta asks whether to go on with your copy or to start over.
+            </p>
+            <div class="tip">
+              <p>
+                The example project is the quickest way to learn Ezetta. Most pictures in this
+                manual show it.
+              </p>
+            </div>
+
+            <h3 id="new-project">A new project</h3>
+            <p>Before you begin a new project, two things are worth setting:</p>
+            <ul>
+              <li>
+                The <strong>language of the text</strong>. It decides the quotation marks,
+                hyphenation, the words a citation style uses (“p.” or “S.”) and the language the
+                checker reads. It belongs to the project, not to the app, and is the line
+                <code>language</code> in <a href="#project-toml"><code>project.toml</code></a
+                >; the Proofing tab chooses its variant (British or American English, for example).
+              </li>
+              <li>
+                The <strong>literature file</strong>, if you already have one from Zotero or another
+                reference manager: settings, <span class="ui">Project</span>,
+                <span class="ui">Literature files</span>. See
+                <a href="#literature-files">Literature files</a>.
+              </li>
+            </ul>
+            <p>
+              Then write. Ezetta saves every change on its own; there is no Save command. The status
+              bar says <span class="ui">Saved</span> when everything is on disk.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="window">
+            <h2><span class="num">3</span>The window</h2>
+
+            <figure class="wide">
+              <img src="images/window.png" alt="The main window" loading="lazy" />
+              <figcaption>
+                The window: the groups and sheets on the left, the text in the middle, the
+                Literature tab of the right sidebar, the status bar at the bottom
+              </figcaption>
+            </figure>
+
+            <p>
+              From left to right the window has the <strong>groups</strong>, the
+              <strong>sheets</strong>, the <strong>writing area</strong> with the margin for notes,
+              and the <strong>right sidebar</strong>. The toolbar is at the top, the status bar at
+              the bottom. Every column can be resized by dragging its edge, and every column except
+              the writing area can be hidden.
+            </p>
+
+            <h3 id="toolbar">The toolbar</h3>
+            <figure class="wide">
+              <img src="images/toolbar.png" alt="The toolbar" loading="lazy" />
+            </figure>
+            <p>
+              The tools are in groups. On a Mac the toolbar is also the title bar of the window.
+            </p>
+            <table class="wrap">
+              <tr>
+                <th>Group</th>
+                <th>Tools</th>
+              </tr>
+              <tr>
+                <td>Sidebars</td>
+                <td>
+                  Show or hide the groups (<kbd>Cmd</kbd><kbd>1</kbd>) and the sheets (<kbd>Cmd</kbd
+                  ><kbd>2</kbd>); the outline (<kbd>Cmd</kbd><kbd>3</kbd>) when switched on
+                </td>
+              </tr>
+              <tr>
+                <td>History</td>
+                <td>Undo, Redo</td>
+              </tr>
+              <tr>
+                <td>Text</td>
+                <td>
+                  Heading (each click the next level), Emphasis, Strong, Format ▾ (superscript,
+                  subscript, small caps), Link, List ▾ (bulleted, numbered, term list)
+                </td>
+              </tr>
+              <tr>
+                <td>Citing and referring</td>
+                <td>
+                  Quote ▾ (in the text, block quote, epigraph), Citation, Cross-reference, Footnote
+                </td>
+              </tr>
+              <tr>
+                <td>Insert</td>
+                <td>
+                  Table ▾, Image ▾ (figure, image in the text), Formula ▾ (in the text, on a line of
+                  its own), Code ▾ (in the text, code block); Divider and Line break when switched
+                  on
+                </td>
+              </tr>
+              <tr>
+                <td>Review</td>
+                <td>Highlight, Comment; Proofing when switched on</td>
+              </tr>
+              <tr>
+                <td>View</td>
+                <td>Find, Export and More, when switched on; the right sidebar</td>
+              </tr>
+            </table>
+            <p>
+              Tools that apply where the cursor is (Emphasis, Strong, List, Quote, Highlight, a
+              heading) are shown pressed while the cursor stands in such text. Every tool shows its
+              name and shortcut when you rest the pointer on it.
+            </p>
+            <p>
+              <strong>Your own toolbar.</strong> Which tools are shown, and which carry their name
+              beside the symbol, is yours to choose: in the settings under
+              <span class="ui">Toolbar</span>, or with a right click on a tool (<span class="ui"
+                >Show name</span
+              >, hide it, or <span class="ui">Customize toolbar …</span>). The places of the tools
+              are fixed. Outline, Divider, Line break, Proofing, Find, Export and More are off to
+              begin with. <span class="ui">More</span> lists everything that is not in the bar. In a
+              narrow window the tools show their symbols only.
+            </p>
+
+            <h3 id="left-sidebar">The left sidebar</h3>
+            <figure class="medium">
+              <img src="images/sidebar.png" alt="The groups and sheets columns" loading="lazy" />
+              <figcaption>
+                Groups on the left, the sheets of the chosen group on the right
+              </figcaption>
+            </figure>
+            <p>
+              The <strong>groups</strong> column starts with the project's name, which opens the
+              <a href="#project-menu">project menu</a>, and the outline button and
+              <span class="ui">+</span> (new group). Under them stand:
+            </p>
+            <ul>
+              <li>
+                <span class="ui">Front matter</span>: the title, authors and the texts before the
+                work (see <a href="#front-matter">Front matter and title</a>).
+              </li>
+              <li>
+                <span class="ui">All sheets</span>: every sheet of the project, and under it the
+                tree of groups, each with the number of its sheets.
+              </li>
+              <li>
+                <span class="ui">Material</span>: folders that stay out of the export (see
+                <a href="#scrapsheets">Scrapsheets and material</a>).
+              </li>
+            </ul>
+            <p>
+              The <strong>sheets</strong> column lists the sheets of the chosen group and of all
+              groups below it, in the order of the document, with a small heading for each subgroup.
+              Each sheet is a card with its first lines, its status and its words. If you hide the
+              groups column, the head of the sheets column becomes a switcher with the group tree.
+            </p>
+
+            <h3 id="editor-area">The writing area</h3>
+            <p>
+              The open sheet fills the middle of the window: one scrolling text without pages. There
+              is no title above it. A small badge in the top right corner shows the sheet's status
+              (a menu) and its words. Footnotes and, if you wish, comments stand in a margin to the
+              right of the text. How the text looks while you write (typeface, size, spacing, width)
+              is set in the settings and never changes the PDF.
+            </p>
+
+            <h3 id="right-sidebar">The right sidebar</h3>
+            <p>
+              The button at the right end of the toolbar shows or hides the right sidebar. It has
+              four tabs:
+            </p>
+            <dl>
+              <dt>Literature</dt>
+              <dd>
+                The works cited in the sheet, the group or the project, and the citations still
+                missing or to check (see <a href="#literature-tab">The Literature tab</a>).
+              </dd>
+              <dt>Proofing</dt>
+              <dd>
+                Spelling and grammar of the open sheet (see
+                <a href="#proofing">Spelling and grammar</a>). The checker runs only while this tab
+                is shown.
+              </dd>
+              <dt>Statistics</dt>
+              <dd>
+                Words, goals, reading time, pages and counts for the sheet, the group and the
+                project (see <a href="#statistics">Statistics</a>).
+              </dd>
+              <dt>Notes</dt>
+              <dd>
+                The highlights and comments of the sheet, the group or the project (see
+                <a href="#notes">Highlights and comments</a>).
+              </dd>
+            </dl>
+
+            <h3 id="status-bar">The status bar</h3>
+            <figure class="wide">
+              <img src="images/statusbar.png" alt="The status bar" loading="lazy" />
+            </figure>
+            <p>
+              From left to right: the words of the sheet (against its goal, with a bar, when it has
+              one), the words of the project against the project's goal; on the right the
+              <span class="ui">Source</span> switch, the state of the proofing, the paragraph style
+              at the cursor (a menu that changes it), the state of the backup and whether everything
+              is saved. With several sheets chosen it counts them and their words. When a synced
+              folder brought a conflict, the status bar says so in the warning colour (see
+              <a href="#synced">Several computers</a>).
+            </p>
+
+            <h3 id="project-menu">The project menu</h3>
+            <figure class="small">
+              <img src="images/project-menu.png" alt="The project menu" loading="lazy" />
+              <figcaption>The project menu opens from the project's name</figcaption>
+            </figure>
+            <p>
+              A click on the project's name at the top of the groups column opens the project menu.
+              Its head shows the project's words and its goal as a bar. Then:
+              <span class="ui">Export as PDF …</span>, <span class="ui">Export with Pandoc …</span>,
+              <span class="ui">Versions and backup …</span> (with a word when no backup is set up),
+              <span class="ui">Word goal …</span>, the switch
+              <span class="ui">Restart footnote numbers at each chapter</span>,
+              <span class="ui">Rename project …</span>, <span class="ui">Settings …</span>, and last
+              <span class="ui">New project …</span>, <span class="ui">Open project …</span> and
+              <span class="ui">Close project</span>.
+            </p>
+            <p>
+              In the dark theme the window looks like this (the theme is set in the settings, or
+              follows the system):
+            </p>
+            <figure class="wide">
+              <img src="images/dark.png" alt="The window in the dark theme" loading="lazy" />
+              <figcaption>The dark theme, with the Statistics tab</figcaption>
+            </figure>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="organising">
+            <h2><span class="num">4</span>Organising a project</h2>
+
+            <h3 id="groups">Groups</h3>
+            <p>
+              Groups are folders. They organise your sheets and say nothing about the structure of
+              the document: they carry no numbers and print nothing. Use them as you like, one per
+              chapter or one per stage of work.
+            </p>
+            <ul>
+              <li>
+                <strong>New group:</strong> the <span class="ui">+</span> at the top of the groups
+                column, <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>N</kbd>, or
+                <span class="ui">New group</span> in a group's context menu (which makes it inside
+                that group).
+              </li>
+              <li>
+                <strong>Rename, move, nest:</strong> rename in the context menu; drag a group to
+                reorder it or drop it onto another group to nest it.
+              </li>
+              <li>
+                <strong>A symbol and a colour:</strong> <span class="ui">Change icon…</span> in the
+                context menu gives a group a symbol of its own and a colour for it.
+              </li>
+              <li>
+                <strong>Leave it out of the export:</strong>
+                <span class="ui">Move to the material</span> (see below).
+              </li>
+              <li>
+                <strong>Delete:</strong> <span class="ui">Move to trash</span> moves the folder with
+                its sheets to the system trash. Nothing is ever deleted for good.
+              </li>
+            </ul>
+
+            <h3 id="sheets">Sheets</h3>
+            <p>
+              A sheet is one piece of text in one file. It has no title and no visible file name:
+              you know it by its first lines, which its card shows (a heading among them in bold).
+              An empty sheet reads “Empty sheet”. The file gets a generated name such as
+              <code>s-k4x9tm.typ</code>, which never changes.
+            </p>
+            <ul>
+              <li>
+                <strong>New sheet:</strong> the <span class="ui">+</span> of the sheets column, or
+                <kbd>Cmd</kbd><kbd>N</kbd>. It is made in the chosen group, after the chosen sheet.
+              </li>
+              <li><strong>Open:</strong> a click on a card.</li>
+              <li>
+                <strong>Move:</strong> drag a card to another place in the list, or onto a group in
+                the groups column. Several chosen cards move together.
+              </li>
+              <li>
+                <strong>Choose several:</strong> <kbd>Cmd</kbd>-click or <kbd>Shift</kbd>-click.
+                They can then be moved, given a status or exported together.
+              </li>
+              <li>
+                <strong>Delete:</strong> <span class="ui">Move to trash</span> in the context menu.
+              </li>
+            </ul>
+            <figure class="medium">
+              <img
+                src="images/sheet-menu.png"
+                alt="The context menu of two chosen sheets"
+                loading="lazy"
+              />
+              <figcaption>The context menu of two chosen sheets</figcaption>
+            </figure>
+            <p>
+              How long a sheet should be is up to you. Many writers make a sheet per section; a
+              sheet per chapter works just as well. Ezetta stays fast with long texts: only the open
+              sheet is in the editor.
+            </p>
+            <div class="note">
+              <p>
+                <b>A file that went missing.</b> If a sheet's file disappears from the disk (moved
+                or deleted outside Ezetta), its card stays as a dashed card marked
+                <span class="ui">Missing</span>, with <span class="ui">Remove entry</span> and,
+                where Ezetta finds a file that looks like it, <span class="ui">Relink</span>. Ezetta
+                never drops an entry silently. A file that appears in the folder is added at the end
+                of its group.
+              </p>
+            </div>
+
+            <h3 id="status">Status and word goals</h3>
+            <p>
+              Every sheet has a status: <span class="ui">Draft</span> (grey),
+              <span class="ui">Revised</span> (amber) or <span class="ui">Final</span> (green). Set
+              it in the context menu of the card, for several chosen cards at once, or in the badge
+              at the top right of the text.
+            </p>
+            <p>
+              A <strong>word goal</strong> can be set for a sheet and a group (<span class="ui"
+                >Set word goal …</span
+              >
+              in their context menu) and for the whole project (in the project menu, or the context
+              menu of “All sheets”). A group's goal counts its writing sheets. The status bar and
+              the Statistics tab show how far you are. Words in comments, code and the list of works
+              are not counted; a citation counts as the words it prints.
+            </p>
+
+            <h3 id="scrapsheets">Scrapsheets and material</h3>
+            <p>
+              Not everything belongs in the finished work. There are two ways to keep things in the
+              project but out of the export and out of the word count:
+            </p>
+            <ul>
+              <li>
+                A <strong>scrapsheet</strong> is a sheet that stays where it is but is not exported:
+                <span class="ui">Mark as scrapsheet</span> in its context menu. Its card is dashed
+                with a note symbol instead of a status.
+                <span class="ui">Mark as writing sheet</span> takes it back. Good for ideas,
+                leftovers and cut passages.
+              </li>
+              <li>
+                The <strong>material</strong> is a place under the groups for whole folders that
+                stay out: research notes, drafts, excerpts. Move a group there with
+                <span class="ui">Move to the material</span> or by dragging it there; make a new
+                folder there with <span class="ui">New folder in the material</span>.
+              </li>
+            </ul>
+            <figure class="medium">
+              <img
+                src="images/scrapsheet.png"
+                alt="A scrapsheet, dashed, at the end of the sheets"
+                loading="lazy"
+              />
+              <figcaption>
+                A scrapsheet (dashed, at the bottom) among the sheets of a group, and the material
+                under the groups
+              </figcaption>
+            </figure>
+
+            <h3 id="continuous">Several sheets at once</h3>
+            <p>
+              Choose a group (and no sheet), or several sheets with <kbd>Cmd</kbd> or
+              <kbd>Shift</kbd>, and the writing area shows them together as one continuous text, in
+              the order of the document, with a thin line between sheets. This view is for reading.
+              A click into the text opens that sheet for writing, with the cursor at the same place;
+              you can select and copy across sheets.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/continuous.png"
+                alt="The continuous view of a group"
+                loading="lazy"
+              />
+              <figcaption>The group “Start” as one continuous text</figcaption>
+            </figure>
+
+            <h3 id="side-by-side">Two sheets side by side</h3>
+            <p>
+              To read one sheet while you write another, <kbd>Option</kbd>-click its card, or choose
+              <span class="ui">Open Beside</span> in its context menu. It stands beside the one you
+              write in, for reading. A click into it swaps the two: now that one is written in.
+              <kbd>Cmd</kbd><kbd>\</kbd> opens and closes the second view; with no other sheet
+              chosen it shows the same sheet twice, to look at two places of a long sheet.
+            </p>
+            <figure class="wide">
+              <img src="images/side-by-side.png" alt="Two sheets side by side" loading="lazy" />
+              <figcaption>Writing on the left, reading on the right</figcaption>
+            </figure>
+
+            <h3 id="outline">The outline</h3>
+            <p>
+              The structure of the document comes from its headings. The outline (<kbd>Cmd</kbd
+              ><kbd>3</kbd>, or the outline button at the top of the sidebar) shows all headings of
+              the project in the order of the export, numbered as the template of your export
+              numbers them. A skipped level (a level 3 heading right after a level 1) is marked. A
+              click on a heading opens its sheet there. <kbd>Cmd</kbd><kbd>3</kbd> again, or the
+              groups and sheets buttons, bring the columns back.
+            </p>
+            <figure class="small">
+              <img
+                src="images/outline.png"
+                alt="The outline of the example project"
+                loading="lazy"
+              />
+              <figcaption>The outline of the example project</figcaption>
+            </figure>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="front-matter">
+            <h2><span class="num">5</span>Front matter and title</h2>
+            <p>
+              What stands before the text (the title page, the abstract, the dedication) is not
+              written in a sheet of the text but in the <strong>front matter</strong>, the row above
+              “All sheets”. Choose it, and the sheets column shows the card
+              <span class="ui">Details</span> and the four texts.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/front-matter.png"
+                alt="The details form of the front matter"
+                loading="lazy"
+              />
+              <figcaption>The details of the front matter</figcaption>
+            </figure>
+            <p>
+              <strong>Details</strong> opens a form in the writing area. Each field is saved when
+              you leave it:
+            </p>
+            <ul>
+              <li><span class="ui">Title</span> and <span class="ui">Subtitle</span>.</li>
+              <li>
+                <span class="ui">Authors</span>, each with a name and an affiliation;
+                <span class="ui">Add person</span> adds one, the arrows change the order.
+              </li>
+              <li>
+                <span class="ui">Date</span>: the day of the export, or a fixed date. The template
+                decides how it is written (as digits, “5 December 2026”, “December 2026” or the year
+                alone).
+              </li>
+              <li><span class="ui">Version</span>, such as “1.0” or “Draft for the committee”.</li>
+              <li>
+                <span class="ui">On the title page only</span>: a few lines above the title (the
+                university, the department), a few lines at the foot (the kind of work, the place),
+                and a picture, such as a logo, chosen from the project's <code>assets</code> folder.
+              </li>
+            </ul>
+            <p>
+              The <strong>four texts</strong> are <span class="ui">Abstract</span>,
+              <span class="ui">Dedication</span>, <span class="ui">Preface</span> and
+              <span class="ui">Acknowledgements</span>. Each is a dashed row with a
+              <span class="ui">+</span> until you add it; then it is a sheet like any other. To
+              remove one, move it to the trash.
+            </p>
+            <p>
+              The template prints them: on a title page of its own or as a title block above the
+              text, the dedication, abstract and preface before the table of contents, the
+              acknowledgements before the list of works. See
+              <a href="#title-page">Title page and title block</a>. If no author is given, the
+              export tells you.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="writing">
+            <h2><span class="num">6</span>Writing</h2>
+            <p>
+              The text stays what it is: paragraphs with headings. The tools are in the toolbar, and
+              almost all of them have a shortcut.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/basics.png"
+                alt="A sheet with emphasis, small caps, links and a divider"
+                loading="lazy"
+              />
+              <figcaption>A sheet as you write it</figcaption>
+            </figure>
+
+            <h3 id="paragraphs">Paragraphs and line breaks</h3>
+            <ul>
+              <li>
+                <kbd>Enter</kbd> starts a new paragraph. In the file this is an empty line, as Typst
+                wants it; in the editor it is the gap between two paragraphs, and the cursor steps
+                over it.
+              </li>
+              <li>
+                <kbd>Shift</kbd><kbd>Enter</kbd> starts a new line in the same paragraph, as in an
+                address or a poem.
+              </li>
+              <li>
+                <kbd>Backspace</kbd> at the start of a paragraph joins it to the one before in a
+                single press.
+              </li>
+            </ul>
+
+            <h3 id="paste">Pasting text</h3>
+            <p>
+              Text you paste from a web page, a word processor or a PDF becomes paragraphs: its
+              paragraphs come along, the line breaks in the middle of a sentence do not. Characters
+              that mean something in Typst, such as <code>#</code>, <code>@</code>,
+              <code>*</code> or <code>_</code>, are protected with a backslash so that they stay
+              text; the editor shows them without it.
+            </p>
+
+            <h3 id="formatting">Emphasis and other formatting</h3>
+            <p>
+              Ezetta speaks of <em>emphasis</em> and <strong>strong</strong>, not of italic and
+              bold: the template decides how they look.
+            </p>
+            <table>
+              <tr>
+                <th>Formatting</th>
+                <th>Shortcut</th>
+                <th>In the file</th>
+              </tr>
+              <tr>
+                <td>Emphasis</td>
+                <td><kbd>Cmd</kbd><kbd>I</kbd></td>
+                <td><code>_text_</code></td>
+              </tr>
+              <tr>
+                <td>Strong</td>
+                <td><kbd>Cmd</kbd><kbd>B</kbd></td>
+                <td><code>*text*</code></td>
+              </tr>
+              <tr>
+                <td>Superscript</td>
+                <td><kbd>Cmd</kbd><kbd>.</kbd></td>
+                <td><code>#super[2]</code></td>
+              </tr>
+              <tr>
+                <td>Subscript</td>
+                <td>Format ▾</td>
+                <td><code>#sub[2]</code></td>
+              </tr>
+              <tr>
+                <td>Small caps</td>
+                <td>Format ▾</td>
+                <td><code>#smallcaps[text]</code></td>
+              </tr>
+              <tr>
+                <td>Code in the text</td>
+                <td><kbd>Cmd</kbd><kbd>E</kbd></td>
+                <td><code>`code`</code></td>
+              </tr>
+              <tr>
+                <td>Highlight</td>
+                <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>H</kbd></td>
+                <td><code>::text::</code></td>
+              </tr>
+            </table>
+            <p>
+              The marks (<code>_</code>, <code>*</code>, the function around small caps) are hidden
+              while you write. There is no floating toolbar over a selection; the right click offers
+              the same tools.
+            </p>
+
+            <h3 id="links">Links</h3>
+            <p>
+              <span class="ui">Link</span> in the toolbar or <kbd>Shift</kbd><kbd>Cmd</kbd
+              ><kbd>K</kbd> asks for an address and makes the selected words a link. In the editor a
+              link is its words, underlined; the address is changed with the same tool.
+              <kbd>Backspace</kbd> at the start of its words takes the link off and keeps the words.
+            </p>
+
+            <h3 id="headings">Headings</h3>
+            <p>
+              Headings structure the text: they make the outline, the table of contents and the
+              numbers of the export. The <span class="ui">Heading</span> button cycles: each click
+              sets the next level, 1 to 4, and after level 4 a plain paragraph again. Its symbol
+              shows the level at the cursor. The paragraph styles also have keys: <kbd>Option</kbd
+              ><kbd>Cmd</kbd><kbd>1</kbd> to <kbd>3</kbd> for levels 1 to 3, <kbd>Option</kbd
+              ><kbd>Cmd</kbd><kbd>0</kbd> for body text. In the file a heading is a line that starts
+              with <code>=</code> (level 1), <code>==</code> (level 2) and so on; the editor shows
+              these marks quietly in front of the heading.
+            </p>
+            <p>
+              How headings are numbered (1, 1.1, I, A …), whether a chapter starts on a new page and
+              how they look is decided by the template.
+            </p>
+
+            <h3 id="lists">Lists and term lists</h3>
+            <figure class="wide">
+              <img src="images/lists.png" alt="Bulleted, numbered and term lists" loading="lazy" />
+              <figcaption>Bulleted and numbered lists, and a term list</figcaption>
+            </figure>
+            <ul>
+              <li>
+                <strong>Bulleted list:</strong> <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>8</kbd>, or a
+                line that starts with <code>- </code>.
+              </li>
+              <li>
+                <strong>Numbered list:</strong> <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>7</kbd>, or a
+                line that starts with <code>+ </code>.
+              </li>
+              <li>
+                <kbd>Tab</kbd> and <kbd>Shift</kbd><kbd>Tab</kbd> move an item a level deeper or
+                back. <kbd>Enter</kbd> on an empty item ends the list.
+              </li>
+              <li>
+                <strong>Term list:</strong> <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>9</kbd>, the List
+                menu, the slash menu, or a slash and a space at the start of a line. Each item is a
+                term in bold and its description. <kbd>Tab</kbd>, <kbd>Enter</kbd> or a colon and a
+                space lead from the term to the description; <kbd>Enter</kbd> in the description
+                starts the next item. In the file an item is <code>/ Term: Description</code>; the
+                editor hides the slash and the colon and keeps them for you.
+              </li>
+            </ul>
+            <p>Bullets, numbering style and indents are the template's.</p>
+
+            <h3 id="slash">The slash menu</h3>
+            <p>
+              A slash (<kbd>/</kbd>) at the start of a line opens a menu of everything a paragraph
+              can be and everything that can be inserted. Typing narrows it down, by its name or by
+              another word in English or German: <code>/tab</code> for a table, <code>/h2</code> for
+              a level 2 heading, <code>/bild</code> or <code>/image</code> for a figure.
+              <kbd>Enter</kbd> chooses; <kbd>Escape</kbd> closes the menu and takes the slash away.
+              A slash followed by text that matches nothing stays text.
+            </p>
+            <figure class="small">
+              <img src="images/slash-menu.png" alt="The slash menu" loading="lazy" />
+              <figcaption>The slash menu at the start of an empty line</figcaption>
+            </figure>
+            <p>
+              <strong>Paragraph</strong>: Body text, Line break (joins the line to the paragraph
+              above), Heading 1 to 4, Bulleted list, Numbered list, Term list, Block quote,
+              Epigraph.<br />
+              <strong>Insert</strong>: Footnote, Citation, Cross-reference, Quote in the text, Image
+              with caption, Image in the text, Table, Formula in the text, Block formula, Code
+              block, Divider, Link, Comment.
+            </p>
+
+            <h3 id="dividers">Dividers</h3>
+            <p>
+              A divider sets two parts of a text apart without a heading. Insert it from the slash
+              menu (or the Divider tool, when switched on). In the editor it is three asterisks in
+              the middle of the column; the template decides how it prints: asterisks, an asterism,
+              a rule, a mark of the template's own, or space only. A click chooses it,
+              <kbd>Backspace</kbd> removes it.
+            </p>
+
+            <h3 id="source">Seeing the source</h3>
+            <p>
+              <span class="ui">Source</span> in the status bar (<kbd>Shift</kbd><kbd>Cmd</kbd
+              ><kbd>U</kbd>) shows the whole sheet as the Typst text it is: every mark, every
+              citation key, every footnote as written. Everything stays editable. In this mode the
+              text is lines as written: <kbd>Enter</kbd> writes one line break, a paste stays as it
+              is.
+            </p>
+            <figure class="wide">
+              <img src="images/source.png" alt="A sheet with the source shown" loading="lazy" />
+              <figcaption>
+                The same sheet with the source shown: labels, marks and escapes are visible
+              </figcaption>
+            </figure>
+            <p>
+              Whatever Ezetta does not understand (a Typst function it does not know, a
+              <code>#set</code> rule) is always shown as source and never hidden.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="citations">
+            <h2><span class="num">7</span>Citations and literature</h2>
+
+            <h3 id="literature-files">Literature files</h3>
+            <p>
+              Citations refer to works in your literature file. You keep that file with a reference
+              manager such as Zotero; Ezetta reads it and notices when it changes. Two kinds of file
+              are read:
+            </p>
+            <ul>
+              <li>
+                <strong>CSL-JSON</strong> (<code>.json</code>), as Zotero writes it with “CSL JSON”
+                or “Better CSL JSON”. This is the format Ezetta works with: a new project has
+                <code>library.json</code>. A work is cited by its <code>citation-key</code>, or else
+                by its <code>id</code>.
+              </li>
+              <li>
+                <strong>BibTeX or BibLaTeX</strong> (<code>.bib</code>), for example an
+                auto-exported Better BibTeX file.
+              </li>
+            </ul>
+            <p>
+              The files are listed in the settings under <span class="ui">Project</span>,
+              <span class="ui">Literature files</span> (also reached from the line under the count
+              in the Literature tab). Each row shows the file, where it is, how many works it holds,
+              and how many of its keys a file above it has too; the upper file wins.
+              <span class="ui">Add a file …</span> adds one; a button shows a file in its folder,
+              another takes it out of the list (the file itself is never touched). A file that is
+              gone offers <span class="ui">Link again …</span>. A file may lie outside the project
+              folder: Ezetta reads it where it is and watches it there.
+            </p>
+            <div class="tip">
+              <p>
+                <b>With Zotero.</b> Install the Better BibTeX add-on and export your library (or a
+                collection) as “Better CSL JSON” with <em>Keep updated</em> on, into the project
+                folder or anywhere else. Then add that file in the settings. Every change in Zotero
+                reaches Ezetta within a moment.
+              </p>
+            </div>
+
+            <h3 id="insert-citation">Placing a citation</h3>
+            <p>Two ways:</p>
+            <ul>
+              <li>
+                Type <kbd>@</kbd> and a few letters of the author, the year, the title or the key. A
+                list of matching works opens; <kbd>Enter</kbd> takes one.
+              </li>
+              <li>
+                Click <span class="ui">Citation</span> in the toolbar (<kbd>Option</kbd
+                ><kbd>Cmd</kbd><kbd>C</kbd>), search, and choose.
+              </li>
+            </ul>
+            <figure class="small">
+              <img
+                src="images/cite-autocomplete.png"
+                alt="The @ menu with a matching work"
+                loading="lazy"
+              />
+              <figcaption>Typing <code>@eco</code> offers Eco's book</figcaption>
+            </figure>
+            <p>
+              In the text a citation is a small mark, a <em>chip</em>, that reads like “Kuhn 1962,
+              ch. 2”. The chip always has the same short look; it means the citation and does not
+              show how the citation style will print it. That is the export's job. A work that is
+              not in your literature files shows its key, marked.
+            </p>
+
+            <h3 id="citation-editor">The citation window</h3>
+            <p>
+              A click on a chip opens the citation window. Its field holds the citation as it is
+              read:
+            </p>
+            <figure>
+              <img src="images/citation-editor.png" alt="The citation window" loading="lazy" />
+              <figcaption>
+                The citation window for “(1977)”: the form in front, the work as a mark in the
+                field, the search below
+              </figcaption>
+            </figure>
+            <ul>
+              <li>
+                <strong>Works are marks</strong> in the field. Typing searches the literature, and
+                <kbd>Enter</kbd> takes the work that is offered. After an <kbd>@</kbd> everything
+                typed is the search.
+              </li>
+              <li>
+                <strong>Words before and after</strong> are plain text in the field: “cf.” before a
+                work, “but see” between two. They print inside the citation's parentheses:
+                <em>(cf. Kuhn 1962, ch. 2; but see Eco 1977)</em>.
+              </li>
+              <li>
+                <strong>The place</strong> (a page, a chapter, a verse) is part of the work's mark:
+                the word for its kind (page, chapter, verse, line, section …) with a menu, then the
+                number. The citation style writes the kind's word in its own way.
+              </li>
+              <li>
+                <strong>The flag</strong> in the row below marks the chosen work for checking later
+                (see below).
+              </li>
+              <li><strong>The form</strong> is the menu in front of the field.</li>
+            </ul>
+            <p>
+              Several citations next to each other make one group, “(Kuhn 1962; Eco 1977)”, which
+              one window edits. Clicking a work's mark chooses it, so the next choice replaces it.
+            </p>
+
+            <h3 id="citation-forms">Forms of a citation</h3>
+            <table>
+              <tr>
+                <th>Form</th>
+                <th>Looks like</th>
+                <th>In the file</th>
+              </tr>
+              <tr>
+                <td>Author and year</td>
+                <td>(Kuhn, 1962)</td>
+                <td><code>@kuhn1962</code></td>
+              </tr>
+              <tr>
+                <td>Prose, part of the sentence</td>
+                <td>Kuhn (1962) describes …</td>
+                <td><code>#cite(&lt;kuhn1962&gt;, form: "prose")</code></td>
+              </tr>
+              <tr>
+                <td>Year only</td>
+                <td>(1962)</td>
+                <td><code>form: "year"</code></td>
+              </tr>
+              <tr>
+                <td>Author only</td>
+                <td>Kuhn</td>
+                <td><code>form: "author"</code></td>
+              </tr>
+              <tr>
+                <td>Not printed</td>
+                <td>nothing, but the work is in the list of works</td>
+                <td><code>form: none</code></td>
+              </tr>
+            </table>
+            <p>
+              The prose and the author form are part of the sentence, so the chip draws them as
+              underlined text, not as a pill. A chip of the unprinted form is dashed. With a style
+              that sets footnotes or numbers, the export does what the style says.
+            </p>
+
+            <h3 id="open-citations">Open and doubtful citations</h3>
+            <p>Two marks help while the literature is not finished:</p>
+            <ul>
+              <li>
+                <strong>Citation missing</strong>: the first row of the citation window puts a
+                yellow chip “Citation missing” where a source still has to be found. Choosing a work
+                in its window replaces it.
+              </li>
+              <li>
+                <strong>To check</strong>: the flag on a work marks it, with a note if you like
+                (“check page number”). The chip shows a small flag.
+              </li>
+            </ul>
+            <figure class="wide">
+              <img
+                src="images/cite-open.png"
+                alt="A missing citation and a citation to check"
+                loading="lazy"
+              />
+              <figcaption>A missing citation and a citation marked to check</figcaption>
+            </figure>
+            <p>
+              Both are Typst comments in the file, so they never print. The Literature tab lists
+              them under <span class="ui">Open</span>, and the export names them before it saves.
+            </p>
+
+            <h3 id="passages">Passages and short forms</h3>
+            <p>
+              Some works are cited by a fixed short form and the place rather than by author and
+              year: “Hdt. 1.5”, “Arist. EN 1094a”, “KrV A 51/B 75”, “Joh 3,16”. In Ezetta this is a
+              property of the work, not of the citation: give the work a short form in your
+              literature file, and every citation of it prints as short form and place, the same in
+              every citation style.
+            </p>
+            <ul>
+              <li>
+                In Zotero, write a line <code>Citation Label: Hdt.</code> into the field
+                <em>Extra</em>. In CSL-JSON it is <code>citation-label</code>; in BibLaTeX,
+                <code>shorthand</code>.
+              </li>
+              <li>
+                For a classical text (Herodotus, Aristotle, the Bible), add a second line
+                <code>Type: classic</code> to <em>Extra</em>. Zotero has no item type for a
+                classical work, and this line tells the citation style that the work is one, so its
+                entry in the list of works is set as a classical text and not as an ordinary book.
+                (In BibLaTeX the same is <code>entrysubtype = {classical}</code>.) An archival
+                record keeps its own type.
+              </li>
+              <li>Everything in the place field is then the place, written as you write it.</li>
+              <li>
+                An asterisk in the short form stands where the place goes: <code>*</code> alone
+                prints only the place (a verse of the Bible), <code>* (KJV)</code> prints the
+                edition after the place.
+              </li>
+              <li>
+                An archival record works the same way: the short form is the archive and shelf mark
+                with an asterisk for the leaf, such as
+                <code>StadtAF, C1 Ratsprotokolle 12, *</code>.
+              </li>
+            </ul>
+            <p>
+              Such a work appears in the list of works when its entry names an edition (an editor, a
+              translator, a publisher, or the archive). The template can print a
+              <strong>list of short forms</strong> (switch it on in
+              <a href="#document-setup">Document Setup</a> under <span class="ui">Parts</span>); the
+              works then stand there and not in the list of works. A passage is never shortened to
+              “ibid.”.
+            </p>
+
+            <h3 id="literature-tab">The Literature tab</h3>
+            <figure class="small">
+              <img src="images/literature.png" alt="The Literature tab" loading="lazy" />
+              <figcaption>The works cited in the whole project</figcaption>
+            </figure>
+            <p>
+              The Literature tab lists the works cited in the open sheet, the chosen group or the
+              whole project (the switch at its top), each as a full reference with the number of
+              citations. In the group and project views a dot marks the works cited in the open
+              sheet. A work cited by its short form alone shows no year. Works not found in the
+              literature files come last, marked. Above them, <span class="ui">Open</span> lists the
+              missing citations and those to check; a click shows where they are, and a click on a
+              place opens the sheet there.
+            </p>
+            <p>
+              The references here are for reading in the app (in the manner of APA). The PDF's list
+              of works follows the citation style of the export.
+            </p>
+
+            <h3 id="citation-style">Citation styles</h3>
+            <p>
+              The citation style is chosen in the export dialog, under
+              <a href="#document-setup">Document Setup</a>; the status bar shows it too. Ezetta
+              formats citations and the list of works itself, with the citation processor
+              citeproc-js, in the same way for the PDF and for Word, HTML and EPUB. Nine styles come
+              with the app:
+            </p>
+            <ul>
+              <li>APA 7th edition</li>
+              <li>Chicago Manual of Style 18th edition, author-date</li>
+              <li>
+                Chicago Manual of Style 18th edition, notes and bibliography (citations in
+                footnotes)
+              </li>
+              <li>Harvard (Cite Them Right 12th edition)</li>
+              <li>MLA Handbook 9th edition</li>
+              <li>IEEE</li>
+              <li>Nature</li>
+              <li>NLM/Vancouver (citation-sequence)</li>
+              <li>Universität Freiburg, Geschichte (German, footnotes)</li>
+            </ul>
+            <p>
+              Any other CSL style (there are thousands, for example at the Zotero Style Repository)
+              can be used with <span class="ui">Style from a file …</span>; it is copied into the
+              project's <code>styles</code> folder.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="footnotes">
+            <h2><span class="num">8</span>Footnotes</h2>
+            <p>
+              A footnote stands where it belongs, in the middle of the paragraph, and moves with it.
+              Insert one with <span class="ui">Footnote</span> in the toolbar or <kbd>Option</kbd
+              ><kbd>Cmd</kbd><kbd>F</kbd>. It may hold anything the text can: emphasis, citations,
+              formulas, links.
+            </p>
+            <div class="pair">
+              <figure>
+                <img src="images/footnotes.png" alt="Footnotes in the margin" loading="lazy" />
+                <figcaption>Footnotes in the margin</figcaption>
+              </figure>
+              <figure>
+                <img
+                  src="images/footnote-editing.png"
+                  alt="A footnote being written in its card"
+                  loading="lazy"
+                />
+                <figcaption>A click on a number or a card opens it for writing</figcaption>
+              </figure>
+            </div>
+            <p>
+              Where footnotes are shown and written is a setting (<span class="ui">Appearance</span
+              >, <span class="ui">Footnotes</span>), with three choices:
+            </p>
+            <dl>
+              <dt>Margin notes (the default)</dt>
+              <dd>
+                A small number in the text and a card in the margin beside it. A click on the number
+                or the card turns the card into a small editor.
+              </dd>
+              <dt>Footnote list</dt>
+              <dd>
+                All notes of the sheet in a list below the text; the open note is written in its
+                row.
+              </dd>
+              <dt>Floating cards</dt>
+              <dd>
+                No margin and no list: a click on the number opens the note in a card over the text.
+              </dd>
+            </dl>
+            <p>
+              If the window is too narrow for the margin, the list is used on its own.
+              <kbd>Escape</kbd> or a click elsewhere closes a note.
+            </p>
+            <p>
+              <strong>Numbering.</strong> Footnotes are numbered through the whole project, across
+              sheets, as the PDF numbers them.
+              <span class="ui">Restart footnote numbers at each chapter</span> in the project menu
+              starts again at each level 1 heading. In the PDF the footnotes stand at the foot of
+              the page or, with a template such as Tufte, in the margin.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="quotes">
+            <h2><span class="num">9</span>Quotations</h2>
+            <p>
+              There are three kinds of quotation, all in the <span class="ui">Quote</span> menu of
+              the toolbar.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/quotes.png"
+                alt="An epigraph, quotations in the text, a block quotation and a translation"
+                loading="lazy"
+              />
+              <figcaption>
+                An epigraph at the top, a quotation in the text, a block quotation with its source,
+                and a translation under its original
+              </figcaption>
+            </figure>
+            <dl>
+              <dt>
+                Quotation in the text
+                <span style="font-weight: 400">(<kbd>Option</kbd><kbd>Cmd</kbd><kbd>G</kbd>)</span>
+              </dt>
+              <dd>
+                In the middle of a sentence. You do not type quotation marks: the editor draws them
+                as the language of the project wants them, on a faint ground, so that a real
+                quotation can be told from marks typed by hand.
+              </dd>
+              <dt>
+                Block quotation
+                <span style="font-weight: 400">(<kbd>Option</kbd><kbd>Cmd</kbd><kbd>Q</kbd>)</span>
+              </dt>
+              <dd>
+                A longer passage on its own. Its source belongs under it, not in it:
+                <span class="ui">+ Add source</span> at its end, where a citation is a chip like
+                everywhere else. Where the source prints (after the last word or on a line of its
+                own) is the template's.
+              </dd>
+              <dt>Translation</dt>
+              <dd>
+                When you quote from another language, <span class="ui">+ Add translation</span> at
+                the end of a block quotation adds a translation right behind it, with a source of
+                its own. The template sets it under the original or beside it. The original is left
+                out of the spelling check.
+              </dd>
+              <dt>Epigraph</dt>
+              <dd>
+                A motto at the beginning of a chapter, set apart; its source is free text, not a
+                citation.
+              </dd>
+            </dl>
+            <p>
+              Which quotation marks are used follows the language of the project. In the settings
+              under <span class="ui">Project</span>, <span class="ui">Quotation marks</span> you can
+              choose others (German, German guillemets, Swiss, French, English double or single,
+              Swedish, Polish, Japanese), and whether block quotations get marks too. When a
+              quotation is long, the editor suggests making it a block quotation.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="figures">
+            <h2><span class="num">10</span>Figures and images</h2>
+            <p>
+              A figure is a picture with a caption and a number. Insert one with the
+              <span class="ui">Image</span> menu (<kbd>Option</kbd><kbd>Cmd</kbd><kbd>B</kbd>), the
+              slash menu, by pasting a picture from the clipboard, or by dragging a file into the
+              text. Ezetta copies it into the project's <code>assets</code> folder. A figure whose
+              picture is not chosen yet is an empty frame with a button to choose it.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/figure-tools.png"
+                alt="A chosen picture with its tools and the placement menu"
+                loading="lazy"
+              />
+              <figcaption>
+                A click on a picture shows its tools: the width, the placement, and replacing the
+                picture
+              </figcaption>
+            </figure>
+            <ul>
+              <li>
+                <strong>Width:</strong> a click on the picture shows its tools; choose 25, 50, 75 or
+                100 % of the text width.
+              </li>
+              <li>
+                <strong>Replace:</strong> the last button of the tools chooses another picture.
+              </li>
+              <li>
+                <strong>Caption:</strong> type it right under the picture. Without a caption a
+                figure has no number and cannot be referred to; the caption's label is quiet until
+                you type.
+              </li>
+              <li><strong>Delete:</strong> click the picture, then <kbd>Backspace</kbd>.</li>
+              <li>
+                <strong>Image in the text:</strong> a small picture in the middle of a line, as high
+                as the text, with <span class="ui">Image in the text …</span> in the Image menu.
+              </li>
+            </ul>
+            <h3>Placement</h3>
+            <p>
+              Where a figure stands on the page is its <strong>placement</strong>, chosen in the
+              picture's tools. The word in the corner of the picture names it while the tools are
+              closed.
+            </p>
+            <table class="wrap">
+              <tr>
+                <th>Placement</th>
+                <th>In the PDF</th>
+              </tr>
+              <tr>
+                <td>Standard</td>
+                <td>As the template places figures.</td>
+              </tr>
+              <tr>
+                <td>Text width</td>
+                <td>As wide as the text.</td>
+              </tr>
+              <tr>
+                <td>Text and margin</td>
+                <td>Over the text and the margin for notes.</td>
+              </tr>
+              <tr>
+                <td>Page width</td>
+                <td>From edge to edge of the page's text area and margins.</td>
+              </tr>
+              <tr>
+                <td>Margin</td>
+                <td>In the margin, beside the text.</td>
+              </tr>
+              <tr>
+                <td>Own page</td>
+                <td>On a page of its own.</td>
+              </tr>
+              <tr>
+                <td>Full page</td>
+                <td>
+                  Over the whole page, with no header or footer. The editor shows the picture in the
+                  shape of the page; drag it to choose the part that stays.
+                </td>
+              </tr>
+            </table>
+            <p>
+              If the template has no margin for notes, a picture for the margin stands where it
+              would stand anyway, and one over text and margin is as wide as the text. Tables and
+              code listings take two of these placements: over the text and the margin, and on a
+              page of their own.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="tables">
+            <h2><span class="num">11</span>Tables</h2>
+            <p>
+              A table is drawn in the text and typed into cell by cell. Choose its size in the small
+              grid of the <span class="ui">Table</span> menu, or paste cells from a spreadsheet.
+            </p>
+            <figure class="small">
+              <img
+                src="images/table-picker.png"
+                alt="The grid for choosing a table's size"
+                loading="lazy"
+              />
+              <figcaption>Choosing the size of a new table</figcaption>
+            </figure>
+            <figure>
+              <img
+                src="images/table.png"
+                alt="A table with merged header cells, subheadings and a footer row"
+                loading="lazy"
+              />
+              <figcaption>
+                A table with two header rows, subheadings, a footer row and its toolbar above it
+              </figcaption>
+            </figure>
+            <p>While the cursor is in a table, a toolbar above it offers:</p>
+            <ul>
+              <li>
+                Rows and columns: insert above, below, left and right of the chosen cells, and
+                delete them.
+              </li>
+              <li>Alignment of the chosen columns: left, centred, right.</li>
+              <li>
+                <strong>Header</strong>: the first rows as header; a small number field beside the
+                button sets how many rows. A header cell over several columns works as you expect.
+              </li>
+              <li>
+                <strong>Footer row</strong>: the last rows close the table, for a sum or a note,
+                with its own number field.
+              </li>
+              <li>
+                <strong>Subheading</strong>: a row above the chosen one that names the rows after
+                it.
+              </li>
+              <li>
+                <strong>Merge cells</strong> and split them again. Choose several cells by dragging,
+                <kbd>Shift</kbd>-clicking, or <kbd>Shift</kbd> and an arrow key at the edge of a
+                cell.
+              </li>
+              <li>
+                <strong>Stretch column</strong>: normally a column is as wide as its content; a
+                stretched column takes the room the others leave, and the table is as wide as the
+                text.
+              </li>
+              <li><strong>Placement</strong> of the table (see <a href="#figures">Figures</a>).</li>
+            </ul>
+            <p>
+              You write in a cell as in the text: citations, cross-references, footnotes, formulas,
+              quotations and code are inserted with the toolbar and behave as they do there. The
+              spelling check reads the cells too. The caption is typed under the table; a table
+              without a caption has no number.
+            </p>
+            <p>
+              Which lines a table has, the header's look and the shading of rows are the template's.
+              In the PDF a table longer than a page goes on over the pages, with its header at the
+              top and its footer at the foot of each.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="formulas">
+            <h2><span class="num">12</span>Formulas</h2>
+            <p>
+              Formulas are written in Typst's math notation and drawn by Typst itself. A formula in
+              the text (<kbd>Option</kbd><kbd>Cmd</kbd><kbd>M</kbd>), such as $n = 35$, stands in
+              the line; a block formula stands on a line of its own and gets a number.
+            </p>
+            <figure class="medium">
+              <img
+                src="images/formula.png"
+                alt="A block formula opened for editing"
+                loading="lazy"
+              />
+              <figcaption>
+                A click on a formula opens its source with the drawing above it
+              </figcaption>
+            </figure>
+            <p>
+              A click opens the field with the source; the drawing follows as you type. Some
+              examples of the notation:
+            </p>
+            <table>
+              <tr>
+                <th>You write</th>
+                <th>You get</th>
+              </tr>
+              <tr>
+                <td><code>x^2</code>, <code>x_i</code></td>
+                <td>superscript, subscript</td>
+              </tr>
+              <tr>
+                <td><code>1/n</code></td>
+                <td>a fraction</td>
+              </tr>
+              <tr>
+                <td><code>sum_(i=1)^n x_i</code></td>
+                <td>a sum with limits</td>
+              </tr>
+              <tr>
+                <td><code>overline(x)</code>, <code>sqrt(x)</code></td>
+                <td>a bar over x, a root</td>
+              </tr>
+              <tr>
+                <td><code>alpha</code>, <code>beta</code>, <code>pi</code></td>
+                <td>Greek letters</td>
+              </tr>
+              <tr>
+                <td><code>"text"</code></td>
+                <td>words in a formula</td>
+              </tr>
+            </table>
+            <p>
+              The full notation is described in the
+              <a href="https://typst.app/docs/reference/math/">Typst documentation</a>. The math
+              font, the size, the colour and the side of the number are the template's.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="code">
+            <h2><span class="num">13</span>Code</h2>
+            <p>Program code is set in a face with characters of one width:</p>
+            <ul>
+              <li>
+                <strong>Code in the text</strong> (<kbd>Cmd</kbd><kbd>E</kbd>), like
+                <code>mean(xs)</code>.
+              </li>
+              <li>
+                <strong>A code block</strong> on lines of its own (Code menu or slash menu). Nothing
+                in a block is markup. <kbd>Enter</kbd> starts a new line, <kbd>Tab</kbd> indents,
+                and <kbd>Enter</kbd> on an empty last line leads back into the text. The lines are
+                numbered in the editor; in the PDF only if the template says so.
+              </li>
+            </ul>
+            <figure>
+              <img src="images/code.png" alt="A code block with its caption" loading="lazy" />
+              <figcaption>
+                A code block in Python with a caption, which makes it Listing 1
+              </figcaption>
+            </figure>
+            <p>
+              While the cursor is in a block, its top corner shows the <strong>language</strong>; a
+              click opens the list of languages, and the code is coloured by the one chosen, in the
+              editor and in the PDF. Beside it, <span class="ui">Placement</span> works as for
+              tables.
+            </p>
+            <figure>
+              <img src="images/code-language.png" alt="The list of languages" loading="lazy" />
+              <figcaption>The languages a block can have</figcaption>
+            </figure>
+            <p>
+              Under every block is a caption field. A block with a caption is a numbered
+              <strong>listing</strong> that a cross-reference can point to; emptying the caption
+              makes it a plain block again. The template can print a list of listings.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="crossrefs">
+            <h2><span class="num">14</span>Cross-references</h2>
+            <p>
+              A cross-reference points to a heading, a figure, a table, a block formula or a
+              listing, and says in the editor what the PDF will print: “Section 2.1”, “Figure 3”,
+              “Table 2”, “Equation (1)”, “Listing 1”. When something moves, the numbers follow.
+            </p>
+            <figure>
+              <img
+                src="images/crossref.png"
+                alt="The list of targets for a cross-reference"
+                loading="lazy"
+              />
+              <figcaption>A click on a cross-reference opens the list of targets</figcaption>
+            </figure>
+            <ul>
+              <li>
+                Insert one with <span class="ui">Cross-reference</span> in the toolbar (<kbd
+                  >Option</kbd
+                ><kbd>Cmd</kbd><kbd>R</kbd>) or the <kbd>@</kbd> menu, and choose the target from
+                the list. The menu in front narrows it to one kind.
+              </li>
+              <li>
+                A click on a reference opens the same list to choose another target,
+                <span class="ui">Go to target</span> or <span class="ui">Remove reference</span>.
+              </li>
+              <li>
+                A target gets a label the first time it is referred to
+                (<code>&lt;fig-logo&gt;</code>, <code>&lt;sec-tables&gt;</code>). The label of a
+                heading is hidden in the editor.
+              </li>
+              <li>
+                A reference whose target is gone is a dashed chip; one whose target is in a sheet
+                left out of the export is marked too. The export lists both.
+              </li>
+            </ul>
+            <p>
+              The words (“Figure”, “Fig.”, “Section”, “Chapter”) and the way numbers are written
+              follow the template of your export.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="notes">
+            <h2><span class="num">15</span>Highlights and comments</h2>
+            <p>Two aids never reach the finished document unless you want them to.</p>
+            <dl>
+              <dt>
+                Highlight
+                <span style="font-weight: 400">(<kbd>Shift</kbd><kbd>Cmd</kbd><kbd>H</kbd>)</span>
+              </dt>
+              <dd>
+                Marks text you want to come back to, with a marker's ground. In the file it is
+                <code>::text::</code>.
+              </dd>
+              <dt>
+                Comment
+                <span style="font-weight: 400">(<kbd>Shift</kbd><kbd>Cmd</kbd><kbd>M</kbd>)</span>
+              </dt>
+              <dd>
+                A note to yourself at a place in the text. In the file it is a Typst comment,
+                <code>/* … */</code>, so it cannot print by accident. Resolving a comment means
+                deleting it.
+              </dd>
+            </dl>
+            <div class="pair">
+              <figure>
+                <img
+                  src="images/highlights.png"
+                  alt="A highlight and a comment as a pill in the text"
+                  loading="lazy"
+                />
+                <figcaption>Comments in the text (the default)</figcaption>
+              </figure>
+              <figure>
+                <img
+                  src="images/comments-margin.png"
+                  alt="A comment as a card in the margin"
+                  loading="lazy"
+                />
+                <figcaption>Comments in the margin</figcaption>
+              </figure>
+            </div>
+            <p>
+              A comment stands either as a small pill in the text, or (settings,
+              <span class="ui">Appearance</span>, <span class="ui">Comments</span>,
+              <span class="ui">In the margin</span>) as a symbol in the text with its words in a
+              card in the margin, beside the footnotes. In the margin a comment is written in its
+              card; one left empty is removed.
+            </p>
+            <h3>The Notes tab</h3>
+            <figure class="small">
+              <img src="images/notes-tab.png" alt="The Notes tab" loading="lazy" />
+              <figcaption>The Notes tab lists highlights and comments</figcaption>
+            </figure>
+            <p>
+              The Notes tab in the right sidebar lists the highlights and comments of the sheet, the
+              group or the project, in the order of the text, each on one line. The filter symbol at
+              the end of the counting line shows both, only comments, or only highlights. A click on
+              a row opens the sheet at the place.
+            </p>
+            <p>
+              <strong>In the export</strong> you decide whether highlights are hidden (the default)
+              or shown as marked text, and whether comments are left out (the default) or shown as
+              footnotes, for a copy to be reviewed. Either way, the export dialog says how many
+              comments are still open.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="checking">
+            <h2><span class="num">16</span>Checking and statistics</h2>
+
+            <h3 id="proofing">Spelling and grammar</h3>
+            <p>
+              The check is done by <a href="https://languagetool.org">LanguageTool</a>, which runs
+              on your computer. No text is sent anywhere. It checks the open sheet, and only while
+              the <span class="ui">Proofing</span> tab of the right sidebar is shown; after a short
+              pause in typing it checks the paragraphs you changed.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/proofing.png"
+                alt="The Proofing tab with issues and the underlined words in the text"
+                loading="lazy"
+              />
+              <figcaption>
+                The issues are underlined in the text and listed in the Proofing tab
+              </figcaption>
+            </figure>
+            <ul>
+              <li>
+                The top of the tab shows the state of the checker (a light and its words), a button
+                to check the sheet again, the variant of the language (British or American English,
+                German from Germany, Austria or Switzerland), and <span class="ui">Check for</span>:
+                spelling, grammar, style and typography.
+              </li>
+              <li>
+                <span class="ui">Meticulous mode</span> gives more hints on style, wording and
+                punctuation.
+              </li>
+              <li>
+                An entry opens with its explanation and the suggestions as buttons; a click on one
+                replaces the words. Below are <span class="ui">Add to project dictionary</span>,
+                <span class="ui">Add to my dictionary</span>, <span class="ui">Ignore</span> and
+                <span class="ui">Switch rule off</span>.
+              </li>
+              <li>
+                In the text a pointer resting on an underlined word shows the same card. A right
+                click on it offers the suggestions too.
+              </li>
+            </ul>
+            <p>
+              There are two dictionaries: yours, for every project, and the project's (<code
+                >dictionary.txt</code
+              >
+              in the project folder, kept with it) for the terms of this work. Footnotes, table
+              cells and captions are checked; comments, code and formulas are not. Citations and
+              cross-references are read as the words they print, so the grammar around them stays
+              right.
+            </p>
+            <div class="note">
+              <p>
+                The first check after a start takes a few seconds while LanguageTool loads the
+                language; after that it is quick. The checker stops itself after a few idle minutes
+                to free memory.
+              </p>
+            </div>
+
+            <h3 id="synonyms">Synonyms</h3>
+            <p>
+              A right click on a word offers <span class="ui">Synonyms …</span>. The dialog lists
+              the synonyms in the form the sentence needs: “results” gives “outcomes”, not
+              “outcome”; a verb in the past gives verbs in the past. Each meaning is a row; a word
+              with several readings (a noun and a verb) has a group for each. A click replaces the
+              word in the text. The search field takes any other word, looked up for the same place
+              in the sentence.
+            </p>
+            <figure class="medium">
+              <img src="images/synonyms.png" alt="The synonyms dialog" loading="lazy" />
+              <figcaption>Synonyms of “results”, as noun and as verb</figcaption>
+            </figure>
+            <p>
+              The thesaurus is OpenThesaurus for German and WordNet for English, both read from
+              files on your computer.
+            </p>
+
+            <h3 id="statistics">Statistics</h3>
+            <figure class="small">
+              <img src="images/statistics.png" alt="The Statistics tab" loading="lazy" />
+              <figcaption>The Statistics tab</figcaption>
+            </figure>
+            <p>The Statistics tab counts:</p>
+            <ul>
+              <li>
+                for the <strong>sheet</strong>: its words against its goal, reading time (200 words
+                a minute), pages as an estimate, standard pages, characters with and without spaces,
+                words in footnotes, and the numbers of footnotes, figures, tables and citations
+                (with the number of works);
+              </li>
+              <li>for the <strong>group</strong>: its words, sheets, reading time and pages;</li>
+              <li>
+                for the <strong>project</strong>: its words against the project goal, the words and
+                sheets by status as a bar, the same counts, and how much is left out of the export.
+              </li>
+            </ul>
+            <p>The project's figures count only what goes into the export.</p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="search">
+            <h2><span class="num">17</span>Find and replace</h2>
+            <p>
+              <kbd>Cmd</kbd><kbd>F</kbd> opens the search bar at the top right of the text;
+              <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>R</kbd> opens it with the replace row. Selected
+              words become the search.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/search.png"
+                alt="The search bar with matches in the whole project"
+                loading="lazy"
+              />
+              <figcaption>
+                Searching the whole project: the matches of every sheet are listed under the fields
+              </figcaption>
+            </figure>
+            <ul>
+              <li>
+                Three switches: <span class="ui">Match case</span>,
+                <span class="ui">Whole words</span> and
+                <span class="ui">Regular expression</span> (JavaScript syntax; <code>$1</code> and
+                <code>$&lt;name&gt;</code> in the replacement).
+              </li>
+              <li>
+                All matches are marked in the text, the current one stronger; the counter shows “3 /
+                12”. <kbd>Enter</kbd> or <kbd>Cmd</kbd><kbd>G</kbd> goes to the next,
+                <kbd>Shift</kbd><kbd>Enter</kbd> or <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>G</kbd> to
+                the previous.
+              </li>
+              <li>
+                <span class="ui">Replace</span> replaces the current match and goes on;
+                <span class="ui">Replace all</span> replaces all in one step, which one undo takes
+                back.
+              </li>
+              <li>
+                The search reads the source, so it also finds what is inside a citation, a footnote
+                or hidden markup, and shows it while it is the current match.
+              </li>
+            </ul>
+            <h3>The whole group or project</h3>
+            <p>
+              The symbol after the three switches chooses where to search: the open
+              <span class="ui">Sheet</span>, the chosen <span class="ui">Group</span> with its
+              subgroups, or the whole <span class="ui">Project</span>. A wider search reads every
+              sheet there, the front matter and scrapsheets too. The counter counts all of them, the
+              arrows lead from sheet to sheet, and the matches are listed under the fields by sheet,
+              each with its line; a click opens the sheet at the match.
+              <span class="ui">List the matches</span> in the same menu hides the list.
+            </p>
+            <p>
+              <span class="ui">Replace all</span> in a wider search asks first (“Replace 9 places in
+              5 sheets?”), then saves a named version of the project that you can go back to, and
+              then replaces everywhere. If versions are switched off, the question says there is no
+              way back.
+            </p>
+            <p>
+              A regular expression that takes too long is stopped; the bar then says so, and the
+              editor stays responsive.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="versions">
+            <h2><span class="num">18</span>Versions and backup</h2>
+            <p>
+              Ezetta keeps your work in two ways. <strong>Versions</strong> protect you from your
+              own mistakes: an earlier state of any sheet can be brought back. A
+              <strong>backup</strong> protects you when the computer breaks or is lost. Both are in
+              <span class="ui">Versions and backup …</span> in the project menu.
+            </p>
+
+            <h3 id="versions-tab">Versions</h3>
+            <figure class="wide">
+              <img src="images/versions.png" alt="The versions dialog" loading="lazy" />
+              <figcaption>
+                The versions by day; a chosen version lists what differs from now, and a sheet is
+                compared word by word
+              </figcaption>
+            </figure>
+            <p>
+              Versions are made on their own, with nothing to set up: soon after a project opens,
+              then every ten minutes while something changed, when the project closes, and before
+              every PDF export. Nothing is made while nothing changed.
+              <span class="ui">Save version …</span> makes one with a name, such as “Draft for
+              supervisor”.
+            </p>
+            <ul>
+              <li>The versions are listed newest first, by day, with their names.</li>
+              <li>
+                Choosing one lists the files that differ from now (changed or deleted since): sheets
+                by their first line, other files by their path.
+              </li>
+              <li>
+                Choosing a sheet shows it compared with the current text, word by word: what a
+                restore would remove and what would come back.
+              </li>
+              <li>
+                <span class="ui">Restore this version</span> brings that one file back;
+                <span class="ui">Bring back all … files …</span> brings back all of them after a
+                question, and can also put files that did not exist then into the trash.
+              </li>
+            </ul>
+            <p>
+              A restore first saves the present state as a version, so it can be undone. The
+              versions live in a hidden folder in the project (<code>.ezetta/history.git</code>) and
+              travel with it when you copy or move the folder. Files larger than 25 MB are left out.
+              <span class="ui">Save versions automatically</span> switches the automatic versions
+              off and on.
+            </p>
+
+            <h3 id="backup">Backup</h3>
+            <figure class="medium">
+              <img
+                src="images/backup.png"
+                alt="The backup tab before a folder is chosen"
+                loading="lazy"
+              />
+              <figcaption>The Backup tab before a backup folder is chosen</figcaption>
+            </figure>
+            <p>
+              Setting up a backup takes one step: <span class="ui">Choose backup folder …</span>.
+              Choose a folder on another drive, or one that a service such as Dropbox, iCloud Drive,
+              OneDrive or Nextcloud keeps in step, which also gives you a copy off your computer.
+              The first backup is made at once.
+            </p>
+            <ul>
+              <li>
+                A backup is a zip of the whole project folder, versions included, named with the
+                title, the time and the computer:
+                <code>Dissertation 2026-10-12 14.30 (Laptop).zip</code>.
+              </li>
+              <li>
+                Backups are made at most once an hour while something changed, and when the project
+                closes. <span class="ui">Back up now</span> makes one anyway.
+              </li>
+              <li>
+                Old backups are thinned out: the newest ten stay, then one per day for two weeks,
+                one per week for three months, one per month for two years. The others go to the
+                system trash.
+              </li>
+              <li>
+                The status bar shows <span class="ui">No backup</span> until a folder is set, then
+                when the last backup was made, and
+                <span class="ui">Backup folder not reachable</span> when the drive is not connected.
+              </li>
+            </ul>
+            <p>
+              <strong>Getting a backup back:</strong> <span class="ui">Open as project …</span> on a
+              backup in the list unpacks it into a new folder and opens it; your current project
+              stays as it is. On a new computer, use
+              <span class="ui">Restore from a backup</span> on the welcome screen. A backup is a
+              plain zip file, so unpacking it by hand works too.
+            </p>
+
+            <h3 id="synced">Several computers</h3>
+            <p>
+              You can keep the project in a folder that a service such as Nextcloud, Dropbox or
+              Syncthing keeps in step, and write on several computers in turn. Each computer keeps
+              its own line of versions, so none overwrites another's; the versions dialog shows all
+              of them, with the name of the computer on those of another one. When another computer
+              made a backup, the status bar says when and on which.
+            </p>
+            <p>
+              When the same file was changed on two computers before the folder was in step, the
+              service puts a second copy beside it. Ezetta recognises such conflict copies (from
+              Syncthing, Dropbox and Nextcloud), leaves them out of the project, and the status bar
+              shows <span class="ui">1 conflict</span>. A click opens
+              <span class="ui">Two versions</span>: the two texts compared word by word, with
+              <span class="ui">Keep the project's version</span>,
+              <span class="ui">Take the other version</span>, and, for a sheet,
+              <span class="ui">Keep both</span>. What does not stay goes to the trash, and the state
+              before is kept as a version. Ezetta decides nothing by itself.
+            </p>
+            <div class="note">
+              <p>
+                Open a project on one computer at a time, and let the folder finish syncing before
+                you open it on the other.
+              </p>
+            </div>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="export">
+            <h2><span class="num">19</span>Exporting as PDF</h2>
+            <p>
+              The finished document comes from the export: project menu,
+              <span class="ui">Export as PDF …</span> (<kbd>Shift</kbd><kbd>Cmd</kbd><kbd>E</kbd>).
+              Typst, which comes with Ezetta, sets the pages.
+            </p>
+
+            <h3 id="export-dialog">The dialog</h3>
+            <p>The dialog <span class="ui">Export and templates</span> has three parts:</p>
+            <ol>
+              <li>
+                On the left, a list: the template at its top (which leads to all templates),
+                <span class="ui">Document Setup</span>, and the <strong>elements</strong> of the
+                template in groups: Page, Title, Text, Headings, Lists, Quotes, References, Contents
+                and indexes, Table, Figure, Equations, Code, and the template's Options.
+              </li>
+              <li>In the middle, the values of what is chosen in the list.</li>
+              <li>
+                On the right, the <strong>preview</strong> of the pages, made again a moment after
+                every change.
+              </li>
+            </ol>
+            <p>
+              At the bottom, the number of open items and pages, and
+              <span class="ui">Export …</span>, which asks where to save the PDF. What you chose
+              (the template, the document's settings) is kept in the project.
+            </p>
+
+            <h3 id="document-setup">Document Setup</h3>
+            <figure class="wide">
+              <img
+                src="images/document-setup.png"
+                alt="Document Setup in the export dialog"
+                loading="lazy"
+              />
+              <figcaption>
+                Document Setup: the settings of this document, whatever the template
+              </figcaption>
+            </figure>
+            <p>
+              Some things belong to the document rather than the template. Each is first “As the
+              template” until you choose:
+            </p>
+            <dl>
+              <dt>Page and text</dt>
+              <dd>
+                <span class="ui">Paper size</span> (A3, A4, A5, B5, US Letter, US Legal or a size of
+                your own, upright or across), <span class="ui">Page layout</span> (single or facing
+                pages), <span class="ui">Binding offset</span>,
+                <span class="ui">Line spacing</span>, <span class="ui">Title</span> (on a page of
+                its own, above the text, or not at all) and <span class="ui">Hyphenation</span>. All
+                templates are drawn for A4; their margins are shares of the page, so the text keeps
+                its place on other paper. The type keeps its size: on larger paper the lines get
+                longer.
+              </dd>
+              <dt>Parts</dt>
+              <dd>
+                Table of contents, list of figures, list of tables, list of listings, list of short
+                forms, and chapters on a new page.
+              </dd>
+              <dt>Colours</dt>
+              <dd>The two colours of the template's palette (in a template of your own).</dd>
+              <dt>Citations, highlights and comments</dt>
+              <dd>
+                The <a href="#citation-style">citation style</a>; highlights hidden or shown;
+                comments left out or shown as footnotes.
+              </dd>
+              <dt>What is still open</dt>
+              <dd>See <a href="#open-items">below</a>.</dd>
+            </dl>
+            <p>
+              The same settings also appear on the page of the element they are about, under
+              <span class="ui">For this document</span>: the paper on the Page element, “Chapters on
+              a new page” on the chapter heading.
+            </p>
+
+            <h3 id="templates">The templates</h3>
+            <figure class="wide">
+              <img
+                src="images/templates.png"
+                alt="All templates as small pictures"
+                loading="lazy"
+              />
+              <figcaption>The templates, each as a small page of its text</figcaption>
+            </figure>
+            <p>
+              Twenty-five templates come with Ezetta, with their typefaces, so a document looks the
+              same on every computer. A click chooses one; the preview shows it at once.
+            </p>
+            <div class="templates">
+              <div>
+                <b>Monograph</b>: a book for a monograph or thesis: facing pages with running heads,
+                chapters on a new page, small caps.
+              </div>
+              <div>
+                <b>Journal</b>: a two-column article in the style of a journal, with a running head
+                and three-rule tables.
+              </div>
+              <div>
+                <b>Tufte</b>: after Edward Tufte's books: a column of text with a wide margin,
+                footnotes as margin notes beside their line, in his own typeface.
+              </div>
+              <div>
+                <b>Manuscript</b>: pages for editors and reviewers: a typewriter face, wide line
+                spacing, a wide margin for notes.
+              </div>
+              <div>
+                <b>Technical report</b>: a report in colour, with boxed quotes and code and tinted
+                tables.
+              </div>
+              <div><b>Essay</b>: centred headings, an ornamental rule and indented paragraphs.</div>
+              <div>
+                <b>Knuth</b>: the look of LaTeX: Computer Modern, wide margins, bold headings,
+                three-rule tables.
+              </div>
+              <div>
+                <b>Manual</b>: numbered sections, hints in boxes, code with line numbers, a running
+                head.
+              </div>
+              <div>
+                <b>Clear text</b>: made to be read easily: a large, very legible face, wide line
+                spacing, no hyphenation, strong contrasts.
+              </div>
+              <div>
+                <b>Novel</b>: a quiet serif, indented paragraphs, chapter openings with much white.
+              </div>
+              <div>
+                <b>Almanac</b>: a warm book for essays: soft italics in terracotta, quotes and
+                tables on a sand-coloured ground.
+              </div>
+              <div>
+                <b>Grid</b>: Swiss typography: one sans-serif, flush left beside a wide left margin,
+                hairlines, black and red.
+              </div>
+              <div>
+                <b>Bauhaus</b>: a geometric sans-serif, heavy black bars over the chapters, red,
+                yellow and blue.
+              </div>
+              <div>
+                <b>Art Deco</b>: thin geometric capitals between golden rules, a light Garamond in
+                midnight blue.
+              </div>
+              <div>
+                <b>Manifesto</b>: like a poster: huge condensed capitals over thick red bars.
+              </div>
+              <div>
+                <b>Gazette</b>: a newspaper: three narrow columns, headlines between double rules.
+              </div>
+              <div>
+                <b>Salon</b>: like a fashion magazine: very large Bodoni italics with hairlines.
+              </div>
+              <div>
+                <b>Terminal</b>: everything in one monospaced face, code in framed boxes, green as
+                the accent.
+              </div>
+              <div>
+                <b>Aldus</b>: after Aldus Manutius: the text in italics throughout, titles in spaced
+                capitals, a plain initial.
+              </div>
+              <div>
+                <b>Baskerville</b>: after his Virgil of 1757: wide margins, open lines, spaced
+                capitals, no ornament.
+              </div>
+              <div>
+                <b>Bodoni</b>: after his Manuale tipografico: a strict centre line, very wide
+                margins, large capitals over a hairline.
+              </div>
+              <div>
+                <b>Morris</b>: after the Kelmscott Press: a dark, dense page, headings in red, large
+                initials.
+              </div>
+              <div>
+                <b>Tschichold</b>: after the New Typography: asymmetric and flush left, a grotesque,
+                heavy bars, black and red.
+              </div>
+              <div>
+                <b>Lubalin</b>: tightly set geometric capitals as headlines, large initials, one
+                orange red.
+              </div>
+              <div>
+                <b>Gill</b>: after Eric Gill's Essay on Typography: one typeface in one size, ragged
+                lines, titles in capitals.
+              </div>
+            </div>
+
+            <h3 id="template-editor">Your own templates</h3>
+            <p>
+              The bundled templates cannot be changed. To change one, make a copy:
+              <span class="ui">Make a copy …</span> in the note of a bundled template, or the
+              buttons of the templates panel (copy, rename, save to a file, delete). Your copy keeps
+              only what you changed, so later improvements of the bundled template reach everything
+              else.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/template-heading.png"
+                alt="The values of the chapter heading"
+                loading="lazy"
+              />
+              <figcaption>
+                The chapter heading: its type, letter case and colour; the arrows at the top lead
+                the preview to each of its 14 places
+              </figcaption>
+            </figure>
+            <p>
+              Every element has its values as rows: a name and its field. A value the element takes
+              from above (a heading from “All headings”, which takes it from the body text) is a
+              little quieter; one set here has a button in the margin that takes it from above
+              again. A change high up reaches everything under it. Many elements start with a
+              picture that shows which value does what.
+            </p>
+            <p>Some of what can be set:</p>
+            <ul>
+              <li>
+                <strong>Type</strong> of every element that prints text: typeface, size, weight,
+                italic, colour, letter spacing, letter case (normal, all capitals, small capitals,
+                small letters).
+              </li>
+              <li>
+                <strong>Page</strong>: margins (a length, or a share of the page), header and footer
+                with three places each (page number, chapter, section, title, author), mirrored on
+                facing pages, the page number's look, roman numbers for the front matter, columns.
+              </li>
+              <li>
+                <strong>Headings</strong>: numbering per level (1, I, i, A, a) and how deep, a word
+                before the number (“Chapter 1”), a page break or a break to the next right-hand
+                page, lines above and below (single, double, thick and thin), a ground behind the
+                heading, and for chapters the number on a line of its own and an initial at the
+                start of the text.
+              </li>
+              <li>
+                <strong>Quotes, lists, tables, figures, captions, footnotes, code, formulas</strong
+                >: indents, bars, grounds and boxes, bullets and numbering, the rules and shading of
+                tables, the words “Figure” and “Table” and the mark after the number, footnotes at
+                the foot or in the margin.
+              </li>
+              <li>
+                <strong>Title page</strong>: a box with its distances, ground and lines, and each
+                part (picture, head, title, subtitle, mark, authors, date, version, foot) at the
+                top, in the middle or at the bottom.
+              </li>
+              <li>
+                <strong>Colours</strong>: two colours of the template's palette; any other colour
+                can name one of them and follows it.
+              </li>
+            </ul>
+            <p>
+              A typeface can be one that comes with Ezetta or any installed on the computer. The
+              field lists the families, each in its own face; weights, italics and small capitals a
+              family lacks are greyed out, and a value it lacks anyway is said under the field and
+              among the open items.
+            </p>
+            <p>
+              <strong>Places of an element.</strong> Beside an element's name, a counter says how
+              often it occurs in the document; the arrows lead the preview from place to place, and
+              a thin line marks where it stands.
+            </p>
+            <p>
+              <strong>Sharing a template.</strong> <span class="ui">Save as file …</span> writes
+              your template into one <code>.ezetta-template</code> file;
+              <span class="ui">Load from file …</span> takes it in on another computer. Fonts are
+              not part of the file: install them there too.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/template-title-page.png"
+                alt="The title page element with its box"
+                loading="lazy"
+              />
+              <figcaption>
+                The title page: the picture names the box's distances to the page's edges
+              </figcaption>
+            </figure>
+
+            <h3 id="preview">The preview</h3>
+            <p>
+              The preview sets the pages as they will be in the PDF. Zoom with the bar above the
+              pages, with <kbd>Cmd</kbd> and <kbd>+</kbd>, <kbd>−</kbd> or <kbd>0</kbd>, or with two
+              fingers on the trackpad. Its sidebar (the button at its top left) shows the pages
+              small or the headings; a click jumps there. The editor itself has no preview: it shows
+              the text, not the pages.
+            </p>
+            <figure class="medium">
+              <img
+                src="images/preview-sidebar.png"
+                alt="The preview with its sidebar of small pages"
+                loading="lazy"
+              />
+              <figcaption>The preview with the pages small in its sidebar</figcaption>
+            </figure>
+
+            <h3 id="open-items">What is still open</h3>
+            <p>
+              Before you save, the dialog names what is still open in the text: comments, missing
+              citations and citations to check, citations of works not in the literature files,
+              references to nowhere or to sheets that are not exported, pictures that are missing, a
+              title page without an author, fonts that lack what is asked of them, and passages that
+              would print nothing. Each line leads to the place. The number stands at the bottom of
+              the dialog and beside Document Setup.
+            </p>
+
+            <h3 id="title-page">Title page and title block</h3>
+            <p>
+              The <span class="ui">Title</span> setting of Document Setup says where the title
+              stands:
+            </p>
+            <ul>
+              <li>
+                <strong>On a page of its own</strong>: the title page prints the front matter's
+                details. The dedication, abstract and preface follow before the contents.
+              </li>
+              <li>
+                <strong>Above the text</strong>: title, authors, date, dedication and abstract stand
+                at the head of the first page, as in an article; contents and preface follow, and
+                the first chapter stays below it.
+              </li>
+              <li><strong>None</strong>: no title at all.</li>
+            </ul>
+
+            <h3 id="export-selection">Only some sheets</h3>
+            <p>
+              Sometimes only a part should go out, such as one chapter for your supervisor. Choose
+              the sheets in the sidebar, then <span class="ui">Export sheet …</span> or
+              <span class="ui">Export selection …</span> in their context menu. The dialog then has
+              <span class="ui">Scope</span> with the chosen sheets. The export prints only those,
+              with the numbers of the whole document: chapter 3 stays chapter 3, and the footnotes
+              count on. A reference to a sheet that is not included prints as plain text. The title
+              page and the lists are left out until you tick
+              <span class="ui">Front matter and lists</span>;
+              <span class="ui">Export the whole project</span> goes back. The selection is not
+              saved.
+            </p>
+
+            <h3 id="typst-templates">Typst templates</h3>
+            <p>
+              Besides its own templates, Ezetta takes Typst templates that were not made for it:
+              from <a href="https://typst.app/universe">Typst Universe</a>, from your university or
+              from a journal. Add one in the templates panel, by the package's name or from a
+              folder. Such a template has no elements to set. Instead it has:
+            </p>
+            <ul>
+              <li>
+                <span class="ui">Template Setup</span>: its main file, in an editor with line
+                numbers. The main file names the template, hands it the project's title, authors,
+                date, language, abstract and literature, and says where the text goes
+                (<code>#body</code>). Ezetta proposes it from the template's own example; lines the
+                compiler finds fault with are marked.
+              </li>
+              <li>
+                <span class="ui">Example File</span>: the file the template came with, and the way
+                back to the proposed main file.
+              </li>
+              <li>
+                <span class="ui">Typst Folder</span>:
+                <span class="ui">Save as Typst Folder …</span> writes the project as a plain Typst
+                project that compiles with <code>typst compile main.typ</code>, without Ezetta. It
+                never writes over a file that is there.
+              </li>
+            </ul>
+            <p>
+              The citation style can be the template's own (“As the template”). Typst fetches the
+              packages such a template needs from the internet; this is the only thing in Ezetta
+              that uses the network.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="pandoc">
+            <h2><span class="num">20</span>Word, LaTeX and other formats</h2>
+            <p>
+              For everything that is not a PDF there is a second export: project menu,
+              <span class="ui">Export with Pandoc …</span>. It writes the project as
+              <strong>Word</strong>, <strong>LaTeX</strong>, <strong>Markdown</strong>,
+              <strong>HTML</strong> or <strong>EPUB</strong>. The work is done by
+              <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, a free program you install
+              yourself; if it is missing, the dialog says where to get it.
+            </p>
+            <figure class="medium">
+              <img src="images/pandoc.png" alt="The Pandoc export dialog" loading="lazy" />
+              <figcaption>Export with Pandoc, the Word tab</figcaption>
+            </figure>
+            <p>
+              This export takes the text and its structure, not the look of the template: headings,
+              lists, quotations, footnotes, pictures, tables, formulas, cross-references, and the
+              citations with the list of works. For the look you can name a file of your own: a Word
+              file with your styles, a LaTeX template or a stylesheet. Each tab has its choices,
+              such as numbering the headings, showing highlights, or comments as Word comments.
+            </p>
+            <ul>
+              <li>
+                <strong>Word, HTML, EPUB</strong>: the citations and the list of works are in the
+                project's citation style, the same text as in the PDF. Numbers are written as text.
+              </li>
+              <li>
+                <strong>LaTeX and Markdown</strong> are meant to be worked on further: the citations
+                stay as keys (biblatex, or Quarto's notation), and the format counts headings,
+                figures and formulas itself. A folder <code>&lt;name&gt;-files</code> beside the
+                file holds the pictures, the literature and, for Markdown, the citation style.
+              </li>
+            </ul>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="settings">
+            <h2><span class="num">21</span>Settings</h2>
+            <p>
+              The settings (<kbd>Cmd</kbd><kbd>,</kbd>, or <span class="ui">Settings …</span> in the
+              project menu) hold what belongs to you and the app, for every project on this
+              computer; the page <span class="ui">Project</span> holds what belongs to the open
+              project. Every change applies at once.
+            </p>
+            <div class="trio">
+              <figure>
+                <img src="images/settings-general.png" alt="Settings, General" loading="lazy" />
+                <figcaption>General</figcaption>
+              </figure>
+              <figure>
+                <img
+                  src="images/settings-appearance.png"
+                  alt="Settings, Appearance"
+                  loading="lazy"
+                />
+                <figcaption>Appearance</figcaption>
+              </figure>
+              <figure>
+                <img src="images/settings-toolbar.png" alt="Settings, Toolbar" loading="lazy" />
+                <figcaption>Toolbar</figcaption>
+              </figure>
+              <figure>
+                <img src="images/settings-project.png" alt="Settings, Project" loading="lazy" />
+                <figcaption>Project</figcaption>
+              </figure>
+              <figure>
+                <img src="images/settings-shortcuts.png" alt="Settings, Shortcuts" loading="lazy" />
+                <figcaption>Shortcuts</figcaption>
+              </figure>
+              <figure>
+                <img src="images/settings-about.png" alt="Settings, About" loading="lazy" />
+                <figcaption>About</figcaption>
+              </figure>
+            </div>
+            <dl>
+              <dt>General</dt>
+              <dd>
+                The language of the interface (English or German), and what happens at the start:
+                the welcome page or the last project.
+              </dd>
+              <dt>Appearance</dt>
+              <dd>
+                The theme (Light, Dark, or as the system); the editor's typeface (serif, sans-serif,
+                monospace), text size, line spacing, paragraph spacing and text width, with a
+                sample; the <span class="ui">Writing focus</span>, which keeps the line you write on
+                in the middle of the window, as on a typewriter; where footnotes are shown and
+                written; where comments are shown. None of this changes the PDF.
+              </dd>
+              <dt>Toolbar</dt>
+              <dd>
+                Every tool with <span class="ui">Show</span> and <span class="ui">With name</span>,
+                and <span class="ui">Restore defaults</span>.
+              </dd>
+              <dt>Project</dt>
+              <dd>
+                For the open project only: the literature files; whether versions are saved
+                automatically and the backup folder; the quotation marks and whether block
+                quotations get them.
+              </dd>
+              <dt>Shortcuts</dt>
+              <dd>Every command with its shortcut, which you can change (see below).</dd>
+              <dt>About</dt>
+              <dd>
+                The version, the license, the source code, the log file (<span class="ui"
+                  >Show Log File</span
+                >, to send along with a problem) and the licenses of everything Ezetta brings with
+                it.
+              </dd>
+            </dl>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="shortcuts">
+            <h2><span class="num">22</span>Keyboard shortcuts</h2>
+            <p>
+              These are the shortcuts as they come. To change one, open the settings,
+              <span class="ui">Shortcuts</span>, click the shortcut and press the new keys; it must
+              include <kbd>Cmd</kbd>. <kbd>Backspace</kbd> removes it, <kbd>Escape</kbd> cancels. If
+              the keys belong to another command, you are asked first. Commands without a shortcut
+              can be given one there. The new key works at once everywhere: in the text, in the
+              tooltips and in the menus.
+            </p>
+            <div class="pair">
+              <table>
+                <tr>
+                  <th colspan="2">Project and view</th>
+                </tr>
+                <tr>
+                  <td>Settings</td>
+                  <td><kbd>Cmd</kbd><kbd>,</kbd></td>
+                </tr>
+                <tr>
+                  <td>New sheet</td>
+                  <td><kbd>Cmd</kbd><kbd>N</kbd></td>
+                </tr>
+                <tr>
+                  <td>New group</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>N</kbd></td>
+                </tr>
+                <tr>
+                  <td>Open project</td>
+                  <td><kbd>Cmd</kbd><kbd>O</kbd></td>
+                </tr>
+                <tr>
+                  <td>Export as PDF</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>E</kbd></td>
+                </tr>
+                <tr>
+                  <td>Show or hide groups</td>
+                  <td><kbd>Cmd</kbd><kbd>1</kbd></td>
+                </tr>
+                <tr>
+                  <td>Show or hide sheets</td>
+                  <td><kbd>Cmd</kbd><kbd>2</kbd></td>
+                </tr>
+                <tr>
+                  <td>Outline</td>
+                  <td><kbd>Cmd</kbd><kbd>3</kbd></td>
+                </tr>
+                <tr>
+                  <td>Two sheets side by side</td>
+                  <td><kbd>Cmd</kbd><kbd>\</kbd></td>
+                </tr>
+                <tr>
+                  <td>Show or hide source</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>U</kbd></td>
+                </tr>
+                <tr>
+                  <th colspan="2">Find</th>
+                </tr>
+                <tr>
+                  <td>Find</td>
+                  <td><kbd>Cmd</kbd><kbd>F</kbd></td>
+                </tr>
+                <tr>
+                  <td>Find and replace</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>R</kbd></td>
+                </tr>
+                <tr>
+                  <td>Find next</td>
+                  <td><kbd>Cmd</kbd><kbd>G</kbd></td>
+                </tr>
+                <tr>
+                  <td>Find previous</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>G</kbd></td>
+                </tr>
+                <tr>
+                  <th colspan="2">Text</th>
+                </tr>
+                <tr>
+                  <td>Emphasis</td>
+                  <td><kbd>Cmd</kbd><kbd>I</kbd></td>
+                </tr>
+                <tr>
+                  <td>Strong</td>
+                  <td><kbd>Cmd</kbd><kbd>B</kbd></td>
+                </tr>
+                <tr>
+                  <td>Superscript</td>
+                  <td><kbd>Cmd</kbd><kbd>.</kbd></td>
+                </tr>
+                <tr>
+                  <td>Code in the text</td>
+                  <td><kbd>Cmd</kbd><kbd>E</kbd></td>
+                </tr>
+                <tr>
+                  <td>Highlight</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>H</kbd></td>
+                </tr>
+                <tr>
+                  <td>Comment</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>M</kbd></td>
+                </tr>
+                <tr>
+                  <td>Link</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>K</kbd></td>
+                </tr>
+              </table>
+              <table>
+                <tr>
+                  <th colspan="2">Paragraph</th>
+                </tr>
+                <tr>
+                  <td>Body text</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>0</kbd></td>
+                </tr>
+                <tr>
+                  <td>Heading 1 to 3</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>1</kbd> to <kbd>3</kbd></td>
+                </tr>
+                <tr>
+                  <td>Bulleted list</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>8</kbd></td>
+                </tr>
+                <tr>
+                  <td>Numbered list</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>7</kbd></td>
+                </tr>
+                <tr>
+                  <td>Term list</td>
+                  <td><kbd>Shift</kbd><kbd>Cmd</kbd><kbd>9</kbd></td>
+                </tr>
+                <tr>
+                  <td>Block quote</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>Q</kbd></td>
+                </tr>
+                <tr>
+                  <td>Line break in a paragraph</td>
+                  <td><kbd>Shift</kbd><kbd>Enter</kbd></td>
+                </tr>
+                <tr>
+                  <th colspan="2">Insert</th>
+                </tr>
+                <tr>
+                  <td>Footnote</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>F</kbd></td>
+                </tr>
+                <tr>
+                  <td>Citation</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>C</kbd></td>
+                </tr>
+                <tr>
+                  <td>Cross-reference</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>R</kbd></td>
+                </tr>
+                <tr>
+                  <td>Image with caption</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>B</kbd></td>
+                </tr>
+                <tr>
+                  <td>Formula</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>M</kbd></td>
+                </tr>
+                <tr>
+                  <td>Quote in the text</td>
+                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>G</kbd></td>
+                </tr>
+                <tr>
+                  <td>Slash menu</td>
+                  <td><kbd>/</kbd> at the start of a line</td>
+                </tr>
+                <tr>
+                  <td>Citation search</td>
+                  <td><kbd>@</kbd></td>
+                </tr>
+                <tr>
+                  <th colspan="2">In the export preview</th>
+                </tr>
+                <tr>
+                  <td>Zoom in, out, reset</td>
+                  <td>
+                    <kbd>Cmd</kbd><kbd>+</kbd> <kbd>Cmd</kbd><kbd>−</kbd> <kbd>Cmd</kbd><kbd>0</kbd>
+                  </td>
+                </tr>
+              </table>
+            </div>
+            <p>
+              Undo, redo, cut, copy, paste and select all are the system's own keys and cannot be
+              changed.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="files">
+            <h2><span class="num">23</span>The files on disk</h2>
+            <p>
+              You never have to look at the files: Ezetta keeps them in order. But they are yours,
+              and it helps to know what is where.
+            </p>
+
+            <h3 id="layout-on-disk">The project folder</h3>
+            <pre><code>Dissertation/
+  project.toml          the project: title, language, order, settings
+  library.json          the literature (CSL-JSON), or a .bib file
+  dictionary.txt        the project's own words for the spelling check
+  content/              the groups (folders) and sheets (.typ files)
+    Introduction/
+      s-k4x9tm.typ
+    Methods/
+      s-p2m8qa.typ
+      Data/
+        s-z7c1wd.typ
+  material/             folders that are kept out of the export
+  titelei/              the texts of the front matter (abstract.typ …)
+  assets/               pictures
+  styles/               citation styles of your own (.csl)
+  _build/               made by the export; never edit by hand
+  .ezetta/              versions and backup notes (hidden)</code></pre>
+            <p>
+              The order of groups and sheets is kept in <code>project.toml</code>, not in the file
+              names. A folder or file you add from outside appears at the end of its group. Renames
+              done outside Ezetta appear as a missing file and a new one; Ezetta offers to link
+              them.
+            </p>
+
+            <h3 id="project-toml">project.toml</h3>
+            <p>
+              The project file is plain text in the TOML format, written in a stable order so that
+              it compares well in version control:
+            </p>
+            <pre><code>[project]
+version = 1
+title = "Dissertation"
+language = "en"                 # quotation marks, hyphenation, citation words
+bibliography = "library.json"   # or a list: ["library.json", "/home/me/zotero.bib"]
+citation_style = "apa-7"
+
+[goals]
+words = 80000
+
+[titelei]
+subtitle = "A study of …"
+version = "1.0"
+
+[[titelei.authors]]
+name = "Jane Doe"
+affiliation = "University of Exampleton"
+
+[proofing]
+level = "default"               # or "picky"
+dictionary = "dictionary.txt"
+
+[order]
+"" = ["Introduction", "Methods"]
+"Methods" = ["s-p2m8qa.typ", "Data"]
+
+[items."Methods/s-p2m8qa.typ"]
+status = "revised"              # draft | revised | final
+goal = 1200</code></pre>
+
+            <h3 id="syntax">The Typst the editor writes</h3>
+            <p>
+              Each sheet is Typst in a small, fixed subset. This is what the editor writes for each
+              element:
+            </p>
+            <table class="wrap">
+              <tr>
+                <th>Element</th>
+                <th>In the file</th>
+              </tr>
+              <tr>
+                <td>Heading, level 1 and 2</td>
+                <td><code>= Introduction</code>, <code>== Method</code></td>
+              </tr>
+              <tr>
+                <td>Emphasis, strong</td>
+                <td><code>_word_</code>, <code>*word*</code></td>
+              </tr>
+              <tr>
+                <td>Line break in a paragraph</td>
+                <td><code>\</code> at the end of the line</td>
+              </tr>
+              <tr>
+                <td>Lists</td>
+                <td><code>- item</code>, <code>+ item</code>, <code>/ Term: Description</code></td>
+              </tr>
+              <tr>
+                <td>Link</td>
+                <td><code>#link("https://typst.app")[the Typst website]</code></td>
+              </tr>
+              <tr>
+                <td>Citation</td>
+                <td>
+                  <code>@kant1784[p. 481]</code>,
+                  <code>#cite(&lt;kuhn1962&gt;, form: "prose")</code>
+                </td>
+              </tr>
+              <tr>
+                <td>Words before a citation</td>
+                <td><code>#[cf. @kuhn1962[ch. 2]; but see @eco1977]</code></td>
+              </tr>
+              <tr>
+                <td>Missing citation, citation to check</td>
+                <td>
+                  <code>/*#cite-needed*/</code>, <code>@knuth1984[p. 97]/*#check: page*/</code>
+                </td>
+              </tr>
+              <tr>
+                <td>Footnote</td>
+                <td><code>#footnote[The text of the note.]</code></td>
+              </tr>
+              <tr>
+                <td>Quotation in the text</td>
+                <td><code>#quote[Sapere aude]</code></td>
+              </tr>
+              <tr>
+                <td>Block quotation</td>
+                <td><code>#quote(block: true, attribution: [@kant1784[p. 481]])[…]</code></td>
+              </tr>
+              <tr>
+                <td>Epigraph, translation</td>
+                <td>
+                  a block quotation labelled <code>&lt;epigraph&gt;</code> or
+                  <code>&lt;translation&gt;</code>
+                </td>
+              </tr>
+              <tr>
+                <td>Figure</td>
+                <td>
+                  <code
+                    >#figure(image("assets/map.png", width: 75%), caption: […])
+                    &lt;fig-map&gt;</code
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td>Placement</td>
+                <td><code>/* #layout: margin */</code> right behind the figure</td>
+              </tr>
+              <tr>
+                <td>Table</td>
+                <td>
+                  <code
+                    >#figure(table(columns: 3, table.header[…], …), caption: […])
+                    &lt;tbl-…&gt;</code
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td>Formula</td>
+                <td>
+                  <code>$n = 35$</code>; on its own line <code>$ x = 1/n $ &lt;eq-mean&gt;</code>
+                </td>
+              </tr>
+              <tr>
+                <td>Code</td>
+                <td>
+                  <code>`mean(xs)`</code>; a block between <code>```python</code> and
+                  <code>```</code>
+                </td>
+              </tr>
+              <tr>
+                <td>Listing</td>
+                <td><code>#figure(caption: […])[```…```] &lt;lst-…&gt;</code></td>
+              </tr>
+              <tr>
+                <td>Cross-reference</td>
+                <td><code>@fig-logo</code>, <code>@sec-tables</code></td>
+              </tr>
+              <tr>
+                <td>Highlight</td>
+                <td><code>::text::</code></td>
+              </tr>
+              <tr>
+                <td>Comment</td>
+                <td><code>/* a note to yourself */</code></td>
+              </tr>
+              <tr>
+                <td>Divider</td>
+                <td><code>#divider()</code></td>
+              </tr>
+            </table>
+            <p>
+              Highlights and the divider are Ezetta's own; the export turns them into plain Typst.
+              Anything else you write in a sheet stays as you wrote it and is shown as source.
+            </p>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="safety">
+            <h2><span class="num">24</span>Your data and privacy</h2>
+            <ul>
+              <li>
+                <strong>Everything stays on your computer.</strong> The spelling check, the
+                synonyms, the formulas and the export all run locally. The only use of the network
+                is Typst fetching the packages that a Typst template from outside needs.
+              </li>
+              <li>
+                <strong>Nothing is written halfway.</strong> Every change is first written to a
+                temporary file and then renamed into place, so a crash or a power cut never leaves
+                half a file behind.
+              </li>
+              <li>
+                <strong>Nothing is deleted for good.</strong> Sheets, groups, files and old backups
+                go to the system trash.
+              </li>
+              <li>
+                <strong>Nothing is dropped.</strong> A file that goes missing stays listed until you
+                decide; a file that appears is added.
+              </li>
+              <li>
+                <strong>Versions</strong> are kept automatically, and a restore or a project-wide
+                replace saves the state before first.
+              </li>
+              <li>
+                <strong>The files are open.</strong> Every sheet is a Typst text file, the project
+                file is TOML, the literature is CSL-JSON or BibTeX, a backup is a zip. None of it
+                needs Ezetta to be read.
+              </li>
+            </ul>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="part" id="help">
+            <h2><span class="num">25</span>Questions and problems</h2>
+            <dl>
+              <dt>The spelling check says it is not available.</dt>
+              <dd>
+                LanguageTool needs Java, which the packages bring along. In a build from source it
+                needs <code>npm run fetch:dev-data</code> and a Java on the computer. The first
+                check after a start takes a few seconds.
+              </dd>
+              <dt>“Export with Pandoc” says Pandoc is missing.</dt>
+              <dd>
+                Install Pandoc 3.6.4 or newer from <a href="https://pandoc.org">pandoc.org</a> (on a
+                Mac also with <code>brew install pandoc</code>) and open the dialog again.
+              </dd>
+              <dt>A citation shows its key in brackets with a question mark in the PDF.</dt>
+              <dd>
+                The work is not in any of the literature files. Check the key in your reference
+                manager, or whether the file is in the list (settings, Project).
+              </dd>
+              <dt>A font is greyed out or a warning says it lacks a weight.</dt>
+              <dd>
+                The family installed on this computer does not have that weight, italic or small
+                capitals. Choose another weight or family, or install the missing styles.
+              </dd>
+              <dt>A cross-reference is dashed.</dt>
+              <dd>
+                Its target is gone, or it is in a sheet left out of the export. Click it and choose
+                a new target.
+              </dd>
+              <dt>I changed a sheet in another program.</dt>
+              <dd>
+                Ezetta watches the folder and shows the change; the undo history of that sheet
+                starts again if the text no longer matches.
+              </dd>
+              <dt>Something went wrong.</dt>
+              <dd>
+                Settings, About, <span class="ui">Show Log File</span>: send the log along with a
+                description to the
+                <a href="https://github.com/febasti/ezetta/issues">issue tracker</a>.
+              </dd>
+            </dl>
+            <p style="margin-top: 40px; color: var(--faint); font-size: 14px">
+              Ezetta is free software, released under the GNU General Public License, version 3 or
+              any later version. Copyright © 2026 Felix Schorn. The programs and typefaces it
+              bundles keep their own licenses, listed in the app under About.
+            </p>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div class="zoom" id="zoom" role="dialog" aria-label="Enlarged picture"><img alt="" /></div>
+
+    <script>
+      // Keys: the manual writes them as on a Mac; elsewhere Cmd is Ctrl and Option is Alt.
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+      if (!mac) {
+        for (const key of document.querySelectorAll('kbd')) {
+          if (key.textContent === 'Cmd') key.textContent = 'Ctrl'
+          else if (key.textContent === 'Option') key.textContent = 'Alt'
+        }
+        const note = document.querySelector('#keys p')
+        if (note)
+          note.innerHTML =
+            'The shortcuts are shown for Windows and Linux, with <kbd>Ctrl</kbd> and <kbd>Alt</kbd>. On a Mac they are <kbd>Cmd</kbd> and <kbd>Option</kbd>. Every shortcut can be changed in the settings, see <a href="#shortcuts">Keyboard shortcuts</a>.'
+      }
+
+      // A click on a picture shows it large; a click or Escape closes it.
+      const zoom = document.getElementById('zoom')
+      const large = zoom.querySelector('img')
+      document.addEventListener('click', (event) => {
+        const img = event.target.closest('figure img')
+        if (img) {
+          large.src = img.src
+          large.alt = img.alt
+          zoom.classList.add('open')
+        } else if (event.target.closest('#zoom')) zoom.classList.remove('open')
+      })
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') zoom.classList.remove('open')
+      })
+
+      // The contents follow the reading: the part in view is marked and opened.
+      const links = new Map(
+        [...document.querySelectorAll('nav.toc ol a[href^="#"]')].map((a) => [a.hash.slice(1), a]),
+      )
+      const targets = [...links.keys()].map((id) => document.getElementById(id)).filter(Boolean)
+      let current = null
+      function mark() {
+        const line = window.innerHeight * 0.25
+        let found = targets[0]
+        for (const target of targets) if (target.getBoundingClientRect().top <= line) found = target
+        if (!found || found === current) return
+        current = found
+        for (const a of links.values()) a.classList.remove('here')
+        for (const li of document.querySelectorAll('nav.toc li.open')) li.classList.remove('open')
+        const link = links.get(found.id)
+        link.classList.add('here')
+        let li = link.closest('li')
+        while (li) {
+          li.classList.add('open')
+          li = li.parentElement.closest('li')
+        }
+        const nav = document.querySelector('nav.toc')
+        const box = link.getBoundingClientRect()
+        if (box.top < 0 || box.bottom > window.innerHeight) link.scrollIntoView({ block: 'center' })
+      }
+      addEventListener('scroll', mark, { passive: true })
+      mark()
+    </script>
+  </body>
+</html>
