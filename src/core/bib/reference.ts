@@ -129,7 +129,14 @@ export function referencePieces(entry: BibEntry, languageTag: string): Piece[] {
   const year = entry.year ?? words.noYear
   const title = entry.title ?? entry.key
   let titleDone = false
-  if (entry.authors.length > 0) {
+  if (entry.noEdition) {
+    // A work that is cited by its short form alone, with no edition: whose it is and what it is
+    // called. It has no year and no place of publication, and none is said to be missing.
+    if (entry.authors.length > 0)
+      plain(`${stop(names(entry.authors, inverted, entry.etAl, words.and))} `)
+    if (entry.title !== null || entry.authors.length === 0) italic(stop(title))
+    titleDone = true
+  } else if (entry.authors.length > 0) {
     plain(`${stop(names(entry.authors, inverted, entry.etAl, words.and))} (${year}). `)
   } else if (entry.editors.length > 0 && !isChapter) {
     const label = entry.editors.length > 1 ? words.eds : words.ed
@@ -159,7 +166,9 @@ export function referencePieces(entry: BibEntry, languageTag: string): Piece[] {
   }
 
   // Where it appeared.
-  if (isArticle && (d.journal ?? entry.container)) {
+  if (entry.noEdition) {
+    // Nothing: the entry names no edition.
+  } else if (isArticle && (d.journal ?? entry.container)) {
     italic(d.journal ?? entry.container!)
     if (d.volume) {
       plain(', ')

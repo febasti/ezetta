@@ -107,4 +107,23 @@ describe('a work that is cited by a short form', () => {
     // A short form that is only the mark for the place names nothing.
     expect(referenceText(entries[1]!, 'de')).toMatch(/^Die Bibel/)
   })
+
+  it('shows no year and no place of publication where its entry names no edition', () => {
+    const { entries } = readLibrary(
+      [
+        '@book{hdt, author={Herodot}, shorthand={Hdt.}}',
+        '@book{en, author={Aristoteles}, title={Nikomachische Ethik}, shorthand={Arist. EN}}',
+        '@book{bibel, title={Die Bibel}, shorthand={*}}',
+        // With an edition it is a reference like any other.
+        '@book{rep, author={Platon}, title={Politeia}, editor={Burnet, John}, shorthand={Plat. Rep.}}',
+      ].join('\n'),
+    )
+    expect(entries.map((entry) => referenceText(entry, 'de'))).toEqual([
+      'Hdt. = Herodot.',
+      'Arist. EN = Aristoteles. Nikomachische Ethik.',
+      'Die Bibel.',
+      'Plat. Rep. = Platon. (o. J.). Politeia.',
+    ])
+    expect(entries.map((entry) => entry.noEdition)).toEqual([true, true, true, undefined])
+  })
 })

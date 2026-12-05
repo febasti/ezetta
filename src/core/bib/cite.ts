@@ -91,7 +91,8 @@ export function entryDetail(
   const editors = entry.authors.length === 0 && entry.editors.length > 0
   return {
     authors: editors ? `${list} (${language.startsWith('de') ? 'Hrsg.' : 'ed.'})` : list,
-    year: yearText(entry, language),
+    // A work cited by its short form alone has no edition, and so no year that could be missing.
+    year: entry.noEdition ? (entry.year ?? '') : yearText(entry, language),
     title: entry.title ?? entry.key,
     container: entry.container ?? '',
   }

@@ -31,6 +31,11 @@ export interface BibEntry {
    * passage, which prints as the short form and the place (`core/cite/passage.ts`).
    */
   shortForm?: string
+  /**
+   * Such a work's entry names no edition (no editor, translator or publisher): it is cited by its
+   * short form alone, is in no list of works, and has no year or place of publication to show.
+   */
+  noEdition?: true
 }
 
 /** The fields of a full reference: where and how a work was published, and where to find it. */

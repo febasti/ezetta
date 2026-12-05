@@ -133,6 +133,14 @@ describe('a work that is cited by a short form', () => {
     ).toBe('Die Bibel')
   })
 
+  it('has no year to miss in its tooltip while its entry names no edition', () => {
+    expect(entryDetail({ ...herodot, noEdition: true }, 'de')).toMatchObject({
+      authors: 'Herodot',
+      year: '',
+    })
+    expect(entryDetail(herodot, 'de').year).toBe('o. J.')
+  })
+
   it('is found by its short form, and listed with it first', () => {
     expect(matchesQuery(herodot, 'hdt.')).toBe(true)
     expect(matchesQuery(bibel, 'lut')).toBe(true)

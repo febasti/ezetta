@@ -3,7 +3,7 @@ import { bibProblems, withoutTags } from './bibtex'
 import type { CslDate, CslItem, CslName } from './csl'
 import { cslLibrary } from './csl'
 import { parseCslJson } from './cslJson'
-import { shortFormOf } from './shortForm'
+import { namesEdition, shortFormOf } from './shortForm'
 import type { BibSource } from './sources'
 
 /**
@@ -130,6 +130,7 @@ export function entryOf(item: CslItem): BibEntry {
     container: container ?? publisher ?? null,
     ...(present.length > 0 ? { details: Object.fromEntries(present) as BibDetails } : {}),
     ...(shortForm !== null ? { shortForm } : {}),
+    ...(shortForm !== null && !namesEdition(item) ? { noEdition: true as const } : {}),
   }
 }
 
