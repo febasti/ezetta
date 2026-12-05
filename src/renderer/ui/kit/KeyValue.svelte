@@ -1,16 +1,14 @@
 <script lang="ts">
-  /** One fact of a `KeyValues` list: its name, its value, and an optional quiet detail after it.
-   * `hint` says what the fact means, as the tooltip of its name. */
+  /** One fact of a `KeyValues` list: its name, its value, and an optional quiet detail after it. */
   interface Props {
     label: string
     value: string
     detail?: string
-    hint?: string
   }
-  let { label, value, detail, hint }: Props = $props()
+  let { label, value, detail }: Props = $props()
 </script>
 
-<dt title={hint}>{label}</dt>
+<dt>{label}</dt>
 <dd>
   {value}
   {#if detail}<span class="detail">{detail}</span>{/if}

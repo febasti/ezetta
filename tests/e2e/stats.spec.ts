@@ -120,26 +120,8 @@ test('the pages are estimated from the words, 300 a page', async () => {
     const sheet = panel(page).getByRole('region', { name: 'Dieser Abschnitt' })
     await expect(sheet).toContainText('913 Wörter')
     await expect(sheet).toContainText('ca. 3 Seiten')
-    // About 4,600 characters are 3 standard pages as well, so they are not said.
     await expect(sheet).toContainText('Zeichen')
     await expect(sheet).toContainText('Ohne Leerzeichen')
-    await expect(sheet).not.toContainText('Normseite')
-  } finally {
-    await app.close()
-  }
-})
-
-test('the standard pages are shown where they differ from the pages', async () => {
-  const { app, page } = await open()
-  try {
-    await page.locator('.cm-content').click({ position: { x: 4, y: 4 } })
-    await page.keyboard.press(`${MOD}+End`)
-    await page.keyboard.insertText(' Donaudampfschifffahrt'.repeat(300))
-    // 313 words are one page; 6,600 characters and the sheet's own are about 3.7 standard pages.
-    const sheet = panel(page).getByRole('region', { name: 'Dieser Abschnitt' })
-    await expect(sheet).toContainText('313 Wörter')
-    await expect(sheet).toContainText('ca. 1 Seite')
-    await expect(sheet).toContainText('ca. 4 Normseiten')
   } finally {
     await app.close()
   }

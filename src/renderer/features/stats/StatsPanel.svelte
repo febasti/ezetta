@@ -7,7 +7,7 @@
   import Meter from '../../ui/kit/Meter.svelte'
   import Section from '../../ui/kit/Section.svelte'
   import { project } from '../sidebar/project.svelte'
-  import { CHARS_PER_STANDARD_PAGE, stats, WORDS_PER_MINUTE, WORDS_PER_PAGE } from './stats.svelte'
+  import { stats, WORDS_PER_MINUTE, WORDS_PER_PAGE } from './stats.svelte'
   import { scrollbar } from '../../ui/scrollbar'
 
   const num = (n: number): string => formatNumber(n, i18n.locale)
@@ -18,22 +18,10 @@
       ? i18n.t('stats.minutes', { count: num(total) })
       : i18n.t('stats.hours', { hours: num(Math.floor(total / 60)), minutes: num(total % 60) })
   }
-  /** About how many pages of `per` each `amount` fills, 0 for less than half a page. */
-  const about = (amount: number, per: number): number =>
-    amount < per / 2 ? 0 : Math.max(1, Math.round(amount / per))
-  const pages = (words: number): string => {
-    const count = about(words, WORDS_PER_PAGE)
-    return count === 0 ? i18n.t('stats.underPage') : i18n.t('stats.pages', { count: num(count) })
-  }
-  const standardPages = (chars: number): string => {
-    const count = about(chars, CHARS_PER_STANDARD_PAGE)
-    return count === 0
-      ? i18n.t('stats.underStandardPage')
-      : i18n.t('stats.standardPages', { count: num(count) })
-  }
-  /** The standard pages are said only where they come to another number than the pages. */
-  const standardDiffers = (words: number, chars: number): boolean =>
-    about(chars, CHARS_PER_STANDARD_PAGE) !== about(words, WORDS_PER_PAGE)
+  const pages = (words: number): string =>
+    words < WORDS_PER_PAGE / 2
+      ? i18n.t('stats.underPage')
+      : i18n.t('stats.pages', { count: num(Math.round(words / WORDS_PER_PAGE)) })
   const share = (value: number, of: number): number => (of > 0 ? Math.min(1, value / of) : 0)
 
   const sheet = $derived(stats.sheet)
@@ -46,13 +34,6 @@
 {#snippet extent(words: number, chars: number, spaces: number)}
   <KeyValue label={i18n.t('stats.reading')} value={minutes(words)} />
   <KeyValue label={i18n.t('stats.pagesLabel')} value={pages(words)} />
-  {#if standardDiffers(words, chars)}
-    <KeyValue
-      label={i18n.t('stats.standardPagesLabel')}
-      value={standardPages(chars)}
-      hint={i18n.t('stats.standardPageHint')}
-    />
-  {/if}
   <KeyValue label={i18n.t('stats.chars')} value={num(chars)} />
   <KeyValue label={i18n.t('stats.noSpaces')} value={num(chars - spaces)} />
 {/snippet}
@@ -113,7 +94,6 @@
           {i18n.t('sidebar.sheetCount', { count: project.writingSheets(group).length })} ·
           {minutes(words)} ·
           {pages(words)} ·
-          {#if standardDiffers(words, chars)}{standardPages(chars)} ·{/if}
           {i18n.t('stats.charCount', { count: num(chars) })}
         </p>
       </Section>

@@ -19,4 +19,4 @@ Not everything belongs in the finished work. A sheet you mark as a *scrapsheet* 
 
 == Goals and numbers <sec-goals>
 
-For the project, for each group and for each sheet you can set a word goal, each in its context menu; the project's goal is in the one of “All sheets” and in the project menu. The group “Write” has one. The statistics in the right sidebar show how far you are: for the sheet, the group and the whole project. They also count the characters, with and without spaces, and the standard pages of 1,800 characters (the German Normseite) where these come to another number than the estimated pages. Words in comments and in the bibliography are not counted.
+For the project, for each group and for each sheet you can set a word goal, each in its context menu; the project's goal is in the one of “All sheets” and in the project menu. The group “Write” has one. The statistics in the right sidebar show how far you are: for the sheet, the group and the whole project. They also count the characters, with and without spaces. Words in comments and in the bibliography are not counted.

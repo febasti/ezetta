@@ -9,9 +9,6 @@ export const WORDS_PER_MINUTE = 200
 /** A printed page of academic prose holds about this many words. */
 export const WORDS_PER_PAGE = 300
 
-/** A German standard page (Normseite): 30 lines of 60 characters, spaces included. */
-export const CHARS_PER_STANDARD_PAGE = 1800
-
 export interface Counts {
   words: number
   footnoteWords: number
