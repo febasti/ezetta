@@ -33,6 +33,8 @@ const BIB = [
   '@book{arendt, author={Arendt, Hannah}, title={Vita activa oder Vom tätigen Leben}, year={1960}, publisher={Kohlhammer}, location={Stuttgart}, langid={ngerman}}',
   '@incollection{weber, author={Weber, Max}, title={Wissenschaft als Beruf}, booktitle={Gesammelte Aufsätze}, editor={Winckelmann, Johannes}, pages={582--613}, year={1988}, publisher={Mohr}, location={Tübingen}, langid={ngerman}}',
   '@book{bibel, title={Die Bibel}, year={2016}, publisher={Bibelwerk}, location={Stuttgart}, options={skipbib}, langid={ngerman}}',
+  // A work that is cited by a short form: a citation of it is a passage (`passages.test.ts`).
+  '@book{hdt, author={Herodot}, shorthand={Hdt.}}',
 ].join('\n')
 const KEYS = new Set(['kant', 'arendt', 'weber', 'bibel'])
 /** A style that names the footnote of the first mention: "Kant (wie Anm. 3), S. 7." */
@@ -644,6 +646,33 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
           await evaluate('(query(footnote).len(), query(cite).len(), query(<ezetta-works>).len())'),
           info.id,
         ).toEqual([NOTES, 0, 1])
+        if (dir) await rm(dir, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it(
+    'set a passage by its short form, in the text and in a footnote',
+    { timeout: 60_000 },
+    async () => {
+      const sheet = 'Im Text @hdt[1,5]. Mit Worten #[vgl. @hdt[2,1]; anders @kant[S. 5]].'
+      for (const [style, notes] of [
+        ['apa-7', 0],
+        ['chicago-notes', 2],
+      ] as const) {
+        const { diagnostics, evaluate } = await exported(sheet, {
+          ...defaultProfile(style),
+          template: 'monographie',
+        })
+        expect(diagnostics, style).toEqual([])
+        expect(await evaluate('(query(footnote).len(), query(cite).len())'), style).toEqual([
+          notes,
+          0,
+        ])
+        // What the template sets: the short form and the place, and the other work as the style has it.
+        const data = readFileSync(join(dir!, 'Arbeit', '_build', 'citations.json'), 'utf8')
+        expect(data, style).toContain('Hdt. 1,5')
+        expect(data, style).toContain('Hdt. 2,1; anders ')
         if (dir) await rm(dir, { recursive: true, force: true })
       }
     },

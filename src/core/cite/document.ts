@@ -1,9 +1,11 @@
 import type { BibSource } from '../bib/sources'
+import { shortFormOf } from '../bib/shortForm'
 import { cslLibraryOf } from '../bib/sources'
 import { collectCitations } from './collect'
 import type { CiteRequest } from './format'
 import { formatCitations, isNoteStyle, knowsType } from './format'
 import type { DocumentCitations, SheetPlaces } from './marks'
+import { passageForm } from './passage'
 
 /**
  * The citations of a whole document, formatted by a citation style: what each sheet's copy for
@@ -41,10 +43,27 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
   /** The works of the printed sheets, and the citations of the others. */
   const listed = new Set<string>()
   const leftOut = new Set<number>()
+  // The citations first, to know the works: whether a citation makes a footnote depends on what
+  // its works are (a passage in the sentence makes none).
+  const collected = input.sheets.map((sheet) =>
+    collectCitations(sheet.text, (key) => input.works.has(key)),
+  )
+  for (const found of collected)
+    for (const cluster of found.clusters) for (const work of cluster.works) cited.add(work.key)
+  const sources =
+    typeof input.bibliography === 'string'
+      ? [{ text: input.bibliography, format: 'bibtex' as const }]
+      : input.bibliography
+  const library = cslLibraryOf(sources, cited, input.language, {
+    classic: knowsType(input.style, 'classic'),
+  })
+  const passages = new Set(
+    library.items.filter((item) => shortFormOf(item) !== null).map((item) => item.id),
+  )
   let unit = 0
-  for (const sheet of input.sheets) {
+  input.sheets.forEach((sheet, at) => {
     const printed = !input.printed || input.printed.has(sheet.path)
-    const found = collectCitations(sheet.text, (key) => input.works.has(key))
+    const found = collected[at]!
     const here: SheetPlaces = { cites: [], notes: [], made: 0 }
     // The writer's notes and the citations in the text, in the order of the text: each note, and
     // each citation the style makes a note of, is the next footnote.
@@ -59,19 +78,22 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
     for (const event of events) {
       if (event.note >= 0) unitOfNote.set(event.note, (unit += 1))
       else {
-        const { form } = found.clusters[event.cluster]!
-        // Only a name or a year, the work in full, or nothing at all: no note is made of it.
-        const inline = form === 'author' || form === 'year' || form === 'full' || form === 'none'
+        const cluster = found.clusters[event.cluster]!
+        const { form, inText } = passageForm(
+          cluster.form,
+          cluster.works.map((work) => passages.has(work.key)),
+        )
+        // Only a name or a year, the work in full, a passage in the sentence, or nothing at all:
+        // no note is made of it.
+        const inline =
+          inText || form === 'author' || form === 'year' || form === 'full' || form === 'none'
         unitOfCluster.set(event.cluster, notes && !inline ? (unit += 1) : 0)
         if (notes && !inline) here.made = (here.made ?? 0) + 1
       }
     }
     const labelled = new Set<number>()
     found.clusters.forEach((cluster, index) => {
-      for (const work of cluster.works) {
-        cited.add(work.key)
-        if (printed) listed.add(work.key)
-      }
+      if (printed) for (const work of cluster.works) listed.add(work.key)
       if (cluster.form === 'none') {
         uncited.push(...cluster.works.map((work) => work.key))
         if (printed) here.cites.push({ from: cluster.from, to: cluster.to, index: null })
@@ -102,13 +124,6 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
       })
     })
     places.set(sheet.path, here)
-  }
-  const sources =
-    typeof input.bibliography === 'string'
-      ? [{ text: input.bibliography, format: 'bibtex' as const }]
-      : input.bibliography
-  const library = cslLibraryOf(sources, cited, input.language, {
-    classic: knowsType(input.style, 'classic'),
   })
   const formatted = formatCitations({
     style: input.style,

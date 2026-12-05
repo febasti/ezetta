@@ -1,5 +1,6 @@
 import type { BibProblem } from './bibtex'
 import type { CslDate, CslItem, CslName } from './csl'
+import { PLACE_MARK, shortFormOf } from './shortForm'
 
 /**
  * A literature file as CSL data (CSL-JSON): a list of works with CSL's variables, as Zotero writes
@@ -268,6 +269,9 @@ export function cslJsonToBib(items: readonly CslItem[]): string {
     set('eventtitle', tex(work['event-title'] ?? work['event']))
     set('venue', tex(work['event-place']))
     set('note', tex(work['note']))
+    // BibLaTeX cites a work by its shorthand itself, but knows no mark for the place in one.
+    const short = shortFormOf(item)
+    if (short !== null && !short.includes(PLACE_MARK)) set('shorthand', tex(short))
     const issued = dateOf(work['issued'])
     set('date', issued.date ?? '')
     set('year', issued.year ?? '')

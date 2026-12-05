@@ -290,6 +290,8 @@ function itemOf(
   set('event-title', text('eventtitle'))
   set('event-place', text('venue'))
   set('note', text('note'))
+  // The short form a work is cited by ("Hdt.", "KrV"): a citation of it is a passage.
+  set('citation-label', text('shorthand'))
   set('DOI', raw('doi'))
   set('URL', raw('url'))
   set('ISBN', text('isbn'))

@@ -20,6 +20,8 @@ const BIB = [
   '@book{kant, author={Kant, Immanuel}, title={Kritik der reinen Vernunft}, year={1998}, publisher={Meiner}, location={Hamburg}}',
   '@book{arendt, author={Arendt, Hannah}, title={Vita activa}, year={1960}, publisher={Kohlhammer}, location={Stuttgart}}',
   '@book{weber, author={Weber, Max}, title={Wissenschaft als Beruf}, year={1988}, publisher={Mohr}, location={Tübingen}}',
+  // A work that is cited by a short form: a citation of it is a passage.
+  '@book{hdt, author={Herodot}, shorthand={Hdt.}}',
 ].join('\n')
 const library = readLibrary(BIB)
 const works = new Map(library.entries.map((entry) => [entry.key, entry]))
@@ -322,5 +324,27 @@ describe('a citation that names a footnote', () => {
       // Kant's note is the first of its chapter, Arendt's the third of this one.
       'Noch eine.{Ohne Beleg.} Wieder{Wie Anm. 1.}, und{Vita activa.}, und{Wie Anm. 3.}.',
     )
+  })
+})
+
+describe('a passage', () => {
+  const text = 'Eine Stelle @hdt[1,5]. Mit Worten #[vgl. @hdt[2,1]; anders @kant[S. 5]].'
+
+  it('is written by its short form, the same text as the PDF', () => {
+    const { document, problems } = built('apa.csl', text)
+    expect(problems).toEqual([])
+    expect(paragraphs(document.blocks)).toEqual([
+      'Eine Stelle (Hdt. 1,5). Mit Worten (vgl. Hdt. 2,1; anders Kant, 1998, S. 5).',
+    ])
+    // A work without an edition is in no list, and its citation leads nowhere.
+    const links = find(document.blocks, 'Link') as { c: [unknown, Inline[], [string, string]] }[]
+    expect(links.map((link) => link.c[2][0])).toEqual(['#ref-kant'])
+  })
+
+  it('stands in the footnote a style of footnotes makes', () => {
+    const { document } = built('chicago-notes-bibliography.csl', text)
+    expect(paragraphs(document.blocks)).toEqual([
+      'Eine Stelle{Hdt. 1,5.}. Mit Worten{Vgl. Hdt. 2,1; anders Immanuel Kant, Kritik der reinen Vernunft (Meiner, 1998), 5.}.',
+    ])
   })
 })

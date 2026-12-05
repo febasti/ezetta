@@ -1,10 +1,12 @@
 import CSL from 'citeproc'
-import type { CitationData } from 'citeproc'
+import type { CitationData, CitationItem } from 'citeproc'
 import { withoutTags } from '../bib/bibtex'
 import type { CslDate, CslItem, CslName } from '../bib/csl'
 import { readSupplement } from './locator'
+import { namesEdition, shortFormOf } from '../bib/shortForm'
+import { passageForm, passagePieces } from './passage'
 import { indexMacros } from './styleMacros'
-import { cslWords, plainWords } from './words'
+import { cslWords, plainWords, typstPieces } from './words'
 
 /**
  * Citations and the list of works, formatted by a citation style (CSL) with citeproc-js, as data
@@ -211,6 +213,18 @@ export function runsOf(text: string): Run[] {
   return runs
 }
 
+/** Runs of one look that follow one another, as one run. */
+function joined(runs: readonly Run[]): Run[] {
+  const lookOf = ({ t: _, ...look }: Run): Look => look
+  const out: Run[] = []
+  for (const run of runs) {
+    const last = out.at(-1)
+    if (last && sameLook(lookOf(last), lookOf(run))) last.t += run.t
+    else out.push({ ...run })
+  }
+  return out
+}
+
 /** The number of a footnote in a text becomes a piece of its own, which the template can count again. */
 function withNoteNumbers(runs: Run[]): Run[] {
   return runs.flatMap((run) => {
@@ -252,17 +266,24 @@ function localeFor(language: string, locales: Readonly<Record<string, string>>):
   )
 }
 
-/** An attribute of the `<layout>` in the style's `<citation>`: what stands around every citation. */
-function layoutAffix(style: string, name: 'prefix' | 'suffix'): string {
+/**
+ * An attribute of the `<layout>` in the style's `<citation>`: what stands around every citation,
+ * and between its works. Null for one the style does not have.
+ */
+function layoutValue(style: string, name: 'prefix' | 'suffix' | 'delimiter'): string | null {
   const citation = style.indexOf('<citation')
   const layout = /<layout\b[^>]*>/.exec(style.slice(Math.max(citation, 0)))?.[0] ?? ''
-  const value = new RegExp(`\\b${name}="([^"]*)"`).exec(layout)?.[1] ?? ''
+  const value = new RegExp(`\\b${name}="([^"]*)"`).exec(layout)?.[1]
+  if (value === undefined) return null
   return value
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&')
 }
+
+const layoutAffix = (style: string, name: 'prefix' | 'suffix'): string =>
+  layoutValue(style, name) ?? ''
 
 export const isNoteStyle = (style: string): boolean =>
   /<style\b[^>]*\bclass="note"/.test(style.slice(0, style.indexOf('<info') + 1 || 2000))
@@ -304,6 +325,28 @@ interface Plan {
   bare?: true
   /** The works as the list of works has them, in the text. */
   full?: true
+  /**
+   * The citation holds passages (`passage.ts`): which of its works are one. The app writes those
+   * itself, and the processor the works between them.
+   */
+  passages?: boolean[]
+}
+
+/** A stretch of a citation that holds passages: one passage, or the works between two. */
+interface Part {
+  from: number
+  to: number
+  passage: boolean
+}
+
+function partsOf(passages: readonly boolean[]): Part[] {
+  const parts: Part[] = []
+  passages.forEach((passage, at) => {
+    const last = parts.at(-1)
+    if (!passage && last && !last.passage) last.to = at + 1
+    else parts.push({ from: at, to: at + 1, passage })
+  })
+  return parts
 }
 const kindOf = (form: string | null): Kind =>
   form === 'prose' || form === 'author' || form === 'year' || form === 'full' ? form : 'normal'
@@ -366,9 +409,24 @@ export function formatCitations(input: FormatInput): Formatted {
 
   const german = input.language.toLowerCase().startsWith('de')
   const authorDate = !notes && namesAuthors(input.style)
+  const byNumber = citesByNumber(input.style)
+  // The works that are cited by a short form: a citation of one is a passage.
+  const shortForms = new Map<string, string>()
+  for (const item of input.items) {
+    const form = shortFormOf(item)
+    if (form !== null) shortForms.set(item.id, form)
+  }
+  // A passage is made known to the processor all the same, so that the work is in the list and a
+  // citation after it is no "ebd." to the one before. Not a work without an edition where the
+  // style numbers its works: it is not listed, and would leave a gap in the numbers.
+  const known = (key: string): boolean =>
+    !shortForms.has(key) || !byNumber || namesEdition(items.get(key))
   // What is asked of the processor for each citation, and what the app writes itself: the
   // author's name and the year alone, where the style has no way to say them in a sentence.
   const plan = input.cites.map((cite): Plan => {
+    const passages = cite.works.map((work) => shortForms.has(work.key))
+    if (passages.some(Boolean))
+      return { passages, ...(passageForm(cite.form, passages).inText ? { bare: true } : {}) }
     const kind = kindOf(cite.form)
     const names = (): string =>
       listed(
@@ -404,8 +462,27 @@ export function formatCitations(input: FormatInput): Formatted {
   // A citation in the writer's own footnote is in that note; one in the text is, with a style that
   // sets footnotes, in a note the style makes, unless it is only a name or a year.
   const makesNote = (cite: CiteRequest, index: number): boolean =>
-    notes && !cite.inNote && plan[index]!.own === undefined && !plan[index]!.full
-  const uncited = new Set(input.uncited ?? [])
+    notes &&
+    !cite.inNote &&
+    plan[index]!.own === undefined &&
+    !plan[index]!.full &&
+    !(plan[index]!.passages && plan[index]!.bare)
+  const uncited = new Set((input.uncited ?? []).filter(known))
+  /** A work as the processor is asked for it; `led` for the one the writer's words run on into. */
+  const asked = (work: CiteRequest['works'][number], led: boolean): CitationItem => {
+    const place = work.supplement === null ? null : readSupplement(cslWords(work.supplement))
+    // The writer's words before it stand for themselves; the processor only learns of them.
+    const prefix = work.prefix !== '' ? cslWords(work.prefix) : led ? `${LED} ` : ''
+    return {
+      id: work.key,
+      // The processor reads no look in a place: it is text alone there.
+      ...(place?.locator
+        ? { locator: place.locator.replace(LOOK_TAGS, ''), label: place.label ?? 'page' }
+        : {}),
+      ...(prefix !== '' ? { prefix } : {}),
+      ...(place && place.suffix !== '' ? { suffix: place.suffix } : {}),
+    }
+  }
   const requests: CitationData[] = input.cites.flatMap((cite, index) => {
     const planned = plan[index]!
     if (planned.own !== undefined || planned.full) {
@@ -413,26 +490,29 @@ export function formatCitations(input: FormatInput): Formatted {
       for (const work of cite.works) uncited.add(work.key)
       return []
     }
+    const noteIndex = cite.inNote || makesNote(cite, index) ? NOTE_BASE + cite.unit : 0
+    if (planned.passages)
+      // Each passage and each stretch of works between two is a citation of its own in the same
+      // place: the processor sees every work in its turn, and what it makes of a passage is not used.
+      return partsOf(planned.passages).flatMap((part, at): CitationData[] => {
+        const works = cite.works.slice(part.from, part.to)
+        if (part.passage && !known(works[0]!.key)) return []
+        return [
+          {
+            citationID: `c${index}.${at}`,
+            citationItems: part.passage
+              ? [{ id: works[0]!.key }]
+              : works.map((work, i) => asked(work, part.from + i === 0 && cite.led)),
+            properties: { noteIndex, unsorted: true },
+          },
+        ]
+      })
     return [
       {
         citationID: `c${index}`,
-        citationItems: cite.works.map((work, at) => {
-          const place = work.supplement === null ? null : readSupplement(cslWords(work.supplement))
-          // The writer's words before it stand for themselves; the processor only learns of them.
-          const prefix =
-            work.prefix !== '' ? cslWords(work.prefix) : at === 0 && cite.led ? `${LED} ` : ''
-          return {
-            id: work.key,
-            // The processor reads no look in a place: it is text alone there.
-            ...(place?.locator
-              ? { locator: place.locator.replace(LOOK_TAGS, ''), label: place.label ?? 'page' }
-              : {}),
-            ...(prefix !== '' ? { prefix } : {}),
-            ...(place && place.suffix !== '' ? { suffix: place.suffix } : {}),
-          }
-        }),
+        citationItems: cite.works.map((work, at) => asked(work, at === 0 && cite.led)),
         properties: {
-          noteIndex: cite.inNote || makesNote(cite, index) ? NOTE_BASE + cite.unit : 0,
+          noteIndex,
           ...(planned.mode ? { mode: planned.mode } : {}),
           // Words before a work say how the works stand to one another ("vgl. …; anders …"): the
           // order is the writer's, where a style would sort the works by name or year.
@@ -445,9 +525,61 @@ export function formatCitations(input: FormatInput): Formatted {
   if (uncited.size > 0) engine.updateUncitedItems([...uncited])
   const byId = new Map(done.map(([id, , text]) => [id, text]))
   const [before, after] = [layoutAffix(input.style, 'prefix'), layoutAffix(input.style, 'suffix')]
+  // What parts the works of one citation. A style that cites by number parts numbers, with a
+  // comma; words are parted by a semicolon there too.
+  const between = byNumber ? '; ' : (layoutValue(input.style, 'delimiter') ?? '; ')
+
+  /** A citation that holds passages: each written by the app, the works between by the style. */
+  const withPassages = (cite: CiteRequest, index: number, passages: boolean[]): FormattedCite => {
+    const made = makesNote(cite, index)
+    let runs: Run[] = []
+    // A short form begins a footnote as it is written; other words begin it with a capital.
+    let asWritten = false
+    partsOf(passages).forEach((part, at) => {
+      let piece: Run[]
+      if (part.passage) {
+        const work = cite.works[part.from]!
+        const said = work.prefix.trim()
+        const words = said === '' ? [] : [...typstPieces(said), { t: ' ' }]
+        piece = [...words, ...passagePieces(shortForms.get(work.key)!, work.supplement)]
+        if (at === 0 && words.length === 0) asWritten = true
+      } else {
+        // What the style puts around a whole citation stands around this one once, below.
+        const styled = runsOf((byId.get(`c${index}.${at}`) ?? '').replace(LED_MARK, ''))
+        piece = without(without(styled, after, 'end'), before, 'start')
+      }
+      if (piece.length === 0) return
+      if (runs.length > 0) runs.push({ t: between })
+      runs.push(...piece)
+    })
+    // In the sentence itself, and in the writer's own note with a style of footnotes, the citation
+    // is a part of the writer's words. Elsewhere it has what the style puts around a citation;
+    // passages alone get parentheses in the text of a style that has nothing of its own there.
+    const inWords = plan[index]!.bare || (cite.inNote && notes)
+    if (!inWords && runs.length > 0) {
+      const own = made || before !== '' || after !== ''
+      const [open, close] = own ? [before, after] : passages.every(Boolean) ? ['(', ')'] : ['', '']
+      // "Hdt." at the end of a footnote takes no second full stop.
+      const doubled = close.startsWith('.') && (runs.at(-1)?.t ?? '').endsWith('.')
+      runs = [
+        ...(open !== '' ? [{ t: open }] : []),
+        ...runs,
+        ...(close.slice(doubled ? 1 : 0) !== '' ? [{ t: close.slice(doubled ? 1 : 0) }] : []),
+      ]
+    }
+    if (made && !asWritten) runs = capitalized(runs)
+    return {
+      lead: [],
+      runs: withNoteNumbers(joined(runs)),
+      note: made,
+      unit: cite.unit,
+      work: null,
+    }
+  }
 
   const cites = input.cites.map((cite, index): FormattedCite => {
     const planned = plan[index]!
+    if (planned.passages) return withPassages(cite, index, planned.passages)
     if (planned.own !== undefined || planned.full)
       return { lead: [], runs: [{ t: planned.own ?? '' }], note: false, unit: 0, work: null }
     const made = makesNote(cite, index)
@@ -470,7 +602,6 @@ export function formatCitations(input: FormatInput): Formatted {
 
   engine.setOutputFormat('ezetta')
   const list = engine.makeBibliography()
-  const byNumber = citesByNumber(input.style)
   let works: FormattedWorks | null = null
   if (list) {
     const [params, texts] = list
@@ -492,6 +623,8 @@ export function formatCitations(input: FormatInput): Formatted {
     const entries = all.filter(
       (entry) =>
         entry.runs.length > 0 &&
+        // A work that is cited by a short form is listed when its entry names an edition.
+        (!shortForms.has(entry.key) || namesEdition(items.get(entry.key))) &&
         (byNumber || !input.unlisted?.has(entry.key)) &&
         (!input.listed || input.listed.has(entry.key)),
     )
