@@ -626,6 +626,7 @@ describe('the contents, the lists and the citations', () => {
       'list_of_tables',
       'list_of_listings',
       'bibliography',
+      'list_of_short_forms',
     ])
     expect(entries('references')).toEqual(['references', 'citations', 'footnote', 'link'])
     expect(entries('code')).toEqual(['code'])

@@ -291,6 +291,7 @@
     list_of_figures: ['option:list_of_figures'],
     list_of_tables: ['option:list_of_tables'],
     list_of_listings: ['option:list_of_listings'],
+    list_of_short_forms: ['option:list_of_short_forms'],
     citations: ['citationStyle'],
   }
   /** The template the export uses, whose options the document can change. */

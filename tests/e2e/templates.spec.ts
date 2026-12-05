@@ -1815,6 +1815,7 @@ test('the elements are in groups that open and close: the headings under one ent
       'Tabellenverzeichnis',
       'Listingverzeichnis',
       'Literaturverzeichnis',
+      'Siglenverzeichnis',
     ])
     await group('Seite').click()
     await expect(inside('Seite').getByRole('button')).toHaveText([
@@ -2047,6 +2048,10 @@ test('citations have a style, and so has each list of contents: of figures, of t
     await expect.poll(toml).toContain('list_title = "Bilder"')
     await choose(page, 'Tabellenverzeichnis')
     await expect(panel.locator('#prop-list_of_tables-list_title')).toHaveValue('')
+    // The list of short forms has a title of its own too, and the switch that prints it.
+    await choose(page, 'Siglenverzeichnis')
+    await expect(panel.locator('#prop-list_of_short_forms-list_title')).toHaveValue('')
+    await expect(panel.getByRole('checkbox', { name: 'Siglenverzeichnis' })).not.toBeChecked()
     // The contents have theirs; a list does not take it over.
     await choose(page, 'Inhaltsverzeichnis')
     await expect(panel.locator('#prop-contents-title_text')).toHaveValue('')

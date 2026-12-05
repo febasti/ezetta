@@ -972,6 +972,22 @@ const VARIANTS: {
       },
     },
   },
+  // The list of short forms: the works that are cited by one, each with what it stands for. The
+  // one with an edition is there, and not in the list of works.
+  {
+    name: 'essay-siglen',
+    template: 'essay',
+    options: { list_of_short_forms: true },
+    bib:
+      BIB +
+      '@book{hdt, author = {Herodot}, shorthand = {Hdt.}}\n' +
+      '@book{en, author = {Aristoteles}, title = {Nikomachische Ethik}, editor = {Bywater, Ingram}, publisher = {Clarendon}, location = {Oxford}, year = {1894}, shorthand = {Arist. EN}}\n',
+    extraSheets: {
+      'zusatz/zusatz.typ':
+        '= Zusatz\n\nEine Stelle @hdt[1,5], eine zweite @en[1094a] und ein Werk @smith2020[S. 3].\n',
+    },
+    sets: { list_of_short_forms: { list_title: 'Siglen' } },
+  },
   {
     name: 'essay-literatureinzug',
     template: 'essay',

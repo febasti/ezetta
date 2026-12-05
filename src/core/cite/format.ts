@@ -4,7 +4,7 @@ import { withoutTags } from '../bib/bibtex'
 import type { CslDate, CslItem, CslName } from '../bib/csl'
 import { readSupplement } from './locator'
 import { namesEdition, shortFormOf } from '../bib/shortForm'
-import { passageForm, passagePieces } from './passage'
+import { passageForm, passagePieces, passageText } from './passage'
 import { indexMacros } from './styleMacros'
 import { cslWords, plainWords, typstPieces } from './words'
 
@@ -67,11 +67,23 @@ export interface FormattedWorks {
   numbered: boolean
 }
 
+/** One line of the list of short forms: the short form, and the work it stands for. */
+export interface ShortFormEntry {
+  key: string
+  short: string
+  runs: Run[]
+}
+
 export interface Formatted {
   cites: FormattedCite[]
   works: FormattedWorks | null
   /** The style sets citations in footnotes. */
   notes: boolean
+  /**
+   * The list of short forms, when it is asked for and a work with one is cited: every such work,
+   * by its short form. Absent otherwise.
+   */
+  shortForms?: ShortFormEntry[]
 }
 
 export interface FormatInput {
@@ -95,6 +107,11 @@ export interface FormatInput {
    * others count for the numbers, the letters after a year and the first mention, and are not listed.
    */
   listed?: ReadonlySet<string>
+  /**
+   * The list of short forms is printed. The works in it are then not in the list of works, but
+   * where the style numbers its works: a number in the list of works may have no gap.
+   */
+  shortFormsListed?: boolean
 }
 
 // The marks of the output format: private-use characters, which no text has (they are taken out
@@ -381,6 +398,20 @@ const listed = (parts: string[], german: boolean): string =>
 const placed = (work: { supplement: string | null }): boolean =>
   work.supplement !== null && readSupplement(plainWords(work.supplement)).locator !== null
 
+/**
+ * A work whose entry names no edition, as the list of short forms has it: whose it is, and what it
+ * is called. A citation style would print a year that is missing.
+ */
+function plainWork(item: CslItem | undefined, key: string, german: boolean): Run[] {
+  const people = ((item?.['author'] ?? []) as CslName[])
+    .map((name) => name.literal ?? [name.given, name.family].filter(Boolean).join(' '))
+    .filter((name) => name !== '')
+  const title = withoutTags(String(item?.['title'] ?? ''))
+  const names = listed(people, german)
+  if (names === '') return [title === '' ? { t: key } : { t: title, i: true }]
+  return title === '' ? [{ t: names }] : [{ t: `${names}, ` }, { t: title, i: true }]
+}
+
 /** The first letter of the runs as a capital: a footnote begins a sentence. */
 function capitalized(runs: Run[]): Run[] {
   const first = runs[0]
@@ -602,6 +633,19 @@ export function formatCitations(input: FormatInput): Formatted {
 
   engine.setOutputFormat('ezetta')
   const list = engine.makeBibliography()
+  // The works of the list of short forms: every work of the document that is cited by one.
+  const inShortForms = new Set<string>()
+  if (input.shortFormsListed)
+    for (const key of [
+      ...input.cites.flatMap((cite) => cite.works.map((work) => work.key)),
+      ...(input.uncited ?? []),
+    ]) {
+      const form = shortForms.get(key)
+      // A short form that is only the mark for the place names nothing to list.
+      if (form === undefined || passageText(form, null) === '') continue
+      if (!input.listed || input.listed.has(key)) inShortForms.add(key)
+    }
+  let whole = new Map<string, Run[]>()
   let works: FormattedWorks | null = null
   if (list) {
     const [params, texts] = list
@@ -610,7 +654,7 @@ export function formatCitations(input: FormatInput): Formatted {
       runs: withNoteNumbers(runsOf(text.replace(/\s+$/, ''))),
     }))
     // A citation in the full form is its works as the list has them, without the list's number.
-    const whole = new Map(all.map((entry) => [entry.key, entry.runs]))
+    whole = new Map(all.map((entry) => [entry.key, entry.runs]))
     plan.forEach((planned, index) => {
       if (!planned.full) return
       cites[index]!.runs = input.cites[index]!.works.flatMap((work, at) => [
@@ -625,6 +669,8 @@ export function formatCitations(input: FormatInput): Formatted {
         entry.runs.length > 0 &&
         // A work that is cited by a short form is listed when its entry names an edition.
         (!shortForms.has(entry.key) || namesEdition(items.get(entry.key))) &&
+        // And not twice: while the list of short forms is printed, it is there.
+        (byNumber || !inShortForms.has(entry.key)) &&
         (byNumber || !input.unlisted?.has(entry.key)) &&
         (!input.listed || input.listed.has(entry.key)),
     )
@@ -635,9 +681,27 @@ export function formatCitations(input: FormatInput): Formatted {
         numbered: Boolean(params['second-field-align']),
       }
   }
-  const inList = new Set(works?.entries.map((entry) => entry.key))
+  const collator = new Intl.Collator(german ? 'de' : 'en', { sensitivity: 'base' })
+  const short: ShortFormEntry[] = [...inShortForms]
+    .map((key) => {
+      const entry = namesEdition(items.get(key)) ? whole.get(key) : undefined
+      return {
+        key,
+        short: passageText(shortForms.get(key)!, null),
+        // The work as the style writes it, without a number; without an edition, by its name.
+        runs: entry
+          ? entry.filter((run) => run.part !== 'left').map(({ part: _, ...run }): Run => run)
+          : plainWork(items.get(key), key, german),
+      }
+    })
+    .sort((a, b) => collator.compare(a.short, b.short) || a.key.localeCompare(b.key))
+  // A citation leads to its work where the work is listed: in the list of works, or in this one.
+  const inList = new Set([
+    ...(works?.entries.map((entry) => entry.key) ?? []),
+    ...short.map((entry) => entry.key),
+  ])
   input.cites.forEach((cite, index) => {
     cites[index]!.work = cite.works.find((work) => inList.has(work.key))?.key ?? null
   })
-  return { cites, works, notes }
+  return { cites, works, notes, ...(short.length > 0 ? { shortForms: short } : {}) }
 }

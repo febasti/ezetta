@@ -26,7 +26,7 @@ const BIB = [
 const library = readLibrary(BIB)
 const works = new Map(library.entries.map((entry) => [entry.key, entry]))
 
-function built(style: string, text: string, more: Partial<PandocInput> = {}) {
+function built(style: string, text: string, more: Partial<PandocInput> = {}, shortForms = false) {
   const sheets = more.sheets ?? [{ path: 'a.typ', text }]
   const cited = citeDocument({
     sheets,
@@ -35,6 +35,7 @@ function built(style: string, text: string, more: Partial<PandocInput> = {}) {
     style: csl(style),
     locales,
     language: 'de',
+    ...(shortForms ? { shortFormsListed: true } : {}),
   })
   return buildPandoc({
     title: 'Arbeit',
@@ -346,5 +347,23 @@ describe('a passage', () => {
     expect(paragraphs(document.blocks)).toEqual([
       'Eine Stelle{Hdt. 1,5.}. Mit Worten{Vgl. Hdt. 2,1; anders Immanuel Kant, Kritik der reinen Vernunft (Meiner, 1998), 5.}.',
     ])
+  })
+
+  it('is in the list of short forms where that is printed, and its citation leads there', () => {
+    const { document } = built('apa.csl', text, {}, true)
+    const heads = (find(document.blocks, 'Header') as { c: [number, unknown, Inline[]] }[]).map(
+      (head) => flat(head.c[2]),
+    )
+    expect(heads).toEqual(['Siglenverzeichnis', 'Literaturverzeichnis'])
+    const [list] = find(document.blocks, 'DefinitionList') as {
+      c: [Inline[], Block[][]][]
+    }[]
+    expect(list!.c.map(([term, about]) => [flat(term), flat(about.flat())])).toEqual([
+      ['Hdt.', 'Herodot'],
+    ])
+    const links = find(document.blocks, 'Link') as { c: [unknown, Inline[], [string, string]] }[]
+    // A citation leads to the first of its works that is listed: here the passage, in this list.
+    expect(links.map((link) => link.c[2][0])).toEqual(['#ref-hdt', '#ref-hdt'])
+    expect(JSON.stringify(list)).toContain('"ref-hdt"')
   })
 })

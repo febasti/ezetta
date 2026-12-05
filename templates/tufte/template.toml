@@ -54,3 +54,9 @@ id = "list_of_listings"
 type = "bool"
 default = false
 label = { de = "Listingverzeichnis", en = "List of listings" }
+
+[[options]]
+id = "list_of_short_forms"
+type = "bool"
+default = false
+label = { de = "Siglenverzeichnis", en = "List of short forms" }

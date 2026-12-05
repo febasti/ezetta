@@ -1,4 +1,4 @@
-import type { FormattedCite, FormattedWorks, Run } from '../../cite/format'
+import type { FormattedCite, FormattedWorks, Run, ShortFormEntry } from '../../cite/format'
 import { SPACE, attr, div, link, para, span, str, tidy } from './ast'
 import type { Block, Citation, Inline } from './ast'
 
@@ -136,6 +136,20 @@ export function worksBlock(works: FormattedWorks, notes: NoteNumbers): Block {
       ]),
     ),
   )
+}
+
+/**
+ * The list of short forms: each short form with the work it stands for, which has the name a
+ * citation of it leads to.
+ */
+export function shortFormsBlock(entries: readonly ShortFormEntry[], notes: NoteNumbers): Block {
+  return {
+    t: 'DefinitionList',
+    c: entries.map((entry) => [
+      spaced(entry.short),
+      [[div(attr(workId(entry.key)), [para(tidy(runInlines(entry.runs, notes)))])]],
+    ]),
+  }
 }
 
 /**

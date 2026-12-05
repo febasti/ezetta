@@ -22,6 +22,16 @@ export interface SheetPlaces {
   made?: number
 }
 
+/** What an export formats its citations with. */
+export interface CiteWith {
+  /** The citation style, a CSL file's text. */
+  style: string
+  /** CSL's language files by their language. */
+  locales: Readonly<Record<string, string>>
+  /** The list of short forms is printed: its works are there, and not in the list of works. */
+  shortForms?: boolean
+}
+
 export interface DocumentCitations {
   places: Map<string, SheetPlaces>
   formatted: Formatted
@@ -32,6 +42,10 @@ export const CITATIONS_FILE = 'citations.json'
 /** The marks a sheet's copy has in place of a citation, and the template has for the list of works. */
 export const CITE_LABEL = 'ezetta-cite'
 export const WORKS_LABEL = 'ezetta-works'
+/** The mark of the list of short forms, which stands before the list of works. */
+export const SHORT_FORMS_LABEL = 'ezetta-short-forms'
+/** The template's option that prints the list of short forms, and its element. */
+export const SHORT_FORMS_OPTION = 'list_of_short_forms'
 /**
  * In a Typst project the citation stays as it is written, in a box with this label and its place in
  * the data before it: the rules put the formatted citation in the box's place, or leave the

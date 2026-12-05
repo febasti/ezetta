@@ -801,6 +801,7 @@ const DEFAULT_WORDS: Readonly<
   list_of_figures: { list_title: { de: 'Abbildungsverzeichnis', en: 'List of figures' } },
   list_of_tables: { list_title: { de: 'Tabellenverzeichnis', en: 'List of tables' } },
   list_of_listings: { list_title: { de: 'Listingverzeichnis', en: 'List of listings' } },
+  list_of_short_forms: { list_title: { de: 'Siglenverzeichnis', en: 'List of short forms' } },
   title_head_abstract: { title_text: { de: 'Abstract', en: 'Abstract' } },
 }
 
@@ -1742,6 +1743,14 @@ export const ELEMENTS: readonly ElementDef[] = [
     [...TEXT, 'line_height', 'title_text', 'hanging_indent', 'entry_spacing'],
     { size: '1em' },
   ),
+  // The works that are cited by a short form ("Hdt.", "KrV"), each with what it stands for. It
+  // looks as the list of works does, except for its own title.
+  el('list_of_short_forms', 'bibliography', 'indexes', 'Siglenverzeichnis', 'List of short forms', [
+    ...TEXT,
+    'line_height',
+    'list_title',
+    'entry_spacing',
+  ]),
   el(
     'code',
     'body',

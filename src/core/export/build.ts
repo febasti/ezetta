@@ -30,7 +30,7 @@ import type { ResolvedStyle } from './style'
 import { referenceStyleOf } from './numbering'
 import type { HeadingNumbering, SupplementOverrides } from './numbering'
 import type { DocumentCitations } from '../cite/marks'
-import { CITATIONS_FILE, WORKS_LABEL } from '../cite/marks'
+import { CITATIONS_FILE, SHORT_FORMS_LABEL, SHORT_FORMS_OPTION, WORKS_LABEL } from '../cite/marks'
 import { inFootnoteStyleOf, isNoteStyle, typstStyleFor } from './styles'
 import { resolveOptions } from './template'
 import type { OptionValues, TemplateInfo } from './template'
@@ -295,6 +295,14 @@ const bibliographyTitleOf = (style: ResolvedStyle, language: string): string => 
   return typeof own === 'string' ? own : (defaultWord('bibliography', 'title_text', language) ?? '')
 }
 
+/** The title the template sets for the list of short forms, or the language's own. */
+const shortFormsTitleOf = (style: ResolvedStyle, language: string): string => {
+  const own = style[SHORT_FORMS_OPTION]?.['list_title']
+  return typeof own === 'string'
+    ? own
+    : (defaultWord(SHORT_FORMS_OPTION, 'list_title', language) ?? '')
+}
+
 /**
  * The works that a text for the compiler still names as a citation (`@key`, `<key>`) although the
  * app formats the citations: those in a construct the app does not read, as code of the
@@ -473,6 +481,13 @@ export function buildExport(input: BuildInput): BuildOutput {
     '',
     // A paragraph break between sheets, so the last paragraph of one is not joined to the next.
     includes.join('\n#parbreak()\n'),
+    // The list of short forms stands before the list of works.
+    ...(input.cited?.formatted.shortForms
+      ? [
+          '',
+          `#metadata((title: ${typstString(shortFormsTitleOf(style, input.language))}))<${SHORT_FORMS_LABEL}>`,
+        ]
+      : []),
     ...(input.cited
       ? input.cited.formatted.works
         ? [

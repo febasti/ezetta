@@ -41,8 +41,9 @@ const WORKS = JSON.stringify([
 ])
 const KEYS = new Set(['hdt', 'en', 'bibel', 'kant'])
 
-const cited = (style: string, sheet: string) => {
+const cited = (style: string, sheet: string, shortFormsListed = false) => {
   const document = citeDocument({
+    ...(shortFormsListed ? { shortFormsListed } : {}),
     sheets: [{ path: 'a.typ', text: sheet }],
     bibliography: [{ text: WORKS, format: 'csl-json' }],
     works: KEYS,
@@ -167,5 +168,35 @@ describe('a passage', () => {
   it('leaves a work without a short form to the style, as before', () => {
     const { cites } = cited(APA, 'Eins @kant[S. 5].')
     expect(text(cites[0]!.runs)).toBe('(Kant, 1998, S. 5)')
+  })
+
+  it('is in the list of short forms where that is printed, and then not in the list of works', () => {
+    const sheet =
+      'A @hdt[1,5]. B @kant[S. 5]. C @en[1094a]. D @bibel[Joh 3,16]. E #cite(<hdt>, form: none)'
+    expect(cited(APA, sheet).shortForms).toBeUndefined()
+    const apa = cited(APA, sheet, true)
+    expect(apa.shortForms!.map((entry) => [entry.key, entry.short, text(entry.runs)])).toEqual([
+      // What stands around the mark for the place names the work with it.
+      ['bibel', '(LUT)', 'Die Bibel'],
+      // With an edition, the work as the style writes it; without, whose it is.
+      [
+        'en',
+        'Arist. EN',
+        'Aristoteles. (1894). Nikomachische Ethik (I. Bywater, Hrsg.). Clarendon.',
+      ],
+      ['hdt', 'Hdt.', 'Herodot'],
+    ])
+    expect(apa.works!.entries.map((entry) => entry.key)).toEqual(['kant'])
+    // A citation leads to its work where the work is listed.
+    expect(apa.cites.map((cite) => cite.work)).toEqual(['hdt', 'kant', 'en', 'bibel'])
+    // A style that numbers its works keeps them all in its list: a number may have no gap. The
+    // entry in this list has no number.
+    const numbered = cited(NUMBERS, sheet, true)
+    expect(numbered.works!.entries.map((entry) => entry.key)).toEqual(['kant', 'en'])
+    expect(text(numbered.shortForms!.find((entry) => entry.key === 'en')!.runs)).toMatch(
+      /^Aristoteles, /,
+    )
+    // Nothing to list without a work that has a short form.
+    expect(cited(APA, 'A @kant[S. 5].', true).shortForms).toBeUndefined()
   })
 })

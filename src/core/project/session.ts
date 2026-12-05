@@ -4,7 +4,8 @@ import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
 import { buildTypstProject } from '../export/typstProject'
-import type { DocumentCitations } from '../cite/marks'
+import { SHORT_FORMS_OPTION } from '../cite/marks'
+import type { CiteWith, DocumentCitations } from '../cite/marks'
 import { collectCitations } from '../cite/collect'
 import { citeDocument } from '../cite/document'
 import { passageText } from '../cite/passage'
@@ -1142,7 +1143,7 @@ export class ProjectSession {
    * others count (the first mention of a work, the footnotes), and get no citations.
    */
   private async citedBy(
-    citeproc: { style: string; locales: Readonly<Record<string, string>> },
+    citeproc: CiteWith,
     all: readonly { path: string; text: string }[],
     checked: readonly { path: string; text: string }[],
     sheets: readonly { path: string; text: string }[],
@@ -1162,6 +1163,7 @@ export class ProjectSession {
       works: known,
       style: citeproc.style,
       locales: citeproc.locales,
+      ...(citeproc.shortForms ? { shortFormsListed: true } : {}),
       language: this.manifest.project.language,
     })
   }
@@ -1171,10 +1173,7 @@ export class ProjectSession {
    * of the bibliography and a clean copy of it. With `citeproc` (a citation style and CSL's
    * language files) the citations are formatted as an export to PDF has them. Nothing is written.
    */
-  async pandocSources(citeproc?: {
-    style: string
-    locales: Readonly<Record<string, string>>
-  }): Promise<Outcome<PandocSources>> {
+  async pandocSources(citeproc?: CiteWith): Promise<Outcome<PandocSources>> {
     return this.serial(async () => {
       try {
         const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts()
@@ -1214,7 +1213,7 @@ export class ProjectSession {
        * The citations are formatted by the app with this citation style (a CSL file's text) and
        * these language files. Without it the compiler cites.
        */
-      citeproc?: { style: string; locales: Readonly<Record<string, string>> }
+      citeproc?: CiteWith
     },
   ): Promise<Outcome<PreparedExport>> {
     const selection = options.selection
@@ -1229,8 +1228,11 @@ export class ProjectSession {
         // compiler would still print its heading).
         let bibliography: string | null = null
         const copy = options.citeproc ? null : await this.bibliographyCopy(known, citedKeys)
+        // The template's list of short forms takes its works out of the list of works.
+        const shortForms =
+          resolveOptions(template.info, profile.options)[SHORT_FORMS_OPTION] === true
         const formatted = options.citeproc
-          ? await this.citedBy(options.citeproc, all, checked, sheets, known)
+          ? await this.citedBy({ ...options.citeproc, shortForms }, all, checked, sheets, known)
           : undefined
         if (copy !== null) {
           if (options.write) await this.fs.writeFileAtomic(`${BUILD_DIR}/bibliography.bib`, copy)
@@ -1332,7 +1334,7 @@ export class ProjectSession {
       'marks' | 'comments' | 'citationStyle' | 'footnoteStyle' | 'ownStyle'
     > & {
       /** The app formats the citations, with this style and these language files (`prepareExport`). */
-      citeproc?: { style: string; locales: Readonly<Record<string, string>> }
+      citeproc?: CiteWith
     },
     defaults: string,
     selection?: ExportSelection,

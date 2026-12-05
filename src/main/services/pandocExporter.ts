@@ -1,3 +1,4 @@
+import { SHORT_FORMS_OPTION } from '@core/cite/marks'
 import { spawn } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -342,7 +343,10 @@ export function createPandocExporter(deps: PandocExporterDeps): {
       }
       const sources = unwrap(
         await session.pandocSources(
-          traits.citations === 'formatted' && citeStyle ? citeStyle : undefined,
+          traits.citations === 'formatted' && citeStyle
+            ? // The list of short forms is printed where the project's PDF prints it.
+              { ...citeStyle, shortForms: profile.options[SHORT_FORMS_OPTION] === true }
+            : undefined,
         ),
       )
       const dir = await mkdtemp(join(tmpdir(), 'ezetta-pandoc-'))

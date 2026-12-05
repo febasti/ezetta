@@ -1259,9 +1259,13 @@
   // indent and space; a style that numbers its works has the numbers in a column of their own.
   show <ezetta-works>: it => {
     let w = cited.works
+    // Under a title block the acknowledgements stand before the lists at the end: here, unless the
+    // list of short forms stood before this one and had them.
     if title-head and "acknowledgements" in parts {
-      heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
-      parts.acknowledgements
+      context if query(<ezetta-short-forms>).len() == 0 {
+        heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
+        parts.acknowledgements
+      }
     }
     heading(numbering: none, it.value.title)
     set text(..text-args(bib))
@@ -1279,6 +1283,24 @@
         set block(spacing: space)
         for e in w.entries { marked(e, par(hanging-indent: hanging, cite-pieces(e.runs))) }
       }
+    })
+  }
+  // The list of short forms: every work that is cited by one ("Hdt.", "KrV"), with what it stands
+  // for. Its heading is one of the chapters'; the short forms have a column of their own.
+  show <ezetta-short-forms>: it => {
+    let s = style.list_of_short_forms
+    if title-head and "acknowledgements" in parts {
+      heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
+      parts.acknowledgements
+    }
+    heading(numbering: none, it.value.title)
+    set text(..text-args(s))
+    set par(first-line-indent: 0pt)
+    let gap = s.entry_spacing
+    spaced(s.line_height, context {
+      let space = if gap != none { gap } else { par.spacing }
+      grid(columns: (auto, 1fr), column-gutter: 1.5em, row-gutter: space,
+        ..cited.shortForms.map(e => ([#e.short], [#block(width: 100%, cite-pieces(e.runs))#label("ezetta-work-" + e.key)])).flatten())
     })
   }
   // A reference to a figure, a table or a formula is set as the references are; a citation is not.
@@ -1579,7 +1601,7 @@
   }
   // The acknowledgements of a text with a title block and no list of works: at its end.
   let closing = if title-head and "acknowledgements" in parts {
-    context if query(<ezetta-works>).len() == 0 and query(bibliography).len() == 0 {
+    context if query(<ezetta-works>).len() == 0 and query(<ezetta-short-forms>).len() == 0 and query(bibliography).len() == 0 {
       heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
       parts.acknowledgements
     }

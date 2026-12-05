@@ -7,11 +7,12 @@ import type { QuoteStyle } from '../../typst/quoteStyle'
 import { numberTargets, scanTargets, supplementsFor } from '../../typst/targets'
 import type { NumberedTarget } from '../../typst/targets'
 import type { TiteleiInput } from '../build'
+import { SHORT_FORMS_OPTION } from '../../cite/marks'
 import { defaultWord } from '../elements'
 import { DEFAULT_HEADING_NUMBERING } from '../numbering'
 import { PANDOC_API_VERSION, attr, div, styledAs, words } from './ast'
 import type { Block, Inline, MetaValue, PandocDocument, Styles } from './ast'
-import { noteNumbers, numberNotes, worksBlock } from './cited'
+import { noteNumbers, numberNotes, shortFormsBlock, worksBlock } from './cited'
 import { SheetConverter } from './convert'
 import type { FormulaResult, PandocProblem, Shared } from './convert'
 
@@ -198,6 +199,20 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     input.citations !== 'formatted' && shared.cited.size > 0 && input.bibliography !== null
   const listTitle = defaultWord('bibliography', 'title_text', input.language) ?? ''
   const listHead: Block = { t: 'Header', c: [1, attr('', ['unnumbered']), words(listTitle)] }
+  // The list of short forms stands before the list of works, as in the PDF.
+  const shortForms = shared.formatted?.formatted.shortForms
+  if (shortForms)
+    back.push(
+      {
+        t: 'Header',
+        c: [
+          1,
+          attr('', ['unnumbered']),
+          words(defaultWord(SHORT_FORMS_OPTION, 'list_title', input.language) ?? ''),
+        ],
+      },
+      shortFormsBlock(shortForms, shared.notes),
+    )
   // The works as the app formatted them, each with the name its citations lead to.
   if (works) back.push(listHead, worksBlock(works, shared.notes))
   // Where the program that formats the keys puts the works; biblatex prints them and their

@@ -32,6 +32,8 @@ export interface CiteDocumentInput {
   style: string
   locales: Readonly<Record<string, string>>
   language: string
+  /** The list of short forms is printed: its works are there, and not in the list of works. */
+  shortFormsListed?: boolean
 }
 
 export function citeDocument(input: CiteDocumentInput): DocumentCitations {
@@ -134,6 +136,7 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
     uncited,
     unlisted: library.unlisted,
     ...(input.printed ? { listed } : {}),
+    ...(input.shortFormsListed ? { shortFormsListed: true } : {}),
   })
   // A citation that is not printed has no text in the data.
   for (const index of leftOut) {
