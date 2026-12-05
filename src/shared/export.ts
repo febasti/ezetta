@@ -88,6 +88,10 @@ export const warningsSchema = z
     unknownCitations: z.array(
       z.object({ sheet: z.string(), line: z.number(), key: z.string() }).strict(),
     ),
+    /** Passages that print nothing: a short form that is only the mark for the place, and no place. */
+    emptyPassages: z.array(
+      z.object({ sheet: z.string(), line: z.number(), key: z.string() }).strict(),
+    ),
     /** Figures whose image is not chosen yet (they print as an empty frame). */
     emptyImages: z.array(z.object({ sheet: z.string(), line: z.number() }).strict()),
     /** The title page is printed and the project names no author for it. */

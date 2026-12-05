@@ -449,6 +449,7 @@
   "export.warn.missing": "Fehlende Belege: {count}",
   "export.warn.checks": "Zu prüfende Belege: {count}",
   "export.warn.unknown": "Beleg ohne Eintrag in der Bibliographie: {key}",
+  "export.warn.emptyPassage": "Beleg, der nichts druckt: {key} wird nur mit der Stelle belegt, und es steht keine da",
   "export.warn.noAuthors": "Keine Autoren für die Titelseite",
   "export.warn.emptyImage": "Bild noch nicht gewählt (ein leerer Rahmen wird gedruckt)",
   "export.warn.reference": "Querverweis auf eine Überschrift, die nicht im Export ist: {label}",

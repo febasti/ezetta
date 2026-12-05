@@ -165,6 +165,24 @@ describe('the warnings', () => {
       { sheet: 'a/eins.typ', line: 3, key: 'niemand' },
     ])
   })
+
+  it('list a passage that prints nothing: a work cited by its place alone, with no place', async () => {
+    const { root, session } = await project({
+      'a/eins.typ':
+        '= Eins\n\nEine Stelle @bibel[Joh 3,16].\n\nUnd keine @bibel, mit @smith2020.\n',
+    })
+    await writeFile(
+      join(root, 'library.json'),
+      JSON.stringify([{ id: 'bibel', type: 'book', title: 'Die Bibel', 'citation-label': '*' }]),
+    )
+    const again = await ProjectSession.open(createRootedFs(root, () => Promise.resolve()))
+    if (!again.ok) throw new Error('not opened')
+    const run = exporter(again.value, root, null)
+    const { warnings } = await run.info()
+    expect(warnings.emptyPassages).toEqual([{ sheet: 'a/eins.typ', line: 5, key: 'bibel' }])
+    expect(warnings.unknownCitations).toEqual([])
+    void session
+  })
 })
 
 describe('the warnings about images', () => {

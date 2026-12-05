@@ -276,6 +276,15 @@
                 </Link>
               </li>
             {/each}
+            {#each warnings.emptyPassages as passage, index (index)}
+              <li>
+                {@render flag()}
+                <Link onclick={() => void exporting.goTo(passage.sheet, passage.line)}>
+                  {i18n.t('export.warn.emptyPassage', { key: passage.key })}
+                  · {project.sheetLabel(passage.sheet)}
+                </Link>
+              </li>
+            {/each}
             {#each warnings.emptyImages as image, index (index)}
               <li>
                 {@render flag()}

@@ -572,6 +572,7 @@ export function createExporter(deps: ExporterDeps): {
   ]
   const warningsOf = (built: PreparedExport): ExportInfo['warnings'] => ({
     unknownCitations: built.unknownCitations,
+    emptyPassages: built.emptyPassages,
     emptyImages: built.emptyImages,
     noAuthors: built.noAuthors,
     highlights: built.counts.highlights,

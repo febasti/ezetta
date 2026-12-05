@@ -449,6 +449,7 @@
   "export.warn.missing": "Missing citations: {count}",
   "export.warn.checks": "Citations to check: {count}",
   "export.warn.unknown": "Citation without an entry in the bibliography: {key}",
+  "export.warn.emptyPassage": "Citation that prints nothing: {key} is cited by its place alone, and none is given",
   "export.warn.noAuthors": "No authors for the title page",
   "export.warn.emptyImage": "Image not chosen yet (an empty frame is printed)",
   "export.warn.reference": "Cross-reference to a heading that is not in the export: {label}",

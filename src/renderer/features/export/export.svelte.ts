@@ -104,6 +104,7 @@ class ExportStore {
           w.checks +
           w.references.length +
           w.unknownCitations.length +
+          w.emptyPassages.length +
           w.emptyImages.length +
           (this.noAuthors ? 1 : 0) +
           this.fontIssues.length

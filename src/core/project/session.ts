@@ -5,7 +5,9 @@ import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
 import { buildTypstProject } from '../export/typstProject'
 import type { DocumentCitations } from '../cite/marks'
+import { collectCitations } from '../cite/collect'
 import { citeDocument } from '../cite/document'
+import { passageText } from '../cite/passage'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
@@ -150,6 +152,11 @@ export interface BibliographyFile {
 /** An export, and the citations in it that the bibliography has no work for. */
 export type PreparedExport = BuildOutput & {
   unknownCitations: { sheet: string; line: number; key: string }[]
+  /**
+   * Passages that print nothing: the work's short form is only the mark for the place, and the
+   * citation names no place.
+   */
+  emptyPassages: { sheet: string; line: number; key: string }[]
   /** Figures whose image is not chosen yet: they print as an empty frame. */
   emptyImages: { sheet: string; line: number }[]
   /** The title page is printed, and no author is named for it. */
@@ -1275,6 +1282,25 @@ export class ProjectSession {
                 line: sheet.text.slice(0, from).split('\n').length,
                 key,
               })
+        // A work that is cited by its place alone prints nothing where no place is given.
+        const emptyPassages: PreparedExport['emptyPassages'] = []
+        const citedBy = new Map(
+          this.bibliography.library.entries.flatMap((entry) =>
+            entry.shortForm === undefined ? [] : [[entry.key, entry.shortForm] as const],
+          ),
+        )
+        if (citedBy.size > 0)
+          for (const sheet of checked)
+            for (const cluster of collectCitations(sheet.text, (key) => known.has(key)).clusters)
+              for (const work of cluster.form === 'none' ? [] : cluster.works) {
+                const short = citedBy.get(work.key)
+                if (short !== undefined && passageText(short, work.supplement) === '')
+                  emptyPassages.push({
+                    sheet: sheet.path,
+                    line: sheet.text.slice(0, cluster.from).split('\n').length,
+                    key: work.key,
+                  })
+              }
         // Figures without an image print as an empty frame: list them, so none is exported by accident.
         const emptyImages: PreparedExport['emptyImages'] = []
         for (const sheet of checked)
@@ -1288,7 +1314,7 @@ export class ProjectSession {
         const printed = selectionOptions(resolveOptions(template.info, profile.options), selection)
         const titled = printed['title_page'] !== false || printed['title_head'] !== false
         const noAuthors = titled && !this.manifest.titelei.authors.some((a) => a.name !== '')
-        return ok({ ...output, unknownCitations, emptyImages, noAuthors })
+        return ok({ ...output, unknownCitations, emptyPassages, emptyImages, noAuthors })
       } catch (cause) {
         return fail('io', String(cause))
       }
