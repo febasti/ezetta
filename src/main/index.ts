@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell } from 'electron'
 import { events } from '@shared/ipc'
 import { sendEvent } from './ipc/events'
 import { createLimitedSearch } from './services/limitedSearch'
@@ -32,6 +32,7 @@ import {
 } from './services/exporter'
 import { createTemplateStore } from './services/templateStore'
 import { createPandocExporter } from './services/pandocExporter'
+import { createImporter } from './services/importer'
 import { pandocCandidates } from '@core/export/pandoc/program'
 import { createLogFile } from './services/logFile'
 import type { LogFile } from './services/logFile'
@@ -407,6 +408,19 @@ void app.whenReady().then(async () => {
       openPath(file(title, filterName, [...extensions]), 'EZETTA_TEST_PANDOC_LOOK'),
     log,
   })
+  const importer = createImporter({
+    host,
+    // The same Pandoc as the export's.
+    candidates: () => {
+      const named = devEnv('EZETTA_PANDOC')
+      return named
+        ? [named]
+        : pandocCandidates({ platform: process.platform, home: homedir(), env: process.env })
+    },
+    pickFile: (title, filterName, extensions) =>
+      openPath(file(title, filterName, extensions), 'EZETTA_TEST_IMPORT_FILE'),
+    log,
+  })
   proof.onState((state) => sendEvent(contents(), events.proof.statusChanged, { state }))
   app.on('will-quit', () => void proof.stop())
   registerIpc(
@@ -417,11 +431,13 @@ void app.whenReady().then(async () => {
       proof,
       exporter,
       pandoc,
+      importer,
       templates,
       synonyms: (request) => lookupSynonyms({ morph, thesaurus }, request),
       flushStarted: (pending) => flushWait?.started(pending),
       flushDone: (unsaved) => flushWait?.done(unsaved),
       openExternal: (url) => shell.openExternal(url),
+      copyText: (text) => clipboard.writeText(text),
       reveal: (absPath) => shell.showItemInFolder(absPath),
       revealLog: () => {
         if (!logFile) return

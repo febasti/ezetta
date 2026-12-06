@@ -392,6 +392,14 @@ class ProjectStore {
     return editor.open(path, cursor, options)
   }
 
+  /** Shows a group with one of its sheets open for writing, as a click on the sheet's card does. */
+  async openInGroup(group: string, path: string): Promise<boolean> {
+    this.selectedGroup = group
+    this.selection = [path]
+    this.anchor = path
+    return this.openSheet(path)
+  }
+
   /**
    * Shows a sheet read-only beside the one in the editor. Without a sheet in the editor there is
    * nothing to stand beside: it opens in the editor.

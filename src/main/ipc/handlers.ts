@@ -14,6 +14,7 @@ import type { ProofService } from '../services/languageTool'
 import type { SettingsStore } from '../services/settings'
 import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
+import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
 
 export interface HandlerDeps {
@@ -23,6 +24,7 @@ export interface HandlerDeps {
   proof: ProofService
   exporter: ReturnType<typeof createExporter>
   pandoc: ReturnType<typeof createPandocExporter>
+  importer: ReturnType<typeof createImporter>
   templates: ReturnType<typeof createTemplateStore>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
@@ -30,6 +32,8 @@ export interface HandlerDeps {
   /** Called when the renderer reports that unsaved text was written, or could not be (`unsaved`). */
   flushDone: (unsaved: UnsavedQuestion | null) => void
   openExternal: (url: string) => Promise<void>
+  /** Puts a text on the system's clipboard. */
+  copyText: (text: string) => Promise<void>
   /** Shows a file in the system's file manager. */
   reveal: (absPath: string) => void
   /** How the window is framed (macOS: the title bar merged with the toolbar). */
@@ -59,11 +63,13 @@ export function createHandlers({
   proof,
   exporter,
   pandoc,
+  importer,
   templates,
   synonyms,
   flushStarted,
   flushDone,
   openExternal,
+  copyText,
   reveal,
   popupMenu,
   setMenu,
@@ -90,6 +96,10 @@ export function createHandlers({
         if (!isAllowedExternalUrl(url))
           throw new IpcFailure('forbidden', 'This address cannot be opened')
         await openExternal(url)
+        return {}
+      },
+      copyText: async ({ text }) => {
+        await copyText(text)
         return {}
       },
       popupMenu: ({ items, x, y }) => popupMenu(items, { x, y }),
@@ -287,6 +297,10 @@ export function createHandlers({
         await host.takeVersion('export')
         return pandoc.run(request)
       },
+    },
+    importing: {
+      // The importer takes a version of the project before it writes.
+      run: (request) => importer.run(request),
     },
     templates: {
       list: () => templates.list(),

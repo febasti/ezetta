@@ -68,6 +68,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         'separator',
         { command: 'export' },
         { command: 'exportPandoc' },
+        { command: 'importDocument' },
       ],
     },
     {

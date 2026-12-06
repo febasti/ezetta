@@ -579,7 +579,12 @@
               <li><a href="#typst-templates">Typst templates</a></li>
             </ol>
           </li>
-          <li><a href="#pandoc">Word, LaTeX and other formats</a></li>
+          <li>
+            <a href="#pandoc">Word, LaTeX and other formats</a>
+            <ol>
+              <li><a href="#import">Importing a document</a></li>
+            </ol>
+          </li>
           <li><a href="#settings">Settings</a></li>
           <li><a href="#shortcuts">Keyboard shortcuts</a></li>
           <li>
@@ -654,7 +659,7 @@
               <a href="https://github.com/febasti/ezetta/releases">releases page</a>. They bring
               everything Ezetta needs: the Typst compiler, the LanguageTool checker, a Java runtime
               for it, and the thesaurus files. Nothing else has to be installed. Only the export to
-              Word, LaTeX, Markdown, HTML and EPUB needs
+              Word, LaTeX, Markdown, HTML and EPUB and the import of documents need
               <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, which you install yourself.
             </p>
             <table>
@@ -975,6 +980,7 @@
               A click on the project's name at the top of the groups column opens the project menu.
               Its head shows the project's words and its goal as a bar. Then:
               <span class="ui">Export as PDF …</span>, <span class="ui">Export with Pandoc …</span>,
+              <span class="ui">Import document …</span>,
               <span class="ui">Versions and backup …</span> (with a word when no backup is set up),
               <span class="ui">Word goal …</span>, the switch
               <span class="ui">Restart footnote numbers at each chapter</span>,
@@ -2860,6 +2866,48 @@
                 file holds the pictures, the literature and, for Markdown, the citation style.
               </li>
             </ul>
+
+            <h3 id="import">Importing a document</h3>
+            <p>
+              The other way round goes <span class="ui">Import document …</span> in the project
+              menu: a <strong>Markdown</strong>, <strong>LaTeX</strong> or <strong>Word</strong>
+              file comes into the open project as a new group at the end. The dialog asks at which
+              headings a new sheet begins (every heading 1, down to heading 4, or everything in one
+              sheet), then for the file. The file itself is never changed, and a version of the
+              project is kept just before.
+            </p>
+            <ul>
+              <li>
+                <strong>What comes along</strong>: headings, paragraphs, emphasis, lists, term
+                lists, quotations, footnotes, links, code, tables, pictures (into
+                <code>assets/</code>), formulas (turned from TeX into Typst), cross-references, and
+                citations with their words and places. Word's comments become comments, its
+                highlights highlights, and its tracked changes are accepted. A footnote that is only
+                a citation becomes the citation when the citation style sets footnotes itself.
+              </li>
+              <li>
+                <strong>The literature</strong>: the literature file the document names (LaTeX's
+                <code>\addbibresource</code>, Markdown's <code>bibliography</code>) becomes one of
+                the project's literature files, read where it is, as if you had added it in the
+                settings. Works the document holds itself (Markdown's <code>references</code>,
+                citations Zotero put into a Word file) go into the project's own literature file. A
+                key the project has already keeps the project's work.
+              </li>
+              <li>
+                <strong>The front matter</strong>: the abstract goes into the empty abstract slot,
+                and subtitle, authors and date into the fields that are empty; the project's title
+                stays.
+              </li>
+            </ul>
+            <p>
+              Afterwards the dialog lists what did not come over as it was, each with its place: a
+              formula Pandoc could not read (its TeX stays in a comment), an element Ezetta does not
+              have (underline, a LaTeX environment such as <code>theorem</code>), a picture that was
+              not found or is on the web (an empty frame stands in its place), a citation of a work
+              in no literature file. <span class="ui">Copy report</span> puts the list on the
+              clipboard. Citations typed as plain text stay text, and a LaTeX command Pandoc does
+              not know is left out by Pandoc without a word.
+            </p>
           </section>
 
           <!-- ============================================================ -->
@@ -3369,7 +3417,7 @@ goal = 1200</code></pre>
                 needs <code>npm run fetch:dev-data</code> and a Java on the computer. The first
                 check after a start takes a few seconds.
               </dd>
-              <dt>“Export with Pandoc” says Pandoc is missing.</dt>
+              <dt>“Export with Pandoc” or “Import document” says Pandoc is missing.</dt>
               <dd>
                 Install Pandoc 3.6.4 or newer from <a href="https://pandoc.org">pandoc.org</a> (on a
                 Mac also with <code>brew install pandoc</code>) and open the dialog again.

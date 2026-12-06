@@ -106,8 +106,11 @@ export class MemoryFs implements FileSystem {
     const text = this.files.get(path)
     if (text !== undefined) this.trashedText.set(path, text)
     this.files.delete(path)
+    this.bytes.delete(path)
     for (const file of [...this.files.keys()])
       if (file.startsWith(`${path}/`)) this.files.delete(file)
+    for (const file of [...this.bytes.keys()])
+      if (file.startsWith(`${path}/`)) this.bytes.delete(file)
     for (const dir of [...this.dirs])
       if (dir === path || dir.startsWith(`${path}/`)) this.dirs.delete(dir)
   }

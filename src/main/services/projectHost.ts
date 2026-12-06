@@ -215,6 +215,11 @@ export class ProjectHost {
     return isAbsolute(path) ? path : join(open.root, path)
   }
 
+  /** Watches the literature files that are outside the project folder (after an import named one). */
+  watchLiterature(): void {
+    this.syncExternalWatch()
+  }
+
   /** Watches the literature files that are outside the project folder. */
   private syncExternalWatch(): void {
     const open = this.open_

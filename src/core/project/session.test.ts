@@ -11,6 +11,8 @@ import type { SearchOptions } from '../search/search'
 import type { Outcome } from './session'
 import { defaultProfile } from '../export/profile'
 import { parseTemplate } from '../export/template'
+import { convertDocument } from '../import/convert'
+import type { Attr, Citation, Inline } from '../import/tree'
 
 const MANIFEST = `[project]
 version = 1
@@ -1598,5 +1600,194 @@ describe('citation styles of the project’s own', () => {
       ),
     ).toMatchObject({ error: { code: 'dependent_citation_style' } })
     expect(await session.citationStyles()).toEqual([])
+  })
+})
+
+describe('importing a document', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+  const str = (c: string) => ({ t: 'Str' as const, c })
+  const tree = (abstract: boolean) => ({
+    meta: {
+      subtitle: { t: 'MetaInlines' as const, c: [str('Untertitel')] },
+      date: { t: 'MetaInlines' as const, c: [str('2026-03-01')] },
+      ...(abstract
+        ? { abstract: { t: 'MetaBlocks' as const, c: [{ t: 'Para' as const, c: [str('Kurz.')] }] } }
+        : {}),
+    },
+    blocks: [
+      { t: 'Header' as const, c: [1, ['', [], []], [str('Eins')]] as [number, Attr, Inline[]] },
+      {
+        t: 'Para' as const,
+        c: [
+          {
+            t: 'Math' as const,
+            c: [{ t: 'InlineMath' as const }, 'x^2'] as [{ t: 'InlineMath' }, string],
+          },
+          { t: 'Space' as const },
+          {
+            t: 'Cite' as const,
+            c: [
+              ['kant', 'weber', 'fehlt'].map((citationId) => ({
+                citationId,
+                citationPrefix: [],
+                citationSuffix: [],
+                citationMode: { t: 'NormalCitation' as const },
+                citationNoteNum: 0,
+                citationHash: 0,
+              })),
+              [],
+            ] as [Citation[], Inline[]],
+          },
+        ],
+      },
+      { t: 'Header' as const, c: [1, ['', [], []], [str('Zwei')]] as [number, Attr, Inline[]] },
+      {
+        t: 'Para' as const,
+        c: [
+          {
+            t: 'Image' as const,
+            c: [['', [], []], [], ['bild.png', '']] as [Attr, Inline[], [string, string]],
+          },
+          { t: 'Underline' as const, c: [str('u')] },
+        ],
+      },
+    ],
+  })
+  const kant = { id: 'kant', type: 'book', title: 'Kritik' }
+  const weber = { id: 'weber', type: 'book', title: 'Wirtschaft' }
+
+  function input(abstract = true) {
+    const document = convertDocument(tree(abstract), {
+      from: 'markdown',
+      depth: 1,
+      noteStyle: false,
+      takenLabels: new Set(),
+    })
+    return {
+      document,
+      name: 'Meine Arbeit',
+      formulas: ['x^2'],
+      images: [{ name: 'bild.png', bytes: PNG }],
+      libraries: [],
+      works: [kant, weber],
+      problems: [],
+    }
+  }
+
+  function withLibrary(): MemoryFs {
+    const fs = project()
+    fs.files.set('library.bib', '@book{weber,\n  title = {Schon da},\n}\n')
+    return fs
+  }
+
+  it('writes a new group at the end, with pictures, the Titelei and the works', async () => {
+    const fs = withLibrary()
+    fs.put('assets/bild.png', 'x')
+    const session = await open(fs)
+    const written = expectOk(await session.importDocument(input()))
+    expect(written.group).toBe('Meine Arbeit')
+    expect(written.sheets).toHaveLength(2)
+    expect(written.abstract).toBe(':titelei/abstract.typ')
+    const [first, second] = written.sheets.map((path) => fs.files.get(`content/${path}`))
+    expect(first).toBe('= Eins\n\n$x^2$ @kant @weber @fehlt\n')
+    expect(second).toBe('= Zwei\n\n#box(image("assets/bild-2.png", height: 1em))u\n')
+    expect(fs.bytes.get('assets/bild-2.png')).toEqual(PNG)
+    expect(fs.files.get('titelei/abstract.typ')).toBe('Kurz.\n')
+    const snapshot = session.snapshot()
+    expect(snapshot.tree.children.at(-1)).toMatchObject({ name: 'Meine Arbeit', kind: 'group' })
+    expect(parseManifest(fs.files.get('project.toml')!)).toMatchObject({
+      ok: true,
+      value: { manifest: { titelei: { subtitle: 'Untertitel', date: '2026-03-01' } } },
+    })
+    // The work the project has keeps its entry; the new one is added.
+    expect(fs.files.get('library.bib')).toContain('Schon da')
+    expect(fs.files.get('library.bib')).toContain('@book{kant')
+    expect(written.problems.map((p) => [p.kind, p.sheet, p.detail])).toEqual([
+      ['element', 1, 'underline'],
+      ['key_taken', -2, 'weber'],
+      ['citation', -2, 'fehlt'],
+    ])
+  })
+
+  it('names the literature files of the document, read where they are', async () => {
+    const fs = withLibrary()
+    fs.put(
+      '/Users/a/thesis/lit.bib',
+      '@book{kant,\n  title = {Kritik},\n}\n@book{weber,\n  title = {Anders},\n}\n',
+    )
+    const session = await open(fs)
+    const written = expectOk(
+      await session.importDocument({
+        ...input(),
+        libraries: [{ path: '/Users/a/thesis/lit.bib', keys: ['kant', 'weber'] }],
+        works: [],
+      }),
+    )
+    // The file is one of the project's now, after its own: nothing is copied.
+    expect(session.snapshot().bibliographyFiles.map((file) => file.path)).toEqual([
+      'library.bib',
+      '/Users/a/thesis/lit.bib',
+    ])
+    expect(fs.files.get('library.bib')).not.toContain('kant')
+    expect(fs.files.get('/Users/a/thesis/lit.bib')).toContain('Kritik')
+    // The project's work keeps its key; what is in neither is said.
+    expect(written.problems.map((p) => [p.kind, p.detail])).toEqual([
+      ['element', 'underline'],
+      ['key_taken', 'weber'],
+      ['citation', 'fehlt'],
+    ])
+  })
+
+  it('refuses to name a file that is no literature file', async () => {
+    const session = await open(withLibrary())
+    const written = expectOk(
+      await session.importDocument({
+        ...input(),
+        libraries: [
+          { path: '../outside.bib', keys: [] },
+          { path: '/a/lit.yaml', keys: [] },
+        ],
+        works: [],
+      }),
+    )
+    expect(session.snapshot().bibliographyFiles.map((file) => file.path)).toEqual(['library.bib'])
+    expect(written.problems.filter((p) => p.kind === 'bibliography').map((p) => p.detail)).toEqual([
+      '../outside.bib',
+      '/a/lit.yaml',
+    ])
+  })
+
+  it('gives the group a name that is free', async () => {
+    const session = await open(withLibrary())
+    expectOk(await session.importDocument(input()))
+    expect(expectOk(await session.importDocument(input())).group).toBe('Meine Arbeit (2)')
+  })
+
+  it('lets the abstract lead the group when the Titelei has one', async () => {
+    const fs = withLibrary()
+    fs.put('titelei/abstract.typ', 'Eigene Zusammenfassung.')
+    const session = await open(fs)
+    const written = expectOk(await session.importDocument(input()))
+    expect(written.abstract).toBeNull()
+    expect(written.sheets).toHaveLength(3)
+    expect(fs.files.get(`content/${written.sheets[0]}`)).toBe('Kurz.\n')
+    // What was said of the second sheet is said of the third.
+    expect(written.problems[0]).toMatchObject({ kind: 'element', sheet: 2 })
+  })
+
+  it('leaves the project as it was when something fails', async () => {
+    const fs = withLibrary()
+    const session = await open(fs)
+    const before = fs.files.get('project.toml')
+    fs.failWrite = (path) => path === 'library.bib'
+    const result = await session.importDocument(input())
+    expect(result.ok).toBe(false)
+    expect(fs.files.get('project.toml')).toBe(before)
+    expect([...fs.files.keys()].some((path) => path.includes('Meine Arbeit'))).toBe(false)
+    expect(fs.bytes.has('assets/bild.png')).toBe(false)
+    expect(fs.trashed).toContain('assets/bild.png')
+    expect(session.snapshot().tree.children.some((node) => node.name === 'Meine Arbeit')).toBe(
+      false,
+    )
   })
 })

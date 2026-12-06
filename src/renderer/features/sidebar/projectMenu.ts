@@ -4,6 +4,7 @@ import { formatNumber } from '../../lib/format'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { exporting } from '../export/export.svelte'
 import { pandoc } from '../pandoc/pandoc.svelte'
+import { importer } from '../import/importer.svelte'
 import { backup } from '../history/backup.svelte'
 import { history } from '../history/history.svelte'
 import { settings } from '../settings/settings.svelte'
@@ -54,6 +55,11 @@ export function projectMenuItems(): MenuItem[] {
       icon: 'file-export',
       label: i18n.t('project.exportPandoc'),
       onselect: () => void pandoc.show(),
+    },
+    {
+      icon: 'file-import',
+      label: i18n.t('import.menu'),
+      onselect: () => void importer.show(),
     },
     {
       icon: 'history',

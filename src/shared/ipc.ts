@@ -34,6 +34,7 @@ import {
   templateFileSchema,
 } from './templates'
 import { synonymRequestSchema, synonymResultSchema } from './thesaurus'
+import { importRequestSchema, importResultSchema } from './import'
 import { backupFileSchema, backupResultSchema, backupStatusSchema } from './backup'
 import { versionFileSchema, versionSchema } from './history'
 import { conflictChoiceSchema, conflictComparisonSchema, conflictCopySchema } from './conflicts'
@@ -265,6 +266,12 @@ export const ipc = {
     openExternal: defineInvoke(
       'app:open-external',
       z.object({ url: z.string().max(2000) }).strict(),
+      empty,
+    ),
+    /** Puts a text on the system's clipboard (the page itself may not: every permission is refused). */
+    copyText: defineInvoke(
+      'app:copy-text',
+      z.object({ text: z.string().max(200_000) }).strict(),
       empty,
     ),
     /**
@@ -649,6 +656,13 @@ export const ipc = {
     ),
     /** Asks where to save, then exports the project through Pandoc. */
     run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),
+  },
+  importing: {
+    /**
+     * Asks for a Markdown, LaTeX or Word file and brings it into the open project as a new group,
+     * through Pandoc. A version of the project is taken first.
+     */
+    run: defineInvoke('import:run', importRequestSchema, importResultSchema),
   },
   export: {
     /** What the export dialog shows: the templates, the styles, the profile in use, and what is open in the sheets (with `selection`, in those). */

@@ -16,6 +16,8 @@
   import ExportDialog from './features/export/ExportDialog.svelte'
   import PandocDialog from './features/pandoc/PandocDialog.svelte'
   import { pandoc } from './features/pandoc/pandoc.svelte'
+  import ImportDialog from './features/import/ImportDialog.svelte'
+  import { importer } from './features/import/importer.svelte'
   import { headingNumbering } from './features/export/numbering.svelte'
   import { backup } from './features/history/backup.svelte'
   import HistoryDialog from './features/history/HistoryDialog.svelte'
@@ -109,6 +111,7 @@
 <Dialogs />
 <Guarded onfail={() => void exporting.close()}><ExportDialog /></Guarded>
 <Guarded onfail={() => pandoc.close()}><PandocDialog /></Guarded>
+<Guarded onfail={() => importer.close()}><ImportDialog /></Guarded>
 <Guarded onfail={() => history.close()}><HistoryDialog /></Guarded>
 <Guarded onfail={() => conflicts.close()}><ConflictsDialog /></Guarded>
 <Guarded><SynonymDialog /></Guarded>

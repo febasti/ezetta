@@ -30,7 +30,7 @@ import { scanFigures } from '../typst/figures'
 import { scanTargets } from '../typst/targets'
 import { parseTypst } from '../typst/parser'
 import { assetFileName, ASSETS_DIR, imageTypeOf, MAX_ASSET_BYTES } from './assets'
-import { defaultManifest, parseManifest, serializeManifest } from './manifest'
+import { DEFAULT_BIBLIOGRAPHY, defaultManifest, parseManifest, serializeManifest } from './manifest'
 import { DATE_PATTERN, titeleiImage, titeleiLines } from './manifest'
 import type { Author, ItemSettings, Manifest, TiteleiFields } from './manifest'
 import { addEntry, moveEntry, patchItem, removeEntry, withOrder } from './operations'
@@ -74,6 +74,12 @@ import type { SearchOptions } from '../search/search'
 import { inlineSearch, needsLimit, SLOW, SUPERSEDED } from '../search/job'
 import type { SearchEngine } from '../search/job'
 import type { SheetHits } from '../search/sheets'
+import { ABSTRACT_SHEET, fillPlaceholders, formulaText, imageText } from '../import/convert'
+import { NO_SHEET } from '../import/problems'
+import type { ConvertedDocument } from '../import/convert'
+import type { ImportProblem } from '../import/problems'
+import { mergeWorks } from '../import/works'
+import type { CslItem } from '../bib/csl'
 
 export type OpErrorCode =
   | 'not_a_project'
@@ -98,6 +104,34 @@ export interface OpError {
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: OpError }
+
+/** An imported document and what the main process made of its formulas, pictures and works. */
+export interface ImportInput {
+  document: ConvertedDocument
+  /** The group's name: the document's title, or its file's name. */
+  name: string
+  /** Each formula as Typst, or null where Pandoc could not read it. */
+  formulas: readonly (string | null)[]
+  /** Each picture's file, or null where none was found (the main process says why). */
+  images: readonly ({ name: string; bytes: Uint8Array } | null)[]
+  /**
+   * The literature files the document names, as the project keeps them (relative inside the
+   * project, absolute outside), each with the keys it holds.
+   */
+  libraries: readonly { path: string; keys: readonly string[] }[]
+  /** The works the document holds itself (Markdown's `references`, Word's citation fields). */
+  works: readonly CslItem[]
+  /** What the main process found that did not come over (a picture that is missing). */
+  problems: readonly ImportProblem[]
+}
+
+export interface ImportWritten {
+  group: string
+  sheets: string[]
+  /** The Titelei's abstract, when the import wrote it. */
+  abstract: string | null
+  problems: ImportProblem[]
+}
 
 const ok = <T>(value: T): Outcome<T> => ({ ok: true, value })
 const fail = (code: OpErrorCode, message: string): Outcome<never> => ({
@@ -829,6 +863,220 @@ export class ProjectSession {
       this.manifest = addEntry(this.withEffectiveOrder(), parent, name)
       return ok({ path })
     })
+  }
+
+  /** Every label the project's sheets give a target, so an import makes new ones that are free. */
+  targetLabels(): Set<string> {
+    const labels = new Set<string>()
+    for (const stats of this.stats.values())
+      for (const [, label] of stats.targets) if (label !== '') labels.add(label)
+    return labels
+  }
+
+  /**
+   * Brings an imported document into the project (`import/convert.ts`): its sheets as a new group at
+   * the end, its pictures into `assets/` under names no file has there, the literature files it
+   * names into the project's list of them, the works it holds itself into the first literature file
+   * in the project (one is made when there is none), its abstract into the Titelei's slot when that
+   * is empty, and its subtitle, authors and date into the Titelei's fields that are empty. The sheets are written into a hidden folder first and renamed into place; what
+   * was written goes to the trash when something fails.
+   */
+  async importDocument(input: ImportInput): Promise<Outcome<ImportWritten>> {
+    return this.mutate(async () => {
+      const { document } = input
+      const problems: ImportProblem[] = [...document.problems, ...input.problems]
+      const written: string[] = []
+      const hidden = `.ezetta-import-${newSheetName(() => false).slice(2)}`
+      try {
+        // The pictures, each under a name no file in `assets/` has.
+        const taken = await this.fs
+          .readDir(ASSETS_DIR)
+          .then((entries) => entries.map((entry) => entry.name))
+          .catch(() => [] as string[])
+        const paths: (string | null)[] = []
+        for (const [index, file] of input.images.entries()) {
+          const need = document.images[index]
+          const type = file && file.bytes.length <= MAX_ASSET_BYTES ? imageTypeOf(file.bytes) : null
+          if (!file || !need || !type) {
+            if (file && need)
+              problems.push({
+                kind: 'image_type',
+                sheet: need.sheet,
+                line: need.line,
+                detail: need.source,
+              })
+            paths.push(null)
+            continue
+          }
+          const name = assetFileName(file.name, type, taken)
+          taken.push(name)
+          const path = join(ASSETS_DIR, name)
+          await this.fs.writeBytesAtomic(path, file.bytes)
+          written.push(path)
+          paths.push(path)
+        }
+        for (const [index, need] of document.formulas.entries())
+          if ((input.formulas[index] ?? null) === null)
+            problems.push({ kind: 'formula', sheet: need.sheet, line: need.line, detail: need.tex })
+        const fill = (text: string): string =>
+          fillPlaceholders(
+            text,
+            (i) =>
+              document.formulas[i]
+                ? formulaText(document.formulas[i], input.formulas[i] ?? null)
+                : '',
+            (i) => (document.images[i] ? imageText(document.images[i], paths[i] ?? null) : ''),
+          )
+
+        // The abstract goes into the Titelei's slot when it has no sheet, else it leads the group.
+        const sheets = document.sheets.map(fill)
+        let abstract: string | null = null
+        if (document.abstract !== null) {
+          const text = fill(document.abstract)
+          if (this.slotFiles.has('abstract')) {
+            // It leads the group: what was said of a sheet is said of the one after it.
+            sheets.unshift(text)
+            for (const problem of problems) if (problem.sheet >= ABSTRACT_SHEET) problem.sheet += 1
+          } else abstract = text
+        }
+        if (sheets.length === 0) sheets.push('')
+
+        // The group, written whole in a hidden folder and then renamed into place.
+        const group = await this.freeGroupName(input.name)
+        await this.fs.mkdir(projectFile(hidden))
+        written.push(projectFile(hidden))
+        const names = new Set<string>()
+        const files: string[] = []
+        for (const text of sheets) {
+          const name = newSheetName((candidate) => names.has(candidate))
+          names.add(name)
+          const file = `${name}${SHEET_EXT}`
+          await this.fs.writeFileAtomic(projectFile(join(hidden, file)), text)
+          files.push(file)
+        }
+        await this.fs.rename(projectFile(hidden), projectFile(group))
+        written.pop()
+        written.push(projectFile(group))
+        let manifest = addEntry(this.withEffectiveOrder(), '', group)
+        for (const file of files) manifest = addEntry(manifest, group, file)
+
+        let abstractPath: string | null = null
+        if (abstract !== null) {
+          abstractPath = slotPath('abstract')
+          await this.fs.mkdir(TITELEI_DIR)
+          await this.fs.writeFileAtomic(projectFile(abstractPath), abstract)
+          written.push(projectFile(abstractPath))
+        }
+
+        // The Titelei's fields that are empty.
+        const { meta } = document
+        const titelei = { ...manifest.titelei }
+        if (titelei.subtitle === '' && meta.subtitle !== '') titelei.subtitle = meta.subtitle
+        if (titelei.date === '' && meta.date !== '') titelei.date = meta.date
+        if (titelei.authors.length === 0 && meta.authors.length > 0)
+          titelei.authors = meta.authors.map((a) => ({ name: a.name, affiliation: a.affiliation }))
+        manifest = { ...manifest, titelei }
+
+        // The literature. The files the document names become literature files of the project,
+        // read and watched where they are; the works the document holds itself (Markdown's
+        // `references`, Word's citation fields) go into the first literature file in the project.
+        // A key the project has keeps the project's work: its file comes first.
+        const known = new Set(this.bibliography.library.entries.map((entry) => entry.key))
+        const cited = new Set(document.keys)
+        const keysTaken = new Set<string>()
+        let literature = false
+        for (const named of input.libraries) {
+          if (manifest.project.bibliography.includes(named.path)) continue
+          const allowed =
+            /\.(bib|bibtex|json)$/i.test(named.path) &&
+            (isExternalPath(named.path) || isSafeRelativePath(named.path))
+          if (!allowed) {
+            problems.push({ kind: 'bibliography', sheet: NO_SHEET, line: 0, detail: named.path })
+            continue
+          }
+          manifest = {
+            ...manifest,
+            project: {
+              ...manifest.project,
+              bibliography: [...manifest.project.bibliography, named.path],
+            },
+          }
+          literature = true
+          for (const key of named.keys) if (known.has(key) && cited.has(key)) keysTaken.add(key)
+        }
+        if (input.works.length > 0) {
+          const library =
+            manifest.project.bibliography.find((path) => !isExternalPath(path)) ??
+            DEFAULT_BIBLIOGRAPHY
+          const format = formatOfPath(library) === 'csl-json' ? 'csl-json' : 'bibtex'
+          const before = (await this.fs.exists(library)) ? await this.fs.readFile(library) : ''
+          const merged = mergeWorks(before, format, input.works, known)
+          if (merged === null)
+            problems.push({ kind: 'bibliography', sheet: NO_SHEET, line: 0, detail: library })
+          else {
+            for (const key of merged.taken) keysTaken.add(key)
+            if (merged.text !== null) {
+              await this.fs.writeFileAtomic(library, merged.text)
+              literature = true
+            }
+            if (!manifest.project.bibliography.includes(library)) {
+              manifest = {
+                ...manifest,
+                project: {
+                  ...manifest.project,
+                  bibliography: [...manifest.project.bibliography, library],
+                },
+              }
+              literature = true
+            }
+          }
+        }
+        for (const key of keysTaken)
+          problems.push({ kind: 'key_taken', sheet: NO_SHEET, line: 0, detail: key })
+
+        this.manifest = manifest
+        files.forEach((file, i) => this.remember(join(group, file), sheets[i]!))
+        if (abstractPath !== null && abstract !== null) {
+          this.remember(abstractPath, abstract)
+          this.slotFiles.add('abstract')
+        }
+        if (literature) await this.reloadBibliography()
+        // What is cited and in no literature file, now that the document's files are read too.
+        const found = new Set(this.bibliography.library.entries.map((entry) => entry.key))
+        for (const key of cited)
+          if (!found.has(key))
+            problems.push({ kind: 'citation', sheet: NO_SHEET, line: 0, detail: key })
+        return ok({
+          group,
+          sheets: files.map((file) => join(group, file)),
+          abstract: abstractPath,
+          problems,
+        })
+      } catch (cause) {
+        for (const path of written.reverse()) await this.fs.trash(path).catch(() => undefined)
+        throw cause
+      }
+    })
+  }
+
+  /** A name for a new group at the top: the wanted one made safe, with a number when it is taken. */
+  private async freeGroupName(wanted: string): Promise<string> {
+    const base =
+      wanted
+        .replace(/[\\/:*?"<>|]/g, '-')
+        .split('')
+        .filter((c) => c.charCodeAt(0) >= 32)
+        .join('')
+        .replace(/\s+/g, ' ')
+        .replace(/^[.\s]+|[.\s]+$/g, '')
+        .slice(0, 80)
+        .trim() || 'Import'
+    const safe = validateName(base) === null ? base : 'Import'
+    for (let n = 1; ; n += 1) {
+      const name = n === 1 ? safe : `${safe} (${n})`
+      if (!(await this.nameTaken('', name)) && !(await this.nameTaken('', `${name}${SHEET_EXT}`)))
+        return name
+    }
   }
 
   /** Renames a group or sheet. For sheets, `name` is the title without extension. */

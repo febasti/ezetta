@@ -128,6 +128,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     'the export in other formats, with Pandoc',
     /„Mit Pandoc exportieren …“[\s\S]*LaTeX|"Export with Pandoc …"[\s\S]*LaTeX/,
   ],
+  ['the import of Markdown, LaTeX and Word', /„Dokument importieren …“|"Import document …"/],
   [
     "the document's own settings, also on the element pages",
     /„Dokument einrichten“[\s\S]*„Für dieses Dokument“|"Document Setup"[\s\S]*"For this document"/,

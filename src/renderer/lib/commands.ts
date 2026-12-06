@@ -5,6 +5,7 @@ import { editor } from '../features/editor/editorSession.svelte'
 import { split } from '../features/editor/split.svelte'
 import { exporting } from '../features/export/export.svelte'
 import { pandoc } from '../features/pandoc/pandoc.svelte'
+import { importer } from '../features/import/importer.svelte'
 import { history } from '../features/history/history.svelte'
 import { settings } from '../features/settings/settings.svelte'
 import { search } from '../features/editor/search.svelte'
@@ -233,6 +234,12 @@ function defaultCommands(): Command[] {
       label: () => i18n.t('project.exportPandoc'),
       available: hasProject,
       run: () => void pandoc.show(),
+    },
+    {
+      id: 'importDocument',
+      label: () => i18n.t('import.menu'),
+      available: hasProject,
+      run: () => void importer.show(),
     },
     {
       id: 'titelei',

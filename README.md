@@ -18,10 +18,11 @@ Ezetta is in active development, and its first release (0.9) is a pre-release: e
 - **PDF export** with twenty-five bundled templates and a template editor with a live preview. The templates range from a monograph, a journal article and a technical report to a novel, a manual and designs after typographers such as Bodoni, Tschichold and Tufte; their typefaces come with the app, so a document looks the same on every computer. Any font installed on the computer can be used as well, with only the weights and styles it has offered. Every template is drawn for A4, and the paper is the document's choice: a template sets its margins as shares of the page, so the text keeps its place on another paper. Sheets chosen in the sidebar can be exported on their own, with the numbers they have in the whole document.
 - **Any Typst template.** A template from [Typst Universe](https://typst.app/universe) or from a folder (a university's, a journal's) is added to the templates and set up in its own main file, with the pages beside it. The project can also be saved as a plain Typst project, a folder that compiles without the app. Typst fetches the packages such a template needs from the internet; nothing else in the app uses the network.
 - **Word, LaTeX, Markdown, HTML and EPUB** through [Pandoc](https://pandoc.org), which the writer installs: the text and its structure with figures, tables, formulas, cross-references, citations and the list of works. In Word, HTML and EPUB the citations are in the project's citation style, the same text as in the PDF. LaTeX and Markdown keep citations as keys and count headings, figures and formulas themselves, so they can be worked on further.
+- **Import of Markdown, LaTeX and Word**, also through Pandoc: a document comes into the project as a new group, divided into sheets at its headings, with its pictures, formulas, footnotes, comments and citations; the literature file it names becomes one of the project's literature files, read where it is, and the app lists what did not come over as it was.
 
 ## Download
 
-The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, LanguageTool, a Java runtime and the thesaurus files), which is why they are about 260 MB. Nothing else has to be installed; only the export to formats other than PDF needs [Pandoc](https://pandoc.org) 3.6.4 or newer on the computer.
+The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, LanguageTool, a Java runtime and the thesaurus files), which is why they are about 260 MB. Nothing else has to be installed; only the export to formats other than PDF and the import of documents need [Pandoc](https://pandoc.org) 3.6.4 or newer on the computer.
 
 | System               | File                               |
 | -------------------- | ---------------------------------- |
@@ -75,7 +76,7 @@ npm install
 npm run dev
 ```
 
-Formulas and the export need [Typst](https://github.com/typst/typst) 0.15.1 (`brew install typst`). Spelling, grammar and synonyms need Java and the files that `npm run fetch:dev-data` downloads. The export to other formats needs [Pandoc](https://pandoc.org) 3.6.4 or newer (`brew install pandoc`); its tests are skipped without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the details, every command, and how the code is organised.
+Formulas and the export need [Typst](https://github.com/typst/typst) 0.15.1 (`brew install typst`). Spelling, grammar and synonyms need Java and the files that `npm run fetch:dev-data` downloads. The export to other formats and the import need [Pandoc](https://pandoc.org) 3.6.4 or newer (`brew install pandoc`); their tests are skipped without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the details, every command, and how the code is organised.
 
 ## Documentation
 
