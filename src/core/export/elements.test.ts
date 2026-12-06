@@ -12,7 +12,7 @@ import {
   isShown,
 } from './elements'
 import { elementFont } from './fonts'
-import { checkValue, parseStyle, resolveStyle, styleToTypst } from './style'
+import { checkValue, paletteColors, parseStyle, resolveStyle, styleToTypst } from './style'
 import { checkBinding } from './profile'
 
 describe('the element registry', () => {
@@ -113,6 +113,22 @@ describe('the palette', () => {
     })
     expect(problems.map((p) => p.where).sort()).toEqual(['link.color', 'palette.accent'])
     expect(style['palette']!['accent']).toBe('#1a56b0')
+  })
+
+  it('has a colour that reads on the accent: white on a dark one, nearly black on a light one', () => {
+    const on = (accent: string): unknown =>
+      resolveStyle({
+        element: { palette: { accent }, title_page_title: { color: 'accent_contrast' } },
+      }).style['title_page_title']!['color']
+    expect(on('#1a56b0')).toBe('#ffffff')
+    expect(on('#000000')).toBe('#ffffff')
+    expect(on('#f5d000')).toBe('#1a1a1a')
+    expect(on('#ffffff')).toBe('#1a1a1a')
+    expect(paletteColors({ accent: '#1a56b0', accent_secondary: '#666666' })).toEqual({
+      accent: '#1a56b0',
+      accent_secondary: '#666666',
+      accent_contrast: '#ffffff',
+    })
   })
 
   it('is part of the style that goes to the compiler as hex, never as a name', () => {

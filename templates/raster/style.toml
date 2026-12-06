@@ -180,6 +180,12 @@ fill = "#ffd6da"
 [element.title_page]
 space_above = "0cm"
 
+[element.title_page_image]
+align = "left"
+
+[element.title_page_head]
+align = "left"
+
 [element.title_page_title]
 size = "3.6em"
 weight = "bold"
@@ -193,6 +199,9 @@ color = "accent"
 align = "left"
 above = "0.6em"
 
+[element.title_page_mark]
+align = "left"
+
 [element.title_page_author]
 size = "1em"
 weight = "semibold"
@@ -204,3 +213,6 @@ size = "0.9em"
 color = "accent_secondary"
 align = "left"
 above = "1em"
+
+[element.title_page_foot]
+align = "left"

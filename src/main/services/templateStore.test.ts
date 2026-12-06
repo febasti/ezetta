@@ -167,6 +167,28 @@ describe('the writer’s own templates', () => {
     })
   })
 
+  it('changes several values in one write, and none when one of them does not fit', async () => {
+    const id = await store().create('essay', 'Meine')
+    await store().set(id, 'title_page', 'padding', '2%')
+    const overrides = await store().setMany(id, [
+      { element: 'title_page', prop: 'fill', value: 'accent' },
+      { element: 'title_page', prop: 'padding', value: null },
+      { element: 'title_page_title', prop: 'color', value: 'accent_contrast' },
+    ])
+    expect(overrides).toEqual({
+      title_page: { fill: 'accent' },
+      title_page_title: { color: 'accent_contrast' },
+    })
+    await expect(
+      store().setMany(id, [
+        { element: 'title_page', prop: 'fill', value: null },
+        { element: 'title_page', prop: 'padding', value: '1em); #x(' },
+      ]),
+    ).rejects.toMatchObject({ code: 'invalid_request' })
+    expect((await store().get(id)).overrides).toEqual(overrides)
+    await expect(store().setMany('essay', [])).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
   it('refuses a value that is not valid, and a change to a bundled template', async () => {
     const id = await store().create('essay', 'Meine')
     await expect(store().set(id, 'body', 'size', '1em); #x(')).rejects.toMatchObject({

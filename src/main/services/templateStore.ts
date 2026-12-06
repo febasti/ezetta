@@ -9,11 +9,12 @@ import {
   fontFileName,
   parseCustom,
   newTemplateId,
+  applyChanges,
   parseSets,
   setValueForAll,
   setsToToml,
 } from '@core/export/custom'
-import type { OptionOverride, Sets } from '@core/export/custom'
+import type { OptionOverride, Sets, ValueChange } from '@core/export/custom'
 import type { TemplateOption } from '@core/export/template'
 import type { FontFamily } from '@core/export/fonts'
 import {
@@ -141,6 +142,8 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
   rename(id: string, name: string): Promise<void>
   remove(id: string): Promise<void>
   set(id: string, element: string, prop: string, value: string | boolean | null): Promise<Sets>
+  /** Sets several values in one write; nothing is written when one of them does not fit. */
+  setMany(id: string, changes: readonly ValueChange[]): Promise<Sets>
   /** Writes the template as one file where the writer says (its values, no fonts); null when they cancel. */
   exportFile(
     id: string,
@@ -551,6 +554,14 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       await writeFileAtomic(join(folder(id), 'style.toml'), setsToToml(result.sets))
       return result.sets
     },
+
+    async setMany(id, changes) {
+      const template = await custom(id)
+      const result = applyChanges(template.custom!.overrides, changes)
+      if (!result.ok) throw new IpcFailure('invalid_request', result.message)
+      await writeFileAtomic(join(folder(id), 'style.toml'), setsToToml(result.sets))
+      return result.sets
+    },
   }
 
   return {
@@ -559,6 +570,7 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     rename: (...args) => exclusive(() => methods.rename(...args)),
     remove: (...args) => exclusive(() => methods.remove(...args)),
     set: (...args) => exclusive(() => methods.set(...args)),
+    setMany: (...args) => exclusive(() => methods.setMany(...args)),
     setOption: (...args) => exclusive(() => methods.setOption(...args)),
     importFile: (...args) => exclusive(() => methods.importFile(...args)),
     addTypst: (...args) => exclusive(() => methods.addTypst(...args)),

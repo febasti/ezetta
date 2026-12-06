@@ -1380,7 +1380,8 @@
     // A picture (a seal, a logo): as wide as the template says, a share of the text's width.
     if meta.at("image", default: none) != none {
       let c = style.title_page_image
-      entries.push(entry(c, image(meta.image, width: c.width), none, gap: c.above))
+      // In a box: the rule that centres and frames the figures' pictures does not reach it.
+      entries.push(entry(c, box(image(meta.image, width: c.width)), none, gap: c.above))
     }
     if meta.at("head", default: ()).len() > 0 {
       entries.push(words(style.title_page_head, meta.head.join(linebreak()), gap: style.title_page_head.above))
@@ -1440,29 +1441,46 @@
         calc.min(room.width, calc.max(..entries.filter(p => p.plain != none).map(p => measure(width: room.width, p.plain).width)) + 0.01pt)
       }
       let across = if tp.text_block == "full" { left } else { align-of(tp.text_block) }
-      let stack-of(zone, lead: 0pt) = {
+      // The spaces (the one over the top, the one under the bottom, those between two parts) are
+      // `share` of what they say: less than all where the text would not fit the box otherwise.
+      let stack-of(zone, lead: 0pt, share: 1) = {
         let mine = entries.filter(p => p.zone == zone)
         if mine.len() == 0 { none } else {
           block(width: width, {
-            if lead != 0pt { v(lead) }
+            if lead != 0pt { v(lead * share) }
             for (i, p) in mine.enumerate() {
-              if i > 0 and p.gap != none { v(down(p.gap)) }
+              if i > 0 and p.gap != none { v(down(p.gap) * share) }
               p.body
             }
           })
         }
       }
-      let (top-part, middle-part, bottom-part) = (stack-of("top", lead: down(tp.space_above)), stack-of("middle"), stack-of("bottom"))
+      let zones(share) = (stack-of("top", lead: down(tp.space_above), share: share), stack-of("middle", share: share), stack-of("bottom", share: share))
       let high(it) = if it == none { 0pt } else { measure(it).height }
-      let below = calc.max(0pt, down(tp.space_below))
+      let below-all = calc.max(0pt, down(tp.space_below))
+      // Two places that have text keep at least this much between them.
+      let apart = 1.5em.to-absolute()
+      let gaps = apart * calc.max(0, zones(1).filter(z => z != none).len() - 1)
+      let need(share) = zones(share).map(high).sum() + below-all * share + gaps
+      // The spaces give way before the box grows: as far as they must, and no further than nothing.
+      let share = if need(1) <= room.height { 1 } else {
+        let spaces = need(1) - need(0)
+        if spaces <= 0pt { 1 } else { calc.clamp((room.height - need(0)) / spaces, 0, 1) }
+      }
+      let (top-part, middle-part, bottom-part) = zones(share)
+      let below = below-all * share
       // The box holds its text: where the text is higher than the box, the box grows downwards.
-      let height = calc.max(room.height, high(top-part) + high(middle-part) + high(bottom-part) + below)
+      let height = calc.max(room.height, need(share))
       // The middle is the middle of the box, as far as the top and the bottom leave it room there.
+      let top-end = if top-part == none { 0pt } else { high(top-part) + apart }
+      let bottom-start = height - below - if bottom-part == none { 0pt } else { high(bottom-part) + apart }
       let middle-at = calc.min(
-        calc.max((height - high(middle-part)) / 2, high(top-part)),
-        calc.max(height - below - high(bottom-part) - high(middle-part), high(top-part)),
+        calc.max((height - high(middle-part)) / 2, top-end),
+        calc.max(bottom-start - high(middle-part), top-end),
       )
       block(width: 100%, height: height + inset-top + inset-bottom, fill: tp.fill, breakable: false, {
+        // The mark says how much of the spaces there is, and whether the box had to grow: it is not drawn.
+        [#metadata((share: share, grown: height > room.height + 0.5pt)) <ezetta-title-box>]
         if lined {
           place(dx: weight / 2, dy: weight / 2, rect(
             width: 100% - weight,

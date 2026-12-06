@@ -19,7 +19,7 @@ Besides the templates that come with the program, Ezetta takes Typst templates t
 
 == Title page and front matter <sec-titlepage>
 
-The title page prints what is in the front matter: title, subtitle, authors with their institution, date and version. The dedication, the abstract and the preface stand before the table of contents. If an author is missing, the export tells you beforehand. For the title page alone you can also enter a few lines above the title and at the foot of the page in the front matter, such as the university and the kind of work, and choose a picture. Without a title page, the title, the authors and the abstract stand above the text.
+The title page prints what is in the front matter: title, subtitle, authors with their institution, date and version. The dedication, the abstract and the preface stand before the table of contents. If an author is missing, the export tells you beforehand. For the title page alone you can also enter a few lines above the title and at the foot of the page in the front matter, such as the university and the kind of work, and choose a picture. Without a title page, the title, the authors and the abstract stand above the text. How the title page looks is up to the template. To start from, it has ten ready layouts under "Layout", such as one with a frame, one with the right half in colour, or one with everything at the bottom left. A click sets one, and you change it further like any other value.
 
 == What is still open <sec-still-open>
 

@@ -338,6 +338,7 @@ export function createHandlers({
       set: async ({ id, element, prop, value }) => ({
         overrides: await templates.set(id, element, prop, value),
       }),
+      setMany: async ({ id, changes }) => ({ overrides: await templates.setMany(id, changes) }),
     },
     history: {
       list: ({ limit }) => host.versions(limit),

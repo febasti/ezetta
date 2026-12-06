@@ -2029,9 +2029,18 @@ describe.skipIf(!installed || !pinned)('the box of the title page', () => {
     expect(right.box.right - reach(right.svg)).toBeLessThan(30)
   })
 
-  it('holds its text: a box too low for it grows downwards', async () => {
-    const { svg, box } = await titled('box-grows', {
+  it('holds its text: the spaces give way first, and a box too low for the text grows downwards', async () => {
+    // The space over the text is more than the box has: it gives way, and the box stays as it is.
+    const spaced = await titled('box-spaces', {
       title_page: { fill: GROUND, margin_top: '40%', margin_bottom: '40%', space_above: '8cm' },
+    })
+    const kept = edges(spaced.svg)
+    expect(kept.top).toBeCloseTo(spaced.box.top, 1)
+    expect(kept.bottom).toBeCloseTo(spaced.box.bottom, 1)
+    expect(textLines(spaced.svg).at(-1)!.y).toBeLessThan(kept.bottom)
+    // The text alone is higher than the box: it grows.
+    const { svg, box } = await titled('box-grows', {
+      title_page: { fill: GROUND, margin_top: '40%', margin_bottom: '40%', padding: '2.5cm' },
     })
     const ground = edges(svg)
     expect(ground.top).toBeCloseTo(box.top, 1)

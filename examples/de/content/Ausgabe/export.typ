@@ -19,7 +19,7 @@ Neben den mitgelieferten Vorlagen nimmt Ezetta auch Typst-Vorlagen, die nicht f�
 
 == Titelseite und Titelei <sec-titelseite>
 
-Die Titelseite druckt, was in der Titelei steht: Titel, Untertitel, Autoren mit ihrer Einrichtung, Datum und Version. Die Widmung, das Abstract und das Vorwort stehen vor dem Inhaltsverzeichnis. Fehlt ein Autor, sagt dir der Export es vorher. Für die Titelseite allein kannst du in der Titelei noch ein paar Zeilen über dem Titel und am Fuß der Seite eintragen, etwa die Universität und die Art der Arbeit, und ein Bild wählen. Ohne Titelseite stehen Titel, Autoren und Abstract über dem Text.
+Die Titelseite druckt, was in der Titelei steht: Titel, Untertitel, Autoren mit ihrer Einrichtung, Datum und Version. Die Widmung, das Abstract und das Vorwort stehen vor dem Inhaltsverzeichnis. Fehlt ein Autor, sagt dir der Export es vorher. Für die Titelseite allein kannst du in der Titelei noch ein paar Zeilen über dem Titel und am Fuß der Seite eintragen, etwa die Universität und die Art der Arbeit, und ein Bild wählen. Ohne Titelseite stehen Titel, Autoren und Abstract über dem Text. Wie die Titelseite aussieht, sagt die Vorlage. Zum Anfangen hat sie unter „Aufbau“ zehn fertige Anordnungen, etwa mit einem Rahmen, mit einer Farbfläche auf der rechten Hälfte oder mit allem unten links. Ein Klick setzt eine davon, und du änderst sie weiter wie jeden anderen Wert.
 
 == Was noch offen ist <sec-offene>
 

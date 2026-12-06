@@ -2,11 +2,12 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { mergeSets, parseSets, setsToToml } from '@core/export/custom'
+import { applyChanges, mergeSets, parseSets, setsToToml } from '@core/export/custom'
 import type { Sets } from '@core/export/custom'
 import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
 import { resolveOptions } from '@core/export/template'
+import { TITLE_LAYOUTS, layoutChanges } from '@core/export/titleLayouts'
 import { ProjectSession } from '@core/project/session'
 import { bundledCiteStyle, loadTemplates, spawnEvaluator } from './exporter'
 import { findTypst } from './mathRenderer'
@@ -35,7 +36,21 @@ interface Asked {
   titles: { kind: string; date: string; page: number }[]
   /** The page of each chapter's heading. */
   chapters: number[]
+  /** The mark of the title page's box: how much of its spaces there is, and whether it grew. */
+  box: { share: number; grown: boolean }[]
 }
+
+/** Every part a title page can have: lines above the title, a subtitle, a picture, the lines at the foot. */
+const EVERY_PART = {
+  subtitle: 'Wie drei Häuser ihre Bestände ordnen',
+  authors: [{ name: 'Erika Mustermann', affiliation: 'Universität Beispielstadt' }],
+  version: '2.1',
+  head: 'Universität Beispielstadt\nInstitut für Geschichte',
+  foot: 'Masterarbeit\nBetreut von Prof. Dr. Max Mustermann',
+  image: 'assets/siegel.svg',
+}
+const SEAL =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="90" fill="#777"/></svg>'
 
 /** Compiles a project with a template and asks the document where things stand. */
 async function set(given: {
@@ -44,19 +59,28 @@ async function set(given: {
   options?: Record<string, string | boolean>
   sets?: Sets
   date?: string
+  /** The title page with every part it can have, and this title. */
+  everyPart?: string
 }): Promise<Asked> {
   dir = await mkdtemp(join(tmpdir(), 'ez-title-'))
   const root = join(dir, 'Arbeit')
   await mkdir(root, { recursive: true })
   const fs = createRootedFs(root, () => Promise.resolve())
-  const created = await ProjectSession.create(fs, 'Meine Arbeit', given.language ?? 'de')
+  const created = await ProjectSession.create(
+    fs,
+    given.everyPart ?? 'Meine Arbeit',
+    given.language ?? 'de',
+  )
   if (!created.ok) throw new Error('no project')
   await mkdir(join(root, 'content'), { recursive: true })
   await writeFile(join(root, 'content', 'text.typ'), SHEET)
+  await mkdir(join(root, 'assets'), { recursive: true })
+  await writeFile(join(root, 'assets', 'siegel.svg'), SEAL)
   const session = await ProjectSession.open(fs)
   if (!session.ok) throw new Error('not opened')
   const fields = await session.value.setTitelei({
     authors: [{ name: 'A. Autor', affiliation: '' }],
+    ...(given.everyPart ? EVERY_PART : {}),
     date: given.date ?? '2026-12-01',
   })
   if (!fields.ok) throw new Error('no title page fields')
@@ -92,6 +116,7 @@ async function set(given: {
       'query(<ezetta-title>).map(m => (kind: m.value.kind, date: m.value.date, page: m.location().page()))',
     ),
     chapters: await ask('query(heading.where(level: 1)).map(h => h.location().page())'),
+    box: await ask('query(<ezetta-title-box>).map(m => m.value)'),
   }
 }
 
@@ -151,4 +176,44 @@ describe.skipIf(!installed)('the title of a document, with the real Typst compil
       expect(head.titles).toMatchObject([{ kind: 'head', date: '1. Dezember 2026' }])
     },
   )
+})
+
+describe.skipIf(!installed)('the layouts of the title page, with the real Typst compiler', () => {
+  it(
+    'hold every part of a title page in the box, on templates centred and flush left',
+    { timeout: 120_000 },
+    async () => {
+      for (const template of ['monographie', 'klartext', 'bauhaus']) {
+        const { templates } = await loadTemplates(TEMPLATES)
+        const style = templates
+          .find((t) => t.info.id === template)!
+          .files.find((f) => f.path === 'style.toml')!.content
+        const base = parseSets(style)
+        for (const layout of TITLE_LAYOUTS) {
+          const own = applyChanges({}, layoutChanges(layout.id, base, {}))
+          if (!own.ok) throw new Error(own.message)
+          const asked = await set({
+            template,
+            sets: own.sets,
+            everyPart: 'Die Ordnung der Dinge im Archiv',
+          })
+          expect({ template, layout: layout.id, grown: asked.box[0]?.grown }).toEqual({
+            template,
+            layout: layout.id,
+            grown: false,
+          })
+        }
+      }
+    },
+  )
+
+  it('let the spaces give way before the box grows', { timeout: 60_000 }, async () => {
+    // Bauhaus sets a third of the page over the title: with every part it is less.
+    const own = await set({ template: 'bauhaus', everyPart: 'Die Ordnung der Dinge im Archiv' })
+    expect(own.box).toHaveLength(1)
+    expect(own.box[0]!.share).toBeLessThan(1)
+    expect(own.box[0]!.grown).toBe(false)
+    const plain = await set({ template: 'bauhaus' })
+    expect(plain.box[0]).toEqual({ share: 1, grown: false })
+  })
 })

@@ -100,6 +100,27 @@ export function setValue(
   return { ok: true, sets: next }
 }
 
+/** One value to set; null takes it back to what the base says. */
+export interface ValueChange {
+  element: string
+  prop: string
+  value: string | boolean | null
+}
+
+/** `sets` with the changes made, one after another. A change that does not fit is refused, and nothing is changed. */
+export function applyChanges(
+  sets: Sets,
+  changes: readonly ValueChange[],
+): { ok: true; sets: Sets } | { ok: false; message: string } {
+  let next = sets
+  for (const { element, prop, value } of changes) {
+    const result = setValue(next, element, prop, value)
+    if (!result.ok) return result
+    next = result.sets
+  }
+  return { ok: true, sets: next }
+}
+
 /**
  * A value set on an element that stands for others as a whole ("Alle Überschriften"): it is set
  * there, and on every one of them that sets the property itself (in the base or in the writer's

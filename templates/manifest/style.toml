@@ -198,6 +198,12 @@ fill = "#ffe94d"
 [element.title_page]
 space_above = "0cm"
 
+[element.title_page_image]
+align = "left"
+
+[element.title_page_head]
+align = "left"
+
 [element.title_page_title]
 font = "Anton"
 size = "5.6em"
@@ -212,6 +218,9 @@ weight = "light"
 align = "left"
 above = "0.4em"
 
+[element.title_page_mark]
+align = "left"
+
 [element.title_page_author]
 font = "Anton"
 size = "1.3em"
@@ -225,3 +234,6 @@ size = "0.95em"
 color = "accent_secondary"
 align = "left"
 above = "0.8em"
+
+[element.title_page_foot]
+align = "left"

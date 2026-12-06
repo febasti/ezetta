@@ -1,6 +1,6 @@
 import type { z } from 'zod'
-import { mergeSets, setValueForAll } from '@core/export/custom'
-import type { Sets } from '@core/export/custom'
+import { applyChanges, mergeSets, setValueForAll } from '@core/export/custom'
+import type { Sets, ValueChange } from '@core/export/custom'
 import { withPage } from '@core/export/page'
 import { resolveStyle } from '@core/export/style'
 import { fontProblems } from '@core/export/fonts'
@@ -566,12 +566,32 @@ class ExportStore {
       return
     }
     this.refused = null
-    if (this.writes === 0 && this.detail?.id === detail.id)
-      this.detail = { ...this.detail, overrides: result.overrides }
+    this.written(detail.id, result.overrides)
+  }
+
+  /** Sets several values of the shown template in one write (a layout of the title page); `null` takes one back. */
+  async setMany(changes: ValueChange[]): Promise<void> {
+    const detail = this.detail
+    if (!detail || detail.builtin) return
+    const optimistic = applyChanges(detail.overrides, changes)
+    if (optimistic.ok) this.detail = { ...detail, overrides: optimistic.sets }
+    this.writes += 1
+    const result = await call(window.api.templates.setMany({ id: detail.id, changes }))
+    this.writes -= 1
+    if (!result) {
+      if (this.writes === 0 && this.detail?.id === detail.id) await this.refreshDetail(detail.id)
+      return
+    }
+    this.written(detail.id, result.overrides)
+  }
+
+  /** What was written: taken once no other change is still on its way; the pages and the template's picture follow. */
+  private written(id: string, overrides: Sets): void {
+    if (this.writes === 0 && this.detail?.id === id) this.detail = { ...this.detail, overrides }
     this.refreshPreview()
     // The template's picture follows, after the same pause.
     clearTimeout(this.thumbTimer)
-    this.thumbTimer = setTimeout(() => void this.loadThumbnails(detail.id), REFRESH_PAUSE_MS)
+    this.thumbTimer = setTimeout(() => void this.loadThumbnails(id), REFRESH_PAUSE_MS)
   }
 
   /** Asks where to save, and exports. */

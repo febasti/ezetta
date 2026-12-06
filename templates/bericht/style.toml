@@ -157,6 +157,12 @@ fill = "#ffe680"
 [element.title_page]
 space_above = "25%"
 
+[element.title_page_image]
+align = "left"
+
+[element.title_page_head]
+align = "left"
+
 [element.title_page_title]
 font = "DejaVu Sans Mono"
 size = "2.2em"
@@ -169,6 +175,9 @@ align = "left"
 color = "accent_secondary"
 above = "1em"
 
+[element.title_page_mark]
+align = "left"
+
 [element.title_page_author]
 size = "1.1em"
 align = "left"
@@ -179,3 +188,6 @@ size = "0.9em"
 align = "left"
 color = "accent_secondary"
 above = "0.8em"
+
+[element.title_page_foot]
+align = "left"

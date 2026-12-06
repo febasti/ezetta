@@ -813,6 +813,27 @@ export const ipc = {
         .strict(),
       z.object({ overrides: setsSchema }).strict(),
     ),
+    /** Sets several values in one write (a layout of the title page); `null` takes one back. */
+    setMany: defineInvoke(
+      'templates:set-many',
+      z
+        .object({
+          id: z.string().max(60),
+          changes: z
+            .array(
+              z
+                .object({
+                  element: z.string().max(60),
+                  prop: z.string().max(60),
+                  value: z.union([z.string().max(200), z.boolean(), z.null()]),
+                })
+                .strict(),
+            )
+            .max(400),
+        })
+        .strict(),
+      z.object({ overrides: setsSchema }).strict(),
+    ),
   },
   history: {
     /** The newest versions of the project first, and whether they are being taken. */

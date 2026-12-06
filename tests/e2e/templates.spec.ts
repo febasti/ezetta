@@ -1451,7 +1451,7 @@ test('a colour can name a colour of the palette, and follows it when the palette
     const tone = (name: string) =>
       editor(page)
         .getByRole('group', { name: 'Farbe aus der Palette' })
-        .getByRole('button', { name })
+        .getByRole('button', { name, exact: true })
     await swatch.click()
     await tone('Akzentfarbe').click()
     await expect.poll(toml).toContain('color = "accent"')
@@ -1664,6 +1664,59 @@ test('the title page stands in a box with a ground and lines, and each part at i
     await expect.poll(toml).toMatch(/\[element\.title_page_author\][^[]*zone = "bottom"/)
     await expect(properties.locator('.figure .zone.bottom .bar')).toHaveCount(1)
     await expect(properties.locator('.figure .zone.top .bar')).toHaveCount(3)
+
+    // The pages are set with it.
+    await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
+    await expect(editor(page).getByRole('alert')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the title page has layouts to start from: a click sets one, another replaces it, and it can be undone', async () => {
+  const { app, page } = await open()
+  try {
+    await openEditor(page)
+    await choose(page, 'Titelseite')
+    const layouts = editor(page).getByRole('radiogroup', { name: 'Aufbau der Titelseite' })
+    const layout = (name: string) => layouts.getByRole('radio', { name, exact: true })
+    // A bundled template shows them, has its own, and cannot be given another.
+    await expect(layouts.getByRole('radio')).toHaveCount(10)
+    await expect(layout('Wie die Vorlage')).toBeChecked()
+    await expect(layout('Rahmen')).toBeDisabled()
+
+    await makeCopy(page, 'Aufbau')
+    const toml = () => readFile(style('aufbau'), 'utf8').catch(() => '')
+    const properties = editor(page).locator('.columns > .properties')
+    await layout('Farbfläche rechts').click()
+    await expect(layout('Farbfläche rechts')).toBeChecked()
+    await expect.poll(toml).toMatch(/\[element\.title_page\][^[]*margin_inside = "50%"/)
+    await expect.poll(toml).toMatch(/\[element\.title_page_title\][^[]*color = "accent_contrast"/)
+    // The values below are the layout's.
+    await expect(properties.locator('#prop-title_page-margin_inside')).toHaveValue('50')
+
+    // Another layout takes its place: nothing of the first stays.
+    await layout('Rahmen').click()
+    await expect.poll(toml).not.toContain('accent_contrast')
+    await expect.poll(toml).toMatch(/\[element\.title_page\][^[]*border_top = true/)
+    await expect.poll(toml).not.toContain('margin_inside = "50%"')
+
+    // "Rückgängig" brings the one before back, and is gone then.
+    const undo = properties.getByRole('button', { name: 'Rückgängig', exact: true })
+    await undo.click()
+    await expect.poll(toml).toContain('accent_contrast')
+    await expect(layout('Farbfläche rechts')).toBeChecked()
+    await expect(undo).toHaveCount(0)
+
+    // A value changed by hand is no layout's.
+    await layout('Unten links').click()
+    await expect(undo).toBeVisible()
+    const padding = properties.locator('#prop-title_page-padding')
+    await padding.fill('3%')
+    await padding.press('Tab')
+    await expect.poll(toml).toMatch(/\[element\.title_page\][^[]*padding = "3%"/)
+    await expect(layouts.getByRole('radio', { checked: true })).toHaveCount(0)
+    await expect(undo).toHaveCount(0)
 
     // The pages are set with it.
     await expect(editor(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
@@ -1988,7 +2041,9 @@ test('links and cross-references have a colour, a weight, italics and a backgrou
     // It opens the colours: the palette's by name, plain ones, any colour, and its value.
     const swatch = panel.locator('#prop-link-color')
     const dot = (name: string) =>
-      row.getByRole('group', { name: 'Farbe aus der Palette' }).getByRole('button', { name })
+      row
+        .getByRole('group', { name: 'Farbe aus der Palette' })
+        .getByRole('button', { name, exact: true })
     await swatch.click()
     await expect(row.getByRole('slider', { name: 'Farbton' })).toBeVisible()
     await dot('Zweitfarbe').click()

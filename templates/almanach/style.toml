@@ -190,6 +190,12 @@ fill = "#f3dca6"
 [element.title_page]
 space_above = "23%"
 
+[element.title_page_image]
+align = "left"
+
+[element.title_page_head]
+align = "left"
+
 [element.title_page_title]
 size = "3.8em"
 weight = "light"
@@ -203,6 +209,9 @@ weight = "light"
 align = "left"
 above = "0.9em"
 
+[element.title_page_mark]
+align = "left"
+
 [element.title_page_author]
 size = "1.05em"
 weight = "semibold"
@@ -214,6 +223,9 @@ size = "0.9em"
 color = "accent_secondary"
 align = "left"
 above = "1.2em"
+
+[element.title_page_foot]
+align = "left"
 
 [element.equation]
 math_font = "libertinus"

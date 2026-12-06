@@ -201,6 +201,12 @@ fill = "#f6c416"
 [element.title_page]
 space_above = "35.5%"
 
+[element.title_page_image]
+align = "left"
+
+[element.title_page_head]
+align = "left"
+
 [element.title_page_title]
 size = "5em"
 weight = "medium"
@@ -213,6 +219,9 @@ size = "1.6em"
 weight = "regular"
 align = "left"
 above = "0.5em"
+
+[element.title_page_mark]
+align = "left"
 
 [element.title_page_author]
 size = "1.05em"
@@ -227,3 +236,6 @@ letter_spacing = "0.12em"
 color = "accent_secondary"
 align = "left"
 above = "1.2em"
+
+[element.title_page_foot]
+align = "left"

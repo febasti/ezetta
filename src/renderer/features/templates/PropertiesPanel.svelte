@@ -13,7 +13,7 @@
     isModifier,
     isShown,
   } from '@core/export/elements'
-  import { COLOR_TOKENS, checkValue } from '@core/export/style'
+  import { COLOR_TOKENS, checkValue, paletteColors } from '@core/export/style'
   import { pageGeometry } from '@core/export/page'
   import { INHERIT } from '@core/export/custom'
   import { headingNumberingOf } from '@core/export/numbering'
@@ -59,6 +59,7 @@
   import EpigraphPage from './EpigraphPage.svelte'
   import DividerPage from './DividerPage.svelte'
   import TitlePage from './TitlePage.svelte'
+  import TitleLayouts from './TitleLayouts.svelte'
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import Section from '../../ui/kit/Section.svelte'
   import Segmented from '../../ui/kit/Segmented.svelte'
@@ -339,7 +340,7 @@
   }
 
   /** The colours of the palette, to show what a colour that names one looks like. */
-  const palette = $derived(editor.resolved['palette'] ?? {})
+  const palette = $derived(paletteColors(editor.resolved['palette'] ?? {}))
   const field = (event: Event): string => (event.currentTarget as HTMLInputElement).value
   /**
    * The elements in the text that take what they leave unset from the text around them (they have
@@ -1003,6 +1004,10 @@
       {/if}
       {#if readOnly}
         <ReadonlyNote />
+      {/if}
+      {#if element.id === 'title_page'}
+        <!-- Layouts to start from, before the values they set. -->
+        <TitleLayouts />
       {/if}
       {#if element.id === 'page_number'}
         <!-- Where the number stands is a place of the header or the footer, set there. -->

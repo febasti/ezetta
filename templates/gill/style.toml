@@ -155,6 +155,12 @@ fill = "#f1e4bd"
 [element.title_page]
 space_above = "14%"
 
+[element.title_page_image]
+align = "left"
+
+[element.title_page_head]
+align = "left"
+
 [element.title_page_title]
 size = "1.5em"
 weight = "regular"
@@ -169,6 +175,9 @@ italic = true
 align = "left"
 above = "0.8em"
 
+[element.title_page_mark]
+align = "left"
+
 [element.title_page_author]
 size = "1em"
 text_case = "upper"
@@ -181,6 +190,9 @@ size = "1em"
 italic = true
 align = "left"
 above = "0.4em"
+
+[element.title_page_foot]
+align = "left"
 
 [element.equation]
 math_font = "libertinus"

@@ -27,9 +27,42 @@ const COLOR = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/
 export const COLOR_TOKENS: readonly { id: string; de: string; en: string }[] = [
   { id: 'accent', de: 'Akzentfarbe', en: 'Accent colour' },
   { id: 'accent_secondary', de: 'Zweitfarbe', en: 'Second colour' },
+  { id: 'accent_contrast', de: 'Kontrast zur Akzentfarbe', en: 'Contrast to the accent' },
 ]
 export const isColorToken = (value: unknown): value is string =>
   typeof value === 'string' && COLOR_TOKENS.some((token) => token.id === value)
+
+/** The light and the dark colour a text on the accent can have. */
+const ON_ACCENT = { light: '#ffffff', dark: '#1a1a1a' }
+
+/** The relative luminance of a colour #rrggbb (WCAG 2). */
+function luminance(hex: string): number {
+  const channel = (at: number): number => {
+    const c = parseInt(hex.slice(at, at + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+}
+
+/**
+ * What the names of colours stand for: the palette's own colours, and the colour a text on the
+ * accent can be read in (white, or nearly black on a light accent), which follows the accent.
+ */
+export function paletteColors(
+  palette: Readonly<Record<string, unknown>>,
+): Record<string, string | null> {
+  const own = (id: string): string | null =>
+    typeof palette[id] === 'string' && COLOR.test(palette[id]) ? palette[id] : null
+  const accent = own('accent')
+  let contrast: string | null = null
+  if (accent !== null) {
+    const lum = luminance(accent)
+    const light = 1.05 / (lum + 0.05)
+    const dark = (lum + 0.05) / (luminance(ON_ACCENT.dark) + 0.05)
+    contrast = light >= dark ? ON_ACCENT.light : ON_ACCENT.dark
+  }
+  return { accent, accent_secondary: own('accent_secondary'), accent_contrast: contrast }
+}
 const FONT = /^[\p{L}\p{N} .,'&+-]{1,80}$/u
 /** A short text the writer types (a word before a number, a title): no code, no markup. */
 const TEXT_VALUE = /^[\p{L}\p{N} .,:;()\-–—'/&]{1,40}$/u
@@ -236,7 +269,7 @@ export function resolveStyle(
   for (const def of ELEMENTS) resolve(def)
   // A colour that names a palette colour becomes that colour (the editor keeps the name to show it).
   if (!options.keepTokens) {
-    const palette = style['palette'] ?? {}
+    const palette = paletteColors(style['palette'] ?? {})
     for (const def of ELEMENTS)
       for (const key of def.props)
         if (PROPS[key]?.type === 'color' && isColorToken(style[def.id]![key]))

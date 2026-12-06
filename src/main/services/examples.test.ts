@@ -90,6 +90,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     /(wie oft es im Dokument vorkommt|how often it occurs in the document)[^\n]*(Pfeile|arrows)/,
   ],
   ['a template saved to a file and loaded', /„Als Datei speichern …“|"Save as file …"/],
+  ['the layouts of the title page', /(unter „Aufbau“ zehn|ten ready layouts under "Layout")/],
   [
     'a project in a synced folder, with its conflicts',
     /(Syncthing)[\s\S]*(„Zwei Fassungen“|"Two versions")/,
