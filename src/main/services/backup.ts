@@ -99,9 +99,12 @@ const SKIPPED_TOP_LEVEL = new Set(['_build', 'node_modules'])
  * that no other computer writes; the notes are no part of a backup and do not count as a change
  * of the project.
  */
-/** Has the system write a file (or, where it can, a folder's list of names) to the disk. */
-async function flushed(path: string): Promise<void> {
-  const handle = await open(path, 'r')
+/**
+ * Has the system write a file (or, where it can, a folder's list of names) to the disk. A file is
+ * opened for writing: Windows flushes only a handle that may write.
+ */
+async function flushed(path: string, folder = false): Promise<void> {
+  const handle = await open(path, folder ? 'r' : 'r+')
   try {
     await handle.sync()
   } finally {
@@ -263,7 +266,7 @@ export class ProjectBackup {
         // archive that only the system's cache holds is cut short when a stick is pulled.
         await flushed(temp)
         await renameRetrying(temp, target)
-        await flushed(config.folder).catch(() => undefined)
+        await flushed(config.folder, true).catch(() => undefined)
       } catch (cause) {
         await unlink(temp).catch(() => undefined)
         throw cause
