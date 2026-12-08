@@ -42,6 +42,12 @@
   background: var(--color-selection);
 }
 
+/* A quotation mark typed as `"` or `'` is drawn as the PDF prints it, as part of the text. With the
+ * caret right beside a mark of a pair, both marks are in the accent, so the pair shows. */
+.cm-smart-quote.paired {
+  color: var(--color-accent);
+}
+
 /* Small buttons in the line of text, in the interface's face: the hint for a long quote (on the
  * selection's ground in the accent, as it offers something), and the offers of a source and of a
  * translation (quiet until hovered). */

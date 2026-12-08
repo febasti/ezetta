@@ -17,6 +17,8 @@ import { activeCiteField, citeConfig, citeField, missingField } from '../../edit
 import { noteCompletion } from './completion'
 import { citeEditor, citeLabelsFacet } from './citeEditor'
 import { labelsFacet, markupExtension, showSourceFacet } from '../../editor/markup'
+import { quoteConfig } from '../../editor/quoteState'
+import { quoteInput } from '../../editor/quoteInput'
 import { cspNonceExtension, noBrowserProofing } from '../../editor/theme'
 import { overlayScrollbars } from '../../editor/overlayScrollbars'
 import { typstLanguage } from '../../editor/typst'
@@ -109,6 +111,9 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
           : []),
         citeEditor,
         noteCompletion,
+        // Quotation marks are drawn and typed as in the text, in the project's marks.
+        quoteConfig.of(view.state.facet(quoteConfig)),
+        quoteInput(() => view.state.facet(showSourceFacet)),
         markupExtension({
           showSource: view.state.facet(showSourceFacet),
           labels: view.state.facet(labelsFacet),

@@ -10,6 +10,7 @@ import { EllipsisMarkup } from './ellipsis'
 import { EmbedMarkup } from './embeds'
 import { keepTogether, lineSpacing, splitGrounds } from './layout'
 import { QuoteMarkup } from './quotes'
+import { SmartQuoteMarkup } from './smartQuotes'
 import { TextMarkup } from './text'
 import { fullTree } from '../source'
 
@@ -113,6 +114,7 @@ export function build(state: EditorState): Built {
   })
 
   ellipsis.draw()
+  new SmartQuoteMarkup(b).draw()
   const { doc, ranges } = b
   ranges.push(
     ...lineSpacing(

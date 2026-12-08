@@ -572,8 +572,10 @@ class Converter {
         this.problem('element', inline.t === 'Underline' ? 'underline' : 'strikeout')
         return this.inlines(inline.c)
       case 'Quoted': {
+        // In quotation marks as the writer types them: Typst sets them in the project's kind.
         const inner = this.inlines(inline.c[1]).trim()
-        return inner === '' ? '' : `#quote[${inner}]`
+        const mark = inline.c[0].t === 'SingleQuote' ? "'" : '"'
+        return inner === '' ? '' : `${mark}${inner}${mark}`
       }
       case 'Cite':
         return this.cite(inline.c[0], this.following(list, index))

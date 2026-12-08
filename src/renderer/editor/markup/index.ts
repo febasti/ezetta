@@ -9,7 +9,7 @@ import { activeCommentField, commentConfig, commentField, marginRoomField } from
 import { figureConfig, figureField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import { activeMathField, mathConfig, mathField } from '../mathState'
-import { armedQuoteField, quoteConfig, quoteField } from '../quoteState'
+import { armedQuoteField, quoteConfig, quoteField, smartQuoteField } from '../quoteState'
 import { activeRefField, refConfig, refField } from '../refState'
 import { searchField } from '../search'
 import { cellMarksField, tableConfig, tableField } from '../tableState'
@@ -62,6 +62,7 @@ const FIELDS: readonly StateField<unknown>[] = [
   activeMathField,
   quoteField,
   armedQuoteField,
+  smartQuoteField,
   citeField,
   missingField,
   activeCiteField,
@@ -304,6 +305,7 @@ export function markupExtension(options: { showSource: boolean; labels: MarkupLa
     showSourceFacet.of(options.showSource),
     labelsFacet.of(options.labels),
     codeField,
+    smartQuoteField,
     decorations,
     atomicKeys((state) => state.field(decorations, false)?.atomic),
     markupTheme,

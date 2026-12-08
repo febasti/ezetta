@@ -6,6 +6,7 @@ import { activeCiteField, citeConfig, citeField, missingField } from '../../edit
 import { codeConfig, codeField } from '../../editor/codeState'
 import { mathConfig, mathField } from '../../editor/mathState'
 import { quoteConfig, quoteField } from '../../editor/quoteState'
+import { quoteInput } from '../../editor/quoteInput'
 import { labelsFacet, markupExtension, showSourceFacet } from '../../editor/markup'
 import type { CellEditorHandle, CellEditorOptions } from '../../editor/tableState'
 import { cspNonceExtension, noBrowserProofing } from '../../editor/theme'
@@ -115,6 +116,7 @@ export function mountCellEditor(
         // A quote in the text has its marks drawn. A cell has no block quotes to offer.
         quoteField,
         quoteConfig.of({ ...view.state.facet(quoteConfig), blockFromWords: Infinity }),
+        quoteInput(() => view.state.facet(showSourceFacet)),
         // A code block is a box of lines, with its language in the corner and no caption of its own.
         codeField,
         codeConfig.of({ ...view.state.facet(codeConfig), captions: false }),

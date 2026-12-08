@@ -7,6 +7,7 @@ import { parseTypst } from '@core/typst/parser'
 import { chipElement, chipSides, groupChipFor } from '../../editor/citeWidget'
 import { citeConfig } from '../../editor/citeState'
 import { quoteConfig } from '../../editor/quoteState'
+import { smartGlyph, smartQuotes } from '@core/typst/smartQuotes'
 
 /** A note's words as the card or the row shows them: set like the text, not as plain characters. */
 export interface NoteText {
@@ -47,10 +48,24 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
   const inside = (pos: number): Citation[] | undefined =>
     groups.find((group) => groupExtent(group).from <= pos && pos < groupExtent(group).to)
 
-  /** Words into `parent`; in prose every three dots are the ellipsis the PDF prints. */
+  // Quotation marks typed as `"` and `'` are drawn as the PDF prints them.
+  const glyphs = new Map(smartQuotes(tree, source).map((m) => [m.at, smartGlyph(m, marks)]))
+  const printed = (from: number, to: number): string => {
+    let out = ''
+    for (let i = from; i < to; i += 1) out += glyphs.get(i) ?? source[i]
+    return out
+  }
+
+  /**
+   * Words into `parent`; in prose every three dots are the ellipsis the PDF prints, and quotation
+   * marks are drawn.
+   */
   const text = (parent: Node, from: number, to: number, prose = false): void => {
     if (to <= from) return
-    const words = source.slice(from, to).replace(/\s+/g, ' ')
+    const words = (prose && glyphs.size > 0 ? printed(from, to) : source.slice(from, to)).replace(
+      /\s+/g,
+      ' ',
+    )
     parent.appendChild(document.createTextNode(prose ? words.replaceAll('...', '…') : words))
   }
 

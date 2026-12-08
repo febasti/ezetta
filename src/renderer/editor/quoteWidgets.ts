@@ -1,12 +1,13 @@
 import { WidgetType } from '@codemirror/view'
 import type { EditorView } from '@codemirror/view'
 import { balanced } from '@core/typst/args'
+import { pairAsQuote } from '@core/typst/quoteTyping'
 import { addTranslation, quoteToBlock, setAttribution } from '@core/typst/quotes'
 import { chipElement } from './citeWidget'
 import type { GroupChip } from './citeWidget'
 import { citeField, openCite, openNewCite } from './citeState'
 import type { CiteConfig } from './citeState'
-import { epigraphEndingAt, quoteClosingAt, quoteField } from './quoteState'
+import { epigraphEndingAt, quoteClosingAt, quoteField, smartQuoteField } from './quoteState'
 import type { QuoteConfig } from './quoteState'
 import { sameData } from './sameData'
 import { historyKey, typedIn } from './fieldHistory'
@@ -61,6 +62,34 @@ export class QuoteMark extends WidgetType {
 }
 
 /**
+ * A quotation mark typed as `"` or `'`, drawn as the PDF prints it. `paired`: the caret is beside it
+ * or beside its partner, and both are in the accent.
+ */
+export class SmartQuote extends WidgetType {
+  constructor(
+    private readonly glyph: string,
+    private readonly paired: boolean,
+  ) {
+    super()
+  }
+
+  override eq(other: SmartQuote): boolean {
+    return other.glyph === this.glyph && other.paired === this.paired
+  }
+
+  override toDOM(): HTMLElement {
+    const mark = document.createElement('span')
+    mark.className = this.paired ? 'cm-smart-quote paired' : 'cm-smart-quote'
+    mark.textContent = this.glyph
+    return mark
+  }
+
+  override ignoreEvent(): boolean {
+    return false
+  }
+}
+
+/**
  * Offered after a long inline quote while the caret is in it: one click makes it a block quote.
  * Only a hint, so nothing changes without the click.
  */
@@ -86,10 +115,14 @@ export class QuoteHint extends WidgetType {
     hint.addEventListener('click', () => {
       // The quote may have changed since this element was made: find the one that ends here now.
       const at = view.posAtDOM(hint)
-      const quote = view.state.field(quoteField).find((q) => !q.block && q.to === at)
-      const result = quote
-        ? quoteToBlock(view.state.doc.toString(), quote, view.state.field(citeField))
-        : null
+      const doc = view.state.doc.toString()
+      const pair = (view.state.field(smartQuoteField, false) ?? []).find(
+        (m) => m.role === 'open' && m.partner === at - 1,
+      )
+      const quote =
+        view.state.field(quoteField).find((q) => !q.block && q.to === at) ??
+        (pair ? pairAsQuote(doc, pair) : undefined)
+      const result = quote ? quoteToBlock(doc, quote, view.state.field(citeField)) : null
       if (!result) return
       view.dispatch({
         changes: result.edit,

@@ -13,9 +13,11 @@ import { proofUnits } from '@core/proof/extract'
 import type { ProofUnit, StandIns } from '@core/proof/extract'
 import { issuesOf, keepIssue } from '@core/proof/issues'
 import type { CheckerMatch, IssueFilter, ProofCategory, ProofIssue } from '@core/proof/issues'
+import { smartGlyph } from '@core/typst/smartQuotes'
 import { referenceText } from '@core/typst/targets'
 import type { ProofState } from '@shared/proof'
 import { citeConfig } from '../../editor/citeState'
+import { quoteConfig } from '../../editor/quoteState'
 import { footnoteField } from '../../editor/footnoteState'
 import { refConfig, refField, resolve } from '../../editor/refState'
 import { fullTree, sourceText } from '../../editor/source'
@@ -100,7 +102,9 @@ export function standInsOf(state: EditorState): StandIns {
   const cite = state.facet(citeConfig)
   const refs = state.facet(refConfig)
   const index = state.field(refField, false)
+  const { marks } = state.facet(quoteConfig)
   return {
+    quote: (mark) => smartGlyph(mark, marks).trim(),
     citation: (keys) =>
       keys
         .map((key) => {

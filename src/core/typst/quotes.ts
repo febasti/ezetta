@@ -10,10 +10,12 @@ import { parseTypst } from './parser'
 import { countWords } from './text'
 
 /**
- * Quotes. One element, `quote`, for three kinds of quotation:
+ * Quotes. A quotation in the text is written in quotation marks as typed, `Er sagte "Text im Satz"
+ * @kant1781[S. 12].`, and Typst sets them in the marks of the project's kind (`smartQuotes.ts`,
+ * `quoteTyping.ts`). One element, `quote`, is for the rest:
  *
- *   `Er sagte #quote[Text im Satz] @kant1781[S. 12].`   in the text: Typst sets the quotation marks of
- *       the language, and the citation follows the closing mark like any citation
+ *   `Er sagte #quote[Text im Satz] @kant1781[S. 12].`   in the text, as earlier versions wrote it:
+ *       still read and drawn, and the citation follows the closing mark like any citation
  *   `#quote(block: true, attribution: [@kant1781[S. 12]])[Zitierter Text.]`   a block quote: a longer
  *       passage that is still part of the text, set off as an indented paragraph
  *   `#quote(block: true, attribution: [Goethe, _Faust_])[Motto.] <epigraph>`   an epigraph (motto), at
@@ -27,8 +29,7 @@ import { countWords } from './text'
  * marks the third kind and `<translation>` a translation, so a sheet stays plain Typst (outside the
  * app a translation is a second block quote) and the template decides how each looks.
  *
- * The file never holds quotation marks of its own. The editor draws the marks of an inline quote as
- * decoration only.
+ * The editor draws the marks of a `#quote` in the text as decoration only.
  */
 
 export interface Quote {
@@ -461,7 +462,7 @@ export function quoteToBlock(
 }
 
 /**
- * Makes a block quote of one paragraph an inline quote: its source (the citations of its
+ * Makes a block quote of one paragraph a quotation in the text, in quotation marks: its source (the citations of its
  * attribution) moves behind the closing mark, where a citation goes in the text. Null for several
  * paragraphs, for an epigraph (it is not part of the text: make it a block quote first), and for an
  * attribution that has anything but citations in it, which would be lost.
@@ -493,77 +494,22 @@ export function quoteToInline(
     if (edit) args = args.slice(0, edit.from) + edit.insert + args.slice(edit.to)
   }
   if (!/block\s*:/.test(text)) return null
-  const edits: TextEdit[] = [
-    {
-      from: quote.args.from,
-      to: quote.args.to,
-      insert: parseArgs(args, 0, args.length - 1).length === 0 ? '' : args,
-    },
-  ]
+  // Without other arguments the quotation is in quotation marks, as typed; else it stays a quote.
+  const plain = parseArgs(args, 0, args.length - 1).length === 0
+  const edits: TextEdit[] = plain
+    ? [
+        { from: quote.from, to: quote.openTo, insert: '"' },
+        { from: quote.closeFrom, to: quote.to, insert: '"' },
+      ]
+    : [{ from: quote.args.from, to: quote.args.to, insert: args }]
+  if (plain) {
+    // The text keeps no line breaks of the block's at its ends.
+    const inner = doc.slice(quote.openTo, quote.closeFrom)
+    const lead = inner.length - inner.trimStart().length
+    const tail = inner.length - inner.trimEnd().length
+    edits[0]!.to += lead
+    edits[1]!.from -= tail
+  }
   if (moved) edits.push({ from: quote.to, to: quote.to, insert: ` ${moved}` })
   return edits
-}
-
-// --- quotation marks typed by hand ----------------------------------------------------------------
-
-/**
- * The marks that close a quote when typed, and the marks that may open it: `"` closes a quote opened
- * by `"`, `„`, or `“`; `“` closes `„` (German); `”` closes `“` or `„` (English, or German with the
- * other mark); `«` closes `»` (German, reversed) and `»` closes `«` (French).
- */
-const OPENERS: Record<string, readonly string[]> = {
-  '"': ['"', '„', '“'],
-  '“': ['„'],
-  '”': ['“', '„'],
-  '«': ['»'],
-  '»': ['«'],
-}
-const ALL_MARKS = new Set(['"', '„', '“', '”', '«', '»'])
-/** What may stand right before an opening mark: nothing, a space, or an opening bracket or dash. */
-const BEFORE_OPENER = /^[\s([{–—/-]?$/
-
-/**
- * The input rule for quotation marks: the file holds no quotation marks of its own, so
- * the quote the writer types by hand becomes a real quote. Typing the closing mark of a pair, such
- * as the second `"` of `"Text"` or the `“` of `„Text“`, replaces the opening mark and the text by
- * `#quote[Text]`, and the editor draws it as a quote. `typed` is the character about to be inserted
- * at `pos`; the change replaces the text up to `pos`, and the caret goes behind it.
- *
- * It only applies to a clear pair on one line: a closing mark right after a word, an opening mark
- * after a space (or at the start) with a word right behind it, and no other mark between them, so an
- * inch sign (`5"`) or a single stray mark is left alone. Nothing happens in code, math, raw text, or
- * comments, or where the text between has brackets that do not match.
- */
-export function quoteInputRule(
-  doc: string,
-  pos: number,
-  typed: string,
-  tree?: Tree,
-): TextEdit | null {
-  const openers = OPENERS[typed]
-  if (!openers) return null
-  const lineStart = doc.lastIndexOf('\n', pos - 1) + 1
-  const line = doc.slice(lineStart, pos)
-  // A closing mark follows the last word of the quote, not a space.
-  if (line === '' || /[\s([{]$/.test(line)) return null
-  // The nearest mark before it must be the opening one: any other mark makes the pair unclear.
-  let at = -1
-  for (let i = line.length - 1; i >= 0; i -= 1)
-    if (ALL_MARKS.has(line[i]!)) {
-      at = i
-      break
-    }
-  if (at < 0 || !openers.includes(line[at]!)) return null
-  const before = line[at - 1] ?? ''
-  const text = line.slice(at + 1)
-  if (!BEFORE_OPENER.test(before) || text === '' || /^\s/.test(text)) return null
-  if (!balanced(text)) return null
-  const from = lineStart + at
-  if (tree && (insideOpaque(tree, from) || insideOpaque(tree, pos))) return null
-  const insert = `#quote[${text}]`
-  // The text between may hold markup of its own: only convert if the result reads as one quote.
-  const out = `${doc.slice(0, from)}${insert}${doc.slice(pos)}`
-  const made = scanQuotes(parseTypst(out), out).find((q) => q.from === from && !q.block)
-  if (!made || made.to !== from + insert.length) return null
-  return { from, to: pos, insert }
 }

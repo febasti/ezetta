@@ -44,6 +44,7 @@ import { mathConfig, openMath } from './mathState'
 import { codeField } from './codeState'
 import { highlightCode } from './codeHighlight'
 import { quoteConfig } from './quoteState'
+import { smartGlyph } from '@core/typst/smartQuotes'
 import { chipText as refChipText, refConfig, refField, resolve } from './refState'
 import { el } from './dom'
 import { historyKey, typedIn } from './fieldHistory'
@@ -289,6 +290,21 @@ function formula(source: string, display: boolean, view: EditorView): HTMLElemen
   return node
 }
 
+/**
+ * The text of a piece with its quotation marks as the PDF prints them, one character for each, so
+ * that a place in the text is still a place in the source.
+ */
+function withQuotes(segment: Extract<CellSegment, { kind: 'text' }>, view: EditorView): string {
+  if (!segment.quotes) return segment.text
+  const { marks } = view.state.facet(quoteConfig)
+  let text = segment.text
+  for (const mark of segment.quotes) {
+    const at = mark.at - segment.from
+    text = text.slice(0, at) + smartGlyph(mark, marks).trim().slice(0, 1) + text.slice(at + 1)
+  }
+  return text
+}
+
 function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Drawing): void {
   const { view } = drawing
   for (const [index, segment] of segments.entries()) {
@@ -298,7 +314,7 @@ function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Dra
       const before = segments[index - 1]?.kind === 'codeblock'
       const after = segments[index + 1]?.kind === 'codeblock'
       const lead = before ? (/^\s*\n/.exec(segment.text)?.[0].length ?? 0) : 0
-      const text = segment.text.slice(lead)
+      const text = withQuotes(segment, view).slice(lead)
       const kept = after ? text.replace(/\n\s*$/, '') : text
       if (kept !== '') drawText(parent, kept, segment.from + lead, drawing)
     } else if (segment.kind === 'cite') {

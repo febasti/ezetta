@@ -76,7 +76,7 @@ describe('text', () => {
 
   it('sets what Typst makes of plain characters: dashes, the ellipsis, quotation marks', () => {
     expect(textOf(first('Er sagte "ja" -- oder ... nein, 3~cm, Peters\' und Peter\'s.'))).toBe(
-      'Er sagte „ja“ – oder … nein, 3\u00A0cm, Peters‘ und Peter’s.',
+      'Er sagte „ja“ – oder … nein, 3\u00A0cm, Peters’ und Peter’s.',
     )
     expect(textOf(first('He said "yes".', { language: 'en' }))).toBe('He said “yes”.')
   })

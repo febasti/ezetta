@@ -1,4 +1,9 @@
+import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
+import { markAt, markChoices, setMark } from '@core/typst/quoteTyping'
+import type { MarkAt, MarkChoice } from '@core/typst/quoteTyping'
+import { quoteConfig } from '../../editor/quoteState'
+import { sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { popupContextMenu } from '../../lib/menu.svelte'
@@ -42,15 +47,47 @@ const clipboard = (
   },
 })
 
+/**
+ * What a quotation mark under the pointer can be: set by Typst (Automatisch, with what it makes of
+ * the mark), a fixed opening or closing mark of the project's kind, an apostrophe, or straight.
+ */
+function quoteMarkItems(view: EditorView, mark: MarkAt): MenuItem[] {
+  const marks = view.state.facet(quoteConfig).marks
+  const { role } = mark
+  const label = (choice: MarkChoice): string =>
+    choice !== 'auto'
+      ? i18n.t(`quoteMark.${choice}`)
+      : role
+        ? i18n.t('quoteMark.auto', { role: i18n.t(`quoteMark.role.${role}`) })
+        : i18n.t('quoteMark.automatic')
+  const checked = (choice: MarkChoice): boolean =>
+    choice === 'auto' ? mark.state === 'auto' : mark.state === choice
+  return [
+    { label: i18n.t(mark.double ? 'quoteMark.double' : 'quoteMark.single'), disabled: true },
+    ...markChoices(mark).map((choice): MenuItem => ({
+      label: label(choice),
+      checked: checked(choice),
+      onselect: () => {
+        view.focus()
+        if (checked(choice)) return
+        view.dispatch({ changes: setMark(mark, choice, marks), userEvent: 'input.format' })
+      },
+    })),
+    { separator: true },
+  ]
+}
+
 /** What a right click at `pos` offers: the issue under it first, then editing, format, and insert. */
 export function editorMenuItems(
   view: EditorView,
   pos: number | null,
   word: WordInContext | null = null,
+  quoteMark: MarkAt | null = null,
 ): MenuItem[] {
   const { empty } = view.state.selection.main
   const issue = pos === null ? undefined : editor.issues.find((i) => i.from <= pos && pos <= i.to)
   const items: MenuItem[] = []
+  if (quoteMark && !view.state.readOnly) items.push(...quoteMarkItems(view, quoteMark))
 
   if (issue) {
     for (const value of issue.replacements.slice(0, 4))
@@ -139,12 +176,41 @@ export function openEditorContextMenu(view: EditorView, event: MouseEvent): void
     )
     return
   }
-  const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+  // A quotation mark drawn by the editor is found by its element, a fixed one by the text.
+  const drawn = event.target instanceof Element ? event.target.closest('.cm-smart-quote') : null
+  const pos = drawn
+    ? view.posAtDOM(drawn)
+    : view.posAtCoords({ x: event.clientX, y: event.clientY })
   const { from, to } = view.state.selection.main
   if (pos !== null && (pos < from || pos > to) && !view.state.readOnly)
     view.dispatch({ selection: { anchor: pos } })
   const context = pos === null || view.state.readOnly ? null : wordInContext(view, pos)
-  void showMenu(view, event, pos, context)
+  const under = drawn && pos !== null ? pos : charUnder(view, event, pos)
+  const state = view.state
+  const quoteMark =
+    under === null || ui.showSource
+      ? null
+      : markAt(syntaxTree(state), sourceText(state), under, state.facet(quoteConfig).marks)
+  void showMenu(view, event, pos, context, quoteMark)
+}
+
+/** The character under the pointer: the one after `pos` or the one before it, or none. */
+function charUnder(view: EditorView, event: MouseEvent, pos: number | null): number | null {
+  if (pos === null) return null
+  for (const at of [pos, pos - 1]) {
+    if (at < 0 || at >= view.state.doc.length) continue
+    const start = view.coordsAtPos(at, 1)
+    const end = view.coordsAtPos(at + 1, -1)
+    if (!start || !end || start.top !== end.top) continue
+    if (
+      event.clientX >= Math.min(start.left, end.left) &&
+      event.clientX <= Math.max(start.left, end.left) &&
+      event.clientY >= start.top &&
+      event.clientY <= start.bottom
+    )
+      return at
+  }
+  return null
 }
 
 async function showMenu(
@@ -152,11 +218,12 @@ async function showMenu(
   event: MouseEvent,
   pos: number | null,
   word: WordInContext | null,
+  quoteMark: MarkAt | null,
 ): Promise<void> {
   await popupContextMenu(
     event.clientX,
     event.clientY,
-    editorMenuItems(view, pos, word),
+    editorMenuItems(view, pos, word, quoteMark),
     view.contentDOM,
   )
 }

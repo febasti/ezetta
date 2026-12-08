@@ -2,6 +2,8 @@ import type { SyntaxNodeRef, Tree } from '@lezer/common'
 import { parseArgs, skipGroup } from '../typst/args'
 import { citationGroups, groupExtent, scanCitations } from '../typst/citations'
 import { originalOf, scanQuotes } from '../typst/quotes'
+import { smartQuotes } from '../typst/smartQuotes'
+import type { SmartMark } from '../typst/smartQuotes'
 import { scanTables } from '../typst/tables'
 import type { Table } from '../typst/tables'
 import { parseTypst } from '../typst/parser'
@@ -38,6 +40,11 @@ export interface StandIns {
   citation: (keys: readonly string[]) => string
   /** What a cross-reference stands for, for example "Abbildung 3". */
   reference: (ref: CrossRef) => string
+  /**
+   * What a quotation mark typed as `"` or `'` stands for: the mark the PDF prints („, “, ’), so
+   * that the checker reads the marks as they are set and not as straight ones.
+   */
+  quote?: (mark: SmartMark) => string
 }
 
 /** Marks and wrappers: nothing in them is prose. */
@@ -233,6 +240,10 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
         return undefined
     }
   }
+
+  if (standIns.quote)
+    for (const mark of smartQuotes(tree, doc))
+      atoms.push({ from: mark.at, to: mark.at + 1, as: standIns.quote(mark) })
 
   // Larger claims win over what lies inside them.
   atoms.sort((a, b) => a.from - b.from || b.to - a.to)

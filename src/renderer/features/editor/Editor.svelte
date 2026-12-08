@@ -19,7 +19,7 @@
   import type { Extension } from '@codemirror/state'
   import { drawSelection, EditorView, keymap } from '@codemirror/view'
   import { citationOverview } from '@core/typst/citations'
-  import { blockQuoteWords, inlineQuoteAt, quoteInputRule, quoteMarks } from '@core/typst/quotes'
+  import { blockQuoteWords, quoteMarks } from '@core/typst/quotes'
   import { codeAt } from '@core/typst/code'
   import { commentInputRule, formatsAt, paragraphStyleAt, urlAt } from '@core/typst/edit'
   import { typeOnGap } from '@core/typst/paragraphs'
@@ -30,6 +30,7 @@
   import { tableConfig, tableField } from '../../editor/tableState'
   import { mathConfig, mathField } from '../../editor/mathState'
   import { quoteConfig, quoteField } from '../../editor/quoteState'
+  import { quoteInput } from '../../editor/quoteInput'
   import { codeConfig } from '../../editor/codeState'
   import { codeSettings } from './codeSettings'
   import { footnoteConfig, footnoteField } from '../../editor/footnoteState'
@@ -389,7 +390,6 @@
     editor.setParagraph(paragraphStyleAt(tree, doc, head))
     editor.setToolState(
       formatsAt({ doc, tree, from, to }),
-      inlineQuoteAt(target.state.field(quoteField), from, to) !== null,
       codeAt({ doc, tree, from, to }),
       undoDepth(target.state) > 0,
       redoDepth(target.state) > 0,
@@ -568,19 +568,15 @@
       ...cspNonceExtension(),
       noBrowserProofing(lang, label),
       termInput(),
-      // Typing the closing == of ==text== turns it into a comment, and typing the closing
-      // quotation mark of a pair turns it into a quote: the file holds no marks of
-      // its own. With Quelltext on, what is typed stays as typed.
+      // Typing the closing == of ==text== turns it into a comment.
       EditorView.inputHandler.of((target, from, to, text) => {
-        if (from !== to || text.length !== 1 || !'="„“”«»'.includes(text)) return false
-        const doc = target.state.doc.toString()
-        const tree = syntaxTree(target.state)
-        const change =
-          text === '='
-            ? commentInputRule(doc, from, text, tree)
-            : ui.showSource
-              ? null
-              : quoteInputRule(doc, from, text, tree)
+        if (from !== to || text !== '=') return false
+        const change = commentInputRule(
+          target.state.doc.toString(),
+          from,
+          text,
+          syntaxTree(target.state),
+        )
         if (!change) return false
         target.dispatch({
           changes: change,
@@ -589,6 +585,9 @@
         })
         return true
       }),
+      // Quotation marks are written as Typst sets them. With Quelltext on, what is typed stays
+      // as typed.
+      quoteInput(() => ui.showSource),
       // Typing on the empty line after a paragraph starts a paragraph of its own: Typst would
       // join a line that follows with a single line break to the one above. With Quelltext on,
       // what is typed stays as typed.

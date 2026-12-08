@@ -31,10 +31,22 @@ export const MATCH_LIMIT = 5000
 const WORD_CHAR = '[\\p{L}\\p{N}_]'
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 
+/**
+ * Quotation marks are written as `"` and `'` and printed in the marks of the project's kind: a
+ * query finds a mark whichever way it is written, `„Haus“` the text `"Haus"`, and a replacement
+ * writes the straight marks, as typing does (the apostrophe `’` stays as typed).
+ */
+const DOUBLE_MARKS = /["„“”«»]/g
+const SINGLE_MARKS = /['‚‘’‹›]/g
+const anyMark = (text: string): string =>
+  text.replace(DOUBLE_MARKS, '["„“”«»]').replace(SINGLE_MARKS, "['‚‘’‹›]")
+const straightMarks = (text: string): string =>
+  text.replace(DOUBLE_MARKS, '"').replace(/[‚‘‹›]/g, "'")
+
 /** The expression for the options, or null for an empty or invalid query. */
 export function compileSearch(options: SearchOptions): RegExp | null {
   if (options.query === '') return null
-  const source = options.regexp ? options.query : escapeRegExp(options.query)
+  const source = options.regexp ? options.query : anyMark(escapeRegExp(options.query))
   const wrapped = options.wholeWord ? `(?<!${WORD_CHAR})(?:${source})(?!${WORD_CHAR})` : source
   try {
     return new RegExp(wrapped, `gu${options.caseSensitive ? '' : 'i'}`)
@@ -90,7 +102,7 @@ export function replacementFor(
   options: SearchOptions,
   replacement: string,
 ): string {
-  if (!options.regexp) return replacement
+  if (!options.regexp) return straightMarks(replacement)
   const regex = compileSearch(options)
   if (!regex) return replacement
   const sticky = new RegExp(regex.source, regex.flags.replace('g', '') + 'y')

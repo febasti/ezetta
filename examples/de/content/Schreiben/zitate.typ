@@ -2,9 +2,9 @@
 
 #quote(block: true, attribution: [Immanuel Kant])[Habe Mut, dich deines eigenen Verstandes zu bedienen!] <epigraph>
 
-Ezetta kennt drei Arten von Zitaten. Alle drei sind dieselbe Sache im Text, und über das Menü „Zitat“ in der Leiste wechselst du zwischen ihnen.
+Ezetta kennt drei Arten von Zitaten, und über das Menü „Zitat“ in der Leiste wechselst du zwischen ihnen.
 
-Das *Zitat im Text* steht mitten im Satz: Kants Wahlspruch der Aufklärung lautet #quote[Sapere aude] @kant1784[S. 481], und der Beleg folgt gleich dahinter. Anführungszeichen musst du nicht tippen, das Zeichen setzt die Sprache des Projekts.
+Das *Zitat im Text* steht mitten im Satz, in Anführungszeichen, wie du sie tippst: Kants Wahlspruch der Aufklärung lautet "Sapere aude" @kant1784[S. 481], und der Beleg folgt gleich dahinter. Welche Zeichen gedruckt werden, legt das Projekt fest, und ein Zitat in einem Zitat bekommt die einfachen. Wörtliche Rede schreibst du genauso: "Komm herein", sagte sie. Ein Rechtsklick auf ein Zeichen stellt es anders ein, etwa als Apostroph oder als gerades Zeichen.
 
 Das *Blockzitat* ist ein längeres Stück, das für sich steht. Seine Quelle gehört nicht in das Zitat, sondern darunter:
 

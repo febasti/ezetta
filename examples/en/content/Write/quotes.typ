@@ -2,9 +2,9 @@
 
 #quote(block: true, attribution: [Immanuel Kant])[Have courage to use your own understanding!] <epigraph>
 
-Ezetta knows three kinds of quotations. All three are the same thing in the text, and with the menu "Quotation" in the bar you switch between them.
+Ezetta knows three kinds of quotations, and with the menu "Quotation" in the bar you switch between them.
 
-The *quotation in the text* stands in the middle of a sentence: Kant's motto of the Enlightenment is #quote[Sapere aude] @kant1784[p. 481], and the citation follows right behind it. You do not have to type quotation marks, the language of the project sets them.
+The *quotation in the text* stands in the middle of a sentence, in quotation marks as you type them: Kant's motto of the Enlightenment is "Sapere aude" @kant1784[p. 481], and the citation follows right behind it. The project decides which marks are printed, and a quotation inside a quotation gets the single ones. Dialogue is written the same way: "Come in," she said. A right click on a mark sets it otherwise, as an apostrophe or a straight mark for instance.
 
 The *block quotation* is a longer passage that stands on its own. Its source does not belong inside the quotation but under it:
 

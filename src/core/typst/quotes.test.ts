@@ -21,7 +21,6 @@ import {
   setAttribution,
   toggleInlineQuote,
   unwrapInline,
-  quoteInputRule,
 } from './quotes'
 
 const scan = (doc: string) => scanQuotes(parseTypst(doc), doc)
@@ -249,8 +248,9 @@ describe('quoteToInline', () => {
     return edits ? applyAll(doc, edits) : null
   }
 
-  it('drops the block argument and the parentheses with it', () => {
-    expect(convert('#quote(block: true)[Ein Zitat.]')).toBe('#quote[Ein Zitat.]')
+  it('writes the quotation in quotation marks', () => {
+    expect(convert('#quote(block: true)[Ein Zitat.]')).toBe('"Ein Zitat."')
+    expect(convert('#quote(block: true)[\nEin Zitat.\n]')).toBe('"Ein Zitat."')
   })
 
   it('keeps arguments it has no use for', () => {
@@ -273,7 +273,7 @@ describe('quoteToInline', () => {
   it('moves the citations of its attribution behind the closing mark', () => {
     const doc = 'Text #quote(block: true, attribution: [@k1[S. 2] @k2])[Sapere] Ende.'
     const edits = quoteToInline(doc, scan(doc)[0]!, scanCitations(parseTypst(doc), doc))!
-    expect(applyAll(doc, edits)).toBe('Text #quote[Sapere] @k1[S. 2] @k2 Ende.')
+    expect(applyAll(doc, edits)).toBe('Text "Sapere" @k1[S. 2] @k2 Ende.')
   })
 
   it('refuses several paragraphs, which an inline quote cannot hold', () => {
@@ -289,83 +289,6 @@ describe('unwrapInline', () => {
   it('lists the two pieces to cut', () => {
     const doc = 'a #quote[b] c'
     expect(applyAll(doc, unwrapInline(scan(doc)[0]!))).toBe('a b c')
-  })
-})
-
-describe('quoteInputRule', () => {
-  /** What typing `typed` after `before` makes of the text, or null when nothing is converted. */
-  const typeAfter = (before: string, typed: string): string | null => {
-    const change = quoteInputRule(before, before.length, typed, parseTypst(before))
-    return change ? before.slice(0, change.from) + change.insert : null
-  }
-
-  it('turns a pair of straight marks into a quote when the closing one is typed', () => {
-    expect(typeAfter('Er sagte "Das ist wahr', '"')).toBe('Er sagte #quote[Das ist wahr]')
-    expect(typeAfter('"Anfang', '"')).toBe('#quote[Anfang]')
-    expect(typeAfter('Er (und "sie', '"')).toBe('Er (und #quote[sie]')
-  })
-
-  it('knows the marks of both languages and of French', () => {
-    expect(typeAfter('Er sagte „Das ist wahr', '“')).toBe('Er sagte #quote[Das ist wahr]')
-    expect(typeAfter('Er sagte „Das ist wahr', '”')).toBe('Er sagte #quote[Das ist wahr]')
-    expect(typeAfter('He said “That is true', '”')).toBe('He said #quote[That is true]')
-    expect(typeAfter('Er sagte „Das ist wahr', '"')).toBe('Er sagte #quote[Das ist wahr]')
-    expect(typeAfter('Er sagte »Das ist wahr', '«')).toBe('Er sagte #quote[Das ist wahr]')
-    expect(typeAfter('Il dit «Voilà', '»')).toBe('Il dit #quote[Voilà]')
-  })
-
-  it('keeps the markup inside, and makes a quote inside a quote of the inner pair', () => {
-    expect(typeAfter('Er sagte "das _ist_ wahr', '"')).toBe('Er sagte #quote[das _ist_ wahr]')
-    expect(typeAfter('"Er sagte „innen', '“')).toBe('"Er sagte #quote[innen]')
-  })
-
-  it('does nothing for other characters, and for marks that do not pair up', () => {
-    expect(typeAfter('Er sagte "Das ist wahr', '.')).toBeNull()
-    expect(typeAfter('Er sagte "Das ist wahr', "'")).toBeNull()
-    // The closing mark of another language's pair, or an opening one: not a closing mark here.
-    expect(typeAfter('Er sagte „Das ist wahr', '«')).toBeNull()
-    expect(typeAfter('Er sagte »Das ist wahr', '»')).toBeNull()
-    // A single mark with nothing before it, an inch sign, a mark after a space.
-    expect(typeAfter('Er sagte Das ist wahr', '"')).toBeNull()
-    // The inch sign is not an opening mark; a proper pair after it still is a quote.
-    expect(typeAfter('Der Bildschirm hat 5" und 6', '"')).toBeNull()
-    expect(typeAfter('Der Bildschirm hat 5" und "zwei', '"')).toBe(
-      'Der Bildschirm hat 5" und #quote[zwei]',
-    )
-    expect(typeAfter('Er sagte "Das ist wahr ', '"')).toBeNull()
-    expect(typeAfter('Er sagte " Das ist wahr', '"')).toBeNull()
-    expect(typeAfter('"', '"')).toBeNull()
-    expect(typeAfter('Er sagte ""', '"')).toBeNull()
-  })
-
-  it('does not reach back over another mark, or over a line', () => {
-    expect(typeAfter('"eins" und zwei', '"')).toBeNull()
-    expect(typeAfter('Er sagte "Das\nist wahr', '"')).toBeNull()
-  })
-
-  it('leaves code, math, raw text, comments, and unbalanced brackets alone', () => {
-    /** The caret is where the `|` is. */
-    const typeAt = (marked: string): string | null => {
-      const pos = marked.indexOf('|')
-      const doc = marked.replace('|', '')
-      const change = quoteInputRule(doc, pos, '"', parseTypst(doc))
-      return change ? doc.slice(0, change.from) + change.insert + doc.slice(pos) : null
-    }
-    expect(typeAt('Er sagte "Das ist|')).toBe('Er sagte #quote[Das ist]')
-    expect(typeAt('x `Er sagte "Das ist|` y')).toBeNull()
-    expect(typeAt('#f("Das ist|")')).toBeNull()
-    expect(typeAt('/* Er sagte "Das ist wahr| */')).toBeNull()
-    expect(typeAt('Er sagte "Das [ist wahr|')).toBeNull()
-    expect(typeAt('Er sagte "Das ] ist wahr|')).toBeNull()
-  })
-
-  it('writes something the scanner reads back as one inline quote', () => {
-    const before = 'Davor "Mitte danach'
-    const change = quoteInputRule(before, before.length, '"', parseTypst(before))!
-    const out = before.slice(0, change.from) + change.insert
-    const [quote] = scanQuotes(parseTypst(out), out)
-    expect(quote).toMatchObject({ block: false, depth: 0 })
-    expect(out.slice(quote!.openTo, quote!.closeFrom)).toBe('Mitte danach')
   })
 })
 

@@ -121,13 +121,6 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     words: 'querverweis verweis cross reference ref',
   },
   {
-    command: 'quote-inline',
-    section: 'insert',
-    icon: 'quote',
-    label: () => i18n.t('quote.inline'),
-    words: 'zitat quote inline anführungszeichen',
-  },
-  {
     command: 'figure',
     section: 'insert',
     icon: 'text-caption',

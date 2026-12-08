@@ -188,16 +188,10 @@ export function toolFor(id: ToolId): Tool {
       return {
         icon: 'quote',
         label: i18n.t('toolbar.quote'),
-        title: withShortcut(command('quote-inline').label(), command('quote-inline').shortcut),
+        title: i18n.t('toolbar.quote'),
         disabled: !canEdit(),
-        pressed: canEdit() && (kind === 'quote' || kind === 'epigraph' || editor.inlineQuote),
+        pressed: canEdit() && (kind === 'quote' || kind === 'epigraph'),
         menu: () => [
-          {
-            icon: 'quote',
-            label: i18n.t('quote.inline'),
-            checked: editor.inlineQuote,
-            onselect: () => editor.run('quote-inline'),
-          },
           {
             icon: 'blockquote',
             label: i18n.t('quote.block'),

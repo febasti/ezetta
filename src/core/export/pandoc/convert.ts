@@ -21,6 +21,8 @@ import type { Formula } from '../../typst/math'
 import { parseTypst } from '../../typst/parser'
 import type { QuoteMarks } from '../../typst/quoteStyle'
 import { scanQuotes } from '../../typst/quotes'
+import { smartGlyph, smartQuotes } from '../../typst/smartQuotes'
+import type { SmartMark } from '../../typst/smartQuotes'
 import type { Quote } from '../../typst/quotes'
 import { rowKind, scanTables, spanGrid } from '../../typst/tables'
 import type { Table } from '../../typst/tables'
@@ -143,7 +145,6 @@ const ITEMS = new Set(['ListItem', 'TermItem'])
 const BLANK_LINE = /\r?\n[ \t]*\r?\n\s*/g
 /** What may stand between two citations of one group: spaces, or one line break. */
 const GROUP_GAP = /^[ \t]*(?:\r?\n[ \t]*)?$/
-const WORD = /[\p{L}\p{N}]/u
 const WRAPPERS: Readonly<Record<string, Extract<Inline, { c: Inline[] }>['t']>> = {
   emph: 'Emph',
   strong: 'Strong',
@@ -220,6 +221,8 @@ export class SheetConverter {
   private readonly places: readonly Place[]
   /** The writer's footnotes a citation can name, by where each ends in this text. */
   private readonly noteUnits: ReadonlyMap<number, number>
+  /** The quotation marks typed as `"` and `'`, read as Typst reads them, by where they stand. */
+  private readonly smart: ReadonlyMap<number, SmartMark>
 
   /**
    * `numbers`: the numbered things of this text by where they start. `origin`: the sheet the text
@@ -250,6 +253,7 @@ export class SheetConverter {
       else this.citationBlocks.set(citation.block.from, [citation])
     }
     this.crossRefs = byStart(scanCrossRefs(tree, text))
+    this.smart = new Map(smartQuotes(tree, text).map((mark) => [mark.at, mark]))
     this.comments = byStart(scanComments(tree, text))
     const formatted = origin.apart ? undefined : shared.formatted?.places.get(origin.sheet)
     const [start, end] = [origin.base, origin.base + text.length]
@@ -307,18 +311,15 @@ export class SheetConverter {
 
   // --- text ---------------------------------------------------------------------------------------
 
-  /** Whether the quotation mark at `at` opens: after a space, a bracket or a dash, or at the start. */
-  private opens(at: number): boolean {
-    let before = at - 1
-    while (before >= 0 && (this.text[before] === '*' || this.text[before] === '_')) before -= 1
-    const c = this.text[before]
-    return c === undefined || /[\s([{–—/]/.test(c) || c === '"' || c === "'"
+  /** What Typst prints for the quotation mark at `at`, in the marks of the project's kind. */
+  private quoteMark(at: number, double: boolean): string {
+    const mark = this.smart.get(at) ?? { double, role: 'open' as const }
+    return smartGlyph(mark, this.shared.quotes)
   }
 
   /** The words of plain text, with what Typst makes of its characters: dashes, the ellipsis, quotation marks. */
   private plainText(from: number, to: number): Inline[] {
     const { text } = this
-    const { quotes } = this.shared
     const out: Inline[] = []
     let word = ''
     const flush = (): void => {
@@ -350,11 +351,8 @@ export class SheetConverter {
       } else if (c === '.' && text.startsWith('...', i) && i + 3 <= to) {
         word += '…'
         i += 2
-      } else if (c === '"') word += this.opens(i) ? quotes.open[0] : quotes.close[0]
-      else if (c === "'") {
-        const apostrophe = WORD.test(text[i - 1] ?? '') && WORD.test(text[i + 1] ?? '')
-        word += apostrophe ? '’' : this.opens(i) ? quotes.open[1] : quotes.close[1]
-      } else word += c
+      } else if (c === '"' || c === "'") word += this.quoteMark(i, c === '"')
+      else word += c
     }
     flush()
     return out

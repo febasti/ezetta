@@ -46,7 +46,8 @@ import { commentField, commentsBeside, openComment } from '../../editor/commentS
 import { footnoteField, openNote } from '../../editor/footnoteState'
 import type { NoteView } from '../../editor/footnoteState'
 import { citeField } from '../../editor/citeState'
-import { quoteField } from '../../editor/quoteState'
+import { quoteConfig, quoteField, smartQuoteField } from '../../editor/quoteState'
+import { citedPair, longPair, pairAround, pairAsQuote, togglePair } from '@core/typst/quoteTyping'
 import { overGaps } from '../../editor/paragraphCaret'
 import { showSourceFacet } from '../../editor/markup'
 import { chooseCitation } from './citations'
@@ -338,10 +339,18 @@ function quoteAsBlock(): EditorCommand {
     ...style,
     run: (view) => {
       const { from, to } = view.state.selection.main
-      const inline = inlineQuoteAt(view.state.field(quoteField), from, to)
-      const result = inline
-        ? quoteToBlock(view.state.doc.toString(), inline, view.state.field(citeField))
-        : null
+      const doc = view.state.doc.toString()
+      const citations = view.state.field(citeField)
+      // A quotation in marks becomes a block quote when it is long or has its source behind it;
+      // a short one, as in dialogue, leaves it to the paragraph.
+      const pair = pairAround(view.state.field(smartQuoteField, false) ?? [], from, to)
+      const long = (open: NonNullable<typeof pair>): boolean =>
+        longPair(doc, open, view.state.facet(quoteConfig).blockFromWords) !== null ||
+        citedPair(doc, open, citations)
+      const quote =
+        inlineQuoteAt(view.state.field(quoteField), from, to) ??
+        (pair && long(pair) ? pairAsQuote(doc, pair) : null)
+      const result = quote ? quoteToBlock(doc, quote, citations) : null
       if (!result) return style.run(view)
       view.dispatch({
         changes: result.edit,
@@ -355,8 +364,9 @@ function quoteAsBlock(): EditorCommand {
 }
 
 /**
- * Quote in the text. On a selection it wraps it, in a quote it takes the quote off, and in a block
- * quote it makes that an inline quote (when it is one paragraph).
+ * Quote in the text. On a selection it puts it in quotation marks, in a pair of marks (or a `#quote`
+ * of an older version) it takes them off, and in a block quote it makes that a quotation in the text
+ * (when it is one paragraph).
  */
 function quoteAsInline(): EditorCommand {
   return {
@@ -371,7 +381,11 @@ function quoteAsInline(): EditorCommand {
         ? quoteToInline(view.state.doc.toString(), block, view.state.field(citeField))
         : null
       if (edits) return void view.dispatch({ changes: edits, userEvent: 'input.format' })
-      apply(view, toggleInlineQuote(inputOf(view)))
+      if (inlineQuoteAt(quotes, from, to)) apply(view, toggleInlineQuote(inputOf(view)))
+      else {
+        const made = togglePair(inputOf(view))
+        if (made) apply(view, made)
+      }
       return undefined
     },
   }

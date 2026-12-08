@@ -853,9 +853,7 @@
               </tr>
               <tr>
                 <td>Citing and referring</td>
-                <td>
-                  Quote ▾ (in the text, block quote, epigraph), Citation, Cross-reference, Footnote
-                </td>
+                <td>Quote ▾ (block quote, epigraph), Citation, Cross-reference, Footnote</td>
               </tr>
               <tr>
                 <td>Insert</td>
@@ -1763,8 +1761,9 @@
           <section class="part" id="quotes">
             <h2><span class="num">9</span>Quotations</h2>
             <p>
-              There are three kinds of quotation, all in the <span class="ui">Quote</span> menu of
-              the toolbar.
+              There are three kinds of quotation. A quotation in the text is typed; the block
+              quotation and the epigraph are in the <span class="ui">Quote</span> menu of the
+              toolbar.
             </p>
             <figure class="wide">
               <img
@@ -1783,9 +1782,10 @@
                 <span style="font-weight: 400">(<kbd>Option</kbd><kbd>Cmd</kbd><kbd>G</kbd>)</span>
               </dt>
               <dd>
-                In the middle of a sentence. You do not type quotation marks: the editor draws them
-                as the language of the project wants them, on a faint ground, so that a real
-                quotation can be told from marks typed by hand.
+                In the middle of a sentence, in quotation marks as you type them, straight or curly:
+                <code>"Sapere aude"</code> is drawn and printed as „Sapere aude“ in a German
+                project. Dialogue is written the same way. A mark typed over a selection puts it in
+                quotation marks; the shortcut does so too, or takes them off again.
               </dd>
               <dt>
                 Block quotation
@@ -1814,11 +1814,27 @@
               </dd>
             </dl>
             <p>
-              Which quotation marks are used follows the language of the project. In the settings
+              Which quotation marks are printed follows the language of the project. In the settings
               under <span class="ui">Project</span>, <span class="ui">Quotation marks</span> you can
               choose others (German, German guillemets, Swiss, French, English double or single,
-              Swedish, Polish, Japanese), and whether block quotations get marks too. When a
-              quotation is long, the editor suggests making it a block quotation.
+              Swedish, Polish, Japanese), and whether block quotations get marks too. A change there
+              changes every mark you typed.
+            </p>
+            <p>
+              Whether a mark opens or closes is decided as the PDF is set: the editor shows each
+              mark as it will be printed. With the cursor beside a mark, it and its partner are in
+              the accent colour. A quotation inside a quotation gets the single marks when you type
+              the double ones, and an elided word such as <i>'s</i> or <i>'89</i> gets an
+              apostrophe. Where a mark comes out wrong, a right click on it sets it otherwise:
+              <span class="ui">Automatic</span>, <span class="ui">Opening</span>,
+              <span class="ui">Closing</span>, <span class="ui">Apostrophe</span> (for a single
+              mark), or <span class="ui">Straight mark</span>. <kbd>Cmd</kbd><kbd>Z</kbd> right
+              after typing a mark such as » keeps it as you typed it. Search finds a mark however it
+              is written: „Haus“ finds "Haus".
+            </p>
+            <p>
+              When a quotation in marks is long, the editor suggests making it a block quotation
+              while the cursor is in it. A citation right behind it becomes its source.
             </p>
           </section>
 
@@ -3333,7 +3349,10 @@ goal = 1200</code></pre>
               </tr>
               <tr>
                 <td>Quotation in the text</td>
-                <td><code>#quote[Sapere aude]</code></td>
+                <td>
+                  <code>"Sapere aude"</code>, a fixed mark <code>„</code>, a straight one
+                  <code>\"</code>
+                </td>
               </tr>
               <tr>
                 <td>Block quotation</td>

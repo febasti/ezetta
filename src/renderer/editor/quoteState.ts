@@ -1,8 +1,11 @@
 import { syntaxTree } from '@codemirror/language'
 import { Facet, StateEffect, StateField } from '@codemirror/state'
-import type { EditorState } from '@codemirror/state'
+import type { EditorState, Transaction } from '@codemirror/state'
 import { quoteMarks, scanQuotes } from '@core/typst/quotes'
 import type { Quote, QuoteMarks } from '@core/typst/quotes'
+import { insideOpaque } from '@core/typst/edit'
+import { atTop, paragraphBounds, smartQuotes } from '@core/typst/smartQuotes'
+import type { SmartMark } from '@core/typst/smartQuotes'
 import { fullTree, sourceText } from './source'
 
 export interface QuoteConfig {
@@ -64,6 +67,81 @@ export const quoteField = StateField.define<readonly Quote[]>({
       ? compute(tr.state)
       : value,
 })
+
+/**
+ * The quotation marks typed as `"` and `'` (Typst's smart quotes), with what Typst makes of each:
+ * the editor draws them as the PDF prints them. An edit reads again only the paragraphs it touched
+ * (a mark's role depends on its paragraph alone), unless it typed or took away something that can
+ * change how the text far from it is read (a bracket, a backtick, a dollar, a hash, a comment's
+ * slash), or happened in code: then all of it.
+ */
+export const smartQuoteField = StateField.define<readonly SmartMark[]>({
+  create: (state) => smartQuotes(fullTree(state), sourceText(state)),
+  update: (value, tr) => {
+    if (!tr.docChanged)
+      return syntaxTree(tr.state) !== syntaxTree(tr.startState)
+        ? smartQuotes(fullTree(tr.state), sourceText(tr.state))
+        : value
+    return updated(value, tr) ?? smartQuotes(fullTree(tr.state), sourceText(tr.state))
+  },
+})
+
+/** What may change how text far from an edit is read. */
+const FAR = /[[\]`$#/\\<>@*_]/
+
+/** The marks after an edit, reading only the paragraphs it touched; null to read all. */
+function updated(value: readonly SmartMark[], tr: Transaction): readonly SmartMark[] | null {
+  let from = Infinity
+  let to = -1
+  let far = false
+  tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+    if (FAR.test(tr.startState.doc.sliceString(fromA, toA)) || FAR.test(inserted.toString()))
+      far = true
+    from = Math.min(from, fromB)
+    to = Math.max(to, toB)
+  })
+  if (far) return null
+  const tree = fullTree(tr.state)
+  const doc = sourceText(tr.state)
+  if (insideOpaque(tree, from) || insideOpaque(tree, to)) return null
+  const [start, end] = paragraphBounds(tree, doc, from, to)
+  // The text outside was read the same way before: its edges were between paragraphs then too.
+  const old = fullTree(tr.startState)
+  const oldEnd = tr.changes.invertedDesc.mapPos(end, 1)
+  if (
+    (start > 0 && !atTop(old, start - 1)) ||
+    (end < doc.length && !atTop(old, oldEnd)) ||
+    (start > 0 && !atTop(tree, start - 1)) ||
+    (end < doc.length && !atTop(tree, end))
+  )
+    return null
+  // Every change lies between the edges: the marks before them stay, those after move by as much
+  // as the text grew or shrank.
+  const delta = tr.changes.newLength - tr.changes.length
+  const after = value.slice(firstFrom(value, oldEnd))
+  return value.slice(0, firstFrom(value, start)).concat(
+    smartQuotes(tree, doc, start, end, true),
+    delta === 0
+      ? after
+      : after.map((mark) => ({
+          ...mark,
+          at: mark.at + delta,
+          partner: mark.partner === null ? null : mark.partner + delta,
+        })),
+  )
+}
+
+/** The index of the first mark at or after `pos`. */
+function firstFrom(marks: readonly SmartMark[], pos: number): number {
+  let lo = 0
+  let hi = marks.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (marks[mid]!.at < pos) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
 
 /** Marks the quote that starts at the position for removal (the first press next to its marks). */
 export const armQuote = StateEffect.define<number>()

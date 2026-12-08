@@ -266,7 +266,7 @@ describe('convertDocument', () => {
       ),
     ])
     expect(doc.sheets[0]).toBe(
-      'a#footnote[eine Anmerkung] #link("https://typst.app")[die Seite] `x = 1` #raw("a`b") #quote[so]\n',
+      'a#footnote[eine Anmerkung] #link("https://typst.app")[die Seite] `x = 1` #raw("a`b") "so"\n',
     )
   })
 

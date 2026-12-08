@@ -1,6 +1,8 @@
 import type { SyntaxNode } from '@lezer/common'
 import { scanCitations } from './citations'
 import { parseTypst } from './parser'
+import { smartQuotes } from './smartQuotes'
+import type { SmartMark } from './smartQuotes'
 import { scanCrossRefs } from './targets'
 
 /**
@@ -10,7 +12,13 @@ import { scanCrossRefs } from './targets'
  * spelling check marks, the note a mark opens) is found from the drawing.
  */
 export type CellSegment =
-  | { kind: 'text'; text: string; from: number }
+  | {
+      kind: 'text'
+      text: string
+      from: number
+      /** The quotation marks typed as `"` and `'` in it, by where they stand in the cell's source. */
+      quotes?: SmartMark[]
+    }
   | { kind: 'emphasis' | 'strong' | 'highlight' | 'quote'; children: CellSegment[] }
   | { kind: 'cite'; key: string; supplement: string | null; form: string | null; from: number }
   | { kind: 'ref'; label: string; supplement: string | null; from: number }
@@ -33,8 +41,16 @@ const WRAPPED: Readonly<
  * as written, so nothing is hidden that cannot be edited. `base` is where `text` starts in the
  * cell's source.
  */
-export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
+export function cellSegments(
+  text: string,
+  depth = 0,
+  base = 0,
+  quoted?: readonly SmartMark[],
+): CellSegment[] {
   const out: CellSegment[] = []
+  const tree = parseTypst(text)
+  // A cell is a paragraph of its own: its quotation marks are read once, over all of it.
+  const smart = quoted ?? smartQuotes(tree, text)
   const push = (segment: CellSegment): void => {
     const last = out[out.length - 1]
     // Pieces of text that follow each other in the source are one piece; after an escaped
@@ -43,14 +59,21 @@ export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
       segment.kind === 'text' &&
       last?.kind === 'text' &&
       last.from + last.text.length === segment.from
-    )
+    ) {
       last.text += segment.text
-    else out.push(segment)
+      if (segment.quotes) last.quotes = [...(last.quotes ?? []), ...segment.quotes]
+    } else out.push(segment)
   }
   const plain = (from: number, to: number): void => {
-    if (to > from) push({ kind: 'text', text: text.slice(from, to), from: base + from })
+    if (to <= from) return
+    const marks = smart.filter((m) => m.at >= base + from && m.at < base + to)
+    push({
+      kind: 'text',
+      text: text.slice(from, to),
+      from: base + from,
+      ...(marks.length > 0 ? { quotes: marks } : {}),
+    })
   }
-  const tree = parseTypst(text)
   // Citations and cross-references in both their forms (`@key` and `#cite(<key>)`, `@label` and
   // `#ref(<label>)`), as the text has them: each claims its whole extent.
   const claims = new Map<number, { to: number; segment: CellSegment }>()
@@ -90,7 +113,12 @@ export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
     else if (quoted && depth < 3)
       push({
         kind: 'quote',
-        children: cellSegments(text.slice(quoted.from, quoted.to), depth + 1, base + quoted.from),
+        children: cellSegments(
+          text.slice(quoted.from, quoted.to),
+          depth + 1,
+          base + quoted.from,
+          smart,
+        ),
       })
     else if (block) push({ kind: 'codeblock', lang: block[2]!, text: block[3]! })
     else if (wrapped && depth < 3 && raw.length > 2 * wrapped.mark) {
@@ -100,6 +128,7 @@ export function cellSegments(text: string, depth = 0, base = 0): CellSegment[] {
           raw.slice(wrapped.mark, -wrapped.mark),
           depth + 1,
           base + node.from + wrapped.mark,
+          smart,
         ),
       })
     } else if (node.name === 'Math' && raw.length > 2 && raw.slice(1, -1).trim() !== '') {

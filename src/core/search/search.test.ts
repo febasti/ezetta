@@ -26,6 +26,14 @@ describe('findMatches', () => {
     expect(spans('Haus haus HAUS', opts('haus', { caseSensitive: true }))).toEqual(['haus'])
   })
 
+  it('finds a quotation mark however it is written, and replaces with straight marks', () => {
+    expect(spans('Er sagte "Haus" und „Haus“.', opts('„Haus“'))).toEqual(['"Haus"', '„Haus“'])
+    expect(spans("Peter's und Peter’s", opts("Peter's"))).toEqual(["Peter's", 'Peter’s'])
+    expect(apply('Er sagte "Haus".', opts('„Haus“'), '»Heim«')).toBe('Er sagte "Heim".')
+    expect(apply("Peter's", opts("Peter's"), 'Anna’s')).toBe('Anna’s')
+    expect(spans('"a"', opts('„', { regexp: true }))).toEqual([])
+  })
+
   it('treats the query as plain text unless it is a regular expression', () => {
     expect(spans('Preis (netto) a.b a+b', opts('(netto)'))).toEqual(['(netto)'])
     expect(spans('a.b axb', opts('a.b'))).toEqual(['a.b'])

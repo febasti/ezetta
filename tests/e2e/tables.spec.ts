@@ -1318,16 +1318,16 @@ test('a formula is put in a cell from the toolbar, drawn there, and opened again
   }
 })
 
-test('a quote and code are put in a cell from the toolbar, in the text and as a block', async () => {
+test('a quote and code are put in a cell, in the text and as a block', async () => {
   const { app, page } = await open()
   try {
     const tools = page.locator('.toolbar')
-    // A quote in the text: the cell shows the quotation marks, the sheet holds none.
+    // A quote in the text, typed over the cell's text: the sheet holds straight marks, the cell
+    // shows the project's.
     await cell(page, 1, 0).click()
     await page.keyboard.press(`${MOD}+a`)
-    await tools.getByRole('button', { name: 'Zitat', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Zitat im Text' }).click()
-    await expect.poll(read).toContain('    [#quote[A]], [12], [40 %],')
+    await page.keyboard.type('"')
+    await expect.poll(read).toContain('    ["A"], [12], [40 %],')
     await expect(field(page, 1, 0)).toBeFocused()
     await expect(field(page, 1, 0)).toHaveText('„A“')
 

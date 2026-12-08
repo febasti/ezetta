@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -175,47 +175,129 @@ test('an inline quote has a faint ground that includes its marks, a deeper one i
   }
 })
 
-test('quotation marks typed by hand become a quote when the closing mark is typed', async () => {
+test('quotation marks are written straight and drawn as Typst sets them', async () => {
   const { app, page } = await open()
   try {
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
-    // German marks, and then straight ones, each in a paragraph of its own.
-    await page.keyboard.type('Dann „Das ist wahr“')
-    await expect.poll(read).toContain('Dann #quote[Das ist wahr]')
-    await page.keyboard.type(' und "so auch')
-    await page.keyboard.type('"')
-    await expect.poll(read).toContain('Dann #quote[Das ist wahr] und #quote[so auch]')
-    // Not a mark of the file: it was never written, and the editor draws the project's own marks.
-    const source = await read()
-    expect(source).not.toMatch(/[„“"]/)
+    // German marks typed by hand and straight ones are written the same way.
+    await page.keyboard.type('Dann „Das ist wahr“ und "so auch"')
+    await expect.poll(read).toContain('Dann "Das ist wahr" und "so auch"')
     await expect(line(page, 'Dann')).toHaveText('Dann „Das ist wahr“ und „so auch“')
-    await expect(page.locator('.cm-quote-mark.ground.open:not(.inner)')).toHaveCount(5)
-    // The caret is behind the quote: typing goes on in the text.
-    await page.keyboard.type(' weiter')
-    await expect.poll(read).toContain('#quote[so auch] weiter')
+    await expect(page.locator('.cm-quote-mark.ground')).toHaveCount(8) // only the old quotes'
+    // A quotation inside a quotation gets the inner marks.
+    await page.keyboard.type(' und "Er rief "Halt" laut"')
+    await expect.poll(read).toContain(`und "Er rief 'Halt' laut"`)
+    await expect(line(page, 'Dann')).toContainText('„Er rief ‚Halt‘ laut“')
+    // An elided word begins with an apostrophe.
+    await page.keyboard.type(" So 's Leben.")
+    await expect.poll(read).toContain('So ’s Leben.')
+    await expect(line(page, 'Dann')).toContainText('So ’s Leben.')
+    // Cmd+Z right after a mark typed by hand keeps it as typed.
+    await page.keyboard.type(' »')
+    await expect.poll(read).toMatch(/Leben\. "$/m)
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(read).toMatch(/Leben\. »$/m)
   } finally {
     await app.close()
   }
 })
 
-test('a lone mark, an inch sign, and text typed in Quelltext mode are left as typed', async () => {
+test('an inch sign, a lone mark, and text typed in Quelltext mode are left as typed', async () => {
   const { app, page } = await open()
   try {
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
-    // An inch sign is not an opening mark, and a mark after a space is not a closing one.
     await page.keyboard.type('Der Bildschirm hat 5" und 6" Größe und " lose')
     await expect.poll(read).toContain('Der Bildschirm hat 5" und 6" Größe und " lose')
-    expect(await read()).not.toContain('Der Bildschirm hat 5" und 6" Größe und " lose#quote')
+    await expect(line(page, 'Der Bildschirm')).toHaveText(
+      'Der Bildschirm hat 5″ und 6″ Größe und „ lose',
+    )
 
-    // With Quelltext on, what is typed stays as typed.
+    // With Quelltext on, what is typed stays as typed, and is shown so.
     await page.locator('footer').getByRole('button', { name: 'Quelltext' }).click()
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
-    await page.keyboard.type(' dann "eigen')
-    await page.keyboard.type('"')
-    await expect.poll(read).toContain('dann "eigen"')
+    await page.keyboard.type(' dann „eigen“')
+    await expect.poll(read).toContain('dann „eigen“')
+    await expect(line(page, 'Der Bildschirm')).toContainText('hat 5" und')
+  } finally {
+    await app.close()
+  }
+})
+
+test('the marks of a pair show together, and a mark is corrected on itself', async () => {
+  await writeFile(join(sandbox.projectDir, SHEET), 'Sie sagte "Ja" dort.\n')
+  const { app, page } = await open()
+  try {
+    await expect(line(page, 'Sie sagte')).toHaveText('Sie sagte „Ja“ dort.')
+    const marks = page.locator('.cm-smart-quote')
+    await expect(marks).toHaveCount(2)
+    await expect(page.locator('.cm-smart-quote.paired')).toHaveCount(0)
+    await line(page, 'Sie sagte').click()
+    await page.keyboard.press('End')
+    for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowLeft') // behind the closing mark
+    await expect(page.locator('.cm-smart-quote.paired')).toHaveCount(2)
+
+    // A right click on the opening mark: what Typst makes of it, and the other choices.
+    await marks.first().click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'Automatisch (öffnend)' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Gerades Zeichen' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Apostroph' })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'Gerades Zeichen' }).click()
+    await expect.poll(read).toBe('Sie sagte \\"Ja" dort.\n')
+    await page.keyboard.press('End')
+    await expect(line(page, 'Sie sagte')).toHaveText('Sie sagte "Ja„ dort.')
+
+    // Back to automatic: it is set by Typst again.
+    const straight = await line(page, 'Sie sagte').evaluate((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.textContent!.indexOf('"')
+        if (at < 0) continue
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + 1)
+        const box = range.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      }
+      return null
+    })
+    await page.mouse.click(straight!.x, straight!.y, { button: 'right' })
+    await page.getByRole('menuitem', { name: 'Automatisch', exact: true }).click()
+    await expect.poll(read).toBe('Sie sagte "Ja" dort.\n')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a long quotation in marks offers a block quote, its citation becoming the source', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    `Davor "${LONG}" @smith2020 und danach.\n\nEr sagte "${LONG}" und ging.\n\n"Komm her", rief sie.\n`,
+  )
+  const { app, page } = await open()
+  try {
+    // A short line of dialogue: no offer.
+    await line(page, 'rief sie').click()
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight')
+    await expect(hint(page)).toHaveCount(0)
+
+    // A long one without a citation behind it is offered too.
+    await line(page, 'Er sagte').click({ position: { x: 40, y: 8 } })
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 14; i += 1) await page.keyboard.press('ArrowRight')
+    await expect(hint(page)).toHaveText('45 Wörter – als Blockzitat setzen')
+
+    await line(page, 'Davor').click({ position: { x: 40, y: 8 } })
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 12; i += 1) await page.keyboard.press('ArrowRight') // inside the quotation
+    await expect(hint(page)).toHaveText('45 Wörter – als Blockzitat setzen')
+    await hint(page).click()
+    await expect
+      .poll(read)
+      .toContain(`Davor\n\n#quote(block: true, attribution: [@smith2020])[${LONG}]\n\nund danach.`)
   } finally {
     await app.close()
   }
@@ -307,7 +389,7 @@ test('the marks of the quote the caret is in are in the accent, and a block quot
   }
 })
 
-test('the quote tool wraps a selection, and takes the quote off again', async () => {
+test('the shortcut puts a selection in quotation marks, and takes them off again', async () => {
   const { app, page } = await open()
   try {
     // Select the word "dort" at the end of the first line.
@@ -315,18 +397,14 @@ test('the quote tool wraps a selection, and takes the quote off again', async ()
     await page.keyboard.press('End')
     await page.keyboard.press('ArrowLeft') // in front of the full stop
     await page.keyboard.press(SELECT_WORD_LEFT)
-    const tool = page.locator('.toolbar').getByRole('button', { name: 'Zitat', exact: true })
-    await tool.click()
-    await page.getByRole('menuitem', { name: 'Zitat im Text' }).click()
-    await expect.poll(read).toContain('Welt] #quote[dort].')
+    await page.keyboard.press(`${MOD}+Alt+g`)
+    await expect.poll(read).toContain('Welt] "dort".')
     await expect(line(page, 'Er sagte')).toContainText('„dort“')
-    await expect(tool).toHaveAttribute('aria-pressed', 'true')
 
-    // With the caret in the quote the shortcut takes it off.
+    // With the caret in the quote it takes the marks off.
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press(`${MOD}+Alt+g`)
     await expect.poll(read).toContain('Welt] dort.')
-    await expect(tool).toHaveAttribute('aria-pressed', 'false')
   } finally {
     await app.close()
   }
@@ -358,14 +436,13 @@ test('a long inline quote offers a block quote while the caret is in it, and a s
   }
 })
 
-test('the two forms are turned into each other from the quote menu', async () => {
+test('the two forms are turned into each other by the shortcut and the quote menu', async () => {
   const { app, page } = await open()
   try {
     // Block to inline: caret in the block quote.
     await page.locator('.cm-content').getByText('Ein Block.').click()
-    await page.locator('.toolbar').getByRole('button', { name: 'Zitat', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Zitat im Text' }).click()
-    await expect.poll(read).toContain('#quote[Ein Block.]')
+    await page.keyboard.press(`${MOD}+Alt+g`)
+    await expect.poll(read).toContain('"Ein Block."')
     expect(await read()).not.toContain('block: true')
 
     // Inline to block: caret in the short quote.
@@ -612,7 +689,7 @@ test('an epigraph is set apart, and its source is a free-text field under it', a
   }
 })
 
-test('the quote menu has the three kinds and changes between them', async () => {
+test('the quote menu has the block quote and the epigraph and changes between them', async () => {
   const { app, page } = await openWith(
     'Er sagte #quote[kurz] @smith2020 dort.\n\n#quote(block: true, attribution: [@jones2019])[Ein Block.]\n',
   )
@@ -620,8 +697,10 @@ test('the quote menu has the three kinds and changes between them', async () => 
     const menu = page.locator('.toolbar').getByRole('button', { name: 'Zitat', exact: true })
     await page.locator('.cm-content').getByText('Ein Block.').click()
     await menu.click()
-    for (const name of ['Zitat im Text', 'Blockzitat', 'Epigraph'])
+    for (const name of ['Blockzitat', 'Epigraph'])
       await expect(page.getByRole('menuitem', { name })).toBeVisible()
+    // A quotation in the text is typed in marks; the menu has no entry for it.
+    await expect(page.getByRole('menuitem', { name: 'Zitat im Text' })).toHaveCount(0)
     await page.getByRole('menuitem', { name: 'Epigraph' }).click()
     await expect
       .poll(read)
@@ -636,9 +715,8 @@ test('the quote menu has the three kinds and changes between them', async () => 
     expect(await read()).not.toContain('<epigraph>')
 
     // A block quote becomes a quote in the text with its source after it, as any citation.
-    await menu.click()
-    await page.getByRole('menuitem', { name: 'Zitat im Text' }).click()
-    await expect.poll(read).toContain('#quote[Ein Block.] @jones2019')
+    await page.keyboard.press(`${MOD}+Alt+g`)
+    await expect.poll(read).toContain('"Ein Block." @jones2019')
   } finally {
     await app.close()
   }
