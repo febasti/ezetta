@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mathDocument, parseMathSvg, previewProblem } from '@core/typst/math'
@@ -72,44 +73,64 @@ export function findTypst(options: {
   return candidates.find((path) => exists(path)) ?? 'typst'
 }
 
-/** The real runner: no shell, an empty working directory, a time limit, and a cap on the output. */
+/**
+ * The real runner: no shell, a time limit, a cap on the output, and an empty folder of its own as
+ * the compiler's root and working directory, so a formula that reads a file finds none (the
+ * temporary folder itself holds other projects' copies). The folder is removed after the run.
+ */
 export function spawnTypst(binary: string): TypstRunner {
-  return (input, extraArgs = []) =>
-    new Promise((resolve, reject) => {
-      const child = spawn(binary, [ARGS[0]!, ...extraArgs, ...ARGS.slice(1)], {
-        cwd: tmpdir(),
-        shell: false,
-        stdio: 'pipe',
-        windowsHide: true,
-      })
-      let stdout = ''
-      let stderr = ''
-      let settled = false
-      const finish = (action: () => void): void => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        action()
-      }
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL')
-        finish(() => resolve({ code: null, stdout: '', stderr: 'error: timed out' }))
-      }, TIMEOUT_MS)
-      child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-        stdout += chunk
-        if (stdout.length > MAX_OUTPUT) {
-          child.kill('SIGKILL')
-          finish(() => resolve({ code: null, stdout: '', stderr: 'error: output too large' }))
-        }
-      })
-      child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-        if (stderr.length < 20_000) stderr += chunk
-      })
-      child.on('error', (cause) => finish(() => reject(cause)))
-      child.on('close', (code) => finish(() => resolve({ code, stdout, stderr })))
-      child.stdin.on('error', () => undefined) // a compiler that exits early closes the pipe
-      child.stdin.end(input)
+  return async (input, extraArgs = []) => {
+    const root = await mkdtemp(join(tmpdir(), 'ezetta-math-'))
+    try {
+      return await compileIn(binary, root, input, extraArgs)
+    } finally {
+      // A compiler stopped at the time limit may hold the folder a moment longer on Windows.
+      await rm(root, { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+}
+
+function compileIn(
+  binary: string,
+  root: string,
+  input: string,
+  extraArgs: readonly string[],
+): Promise<TypstRun> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binary, [ARGS[0]!, '--root', root, ...extraArgs, ...ARGS.slice(1)], {
+      cwd: root,
+      shell: false,
+      stdio: 'pipe',
+      windowsHide: true,
     })
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    const finish = (action: () => void): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      action()
+    }
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      finish(() => resolve({ code: null, stdout: '', stderr: 'error: timed out' }))
+    }, TIMEOUT_MS)
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdout += chunk
+      if (stdout.length > MAX_OUTPUT) {
+        child.kill('SIGKILL')
+        finish(() => resolve({ code: null, stdout: '', stderr: 'error: output too large' }))
+      }
+    })
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      if (stderr.length < 20_000) stderr += chunk
+    })
+    child.on('error', (cause) => finish(() => reject(cause)))
+    child.on('close', (code) => finish(() => resolve({ code, stdout, stderr })))
+    child.stdin.on('error', () => undefined) // a compiler that exits early closes the pipe
+    child.stdin.end(input)
+  })
 }
 
 /** The first error of the compiler's short report, without the position. */

@@ -1,5 +1,8 @@
-import { join } from 'node:path'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { mathDocument } from '@core/typst/math'
 import { createMathRenderer, findTypst, firstError, spawnTypst } from './mathRenderer'
 import type { TypstRunner } from './mathRenderer'
 
@@ -139,5 +142,21 @@ describe.skipIf(!installed)('with the real Typst compiler', () => {
     })
     expect(await renderer.render('\\alpha', true)).toMatchObject({ at: 2 })
     expect(await renderer.render('x^', false)).toMatchObject({ message: 'expected expression' })
+  })
+
+  it('compiles in an empty folder of its own, so a formula that reads finds no file', async () => {
+    // A file in the system's temporary folder, where the compiler worked before; the guard
+    // against code is passed by, to see what the compiler itself can reach.
+    const dir = await mkdtemp(join(tmpdir(), 'ezetta-math-test-'))
+    try {
+      await writeFile(join(dir, 'secret.txt'), 'GEHEIM')
+      const run = spawnTypst(binary)
+      for (const path of [`${basename(dir)}/secret.txt`, `../${basename(dir)}/secret.txt`]) {
+        const page = mathDocument(`std.read("${path}")`, true)
+        expect((await run(page)).code, path).not.toBe(0)
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

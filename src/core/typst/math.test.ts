@@ -157,6 +157,11 @@ describe('the page given to the compiler', () => {
   it('refuses code, which could read files, and very long sources', () => {
     expect(previewProblem('x^2')).toBeNull()
     expect(previewProblem('#read("/etc/passwd")')).toBe('code')
+    // Math reaches the standard library without `#`.
+    expect(previewProblem('x + std.read("notes.txt")')).toBe('code')
+    expect(previewProblem('std . csv("a.csv")')).toBe('code')
+    // A word that only begins or ends like it is a formula's own.
+    expect(previewProblem('"std" + bstd.x + std')).toBeNull()
     expect(previewProblem('a'.repeat(5000))).toBe('too_long')
   })
 })

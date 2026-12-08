@@ -90,10 +90,13 @@ export function updateFormula(doc: string, formula: Formula, source: string): Te
 
 // --- rendering ------------------------------------------------------------------------------------
 
-/** What the preview does not draw: code in a formula could read files or fetch packages. */
+/**
+ * What the preview does not draw: code in a formula could read files or fetch packages. Code is
+ * `#`, and the standard library, which math reaches without it (`std.read("…")`).
+ */
 export function previewProblem(source: string): 'code' | 'too_long' | null {
   if (source.length > 4000) return 'too_long'
-  return source.includes('#') ? 'code' : null
+  return source.includes('#') || /\bstd\s*\./.test(source) ? 'code' : null
 }
 
 /** The colour the compiler draws in, swapped for `currentColor` afterwards, so one drawing fits both themes. */
