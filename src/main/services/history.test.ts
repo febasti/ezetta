@@ -16,6 +16,8 @@ import fs from 'node:fs'
 import git from 'isomorphic-git'
 import { ProjectHistory } from './history'
 
+const onWindows = process.platform === 'win32'
+
 let root: string
 let clock: number
 const write = async (path: string, content: string): Promise<void> => {
@@ -259,29 +261,31 @@ describe('a store that can no longer be read', () => {
     expect(await aside()).toEqual([])
   })
 
-  it('a sound store is left alone when a version fails for another reason', async () => {
-    // A store that cannot be written to: a test of permissions, which Windows does not have this way.
-    if (process.platform === 'win32') return
-    const h = history()
-    await h.snapshot('auto')
-    const objects = join(store(), 'objects')
-    const told: string[] = []
-    const again = new ProjectHistory(root, {
-      now: () => (clock += 60_000),
-      onSetAside: (folder) => told.push(folder),
-    })
-    await write('content/a/eins.typ', 'zwei\n')
-    await chmod(objects, 0o555)
-    try {
-      await expect(again.snapshot('auto')).rejects.toBeDefined()
-    } finally {
-      await chmod(objects, 0o755)
-    }
-    expect(told).toEqual([])
-    expect(await aside()).toEqual([])
-    expect(await again.snapshot('auto')).not.toBeNull()
-    expect(await again.list()).toHaveLength(2)
-  })
+  // A store that cannot be written to: a test of permissions, which Windows does not have this way.
+  it.skipIf(onWindows)(
+    'a sound store is left alone when a version fails for another reason',
+    async () => {
+      const h = history()
+      await h.snapshot('auto')
+      const objects = join(store(), 'objects')
+      const told: string[] = []
+      const again = new ProjectHistory(root, {
+        now: () => (clock += 60_000),
+        onSetAside: (folder) => told.push(folder),
+      })
+      await write('content/a/eins.typ', 'zwei\n')
+      await chmod(objects, 0o555)
+      try {
+        await expect(again.snapshot('auto')).rejects.toBeDefined()
+      } finally {
+        await chmod(objects, 0o755)
+      }
+      expect(told).toEqual([])
+      expect(await aside()).toEqual([])
+      expect(await again.snapshot('auto')).not.toBeNull()
+      expect(await again.list()).toHaveLength(2)
+    },
+  )
 
   it('keeps its line of versions when the note of the newest one is emptied or gone', async () => {
     const h = history()
@@ -494,100 +498,108 @@ describe('a project that cannot be read whole', () => {
   const noPermissions = process.platform === 'win32' || process.getuid?.() === 0
   const kept = async (): Promise<string[]> => (await readdir(join(root, '.ezetta'))).sort()
 
-  it('keeps a folder that cannot be read as the version before has it, and goes on with the rest', async () => {
-    if (noPermissions) return
-    const h = history()
-    await write('content/b/zwei.typ', '= Zwei\n')
-    const first = await h.snapshot('auto')
-    const folder = join(root, 'content', 'b')
-    // Not to be listed, and then listed but not to be entered: either way its files are there.
-    for (const [mode, text] of [
-      [0o000, '= Eins\n\nMehr Text.\n'],
-      [0o400, '= Eins\n\nNoch mehr Text.\n'],
-    ] as const) {
-      await write('content/a/eins.typ', text)
-      await chmod(folder, mode)
-      try {
-        // The versions go on: what was written elsewhere is kept, and nothing is called deleted.
-        const taken = await h.snapshot('auto')
-        expect(taken).not.toBeNull()
-        expect(await h.read(taken!.id, 'content/a/eins.typ')).toBe(text)
-        expect(await h.read(taken!.id, 'content/b/zwei.typ')).toBe('= Zwei\n')
-        // The version before a restore must hold all that is written over: it is refused.
-        await expect(h.snapshot('restore')).rejects.toMatchObject({ code: 'EACCES' })
-        // What differs is told of the rest, and the folder is named: nothing in it is called
-        // changed or gone.
-        const differs = await h.differences(first!.id)
-        expect(differs.files.map((file) => [file.path, file.change])).toEqual([
-          ['content/a/eins.typ', 'modified'],
-        ])
-        expect(differs.unread.map((u) => u.path)).toEqual([
-          mode === 0o000 ? 'content/b' : 'content/b/zwei.typ',
-        ])
-        expect(differs.unread[0]!.cause).toMatchObject({ code: 'EACCES' })
-      } finally {
-        await chmod(folder, 0o755)
+  it.skipIf(noPermissions)(
+    'keeps a folder that cannot be read as the version before has it, and goes on with the rest',
+    async () => {
+      const h = history()
+      await write('content/b/zwei.typ', '= Zwei\n')
+      const first = await h.snapshot('auto')
+      const folder = join(root, 'content', 'b')
+      // Not to be listed, and then listed but not to be entered: either way its files are there.
+      for (const [mode, text] of [
+        [0o000, '= Eins\n\nMehr Text.\n'],
+        [0o400, '= Eins\n\nNoch mehr Text.\n'],
+      ] as const) {
+        await write('content/a/eins.typ', text)
+        await chmod(folder, mode)
+        try {
+          // The versions go on: what was written elsewhere is kept, and nothing is called deleted.
+          const taken = await h.snapshot('auto')
+          expect(taken).not.toBeNull()
+          expect(await h.read(taken!.id, 'content/a/eins.typ')).toBe(text)
+          expect(await h.read(taken!.id, 'content/b/zwei.typ')).toBe('= Zwei\n')
+          // The version before a restore must hold all that is written over: it is refused.
+          await expect(h.snapshot('restore')).rejects.toMatchObject({ code: 'EACCES' })
+          // What differs is told of the rest, and the folder is named: nothing in it is called
+          // changed or gone.
+          const differs = await h.differences(first!.id)
+          expect(differs.files.map((file) => [file.path, file.change])).toEqual([
+            ['content/a/eins.typ', 'modified'],
+          ])
+          expect(differs.unread.map((u) => u.path)).toEqual([
+            mode === 0o000 ? 'content/b' : 'content/b/zwei.typ',
+          ])
+          expect(differs.unread[0]!.cause).toMatchObject({ code: 'EACCES' })
+        } finally {
+          await chmod(folder, 0o755)
+        }
       }
-    }
-    expect(await h.list()).toHaveLength(3)
-    // The store is sound, and stays where it is.
-    expect(await kept()).toEqual(['history.git'])
-    // Readable again, the next version has the folder's files as they are.
-    await write('content/b/zwei.typ', '= Zwei\n\nNeu.\n')
-    const next = await h.snapshot('auto')
-    expect(await h.read(next!.id, 'content/b/zwei.typ')).toBe('= Zwei\n\nNeu.\n')
-    expect((await h.differences(first!.id)).files.map((file) => [file.path, file.change])).toEqual([
-      ['content/a/eins.typ', 'modified'],
-      ['content/b/zwei.typ', 'modified'],
-    ])
-  })
+      expect(await h.list()).toHaveLength(3)
+      // The store is sound, and stays where it is.
+      expect(await kept()).toEqual(['history.git'])
+      // Readable again, the next version has the folder's files as they are.
+      await write('content/b/zwei.typ', '= Zwei\n\nNeu.\n')
+      const next = await h.snapshot('auto')
+      expect(await h.read(next!.id, 'content/b/zwei.typ')).toBe('= Zwei\n\nNeu.\n')
+      expect(
+        (await h.differences(first!.id)).files.map((file) => [file.path, file.change]),
+      ).toEqual([
+        ['content/a/eins.typ', 'modified'],
+        ['content/b/zwei.typ', 'modified'],
+      ])
+    },
+  )
 
-  it('keeps a file that cannot be read as the version before has it', async () => {
-    if (noPermissions) return
-    const h = history()
-    await write('content/b/zwei.typ', '= Zwei\n')
-    await write('content/b/drei.typ', '= Drei\n')
-    const first = await h.snapshot('auto')
-    await write('content/a/eins.typ', '= Eins\n\nMehr Text.\n')
-    const file = join(root, 'content', 'b', 'zwei.typ')
-    await chmod(file, 0o000)
-    try {
-      const taken = await h.snapshot('named', 'Abgabe')
-      expect(await h.read(taken!.id, 'content/a/eins.typ')).toBe('= Eins\n\nMehr Text.\n')
-      expect(await h.read(taken!.id, 'content/b/zwei.typ')).toBe('= Zwei\n')
-      expect(await h.read(taken!.id, 'content/b/drei.typ')).toBe('= Drei\n')
-      // Nothing changed that can be read: no version, and no error either.
-      expect(await h.snapshot('auto')).toBeNull()
-      await expect(h.snapshot('restore')).rejects.toMatchObject({ code: 'EACCES' })
-      const differs = await h.differences(first!.id)
-      expect(differs.files.map((file) => file.path)).toEqual(['content/a/eins.typ'])
-      expect(differs.unread.map((u) => u.path)).toEqual(['content/b/zwei.typ'])
-    } finally {
-      await chmod(file, 0o644)
-    }
-    expect(await h.list()).toHaveLength(2)
-    expect(await kept()).toEqual(['history.git'])
-  })
+  it.skipIf(noPermissions)(
+    'keeps a file that cannot be read as the version before has it',
+    async () => {
+      const h = history()
+      await write('content/b/zwei.typ', '= Zwei\n')
+      await write('content/b/drei.typ', '= Drei\n')
+      const first = await h.snapshot('auto')
+      await write('content/a/eins.typ', '= Eins\n\nMehr Text.\n')
+      const file = join(root, 'content', 'b', 'zwei.typ')
+      await chmod(file, 0o000)
+      try {
+        const taken = await h.snapshot('named', 'Abgabe')
+        expect(await h.read(taken!.id, 'content/a/eins.typ')).toBe('= Eins\n\nMehr Text.\n')
+        expect(await h.read(taken!.id, 'content/b/zwei.typ')).toBe('= Zwei\n')
+        expect(await h.read(taken!.id, 'content/b/drei.typ')).toBe('= Drei\n')
+        // Nothing changed that can be read: no version, and no error either.
+        expect(await h.snapshot('auto')).toBeNull()
+        await expect(h.snapshot('restore')).rejects.toMatchObject({ code: 'EACCES' })
+        const differs = await h.differences(first!.id)
+        expect(differs.files.map((file) => file.path)).toEqual(['content/a/eins.typ'])
+        expect(differs.unread.map((u) => u.path)).toEqual(['content/b/zwei.typ'])
+      } finally {
+        await chmod(file, 0o644)
+      }
+      expect(await h.list()).toHaveLength(2)
+      expect(await kept()).toEqual(['history.git'])
+    },
+  )
 
-  it('leaves a file out that no version has yet and that cannot be read, until it can', async () => {
-    if (noPermissions) return
-    const h = history()
-    await write('content/a/eins.typ', '= Eins\n')
-    await h.snapshot('auto')
-    await write('content/a/eins.typ', '= Eins\n\nMehr.\n')
-    await write('assets/neu.typ', 'neu\n')
-    const file = join(root, 'assets', 'neu.typ')
-    await chmod(file, 0o000)
-    let taken: Awaited<ReturnType<typeof h.snapshot>>
-    try {
-      taken = await h.snapshot('auto')
-    } finally {
-      await chmod(file, 0o644)
-    }
-    expect(await h.read(taken!.id, 'assets/neu.typ')).toBeNull()
-    const next = await h.snapshot('auto')
-    expect(await h.read(next!.id, 'assets/neu.typ')).toBe('neu\n')
-  })
+  it.skipIf(noPermissions)(
+    'leaves a file out that no version has yet and that cannot be read, until it can',
+    async () => {
+      const h = history()
+      await write('content/a/eins.typ', '= Eins\n')
+      await h.snapshot('auto')
+      await write('content/a/eins.typ', '= Eins\n\nMehr.\n')
+      await write('assets/neu.typ', 'neu\n')
+      const file = join(root, 'assets', 'neu.typ')
+      await chmod(file, 0o000)
+      let taken: Awaited<ReturnType<typeof h.snapshot>>
+      try {
+        taken = await h.snapshot('auto')
+      } finally {
+        await chmod(file, 0o644)
+      }
+      expect(await h.read(taken!.id, 'assets/neu.typ')).toBeNull()
+      const next = await h.snapshot('auto')
+      expect(await h.read(next!.id, 'assets/neu.typ')).toBe('neu\n')
+    },
+  )
 
   it('still takes a folder that is gone for one that was deleted', async () => {
     const h = history()

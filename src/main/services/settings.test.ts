@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SettingsStore } from './settings'
 
+const onWindows = process.platform === 'win32'
+
 let dir: string
 const file = (): string => join(dir, 'settings.json')
 
@@ -102,9 +104,8 @@ describe('SettingsStore', () => {
     expect(await readFile(join(dir, aside[0]!), 'utf8')).toBe(damaged)
   })
 
-  it('writes nothing over a file that is there and cannot be read', async () => {
-    // A test of permissions, which Windows does not have this way.
-    if (process.platform === 'win32') return
+  // A test of permissions, which Windows does not have this way.
+  it.skipIf(onWindows)('writes nothing over a file that is there and cannot be read', async () => {
     const kept = '{"words": ["Schorn"], "backups": {"/a": {"folder": "/b"}}}'
     await writeFile(file(), kept)
     await chmod(file(), 0o000)

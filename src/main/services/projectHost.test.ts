@@ -20,6 +20,9 @@ import { ProjectHistory } from './history'
 import { ProjectHost } from './projectHost'
 import { SettingsStore } from './settings'
 
+/** Permissions as Unix has them, which Windows does not have and the administrator is not held by. */
+const noPermissions = process.platform === 'win32' || process.getuid?.() === 0
+
 const fixture = resolve('tests/fixtures/sample-project')
 
 let base: string
@@ -712,50 +715,51 @@ describe('ProjectHost versions', () => {
     expect(await readFile(join(content, 'zwei-neu.typ'), 'utf8')).toBe('= Zwei\n')
   })
 
-  it('goes on taking versions of a project with a folder it cannot read, and brings nothing back on a guess', async () => {
-    // Permissions as Unix has them, which the administrator is not held by.
-    if (process.platform === 'win32' || process.getuid?.() === 0) return
-    const host = makeHost()
-    await host.pickAndOpen('x')
-    const content = join(projectDir, 'content')
-    await mkdir(join(content, 'm'))
-    await writeFile(join(content, 'm', 'x.typ'), '= X alt\n')
-    const saved = await host.takeVersion('named', 'Stand 1')
-    await writeFile(join(content, 'm', 'x.typ'), '= X neu\n')
-    await writeFile(join(content, 'a.typ'), '= A neu\n')
-    await chmod(join(content, 'm'), 0o000)
-    let named: Awaited<ReturnType<typeof host.nameVersion>>
-    try {
-      // The version has what can be read, and the folder as the version before had it.
-      named = await host.nameVersion('Abgabe')
-      expect(named).toMatchObject({ kind: 'named' })
-      // What differs is told of the rest, with the folder named, and the whole project is not
-      // brought back on a guess.
-      // (The sheet beside the folder is new since that version; the one in it is not listed.)
-      expect(await host.versionFiles(saved!.id)).toEqual({
-        files: [],
-        newSince: 1,
-        unread: ['content/m'],
-      })
-      await expect(host.restoreAllFromVersion(saved!.id, true)).rejects.toMatchObject({
-        code: 'io',
-        message: expect.stringContaining('EACCES'),
-      })
-    } finally {
-      await chmod(join(content, 'm'), 0o755)
-    }
-    expect((await host.versions()).versions).toHaveLength(2)
-    const inVersion = async (id: string, path: string): Promise<string | null> =>
-      (await host.compareVersion(id, path)).version
-    expect(await inVersion(named!.id, 'content/a.typ')).toBe('= A neu\n')
-    expect(await inVersion(named!.id, 'content/m/x.typ')).toBe('= X alt\n')
-    expect(await readFile(join(content, 'm', 'x.typ'), 'utf8')).toBe('= X neu\n')
-    expect(await readFile(join(content, 'a.typ'), 'utf8')).toBe('= A neu\n')
-    expect(trashed).toEqual([])
-    // Readable again, the next version has the folder as it is.
-    const next = await host.takeVersion('auto')
-    expect(await inVersion(next!.id, 'content/m/x.typ')).toBe('= X neu\n')
-  })
+  it.skipIf(noPermissions)(
+    'goes on taking versions of a project with a folder it cannot read, and brings nothing back on a guess',
+    async () => {
+      const host = makeHost()
+      await host.pickAndOpen('x')
+      const content = join(projectDir, 'content')
+      await mkdir(join(content, 'm'))
+      await writeFile(join(content, 'm', 'x.typ'), '= X alt\n')
+      const saved = await host.takeVersion('named', 'Stand 1')
+      await writeFile(join(content, 'm', 'x.typ'), '= X neu\n')
+      await writeFile(join(content, 'a.typ'), '= A neu\n')
+      await chmod(join(content, 'm'), 0o000)
+      let named: Awaited<ReturnType<typeof host.nameVersion>>
+      try {
+        // The version has what can be read, and the folder as the version before had it.
+        named = await host.nameVersion('Abgabe')
+        expect(named).toMatchObject({ kind: 'named' })
+        // What differs is told of the rest, with the folder named, and the whole project is not
+        // brought back on a guess.
+        // (The sheet beside the folder is new since that version; the one in it is not listed.)
+        expect(await host.versionFiles(saved!.id)).toEqual({
+          files: [],
+          newSince: 1,
+          unread: ['content/m'],
+        })
+        await expect(host.restoreAllFromVersion(saved!.id, true)).rejects.toMatchObject({
+          code: 'io',
+          message: expect.stringContaining('EACCES'),
+        })
+      } finally {
+        await chmod(join(content, 'm'), 0o755)
+      }
+      expect((await host.versions()).versions).toHaveLength(2)
+      const inVersion = async (id: string, path: string): Promise<string | null> =>
+        (await host.compareVersion(id, path)).version
+      expect(await inVersion(named!.id, 'content/a.typ')).toBe('= A neu\n')
+      expect(await inVersion(named!.id, 'content/m/x.typ')).toBe('= X alt\n')
+      expect(await readFile(join(content, 'm', 'x.typ'), 'utf8')).toBe('= X neu\n')
+      expect(await readFile(join(content, 'a.typ'), 'utf8')).toBe('= A neu\n')
+      expect(trashed).toEqual([])
+      // Readable again, the next version has the folder as it is.
+      const next = await host.takeVersion('auto')
+      expect(await inVersion(next!.id, 'content/m/x.typ')).toBe('= X neu\n')
+    },
+  )
 
   it('takes no versions while they are turned off, and keeps the setting in the project file', async () => {
     const host = makeHost({ versions: true })
@@ -883,45 +887,46 @@ describe('ProjectHost backup', () => {
     })
   })
 
-  it('makes no backup while a folder of the project cannot be read, and names it in its status', async () => {
-    // Permissions as Unix has them, which the administrator is not held by.
-    if (process.platform === 'win32' || process.getuid?.() === 0) return
-    const host = makeHost({ backups: true })
-    await host.pickAndOpen('x')
-    pickedBackup = folder
-    await host.chooseBackupFolder('x')
-    const made = await readdir(folder)
-    expect(made).toHaveLength(1)
-    const locked = join(projectDir, 'content')
-    await chmod(locked, 0o000)
-    try {
-      expect(await host.runBackup(true)).toBe('unreadable')
-      expect(await host.backupStatus()).toMatchObject({
-        reachable: true,
-        running: false,
-        error: 'unreadable',
-        errorPath: 'content',
-      })
-      // The backup that is due by the timer finds the same, and its status says so.
-      await settings.setBackupConfig(projectDir, {
-        ...settings.backupConfig(projectDir)!,
-        lastAt: 0,
-      })
-      backupEvents.length = 0
-      await wait(400)
-      expect(
-        backupEvents.filter((e) => !e.running).map((e) => [e.error, e.errorPath]),
-      ).toContainEqual(['unreadable', 'content'])
-    } finally {
-      await chmod(locked, 0o755)
-    }
-    // No archive without the folder was written, and none is left half-written. (The check that
-    // is due meanwhile may be trying the folder with a file of its own at this moment.)
-    const trial = /^\.ezetta-\d+-\d+\.tmp$/
-    expect((await readdir(folder)).filter((name) => !trial.test(name))).toEqual(made)
-    expect(await host.runBackup(true)).toBe('done')
-    expect(await host.backupStatus()).toMatchObject({ error: null, errorPath: null })
-  })
+  it.skipIf(noPermissions)(
+    'makes no backup while a folder of the project cannot be read, and names it in its status',
+    async () => {
+      const host = makeHost({ backups: true })
+      await host.pickAndOpen('x')
+      pickedBackup = folder
+      await host.chooseBackupFolder('x')
+      const made = await readdir(folder)
+      expect(made).toHaveLength(1)
+      const locked = join(projectDir, 'content')
+      await chmod(locked, 0o000)
+      try {
+        expect(await host.runBackup(true)).toBe('unreadable')
+        expect(await host.backupStatus()).toMatchObject({
+          reachable: true,
+          running: false,
+          error: 'unreadable',
+          errorPath: 'content',
+        })
+        // The backup that is due by the timer finds the same, and its status says so.
+        await settings.setBackupConfig(projectDir, {
+          ...settings.backupConfig(projectDir)!,
+          lastAt: 0,
+        })
+        backupEvents.length = 0
+        await wait(400)
+        expect(
+          backupEvents.filter((e) => !e.running).map((e) => [e.error, e.errorPath]),
+        ).toContainEqual(['unreadable', 'content'])
+      } finally {
+        await chmod(locked, 0o755)
+      }
+      // No archive without the folder was written, and none is left half-written. (The check that
+      // is due meanwhile may be trying the folder with a file of its own at this moment.)
+      const trial = /^\.ezetta-\d+-\d+\.tmp$/
+      expect((await readdir(folder)).filter((name) => !trial.test(name))).toEqual(made)
+      expect(await host.runBackup(true)).toBe('done')
+      expect(await host.backupStatus()).toMatchObject({ error: null, errorPath: null })
+    },
+  )
 
   it('restores a backup into a new folder and opens it, without touching the project it came from', async () => {
     const host = makeHost()
