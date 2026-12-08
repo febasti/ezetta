@@ -207,6 +207,33 @@ describe('with Pandoc', () => {
     expect(result).toMatchObject({ ok: false, reason: 'cancelled' })
   })
 
+  it('reads no file a formula names, wherever it lies', async ({ skip }) => {
+    if (!pandoc) skip()
+    const { root, session } = await project()
+    // A file of the writer's outside the project (it stands for `~/.ssh/id_rsa`), and a sheet
+    // someone else wrote that reads it from formulas: enough `..` reach the root of the disk
+    // from wherever the export works.
+    const secret = join(dir!, 'privat', 'geheim.txt')
+    await mkdir(dirname(secret), { recursive: true })
+    await writeFile(secret, 'GEHEIMWERT')
+    const climb = '../'.repeat(30) + resolve(secret).slice(1)
+    await writeFile(
+      join(root, 'content', 'einleitung', 'einleitung.typ'),
+      `= Einleitung\n\nCode $#read("${climb}")$ und $x + #include "${climb}"$ und $a + b$.\n`,
+    )
+    const target = join(dir!, 'out', 'Arbeit.md')
+    const result = await exporter(session, root, target).run({
+      ...REQUEST,
+      format: 'markdown',
+      fileName: 'Arbeit.md',
+    })
+    expect(result.ok, result.message).toBe(true)
+    const text = await readFile(target, 'utf8')
+    expect(text).not.toContain('GEHEIMWERT')
+    // A formula without code is still TeX.
+    expect(text).toContain('$a + b$')
+  })
+
   it('exports the project as a Word file', async ({ skip }) => {
     if (!pandoc) skip()
     const { root, session, target } = await project()

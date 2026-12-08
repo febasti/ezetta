@@ -33,6 +33,7 @@ import {
   pandocHeader,
 } from '@core/export/pandoc/program'
 import type { PandocFormat } from '@core/export/pandoc/program'
+import { previewProblem } from '@core/typst/math'
 import { supplementsFor } from '@core/typst/targets'
 import { IpcFailure } from '@shared/ipc'
 import type { z } from 'zod'
@@ -205,7 +206,12 @@ export function createPandocExporter(deps: PandocExporterDeps): {
     return null
   }
 
-  /** Each formula as TeX, read by Pandoc; one it cannot read, as a picture. */
+  /**
+   * Each formula as TeX, read by Pandoc; one it cannot read, as a picture. A sheet may come from
+   * someone else, and Typst code in a formula (`#read`, `#include`) would read files: Pandoc reads
+   * the formulas in its sandbox, and a formula with code is never given to it but drawn by the
+   * compiler, whose root is this export's own temporary folder (as the editor draws no such formula).
+   */
   async function formulasOf(
     pandoc: string,
     dir: string,
@@ -213,12 +219,20 @@ export function createPandocExporter(deps: PandocExporterDeps): {
   ): Promise<Map<string, FormulaResult>> {
     const out = new Map<string, FormulaResult>()
     if (formulas.length === 0) return out
-    const skip = new Set<number>()
+    const skip = new Set<number>(
+      formulas.flatMap((formula, index) =>
+        previewProblem(formula.source) === 'code' ? [index] : [],
+      ),
+    )
     let tex: (string | null)[] = Array<string | null>(formulas.length).fill(null)
     // Pandoc stops at the first formula it cannot read: it is asked again without that one.
     for (let attempt = 0; attempt <= Math.min(formulas.length, 200); attempt += 1) {
       await writeFile(join(dir, 'formulas.typ'), formulasSource(formulas, skip))
-      const read = await run(pandoc, ['--from', 'typst', '--to', 'json', 'formulas.typ'], dir)
+      const read = await run(
+        pandoc,
+        ['--sandbox', '--from', 'typst', '--to', 'json', 'formulas.typ'],
+        dir,
+      )
       if (read.code === 0) {
         tex = readFormulas(read.stdout, formulas.length)
         break
