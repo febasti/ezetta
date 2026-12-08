@@ -11,7 +11,7 @@ Die zweite Spalte, die *Blätter*, zeigt die Texte der gewählten Gruppe samt al
 
 Zwei Blätter kannst du *nebeneinander* sehen: Klicke eine Karte mit gedrückter Wahltaste an (Alt unter Windows und Linux) oder wähle in ihrem Kontextmenü „Daneben öffnen“. Das zweite Blatt steht dann zum Lesen neben dem, an dem du schreibst; ein Klick hinein macht es zu dem, an dem du schreibst, und das andere ist nun zum Lesen da. Cmd+4 auf dem Mac, Strg+4 sonst, öffnet und schließt die zweite Ansicht.
 
-Rechts steht eine zweite Seitenleiste mit vier Karten: *Bibliografie* (die zitierten Werke), *Prüfung* (Rechtschreibung und Grammatik), *Statistik* (Wörter, Zeichen und Ziele) und *Notizen* (Kommentare und Markierungen). Die Prüfung gilt dem geöffneten Blatt; die anderen drei zeigen auf Wunsch auch, was in der Gruppe oder im ganzen Projekt steht. @fig-fenster zeigt das ganze Fenster.
+Rechts steht eine zweite Seitenleiste mit vier Karten: *Literatur* (die zitierten Werke), *Prüfung* (Rechtschreibung und Grammatik), *Statistik* (Wörter, Zeichen und Ziele) und *Notizen* (Kommentare und Markierungen). Die Prüfung gilt dem geöffneten Blatt; die anderen drei zeigen auf Wunsch auch, was in der Gruppe oder im ganzen Projekt steht. @fig-fenster zeigt das ganze Fenster.
 
 == Notizblätter und Material <sec-material>
 

@@ -794,7 +794,7 @@
   "xref.excludedNote": "„{label}“ liegt in einem Blatt, das nicht im Export ist. Der Verweis läuft ins Leere.",
   "xref.failed": "Der Verweis konnte nicht angelegt werden: Das Blatt hat sich geändert oder ließ sich nicht schreiben.",
   "right.label": "Seitenleiste",
-  "right.tab.literature": "Bibliografie",
+  "right.tab.literature": "Literatur",
   "right.tab.proof": "Prüfung",
   "right.tab.stats": "Statistik",
   "right.tab.notes": "Notizen",

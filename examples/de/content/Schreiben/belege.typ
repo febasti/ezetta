@@ -18,4 +18,4 @@ Manche Werke belegt man nicht mit Autor und Jahr, sondern mit einer festen Kurzf
 
 Zwei Marken helfen, wenn der Beleg noch fehlt oder noch geprüft werden muss. Hier fehlt ein Beleg: Die Zahl der Abschlussarbeiten pro Jahr steigt/*#cite-needed*/. Und hier ist eine Seitenzahl noch nicht gesichert: @knuth1984[S. 97]/*#check: Seitenzahl prüfen*/. Beide sind Absicht; der Export zählt sie vor dem Speichern und sagt dir, was noch offen ist.
 
-Die Bibliografie-Karte in der rechten Seitenleiste listet die Werke, die im Blatt, in der Gruppe oder im Projekt vorkommen, als vollständige Angaben mit der Zahl der Belege, und die offenen Marken mit ihren Stellen.
+Die Karte „Literatur“ in der rechten Seitenleiste listet die Werke, die im Blatt, in der Gruppe oder im Projekt vorkommen, als vollständige Angaben mit der Zahl der Belege, und die offenen Marken mit ihren Stellen.
