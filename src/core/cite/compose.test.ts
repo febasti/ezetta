@@ -79,6 +79,10 @@ describe('the place in a chip', () => {
     expect(composeSupplement('S. 7', '(mit Abbildung)')).toBe('S. 7 (mit Abbildung)')
     expect(composeSupplement('', 'passim')).toBe('passim')
     expect(composeSupplement(' ', '')).toBeNull()
+    // A bracket without its partner is written as the character it is, not lost with the words.
+    expect(composeSupplement('S. 7', 'dort mehr [S. 5')).toBe('S. 7, dort mehr \\[S. 5')
+    expect(composeSupplement('', 'so] oder [so')).toBe('so\\] oder \\[so')
+    expect(composeSupplement('S. 7', 'siehe [sic]')).toBe('S. 7, siehe [sic]')
   })
 
   it('is shown in its parts: the kind, the word as written, and the place', () => {

@@ -67,8 +67,9 @@
         }
       return { text: i18n.t('statusbar.backup.none'), tone: 'warn' }
     }
-    if (!status.reachable || status.error)
-      return { text: i18n.t('statusbar.backup.problem'), tone: 'bad' }
+    if (!status.reachable) return { text: i18n.t('statusbar.backup.problem'), tone: 'bad' }
+    // The folder is there and the backup failed all the same: the panel says why.
+    if (status.error) return { text: i18n.t('statusbar.backup.failed'), tone: 'bad' }
     const ago = status.lastAt === null ? null : relativeTime(status.lastAt, now, i18n.locale)
     return {
       text: i18n.t('statusbar.backup.last', {

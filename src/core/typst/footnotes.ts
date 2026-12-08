@@ -1,14 +1,15 @@
 import type { SyntaxNode, SyntaxNodeRef, Tree } from '@lezer/common'
+import { parseArgs, skipGroup } from './args'
 import { parseTypst } from './parser'
-import { scanTables } from './tables'
 
 /**
  * Footnotes. A note is stored inline, as `#footnote[…]`, at its marker. Their extents
  * come from the parser, never from regular expressions, so notes with nested brackets, code, and
  * citations are found correctly. Notes inside comments, raw text, or math are not notes at all (the
  * parser does not look inside those), and a note inside another note is part of the outer one. A
- * note in a cell of a table or in its caption is a note of the sheet like any other; the sheet's
- * syntax does not go into the arguments of a call, so those texts are parsed on their own.
+ * note in a cell of a table or in a caption (of a table, a figure, a listing) is a note of the
+ * sheet like any other; the sheet's syntax does not go into the arguments of a call, so those
+ * texts are parsed on their own.
  */
 
 export interface Footnote {
@@ -39,19 +40,88 @@ function noteOf(node: SyntaxNode, doc: string): Omit<Footnote, 'chapters'> | nul
     : null
 }
 
+/**
+ * The notes in the arguments of the expression `node` of `text` (which starts at `base` in the
+ * sheet): in content in brackets, and in what a function called there holds (the table of a
+ * figure, a cell with its own settings), in its arguments and the content blocks behind them.
+ */
+function argNotes(
+  node: SyntaxNode,
+  text: string,
+  base: number,
+  depth: number,
+  out: Omit<Footnote, 'chapters'>[],
+): void {
+  const args = node.getChild('Args')
+  if (!args) return
+  for (const arg of parseArgs(text, args.from, args.to - 1))
+    valueNotes(text, base, arg.valueFrom, arg.valueTo, depth, out)
+}
+
+function valueNotes(
+  text: string,
+  base: number,
+  from: number,
+  to: number,
+  depth: number,
+  out: Omit<Footnote, 'chapters'>[],
+): void {
+  if (depth >= 6 || !text.slice(from, to).includes('#footnote')) return
+  const content = (open: number, end: number): void => {
+    const inner = text.slice(open + 1, end - 1)
+    const start = base + open + 1
+    parseTypst(inner).iterate({
+      enter: (ref) => {
+        if (ref.name !== 'Expression') return undefined
+        const note = noteOf(ref.node, inner)
+        if (!note) {
+          argNotes(ref.node, inner, start, depth + 1, out)
+          return undefined
+        }
+        out.push({
+          from: start + note.from,
+          to: start + note.to,
+          contentFrom: start + note.contentFrom,
+          contentTo: start + note.contentTo,
+        })
+        return false
+      },
+    })
+  }
+  if (text[from] === '[') {
+    if (text[to - 1] === ']' && skipGroup(text, from, to) === to) content(from, to)
+    return
+  }
+  const call = /^[\p{L}_][\p{L}\p{N}_.-]*/u.exec(text.slice(from, to))
+  if (!call) return
+  let at = from + call[0].length
+  if (text[at] === '(') {
+    const end = skipGroup(text, at, to)
+    if (end < 0) return
+    for (const arg of parseArgs(text, at, end - 1))
+      valueNotes(text, base, arg.valueFrom, arg.valueTo, depth + 1, out)
+    at = end
+  }
+  while (text[at] === '[') {
+    const end = skipGroup(text, at, to)
+    if (end < 0) return
+    content(at, end)
+    at = end
+  }
+}
+
 /** All footnotes of a text in order, and how many level-1 headings it has. */
 export function scanFootnotes(tree: Tree, doc: string): FootnoteScan {
   const notes: Footnote[] = []
   let chapters = 0
-  /** Where the level-1 headings start, for the notes that are found afterwards. */
-  const headings: number[] = []
+  // Looked for only in a text that can have one there: a note, and a call with arguments.
+  const inArguments = doc.includes('#footnote') && doc.includes('(')
   tree.iterate({
     enter: (ref) => {
       if (ref.name === 'Heading') {
         const mark = ref.node.getChild('HeadingMark')
         if (mark && mark.to - mark.from === 1) {
           chapters += 1
-          headings.push(ref.from)
         }
       } else if (ref.name === 'Expression') {
         const note = noteOf(ref.node, doc)
@@ -59,35 +129,17 @@ export function scanFootnotes(tree: Tree, doc: string): FootnoteScan {
           notes.push({ ...note, chapters })
           return false // a note inside a note belongs to the outer one
         }
+        if (inArguments) {
+          const found: Omit<Footnote, 'chapters'>[] = []
+          argNotes(ref.node, doc, 0, 0, found)
+          for (const inner of found) notes.push({ ...inner, chapters })
+        }
       }
       return undefined
     },
   })
-  if (doc.includes('#footnote') && doc.includes('table(')) {
-    const before = notes.length
-    for (const table of scanTables(tree, doc)) {
-      const pieces = table.rows.flat().filter((cell) => cell !== null)
-      if (table.caption) pieces.push(table.caption)
-      for (const piece of pieces) {
-        if (!piece.text.includes('#footnote')) continue
-        parseTypst(piece.text).iterate({
-          enter: (ref) => {
-            const note = ref.name === 'Expression' ? noteOf(ref.node, piece.text) : null
-            if (!note) return undefined
-            notes.push({
-              from: piece.from + note.from,
-              to: piece.from + note.to,
-              contentFrom: piece.from + note.contentFrom,
-              contentTo: piece.from + note.contentTo,
-              chapters: headings.filter((at) => at < table.from).length,
-            })
-            return false
-          },
-        })
-      }
-    }
-    if (notes.length > before) notes.sort((a, b) => a.from - b.from)
-  }
+  // A note in an argument stands before those in the content blocks that follow the arguments.
+  if (inArguments) notes.sort((a, b) => a.from - b.from)
   return { notes, chapters }
 }
 

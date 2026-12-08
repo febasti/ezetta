@@ -61,7 +61,7 @@ import type { MenuItem } from '../../lib/menu.svelte'
 import { promptDialog } from '../../lib/ui.svelte'
 import type { Shortcut } from '../../lib/shortcut'
 import { keybindings } from '../../lib/keybindings.svelte'
-import { toCodeMirrorKey } from '../../lib/shortcut'
+import { exceptOnWindows, toCodeMirrorKey } from '../../lib/shortcut'
 
 /** Commands that change the text of the open sheet. Each applies a pure function from
  * `src/core/typst/edit.ts` as one transaction, so undo and redo work. */
@@ -151,12 +151,19 @@ const paragraph = (
   run: (view) => apply(view, setParagraphStyle(inputOf(view), style)),
 })
 
+/**
+ * The key of a paragraph style that has a digit: with Option on a Mac and with Alt on Linux, as
+ * other writing programs have it, and with Shift on Windows (see `exceptOnWindows`).
+ */
+const digitKey = (digit: string): Shortcut =>
+  exceptOnWindows({ key: digit, alt: true }, { key: digit, shift: true })
+
 const heading = (level: number): EditorCommand =>
   paragraph(
     `style-heading-${level}` as EditorCommandId,
     { kind: 'heading', level },
     () => i18n.t('cmd.styleHeading', { level }),
-    level <= 3 ? { key: String(level), alt: true } : undefined,
+    level <= 3 ? digitKey(String(level)) : undefined,
   )
 
 /** Applies an inserted note and returns it. */
@@ -197,29 +204,7 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
     id: 'link',
     label: () => i18n.t('cmd.link'),
     shortcut: { key: 'k', shift: true },
-    run: async (view) => {
-      const existing = linkAt(inputOf(view))
-      const answer = await promptDialog({
-        title: i18n.t('prompt.linkTitle'),
-        label: i18n.t('prompt.linkLabel'),
-        initial: existing?.url ?? 'https://',
-        // On a link, it can also be taken off: the words stay.
-        ...(existing
-          ? {
-              action: {
-                label: i18n.t('prompt.linkRemove'),
-                run: () => {
-                  view.focus()
-                  apply(view, removeLink(inputOf(view)))
-                },
-              },
-            }
-          : {}),
-      })
-      view.focus()
-      const url = answer === null ? null : normalizeUrl(answer)
-      if (url) apply(view, setLink(inputOf(view), url))
-    },
+    run: (view) => promptLink(view),
   },
   {
     id: 'footnote',
@@ -262,7 +247,8 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
   {
     id: 'formula',
     label: () => i18n.t('cmd.formula'),
-    shortcut: { key: 'm', alt: true },
+    // On Windows the key of the dollar sign, which a formula is written with.
+    shortcut: exceptOnWindows({ key: 'm', alt: true }, { key: '4', shift: true }),
     run: (view) => insertFormulaCommand(view, false),
   },
   {
@@ -291,7 +277,7 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
     label: () => i18n.t('cmd.codeBlock'),
     run: (view) => apply(view, insertCodeBlock(inputOf(view))),
   },
-  // Shift+Enter is its key in the text (`paragraphKeymap`); as a command (the slash menu, the palette)
+  // Shift+Enter is its key in the text (`paragraphKeymap`); as a command (the slash menu)
   // it also works at the start of a paragraph, which it makes the next line of the one above.
   {
     id: 'line-break',
@@ -301,7 +287,7 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
       if (result) apply(view, result)
     },
   },
-  paragraph('style-text', { kind: 'text' }, () => i18n.t('cmd.styleText'), { key: '0', alt: true }),
+  paragraph('style-text', { kind: 'text' }, () => i18n.t('cmd.styleText'), digitKey('0')),
   heading(1),
   heading(2),
   heading(3),
@@ -342,10 +328,12 @@ export const editorCommands: readonly EditorCommand[] = DEFAULT_EDITOR_COMMANDS.
  * instead; elsewhere it toggles the paragraph style like the other styles.
  */
 function quoteAsBlock(): EditorCommand {
-  const style = paragraph('style-quote', { kind: 'quote' }, () => i18n.t('cmd.styleQuote'), {
-    key: 'q',
-    alt: true,
-  })
+  const style = paragraph(
+    'style-quote',
+    { kind: 'quote' },
+    () => i18n.t('cmd.styleQuote'),
+    exceptOnWindows({ key: 'q', alt: true }, { key: 'q', shift: true }),
+  )
   return {
     ...style,
     run: (view) => {
@@ -414,8 +402,44 @@ export function runEditorCommand(view: EditorView, id: EditorCommandId): void {
   if (command) void command.run(view)
 }
 
-/** CodeMirror key bindings for every command that has a shortcut. */
-export function editorKeymap(): KeyBinding[] {
+/**
+ * Asks for the address of the link at the caret of `view`, or of a new one around what is chosen
+ * there, and writes it. The text and the place are taken before the question: the question takes
+ * the focus, and a small editor (a note that is being written) closes when it loses it. `write`
+ * then puts the result where that editor's text stands in the sheet; without it the result goes
+ * into `view`.
+ */
+export async function promptLink(
+  view: EditorView,
+  write: (result: EditResult) => void = (result) => {
+    view.focus()
+    apply(view, result)
+  },
+): Promise<void> {
+  const input = inputOf(view)
+  const existing = linkAt(input)
+  const answer = await promptDialog({
+    title: i18n.t('prompt.linkTitle'),
+    label: i18n.t('prompt.linkLabel'),
+    initial: existing?.url ?? 'https://',
+    // On a link, it can also be taken off: the words stay.
+    ...(existing
+      ? { action: { label: i18n.t('prompt.linkRemove'), run: () => write(removeLink(input)) } }
+      : {}),
+  })
+  const url = answer === null ? null : normalizeUrl(answer)
+  if (url) write(setLink(input, url))
+  else if (answer === null && view.dom.isConnected) view.focus()
+}
+
+/**
+ * CodeMirror key bindings for every command that has a shortcut. `run` says how a command is run,
+ * for an editor whose commands do not all go to itself (a note's: `editor.run`).
+ */
+export function editorKeymap(
+  run: (view: EditorView, command: EditorCommand) => void = (view, command) =>
+    void command.run(view),
+): KeyBinding[] {
   return editorCommands.flatMap((command) =>
     command.shortcut
       ? [
@@ -423,7 +447,7 @@ export function editorKeymap(): KeyBinding[] {
             key: toCodeMirrorKey(command.shortcut),
             preventDefault: true,
             run: (view: EditorView) => {
-              void command.run(view)
+              run(view, command)
               return true
             },
           },

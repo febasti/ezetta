@@ -60,6 +60,72 @@ describe('reconcile', () => {
     expect(order['']![0]).toBe('einleitung')
   })
 
+  it('keeps the order lists of a folder that is not on disk', () => {
+    const m = defaultManifest('T')
+    m.order = {
+      '': ['einleitung', 'weg'],
+      weg: ['z.typ', 'unter', 'a.typ'],
+      'weg/unter': ['y.typ', 'b.typ'],
+    }
+    const { order, root } = reconcile(m, disk)
+    expect(findNode(root, 'weg')).toMatchObject({ kind: 'missing' })
+    expect(order['weg']).toEqual(['z.typ', 'unter', 'a.typ'])
+    expect(order['weg/unter']).toEqual(['y.typ', 'b.typ'])
+  })
+
+  it('reads the order and the settings of a folder the disk spells another way', () => {
+    const m = defaultManifest('T')
+    m.order = {
+      '': ['Methoden', 'einleitung'],
+      Methoden: ['design.typ', 'Daten', 'auswertung.typ'],
+      'Methoden/Daten': ['interviews.typ', 'dokumente.typ'],
+    }
+    m.items = {
+      Methoden: { icon: 'flask' },
+      'Methoden/design.typ': { status: 'final' },
+      'Methoden/Daten': { export: false },
+      'Methoden/weg.typ': { goal: 5 },
+    }
+    const { root, order, items, warnings } = reconcile(m, disk)
+    expect(order['']).toEqual(['methoden', 'einleitung', 'notizen'])
+    expect(order['methoden']).toEqual(['design.typ', 'daten', 'auswertung.typ', 'weg.typ'])
+    expect(order['methoden/daten']).toEqual(['interviews.typ', 'dokumente.typ'])
+    expect(Object.keys(order).some((key) => key.startsWith('Methoden'))).toBe(false)
+    expect(findNode(root, 'methoden')).toMatchObject({ kind: 'group', icon: 'flask' })
+    expect(findNode(root, 'methoden/design.typ')).toMatchObject({ status: 'final' })
+    expect(findNode(root, 'methoden/daten')).toMatchObject({ export: false })
+    expect(Object.keys(items).sort()).toEqual([
+      'methoden',
+      'methoden/daten',
+      'methoden/design.typ',
+      'methoden/weg.typ',
+    ])
+    const below = (w: (typeof warnings)[number]): boolean =>
+      'path' in w && w.path.toLowerCase().startsWith('methoden')
+    expect(warnings.filter(below)).toEqual([{ kind: 'missing', path: 'methoden/weg.typ' }])
+    // The manifest it was given is as it was.
+    expect(Object.keys(m.order)).toContain('Methoden/Daten')
+  })
+
+  it('matches a name written with composed accents to the decomposed name on disk', () => {
+    const composed = 'Einf\u00fchrung'
+    const decomposed = 'Einfu\u0308hrung'
+    const m = defaultManifest('T')
+    m.order = { '': [composed], [composed]: ['b.typ', 'a.typ'] }
+    m.items = { [`${composed}/a.typ`]: { status: 'final' } }
+    const { root, order } = reconcile(m, dir([], { [decomposed]: dir(['a.typ', 'b.typ']) }))
+    expect(order[decomposed]).toEqual(['b.typ', 'a.typ'])
+    expect(findNode(root, `${decomposed}/a.typ`)).toMatchObject({ status: 'final' })
+  })
+
+  it('leaves two entries alone that differ in case when the manifest lists both', () => {
+    const m = defaultManifest('T')
+    m.order = { '': ['Einleitung', 'einleitung'], Einleitung: ['x.typ'] }
+    const { order } = reconcile(m, disk)
+    expect(order['Einleitung']).toEqual(['x.typ'])
+    expect(order['einleitung']).toEqual(['einleitung.typ'])
+  })
+
   it('gives a folder its icon and colour, and the project root and plain folders none', () => {
     const m = defaultManifest('T')
     m.items = { methoden: { icon: 'flask', color: 'teal' } }

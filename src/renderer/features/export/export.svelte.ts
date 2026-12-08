@@ -83,6 +83,8 @@ class ExportStore {
   folder = $state.raw<TypstFolderResult | null>(null)
   private mainTimer: ReturnType<typeof setTimeout> | undefined
   private mainWrite: Promise<void> = Promise.resolve()
+  /** What the main file of the template shown holds: the text last read from it or written to it. */
+  private mainOnFile = ''
 
   /** Changes of the template on their way to the main process. */
   private writes = 0
@@ -156,6 +158,7 @@ class ExportStore {
     if (!detail) return
     this.detail = detail
     this.main = detail.typst?.main ?? ''
+    this.mainOnFile = this.main
     this.elementId = this.panelFor(panel)
     this.refused = null
     this.open = true
@@ -259,6 +262,7 @@ class ExportStore {
     }
     this.detail = detail
     this.main = detail.typst?.main ?? ''
+    this.mainOnFile = this.main
     this.folder = null
     this.elementId = this.panelFor(this.elementId)
     this.refused = null
@@ -311,7 +315,15 @@ class ExportStore {
     this.detail = { ...detail, typst: { ...typst, main: text } }
     this.mainWrite = this.mainWrite.then(async () => {
       const done = await call(window.api.templates.setMain({ id: detail.id, text }))
-      if (!done) return
+      const now = this.detail
+      if (!done) {
+        // Not written: the file holds what it held, so the next pause in the typing, an export
+        // and the closing of the dialog write it again.
+        if (now?.id === detail.id && now.typst?.main === text)
+          this.detail = { ...now, typst: { ...now.typst, main: this.mainOnFile } }
+        return
+      }
+      if (now?.id === detail.id) this.mainOnFile = text
       if (this.open && this.detail?.id === detail.id) {
         this.refreshPreview(0)
         clearTimeout(this.thumbTimer)
@@ -336,6 +348,7 @@ class ExportStore {
     if (!result || this.detail?.id !== detail.id || !this.detail.typst) return
     this.detail = { ...this.detail, typst: { ...this.detail.typst, main: result.main } }
     this.main = result.main
+    this.mainOnFile = result.main
     this.refreshPreview(0)
   }
 
@@ -540,6 +553,8 @@ class ExportStore {
     this.writes += 1
     const result = await call(window.api.templates.setOption({ id: detail.id, option, ...patch }))
     this.writes -= 1
+    // The pages follow: an option the document does not set prints as the template's default.
+    if (result) this.refreshPreview()
     // What is saved is taken once no other change is still on its way (it would not have it yet).
     if (result && this.writes === 0 && this.detail?.id === detail.id) {
       this.detail = { ...this.detail, options: result.options }

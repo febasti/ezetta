@@ -718,8 +718,12 @@
             <p>
               The shortcuts are written as they are on a Mac, with <kbd>Cmd</kbd> and
               <kbd>Option</kbd>. On Windows and Linux, read <kbd>Ctrl</kbd> for <kbd>Cmd</kbd> and
-              <kbd>Alt</kbd> for <kbd>Option</kbd>. (Opened on Windows or Linux, this page shows the
-              keys of that system.) Every shortcut can be changed in the settings, see
+              <kbd>Alt</kbd> for <kbd>Option</kbd>. On Windows, <kbd>Ctrl</kbd> and
+              <kbd>Alt</kbd> together type a character with some keys (<kbd>AltGr</kbd>), so the
+              paragraph styles, the block quotation and the formula have <kbd>Shift</kbd> and
+              <kbd>Ctrl</kbd> there: with <kbd>0</kbd> to <kbd>3</kbd>, with <kbd>Q</kbd>, and with
+              <kbd>4</kbd> for the formula. (Opened on Windows or Linux, this page shows the keys of
+              that system.) Every shortcut can be changed in the settings, see
               <a href="#shortcuts">Keyboard shortcuts</a>.
             </p>
           </section>
@@ -1153,7 +1157,7 @@
               To read one sheet while you write another, <kbd>Option</kbd>-click its card, or choose
               <span class="ui">Open Beside</span> in its context menu. It stands beside the one you
               write in, for reading. A click into it swaps the two: now that one is written in.
-              <kbd>Cmd</kbd><kbd>\</kbd> opens and closes the second view; with no other sheet
+              <kbd>Cmd</kbd><kbd>4</kbd> opens and closes the second view; with no other sheet
               chosen it shows the same sheet twice, to look at two places of a long sheet.
             </p>
             <figure class="wide">
@@ -1343,11 +1347,13 @@
               Headings structure the text: they make the outline, the table of contents and the
               numbers of the export. The <span class="ui">Heading</span> button cycles: each click
               sets the next level, 1 to 4, and after level 4 a plain paragraph again. Its symbol
-              shows the level at the cursor. The paragraph styles also have keys: <kbd>Option</kbd
-              ><kbd>Cmd</kbd><kbd>1</kbd> to <kbd>3</kbd> for levels 1 to 3, <kbd>Option</kbd
-              ><kbd>Cmd</kbd><kbd>0</kbd> for body text. In the file a heading is a line that starts
-              with <code>=</code> (level 1), <code>==</code> (level 2) and so on; the editor shows
-              these marks quietly in front of the heading.
+              shows the level at the cursor. The paragraph styles also have keys:
+              <span data-windows="Shift Ctrl"><kbd>Option</kbd><kbd>Cmd</kbd></span
+              ><kbd>1</kbd> to <kbd>3</kbd> for levels 1 to 3,
+              <span data-windows="Shift Ctrl"><kbd>Option</kbd><kbd>Cmd</kbd></span
+              ><kbd>0</kbd> for body text. In the file a heading is a line that starts with
+              <code>=</code> (level 1), <code>==</code> (level 2) and so on; the editor shows these
+              marks quietly in front of the heading.
             </p>
             <p>
               How headings are numbered (1, 1.1, I, A …), whether a chapter starts on a new page and
@@ -1783,7 +1789,10 @@
               </dd>
               <dt>
                 Block quotation
-                <span style="font-weight: 400">(<kbd>Option</kbd><kbd>Cmd</kbd><kbd>Q</kbd>)</span>
+                <span style="font-weight: 400"
+                  >(<span data-windows="Shift Ctrl"><kbd>Option</kbd><kbd>Cmd</kbd></span
+                  ><kbd>Q</kbd>)</span
+                >
               </dt>
               <dd>
                 A longer passage on its own. Its source belongs under it, not in it:
@@ -1978,8 +1987,10 @@
             <h2><span class="num">12</span>Formulas</h2>
             <p>
               Formulas are written in Typst's math notation and drawn by Typst itself. A formula in
-              the text (<kbd>Option</kbd><kbd>Cmd</kbd><kbd>M</kbd>), such as $n = 35$, stands in
-              the line; a block formula stands on a line of its own and gets a number.
+              the text (<span data-windows="Shift Ctrl 4"
+                ><kbd>Option</kbd><kbd>Cmd</kbd><kbd>M</kbd></span
+              >), such as $n = 35$, stands in the line; a block formula stands on a line of its own
+              and gets a number.
             </p>
             <figure class="medium">
               <img
@@ -3047,7 +3058,7 @@
                 </tr>
                 <tr>
                   <td>Two sheets side by side</td>
-                  <td><kbd>Cmd</kbd><kbd>\</kbd></td>
+                  <td><kbd>Cmd</kbd><kbd>4</kbd></td>
                 </tr>
                 <tr>
                   <td>Show or hide source</td>
@@ -3110,11 +3121,17 @@
                 </tr>
                 <tr>
                   <td>Body text</td>
-                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>0</kbd></td>
+                  <td>
+                    <span data-windows="Shift Ctrl"><kbd>Option</kbd><kbd>Cmd</kbd></span
+                    ><kbd>0</kbd>
+                  </td>
                 </tr>
                 <tr>
                   <td>Heading 1 to 3</td>
-                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>1</kbd> to <kbd>3</kbd></td>
+                  <td>
+                    <span data-windows="Shift Ctrl"><kbd>Option</kbd><kbd>Cmd</kbd></span
+                    ><kbd>1</kbd> to <kbd>3</kbd>
+                  </td>
                 </tr>
                 <tr>
                   <td>Bulleted list</td>
@@ -3130,7 +3147,10 @@
                 </tr>
                 <tr>
                   <td>Block quote</td>
-                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>Q</kbd></td>
+                  <td>
+                    <span data-windows="Shift Ctrl"><kbd>Option</kbd><kbd>Cmd</kbd></span
+                    ><kbd>Q</kbd>
+                  </td>
                 </tr>
                 <tr>
                   <td>Line break in a paragraph</td>
@@ -3157,7 +3177,11 @@
                 </tr>
                 <tr>
                   <td>Formula</td>
-                  <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>M</kbd></td>
+                  <td>
+                    <span data-windows="Shift Ctrl 4"
+                      ><kbd>Option</kbd><kbd>Cmd</kbd><kbd>M</kbd></span
+                    >
+                  </td>
                 </tr>
                 <tr>
                   <td>Quote in the text</td>
@@ -3480,10 +3504,26 @@ goal = 1200</code></pre>
           if (key.textContent === 'Cmd') key.textContent = 'Ctrl'
           else if (key.textContent === 'Option') key.textContent = 'Alt'
         }
-        const note = document.querySelector('#keys p')
+        const note = document.querySelector('#keys + p')
         if (note)
           note.innerHTML =
             'The shortcuts are shown for Windows and Linux, with <kbd>Ctrl</kbd> and <kbd>Alt</kbd>. On a Mac they are <kbd>Cmd</kbd> and <kbd>Option</kbd>. Every shortcut can be changed in the settings, see <a href="#shortcuts">Keyboard shortcuts</a>.'
+      }
+      // On Windows Ctrl and Alt together are AltGr, which types a character with some keys: the
+      // commands that would have such a key have another one there, named in `data-windows`.
+      if (/Win/.test(navigator.platform || navigator.userAgent)) {
+        for (const keys of document.querySelectorAll('[data-windows]')) {
+          keys.textContent = ''
+          for (const name of keys.dataset.windows.split(' ')) {
+            const key = document.createElement('kbd')
+            key.textContent = name
+            keys.append(key)
+          }
+        }
+        const note = document.querySelector('#keys + p')
+        if (note)
+          note.innerHTML =
+            'The shortcuts are shown for Windows, with <kbd>Ctrl</kbd> and <kbd>Alt</kbd>. On a Mac they are <kbd>Cmd</kbd> and <kbd>Option</kbd>, and the paragraph styles, the block quotation and the formula have <kbd>Option</kbd> where Windows has <kbd>Shift</kbd> (the formula <kbd>Option</kbd><kbd>Cmd</kbd><kbd>M</kbd>). Every shortcut can be changed in the settings, see <a href="#shortcuts">Keyboard shortcuts</a>.'
       }
 
       // A click on a picture shows it large; a click or Escape closes it.

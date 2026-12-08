@@ -35,10 +35,17 @@ function persist(value: Overrides): void {
 let overrides = $state<Overrides>(load())
 
 export const keybindings = {
-  /** The shortcut a command has now: the writer's choice (which may be none), else its default. */
+  /**
+   * The shortcut a command has now: the writer's choice (which may be none), else its default. A
+   * default gives way to the same keys chosen for another command, so no two commands share
+   * them: after a reset of this command, or when a later version brings a default the writer had
+   * already given away.
+   */
   of(id: string, fallback: Shortcut | undefined): Shortcut | undefined {
-    if (!(id in overrides)) return fallback
-    return overrides[id] ?? undefined
+    if (id in overrides) return overrides[id] ?? undefined
+    if (!fallback) return undefined
+    for (const other in overrides) if (sameShortcut(overrides[other], fallback)) return undefined
+    return fallback
   },
 
   /** Whether the writer changed the command's shortcut. */

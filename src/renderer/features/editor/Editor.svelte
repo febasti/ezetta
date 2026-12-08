@@ -82,7 +82,7 @@
   import { quoteLabels } from './quoteLabels'
   import { tableLabels } from './tableLabels'
   import { mountCellEditor } from './cellEditor'
-  import { chooseAndReplace, imageFilesOf, importFiles } from './images'
+  import { chooseAndReplace, imageFilesOf, importFiles, pictureOfText } from './images'
   import { pasteText, rememberCopies } from './pasteText'
   import { skipGaps } from '../../editor/paragraphCaret'
   import { editor } from './editorSession.svelte'
@@ -112,6 +112,14 @@
   const refs = new Compartment()
   const proofC = new Compartment()
   const shortcuts = new Compartment()
+  /**
+   * The keys of the text's commands: in the sheet, and in a note that is open for writing, where
+   * they go through `editor.run`, which knows what a note takes.
+   */
+  const shortcutKeys = (): Extension => [
+    keymap.of(editorKeymap()),
+    noteKeymapFacet.of(editorKeymap((_view, command) => editor.run(command.id))),
+  ]
   const focus = new Compartment()
 
   /**
@@ -371,11 +379,7 @@
   reconfigureWhen(focus, () => ui.typewriter, focusSettings)
 
   // A shortcut the writer sets in the settings applies to the open editor at once.
-  reconfigureWhen(
-    shortcuts,
-    () => keybindings.signature,
-    () => keymap.of(editorKeymap()),
-  )
+  reconfigureWhen(shortcuts, () => keybindings.signature, shortcutKeys)
 
   /** Tells the toolbar and the status bar what is at the caret. */
   function syncToolState(target: EditorView): void {
@@ -423,7 +427,7 @@
       EditorView.lineWrapping,
       // Our shortcuts win over CodeMirror's defaults (for example Mod-i selects the parent syntax node).
       // The keys follow the writer's choices, also while the editor is open.
-      Prec.high(shortcuts.of(keymap.of(editorKeymap()))),
+      Prec.high(shortcuts.of(shortcutKeys())),
       Prec.high(keymap.of(listKeymap())),
       Prec.high(keymap.of(quoteKeymap())),
       Prec.high(keymap.of(codeKeymap())),
@@ -558,7 +562,6 @@
       comments.of(commentSettings()),
       marginNotes,
       footnoteEditor,
-      noteKeymapFacet.of(editorKeymap()),
       focus.of(focusSettings()),
       writingTheme,
       overlayScrollbars,
@@ -622,10 +625,12 @@
       EditorView.domEventHandlers({
         blur: () => void editor.flushOnBlur(),
         // Pasted and dropped images go into the project's assets folder and become figures.
-        // Text becomes paragraphs as Typst reads them (`pasteText.ts`).
+        // Text becomes paragraphs as Typst reads them (`pasteText.ts`), also text that comes with
+        // a picture of itself.
         paste: (event, target) => {
           const files = imageFilesOf(event.clipboardData)
-          if (files.length === 0) return pasteText(event, target)
+          if (files.length === 0 || pictureOfText(event.clipboardData))
+            return pasteText(event, target)
           event.preventDefault()
           void importFiles(target, files)
           return true

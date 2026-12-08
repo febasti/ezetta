@@ -24,7 +24,7 @@ async function open() {
 test('the Statistik tab counts the open sheet, the group, and the project', async () => {
   const { app, page } = await open()
   try {
-    const sheet = panel(page).getByRole('region', { name: 'Dieser Abschnitt' })
+    const sheet = panel(page).getByRole('region', { name: 'Dieses Blatt' })
     await expect(sheet).toContainText('13 Wörter')
     // The sheet has a goal of 1.200 words.
     await expect(sheet.getByRole('progressbar')).toBeVisible()
@@ -67,7 +67,7 @@ test('a group and the project get a word goal from their menus, shown in the bad
     await expect(page.locator('footer')).toContainText('24 von 20 Wörtern')
     await expect(panel(page).getByRole('region', { name: 'Gruppe' })).toContainText('von 20')
 
-    // The project's goal: the project menu, and "Alle Abschnitte" shows it.
+    // The project's goal: the project menu, and "Alle Blätter" shows it.
     await page.getByRole('button', { name: 'Projektmenü' }).click()
     // The menu says what the goal is now.
     const goal = page.getByRole('menuitem', { name: 'Wortziel …' })
@@ -102,7 +102,7 @@ test('the sheet count follows what is typed', async () => {
     await page.locator('.cm-content').click({ position: { x: 4, y: 4 } })
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type(' Eins zwei drei vier.')
-    await expect(panel(page).getByRole('region', { name: 'Dieser Abschnitt' })).toContainText(
+    await expect(panel(page).getByRole('region', { name: 'Dieses Blatt' })).toContainText(
       '17 Wörter',
     )
   } finally {
@@ -117,7 +117,7 @@ test('the pages are estimated from the words, 300 a page', async () => {
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.insertText(' Wort'.repeat(900))
     // 13 words and 900 more make 3,04 pages, rounded to 3.
-    const sheet = panel(page).getByRole('region', { name: 'Dieser Abschnitt' })
+    const sheet = panel(page).getByRole('region', { name: 'Dieses Blatt' })
     await expect(sheet).toContainText('913 Wörter')
     await expect(sheet).toContainText('ca. 3 Seiten')
     await expect(sheet).toContainText('Zeichen')

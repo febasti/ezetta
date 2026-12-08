@@ -215,6 +215,14 @@ describe('replaceFigureImage', () => {
 })
 
 describe('updateFigure', () => {
+  it('reads a caption with a straight quotation mark and keeps what follows it', () => {
+    const doc = '#figure(image("a.png"), caption: [Der 3,5"-Monitor], placement: top) <fig-x>'
+    const [figure] = scan(doc)
+    expect(figure!.caption?.text).toBe('Der 3,5"-Monitor')
+    const next = apply(doc, updateFigure(doc, figure!, { caption: 'Neu' }))
+    expect(next).toBe('#figure(image("a.png"), caption: [Neu], placement: top) <fig-x>')
+  })
+
   const edit = (doc: string, patch: Parameters<typeof updateFigure>[2]): string =>
     apply(doc, updateFigure(doc, scan(doc)[0]!, patch))
 

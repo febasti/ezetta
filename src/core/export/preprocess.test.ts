@@ -11,6 +11,17 @@ const run = (text: string, options: Partial<PreprocessOptions> = {}) =>
   preprocessSheet(text, { ...OPTIONS, ...options })
 const lines = (text: string): number => text.split('\n').length
 
+describe('what is text in the editor', () => {
+  it('is text in the copy that is compiled: an e-mail address, an address with two slashes', () => {
+    const source = 'Mail an name@example.com oder ftp://host/pub, siehe @kant1781.\n'
+    expect(run(source).text).toBe(
+      'Mail an name\\@example.com oder ftp:\\//host/pub, siehe @kant1781.\n',
+    )
+    // The lines keep their numbers.
+    expect(lines(run(source).text)).toBe(lines(source))
+  })
+})
+
 describe('highlights', () => {
   it('hide: only the marks go, and the text stays', () => {
     const { text, counts } = run('Ein ::markiertes:: Wort und ::noch eins::.\n')
@@ -54,6 +65,13 @@ describe('comments', () => {
       comments: 'footnote',
     })
     expect(text).toBe('Satz #footnote[Siehe \\@smith2020 und \\#strong\\[x\\] \\[eckig\\]] Ende.\n')
+  })
+
+  it('are words also where a line of them begins like a heading or a list', () => {
+    const source = 'A /* = wichtig */ B /* + mehr\n1. erstens\n  = auch */ C // - Strich\n'
+    expect(run(source, { comments: 'footnote' }).text).toBe(
+      'A #footnote[\\= wichtig] B #footnote[\\+ mehr\n1\\. erstens\n  \\= auch] C #footnote[\\- Strich]\n',
+    )
   })
 
   it('keep their line breaks as footnotes, and a line comment keeps its line', () => {

@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import fs, { existsSync } from 'node:fs'
 import { promisify } from 'node:util'
@@ -226,7 +226,7 @@ test('a deleted sheet can be brought back', async () => {
     // The version before the deletion has the sheet.
     await versions(page).filter({ hasText: 'Automatisch gespeichert' }).click()
     await expect(dialog(page).locator('.badge.deleted')).toHaveCount(1)
-    await dialog(page).getByRole('button', { name: 'Abschnitt wiederherstellen' }).click()
+    await dialog(page).getByRole('button', { name: 'Blatt wiederherstellen' }).click()
     await expect.poll(read).toBe(START)
   } finally {
     await app.close()
@@ -257,7 +257,7 @@ test('a sheet of the material is in the versions too, marked as material, and ca
     const file = dialog(page).locator('.file').filter({ hasText: 'Notiz' })
     await expect(file).toContainText('Material')
     await file.click()
-    await dialog(page).getByRole('button', { name: 'Abschnitt wiederherstellen' }).click()
+    await dialog(page).getByRole('button', { name: 'Blatt wiederherstellen' }).click()
     await expect
       .poll(() => readFile(join(sandbox.projectDir, MATERIAL_SHEET), 'utf8').catch(() => ''))
       .toContain('Eine Notiz im Material.')
@@ -382,6 +382,42 @@ test('other files than sheets can be brought back, and so can the whole project 
     // The new sheet is listed as new since, with the choice to remove it (not taken here).
     await expect(dialog(page).getByLabel(/Auch 1 Datei entfernen/)).toBeVisible()
   } finally {
+    await app.close()
+  }
+})
+
+test('a folder that cannot be read is left out of the comparison and named, and the rest can be brought back', async () => {
+  test.skip(process.platform === 'win32', 'the folder is locked by its mode')
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({ [SHEET]: START, 'content/anhang/tabellen.typ': '= Tabellen\n' })
+  const locked = join(sandbox.projectDir, 'content', 'anhang')
+  const { app, page } = await open()
+  try {
+    await firstVersion(page)
+    await openDialog(page)
+    await dialog(page).getByRole('button', { name: 'Version speichern …' }).click()
+    await dialog(page)
+      .getByLabel(/Name der Version/)
+      .fill('Stand A')
+    await dialog(page).getByRole('button', { name: 'Speichern' }).click()
+    await expect(versions(page).first()).toContainText('Stand A')
+    await page.keyboard.press('Escape')
+
+    await writeFile(join(sandbox.projectDir, SHEET), '= Design\n\nGanz anderer Text.\n')
+    await chmod(locked, 0o000)
+    await openDialog(page)
+    await versions(page).filter({ hasText: 'Stand A' }).click()
+    // The sheet that changed is listed; the folder is named, and nothing in it is called gone.
+    await expect(dialog(page).locator('.file')).toHaveCount(1)
+    await expect(dialog(page).getByRole('note')).toContainText(
+      'Gerade nicht zu lesen und darum nicht verglichen: content/anhang.',
+    )
+    // Not the whole project while a part of it cannot be compared, but the sheet by itself.
+    await expect(dialog(page).getByRole('button', { name: /Die Datei zurückholen/ })).toBeDisabled()
+    await dialog(page).getByRole('button', { name: 'Diese Fassung wiederherstellen' }).click()
+    await expect.poll(read).toBe(START)
+  } finally {
+    await chmod(locked, 0o755)
     await app.close()
   }
 })

@@ -57,15 +57,20 @@ export function backupFileName(title: string, time: number, computer = ''): stri
 /**
  * The time in a backup's name and the computer that made it (null in a name from before the
  * computer was part of it), or null when the file is not one of this project's backups.
+ *
+ * Both are compared in one form of Unicode: some disks and shares give a name back with its
+ * accents apart from their letters ("u" and two dots for "ü"), which is the same name and not the
+ * same string.
  */
 export function readBackupName(
   name: string,
   title: string,
 ): { time: number; computer: string | null } | null {
-  const prefix = `${titleForFile(title)} `
-  if (!name.startsWith(prefix)) return null
+  const prefix = `${titleForFile(title)} `.normalize('NFC')
+  const listed = name.normalize('NFC')
+  if (!listed.startsWith(prefix)) return null
   const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})(?: \(([^()]+)\))?\.zip$/.exec(
-    name.slice(prefix.length),
+    listed.slice(prefix.length),
   )
   if (!match) return null
   const [year, month, day, hour, minute] = match.slice(1, 6).map(Number) as [

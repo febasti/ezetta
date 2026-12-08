@@ -7,7 +7,7 @@ import {
   numberSymbol,
   typstNumberingPattern,
 } from './numbering'
-import { ELEMENTS, MODIFIERS, elementById, groupOf, PROPS } from './elements'
+import { ELEMENTS, MODIFIERS, elementById, groupOf, mayBeRelative, PROPS } from './elements'
 import { checkPageSize } from './paper'
 import { numberIn } from './template'
 import type { ElementDef, PropDef } from './elements'
@@ -20,7 +20,9 @@ import type { ElementDef, PropDef } from './elements'
 
 // --- checking a value ------------------------------------------------------------------------------
 
-const LENGTH = /^(?:-?(?:\d+(?:\.\d+)?|\.\d+)(?:pt|mm|cm|in|em|%)|0)$/
+/** A length: absolute or in em. A percentage is one only where the engine reads it as a share (`mayBeRelative`). */
+const LENGTH = /^(?:-?(?:\d+(?:\.\d+)?|\.\d+)(?:pt|mm|cm|in|em)|0)$/
+const PERCENTAGE = /^-?(?:\d+(?:\.\d+)?|\.\d+)%$/
 const COLOR = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/
 
 /** Names for the colours of the palette: a colour can be one of these instead of a hex value, and follows the palette. */
@@ -78,23 +80,25 @@ const MARK_VALUE = /^(?=.*\S)[\p{L}\p{N}\p{P}\p{S} ]{1,12}$/u
 const PAGE_SIZE = new Set(['page_width', 'page_height'])
 const pageSizeOk = (text: string): boolean => checkPageSize(text) === text
 
-/** A value of the property's type, or null when it is not one (an empty string means "unset" and is null too). */
-export function checkValue(
-  def: PropDef,
-  value: unknown,
-  allowToken = true,
-): string | boolean | null {
+/**
+ * A value of the property's type for an element, or null when it is not one (an empty string means
+ * "unset" and is null too). The element decides two things: a length may be a percentage only where
+ * the engine reads one as a share (most lengths would stop the compiler), and the palette's own
+ * colours are colours, since a name of one would point to itself.
+ */
+export function checkValue(def: PropDef, value: unknown, element: string): string | boolean | null {
   if (def.type === 'bool') return typeof value === 'boolean' ? value : null
   if (typeof value !== 'string') return null
   const text = value.trim()
   if (text === '') return null
   if (def.type === 'length') {
     if (PAGE_SIZE.has(def.id)) return pageSizeOk(text) ? text : null
+    if (PERCENTAGE.test(text)) return mayBeRelative(element, def.id) ? text : null
     return LENGTH.test(text) ? text : null
   }
   if (def.type === 'color') {
     if (COLOR.test(text)) return text.toLowerCase()
-    return allowToken && isColorToken(text) ? text : null
+    return element !== 'palette' && isColorToken(text) ? text : null
   }
   if (def.type === 'font') return FONT.test(text) ? text : null
   // The line spacing: a factor of single spacing from 1 to 3 (a comma is read as a point).
@@ -233,8 +237,7 @@ export function resolveStyle(
           problems.push({ where: `${def.id}.${key}`, message: 'unknown property' })
         continue
       }
-      // The palette's own colours are colours; a name of one would point to itself.
-      const checked = checkValue(property, value, def.id !== 'palette')
+      const checked = checkValue(property, value, def.id)
       if (checked === null && value !== '')
         problems.push({ where: `${def.id}.${key}`, message: 'not a valid value' })
       if (checked !== null) values[key] = checked

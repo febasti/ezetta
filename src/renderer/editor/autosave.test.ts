@@ -134,6 +134,70 @@ describe('Autosaver', () => {
     ])
   })
 
+  it('keeps the text of a sheet that could not be written when another sheet is edited', async () => {
+    const saver = make()
+    fail = true
+    saver.edit('a.typ', () => 'A')
+    // The next sheet is edited while the first one is still being written, in vain.
+    let release!: () => void
+    gate = new Promise<void>((r) => (release = r))
+    const first = saver.flush()
+    saver.edit('b.typ', () => 'B')
+    release()
+    gate = null
+    await first
+    expect(saver.state).toBe('error')
+    expect(saver.hasPending).toBe(true)
+    fail = false
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(writes).toContainEqual(['a.typ', 'A'])
+    expect(writes).toContainEqual(['b.typ', 'B'])
+    expect(saver.state).toBe('saved')
+    expect(saver.hasPending).toBe(false)
+  })
+
+  it('does not try text again that was given up while its write failed', async () => {
+    const saver = make()
+    fail = true
+    let release!: () => void
+    gate = new Promise<void>((r) => (release = r))
+    saver.edit('x.typ', () => 'old')
+    const writing = saver.flush()
+    saver.discard()
+    release()
+    gate = null
+    await writing
+    fail = false
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(writes).toEqual([])
+    expect(saver.state).toBe('saved')
+    expect(saver.hasPending).toBe(false)
+  })
+
+  it('writes pending text to where a renamed sheet is now', async () => {
+    const saver = make()
+    saver.edit('alt/x.typ', () => 'text')
+    saver.moved((path) => path.replace(/^alt\//, 'neu/'))
+    await saver.flush()
+    expect(writes).toEqual([['neu/x.typ', 'text']])
+  })
+
+  it('says saved only when the last of two queued writes is through', async () => {
+    const saver = make()
+    let release!: () => void
+    gate = new Promise<void>((r) => (release = r))
+    saver.edit('x.typ', () => 'one')
+    const first = saver.flush()
+    saver.edit('x.typ', () => 'two')
+    const second = saver.flush()
+    release()
+    await first
+    gate = null
+    await second
+    expect(states.filter((state) => state === 'saved')).toHaveLength(1)
+    expect(writes.at(-1)).toEqual(['x.typ', 'two'])
+  })
+
   it('pause stops timer saves but keeps the edit, and flush still writes it', async () => {
     const saver = make()
     saver.edit('x.typ', () => 'mine')

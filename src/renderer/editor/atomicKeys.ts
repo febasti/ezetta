@@ -2,6 +2,8 @@ import { EditorSelection, EditorState, Prec } from '@codemirror/state'
 import type { Extension, RangeSet } from '@codemirror/state'
 import { ViewPlugin, keymap } from '@codemirror/view'
 import type { Command, Decoration, EditorView, ViewUpdate } from '@codemirror/view'
+import { syntaxTree } from '@codemirror/language'
+import { joinForward } from '@core/typst/paragraphs'
 import { removeQuote, setAttribution } from '@core/typst/quotes'
 import { armQuote, armedQuoteField, quoteField } from './quoteState'
 
@@ -29,7 +31,7 @@ export interface AtomicUnit {
    * the next one takes it off (`quoteKey`).
    */
   quote?: { content: { from: number; to: number } }
-  /** Hidden syntax nobody can see selected (a heading's label): Backspace or Delete next to it does nothing. */
+  /** Hidden syntax nobody can see selected (a heading's label): Backspace or Delete next to it leaves it alone. */
   silent?: boolean
   /** What stands between two parts and must stay (the colon of a term list's item): Backspace or Delete next to it steps over it. */
   pass?: boolean
@@ -74,7 +76,27 @@ function selectNeighbour(atomicOf: AtomicOf, forward: boolean): Command {
     })
     if (!found) return false
     const unit = found as AtomicUnit
-    if (unit.silent) return true
+    if (unit.silent) {
+      // In front of a heading's label the caret is at the end of the heading's words: Delete joins
+      // the paragraph below to them, as at the end of any paragraph, and the label stays the last
+      // thing of the heading. Nothing else there is taken by the key.
+      if (forward) {
+        const join = joinForward({
+          doc: state.doc.toString(),
+          tree: syntaxTree(state),
+          from: pos,
+          to: pos,
+        })
+        if (join)
+          view.dispatch({
+            changes: join.changes,
+            selection: EditorSelection.single(join.anchor, join.head),
+            scrollIntoView: true,
+            userEvent: 'delete.forward',
+          })
+      }
+      return true
+    }
     if (unit.pass) {
       view.dispatch({
         selection: EditorSelection.cursor(forward ? unit.to : unit.from),

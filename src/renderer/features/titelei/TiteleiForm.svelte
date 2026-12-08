@@ -110,7 +110,12 @@
     )
     if (chosen?.path) await project.setTitelei({ image: chosen.path })
   }
-  const today = (): string => new Date().toISOString().slice(0, 10)
+  /** The day it is here, not in Greenwich: after midnight that is the day before for an hour or two. */
+  const today = (): string => {
+    const now = new Date()
+    const two = (n: number): string => String(n).padStart(2, '0')
+    return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+  }
   const setDate = (value: string): void => {
     date = value
     save({ date: value })

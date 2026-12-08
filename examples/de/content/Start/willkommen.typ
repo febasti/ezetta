@@ -4,10 +4,10 @@ Dies ist ein Beispielprojekt: Es erklärt Ezetta und zeigt zugleich, was sich da
 
 Du arbeitest an einer Kopie. Schreibe, lösche und probiere aus, was du willst; das Original, das mit dem Programm kommt, bleibt unverändert. Möchtest du von vorn beginnen, öffne das Beispielprojekt im Startfenster noch einmal und wähle „Neu beginnen“.
 
-Lies die Abschnitte der Reihe nach oder springe: Jeder erklärt eine Sache und zeigt sie an sich selbst. Die Gliederung (Cmd+3 auf dem Mac, Strg+3 sonst) zeigt alle Überschriften auf einen Blick, und ein Klick darauf springt an die Stelle.
+Lies die Blätter der Reihe nach oder springe: Jedes erklärt eine Sache und zeigt sie an sich selbst. Die Gliederung (Cmd+3 auf dem Mac, Strg+3 sonst) zeigt alle Überschriften auf einen Blick, und ein Klick darauf springt an die Stelle.
 
 == Was Ezetta ist <sec-was>
 
-Ezetta ist ein Schreibprogramm für lange Texte mit Belegen. Du schreibst in Abschnitten, die du in Gruppen ordnest, und siehst beim Schreiben schon, wie Belege, Fußnoten und Abbildungen aussehen. Das Aussehen der fertigen Seiten legt erst der Export fest: Dieselben Texte lassen sich mit einer anderen Vorlage völlig anders setzen, ohne dass du sie anfassen musst.
+Ezetta ist ein Schreibprogramm für lange Texte mit Belegen. Du schreibst auf Blättern, die du in Gruppen ordnest, und siehst beim Schreiben schon, wie Belege, Fußnoten und Abbildungen aussehen. Das Aussehen der fertigen Seiten legt erst der Export fest: Dieselben Texte lassen sich mit einer anderen Vorlage völlig anders setzen, ohne dass du sie anfassen musst.
 
-Die Texte sind gewöhnliche Dateien. Jeder Abschnitt ist eine Textdatei im Format #link("https://typst.app")[Typst], in einer kleinen, festen Auswahl. Nichts liegt in einem versteckten Format, und die Dateien bleiben lesbar, auch ohne Ezetta.
+Die Texte sind gewöhnliche Dateien. Jedes Blatt ist eine Textdatei im Format #link("https://typst.app")[Typst], in einer kleinen, festen Auswahl. Nichts liegt in einem versteckten Format, und die Dateien bleiben lesbar, auch ohne Ezetta.

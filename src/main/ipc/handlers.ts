@@ -344,7 +344,7 @@ export function createHandlers({
       list: ({ limit }) => host.versions(limit),
       files: ({ id }) => host.versionFiles(id),
       compare: ({ id, path }) => host.compareVersion(id, path),
-      save: async ({ name }) => ({ version: await host.takeVersion('named', name) }),
+      save: async ({ name }) => ({ version: await host.nameVersion(name) }),
       restore: async ({ id, path }) => ({ snapshot: await host.restoreVersion(id, path) }),
       restoreAll: ({ id, removeNew }) => host.restoreAllFromVersion(id, removeNew),
       setEnabled: async ({ enabled }) => ({ snapshot: await host.setHistoryEnabled(enabled) }),

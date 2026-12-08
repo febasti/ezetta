@@ -49,8 +49,8 @@ test('is hidden until asked for, and lists the works of the open sheet with coun
     await expect(sidebar(page)).toHaveCount(0)
     await toggle(page).click()
     await expect(sidebar(page)).toBeVisible()
-    await expect(scope(page, 'Abschnitt')).toBeChecked()
-    await expect(sidebar(page)).toContainText('Werke: 2 · Zitate: 3')
+    await expect(scope(page, 'Blatt')).toBeChecked()
+    await expect(sidebar(page)).toContainText('Werke: 2 · Belege: 3')
     // Alphabetical by author, each a full reference; the count is the number of citations.
     await expect(works(page)).toHaveText([
       /Jones, M\., & Müller, J\. \(2019\)\. Ein Buch\.\s*1×/,
@@ -79,17 +79,17 @@ test('shows the group or the whole project, leaves out sheets that are not expor
       /Smith, J\. \(2020\)\. Eine Studie\.\s*3×/,
       /unbekannt.*1×/,
     ])
-    await expect(sidebar(page)).toContainText('Werke: 5 · Zitate: 9')
+    await expect(sidebar(page)).toContainText('Werke: 5 · Belege: 9')
     // The work that is not in the bibliography is marked, and comes last.
     await expect(works(page).last().locator('.reference')).toHaveClass(/missing/)
-    await expect(works(page).last()).toContainText('Nicht in der Bibliographie')
+    await expect(works(page).last()).toContainText('Nicht in der Bibliografie')
     // Only the works of the open sheet carry the dot.
     await expect(sidebar(page).locator('.dot.here')).toHaveCount(2)
 
     // The group "methoden" has the sheets design and auswertung.
     await page.locator('[role=treeitem][data-path="methoden"]').click()
     await scope(page, 'Gruppe').check()
-    await expect(sidebar(page)).toContainText('Werke: 5 · Zitate: 6')
+    await expect(sidebar(page)).toContainText('Werke: 5 · Belege: 6')
     await expect(works(page).nth(1)).toContainText('Adler, A. (2021)')
   } finally {
     await app.close()
@@ -133,7 +133,7 @@ test('lists places that need a citation and citations to check, and follows what
     await page.keyboard.type(' Ein @smith2020')
     await page.keyboard.type(' Ende')
     await expect(works(page)).toHaveCount(2)
-    await expect(sidebar(page)).toContainText('Werke: 2 · Zitate: 2')
+    await expect(sidebar(page)).toContainText('Werke: 2 · Belege: 2')
   } finally {
     await app.close()
   }
@@ -144,9 +144,9 @@ test('an excluded sheet is listed when it is what is being looked at, and the bu
   try {
     await toggle(page).click()
     // The sheet itself, and the group it is in, are not exported: all of it is shown.
-    await expect(sidebar(page)).toContainText('Werke: 1 · Zitate: 2')
+    await expect(sidebar(page)).toContainText('Werke: 1 · Belege: 2')
     await scope(page, 'Gruppe').check()
-    await expect(sidebar(page)).toContainText('Werke: 1 · Zitate: 2')
+    await expect(sidebar(page)).toContainText('Werke: 1 · Belege: 2')
     await expect(works(page)).toHaveText([/Adler, A\. \(2021\)\. Zuerst\.\s*2×/])
     await toggle(page).click()
     await expect(sidebar(page)).toHaveCount(0)

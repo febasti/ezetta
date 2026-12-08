@@ -429,6 +429,27 @@ test('a bare table gets its id when a caption makes it a numbered table', async 
   }
 })
 
+test('a caption typed under a bare table stays in its field, after a cell was typed in', async () => {
+  const { app, page } = await open('#table(columns: 2, [a], [b])\n')
+  const errors = uncaughtErrors(page)
+  try {
+    await cell(page, 0, 0).click()
+    const caption = block(page).locator('.cm-table-caption-input')
+    await caption.click()
+    // The first letter makes the table a numbered one, and its grid is drawn again: the typing goes
+    // on in the caption, not in the cell that was typed in before.
+    await page.keyboard.type('Stichprobe')
+    await expect(caption).toHaveValue('Stichprobe')
+    await expect(caption).toBeFocused()
+    await expect.poll(read).toContain('caption: [Stichprobe],')
+    expect(await read()).toContain('[a], [b]')
+    await expect(toolbar(page)).toBeHidden()
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('tables are numbered across the sheets, in the continuous view too', async () => {
   await rm(sandbox.base, { recursive: true, force: true })
   sandbox = await createSandbox({

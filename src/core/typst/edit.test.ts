@@ -427,6 +427,21 @@ describe('formatsAt', () => {
   })
 })
 
+describe('a link without words of its own', () => {
+  it('shows its address as text, also the @ of a mail address', () => {
+    const doc = 'Schreib an .'
+    const made = setLink(
+      { doc, tree: parseTypst(doc), from: 11, to: 11 },
+      'mailto:name@example.com',
+    )
+    expect(made.changes[0]!.insert).toBe(
+      '#link("mailto:name@example.com")[mailto:name\\@example.com]',
+    )
+    const web = setLink({ doc, tree: parseTypst(doc), from: 11, to: 11 }, 'https://example.org/a_b')
+    expect(web.changes[0]!.insert).toBe('#link("https://example.org/a_b")[https://example.org/a_b]')
+  })
+})
+
 describe('normalizeUrl', () => {
   it('completes bare domains and e-mail addresses and rejects empty or spaced input', () => {
     expect(normalizeUrl(' example.org/a ')).toBe('https://example.org/a')

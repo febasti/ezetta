@@ -1,6 +1,17 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
-import { mkdir, open, readdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises'
+import type { BigIntStats, Dirent } from 'node:fs'
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
 import { dirname, join } from 'node:path'
@@ -54,20 +65,52 @@ const isMissing = (cause: unknown): boolean =>
   (cause as { code?: unknown } | null)?.code === 'NotFoundError'
 
 /** An error of the file system (no permission, a drive that is gone), not of the store. */
-const isFileError = (cause: unknown): boolean => {
+export const isFileError = (cause: unknown): boolean => {
   const code = (cause as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^E[A-Z]+$/.test(code)
 }
+
+/**
+ * What a look at a file or folder of the project gives, or null for one that is no longer there:
+ * it was removed while the project was read. One that is there and cannot be read (no permission,
+ * a disk that fails, a file another program holds) is not the same thing, and is raised: left out
+ * of a version, it would stand in it as deleted.
+ */
+const unlessGone = <T>(look: Promise<T>): Promise<T | null> =>
+  look.catch((cause: unknown) => {
+    const code = (cause as { code?: unknown } | null)?.code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
+    throw cause
+  })
 
 /** What a computer wrote into a store and may tidy up: its loose objects and its packs. */
 interface Own {
   loose: string[]
   packs: string[]
+  /**
+   * This computer's newest version, noted a second time. Git's own note of it (the ref) is a file
+   * written in place, which a crash of the computer can leave empty; this list is written under
+   * another name and renamed.
+   */
+  tip?: string
 }
+
+const OBJECT_ID = /^[0-9a-f]{40}$/
 
 type Tree = { files: Map<string, string>; trees: Map<string, string> }
 
 /** A file of the project, and what the file system said of it when its folder was read. */
+/** A folder or a file of the project that is there and cannot be read, with the system's error. */
+export interface Unread {
+  /** Its path in the project; empty for the project's own folder. */
+  path: string
+  cause: unknown
+}
+
+/** Whether a path is one that could not be read, or lies in a folder that could not. */
+const amongUnread = (unread: readonly Unread[], path: string): boolean =>
+  unread.some((u) => u.path === '' || path === u.path || path.startsWith(`${u.path}/`))
+
 interface ProjectFile {
   path: string
   stamp: string
@@ -111,6 +154,8 @@ export class ProjectHistory {
   private own: Own = { loose: [], packs: [] }
   /** The files this computer need not read again for a version (see `seen.ts`). */
   private seen = new SeenFiles()
+  /** What could not be read, as the log was told of it: each once. */
+  private readonly unreadSaid = new Set<string>()
   /** The trial of the file system failed in this run, and the log says so. */
   private trialFailed = false
 
@@ -247,9 +292,11 @@ export class ProjectHistory {
       Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
     try {
       const data: unknown = JSON.parse(await readFile(this.ownFile(), 'utf8'))
+      const tip = (data as { tip?: unknown }).tip
       return {
         loose: strings((data as { loose?: unknown }).loose),
         packs: strings((data as { packs?: unknown }).packs),
+        ...(typeof tip === 'string' && OBJECT_ID.test(tip) ? { tip } : {}),
       }
     } catch {
       const known = await readdir(dirname(this.ownFile())).catch(() => null)
@@ -280,6 +327,41 @@ export class ProjectHistory {
     )
   }
 
+  /** The file of an object that is not in a pack. */
+  private looseFile(oid: string): string {
+    return join(this.gitdir, 'objects', oid.slice(0, 2), oid.slice(2))
+  }
+
+  /** True for an object whose file is there and empty: what a crash or a failed write leaves. */
+  private emptyObject(oid: string): Promise<boolean> {
+    return stat(this.looseFile(oid)).then(
+      (info) => info.size === 0,
+      () => false,
+    )
+  }
+
+  /**
+   * This computer's newest version. Where git's note of it is lost (the file is gone or empty, or
+   * names a version whose own file a crash left empty), the note kept in this computer's list says
+   * which it was: the versions before it stay in the line, and the next one follows them.
+   */
+  private async ownTip(): Promise<string | null> {
+    const tip = await this.tipOf(this.ref)
+    const kept = this.own.tip
+    if (kept === undefined || kept === tip) return tip
+    if (tip !== null && !(await this.emptyObject(tip))) return tip
+    // Only a version that is there: a store that is gone altogether has none to go on from.
+    const there = await git.readCommit({ ...this.base(), oid: kept }).then(
+      () => true,
+      () => false,
+    )
+    if (!there) return tip
+    this.options.log?.(
+      "the note of this computer's newest version was lost; the versions go on from the one before",
+    )
+    return kept
+  }
+
   /** The newest versions of the other lines (other computers, and `main` from before), newest first. */
   private async otherTips(): Promise<string[]> {
     const tips: { oid: string; time: number }[] = []
@@ -305,6 +387,9 @@ export class ProjectHistory {
    * (`seen.ts` says when that can be trusted). The version before a restore reads every file:
    * what is about to be written over is in it, whatever is known of the files. The tree is written
    * directly.
+   *
+   * A folder or a file of the project that is there and cannot be read stays as the newest version
+   * has it (`keepUnread`); the version before a restore fails instead.
    */
   snapshot(kind: VersionKind, name: string | null = null): Promise<VersionEntry | null> {
     return this.serial(async () => {
@@ -328,7 +413,7 @@ export class ProjectHistory {
   private async damaged(): Promise<boolean> {
     this.cache = {}
     try {
-      const tip = await this.tipOf(this.ref)
+      const tip = await this.ownTip()
       if (tip !== null) await this.treeOf(tip)
       return false
     } catch (cause) {
@@ -366,7 +451,8 @@ export class ProjectHistory {
     await this.init()
     const { parent, base } = await this.startingPoint()
     const { files: head, trees } = base
-    const listed = await this.projectFiles()
+    const unread: Unread[] = []
+    const listed = await this.projectFiles(unread)
     // The time of this version, taken after the folders were read and before any file is: no
     // stamp of this round was seen later, and no file of it is read earlier (`SETTLE_MS`).
     const time = this.options.now?.() ?? Date.now()
@@ -384,7 +470,14 @@ export class ProjectHistory {
       // What the newest version holds of a file is in the store. Anything else has to be read.
       let oid = full ? null : this.seen.known(path, file.stamp)
       if (oid === null || head.get(path) !== oid) {
-        const read = await this.readNow(file, time)
+        let read: Awaited<ReturnType<ProjectHistory['readNow']>>
+        try {
+          read = await this.readNow(file, time)
+        } catch (cause) {
+          if (!isFileError(cause)) throw cause
+          unread.push({ path, cause })
+          continue
+        }
         if (read === null) continue // gone while we looked
         oid = read.oid
         if (head.get(path) !== oid) {
@@ -395,6 +488,7 @@ export class ProjectHistory {
       }
       files.set(path, oid)
     }
+    this.keepUnread(kind, unread, head, files)
     this.seen.keep(files)
     if (full) this.seen.fullDone(time)
     await this.writeSeen()
@@ -416,6 +510,7 @@ export class ProjectHistory {
       author: { ...AUTHOR, timestamp: Math.floor(time / 1000) },
     })
     this.own.loose.push(id)
+    this.own.tip = id
     await this.tidy()
     await this.writeOwn()
     return {
@@ -438,7 +533,7 @@ export class ProjectHistory {
    */
   private async startingPoint(): Promise<{ parent: string | null; base: Tree }> {
     const empty: Tree = { files: new Map(), trees: new Map() }
-    const tip = await this.tipOf(this.ref)
+    const tip = await this.ownTip()
     if (tip !== null) {
       try {
         return { parent: tip, base: await this.treeOf(tip) }
@@ -464,7 +559,7 @@ export class ProjectHistory {
    * again, which makes it almost free. Git reads the object like any other.
    */
   private async writeBlob(oid: string, bytes: Uint8Array, path: string): Promise<void> {
-    const file = join(this.gitdir, 'objects', oid.slice(0, 2), oid.slice(2))
+    const file = this.looseFile(oid)
     // An empty file is not the object (a crash of the computer can leave one): it is written again.
     if (
       await stat(file).then(
@@ -531,15 +626,42 @@ export class ProjectHistory {
   }
 
   /**
+   * What is there and cannot be read (no permission, a file another program holds, a disk that
+   * fails) stays in a version as the newest one has it: left out, it would stand there as deleted,
+   * and refusing the version would end all versions, unseen, for as long as one file is held. Only
+   * the version before a restore is refused: it has to hold what is about to be written over.
+   */
+  private keepUnread(
+    kind: VersionKind,
+    unread: readonly Unread[],
+    head: ReadonlyMap<string, string>,
+    files: Map<string, string>,
+  ): void {
+    if (unread.length === 0) return
+    if (kind === 'restore') throw unread[0]!.cause
+    for (const { path, cause } of unread) {
+      if (this.unreadSaid.has(path)) continue
+      this.unreadSaid.add(path)
+      this.options.log?.(
+        `not to be read, so the versions keep it as it was: ${path === '' ? 'the project folder' : path}`,
+        cause,
+      )
+    }
+    for (const [path, oid] of head)
+      if (!files.has(path) && amongUnread(unread, path)) files.set(path, oid)
+  }
+
+  /**
    * Reads a file of the project and takes note of what it holds. `at` is a time between the moment
-   * its stamp was taken and this reading. Null when the file is gone.
+   * its stamp was taken and this reading. Null when the file is gone; one that is there and cannot
+   * be read is an error.
    */
   private async readNow(
     file: ProjectFile,
     at: number,
   ): Promise<{ oid: string; bytes: Buffer } | null> {
     const place = join(this.root, ...file.path.split('/'))
-    const bytes = await readFile(place).catch(() => null)
+    const bytes = await unlessGone(readFile(place))
     if (bytes === null) return null
     const { oid } = await git.hashBlob({ object: bytes })
     const binary = isBinary(bytes)
@@ -553,21 +675,36 @@ export class ProjectHistory {
     return { oid, bytes }
   }
 
-  /** The project's files that belong in the versions, by walking the folder. */
-  private async projectFiles(dir = ''): Promise<ProjectFile[]> {
+  /**
+   * The project's files that belong in the versions, by walking the folder. A folder that went
+   * while the walk ran reads as empty. One that is there and cannot be read (and a file that
+   * cannot be looked at) is not the same thing: its files are there, and nothing may say they are
+   * gone. It is noted in `unread`.
+   */
+  private async projectFiles(unread: Unread[], dir = ''): Promise<ProjectFile[]> {
     const out: ProjectFile[] = []
-    const entries = await readdir(join(this.root, ...(dir ? dir.split('/') : [])), {
-      withFileTypes: true,
-    }).catch(() => [])
+    const miss = (path: string, cause: unknown): void => void unread.push({ path, cause })
+    let entries: Dirent[] = []
+    try {
+      entries =
+        (await unlessGone(
+          readdir(join(this.root, ...(dir ? dir.split('/') : [])), { withFileTypes: true }),
+        )) ?? []
+    } catch (cause) {
+      miss(dir, cause)
+    }
     for (const entry of entries) {
       const path = dir ? `${dir}/${entry.name}` : entry.name
       if (!isVersioned(path)) continue
-      if (entry.isDirectory()) out.push(...(await this.projectFiles(path)))
+      if (entry.isDirectory()) out.push(...(await this.projectFiles(unread, path)))
       else if (entry.isFile()) {
-        const facts = await stat(join(this.root, ...path.split('/')), { bigint: true }).catch(
-          () => null,
-        )
-        if (facts === null) continue // gone while we looked
+        let facts: BigIntStats | null = null
+        try {
+          facts = await unlessGone(stat(join(this.root, ...path.split('/')), { bigint: true }))
+        } catch (cause) {
+          miss(path, cause)
+        }
+        if (facts === null) continue // gone while we looked, or not to be looked at
         if (facts.size > BigInt(MAX_VERSIONED_BYTES))
           this.options.log?.(`not versioned, too large: ${path}`)
         else out.push({ path, stamp: stampOf(facts) })
@@ -631,7 +768,13 @@ export class ProjectHistory {
           oid: await write(sub, at ? `${at}/${path}` : path),
           type: 'tree',
         })
-      const oid = await git.writeTree({ ...this.base(), tree })
+      let oid = await git.writeTree({ ...this.base(), tree })
+      // `isomorphic-git` leaves a file alone that is there. An empty one is not the object (a crash
+      // of the computer, or a write that failed, can leave one): it goes, and the tree is written.
+      if (await this.emptyObject(oid)) {
+        await rm(this.looseFile(oid), { force: true })
+        oid = await git.writeTree({ ...this.base(), tree })
+      }
       this.own.loose.push(oid)
       return oid
     }
@@ -651,6 +794,9 @@ export class ProjectHistory {
         const tip = await this.tipOf(`refs/heads/${branch}`)
         if (tip !== null) next.push(tip)
       }
+      // This computer's line also where git's note of its newest version is lost.
+      const mine = await this.ownTip()
+      if (mine !== null) next.push(mine)
       const seen = new Set<string>()
       const versions: VersionEntry[] = []
       while (next.length > 0) {
@@ -680,9 +826,12 @@ export class ProjectHistory {
    * The files that are not the same now as in a version: those changed since (`modified`) and those
    * that are gone (`deleted`), sheets and other files alike (the manifest, the bibliography,
    * images). These are what a restore could bring back. `newSince` are the files there now that the
-   * version did not have: a restore removes them only when asked to.
+   * version did not have: a restore removes them only when asked to. A folder or a file of the
+   * project that is there and cannot be read is left out of the comparison and named in `unread`:
+   * nothing in it can be called changed or gone, and the rest can still be told. Only the
+   * project's own folder fails it.
    */
-  differences(id: string): Promise<{ files: VersionFile[]; newSince: string[] }> {
+  differences(id: string): Promise<{ files: VersionFile[]; newSince: string[]; unread: Unread[] }> {
     return this.serial(async () => {
       await this.init()
       const inVersion = new Map<string, string>()
@@ -696,16 +845,28 @@ export class ProjectHistory {
         },
       })
       const now = new Map<string, string>()
-      const listed = await this.projectFiles()
+      const unread: Unread[] = []
+      const listed = await this.projectFiles(unread)
+      const whole = unread.find((u) => u.path === '')
+      if (whole) throw whole.cause
       const time = this.options.now?.() ?? Date.now()
       for (const file of listed) {
-        const oid = this.seen.known(file.path, file.stamp) ?? (await this.readNow(file, time))?.oid
+        let oid: string | undefined = this.seen.known(file.path, file.stamp) ?? undefined
+        if (oid === undefined)
+          try {
+            oid = (await this.readNow(file, time))?.oid
+          } catch (cause) {
+            if (!isFileError(cause)) throw cause
+            unread.push({ path: file.path, cause })
+            continue
+          }
         if (oid !== undefined) now.set(file.path, oid)
       }
       const files: VersionFile[] = []
       for (const [path, oid] of inVersion) {
         const current = now.get(path)
         if (current === oid) continue
+        if (current === undefined && amongUnread(unread, path)) continue
         const bytes = await this.bytes(id, path)
         files.push({
           path,
@@ -717,7 +878,11 @@ export class ProjectHistory {
         })
       }
       files.sort((a, b) => a.path.localeCompare(b.path))
-      return { files, newSince: [...now.keys()].filter((path) => !inVersion.has(path)).sort() }
+      return {
+        files,
+        newSince: [...now.keys()].filter((path) => !inVersion.has(path)).sort(),
+        unread,
+      }
     })
   }
 

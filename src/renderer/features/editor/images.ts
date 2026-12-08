@@ -2,7 +2,9 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { DEFAULT_FIGURE_WIDTH, insertFigure } from '@core/typst/edit'
 import { replaceFigureImage } from '@core/typst/figures'
+import { MAX_ASSET_BYTES } from '@core/project/assets'
 import { call } from '../../lib/api'
+import { notify } from '../../lib/ui.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
 import { focusFigureCaption } from '../../editor/figureWidget'
 import { figureField } from '../../editor/figureState'
@@ -77,14 +79,42 @@ export function imageFilesOf(data: DataTransfer | null): File[] {
   return data ? [...data.files].filter((file) => file.type.startsWith('image/')) : []
 }
 
-/** Adds pasted or dropped image files to the project and inserts each as a figure. */
+/**
+ * Whether a paste that holds a picture is text all the same. A spreadsheet or a word processor
+ * copies a picture of the cells or lines beside their text, and the writer means the text. A
+ * picture copied by itself comes without HTML (a file, a screenshot), or with HTML that holds
+ * nothing but the picture (copied in a browser).
+ */
+export function pictureOfText(data: DataTransfer | null): boolean {
+  const html = data?.types.includes('text/html') ? data.getData('text/html') : ''
+  if (html.trim() === '') return false
+  const body = new DOMParser().parseFromString(html, 'text/html').body
+  return (body.textContent ?? '').trim() !== ''
+}
+
+/** How many pictures one paste or drop brings in: a folder dropped by mistake stays small. */
+export const MOST_IMAGES = 10
+
+/**
+ * Adds pasted or dropped image files to the project and inserts each as a figure. What is left
+ * out is said: a file too large for the project (seen before it is read), and the pictures beyond
+ * the most one paste or drop brings in.
+ */
 export async function importFiles(view: EditorView, files: File[], at?: number): Promise<void> {
   let position = at
-  for (const file of files.slice(0, 10)) {
+  let tooLarge = false
+  for (const file of files.slice(0, MOST_IMAGES)) {
+    if (file.size > MAX_ASSET_BYTES) {
+      tooLarge = true
+      continue
+    }
     const data = new Uint8Array(await file.arrayBuffer())
     const added = await call(window.api.project.addImage({ name: file.name || 'bild', data }))
     if (!added) continue
     insertImage(view, added.path, 'figure', position)
     position = undefined // the next one goes after the one just inserted
   }
+  if (files.length > MOST_IMAGES)
+    notify('error', i18n.t('image.onlyFirst', { count: MOST_IMAGES, total: files.length }))
+  else if (tooLarge) notify('error', i18n.t('error.too_large'))
 }

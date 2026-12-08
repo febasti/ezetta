@@ -22,12 +22,32 @@ describe('parseArgs', () => {
   })
 
   it('is not confused by commas and brackets inside strings, content, or calls', () => {
-    const result = args('f("a, b)", g(1, 2), [x, y], h: [Ein, "Text]"])')
+    const result = args('f("a, b)", g(1, "]"), [x, y], h: [Ein, [Text], mehr])')
     expect(result.map((a) => a.source)).toEqual([
       '"a, b)"',
-      'g(1, 2)',
+      'g(1, "]")',
       '[x, y]',
-      'h: [Ein, "Text]"]',
+      'h: [Ein, [Text], mehr]',
+    ])
+  })
+
+  it('takes a quotation mark, a parenthesis and a brace in content for characters', () => {
+    const result = args(
+      'f([3" pipe], [4" pipe], caption: [Der 3,5"-Monitor], [a) eins], [{], x: 1)',
+    )
+    expect(result.map((a) => a.source)).toEqual([
+      '[3" pipe]',
+      '[4" pipe]',
+      'caption: [Der 3,5"-Monitor]',
+      '[a) eins]',
+      '[{]',
+      'x: 1',
+    ])
+    // In code a quotation mark still starts a string, also below content.
+    expect(args('f([a #text("]")], b)').map((a) => a.source)).not.toHaveLength(0)
+    expect(args('f(g("a, b", [c "d, e]), h)').map((a) => a.source)).toEqual([
+      'g("a, b", [c "d, e])',
+      'h',
     ])
   })
 

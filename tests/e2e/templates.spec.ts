@@ -252,6 +252,11 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
     await size.press('Tab')
     await expect(editor(page).getByRole('alert')).toContainText('kein gültiger Wert')
     expect(await readFile(style('meine-arbeit'), 'utf8')).toContain('size = "3em"')
+    // A size is a share of nothing: a percentage would stop the compiler, and is refused here.
+    await size.fill('120%')
+    await size.press('Tab')
+    await expect(editor(page).getByRole('alert')).toContainText('Prozent sind hier nicht möglich')
+    expect(await readFile(style('meine-arbeit'), 'utf8')).toContain('size = "3em"')
 
     // An emptied field takes the value the element would have without it: a heading of the first
     // level has a size of its own, which is not the base's 2em.

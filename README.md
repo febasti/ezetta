@@ -2,7 +2,7 @@
 
 A desktop app for writing long academic texts, such as a doctoral thesis. The text stays plain [Typst](https://typst.app) in ordinary files, while the editor shows it the way a writer thinks of it: citations as chips, footnotes in the margin, tables and formulas drawn in place. The PDF comes from Typst, with templates the writer can adjust.
 
-Ezetta is in active development, and its first release (0.9) is a pre-release: expect rough edges, and keep a copy of anything that matters. It is made for macOS, Linux and Windows. The interface is in German and English.
+Ezetta is in active development, and its releases so far (all below 1.0) are pre-releases: expect rough edges, and keep a copy of anything that matters. It is made for macOS, Linux and Windows. The interface is in German and English.
 
 ## What it does
 
@@ -12,7 +12,7 @@ Ezetta is in active development, and its first release (0.9) is a pre-release: e
 - **Cross-references** to headings, figures, tables, formulas and code listings, which say what the PDF will print ("Abbildung 3", "Abschnitt 2.1").
 - **Footnotes, images, tables and formulas**, edited where they stand. Formulas are drawn by Typst itself.
 - **Spelling, grammar and synonyms** with [LanguageTool](https://languagetool.org), running on the machine and never sending text anywhere.
-- **A title page and front matter** (title, authors, date, version, abstract, dedication, preface) edited while writing, and printed by the template, on a page of its own or above the text.
+- **A title page and front matter** (title, authors, date, version, abstract, dedication, preface, acknowledgements) edited while writing, and printed by the template, on a page of its own or above the text.
 - **An example project** on the start screen: a tour of Ezetta, written in Ezetta, in German and English. It opens as a copy, so the original stays as it is however much is tried out.
 - **Versions** are kept automatically, and backups go to a folder of the writer's choice.
 - **PDF export** with twenty-five bundled templates and a template editor with a live preview. The templates range from a monograph, a journal article and a technical report to a novel, a manual and designs after typographers such as Bodoni, Tschichold and Tufte; their typefaces come with the app, so a document looks the same on every computer. Any font installed on the computer can be used as well, with only the weights and styles it has offered. Every template is drawn for A4, and the paper is the document's choice: a template sets its margins as shares of the page, so the text keeps its place on another paper. Sheets chosen in the sidebar can be exported on their own, with the numbers they have in the whole document.

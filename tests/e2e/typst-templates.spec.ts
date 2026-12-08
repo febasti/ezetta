@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -176,6 +176,35 @@ test('the template stays the project’s after a restart, and a template of the 
       .click()
     await expect(dialog(page).locator('#export-style')).not.toHaveValue('template')
     await expect(dialog(page).locator('#export-paper')).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a main file that could not be written is written when the dialog closes', async () => {
+  test.skip(process.platform === 'win32', 'the folder is locked by its mode')
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
+    env: { EZETTA_TEST_TYPST_FOLDER: folder },
+  })
+  try {
+    await openDialog(page)
+    await addFolder(page)
+    await expect(mainField(page)).toContainText('#body')
+    const own = join(sandbox.userData, 'templates', 'uni-vorlage')
+    await chmod(own, 0o555)
+    try {
+      await mainField(page).click()
+      await page.keyboard.press('ControlOrMeta+End')
+      await page.keyboard.type('Nachwort.')
+      await expect(page.getByRole('alert').last()).toContainText('fehlt die Berechtigung')
+    } finally {
+      await chmod(own, 0o755)
+    }
+    expect(await readFile(mainFile(), 'utf8')).not.toContain('Nachwort.')
+    // Nothing more is typed: the file is written by what writes it next, here the closing.
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+    await expect(dialog(page)).toBeHidden()
+    await expect.poll(fileText(mainFile())).toContain('Nachwort.')
   } finally {
     await app.close()
   }

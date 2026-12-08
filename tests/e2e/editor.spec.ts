@@ -165,7 +165,7 @@ test('the toolbar adds a comment after the highlight that holds the caret', asyn
   const { app, page, content } = await open()
   try {
     await content.getByText('Ein Wort und noch ein Satz.').dblclick({ position: { x: 4, y: 8 } })
-    await page.getByRole('button', { name: 'Anmerkung' }).click()
+    await page.getByRole('button', { name: 'Markierung' }).click()
     await expect.poll(read).toContain('::Ein:: Wort und noch ein Satz.')
     await page.getByRole('button', { name: 'Kommentar' }).click()
     await expect.poll(read).toContain('::Ein:: /*  */ Wort')
@@ -180,7 +180,7 @@ test('the toolbar adds a comment after the highlight that holds the caret', asyn
 test('tools are disabled without an open sheet', async () => {
   const { app, page } = await launch(sandbox)
   try {
-    await expect(page.getByRole('button', { name: 'Anmerkung' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Markierung' })).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Kommentar' })).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Quelltext' })).toBeEnabled()
   } finally {

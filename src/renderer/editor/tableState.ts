@@ -1,4 +1,3 @@
-import { hasWords } from '@core/typst/captions'
 import { syntaxTree } from '@codemirror/language'
 import { Facet, StateEffect, StateField } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
@@ -94,7 +93,7 @@ function compute(state: EditorState): readonly TableView[] {
   let count = offset
   return scanTables(tree, sourceText(state)).map((table) => ({
     ...table,
-    number: table.kind === 'figure' && hasWords(table.caption?.text) ? ++count : null,
+    number: table.numbered ? ++count : null,
   }))
 }
 

@@ -22,20 +22,31 @@ interface Job {
  * (blur, switching sheets, quitting), never overlaps two writes, and keeps the text pending after a
  * failure so the next attempt retries it. The content is read when the write starts, so a write
  * always carries the latest text.
+ *
+ * Text is pending by sheet: what could not be written of one sheet stays pending when the next
+ * sheet is edited, and is tried again with it.
  */
 export class Autosaver {
-  private job: Job | null = null
+  /** What is to be written, by path, in the order it came. */
+  private jobs = new Map<string, Job>()
+  /** What a write that is under way took from `jobs`. */
+  private writing: Job[] = []
   private timer: ReturnType<typeof setTimeout> | null = null
   private chain: Promise<void> = Promise.resolve()
   private paused = false
+  /** Counts the times pending text was given up: a write begun before is not tried again after. */
+  private discards = 0
+  /** The writes that are queued or under way. The last of them says how the saving ended. */
+  private queued = 0
   state: SaveState = 'saved'
 
   constructor(private readonly options: AutosaverOptions) {}
 
   /** The text of `path` changed. `read` returns its current content. */
   edit(path: string, read: () => string): void {
-    if (this.job && this.job.path !== path) void this.flush() // never carry edits across sheets
-    this.job = { path, read }
+    // Never carry edits across sheets: what another sheet has pending is written now.
+    if ([...this.jobs.keys()].some((other) => other !== path)) void this.flush()
+    this.jobs.set(path, { path, read })
     this.set('unsaved')
     this.schedule(this.options.delayMs ?? 800)
   }
@@ -57,19 +68,29 @@ export class Autosaver {
 
   resume(): void {
     this.paused = false
-    if (this.job) this.schedule(this.options.delayMs ?? 800)
+    if (this.jobs.size > 0) this.schedule(this.options.delayMs ?? 800)
   }
 
-  /** Forgets pending text without writing it (the file was reloaded from disk). */
+  /** Forgets pending text without writing it (the file was reloaded from disk). A write that is
+   * under way ends as it ends; if it fails, its text is not tried again. */
   discard(): void {
     this.clearTimer()
     this.paused = false
-    this.job = null
+    this.jobs.clear()
+    this.discards += 1
     if (this.state !== 'saving') this.set('saved')
   }
 
+  /** Sheets were renamed or moved: text that is pending for one is written to where it is now. */
+  moved(to: (path: string) => string): void {
+    const pending = [...this.jobs.values()]
+    this.jobs.clear()
+    for (const job of [...pending, ...this.writing]) job.path = to(job.path)
+    for (const job of pending) this.jobs.set(job.path, job)
+  }
+
   get hasPending(): boolean {
-    return this.job !== null || this.state === 'saving'
+    return this.jobs.size > 0 || this.state === 'saving'
   }
 
   private schedule(ms: number): void {
@@ -87,27 +108,41 @@ export class Autosaver {
   }
 
   private drain(): Promise<void> {
-    const job = this.job
-    if (!job) return this.chain
-    this.job = null
+    const jobs = [...this.jobs.values()]
+    if (jobs.length === 0) return this.chain
+    this.jobs.clear()
     this.set('saving')
+    this.queued += 1
+    const discards = this.discards
     this.chain = this.chain.then(async () => {
-      let saved: boolean | 'held'
-      try {
-        saved = await this.options.write(job.path, job.read())
-      } catch {
-        saved = false
+      let held = false
+      let failed = false
+      for (const job of jobs) {
+        this.writing = [job]
+        let saved: boolean | 'held'
+        try {
+          saved = await this.options.write(job.path, job.read())
+        } catch {
+          saved = false
+        }
+        this.writing = []
+        if (saved === true) continue
+        // Given up while it was written: not tried again.
+        if (this.discards !== discards) continue
+        if (saved === 'held') held = true
+        else failed = true
+        // Kept for the next attempt, unless a newer edit of the sheet is pending already.
+        if (!this.jobs.has(job.path)) this.jobs.set(job.path, job)
       }
-      if (saved === 'held') {
-        this.job ??= job
-        this.set('unsaved')
-      } else if (saved) {
-        if (!this.job) this.set('saved')
-      } else {
-        this.job ??= job // keep it for the retry
+      this.queued -= 1
+      if (failed) {
         this.set('error')
         this.schedule(this.options.retryMs ?? 3000)
-      }
+      } else if (held) this.set('unsaved')
+      else if (this.queued > 0) return
+      else if (this.jobs.size === 0) this.set('saved')
+      // An edit came while this was written: it is unsaved, and its own save is scheduled.
+      else if (this.state === 'saving') this.set('unsaved')
     })
     return this.chain
   }

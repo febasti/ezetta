@@ -64,6 +64,13 @@ describe('findMatches', () => {
     expect(spans('baab', opts('a*', { regexp: true }))).toEqual(['aa'])
   })
 
+  it('gets past a character of two units with an expression that can match nothing', () => {
+    const text = 'x😀y 𝔽 aa Kant'
+    expect(spans(text, opts('a*', { regexp: true }))).toEqual(['aa', 'a'])
+    expect(spans(text, opts('Kant|', { regexp: true }))).toEqual(['Kant'])
+    expect(spans(text, opts('\\b', { regexp: true }))).toEqual([])
+  })
+
   it('stops at the limit and says so', () => {
     const result = findMatches('a'.repeat(50), opts('a'), 10)
     expect(result.matches).toHaveLength(10)

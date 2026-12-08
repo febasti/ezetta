@@ -1,4 +1,3 @@
-import { redo, undo } from '@codemirror/commands'
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { WidgetType } from '@codemirror/view'
@@ -12,6 +11,7 @@ import { assetUrl, figureField } from './figureState'
 import type { FigureConfig, FigureView } from './figureState'
 import { el } from './dom'
 import { roleButton, showRole } from './roleButton'
+import { historyKey, typedIn } from './fieldHistory'
 
 /** The widths the tools over an image offer. */
 export const WIDTHS = ['25%', '50%', '75%', '100%']
@@ -218,7 +218,7 @@ export class FigureWidget extends WidgetType {
         source.trim() === '',
       )
     // What is being typed is not overwritten, unless it is brackets that cannot be in the text yet.
-    if (input && document.activeElement !== input && input.value !== source) {
+    if (input && !typedIn(input) && input.value !== source) {
       input.value = source
       input.removeAttribute('aria-invalid')
     }
@@ -534,16 +534,9 @@ export class FigureWidget extends WidgetType {
     input.addEventListener('keydown', (event) => {
       const ctx = contexts.get(root)
       if (!ctx) return
-      const mod = event.metaKey || event.ctrlKey
-      if (mod && event.key.toLowerCase() === 'z') {
-        // One undo history: the sheet's, not the field's own.
-        event.preventDefault()
-        if (event.shiftKey) redo(ctx.view)
-        else undo(ctx.view)
-      } else if (mod && event.key.toLowerCase() === 'y') {
-        event.preventDefault()
-        redo(ctx.view)
-      } else if (event.key === 'Enter' || event.key === 'Escape') {
+      // One undo history: the sheet's, not the field's own.
+      if (historyKey(event, ctx.view, input)) return
+      if (event.key === 'Enter' || event.key === 'Escape') {
         event.preventDefault()
         exit(root)
       }

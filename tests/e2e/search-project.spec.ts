@@ -36,7 +36,7 @@ const replaceField = (page: Page) => bar(page).getByRole('textbox', { name: 'Ers
 const status = (page: Page) => bar(page).locator('.status')
 const sections = (page: Page) => bar(page).locator('.list section')
 
-async function lookIn(page: Page, scope: 'Abschnitt' | 'Gruppe' | 'Projekt'): Promise<void> {
+async function lookIn(page: Page, scope: 'Blatt' | 'Gruppe' | 'Projekt'): Promise<void> {
   await bar(page)
     .getByRole('button', { name: /^Suchen in:/ })
     .click()
@@ -176,7 +176,7 @@ test('replaces in every sheet after asking, and saves a version to go back to', 
     // The question says how much is replaced; saying no leaves every sheet as it is.
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
     const question = page.getByRole('alertdialog')
-    await expect(question).toContainText('9 Stellen in 5 Abschnitten ersetzen?')
+    await expect(question).toContainText('9 Stellen in 5 Blättern ersetzen?')
     await expect(question).toContainText('wird vorher eine Version des Projekts gespeichert')
     await question.getByRole('button', { name: 'Abbrechen' }).click()
     await expect(question).toHaveCount(0)
@@ -186,7 +186,7 @@ test('replaces in every sheet after asking, and saves a version to go back to', 
 
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
     await question.getByRole('button', { name: 'Alle ersetzen' }).click()
-    await expect(page.getByText('Ersetzt: 9 in 5 Abschnitten')).toBeVisible()
+    await expect(page.getByText('Ersetzt: 9 in 5 Blättern')).toBeVisible()
     await expect
       .poll(read('content/methoden/daten/interviews.typ'))
       .toBe('Im Heim wurde gefragt. Das Heim war still.\n')
@@ -299,7 +299,7 @@ test('a sheet of the Titelei is searched and named, and going on to another shee
     await expect
       .poll(read('content/methoden/auswertung.typ'))
       .toBe('Die Auswertung zum Heim folgt.\n')
-    await expect(page.getByText('Ersetzt: 10 in 6 Abschnitten')).toBeVisible()
+    await expect(page.getByText('Ersetzt: 10 in 6 Blättern')).toBeVisible()
     expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()

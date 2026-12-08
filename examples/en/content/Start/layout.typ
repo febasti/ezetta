@@ -9,7 +9,7 @@ On the left are two columns. In the first, the *groups*, you arrange your projec
 
 The second column, the *sheets*, shows the texts of the chosen group and everything below it as small cards with the first lines. On each card you see the status (Draft, Revised or Final) and the words. A sheet itself has no title and no visible file name: you know it by its first lines, and a small badge in the corner of the text shows its status and words. A click opens the sheet; several cards chosen with Cmd or Shift show the texts together, in the order they follow in the document.
 
-You can see two sheets *side by side*: click a card while holding Option (Alt on Windows and Linux), or choose “Open Beside” in its context menu. The second sheet then stands beside the one you are writing, for reading; a click into it makes it the one you write in, and the other is now there to read. Cmd+\\ on a Mac, Ctrl+\\ elsewhere, opens and closes the second view.
+You can see two sheets *side by side*: click a card while holding Option (Alt on Windows and Linux), or choose “Open Beside” in its context menu. The second sheet then stands beside the one you are writing, for reading; a click into it makes it the one you write in, and the other is now there to read. Cmd+4 on a Mac, Ctrl+4 elsewhere, opens and closes the second view.
 
 On the right is a second sidebar with four tabs: *Literature* (the works cited), *Proofing* (spelling and grammar), *Statistics* (words, characters and goals) and *Notes* (comments and highlights). Proofing is about the open sheet; the other three can also show what is in the group or in the whole project. @fig-window shows the whole window.
 

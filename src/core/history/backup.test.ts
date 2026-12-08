@@ -54,6 +54,24 @@ describe('the name of a backup', () => {
     expect(readBackupName('Dissertation 2026-10-12 14.05 ().zip', 'Dissertation')).toBeNull()
   })
 
+  it('reads a name that a disk gives back with its accents apart from their letters', () => {
+    const time = at(2026, 10, 12, 14, 5)
+    const title = 'Über Bäume'
+    const written = backupFileName(title, time, 'Büro')
+    const listed = written.normalize('NFD')
+    expect(listed).not.toBe(written)
+    expect(readBackupName(listed, title)).toEqual({ time, computer: 'Büro' })
+    expect(parseBackupName(listed, title)).toBe(time)
+    // And the other way round: the title is kept apart, the disk gives the name back joined.
+    expect(readBackupName(written.normalize('NFC'), title.normalize('NFD'))).toEqual({
+      time,
+      computer: 'Büro',
+    })
+    // Another title is still another title.
+    expect(readBackupName(listed, 'Uber Baume')).toBeNull()
+    expect(readBackupName('Uber Baume 2026-10-12 14.05.zip', title)).toBeNull()
+  })
+
   it('makes a title safe for a file name', () => {
     expect(titleForFile('Mein/Projekt: "Test"?')).toBe('Mein-Projekt- -Test--')
     expect(titleForFile('  ')).toBe('Projekt')

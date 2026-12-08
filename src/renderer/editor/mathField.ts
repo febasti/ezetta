@@ -1,4 +1,3 @@
-import { redo, undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import { updateFormula } from '@core/typst/math'
 import type { Formula } from '@core/typst/math'
@@ -6,6 +5,7 @@ import { classifyMathError, excerptAt } from '@core/typst/mathError'
 import { activeFormula, activeMathField, closeMath, mathConfig } from './mathState'
 import type { MathOutcome } from './mathState'
 import { el } from './dom'
+import { historyKey, typedIn } from './fieldHistory'
 
 /** The part of a formula's editor that is the same wherever it is shown. */
 export interface MathEditing {
@@ -116,12 +116,7 @@ export function createMathEditing(view: EditorView): MathEditing {
       event.preventDefault()
       closeMath(view)
       view.focus()
-    } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
-      // One undo history: the sheet's, not the text field's own.
-      event.preventDefault()
-      if (event.shiftKey) redo(view)
-      else undo(view)
-    }
+    } else historyKey(event, view, field) // one undo history: the sheet's, not the field's own
   })
   dom.addEventListener('focusout', (event) => {
     const next = event.relatedTarget as Node | null
@@ -139,7 +134,7 @@ export function createMathEditing(view: EditorView): MathEditing {
     dom,
     sync(formula) {
       // Do not overwrite what the writer is typing in: the field keeps its own spaces.
-      if (document.activeElement !== field) field.value = formula.source
+      if (!typedIn(field)) field.value = formula.source
       fit()
       check(formula)
     },

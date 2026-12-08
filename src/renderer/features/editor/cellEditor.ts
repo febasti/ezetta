@@ -16,6 +16,7 @@ import { noteCompletion } from './completion'
 import { toCodeMirrorKey } from '../../lib/shortcut'
 import { codeKeymap, editorCommands } from './editorCommands'
 import { mathEditor } from './mathEditor'
+import { pasteIntoCell, rememberCopies } from './pasteText'
 import { editor } from './editorSession.svelte'
 
 /** Marks a change the sheet sent to the cell's editor, which is not typing. */
@@ -97,6 +98,9 @@ export function mountCellEditor(
         ),
         keymap.of(defaultKeymap),
         typstLanguage.extension,
+        // Text from another program is escaped as in the sheet; what the app copied is markup.
+        rememberCopies,
+        EditorView.domEventHandlers({ paste: (event, cell) => pasteIntoCell(event, cell) }),
         citeField,
         missingField,
         activeCiteField,

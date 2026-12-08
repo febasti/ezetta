@@ -1,10 +1,21 @@
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { backupFileName } from '@core/history/backup'
-import { ProjectBackup } from './backup'
+import { ProjectBackup, UnreadableError } from './backup'
 import type { BackupConfig } from './settings'
+import { extractZip } from './unzip'
 
 let base: string
 let root: string
@@ -82,6 +93,100 @@ describe('ProjectBackup', () => {
     config = { folder: join(base, 'nicht-da'), lastAt: null, lastFingerprint: null, lastFile: null }
     expect(await backup().run()).toEqual({ status: 'unreachable' })
     expect(await readdir(base)).not.toContain('nicht-da')
+  })
+
+  it('makes no backup of a project whose folder is gone, and leaves nothing behind', async () => {
+    const b = backup()
+    expect(await b.run()).toMatchObject({ status: 'done' })
+    const before = { ...config! }
+    // The drive is unplugged, or the folder was moved: the project reads as no files at all.
+    await rename(root, join(base, 'woanders'))
+    clock += 60 * 60 * 1000
+    expect(await b.run()).toEqual({ status: 'no_project' })
+    expect(await b.run({ force: true })).toEqual({ status: 'no_project' })
+    expect(await readdir(folder)).toHaveLength(1)
+    expect(config).toEqual(before)
+    expect(await readdir(base)).not.toContain('Dissertation')
+    // A folder that is there without its project file is no project either.
+    await mkdir(join(root, 'content'), { recursive: true })
+    expect(await b.run({ force: true })).toEqual({ status: 'no_project' })
+  })
+
+  it('makes no backup while a folder of the project cannot be read, and says which', async () => {
+    // Permissions as Unix has them, which the administrator is not held by.
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    await write('content/b/zwei.typ', '= Zwei\n')
+    const b = backup()
+    expect(await b.run()).toMatchObject({ status: 'done' })
+    const before = { ...config! }
+    const made = await readdir(folder)
+    clock += 60 * 60 * 1000
+    const locked = join(root, 'content', 'b')
+    // Not to be listed, and then listed but not to be entered: either way its files are there.
+    for (const mode of [0o000, 0o400]) {
+      await chmod(locked, mode)
+      try {
+        const outcome = await b.run({ force: true })
+        expect(outcome.status).toBe('unreadable')
+        expect(outcome.status === 'unreadable' && outcome.path).toMatch(
+          /^content\/b(\/zwei\.typ)?$/,
+        )
+        // Not a change to back up either: a backup that is not forced ends the same way.
+        expect((await b.run()).status).toBe('unreadable')
+        await expect(b.fingerprint()).rejects.toBeInstanceOf(UnreadableError)
+      } finally {
+        await chmod(locked, 0o755)
+      }
+    }
+    // Nothing was written, nothing half-written is left, and what is known of the last backup stands.
+    expect(await readdir(folder)).toEqual(made)
+    expect(config).toEqual(before)
+    // Readable again, the folder's files are in the backup.
+    const done = await b.run({ force: true })
+    if (done.status !== 'done') throw new Error(done.status)
+    const out = join(base, 'entpackt')
+    await extractZip(join(folder, done.file), out)
+    expect(await readFile(join(out, 'Dissertation', 'content', 'b', 'zwei.typ'), 'utf8')).toBe(
+      '= Zwei\n',
+    )
+  })
+
+  it('takes a project whose own folder cannot be listed for one that cannot be read', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const b = backup()
+    // To be entered, so its project file is found, but not to be listed.
+    await chmod(root, 0o100)
+    try {
+      expect(await b.run({ force: true })).toEqual({ status: 'no_project' })
+    } finally {
+      await chmod(root, 0o755)
+    }
+    expect(await readdir(folder)).toEqual([])
+  })
+
+  it('fails, and leaves no archive, when a file of the project cannot be read', async () => {
+    if (process.platform === 'win32' || process.getuid?.() === 0) return
+    const b = backup()
+    const file = join(root, 'content', 'a', 'eins.typ')
+    await chmod(file, 0o000)
+    try {
+      await expect(b.run({ force: true })).rejects.toMatchObject({ code: 'EACCES' })
+    } finally {
+      await chmod(file, 0o644)
+    }
+    expect(await readdir(folder)).toEqual([])
+    expect(config!.lastAt).toBeNull()
+  })
+
+  it('writes a file with a backslash or a colon in its name so that it unpacks again', async () => {
+    // Windows has no such names.
+    if (process.platform === 'win32') return
+    await write('assets/a\\b: c.png', 'bild')
+    const done = await backup().run()
+    if (done.status !== 'done') throw new Error(done.status)
+    const out = join(base, 'entpackt')
+    await extractZip(join(folder, done.file), out)
+    expect(await readFile(join(out, 'Dissertation', 'assets', 'a\\b: c.png'), 'utf8')).toBe('bild')
   })
 
   it('refuses a folder inside the project, and one that does not exist', async () => {
@@ -164,6 +269,28 @@ describe('ProjectBackup', () => {
       'Dissertation 2026-10-12 14.30.zip',
     ])
     expect(list[0]!.size).toBeGreaterThan(0)
+  })
+
+  it('knows its backups on a disk that gives names back with accents apart from their letters', async () => {
+    title = 'Über Bäume'
+    // Fifteen backups as such a disk lists them ("u" and two dots for "ü").
+    const listed = (minute: number): string =>
+      backupFileName(title, new Date(2026, 9, 12, 6, minute).getTime()).normalize('NFD')
+    for (let i = 0; i < 15; i += 1) await writeFile(join(folder, listed(i * 2)), 'x')
+    const b = backup()
+    const list = await b.list()
+    expect(list).toHaveLength(15)
+    // A file is named as the disk names it: that is the name it is found and removed by.
+    expect(list[0]!.name).toBe(listed(28))
+    // The half-written file of such a backup is swept, and the old ones are thinned out.
+    const left = `.${listed(1)}.tmp`
+    await writeFile(join(folder, left), 'x')
+    const longAgo = new Date(clock - 2 * 60 * 60 * 1000)
+    await utimes(join(folder, left), longAgo, longAgo)
+    expect(await b.run({ force: true })).toMatchObject({ status: 'done' })
+    expect(await readdir(folder)).not.toContain(left)
+    expect(trashed).toHaveLength(6)
+    expect(await b.list()).toHaveLength(10)
   })
 
   it('thins out old backups to the trash, and touches only its own files', async () => {

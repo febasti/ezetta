@@ -116,6 +116,49 @@ test('the label of a heading stays out of sight, and Enter at the end keeps it o
   }
 })
 
+test('a paragraph joined to a heading goes in front of the heading’s label', async () => {
+  const { app, page } = await open()
+  try {
+    // Backspace at the start of the paragraph under the heading: the two become one line, and the
+    // label still ends it.
+    await page.locator('.cm-content').getByText('Die Stichprobe ist klein.').click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Backspace')
+    await expect
+      .poll(() => read(DESIGN))
+      .toContain('== StichprobeDie Stichprobe ist klein. <sec-stichprobe>\n')
+    await expect(page.locator('.cm-content')).not.toContainText('<sec-')
+    // The caret stands where the two were joined.
+    await page.keyboard.type(': ')
+    await expect
+      .poll(() => read(DESIGN))
+      .toContain('== Stichprobe: Die Stichprobe ist klein. <sec-stichprobe>\n')
+  } finally {
+    await app.close()
+  }
+})
+
+test('Delete at the end of a heading with a label joins the paragraph below in front of the label', async () => {
+  const { app, page } = await open()
+  try {
+    const heading = page.locator('.cm-content .cm-line', { hasText: 'Stichprobe' }).first()
+    const box = (await heading.boundingBox())!
+    await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2)
+    await page.keyboard.press('Delete')
+    await expect
+      .poll(() => read(DESIGN))
+      .toContain('== StichprobeDie Stichprobe ist klein. <sec-stichprobe>\n')
+    await expect(page.locator('.cm-content')).not.toContainText('<sec-')
+    // The caret is where the two were joined, and a second press takes a letter, not the label.
+    await page.keyboard.press('Delete')
+    await expect
+      .poll(() => read(DESIGN))
+      .toContain('== Stichprobeie Stichprobe ist klein. <sec-stichprobe>\n')
+  } finally {
+    await app.close()
+  }
+})
+
 test('the Querverweis tool picks a target and writes the reference, giving a heading its label', async () => {
   const { app, page } = await open()
   try {

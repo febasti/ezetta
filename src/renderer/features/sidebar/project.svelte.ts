@@ -53,6 +53,12 @@ class ProjectStore {
   renaming = $state<string | null>(null)
   recent = $state<{ path: string; title: string }[]>([])
   ready = $state(false)
+  /**
+   * Counts the times a project was opened or closed in this window. What belongs to one project
+   * and is not in its snapshot (its backup, its dictionary, the numbering of its template) is read
+   * again when this changes: a project can take the place of another without the window noticing.
+   */
+  opened = $state(0)
   /** What the editor area shows: one sheet for editing, the continuous read-only view, or the form of the Titelei. */
   mode = $state<'editor' | 'flow' | 'titelei'>('editor')
   /** The continuous view shows the selected group, or the sheets selected with Cmd or Shift. */
@@ -126,7 +132,7 @@ class ProjectStore {
 
   /**
    * The goal of what the continuous view shows: the chosen group's, or the project's for "Alle
-   * Abschnitte". None for sheets chosen one by one, which make no unit with a goal.
+   * Blätter". None for sheets chosen one by one, which make no unit with a goal.
    */
   get flowGoal(): number | null {
     if (this.mode !== 'flow' || this.flowKind !== 'group') return null
@@ -162,6 +168,11 @@ class ProjectStore {
     // The window is closing: write what is unsaved. What could not be written (a full disk, a
     // folder that is gone) is not given up silently: the question goes back with the answer.
     window.api.on.app.flushRequested(() => {
+      // A field of a form saves what was typed when it is left (the Titelei's fields): it is left
+      // now, so that its words go to the project before the window does.
+      const focused = document.activeElement
+      if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)
+        focused.blur()
       const path = editor.path
       // Said at once, so the main process knows the page is at it and waits for a slow disk; the
       // question is the one to ask if the writing does not end.
@@ -204,7 +215,10 @@ class ProjectStore {
         cancelLabel: i18n.t('quit.unsaved.cancel'),
       })
     const current = await call(window.api.project.current({}))
-    if (current?.snapshot) this.apply(current.snapshot, true)
+    if (current?.snapshot) {
+      this.apply(current.snapshot, true)
+      this.opened += 1
+    }
     await this.refreshRecent()
     this.ready = true
   }
@@ -249,6 +263,7 @@ class ProjectStore {
     this.renaming = null
     this.mode = 'editor'
     this.apply(snapshot, true)
+    this.opened += 1
     await this.refreshRecent()
   }
 
@@ -308,6 +323,7 @@ class ProjectStore {
     split.reset()
     await call(window.api.project.close({}))
     this.snapshot = null
+    this.opened += 1
     bibliography.clear()
     this.mode = 'editor'
     this.selection = []
@@ -619,7 +635,7 @@ class ProjectStore {
   }
 
   /**
-   * Asks for a word goal and sets it: of a sheet, of a group, or (`''`, "Alle Abschnitte") of the
+   * Asks for a word goal and sets it: of a sheet, of a group, or (`''`, "Alle Blätter") of the
    * whole project. An empty answer takes the goal away.
    */
   async setGoal(path: string): Promise<void> {

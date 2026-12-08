@@ -367,20 +367,12 @@ export function replaceCurrent(view: EditorView, replacement: string): boolean {
   return true
 }
 
-/** Replaces every match the editor has in one step (one undo). Returns how many were replaced. */
-export function replaceAll(view: EditorView, replacement: string): number {
-  const { options, matches, awaiting } = stateOf(view)
-  if (!options || matches.length === 0 || awaiting) return 0
-  const changes = replacementsFor(view.state.doc.toString(), matches, options, replacement)
-  view.dispatch({ changes, userEvent: 'input.replace' })
-  return changes.length
-}
-
 /**
- * Replaces every match of `asked` in the text as it is now, in one step: all of them, whatever the
- * bar's query is by now and however many the editor draws. A replacement over several sheets was
- * asked about a while ago, and the sheets that are not open are replaced in without a limit.
- * Returns how many were replaced, or `SLOW` when the search was stopped at its time limit.
+ * Replaces every match of `asked` in the text as it is now, in one step (one undo): all of them,
+ * whatever the bar's query is by now and however many the editor draws and counts. A replacement
+ * over several sheets was asked about a while ago, and the sheets that are not open are replaced
+ * in without a limit. Returns how many were replaced, or `SLOW` when the search was stopped at its
+ * time limit.
  */
 export async function replaceAllAsked(
   view: EditorView,

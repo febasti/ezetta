@@ -1,15 +1,10 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
-  import {
-    allCommands,
-    COMMAND_GROUPS,
-    commandGroup,
-    matchesQuery,
-    shortcutLabel,
-  } from '../../lib/commands'
+  import { allCommands, COMMAND_GROUPS, commandGroup, matchesQuery } from '../../lib/commands'
   import { keybindings } from '../../lib/keybindings.svelte'
-  import { isMac, isModifierKey, isReserved, sameShortcut, shortcutOf } from '../../lib/shortcut'
+  import { isModifierKey, isReserved, sameShortcut, shortcutOf } from '../../lib/shortcut'
   import type { Shortcut } from '../../lib/shortcut'
+  import { modText, shortcutText } from '../../lib/shortcutText'
   import Button from '../../ui/kit/Button.svelte'
   import Callout from '../../ui/kit/Callout.svelte'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
@@ -35,7 +30,6 @@
   /** Undo and redo keep the system's keys (the editor's own history), so they are not listed. */
   const FIXED = new Set(['editor-undo', 'editor-redo'])
 
-  const mod = (): string => (isMac() ? '⌘' : i18n.locale === 'de' ? 'Strg' : 'Ctrl')
   const commands = $derived(allCommands())
   const groups = $derived(
     COMMAND_GROUPS.map((group) => ({
@@ -45,7 +39,7 @@
           !FIXED.has(command.id) &&
           commandGroup(command.id) === group &&
           matchesQuery(
-            `${command.label()} ${command.shortcut ? shortcutLabel(command.shortcut) : ''}`,
+            `${command.label()} ${command.shortcut ? shortcutText(command.shortcut) : ''}`,
             query,
           ),
       ),
@@ -76,7 +70,7 @@
       return stop()
     }
     if (isReserved(shortcut)) {
-      problem = i18n.t('shortcuts.reserved', { keys: shortcutLabel(shortcut) })
+      problem = i18n.t('shortcuts.reserved', { keys: shortcutText(shortcut) })
       return
     }
     const other = commands.find((c) => c.id !== id && sameShortcut(c.shortcut, shortcut))
@@ -115,7 +109,7 @@
     }
     const shortcut = shortcutOf(event)
     if (!shortcut) {
-      problem = i18n.t('shortcuts.needMod', { mod: mod() })
+      problem = i18n.t('shortcuts.needMod', { mod: modText() })
       return
     }
     assign(recording, shortcut)
@@ -152,7 +146,7 @@
       {i18n.t('shortcuts.resetAll')}
     </Button>
   </div>
-  <p class="hint">{i18n.t('shortcuts.hint', { mod: mod() })}</p>
+  <p class="hint">{i18n.t('shortcuts.hint', { mod: modText() })}</p>
 
   {#if problem}
     <Callout tone="danger">{problem}</Callout>
@@ -161,7 +155,7 @@
     <Callout tone="warning">
       <p class="question">
         {i18n.t('shortcuts.taken', {
-          keys: shortcutLabel(pending.shortcut),
+          keys: shortcutText(pending.shortcut),
           name: pendingNames.other,
         })}
       </p>
@@ -213,7 +207,7 @@
                     {recording === command.id
                       ? i18n.t('shortcuts.recording')
                       : command.shortcut
-                        ? shortcutLabel(command.shortcut)
+                        ? shortcutText(command.shortcut)
                         : i18n.t('shortcuts.none')}
                   </Button>
                 </span>

@@ -6,7 +6,7 @@ import type { EditorView } from '@codemirror/view'
 import type { InlineKind, ParagraphStyle } from '@core/typst/edit'
 import { EditorView as CMEditorView } from '@codemirror/view'
 import { historyField } from '@codemirror/commands'
-import { footnoteField, noteEditorOf, openNote } from '../../editor/footnoteState'
+import { activeNote, footnoteField, noteEditorOf, openNote } from '../../editor/footnoteState'
 import type { NotesLayout } from '../../editor/footnoteState'
 import { analyzeSheet } from '@core/typst/text'
 import { Autosaver } from '../../editor/autosave'
@@ -19,10 +19,10 @@ import { contentHash } from '@core/project/contentHash'
 import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { isSameOrBelow, rebase } from '@core/project/paths'
-import { paragraphMenu, runEditorCommand } from './editorCommands'
+import { paragraphMenu, promptLink, runEditorCommand } from './editorCommands'
 import { editedCell } from '../../editor/tableWidget'
 import type { EditedCell } from '../../editor/tableWidget'
-import { IN_A_CELL, insertNoteInCell } from './cellElements'
+import { IN_A_CELL, IN_A_NOTE, insertNoteInCell } from './cellElements'
 import type { EditorCommandId } from './editorCommands'
 
 /** A footnote as the notes panel lists it. */
@@ -250,6 +250,18 @@ class EditorStore {
       this.handle?.focus()
       return true
     }
+    // A place in the sheet that is open already (one of its headings in the outline, a note, a
+    // citation): the caret goes there. Reading the sheet anew would begin its undo history anew.
+    if (
+      path === this.path &&
+      cursor !== undefined &&
+      options.restore === undefined &&
+      options.scroll === undefined &&
+      (await this.moveWithin(path, cursor, options.shown === true))
+    ) {
+      options.loaded?.()
+      return true
+    }
     const ticket = ++this.opening
     if (!(await this.settle())) return false
     const result = await call(window.api.project.readSheet({ path }))
@@ -261,6 +273,35 @@ class EditorStore {
     this.restore = options.restore?.path === path ? options.restore : null
     options.loaded?.()
     this.load(path, result.content)
+    return true
+  }
+
+  /**
+   * Puts the caret at a place of the sheet that is in the editor. A place counted in the file's
+   * text (`shown` false) is that place in the editor only while the editor holds the file's text:
+   * what is unsaved is written first, and the file is read to count as the editor counts. False
+   * when the caret could not be put there (no editor, or it holds another text than the file).
+   */
+  private async moveWithin(path: string, cursor: number, shown: boolean): Promise<boolean> {
+    const handle = this.handle
+    if (!handle) return false
+    let at = cursor
+    if (!shown) {
+      await this.flush()
+      if (this.saver.hasPending) return false
+      const result = await window.api.project.readSheet({ path })
+      if (!result.ok || this.path !== path || this.handle !== handle) return false
+      if (result.value.content.replace(/\r\n?/g, '\n') !== handle.getContent()) return false
+      at = shownOffset(result.value.content, cursor)
+    }
+    const view = handle.view
+    const place = Math.min(Math.max(0, at), view.state.doc.length)
+    view.dispatch({
+      selection: { anchor: place },
+      effects: CMEditorView.scrollIntoView(place, { y: 'center' }),
+      userEvent: 'select',
+    })
+    handle.focus()
     return true
   }
 
@@ -390,11 +431,42 @@ class EditorStore {
     // While a cell of a table is being typed in, what the tools do is done in the cell.
     const cell = note ? null : editedCell(this.handle.view)
     if (cell) return this.runInCell(this.handle.view, cell, id)
+    if (note) return this.runInNote(this.handle.view, note, id)
     // A menu gives focus back to its button: typing goes on in the editor, and a command that
     // opens a popover moves the focus there itself, after this.
-    if (note) note.focus()
-    else this.handle.focus()
-    runEditorCommand(note ?? this.handle.view, id)
+    this.handle.focus()
+    runEditorCommand(this.handle.view, id)
+  }
+
+  /**
+   * A tool while a note is open for writing: what its small editor can show is done there, undo and
+   * redo are the sheet's, and a tool that has no place in a note does nothing (`IN_A_NOTE`). A link
+   * asks for its address in a window, which takes the focus and closes the note: it is written
+   * into the sheet where the note's text stands, and the note is opened again.
+   */
+  private runInNote(view: EditorView, note: EditorView, id: EditorCommandId): void {
+    if (!IN_A_NOTE.has(id)) return
+    if (id === 'undo' || id === 'redo') return runEditorCommand(view, id)
+    if (id === 'link') {
+      const open = activeNote(view.state)
+      if (!open) return
+      const { from, contentFrom } = open
+      void promptLink(note, (result) => {
+        if (result.changes.length > 0)
+          view.dispatch({
+            changes: result.changes.map((change) => ({
+              ...change,
+              from: contentFrom + change.from,
+              to: contentFrom + change.to,
+            })),
+            userEvent: 'input.format',
+          })
+        openNote(view, from)
+      })
+      return
+    }
+    note.focus()
+    runEditorCommand(note, id)
   }
 
   /**
@@ -560,6 +632,8 @@ class EditorStore {
       this.path = rebase(this.path, from, to)
     if (this.base !== null && isSameOrBelow(this.base.path, from))
       this.base = { ...this.base, path: rebase(this.base.path, from, to) }
+    // Text that is not written yet goes to the sheet where it is now.
+    this.saver.moved((path) => (isSameOrBelow(path, from) ? rebase(path, from, to) : path))
   }
 
   isAffected(path: string): boolean {

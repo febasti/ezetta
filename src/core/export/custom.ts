@@ -33,7 +33,7 @@ export function setsOf(doc: unknown): Sets {
         ;(sets[def.id] ??= {})[key] = INHERIT
         continue
       }
-      const checked = checkValue(PROPS[key]!, raw[key], def.id !== 'palette')
+      const checked = checkValue(PROPS[key]!, raw[key], def.id)
       if (checked !== null) (sets[def.id] ??= {})[key] = checked
     }
   }
@@ -94,7 +94,7 @@ export function setValue(
     }
     return { ok: true, sets: next }
   }
-  const checked = value === INHERIT ? INHERIT : checkValue(prop, value, elementId !== 'palette')
+  const checked = value === INHERIT ? INHERIT : checkValue(prop, value, elementId)
   if (checked === null) return { ok: false, message: `${value} is not a value for ${propId}` }
   ;(next[elementId] ??= {})[propId] = checked
   return { ok: true, sets: next }

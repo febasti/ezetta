@@ -272,8 +272,25 @@
   let margin-bottom = fixed(style.page.margin_bottom, page-height)
   let margin-inside = fixed(style.page.margin_inside, page-width)
   let margin-outside = fixed(style.page.margin_outside, page-width)
+  // The text keeps a tenth of the page in each direction. Margins that would leave it less give way
+  // in proportion, at the sides with the notes' column: two halves of the page leave no text area at
+  // all, and the compiler does not finish the contents of such a page.
+  let most-high = page-height * 90%
+  if margin-top + margin-bottom > most-high {
+    let share = most-high / (margin-top + margin-bottom)
+    (margin-top, margin-bottom) = (margin-top * share, margin-bottom * share)
+  }
+  let most-wide = calc.max(0pt, page-width * 90% - binding)
+  if margin-inside + margin-outside + notes > most-wide {
+    let share = most-wide / (margin-inside + margin-outside + notes)
+    (margin-inside, margin-outside) = (margin-inside * share, margin-outside * share)
+    (notes-width, notes-gap, notes) = (notes-width * share, notes-gap * share, notes * share)
+  }
   let room = page-width - margin-inside - margin-outside - binding - notes
-  let column-gap = if cols > 1 { fixed(style.page.column_gap, room) } else { 0pt }
+  // The gaps between the columns take half of the text's width at most, so each column has a width.
+  let column-gap = if cols > 1 {
+    calc.min(fixed(style.page.column_gap, room), room / (2 * (cols - 1)))
+  } else { 0pt }
   let inside = margin-inside + binding
   // Where the title stands: on a page of its own, above the text, or nowhere.
   let title-place = meta.at("title_place", default: "page")

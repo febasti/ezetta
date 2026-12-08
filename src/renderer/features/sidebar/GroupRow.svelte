@@ -50,7 +50,7 @@
           ]
         : []),
       { separator: true },
-      // The goal of "Alle Abschnitte" is the project's; a folder of the material has none.
+      // The goal of "Alle Blätter" is the project's; a folder of the material has none.
       ...(isMaterial(node.path)
         ? []
         : [

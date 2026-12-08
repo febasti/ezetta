@@ -2,7 +2,7 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, MOD } from './helpers'
+import { createSandbox, launch, launchAt, MOD, TO_END } from './helpers'
 import type { Sandbox } from './helpers'
 
 let sandbox: Sandbox
@@ -60,6 +60,34 @@ test('the Gliederung lists the headings of the project, numbered, and a click op
     await expect(pane(page)).toBeVisible()
     await pane(page).getByRole('button', { name: 'Gliederung ein-/ausblenden' }).click()
     await expect(pane(page)).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a click on a heading of the open sheet keeps what was typed and its undo history', async () => {
+  const { app, page } = await launchAt(sandbox)
+  try {
+    await page.locator('.cm-content').click()
+    await page.keyboard.press(TO_END)
+    await page.keyboard.type('Neu getippt.')
+    await toggle(page).click()
+    await pane(page).locator('.outline [role=button]').filter({ hasText: 'Design' }).first().click()
+    // The caret is on the heading's line, in the same editor: the typed words are there,
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const node = window.getSelection()?.anchorNode
+          const element = node instanceof Element ? node : node?.parentElement
+          return element?.closest('.cm-line')?.textContent ?? ''
+        }),
+      )
+      .toContain('Design')
+    await expect(page.locator('.cm-content')).toContainText('Neu getippt.')
+    // and they can still be taken back.
+    await page.keyboard.press(`${MOD}+z`)
+    await expect(page.locator('.cm-content')).not.toContainText('Neu getippt.')
+    await expect(page.locator('.cm-content')).toContainText('Noch mehr.')
   } finally {
     await app.close()
   }

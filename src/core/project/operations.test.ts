@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultManifest } from './manifest'
 import type { Manifest } from './manifest'
-import { addEntry, moveEntry, patchItem, removeEntry } from './operations'
+import { addEntry, moveEntry, patchItem, relinkEntry, removeEntry } from './operations'
 
 function sample(): Manifest {
   const m = defaultManifest('T')
@@ -53,6 +53,46 @@ describe('moveEntry', () => {
     const before = sample()
     moveEntry(before, 'methoden', 'verfahren')
     expect(before).toEqual(sample())
+  })
+})
+
+describe('relinkEntry', () => {
+  it('gives the target the place, the settings and the order of the missing group', () => {
+    const m = sample()
+    // "methoden" was renamed to "methodik" outside the app: missing, and the new folder listed last.
+    m.order[''] = ['einleitung', 'methoden', 'notizen', 'methodik']
+    m.order['methodik'] = ['auswertung.typ', 'daten', 'design.typ']
+    m.order['methodik/daten'] = ['dokumente.typ', 'interviews.typ']
+    const next = relinkEntry(m, 'methoden', 'methodik', 1)
+    expect(next.order['']).toEqual(['einleitung', 'methodik', 'notizen'])
+    expect(next.order['methodik']).toEqual(['design.typ', 'daten', 'auswertung.typ'])
+    expect(next.order['methodik/daten']).toEqual(['interviews.typ', 'dokumente.typ'])
+    expect(Object.keys(next.order).some((key) => key.startsWith('methoden'))).toBe(false)
+    expect(next.items['methodik/design.typ']).toEqual({ status: 'revised', goal: 1200 })
+    expect(next.items['methodik/daten/interviews.typ']).toEqual({ status: 'final' })
+  })
+
+  it('keeps what the target holds beside the missing group’s entries, after them', () => {
+    const m = sample()
+    m.order[''] = ['einleitung', 'methoden', 'notizen', 'methodik']
+    m.order['methodik'] = ['neu.typ', 'design.typ', 'auch-neu.typ']
+    const next = relinkEntry(m, 'methoden', 'methodik')
+    expect(next.order['methodik']).toEqual([
+      'design.typ',
+      'daten',
+      'auswertung.typ',
+      'neu.typ',
+      'auch-neu.typ',
+    ])
+  })
+
+  it('lets the missing entry’s settings win over the target’s', () => {
+    const m = sample()
+    m.items['methodik/design.typ'] = { status: 'draft' }
+    m.items['methodik/neu.typ'] = { goal: 300 }
+    const next = relinkEntry(m, 'methoden', 'methodik')
+    expect(next.items['methodik/design.typ']).toEqual({ status: 'revised', goal: 1200 })
+    expect(next.items['methodik/neu.typ']).toEqual({ goal: 300 })
   })
 })
 

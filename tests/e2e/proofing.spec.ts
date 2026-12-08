@@ -53,7 +53,7 @@ const spelling = (page: Page) => page.locator('.cm-content .cm-proof-spelling')
 const grammar = (page: Page) => page.locator('.cm-content .cm-proof-grammar')
 const tooltip = (page: Page) => page.locator('.cm-proof-tip')
 const badge = (page: Page) => page.getByRole('group', { name: 'Status und Wörter' })
-const panel = (page: Page) => page.getByRole('tabpanel', { name: /Prüfung|Literatur/ })
+const panel = (page: Page) => page.getByRole('tabpanel', { name: /Prüfung|Bibliografie/ })
 
 test('the text is proofread only while the Prüfung tab is showing', async () => {
   const { app, page } = await open({ ownServer: true })
@@ -72,7 +72,7 @@ test('the text is proofread only while the Prüfung tab is showing', async () =>
     await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
     await expect(badge(page).getByText('Wird geprüft …')).toHaveCount(0)
     // Leaving the tab takes the underlines away; coming back brings them back at once.
-    await page.getByRole('tab', { name: 'Literatur' }).click()
+    await page.getByRole('tab', { name: 'Bibliografie' }).click()
     await expect(page.locator('.cm-content .cm-proof')).toHaveCount(0)
     await page.getByRole('tab', { name: /Prüfung/ }).click()
     await expect(spelling(page).first()).toBeVisible({ timeout: 10_000 })

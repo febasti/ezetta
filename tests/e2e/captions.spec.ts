@@ -1,7 +1,7 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { createSandbox, launchAt } from './helpers'
+import { createSandbox, launchAt, MOD } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -97,6 +97,42 @@ test('a caption typed under a bare table makes it a numbered table, and the fiel
     await expect(row.locator('input')).toHaveValue('Zwei Spalten')
     await expect(row).not.toHaveAttribute('data-empty', '')
     await expect.poll(read).toMatch(/caption: \[Zwei Spalten\],\n\) <tbl-[a-z0-9]{6}>/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('undo in a caption shows in the field: of a figure, a table and a listing', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const fields = page.locator('.cm-content .cm-caption .cm-caption-input')
+    for (const [index, words, source] of [
+      [0, 'Ein Bild', 'caption: [Ein Bild]'],
+      [2, 'Werte', 'caption: [Werte]'],
+      [4, 'Der Mittelwert', 'caption: [Der Mittelwert]'],
+    ] as const) {
+      const field = fields.nth(index)
+      await field.click()
+      await field.evaluate((input: HTMLInputElement) =>
+        input.setSelectionRange(input.value.length, input.value.length),
+      )
+      await page.keyboard.type(' neu')
+      await expect.poll(read).toContain(source.replace(']', ' neu]'))
+      // The step back is the sheet's, and the field that is typed in shows it.
+      await page.keyboard.press(`${MOD}+z`)
+      await expect.poll(read).toContain(source)
+      await expect(field).toHaveValue(words)
+      await expect(field).toBeFocused()
+      // What is typed next goes on from what the field shows.
+      await page.keyboard.type('!')
+      await expect.poll(read).toContain(source.replace(']', '!]'))
+      await page.keyboard.press(`${MOD}+z`)
+      await expect(field).toHaveValue(words)
+      await page.keyboard.press(`${MOD}+Shift+z`)
+      await expect(field).toHaveValue(`${words}!`)
+      await page.keyboard.press(`${MOD}+z`)
+      await expect.poll(read).toContain(source)
+    }
   } finally {
     await app.close()
   }

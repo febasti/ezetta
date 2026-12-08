@@ -488,7 +488,8 @@ function readBody(
 
 /** A field value: braced, quoted, a number, or a macro, joined by `#`. */
 function valueOf(raw: string, macros: Map<string, string>): string {
-  return splitTopLevel(raw, /^#/)
+  // A `#` in a quoted value is a character of it (`"https://example.org/page#section"`).
+  return splitTopLevel(raw, /^#/, true)
     .map((piece) => {
       const p = piece.trim()
       if (p.startsWith('{') && p.endsWith('}')) return p.slice(1, -1)

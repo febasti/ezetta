@@ -210,6 +210,28 @@ function takeKnown(table: TomlTable, known: readonly string[]): TomlTable {
 }
 
 /**
+ * The value of `key` when the file has one this version cannot read (a choice a later version of
+ * the app offers): kept with what is not known of the table, so that it is written back.
+ */
+function unread(table: TomlTable, key: string, readable: (value: unknown) => boolean): TomlTable {
+  const value = table[key]
+  return value === undefined || readable(value) ? {} : Object.fromEntries([[key, value]])
+}
+
+/**
+ * A table as it is written: what this version sets, and what it kept of the file (`kept`: names
+ * it does not know, and values it could not read). A value it could not read gives way only when
+ * the writer chose another than the one it was read as (`readAs`).
+ */
+function tableOf(set: TomlTable, kept: TomlTable, readAs: TomlTable = {}): TomlTable {
+  const out: TomlTable = { ...set }
+  for (const [key, value] of Object.entries(kept))
+    if (!Object.hasOwn(set, key) || (Object.hasOwn(readAs, key) && set[key] === readAs[key]))
+      out[key] = value
+  return out
+}
+
+/**
  * The literature files as the project file names them: one path (as every project had it), or a
  * list of paths. Without the entry it is the project's own `library.bib`, as it was before a project
  * file always had the entry; an empty list is none.
@@ -302,15 +324,24 @@ export function parseManifest(
         'foot',
         'image',
       ]),
-      proofing: takeKnown(proofing, [
-        'language',
-        'level',
-        'disabled_rules',
-        'disabled_categories',
-        'dictionary',
-      ]),
-      footnotes: takeKnown(footnotes, ['restart']),
-      quotes: takeKnown(quotes, ['block_marks', 'style']),
+      proofing: {
+        ...takeKnown(proofing, [
+          'language',
+          'level',
+          'disabled_rules',
+          'disabled_categories',
+          'dictionary',
+        ]),
+        ...unread(proofing, 'level', (value) => value === 'picky' || value === 'default'),
+      },
+      footnotes: {
+        ...takeKnown(footnotes, ['restart']),
+        ...unread(footnotes, 'restart', (value) => value === 'chapter' || value === 'continuous'),
+      },
+      quotes: {
+        ...takeKnown(quotes, ['block_marks', 'style']),
+        ...unread(quotes, 'style', (value) => QUOTE_STYLES.some((style) => style === value)),
+      },
       history: takeKnown(history, ['enabled']),
       exports: profiles.map((read) => read.extra),
       rest: takeKnown(doc, [
@@ -396,15 +427,17 @@ const sortedEntries = <T>(record: Record<string, T>): [string, T][] =>
  * merges in git stay clean. Unknown content is preserved. Comments in the file are not. */
 export function serializeManifest(manifest: Manifest): string {
   const { project, goals, proofing, extras } = manifest
-  const footnotesTable: TomlTable = {
-    ...(manifest.footnotes.restart === 'chapter' ? { restart: 'chapter' } : {}),
-    ...extras.footnotes,
-  }
-  const quotesTable: TomlTable = {
-    ...(manifest.quotes.blockMarks ? { block_marks: true } : {}),
-    ...(manifest.quotes.style !== 'auto' ? { style: manifest.quotes.style } : {}),
-    ...extras.quotes,
-  }
+  const footnotesTable = tableOf(
+    manifest.footnotes.restart === 'chapter' ? { restart: 'chapter' } : {},
+    extras.footnotes,
+  )
+  const quotesTable = tableOf(
+    {
+      ...(manifest.quotes.blockMarks ? { block_marks: true } : {}),
+      ...(manifest.quotes.style !== 'auto' ? { style: manifest.quotes.style } : {}),
+    },
+    extras.quotes,
+  )
   const historyTable: TomlTable = {
     ...(manifest.history.enabled ? {} : { enabled: false }),
     ...extras.history,
@@ -428,16 +461,19 @@ export function serializeManifest(manifest: Manifest): string {
   if (Object.keys(goalsTable).length > 0) doc['goals'] = goalsTable
   const titeleiTable = titeleiToml(manifest.titelei, extras.titelei)
   if (Object.keys(titeleiTable).length > 0) doc['titelei'] = titeleiTable
-  doc['proofing'] = {
-    ...(proofing.language !== undefined ? { language: proofing.language } : {}),
-    level: proofing.level,
-    disabled_rules: proofing.disabledRules,
-    ...(proofing.disabledCategories.length > 0
-      ? { disabled_categories: proofing.disabledCategories }
-      : {}),
-    dictionary: proofing.dictionary,
-    ...extras.proofing,
-  }
+  doc['proofing'] = tableOf(
+    {
+      ...(proofing.language !== undefined ? { language: proofing.language } : {}),
+      level: proofing.level,
+      disabled_rules: proofing.disabledRules,
+      ...(proofing.disabledCategories.length > 0
+        ? { disabled_categories: proofing.disabledCategories }
+        : {}),
+      dictionary: proofing.dictionary,
+    },
+    extras.proofing,
+    { level: 'default' },
+  )
   if (Object.keys(footnotesTable).length > 0) doc['footnotes'] = footnotesTable
   if (Object.keys(quotesTable).length > 0) doc['quotes'] = quotesTable
   if (Object.keys(historyTable).length > 0) doc['history'] = historyTable
@@ -606,6 +642,9 @@ function readProfiles(
       },
       extra: {
         ...takeKnown(raw, PROFILE_KEYS),
+        ...unread(raw, 'marks', (value) => value === 'show' || value === 'hide'),
+        ...unread(raw, 'comments', (value) => value === 'footnote' || value === 'remove'),
+        ...unread(raw, 'facing', (value) => value === 'facing' || value === 'single'),
         ...(Object.keys(otherOptions).length > 0 ? { options: otherOptions } : {}),
       },
     })
@@ -647,22 +686,25 @@ function pageOf(
 function profileTable(profile: ExportProfile, extra: TomlTable): TomlTable {
   // An option this version sets takes the place of a value it could not read under the same name.
   const options = { ...(isTable(extra['options']) ? extra['options'] : {}), ...profile.options }
-  return {
-    name: profile.name,
-    template: profile.template,
-    citation_style: profile.citationStyle,
-    marks: profile.marks,
-    comments: profile.comments,
-    ...(profile.hyphenate !== undefined ? { hyphenate: profile.hyphenate } : {}),
-    ...(profile.binding !== undefined ? { binding: profile.binding } : {}),
-    ...(profile.paper !== undefined ? { paper: profile.paper } : {}),
-    ...(profile.orientation !== undefined ? { orientation: profile.orientation } : {}),
-    ...(profile.pageWidth !== undefined ? { page_width: profile.pageWidth } : {}),
-    ...(profile.pageHeight !== undefined ? { page_height: profile.pageHeight } : {}),
-    ...(profile.facing !== undefined ? { facing: profile.facing } : {}),
-    ...(Object.keys(options).length > 0 ? { options } : {}),
-    ...takeKnown(extra, ['options']),
-  }
+  return tableOf(
+    {
+      name: profile.name,
+      template: profile.template,
+      citation_style: profile.citationStyle,
+      marks: profile.marks,
+      comments: profile.comments,
+      ...(profile.hyphenate !== undefined ? { hyphenate: profile.hyphenate } : {}),
+      ...(profile.binding !== undefined ? { binding: profile.binding } : {}),
+      ...(profile.paper !== undefined ? { paper: profile.paper } : {}),
+      ...(profile.orientation !== undefined ? { orientation: profile.orientation } : {}),
+      ...(profile.pageWidth !== undefined ? { page_width: profile.pageWidth } : {}),
+      ...(profile.pageHeight !== undefined ? { page_height: profile.pageHeight } : {}),
+      ...(profile.facing !== undefined ? { facing: profile.facing } : {}),
+      ...(Object.keys(options).length > 0 ? { options } : {}),
+    },
+    takeKnown(extra, ['options']),
+    { marks: 'hide', comments: 'remove' },
+  )
 }
 
 function itemTable(item: ItemSettings): TomlTable {

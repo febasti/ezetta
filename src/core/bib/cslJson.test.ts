@@ -43,11 +43,13 @@ describe('parseCslJson', () => {
     expect(problems).toEqual([])
     // Zotero's citation key where the file has one, else the id.
     expect(items.map((item) => item.id)).toEqual(['kant1998', 'beethoven1801'])
+    // A number where words can stand is read as its digits, which is all the processor takes.
     expect(items[1]).toMatchObject({
       type: 'article-journal',
-      volume: 3,
+      volume: '3',
       'container-title': 'Nature',
     })
+    expect(items[1]!['issued']).toEqual({ 'date-parts': [[1801, 3, 5]] })
   })
 
   it('says what cannot be cited, with the line the work starts in', () => {

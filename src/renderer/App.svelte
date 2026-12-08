@@ -34,17 +34,14 @@
   import Toast from './ui/Toast.svelte'
   import { initWindowChrome } from './lib/windowChrome'
   import { initAppMenu } from './lib/appMenu.svelte'
+  import { modalOpen } from './lib/modal'
 
   onMount(() => {
     initWindowChrome()
     proof.init()
     backup.init()
-    // The backup's state belongs to a project: on the welcome screen there is none to ask about.
     conflicts.init()
-    void project.init().then(() => {
-      if (project.snapshot) void backup.refresh()
-      void conflicts.refresh()
-    })
+    void project.init().then(() => void conflicts.refresh())
     window.api.on.app.settingsRequested(() => settings.show())
     // Versions that could no longer be read: said once, and it stays long enough to be read.
     window.api.on.history.setAside(({ folder }) =>
@@ -53,12 +50,17 @@
     return initAppMenu()
   })
 
-  // The cross-reference chips follow the numbering of the export's template: read when a project
-  // opens (this depends on whether one is open, not on its changes).
+  // What belongs to one project and is not in its snapshot is read when a project opens, also
+  // when it takes the place of another (this depends on which project is open, not on its
+  // changes): the numbering of the export's template, which the cross-reference chips follow, the
+  // state of its backup (on the welcome screen there is none to ask about), and its dictionary.
   const hasProject = $derived(project.snapshot !== null)
   $effect(() => {
+    void project.opened
     if (hasProject) void headingNumbering.refresh()
     else headingNumbering.reset()
+    void backup.projectChanged(hasProject)
+    proof.projectChanged()
   })
 
   // Without a project the window is the small fixed launcher of the welcome page; main starts it so
@@ -68,6 +70,8 @@
   })
 
   function onKeydown(event: KeyboardEvent): void {
+    // The window's commands wait while a dialog is open over it.
+    if (modalOpen()) return
     for (const command of allCommands()) {
       if (
         command.shortcut &&

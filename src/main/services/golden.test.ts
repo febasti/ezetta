@@ -1595,8 +1595,14 @@ async function exportPages(variant: (typeof VARIANTS)[number]): Promise<string[]
       MAIN_FILE,
       '_build/golden-{0p}.svg',
     ],
-    // The title page prints the date: pin it, or the pages would move every day.
-    { cwd: root, stdio: 'pipe', env: { ...process.env, SOURCE_DATE_EPOCH: '1767225600' } },
+    // The title page prints the date: pin it, or the pages would move every day. A compile that
+    // does not end is stopped, so it fails its test instead of holding all of them.
+    {
+      cwd: root,
+      stdio: 'pipe',
+      timeout: 60_000,
+      env: { ...process.env, SOURCE_DATE_EPOCH: '1767225600' },
+    },
   )
   const files = (await readdir(join(root, '_build')))
     .filter((f) => /^golden-\d+\.svg$/.test(f))
@@ -1773,6 +1779,89 @@ describe.skipIf(!installed || !pinned)('the page of a document', () => {
     expect((21 - 4.2) * PT - rightEdge(share.pages[1]!, true)).toBeGreaterThanOrEqual(0)
     expect((21 - 4.2) * PT - rightEdge(share.pages[1]!, true)).toBeLessThan(9)
   })
+
+  it('keeps a tenth of the page for the text where the margins would leave it less', async () => {
+    const page = { paper: 'a4', facing: 'single' } as const
+    const cm = (length: number): string => `${length.toFixed(4)}cm`
+    // Two halves of the page in each direction leave no text area, and the compiler does not
+    // finish the contents of such a page: set here as a document has it, with its contents.
+    const halves = {
+      margin_top: '50%',
+      margin_bottom: '50%',
+      margin_inside: '50%',
+      margin_outside: '50%',
+    }
+    await exportPages({
+      name: 'page-halves-contents',
+      template: 'monographie',
+      options: {},
+      page,
+      sets: { page: halves },
+    })
+    // The text stands where the app's sum puts it: as with the margins of that sum written out.
+    const asked = await set('page-halves', 'monographie', page, { page: halves })
+    const { top, bottom, inside, outside, text } = asked.geometry
+    expect(text).toBeCloseTo(2.1)
+    expect(top).toBeCloseTo(29.7 * 0.45)
+    const written = await set('page-halves-written', 'monographie', page, {
+      page: {
+        margin_top: cm(top),
+        margin_bottom: cm(bottom),
+        margin_inside: cm(inside),
+        margin_outside: cm(outside),
+      },
+    })
+    expect(asked.pages.length).toBe(written.pages.length)
+    for (const n of [0, 1, 2]) {
+      expect(firstLine(asked.pages[n]!)).toBeCloseTo(firstLine(written.pages[n]!), 0)
+      expect(lineStarts(asked.pages[n]!)[0]!.x).toBeCloseTo(lineStarts(written.pages[n]!)[0]!.x, 0)
+    }
+    expect(Math.min(...lineStarts(asked.pages[1]!).map((line) => line.x))).toBeGreaterThan(
+      inside * PT - 0.5,
+    )
+    // With notes beside the text, their column gives way with the margins at the sides.
+    const sides = (margins: Record<string, string>, width: string, gap: string): Sets => ({
+      page: margins,
+      footnote: { placement: 'margin', margin_width: width, margin_gap: gap },
+    })
+    const wide = await set(
+      'page-notes-wide',
+      'tufte',
+      page,
+      sides({ margin_inside: '30%', margin_outside: '30%' }, '50%', '10%'),
+    )
+    const held = wide.geometry
+    expect(held.text).toBeCloseTo(2.1)
+    expect(held.notes).toBeCloseTo(21 * 0.6 * 0.75)
+    const same = await set(
+      'page-notes-written',
+      'tufte',
+      page,
+      sides(
+        { margin_inside: cm(held.inside), margin_outside: cm(held.outside) },
+        cm((held.notes * 5) / 6),
+        cm(held.notes / 6),
+      ),
+    )
+    expect(wide.pages.length).toBe(same.pages.length)
+    expect(rightEdge(wide.pages[1]!)).toBeCloseTo(rightEdge(same.pages[1]!), 0)
+    expect(lineStarts(wide.pages[1]!)[0]!.x).toBeCloseTo(lineStarts(same.pages[1]!)[0]!.x, 0)
+  }, 60_000)
+
+  it("keeps half of the text's width for its columns where the gap would take more", async () => {
+    const page = { paper: 'a4', facing: 'single' } as const
+    // A gap as wide as the text leaves two columns no width at all.
+    const asked = await set('page-gap-whole', 'zeitschrift', page, { page: { column_gap: '100%' } })
+    const { text, gap, line, columns } = asked.geometry
+    expect(columns).toBe(2)
+    expect(gap).toBeCloseTo(text / 2)
+    expect(line).toBeCloseTo(text / 4)
+    const written = await set('page-gap-written', 'zeitschrift', page, {
+      page: { column_gap: `${gap.toFixed(4)}cm` },
+    })
+    expect(asked.pages.length).toBe(written.pages.length)
+    expect(rightEdge(asked.pages[1]!)).toBeCloseTo(rightEdge(written.pages[1]!), 0)
+  }, 60_000)
 })
 
 /** How far a group or a shape of a page is moved: `translate(x)`, `translate(x y)` or a matrix. */

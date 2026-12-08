@@ -10,12 +10,13 @@ import { history } from '../history/history.svelte'
 import { settings } from '../settings/settings.svelte'
 import { project } from './project.svelte'
 
-/** What the menu says of the backup, where the writer should know: none set up, or out of reach. */
+/** What the menu says of the backup, where the writer should know: none set up, out of reach, or failed. */
 function backupNote(): string | undefined {
   const status = backup.status
   if (!status) return undefined
   if (!status.configured) return i18n.t('statusbar.backup.none')
-  if (!status.reachable || status.error) return i18n.t('statusbar.backup.problem')
+  if (!status.reachable) return i18n.t('statusbar.backup.problem')
+  if (status.error) return i18n.t('statusbar.backup.failed')
   return undefined
 }
 

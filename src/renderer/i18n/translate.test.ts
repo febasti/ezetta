@@ -27,9 +27,9 @@ describe('translate', () => {
 
 describe('plural forms', () => {
   it('say a count with its noun in the right form, in each language', () => {
-    expect(translate('de', 'sidebar.sheetCount', { count: 1 })).toBe('1 Abschnitt')
-    expect(translate('de', 'sidebar.sheetCount', { count: 0 })).toBe('0 Abschnitte')
-    expect(translate('de', 'sidebar.sheetCount', { count: 7 })).toBe('7 Abschnitte')
+    expect(translate('de', 'sidebar.sheetCount', { count: 1 })).toBe('1 Blatt')
+    expect(translate('de', 'sidebar.sheetCount', { count: 0 })).toBe('0 Blätter')
+    expect(translate('de', 'sidebar.sheetCount', { count: 7 })).toBe('7 Blätter')
     expect(translate('en', 'sidebar.sheetCount', { count: 1 })).toBe('1 sheet')
     expect(translate('en', 'sidebar.sheetCount', { count: 2 })).toBe('2 sheets')
   })
@@ -37,13 +37,29 @@ describe('plural forms', () => {
     expect(translate('de', 'statusbar.words', { count: '1.204' })).toBe('1.204 Wörter')
     expect(translate('de', 'statusbar.words', { count: '1' })).toBe('1 Wort')
     expect(translate('en', 'statusbar.words', { count: '1,204' })).toBe('1,204 words')
+    // A thousand is not one, whatever stands between its digits.
+    expect(translate('de', 'statusbar.words', { count: '1.000' })).toBe('1.000 Wörter')
+    expect(translate('en', 'statusbar.words', { count: '1,000' })).toBe('1,000 words')
+    expect(translate('de', 'statusbar.words', { count: '1.000.001' })).toBe('1.000.001 Wörter')
+    expect(translate('en', 'statusbar.words', { count: '1' })).toBe('1 word')
   })
   it('fill other placeholders around and inside the forms', () => {
     expect(translate('de', 'flow.summary', { sheets: 1, words: '2.300' })).toBe(
-      '1 Abschnitt · 2.300 Wörter',
+      '1 Blatt · 2.300 Wörter',
     )
     expect(translate('de', 'history.restoreAllMessage', { count: 1, when: 'gestern' })).toBe(
       '1 Datei wird auf den Stand vom gestern zurückgesetzt. Der aktuelle Stand wird vorher als Version gespeichert.',
+    )
+  })
+  it('say nothing for a count whose form is empty, and its own words for none', () => {
+    expect(translate('de', 'history.restoreAllStopped', { restored: 3, left: 2 })).toBe(
+      'Die Wiederherstellung wurde nicht fertig: 3 Dateien zurückgeholt, 2 Dateien nicht.',
+    )
+    expect(translate('de', 'history.restoreAllStopped', { restored: 0, left: 1 })).toBe(
+      'Die Wiederherstellung wurde nicht fertig: keine Datei zurückgeholt, 1 Datei nicht.',
+    )
+    expect(translate('en', 'history.restoreAllStopped', { restored: 1, left: 0 })).toBe(
+      'The restore did not finish: 1 file brought back.',
     )
   })
   it('leaves a plural without its value visible, as a plain placeholder is', () => {

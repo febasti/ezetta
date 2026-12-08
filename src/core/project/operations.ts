@@ -1,14 +1,20 @@
 import type { ItemSettings, Manifest } from './manifest'
 import { own, put } from '../own'
-import { basename, dirname, isSameOrBelow } from './paths'
+import { basename, dirname, isSameOrBelow, rebase } from './paths'
 import { rewriteKeys } from './tree'
 
 /** Pure edits of the manifest. Each takes the manifest whose `order` is already the effective
  * order (see `Reconciled.order`) and returns a new one. The file system is not touched here. */
 
-export const withOrder = (manifest: Manifest, order: Record<string, string[]>): Manifest => ({
+/** The manifest with the order and the settings as the tree has them (`Reconciled.order`, `.items`). */
+export const withOrder = (
+  manifest: Manifest,
+  order: Record<string, string[]>,
+  items: Manifest['items'] = manifest.items,
+): Manifest => ({
   ...manifest,
   order: Object.fromEntries(Object.entries(order).map(([k, v]) => [k, [...v]])),
+  items,
 })
 
 function insertAt(list: string[], name: string, index: number | undefined): string[] {
@@ -51,6 +57,29 @@ export function moveEntry(manifest: Manifest, from: string, to: string, index?: 
     insertAt(own(rewritten.order, toParent) ?? [], basename(to), index),
   )
   return { ...manifest, order: rewritten.order, items: rewritten.items }
+}
+
+/**
+ * Points the missing entry `from` at the existing item `to` ("Neu verknüpfen"): `to` takes the
+ * place and the settings of `from`. Where both are groups (a folder renamed outside the app), it
+ * takes the order too, in every folder below: what `from` listed, as it stood, then what `to` holds
+ * beside that.
+ */
+export function relinkEntry(
+  manifest: Manifest,
+  from: string,
+  to: string,
+  index?: number,
+): Manifest {
+  const order: Record<string, string[]> = {}
+  for (const [folder, entries] of Object.entries(manifest.order)) put(order, folder, entries)
+  for (const [folder, entries] of Object.entries(manifest.order)) {
+    if (folder === '' || !isSameOrBelow(folder, from)) continue
+    const twin = rebase(folder, from, to)
+    const there = own(manifest.order, twin) ?? []
+    put(order, folder, [...entries, ...there.filter((entry) => !entries.includes(entry))])
+  }
+  return moveEntry({ ...manifest, order }, from, to, index)
 }
 
 /** Removes an entry, everything below it, and the settings of all of it. */

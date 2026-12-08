@@ -54,9 +54,34 @@ function leadingLabel(text: string): { label: string; length: number } | null {
   return null
 }
 
+/** Roman numerals as a place is written in them: well formed, and a single letter only i, v or x. */
+const ROMAN = /^m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/i
+
+/** True if a text begins with a Roman numeral: "xii–xiv", "IV", but not "im", "d." or "Chr.". */
+function startsRoman(text: string): boolean {
+  const letters = /^\p{L}+/u.exec(text)?.[0] ?? ''
+  return letters !== '' && ROMAN.test(letters) && (letters.length > 1 || /[ivx]/i.test(letters))
+}
+
+/** The words as the table spells them: "S." is the page, "s." may be "siehe". */
+const AS_SPELLED = new Set(Object.values(WORDS).flat())
+
+/**
+ * Whether what follows a kind's word is its place. A word of one letter in the other case than a
+ * kind is spelled with begins many other things ("s. auch", "z. B.", "v. a.", "N. N."): it names
+ * the kind only before a number, in digits somewhere in the first word ("s. 5", "s. A-12") or in
+ * Roman numerals ("P. xii"). Every other word names its kind before anything, so that a place of
+ * words is one too ("S. Vorwort", "Kap. A", "s. v. Aufklärung").
+ */
+function placeAfter(word: string, part: string): boolean {
+  if (part === '') return false
+  if (!/^\p{L}\.$/u.test(word) || AS_SPELLED.has(word)) return true
+  return /\d/.test(/^\S+/.exec(part)?.[0] ?? '') || startsRoman(part)
+}
+
 /** True for a part that is still the place: it begins with a number and has no words of its own. */
 const isPlace = (part: string): boolean =>
-  /^(?:\d|[ivxlcdm]+\b)/i.test(part) &&
+  (/^\d/.test(part) || startsRoman(part)) &&
   !part
     // The tags of a look ("5 <i>f.</i>") are no words.
     .replace(/<\/?[a-z]+>/g, '')
@@ -66,13 +91,15 @@ const isPlace = (part: string): boolean =>
 export function readSupplement(supplement: string): Located {
   const text = supplement.trim()
   if (text === '') return { label: null, locator: null, suffix: '' }
-  const lead = leadingLabel(text)
+  const found = leadingLabel(text)
+  const lead =
+    found && placeAfter(text.slice(0, found.length), text.slice(found.length).trim()) ? found : null
   const rest = lead ? text.slice(lead.length).trim() : text
   const parts = rest.split(/,\s+/)
   // The place: the first part after a word that names its kind, or one that begins with a number;
   // and what follows it as long as it is numbers too ("5, 7").
   let taken = 0
-  if (lead ? parts[0] !== '' : isPlace(parts[0]!)) {
+  if (lead || isPlace(parts[0]!)) {
     taken = 1
     while (taken < parts.length && isPlace(parts[taken]!)) taken += 1
   }

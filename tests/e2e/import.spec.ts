@@ -96,7 +96,7 @@ test('imports a Markdown file as a new group, and lists what did not come over',
     await openDialog(page)
     await expect(dialog(page)).toContainText(/Pandoc \d+\.\d+/)
     // A sheet begins at every heading 1 unless the writer chooses another depth.
-    const depth = dialog(page).getByRole('combobox', { name: 'Neuer Abschnitt' })
+    const depth = dialog(page).getByRole('combobox', { name: 'Neues Blatt' })
     await expect(depth).toHaveValue('1')
     await depth.selectOption('2')
     await dialog(page).getByRole('button', { name: 'Datei wählen …' }).click()

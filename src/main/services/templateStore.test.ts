@@ -126,6 +126,25 @@ describe('the writer’s own templates', () => {
     expect([a, b]).toEqual(['kopie', 'kopie-2'])
   })
 
+  it('never writes into a folder that is there, also one the list does not show', async () => {
+    // A template of the writer's whose base this version of the app does not have: not listed.
+    const hidden = join(dir, 'templates', 'meine-vorlage')
+    await mkdir(hidden, { recursive: true })
+    const custom = 'id = "meine-vorlage"\nname = "Meine Vorlage"\nbase = "gone"\n'
+    await writeFile(join(hidden, 'custom.toml'), custom)
+    await writeFile(join(hidden, 'style.toml'), '[heading_1]\nsize = "3em"\n')
+    expect((await store().list()).some((t) => t.id === 'meine-vorlage')).toBe(false)
+
+    const made = await store().create('essay', 'Meine Vorlage')
+    expect(made).toBe('meine-vorlage-2')
+    templateFile = (await store().exportFile(made, 't', 'f', 'x'))!
+    await store().remove(made)
+    await writeFile(join(dir, 'templates', made), 'a file of that name')
+    expect(await store().importFile('t', 'f')).toBe('meine-vorlage-3')
+    expect(await readFile(join(hidden, 'custom.toml'), 'utf8')).toBe(custom)
+    expect(await readFile(join(hidden, 'style.toml'), 'utf8')).toContain('3em')
+  })
+
   it('refuses a name with nothing in it and a base that does not exist', async () => {
     await expect(store().create('essay', '   ')).rejects.toMatchObject({ code: 'invalid_name' })
     await expect(store().create('nope', 'X')).rejects.toMatchObject({ code: 'not_found' })
@@ -449,18 +468,21 @@ describe('the writer’s own templates', () => {
     it('refuses a file that is not a template, one based on a template this app lacks, and a hostile one', async () => {
       await writeZip(fileOf('plain.zip'), await files({ 'a/readme.txt': 'hello' }))
       templateFile = fileOf('plain.zip')
-      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'invalid_request' })
+      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'not_a_template' })
 
       await writeFile(fileOf('garbage.ezetta-template'), 'not a zip at all')
       templateFile = fileOf('garbage.ezetta-template')
-      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'io' })
+      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'not_a_template' })
 
       await writeZip(
         fileOf('orphan.ezetta-template'),
         await files({ 'x/custom.toml': 'id = "x"\nname = "Waise"\nbase = "gone"' }),
       )
       templateFile = fileOf('orphan.ezetta-template')
-      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'not_found' })
+      await expect(store().importFile('t', 'f')).rejects.toMatchObject({
+        code: 'unknown_base',
+        message: 'gone',
+      })
 
       await writeZip(
         fileOf('hostile.ezetta-template'),
@@ -470,7 +492,7 @@ describe('the writer’s own templates', () => {
         }),
       )
       templateFile = fileOf('hostile.ezetta-template')
-      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'io' })
+      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'not_a_template' })
       expect(await readdir(dir)).not.toContain('escaped.txt')
       expect((await store().list()).map((t) => t.id).sort()).toEqual([
         'aldus',

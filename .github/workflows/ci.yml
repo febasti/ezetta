@@ -101,8 +101,8 @@ jobs:
           if-no-files-found: ignore
 
   windows:
-    # Windows is being added (no release for it yet): the unit tests and the end-to-end tests run
-    # on a Windows runner, which has a desktop to draw the windows on.
+    # Windows: the unit tests and the end-to-end tests run on a Windows runner, which has a desktop
+    # to draw the windows on. No one has a Windows machine to try the app on, so this is its test.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

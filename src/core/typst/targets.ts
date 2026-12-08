@@ -2,7 +2,6 @@ import type { Tree } from '@lezer/common'
 import { DEFAULT_HEADING_NUMBERING, formatHeadingNumber } from '../export/numbering'
 import type { HeadingNumbering } from '../export/numbering'
 import type { SheetTarget } from '../project/tree'
-import { hasWords } from './captions'
 import { findCodeBlocks } from './code'
 import type { CodeBlock } from './code'
 import type { Figure, TextEdit } from './figures'
@@ -92,7 +91,7 @@ export function scanTargets(
     })
   }
   for (const table of found.tables ?? scanTables(tree, doc)) {
-    if (table.kind !== 'figure' || !hasWords(table.caption?.text)) continue
+    if (!table.numbered) continue
     out.push({
       kind: 'tbl',
       label: table.label,

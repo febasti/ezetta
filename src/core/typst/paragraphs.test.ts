@@ -121,6 +121,21 @@ describe('Backspace and Delete between paragraphs', () => {
     expect(del('Eins.|\n\n#emph[Zwei] und drei.')).toBe('Eins.|#emph[Zwei] und drei.')
   })
 
+  it("join a paragraph to a heading in front of the heading's label", () => {
+    // Behind the label the words would take it from the heading.
+    expect(back('= Titel <sec-a>\n\n|Zwei.')).toBe('= Titel|Zwei. <sec-a>')
+    expect(back('= Titel <sec-a>\n\n|Zwei.\nDrei.')).toBe('= Titel|Zwei. <sec-a>\nDrei.')
+    expect(back('= Titel <sec-a>\n\n|')).toBe('= Titel| <sec-a>')
+    expect(back('== Titel <intro>  \n\n|Zwei.')).toBe('== Titel|Zwei. <intro>  ')
+    // The end of a heading's words is in front of its label, or behind it.
+    expect(del('= Titel| <sec-a>\n\nZwei.')).toBe('= Titel|Zwei. <sec-a>')
+    expect(del('= Titel <sec-a>|\n\nZwei.')).toBe('= Titel|Zwei. <sec-a>')
+    // A heading without a label, and a label that does not end the heading, are as before.
+    expect(back('= Titel\n\n|Zwei.')).toBe('= Titel|Zwei.')
+    expect(back('= Titel <sec-a> und mehr\n\n|Zwei.')).toBe('= Titel <sec-a> und mehr|Zwei.')
+    expect(del('= Ti|tel <sec-a>\n\nZwei.')).toBeNull()
+  })
+
   it('are left to the editor everywhere else', () => {
     expect(back('Eins.\nZw|ei.')).toBeNull()
     expect(back('Eins.\n|Zwei.')).toBeNull()

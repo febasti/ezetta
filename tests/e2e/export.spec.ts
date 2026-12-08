@@ -209,7 +209,7 @@ test('a citation without a work in the bibliography is listed before the export,
   const { app, page } = await open()
   try {
     await openDialog(page)
-    await expect(dialog(page)).toContainText('Beleg ohne Eintrag in der Bibliographie: niemand2020')
+    await expect(dialog(page)).toContainText('Beleg ohne Eintrag in der Bibliografie: niemand2020')
   } finally {
     await app.close()
   }

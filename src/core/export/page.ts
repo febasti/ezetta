@@ -116,9 +116,18 @@ export function bodyEmCm(style: ResolvedStyle): number {
   return absolute(style['body']?.['size']) ?? 11 * CM_PER_PT
 }
 
+/** The share of the page the text keeps in each direction, whatever the margins say. */
+const LEAST_TEXT = 0.1
+
+/** How much of what takes room from the text is kept, so that together it takes no more than `most`. */
+const kept = (taken: number, most: number): number => (taken > most ? most / taken : 1)
+
 /**
  * Where the text stands on the page of a style, as the engine sets it: the margins a share of the
- * page or a length, and the column of notes beside the text.
+ * page or a length, and the column of notes beside the text. The text keeps a tenth of the page in
+ * each direction: margins that would leave it less (two halves of the page leave none) give way in
+ * proportion, at the sides with the column of notes; the binding is the document's and stays. And
+ * the columns keep half of the text's width: a gap that would take more is that half.
  */
 export function pageGeometry(style: ResolvedStyle, binding: string | null = null): PageGeometry {
   const page = style['page'] ?? {}
@@ -126,21 +135,33 @@ export function pageGeometry(style: ResolvedStyle, binding: string | null = null
   const em = bodyEmCm(style)
   const [width, height] = paperCm(page)
   const columns = Math.max(1, Number(page['columns']) || 1)
-  const inside = lengthIn(page['margin_inside'], width, em) ?? 0
-  const outside = lengthIn(page['margin_outside'], width, em) ?? 0
+  const margin = (side: string, whole: number): number =>
+    lengthIn(page[`margin_${side}`], whole, em) ?? 0
   const bind = absolute(binding) ?? 0
-  const notes =
+  const column =
     note['placement'] === 'margin' && columns === 1
       ? (lengthIn(note['margin_width'], width, em) ?? 0) +
         (lengthIn(note['margin_gap'], width, em) ?? 0)
       : 0
+  const high = kept(margin('top', height) + margin('bottom', height), height * (1 - LEAST_TEXT))
+  const wide = kept(
+    margin('inside', width) + margin('outside', width) + column,
+    Math.max(0, width * (1 - LEAST_TEXT) - bind),
+  )
+  const inside = margin('inside', width) * wide
+  const outside = margin('outside', width) * wide
+  const notes = column * wide
   const text = width - inside - outside - bind - notes
-  const gap = columns > 1 ? (lengthIn(page['column_gap'], text, em) ?? 0) : 0
+  // The gaps between the columns take half of the text's width at most, so each column has a width.
+  const gap =
+    columns > 1
+      ? Math.min(lengthIn(page['column_gap'], text, em) ?? 0, text / (2 * (columns - 1)))
+      : 0
   return {
     width,
     height,
-    top: lengthIn(page['margin_top'], height, em) ?? 0,
-    bottom: lengthIn(page['margin_bottom'], height, em) ?? 0,
+    top: margin('top', height) * high,
+    bottom: margin('bottom', height) * high,
     inside,
     outside,
     binding: bind,

@@ -9,7 +9,7 @@ export interface ExportProfile {
   template: string
   /** An id from `CITATION_STYLES`. */
   citationStyle: string
-  /** Highlights (Anmerkungen): hidden, or shown as marked text. */
+  /** Highlights (Markierungen): hidden, or shown as marked text. */
   marks: 'hide' | 'show'
   /** Comments (Kommentare): left out, or put in as footnotes (for a review). */
   comments: 'remove' | 'footnote'

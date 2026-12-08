@@ -1,3 +1,4 @@
+import { escapeMarkup } from './paste'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { balanced, typstString } from './args'
 import { figureSource, newFigureId } from './figures'
@@ -873,8 +874,12 @@ export function setLink(input: EditInput, url: string): EditResult {
     return result(changes, input.from, input.to)
   }
   const selected = input.doc.slice(input.from, input.to)
+  // Without words of its own the link shows its address, as text: the `@` of a mail address
+  // would be a reference there.
   const label =
-    selected.trim() !== '' && balanced(selected) && !selected.includes('\n\n') ? selected : url
+    selected.trim() !== '' && balanced(selected) && !selected.includes('\n\n')
+      ? selected
+      : escapeMarkup(url, false)
   const insert = `#link(${typstString(url)})[${label}]`
   const labelStart = input.from + insert.length - label.length - 1
   return {

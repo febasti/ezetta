@@ -1,7 +1,7 @@
 import { diffCounts, diffWords } from '@core/history/diff'
 import type { DiffPiece } from '@core/history/diff'
 import type { VersionDto, VersionFileDto } from '@shared/history'
-import { call } from '../../lib/api'
+import { call, errorText } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
 import { confirmDialog, notify } from '../../lib/ui.svelte'
 import { editor } from '../editor/editorSession.svelte'
@@ -24,6 +24,16 @@ class HistoryStore {
   files = $state.raw<VersionFileDto[]>([])
   /** Files there now that the chosen version did not have. */
   newSince = $state(0)
+  /**
+   * What differs from the chosen version could not be told (the project's folder cannot be read,
+   * say): an empty list then does not mean that nothing differs.
+   */
+  unknown = $state(false)
+  /**
+   * Folders and files of the project that cannot be read now, and so are not in the comparison:
+   * the rest can be looked at and brought back file by file, the whole project not.
+   */
+  unread = $state.raw<readonly string[]>([])
   /** Whether bringing everything back also takes those away (to the trash). */
   removeNew = $state(false)
   selectedPath = $state<string | null>(null)
@@ -90,11 +100,16 @@ class HistoryStore {
     this.files = []
     this.newSince = 0
     this.removeNew = false
+    this.unknown = false
+    this.unread = []
     if (id === null) return
     const result = await call(window.api.history.files({ id }))
-    if (!result || this.selectedId !== id) return
+    if (this.selectedId !== id) return
+    this.unknown = result === null
+    if (!result) return
     this.files = result.files
     this.newSince = result.newSince
+    this.unread = result.unread
     const first = result.files[0]
     if (first) await this.selectFile(first.path)
   }
@@ -157,6 +172,8 @@ class HistoryStore {
     const version = this.selected
     if (!version || this.busy || this.files.length + (this.removeNew ? this.newSince : 0) === 0)
       return
+    // Not the whole project while a part of it cannot be compared.
+    if (this.unread.length > 0) return
     const when = new Intl.DateTimeFormat(i18n.locale, {
       dateStyle: 'long',
       timeStyle: 'short',
@@ -177,14 +194,40 @@ class HistoryStore {
       const result = await call(
         window.api.history.restoreAll({ id: version.id, removeNew: this.removeNew }),
       )
-      if (!result) return
-      project.apply(result.snapshot)
-      notify('info', i18n.t('history.restoredAll', { count: result.restored }))
+      if (result) {
+        project.apply(result.snapshot)
+        // What stopped it is several sentences: it stays long enough to be read.
+        if (result.notRestored + result.notRemoved > 0)
+          notify('error', this.stoppedText(result), 15_000)
+        else notify('info', i18n.t('history.restoredAll', { count: result.restored }))
+      }
       this.busy = false
+      // Read again also when it failed or stopped partway: the state before is a version by then,
+      // and what differs from the chosen one is no longer what the dialog shows.
       await this.load(version.id)
     } finally {
       this.busy = false
     }
+  }
+
+  /** What to say of a restore of the whole project that stopped before it was done. */
+  private stoppedText(result: {
+    restored: number
+    notRestored: number
+    notRemoved: number
+    reason: string | null
+  }): string {
+    const parts = [
+      i18n.t('history.restoreAllStopped', { restored: result.restored, left: result.notRestored }),
+    ]
+    if (result.notRemoved > 0)
+      parts.push(i18n.t('history.restoreAllNotRemoved', { count: result.notRemoved }))
+    if (result.reason !== null) {
+      // The system's message (which file, which call) goes to the log: the notice may leave it out.
+      console.error(`[io] ${result.reason}`)
+      parts.push(errorText({ code: 'io', message: result.reason }))
+    }
+    return parts.join(' ')
   }
 
   async setEnabled(enabled: boolean): Promise<void> {

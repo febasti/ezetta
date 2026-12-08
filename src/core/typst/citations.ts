@@ -316,17 +316,54 @@ function walkOverview(
         return false
       }
       // The content of arguments (`caption: [Siehe @a]`, table cells) is parsed on its own.
-      if (args && depth < 4) {
-        for (const arg of parseArgs(doc, args.from, args.to - 1)) {
-          if (doc[arg.valueFrom] !== '[' || doc[arg.valueTo - 1] !== ']') continue
-          const inner = doc.slice(arg.valueFrom + 1, arg.valueTo - 1)
-          if (inner.includes('@') || inner.includes('cite') || inner.includes('/*'))
-            walkOverview(parseTypst(inner), inner, base + arg.valueFrom + 1, out, depth + 1)
-        }
-      }
+      if (args)
+        for (const arg of parseArgs(doc, args.from, args.to - 1))
+          overviewValue(doc, base, arg.valueFrom, arg.valueTo, out, depth)
       return undefined
     },
   })
+}
+
+/**
+ * The citations in an argument's value: content in brackets, and what a function called there
+ * holds (the table of a figure, which is how the app writes every table, the header of a table, a
+ * cell with its own settings), in its arguments and in the content blocks behind them.
+ */
+function overviewValue(
+  doc: string,
+  base: number,
+  from: number,
+  to: number,
+  out: CitationOverview,
+  depth: number,
+): void {
+  if (depth >= 6) return
+  const value = doc.slice(from, to)
+  if (!(value.includes('@') || value.includes('cite') || value.includes('/*'))) return
+  const content = (open: number, end: number): void => {
+    const inner = doc.slice(open + 1, end - 1)
+    walkOverview(parseTypst(inner), inner, base + open + 1, out, depth + 1)
+  }
+  if (doc[from] === '[') {
+    if (doc[to - 1] === ']' && skipGroup(doc, from, to) === to) content(from, to)
+    return
+  }
+  const call = /^[\p{L}_][\p{L}\p{N}_.-]*/u.exec(value)
+  if (!call) return
+  let at = from + call[0].length
+  if (doc[at] === '(') {
+    const end = skipGroup(doc, at, to)
+    if (end < 0) return
+    for (const arg of parseArgs(doc, at, end - 1))
+      overviewValue(doc, base, arg.valueFrom, arg.valueTo, out, depth + 1)
+    at = end
+  }
+  while (doc[at] === '[') {
+    const end = skipGroup(doc, at, to)
+    if (end < 0) return
+    content(at, end)
+    at = end
+  }
 }
 
 /** A place that still needs a citation: a block comment that says `#cite-needed`. */

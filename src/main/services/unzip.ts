@@ -44,13 +44,14 @@ export class ZipError extends Error {}
 
 /**
  * The relative path an entry's name stands for, or null when it must not be written: an absolute
- * path, a drive, a `..` segment, a backslash, or an empty name. This is the guard against an archive
- * that tries to write outside the folder it is unpacked into.
+ * path, a `..` segment, an empty name, and on Windows a drive or a backslash, which parts folders
+ * there. This is the guard against an archive that tries to write outside the folder it is unpacked
+ * into. On macOS and Linux a backslash and a colon are characters of a name like any other: a
+ * project can have them, a backup of it is written with them, and must be read again.
  */
-export function safeEntryPath(name: string): string | null {
-  if (name === '' || name.includes('\u0000') || name.includes('\\') || name.startsWith('/'))
-    return null
-  if (/^[A-Za-z]:/.test(name)) return null
+export function safeEntryPath(name: string, platform: string = process.platform): string | null {
+  if (name === '' || name.includes('\u0000') || name.startsWith('/')) return null
+  if (platform === 'win32' && (name.includes('\\') || /^[A-Za-z]:/.test(name))) return null
   const parts = name.split('/').filter((part, i, all) => part !== '' || i === all.length - 1)
   if (parts.some((part) => part === '..' || part === '.')) return null
   return parts.join('/')

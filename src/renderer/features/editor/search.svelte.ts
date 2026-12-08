@@ -8,7 +8,6 @@ import { TITELEI_SLOTS } from '@shared/project'
 import {
   endSearch,
   findNext,
-  replaceAll,
   replaceAllAsked,
   replaceCurrent,
   searchSettled,
@@ -351,8 +350,19 @@ class SearchStore {
       void this.replaceInScope()
       return
     }
-    const count = replaceAll(view, this.replacement)
-    if (count > 0) notify('info', i18n.t('search.replaced', { count }))
+    void this.replaceHere(view)
+  }
+
+  /**
+   * Replaces every match of the open sheet: all of them, also where the sheet has more than the
+   * editor draws and counts.
+   */
+  private async replaceHere(view: NonNullable<typeof editor.view>): Promise<void> {
+    // Nothing is replaced on a count that is not known.
+    if (this.query === '' || this.count === 0 || this.slowHere) return
+    const count = await replaceAllAsked(view, this.replacement, this.options)
+    if (count === SLOW) notify('error', i18n.t('search.slow'), 12_000)
+    else if (count > 0) notify('info', i18n.t('search.replaced', { count }))
   }
 
   /**
@@ -381,8 +391,7 @@ class SearchStore {
     // Nothing is replaced on a count that is not known.
     if (this.slow || this.awaiting) return
     if (!this.sheets.some((sheet) => sheet.path !== editor.path)) {
-      const count = replaceAll(view, this.replacement)
-      if (count > 0) notify('info', i18n.t('search.replaced', { count }))
+      await this.replaceHere(view)
       return
     }
     const options = this.options

@@ -4,12 +4,15 @@ import {
   GROUPS,
   PART_SWITCH,
   PROPS,
+  RELATIVE_LENGTHS,
   SETUP_ELEMENTS,
   SUB_ELEMENTS,
   defaultWord,
   elementById,
+  groupOf,
   isListed,
   isShown,
+  mayBeRelative,
 } from './elements'
 import { elementFont } from './fonts'
 import { checkValue, paletteColors, parseStyle, resolveStyle, styleToTypst } from './style'
@@ -39,29 +42,125 @@ describe('the element registry', () => {
   it('gives every default a value its property accepts', () => {
     for (const def of ELEMENTS)
       for (const [key, value] of Object.entries(def.defaults))
-        if (value !== null) expect(checkValue(PROPS[key]!, value), `${def.id}.${key}`).toBe(value)
+        if (value !== null)
+          expect(checkValue(PROPS[key]!, value, def.id), `${def.id}.${key}`).toBe(value)
   })
 })
 
 describe('checkValue', () => {
   it('accepts lengths, colours, fonts, booleans and enum values', () => {
-    expect(checkValue(PROPS['size']!, '1.2em')).toBe('1.2em')
-    expect(checkValue(PROPS['size']!, '.5em')).toBe('.5em')
-    expect(checkValue(PROPS['width']!, '60%')).toBe('60%')
-    expect(checkValue(PROPS['color']!, '#AABBCC')).toBe('#aabbcc')
-    expect(checkValue(PROPS['font']!, 'Libertinus Serif')).toBe('Libertinus Serif')
-    expect(checkValue(PROPS['italic']!, true)).toBe(true)
-    expect(checkValue(PROPS['weight']!, 'bold')).toBe('bold')
+    expect(checkValue(PROPS['size']!, '1.2em', 'body')).toBe('1.2em')
+    expect(checkValue(PROPS['size']!, '.5em', 'body')).toBe('.5em')
+    expect(checkValue(PROPS['width']!, '60%', 'epigraph')).toBe('60%')
+    expect(checkValue(PROPS['color']!, '#AABBCC', 'body')).toBe('#aabbcc')
+    expect(checkValue(PROPS['font']!, 'Libertinus Serif', 'body')).toBe('Libertinus Serif')
+    expect(checkValue(PROPS['italic']!, true, 'body')).toBe(true)
+    expect(checkValue(PROPS['weight']!, 'bold', 'body')).toBe('bold')
   })
 
   it('rejects anything that could be code', () => {
-    expect(checkValue(PROPS['size']!, '1em); #panic("x"')).toBeNull()
-    expect(checkValue(PROPS['size']!, '12')).toBeNull()
-    expect(checkValue(PROPS['color']!, 'red')).toBeNull()
-    expect(checkValue(PROPS['font']!, 'A") + eval("1')).toBeNull()
-    expect(checkValue(PROPS['italic']!, 'true')).toBeNull()
-    expect(checkValue(PROPS['weight']!, 'heavy')).toBeNull()
-    expect(checkValue(PROPS['size']!, '')).toBeNull()
+    expect(checkValue(PROPS['size']!, '1em); #panic("x"', 'body')).toBeNull()
+    expect(checkValue(PROPS['size']!, '12', 'body')).toBeNull()
+    expect(checkValue(PROPS['color']!, 'red', 'body')).toBeNull()
+    expect(checkValue(PROPS['font']!, 'A") + eval("1', 'body')).toBeNull()
+    expect(checkValue(PROPS['italic']!, 'true', 'body')).toBeNull()
+    expect(checkValue(PROPS['weight']!, 'heavy', 'body')).toBeNull()
+    expect(checkValue(PROPS['size']!, '', 'body')).toBeNull()
+  })
+})
+
+describe('a length as a percentage', () => {
+  const check = (element: string, prop: string, value: string) =>
+    checkValue(PROPS[prop]!, value, element)
+
+  it('is a value where the engine reads it as a share: of the page, of the text’s width or height', () => {
+    expect(check('page', 'margin_top', '10%')).toBe('10%')
+    expect(check('title_page', 'margin_inside', '0%')).toBe('0%')
+    expect(check('title_page', 'padding', '8%')).toBe('8%')
+    expect(check('epigraph', 'width', '60%')).toBe('60%')
+    expect(check('heading_1', 'line_below_width', '.5%')).toBe('.5%')
+    expect(check('footnote', 'rule_length', '33.3%')).toBe('33.3%')
+    expect(check('heading_1', 'above', '12.5%')).toBe('12.5%')
+    expect(check('title_page_author', 'above', '30%')).toBe('30%')
+    expect(check('header', 'distance', '30%')).toBe('30%')
+    expect(check('page', 'margin_inside', '-2%')).toBe('-2%')
+  })
+
+  it('is no value for any other length: a size, a spacing, an indent, a rule’s weight', () => {
+    expect(check('body', 'size', '120%')).toBeNull()
+    expect(check('heading_1', 'size', '120%')).toBeNull()
+    expect(check('body', 'paragraph_spacing', '5%')).toBeNull()
+    expect(check('body', 'first_line_indent', '5%')).toBeNull()
+    expect(check('heading', 'letter_spacing', '5%')).toBeNull()
+    expect(check('quote', 'indent_left', '10%')).toBeNull()
+    expect(check('list', 'list_indent', '10%')).toBeNull()
+    expect(check('table', 'rule_width', '1%')).toBeNull()
+    expect(check('heading_1', 'line_above_thickness', '1%')).toBeNull()
+    expect(check('figure', 'frame_width', '1%')).toBeNull()
+    // The same lengths in absolute units and in em are values as before.
+    expect(check('body', 'size', '12pt')).toBe('12pt')
+    expect(check('quote', 'indent_left', '1.2em')).toBe('1.2em')
+    expect(check('table', 'rule_width', '0')).toBe('0')
+  })
+
+  it('depends on the element: the padding of the title page’s box is a share of the page, that of a quote is not', () => {
+    expect(check('title_page', 'padding', '12%')).toBe('12%')
+    expect(check('quote', 'padding', '12%')).toBeNull()
+    expect(check('heading_1', 'below', '5%')).toBe('5%')
+    expect(check('title_head', 'below', '5%')).toBeNull()
+    expect(check('page', 'column_gap', '4%')).toBe('4%')
+    expect(check('translation', 'column_gap', '4%')).toBeNull()
+  })
+
+  it('is one for exactly the lengths the registry names, each a length of its element', () => {
+    for (const [prop, elements] of Object.entries(RELATIVE_LENGTHS)) {
+      expect(PROPS[prop]?.type, prop).toBe('length')
+      for (const id of elements) expect(elementById(id)?.props, `${id}.${prop}`).toContain(prop)
+    }
+    for (const def of ELEMENTS)
+      for (const prop of def.props) {
+        if (PROPS[prop]!.type !== 'length' || prop === 'page_width' || prop === 'page_height')
+          continue
+        const share = mayBeRelative(def.id, prop)
+        expect(check(def.id, prop, '20%'), `${def.id}.${prop}`).toBe(share ? '20%' : null)
+        expect(RELATIVE_LENGTHS[prop]?.includes(def.id) ?? false, `${def.id}.${prop}`).toBe(share)
+      }
+  })
+
+  it('reaches no element that cannot take it: not from the element above, not from its group', () => {
+    for (const def of ELEMENTS) {
+      // An unset length without a default of its own is the parent's.
+      const parent = def.parent ? elementById(def.parent)! : null
+      for (const prop of def.props) {
+        if (PROPS[prop]!.type !== 'length') continue
+        if (parent?.props.includes(prop) && (def.defaults[prop] ?? null) === null)
+          expect(mayBeRelative(parent.id, prop) && !mayBeRelative(def.id, prop), prop).toBe(false)
+        // A value set for all headings is written to each level that sets its own.
+        const group = groupOf(def.id)
+        if (group && elementById(group)!.props.includes(prop))
+          expect(mayBeRelative(group, prop), `${def.id}.${prop}`).toBe(mayBeRelative(def.id, prop))
+      }
+    }
+  })
+
+  it('is reported and left out of a style like any value that is none', () => {
+    const { style, problems } = resolveStyle({
+      element: {
+        body: { size: '120%' },
+        quote: { indent_left: '10%', above: '2em' },
+        heading_1: { above: '12.5%' },
+      },
+    })
+    expect(problems).toEqual([
+      { where: 'body.size', message: 'not a valid value' },
+      { where: 'quote.indent_left', message: 'not a valid value' },
+    ])
+    // The defaults stand in their place, and the document is still made.
+    expect(style['body']!['size']).toBe('11pt')
+    expect(style['quote']!['indent_left']).toBe('1.2em')
+    expect(style['quote']!['above']).toBe('2em')
+    expect(style['heading_1']!['above']).toBe('12.5%')
+    expect(styleToTypst(style)).not.toContain('120%')
   })
 })
 
@@ -69,14 +168,14 @@ describe('a text value', () => {
   const prefix = PROPS['number_prefix']!
 
   it('is kept as typed, with its spaces', () => {
-    expect(checkValue(prefix, 'Kapitel ')).toBe('Kapitel ')
-    expect(checkValue(prefix, 'Teil §')).toBeNull()
-    expect(checkValue(prefix, 'Kap. (A)')).toBe('Kap. (A)')
+    expect(checkValue(prefix, 'Kapitel ', 'heading')).toBe('Kapitel ')
+    expect(checkValue(prefix, 'Teil §', 'heading')).toBeNull()
+    expect(checkValue(prefix, 'Kap. (A)', 'heading')).toBe('Kap. (A)')
   })
 
   it('is refused when it could be markup or code', () => {
     for (const bad of ['#panic()', 'a"b', 'a\\b', '$x$', '[x]', 'x'.repeat(41), '   ', '']) {
-      expect(checkValue(prefix, bad), bad).toBeNull()
+      expect(checkValue(prefix, bad, 'heading'), bad).toBeNull()
     }
   })
 
@@ -431,7 +530,7 @@ describe('the entries of the editor', () => {
     })
   })
   it('have small letters as a letter case, and a letter case for each part of the title page', () => {
-    expect(checkValue(PROPS['text_case']!, 'lower')).toBe('lower')
+    expect(checkValue(PROPS['text_case']!, 'lower', 'heading')).toBe('lower')
     for (const id of WORDS) expect(elementById(id)!.props, id).toContain('text_case')
     const { style, problems } = resolveStyle({
       element: { title_page_title: { text_case: 'upper' }, heading_2: { text_case: 'lower' } },
@@ -484,8 +583,8 @@ describe('the entries of the editor', () => {
     ])
     // The lines at the foot stand at the bottom until the template says otherwise.
     expect(style['title_page_foot']!['zone']).toBe('bottom')
-    expect(checkValue(PROPS['zone']!, 'side')).toBeNull()
-    expect(checkValue(PROPS['text_block']!, 'center')).toBe('center')
+    expect(checkValue(PROPS['zone']!, 'side', 'title_page_title')).toBeNull()
+    expect(checkValue(PROPS['text_block']!, 'center', 'title_page')).toBe('center')
   })
   it('print nothing new on a title page until the template or the document asks for it', () => {
     const { style } = resolveStyle({})
@@ -552,16 +651,16 @@ describe('the entries of the editor', () => {
     expect(problems).toEqual([])
     expect(style['initial']).toMatchObject({ initial_lines: '3', font: 'Cardo', color: '#aa2200' })
     expect(resolveStyle({}).style['initial']!['initial_lines']).toBe('none')
-    expect(checkValue(PROPS['initial_lines']!, '7')).toBeNull()
+    expect(checkValue(PROPS['initial_lines']!, '7', 'initial')).toBeNull()
   })
   it("have a divider mark of the template's own: an ornament or a few signs, never markup", () => {
     const own = PROPS['divider_text']!
     for (const mark of ['❦', '❧ ❧ ❧', '* * *', '§', '~', '¶', '#[x]', '\\"'])
-      expect(checkValue(own, mark), mark).toBe(mark)
+      expect(checkValue(own, mark, 'divider'), mark).toBe(mark)
     // Nothing, a line break, or more than twelve signs is not a mark.
-    expect(checkValue(own, '   ')).toBeNull()
-    expect(checkValue(own, 'a\nb')).toBeNull()
-    expect(checkValue(own, '1234567890123')).toBeNull()
+    expect(checkValue(own, '   ', 'divider')).toBeNull()
+    expect(checkValue(own, 'a\nb', 'divider')).toBeNull()
+    expect(checkValue(own, '1234567890123', 'divider')).toBeNull()
     // It is written for the compiler as a string, so signs that are markup elsewhere stay signs.
     const { style } = resolveStyle({
       element: { divider: { divider_mark: 'custom', divider_text: '#"\\' } },
@@ -574,7 +673,7 @@ describe('the entries of the editor', () => {
     expect(isShown('divider_text', ruled['divider']!)).toBe(false)
     expect(isShown('rule_style', ruled['divider']!)).toBe(true)
     // Other texts keep their narrower rule.
-    expect(checkValue(PROPS['number_prefix']!, '❦')).toBeNull()
+    expect(checkValue(PROPS['number_prefix']!, '❦', 'heading')).toBeNull()
   })
   it('let a rule be two lines: over and under a heading, at a header or footer, as a divider', () => {
     const kinds = ['single', 'double', 'thick_thin', 'thin_thick']
@@ -663,10 +762,10 @@ describe('the footnotes in the margin', () => {
   })
   it('accept the two places and refuse another', () => {
     const def = PROPS['placement']!
-    expect(checkValue(def, 'margin', false)).toBe('margin')
-    expect(checkValue(def, 'bottom', false)).toBe('bottom')
-    expect(checkValue(def, 'top', false)).toBeNull()
-    expect(checkValue(PROPS['margin_width']!, '5cm', false)).toBe('5cm')
+    expect(checkValue(def, 'margin', 'footnote')).toBe('margin')
+    expect(checkValue(def, 'bottom', 'footnote')).toBe('bottom')
+    expect(checkValue(def, 'top', 'footnote')).toBeNull()
+    expect(checkValue(PROPS['margin_width']!, '5cm', 'footnote')).toBe('5cm')
   })
 })
 
@@ -676,21 +775,21 @@ describe('facing pages or single pages', () => {
   })
   it('accept the two layouts and refuse another', () => {
     const def = PROPS['facing']!
-    expect(checkValue(def, 'single', false)).toBe('single')
-    expect(checkValue(def, 'facing', false)).toBe('facing')
-    expect(checkValue(def, 'spread', false)).toBeNull()
+    expect(checkValue(def, 'single', 'page')).toBe('single')
+    expect(checkValue(def, 'facing', 'page')).toBe('facing')
+    expect(checkValue(def, 'spread', 'page')).toBeNull()
   })
 })
 
 describe('the size of the page', () => {
   it('takes a custom width and height from 5 cm to 1.2 m, in absolute units only', () => {
     const width = PROPS['page_width']!
-    expect(checkValue(width, '12cm')).toBe('12cm')
-    expect(checkValue(width, '170mm')).toBe('170mm')
-    expect(checkValue(width, '8.5in')).toBe('8.5in')
-    expect(checkValue(width, '595pt')).toBe('595pt')
+    expect(checkValue(width, '12cm', 'page')).toBe('12cm')
+    expect(checkValue(width, '170mm', 'page')).toBe('170mm')
+    expect(checkValue(width, '8.5in', 'page')).toBe('8.5in')
+    expect(checkValue(width, '595pt', 'page')).toBe('595pt')
     for (const bad of ['4cm', '121cm', '50%', '10em', '-20cm', '0', 'abc'])
-      expect(checkValue(width, bad), bad).toBeNull()
+      expect(checkValue(width, bad, 'page'), bad).toBeNull()
   })
 
   it('shows the width and height only for a custom size, and the orientation only for a named one', () => {

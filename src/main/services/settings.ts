@@ -73,6 +73,8 @@ export class SettingsStore {
   /** What a later version of the app wrote into the file: kept as it is, and written back. */
   private extra: Record<string, unknown> = {}
   private readonly file: string
+  /** The file is there and could not be read: nothing is written over it in this run. */
+  private unreadable = false
 
   constructor(
     userDataDir: string,
@@ -84,9 +86,16 @@ export class SettingsStore {
   async load(): Promise<void> {
     let text: string
     try {
-      text = await readFile(this.file, 'utf8')
-    } catch {
-      return // no settings yet: the defaults stand
+      text = await this.read()
+    } catch (cause) {
+      // No settings yet: the defaults stand.
+      if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return
+      // The file is there and cannot be read now (no permission, held by another program, a disk
+      // that fails). That is not "no settings": this run has the defaults and writes nothing over
+      // the file, which holds the dictionary, the backup folders and the shortcuts.
+      this.unreadable = true
+      this.log?.('the settings could not be read: they are left as they are in this run', cause)
+      return
     }
     try {
       const data: unknown = JSON.parse(text)
@@ -157,6 +166,23 @@ export class SettingsStore {
       this.extra = {}
       // An empty file holds nothing to keep.
       if (text.trim() !== '') await this.setAside(cause)
+    }
+  }
+
+  /**
+   * The file's text. On Windows a file that a scanner holds for a moment is tried again for about
+   * a second (as `renameRetrying` does); elsewhere such an error is real and comes back at once.
+   */
+  private async read(): Promise<string> {
+    for (let delay = 20; ; delay *= 2) {
+      try {
+        return await readFile(this.file, 'utf8')
+      } catch (cause) {
+        const code = (cause as NodeJS.ErrnoException).code ?? ''
+        const held = process.platform === 'win32' && ['EBUSY', 'EPERM', 'EACCES'].includes(code)
+        if (!held || delay > 640) throw cause
+        await new Promise<void>((done) => setTimeout(done, delay))
+      }
     }
   }
 
@@ -287,6 +313,7 @@ export class SettingsStore {
   private saving: Promise<void> = Promise.resolve()
 
   private save(): Promise<void> {
+    if (this.unreadable) return Promise.resolve()
     const write = (): Promise<void> =>
       writeFileAtomic(
         this.file,

@@ -20,10 +20,10 @@ import {
   ui,
 } from './ui.svelte'
 import { keybindings } from './keybindings.svelte'
-import { matches, shortcutLabel } from './shortcut'
+import { matches } from './shortcut'
 import type { Shortcut } from './shortcut'
 
-export { matches, shortcutLabel }
+export { matches }
 export type { Shortcut }
 
 export interface Command {
@@ -120,9 +120,11 @@ function defaultCommands(): Command[] {
     {
       // Opens a second pane, read-only, beside the editor: the sheet chosen in the list if it is
       // another one, else the editor's own (two places of one long sheet). Closes it when open.
+      // The key after the three of the left columns. It was Cmd+\\ once, which a German keyboard
+      // cannot type.
       id: 'split',
       label: () => i18n.t('cmd.split'),
-      shortcut: { key: '\\' },
+      shortcut: { key: '4' },
       available: canEdit,
       run: () => {
         if (split.other !== null) return split.close()

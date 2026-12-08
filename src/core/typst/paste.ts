@@ -1,3 +1,5 @@
+import { linkEnd } from './links'
+
 /**
  * Text pasted from another program, as paragraphs Typst reads the same way: an empty line between
  * two paragraphs and no line break inside one, and nothing in it read as markup. Plain text keeps its empty lines as the breaks
@@ -83,8 +85,11 @@ export function htmlParagraphs(html: string): string[] {
   return out
 }
 
-/** A web or mail address in the text: Typst makes it a link, so its characters stay as they are. */
-const ADDRESS = /https?:\/\/[^\s<>"[\]]+/g
+/**
+ * The start of a web address in the text. Typst makes a link of it, so its characters stay as they
+ * are, as far as the link goes (`linkEnd`); what stands behind that is text, and escaped.
+ */
+const ADDRESS = /https?:\/\//g
 
 /**
  * The characters of a run of text that Typst would read as markup, escaped with a backslash so they
@@ -107,8 +112,10 @@ export function escapeMarkup(text: string, atLineStart: boolean): string {
   let out = ''
   let at = 0
   for (const match of text.matchAll(ADDRESS)) {
-    out += escapeRun(text.slice(at, match.index)) + match[0]
-    at = match.index + match[0].length
+    if (match.index < at) continue
+    const end = linkEnd(text, match.index)
+    out += escapeRun(text.slice(at, match.index)) + text.slice(match.index, end)
+    at = end
   }
   out += escapeRun(text.slice(at))
   if (!atLineStart) return out

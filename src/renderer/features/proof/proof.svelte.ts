@@ -58,6 +58,11 @@ class ProofStore {
     if (result.ok) this.state = result.value.state
   }
 
+  /** A project was opened or closed: its dictionary is another one. */
+  projectChanged(): void {
+    if (this.started) void this.loadWords()
+  }
+
   ignoredSet = (): ReadonlySet<string> => this.ignored
 
   async loadWords(): Promise<void> {

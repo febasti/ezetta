@@ -273,13 +273,14 @@ describe('the files a version does not read again', () => {
   it('compares a version with now without reading the pictures, and still sees a changed one', async () => {
     const h = await settled()
     const version = (await h.list())[0]!
-    expect(await h.differences(version.id)).toEqual({ files: [], newSince: [] })
+    expect(await h.differences(version.id)).toEqual({ files: [], newSince: [], unread: [] })
     expect(readsOf(FOTO)).toBe(2)
     await write(FOTO, picture(2))
     await write('assets/neu.png', picture(3))
     expect(await h.differences(version.id)).toEqual({
       files: [{ path: FOTO, sheet: null, change: 'modified', title: '', binary: true }],
       newSince: ['assets/neu.png'],
+      unread: [],
     })
     expect(readsOf(FOTO)).toBe(3)
   })

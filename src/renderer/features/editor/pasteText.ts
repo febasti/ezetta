@@ -3,9 +3,10 @@ import { EditorView } from '@codemirror/view'
 import type { EditorState } from '@codemirror/state'
 import { insideOpaque } from '@core/typst/edit'
 import { typeOnGap } from '@core/typst/paragraphs'
-import { pastedText } from '@core/typst/paste'
+import { escapeMarkup, pastedText } from '@core/typst/paste'
 import { intoTerm } from '@core/typst/terms'
 import { showSourceFacet } from '../../editor/markup'
+import { isOwnCopy, rememberCopy } from '../../editor/ownCopy'
 
 /**
  * Text pasted into the sheet, as paragraphs Typst reads the same way (`core/typst/paste.ts`): from
@@ -15,9 +16,6 @@ import { showSourceFacet } from '../../editor/markup'
  * code, math, raw text and comments, in the fields of widgets, and everywhere with Quelltext on,
  * the editor pastes as it always does.
  */
-
-/** The text the editor last put on the clipboard, to know it again when it is pasted. */
-let ownCopy: string | null = null
 
 /** What CodeMirror copies: the selected text, or with only a caret the whole lines. */
 function copiedText(state: EditorState): string {
@@ -30,16 +28,13 @@ function copiedText(state: EditorState): string {
     .join(state.lineBreak)
 }
 
-const sameText = (a: string, b: string): boolean =>
-  a.replace(/\r\n?/g, '\n').replace(/\n+$/, '') === b.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
-
 export const rememberCopies = EditorView.domEventHandlers({
   copy: (_event, view) => {
-    ownCopy = copiedText(view.state)
+    rememberCopy(copiedText(view.state))
     return false
   },
   cut: (_event, view) => {
-    ownCopy = copiedText(view.state)
+    rememberCopy(copiedText(view.state))
     return false
   },
 })
@@ -55,7 +50,7 @@ export function pasteText(event: ClipboardEvent, view: EditorView): boolean {
   const tree = syntaxTree(state)
   if (insideOpaque(tree, from) || insideOpaque(tree, to)) return false
   const plain = data.getData('text/plain')
-  const own = ownCopy !== null && sameText(plain, ownCopy)
+  const own = isOwnCopy(plain)
   const html = data.types.includes('text/html') ? data.getData('text/html') : null
   const lineStart = state.doc.lineAt(from).from
   const atLineStart = state.sliceDoc(lineStart, from).trim() === ''
@@ -76,6 +71,34 @@ export function pasteText(event: ClipboardEvent, view: EditorView): boolean {
   view.dispatch({
     changes: onGap ? onGap.changes : [{ from, to, insert: text }],
     selection: { anchor: onGap ? onGap.anchor : from + text.length },
+    scrollIntoView: true,
+    userEvent: 'input.paste',
+  })
+  return true
+}
+
+/**
+ * A paste into the small editor of a table's cell, which holds one piece of text: from another
+ * program it is escaped as in the sheet (`$1,200` is a price, not the start of a formula), and what
+ * was copied in the app is pasted as it is. False leaves the paste to the editor.
+ */
+export function pasteIntoCell(event: ClipboardEvent, view: EditorView): boolean {
+  const data = event.clipboardData
+  if (!data) return false
+  const { state } = view
+  if (state.selection.ranges.length !== 1 || state.facet(showSourceFacet)) return false
+  const { from, to } = state.selection.main
+  const tree = syntaxTree(state)
+  if (insideOpaque(tree, from) || insideOpaque(tree, to)) return false
+  const plain = data.getData('text/plain')
+  if (plain === '' || isOwnCopy(plain)) return false
+  const atLineStart = state.sliceDoc(state.doc.lineAt(from).from, from).trim() === ''
+  const text = escapeMarkup(plain, atLineStart)
+  if (text === plain) return false
+  event.preventDefault()
+  view.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length },
     scrollIntoView: true,
     userEvent: 'input.paste',
   })

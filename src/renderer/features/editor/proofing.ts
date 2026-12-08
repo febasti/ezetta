@@ -126,6 +126,8 @@ class ProofPlugin {
   private shown = ''
   private shownDoc: unknown = null
   private again = false
+  /** The editor this belongs to is gone: a check that is still under way shows nothing more. */
+  private destroyed = false
 
   constructor(private readonly view: EditorView) {
     if (view.state.facet(proofConfig).enabled) view.state.facet(proofConfig).onChecking(true)
@@ -161,6 +163,7 @@ class ProofPlugin {
   }
 
   destroy(): void {
+    this.destroyed = true
     clearTimeout(this.timer)
   }
 
@@ -212,6 +215,8 @@ class ProofPlugin {
       for (let i = 0; i < missing.length; i += CHUNK) {
         const chunk = missing.slice(i, i + CHUNK)
         const results = await config.check(chunk)
+        // The sheet was left while the checker worked: its issues are not the next sheet's.
+        if (this.destroyed) return
         if (results === null) return // the checker is not ready; the state change checks again
         chunk.forEach((unit, at) => {
           const found = results[at] ?? null
@@ -230,7 +235,7 @@ class ProofPlugin {
       this.show(view, issuesOfUnits(), view.state.facet(proofConfig), true)
     } finally {
       this.running = false
-      if (this.again) {
+      if (this.again && !this.destroyed) {
         this.again = false
         this.schedule(DELAY_MS)
       }
@@ -238,6 +243,7 @@ class ProofPlugin {
   }
 
   private show(view: EditorView, found: ProofIssue[], config: ProofConfig, done = true): void {
+    if (this.destroyed) return
     const filter: IssueFilter = {
       words: config.words,
       disabledRules: new Set(config.disabledRules),

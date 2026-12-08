@@ -2085,3 +2085,62 @@ export const ALL_OF: Readonly<Record<string, readonly string[]>> = {
 /** The element that stands for this one among others (a level of heading: "Alle Überschriften"). */
 export const groupOf = (id: string): string | null =>
   Object.entries(ALL_OF).find(([, members]) => members.includes(id))?.[0] ?? null
+
+const HEADING_LEVELS = ALL_OF['heading']!
+/** The parts of the title page that say how far they stand from the part before them. */
+const TITLE_PARTS_APART = [
+  'title_page_image',
+  'title_page_head',
+  'title_page_title',
+  'title_page_subtitle',
+  'title_page_mark',
+  'title_page_author',
+  'title_page_date',
+  'title_page_foot',
+]
+/** The blocks of the text whose space above and below may be a share of the text's height. */
+const BLOCKS_APART = ['list', 'terms', ...HEADING_LEVELS, 'divider', 'figure', 'table']
+
+/**
+ * The lengths that may be a percentage, by property, with the elements each may be one in. The
+ * engine reads such a value as a share of one whole:
+ * of the page (a margin and the column of notes, of its width at the sides and of its height at the
+ * top and the bottom; the padding of the title page's box, of its width),
+ * of the width the text has (a width, the length of a rule, the indent of the contents' levels, the
+ * gap between the page's columns; on the title page, of the width its box leaves the text),
+ * of the height the text has on the page (the space above and below a heading, a list, a divider,
+ * a figure and a table, the distance of a heading's rule; on the title page, of the height its box
+ * leaves the text),
+ * or of the margin a header or a footer stands in (its distance to the text).
+ * Any other length is absolute or in em. The compiler takes no percentage for most of them (a
+ * size, a rule's weight, an indent of a paragraph) and stops; for others it would count from the
+ * size of the thing itself (the padding of a box, an indent of a block that is not as wide as the
+ * text), which is no share a template can reckon with. A test compiles every one named here with
+ * a percentage (`main/services/relativeLengths.test.ts`): a length is added here only with it.
+ */
+export const RELATIVE_LENGTHS: Readonly<Record<string, readonly string[]>> = {
+  margin_top: ['page', 'title_page'],
+  margin_bottom: ['page', 'title_page'],
+  margin_inside: ['page', 'title_page'],
+  margin_outside: ['page', 'title_page'],
+  margin_width: ['footnote'],
+  margin_gap: ['footnote'],
+  padding: ['title_page'],
+  column_gap: ['page'],
+  width: ['epigraph', 'divider', 'title_page_image', 'title_page_mark'],
+  line_above_width: ['heading', ...HEADING_LEVELS, 'title_page_title'],
+  line_below_width: ['heading', ...HEADING_LEVELS, 'title_page_title'],
+  rule_length: ['footnote'],
+  indent: ['contents'],
+  above: [...BLOCKS_APART, ...TITLE_PARTS_APART],
+  below: BLOCKS_APART,
+  line_above_distance: ['heading', ...HEADING_LEVELS],
+  line_below_distance: ['heading', ...HEADING_LEVELS],
+  space_above: ['title_page'],
+  space_below: ['title_page'],
+  distance: ['header', 'footer'],
+}
+
+/** Whether a length of an element may be a percentage (`30%`), a share the engine counts out. */
+export const mayBeRelative = (element: string, prop: string): boolean =>
+  RELATIVE_LENGTHS[prop]?.includes(element) ?? false

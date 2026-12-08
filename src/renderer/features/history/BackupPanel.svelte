@@ -63,6 +63,12 @@
         <Callout tone="danger"
           >{i18n.t('backup.unreachable', { folder: status.folder ?? '' })}</Callout
         >
+      {:else if status.error === 'no_project'}
+        <Callout tone="danger">{i18n.t('backup.noProject')}</Callout>
+      {:else if status.error === 'unreadable'}
+        <Callout tone="danger"
+          >{i18n.t('backup.unreadable', { path: status.errorPath ?? '' })}</Callout
+        >
       {:else if status.error}
         <Callout tone="danger">{i18n.t('backup.failed', { message: status.error })}</Callout>
       {/if}

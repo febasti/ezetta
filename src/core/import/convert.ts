@@ -1,4 +1,4 @@
-import { typstString } from '../typst/args'
+import { skipGroup, typstString } from '../typst/args'
 import { citationSource, isCitableKey } from '../typst/citations'
 import { codeBlockSource } from '../typst/code'
 import { DEFAULT_FIGURE_WIDTH, DEFAULT_INLINE_HEIGHT } from '../typst/edit'
@@ -53,6 +53,8 @@ export interface ImageNeed {
   height: string | null
   alt: string | null
   inline: boolean
+  /** The picture is a paragraph by itself, without a caption: a block image, not a figure. */
+  alone?: true
   sheet: number
   line: number
 }
@@ -78,6 +80,31 @@ const PRIVATE = /[\uE000\uE001]/g
 
 const MAX_LEVEL = 4
 const WORD = /[\p{L}\p{N}_]/u
+/** What Typst reads as a part of the expression of code before it: arguments, or a field. */
+const CONTINUES_CODE = /^(?:[([]|\.[\p{L}_])/u
+
+/**
+ * True if `text` ends with an expression of code as the import writes them: `#name(…)`,
+ * `#name[…]`, `#name(…)[…]` or `#[…]`.
+ */
+function endsInCode(text: string): boolean {
+  for (let at = text.lastIndexOf('#'); at >= 0; at = at > 0 ? text.lastIndexOf('#', at - 1) : -1) {
+    // An escaped hash is a character.
+    let escapes = 0
+    while (text[at - 1 - escapes] === '\\') escapes += 1
+    if (escapes % 2 === 1) continue
+    let i = at + /^#(?:[\p{L}_][\p{L}\p{N}_.-]*)?/u.exec(text.slice(at))![0].length
+    let groups = 0
+    while (text[i] === '(' || text[i] === '[') {
+      const next = skipGroup(text, i, text.length)
+      if (next < 0) break
+      i = next
+      groups += 1
+    }
+    if (groups > 0 && i === text.length) return true
+  }
+  return false
+}
 /** The sheet of the abstract: it has no place in the group. */
 export const ABSTRACT_SHEET = -1
 
@@ -456,7 +483,13 @@ class Converter {
       // A word before a reference that the chip prints itself ("Abschnitt~\\ref{…}") goes.
       if (inline.t === 'Link' && this.printsWord(inline.c[0]))
         out = out.replace(SUPPLEMENT_BEFORE, '$1')
-      out += this.inline(list, index, out)
+      const piece = this.inline(list, index, out)
+      // What follows an expression of code must not be read as a part of it: "Ca#super[2+](aq)"
+      // would call the superscript. A semicolon ends the expression and prints nothing.
+      if (CONTINUES_CODE.test(piece) && (endsInCode(out) || this.endsInPicture(out))) out += ';'
+      // Two slashes from two pieces of text would begin a comment.
+      else if (piece.startsWith('/') && out.endsWith('/') && !out.endsWith('\\/')) out += '\\'
+      out += piece
       // Quarto's label after a block formula belongs to the formula.
       if (inline.t === 'Math' && inline.c[0].t === 'DisplayMath') {
         const quarto = quartoLabel(list, index)
@@ -464,6 +497,12 @@ class Converter {
       }
     }
     return out
+  }
+
+  /** True if `text` ends with the placeholder of a picture in the text, which is written as code. */
+  private endsInPicture(text: string): boolean {
+    const index = /\uE000I(\d+)\uE001$/.exec(text)?.[1]
+    return index !== undefined && this.images[Number(index)]?.inline === true
   }
 
   /** The first character the inlines after `index` print, for a reference that must not join it. */
@@ -491,11 +530,18 @@ class Converter {
     const lead = from > 0 ? ' ' : ''
     const trail = to < content.length ? ' ' : ''
     if (inner === '') return lead + trail
+    const after = this.following(list, index)
     const intraWord =
-      (lead === '' && WORD.test(before.slice(-1))) ||
-      (trail === '' && WORD.test(this.following(list, index).slice(0, 1)))
+      (lead === '' && WORD.test(before.slice(-1))) || (trail === '' && WORD.test(after.slice(0, 1)))
+    // A star beside a slash opens or closes a comment: "either/*or*" would hide what follows.
+    const comment =
+      delimiter === '*' &&
+      ((lead === '' && before.endsWith('/')) ||
+        (trail === '' && after.startsWith('/')) ||
+        inner.startsWith('/') ||
+        inner.endsWith('/'))
     const body =
-      delimiter && !intraWord && !inner.includes(delimiter)
+      delimiter && !intraWord && !comment && !inner.includes(delimiter)
         ? `${delimiter}${inner}${delimiter}`
         : `#${fn}[${inner}]`
     return lead + body + trail
@@ -673,7 +719,11 @@ class Converter {
     return `\n${placeholder}\n`
   }
 
-  private image([attr, alt, [url]]: Extract<Inline, { t: 'Image' }>['c'], inline: boolean): string {
+  private image(
+    [attr, alt, [url]]: Extract<Inline, { t: 'Image' }>['c'],
+    inline: boolean,
+    alone = false,
+  ): string {
     const width = widthOf(attribute(attr, 'width'))
     const height = heightOf(attribute(attr, 'height'))
     const description = plainOf(alt)
@@ -683,6 +733,7 @@ class Converter {
       height: inline ? height : null,
       alt: description || null,
       inline,
+      ...(alone ? { alone } : {}),
       sheet: this.sheet,
       line: this.line,
     })
@@ -730,8 +781,15 @@ class Converter {
   block(block: Block): string {
     switch (block.t) {
       case 'Plain':
-      case 'Para':
         return this.paragraph(block.c)
+      case 'Para': {
+        // A picture that is a paragraph by itself (a picture without a caption in Word,
+        // `\includegraphics` outside a figure) is a block image, not one a line high in the text.
+        const words = block.c.filter((inline) => !isBlankInline(inline))
+        return words.length === 1 && words[0]!.t === 'Image'
+          ? this.image(words[0]!.c, false, true)
+          : this.paragraph(block.c)
+      }
       case 'LineBlock':
         return block.c
           .map((line) => this.paragraph(line))
@@ -1051,12 +1109,14 @@ export function formulaText(need: FormulaNeed, typst: string | null): string {
 
 /** A picture in place of its placeholder: the file in the project, or an empty frame. */
 export function imageText(need: ImageNeed, path: string | null): string {
+  // A picture by itself that could not be had leaves its frame, to be filled in the app.
+  if (path === null && need.alone) return `#figure(\n  ${PLACEHOLDER},\n  caption: [],\n)`
   if (path === null) return need.inline ? '' : PLACEHOLDER
   const args = [typstString(path)]
   if (need.inline) args.push(`height: ${need.height ?? DEFAULT_INLINE_HEIGHT}`)
   else args.push(`width: ${need.width ?? DEFAULT_FIGURE_WIDTH}`)
   const image = `image(${args.join(', ')})`
-  return need.inline ? `#box(${image})` : image
+  return need.inline ? `#box(${image})` : need.alone ? `#${image}` : image
 }
 
 /** A text with every placeholder replaced. */

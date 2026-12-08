@@ -4,6 +4,7 @@ import { MATERIAL } from './paths'
 import { exportOrder, findNode } from './tree'
 import type { GroupNode, SheetNode } from './tree'
 import { parseManifest } from './manifest'
+import type { Manifest } from './manifest'
 import { ProjectSession } from './session'
 import { contentHash } from './contentHash'
 import { inlineSearch, SLOW } from '../search/job'
@@ -48,6 +49,13 @@ async function open(fs: MemoryFs): Promise<ProjectSession> {
   const result = await ProjectSession.open(fs)
   if (!result.ok) throw new Error(JSON.stringify(result.error))
   return result.value
+}
+
+/** The project file as it stands on the disk. */
+function writtenManifest(fs: MemoryFs): Manifest {
+  const read = parseManifest(fs.files.get('project.toml')!)
+  if (!read.ok) throw new Error(JSON.stringify(read.error))
+  return read.value.manifest
 }
 
 function expectOk<T>(result: Outcome<T>): T {
@@ -921,6 +929,103 @@ describe('external changes', () => {
     expect(methoden.children[0]).toMatchObject({ name: 'entwurf', status: 'revised', goal: 1200 })
   })
 
+  it('keeps the order of a group whose folder is away for a while', async () => {
+    const fs = project()
+    fs.put(
+      'project.toml',
+      MANIFEST.replace(
+        '\n[items."methoden/design.typ"]',
+        '"methoden/daten" = ["interviews.typ", "dokumente.typ"]\n\n[items."methoden/design.typ"]',
+      ),
+    )
+    const session = await open(fs)
+    // The folder is not there (a synced folder that is not complete yet, a folder moved by accident).
+    await fs.rename('content/methoden', 'elsewhere')
+    await session.refresh(null)
+    expect(findNode(session.snapshot().tree, 'methoden')).toMatchObject({ kind: 'missing' })
+    // Something else in the project changes, and the project file is written.
+    expectOk(await session.setItem('einleitung/einleitung.typ', { status: 'final' }))
+    const written = writtenManifest(fs)
+    expect(written.order['methoden']).toEqual(['design.typ', 'daten', 'auswertung.typ'])
+    expect(written.order['methoden/daten']).toEqual(['interviews.typ', 'dokumente.typ'])
+    // The folder is back, and its sheets stand as they stood.
+    await fs.rename('elsewhere', 'content/methoden')
+    const { snapshot } = await session.refresh(null)
+    const paths = (path: string): string[] =>
+      (findNode(snapshot.tree, path) as GroupNode).children.map((child) => child.path)
+    expect(paths('methoden')).toEqual([
+      'methoden/design.typ',
+      'methoden/daten',
+      'methoden/auswertung.typ',
+    ])
+    expect(paths('methoden/daten')).toEqual([
+      'methoden/daten/interviews.typ',
+      'methoden/daten/dokumente.typ',
+    ])
+    expect(findNode(snapshot.tree, 'methoden/design.typ')).toMatchObject({ status: 'revised' })
+  })
+
+  it('relinks a group that was renamed outside the app with the order of its sheets', async () => {
+    const fs = project()
+    const session = await open(fs)
+    await fs.rename('content/methoden', 'content/methodik')
+    await session.refresh(null)
+    // A change in between writes the project file with the new folder in it.
+    expectOk(await session.setItem('einleitung/einleitung.typ', { status: 'final' }))
+    expectOk(await session.relink('methoden', 'methodik'))
+    const after = session.snapshot()
+    expect(after.warnings.filter((w) => w.kind === 'missing')).toEqual([])
+    expect(after.tree.children.map((child) => child.path)).toEqual([
+      'einleitung',
+      'methodik',
+      'notizen',
+    ])
+    const methodik = findNode(after.tree, 'methodik') as GroupNode
+    expect(methodik.children.map((child) => child.path)).toEqual([
+      'methodik/design.typ',
+      'methodik/daten',
+      'methodik/auswertung.typ',
+    ])
+    expect(methodik.children[0]).toMatchObject({ status: 'revised', goal: 1200 })
+    expect(fs.files.get('project.toml')).not.toContain('methoden')
+  })
+
+  it('keeps order and settings of a group whose folder was respelled outside the app', async () => {
+    const fs = project()
+    const session = await open(fs)
+    await fs.rename('content/methoden', 'content/Methoden')
+    const { snapshot } = await session.refresh(null)
+    expect(snapshot.warnings.filter((w) => w.kind === 'missing')).toEqual([])
+    expect(snapshot.warnings).not.toContainEqual({ kind: 'unlisted', path: 'Methoden' })
+    expect(snapshot.warnings).not.toContainEqual({ kind: 'unlisted', path: 'Methoden/design.typ' })
+    const group = findNode(snapshot.tree, 'Methoden') as GroupNode
+    expect(group.children.map((child) => child.path)).toEqual([
+      'Methoden/design.typ',
+      'Methoden/daten',
+      'Methoden/auswertung.typ',
+    ])
+    expect(group.children[0]).toMatchObject({ status: 'revised', goal: 1200 })
+    // The next change writes the project file in the disk's spelling.
+    expectOk(await session.setItem('Methoden/auswertung.typ', { status: 'final' }))
+    const written = writtenManifest(fs)
+    expect(written.order['']).toEqual(['einleitung', 'Methoden', 'notizen'])
+    expect(written.order['Methoden']).toEqual(['design.typ', 'daten', 'auswertung.typ'])
+    expect(Object.keys(written.items).sort()).toEqual([
+      'Methoden/auswertung.typ',
+      'Methoden/design.typ',
+      'notizen/ideen.typ',
+    ])
+  })
+
+  it('refuses the empty path for a missing entry', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const before = fs.files.get('project.toml')
+    expect(await session.removeMissing('')).toMatchObject({ ok: false })
+    expect(await session.relink('', 'methoden')).toMatchObject({ ok: false })
+    expect(fs.files.get('project.toml')).toBe(before)
+  })
+
   it('removes a missing entry on request', async () => {
     const fs = project()
     const session = await open(fs)
@@ -1356,6 +1461,10 @@ describe('the Titelei', () => {
       problem: 'version',
       detail: '9',
     })
+    // A change is refused with the version alone, and so is opening such a project.
+    const refused = { ok: false, error: { code: 'manifest_version', message: '9' } }
+    expect(await session.createSheet('', 'X')).toEqual(refused)
+    expect(await ProjectSession.open(fs)).toEqual(refused)
     fs.files.set('project.toml', 'not [toml')
     await session.refresh(['project.toml'])
     expect(session.snapshot().warnings).toContainEqual(

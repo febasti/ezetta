@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { closeMenu, menuState } from '../lib/menu.svelte'
-  import { shortcutLabel } from '../lib/shortcut'
+  import { shortcutText } from '../lib/shortcutText'
   import Icon from './Icon.svelte'
   import { scrollbar } from './scrollbar'
 
@@ -128,7 +128,7 @@
             {/if}
             <span class="label">{item.label}</span>
             {#if item.detail}<span class="detail">{item.detail}</span>{/if}
-            {#if item.shortcut}<span class="keys">{shortcutLabel(item.shortcut)}</span>{/if}
+            {#if item.shortcut}<span class="keys">{shortcutText(item.shortcut)}</span>{/if}
             {#if item.toggle}
               <span class="switch" class:on={item.checked === true}></span>
             {:else if item.checked}

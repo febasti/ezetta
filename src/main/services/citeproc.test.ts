@@ -209,6 +209,42 @@ describe('formatCitations', () => {
     expect(cites[2]!.runs).toContainEqual({ t: '3', ref: 3 })
   })
 
+  it('leaves digits alone that only look like its count of the footnotes', () => {
+    const numbers = cslLibrary(
+      [
+        '@article{studie, author={Meier, Anna}, title={The 8100042 inhabitants of 8100003 towns}, journal={Demografie}, year={2024}, url={https://pubmed.ncbi.nlm.nih.gov/38100003/}, langid={english}}',
+        '@book{kant, author={Kant, Immanuel}, title={Kritik der reinen Vernunft}, year={1998}, langid={ngerman}}',
+      ].join('\n'),
+      new Set(['studie', 'kant']),
+      'de',
+    )
+    const cites = [
+      inText(3, work('studie')),
+      inText(4, work('kant')),
+      inText(9, work('studie', 'S. 7')),
+    ]
+    const noted = formatCitations({
+      style: ANM_STYLE,
+      locales,
+      language: 'de',
+      items: numbers.items,
+      cites,
+    })
+    // 8100042 was never the number of a footnote here; the note of the first mention still is one.
+    expect(text(noted.cites[0]!.runs)).toContain('The 8100042 inhabitants')
+    expect(text(noted.cites[2]!.runs)).toBe('Meier (wie Anm. 3), S. 7.')
+    const listed = formatCitations({
+      style: csl('apa.csl'),
+      locales,
+      language: 'de',
+      items: numbers.items,
+      cites,
+    })
+    const entry = text(listed.works!.entries.find((e) => e.key === 'studie')!.runs)
+    expect(entry).toContain('The 8100042 inhabitants of 8100003 towns')
+    expect(entry).toContain('https://pubmed.ncbi.nlm.nih.gov/38100003/')
+  })
+
   it('writes a name or a year in a sentence itself where the style cannot', () => {
     const say = (form: string, key = 'kant', supplement: string | null = null): CiteRequest => ({
       works: [work(key, supplement)],

@@ -150,11 +150,11 @@ test('creates a sheet with a generated file name, shown by its first lines, and 
   const { app, page } = await launch(sandbox)
   try {
     await group(page, 'einleitung').click()
-    await page.getByRole('button', { name: 'Neuer Abschnitt' }).click()
+    await page.getByRole('button', { name: 'Neues Blatt' }).click()
     // An empty sheet opens, ready to type in, with nothing to name.
     const created = page.locator('[role=option][data-path^="einleitung/s-"]')
     await expect(created).toHaveCount(1)
-    await expect(created).toContainText('Leerer Abschnitt')
+    await expect(created).toContainText('Leeres Blatt')
     await expect(page.getByRole('textbox', { name: 'Umbenennen' })).toHaveCount(0)
     const path = (await created.getAttribute('data-path'))!
     expect(path).toMatch(/^einleitung\/s-[a-z0-9]{6}\.typ$/)
@@ -382,7 +382,7 @@ test('selecting a group shows its sheets as one continuous read-only document', 
       [...order.map((t) => text.indexOf(t))].sort((a, b) => a - b),
     )
     expect(order.every((t) => text.includes(t))).toBe(true)
-    await expect(page.getByText('4 Abschnitte · 24 Wörter')).toBeVisible()
+    await expect(page.getByText('4 Blätter · 24 Wörter')).toBeVisible()
 
     // Read-only: typing changes nothing, on screen or on disk.
     await expect(flow).toHaveAttribute('contenteditable', 'false')
@@ -488,7 +488,7 @@ test('renames the project from the project menu, without renaming its folder', a
   const { app, page } = await launch(sandbox)
   try {
     // The top row stands for all the sheets and has no name of its own to change.
-    await expect(group(page, '')).toContainText('Alle Abschnitte')
+    await expect(group(page, '')).toContainText('Alle Blätter')
     await group(page, '').press('F2')
     await expect(page.getByRole('textbox', { name: 'Umbenennen' })).toHaveCount(0)
     await expect(page.locator('.project-name')).toHaveText('Dissertation')

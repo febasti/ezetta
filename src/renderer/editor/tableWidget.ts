@@ -46,6 +46,8 @@ import { highlightCode } from './codeHighlight'
 import { quoteConfig } from './quoteState'
 import { chipText as refChipText, refConfig, refField, resolve } from './refState'
 import { el } from './dom'
+import { historyKey, typedIn } from './fieldHistory'
+import { isOwnCopy, rememberCopy } from './ownCopy'
 import { sameData } from './sameData'
 
 /**
@@ -501,7 +503,7 @@ function fillCaption(root: HTMLElement, table: TableView): void {
     (table.caption?.text ?? '').trim() === '',
   )
   const field = caption.querySelector<HTMLInputElement>('input')
-  if (field && document.activeElement !== field) field.value = table.caption?.text ?? ''
+  if (field && !typedIn(field)) field.value = table.caption?.text ?? ''
   else if (!field)
     caption.querySelector('.cm-table-caption-text')!.textContent = table.caption?.text ?? ''
 }
@@ -942,16 +944,21 @@ function wireCell(
       if (!editorFor(event) || !table || !range || !event.clipboardData) return
       event.preventDefault()
       event.stopPropagation()
-      event.clipboardData.setData('text/plain', gridText(table.model, range))
+      const cells = gridText(table.model, range)
+      rememberCopy(cells)
+      event.clipboardData.setData('text/plain', cells)
     },
     true,
   )
 
-  // Several cells copied from a spreadsheet fill the table from here, which grows if it must.
+  // Several cells copied from a spreadsheet fill the table from here, which grows if it must. Their
+  // texts are escaped, so that the table shows what the spreadsheet showed; cells copied from one
+  // of the app's own tables are markup already.
   field.addEventListener(
     'paste',
     (event) => {
-      const grid = parseGrid(event.clipboardData?.getData('text/plain') ?? '')
+      const plain = event.clipboardData?.getData('text/plain') ?? ''
+      const grid = parseGrid(plain, isOwnCopy(plain))
       const table = current(root)
       if (!editorFor(event) || !grid || !table) return
       event.preventDefault()
@@ -968,18 +975,22 @@ function wireCell(
 
 /**
  * The cell that is typed in stays that cell until the writer goes somewhere else in the sheet: to
- * its text, a note, another table. The focus in the table's own toolbar, or outside the sheet's
- * editor altogether (the toolbar of the window and its menus, the command palette, another
- * window), leaves it the cell the tools work on; a menu takes the focus while it is open, and its
- * command must still find the cell.
+ * its text, a note, another table, or to this table's caption. The focus in the table's own
+ * toolbar, or outside the sheet's editor altogether (the toolbar of the window and its menus,
+ * another window), leaves it the cell the tools work on; a menu takes the focus while it is open,
+ * and its command must still find the cell.
  */
 function leftFor(root: HTMLElement, focus: Element | null): void {
   const ctx = contexts.get(root)
   if (!ctx?.active || !focus) return
-  if (root.contains(focus) || focus.closest('.cm-table-toolbar')) return
-  if (!ctx.view.dom.contains(focus)) return
+  if (focus.closest('.cm-table-toolbar')) return
+  if (root.contains(focus) ? !inCaption(root, focus) : !ctx.view.dom.contains(focus)) return
   deactivateAll(root)
 }
+
+/** Whether the focus is in the table's caption field. */
+const inCaption = (root: HTMLElement, focus: Element | null): boolean =>
+  focus !== null && root.contains(focus) && focus.closest('.cm-table-caption') !== null
 
 // --- the widget -----------------------------------------------------------------------------------
 
@@ -1061,13 +1072,9 @@ export class TableWidget extends WidgetType {
           if (edit) contexts.get(root)!.view.dispatch({ changes: edit, userEvent: 'input.type' })
         })
         input.addEventListener('keydown', (event) => {
-          const v = contexts.get(root)!.view
-          const mod = event.metaKey || event.ctrlKey
-          if (mod && event.key.toLowerCase() === 'z') {
-            event.preventDefault()
-            if (event.shiftKey) redo(v)
-            else undo(v)
-          } else if (event.key === 'Enter' || event.key === 'Escape') {
+          // One undo history: the sheet's, not the field's own.
+          if (historyKey(event, contexts.get(root)!.view, input)) return
+          if (event.key === 'Enter' || event.key === 'Escape') {
             event.preventDefault()
             exit(root)
           }
@@ -1083,7 +1090,7 @@ export class TableWidget extends WidgetType {
       })
     } else {
       // The focus comes back into the sheet's editor somewhere else than this table (from a menu,
-      // from the palette): the cell that was typed in is left. Not at once: the focus may move
+      // from the menu bar): the cell that was typed in is left. Not at once: the focus may move
       // while the sheet's editor is being updated (a note's card or a window of the sheet that is
       // drawn and takes the focus), and leaving the cell tells that editor, which it refuses then.
       const onFocus = (): void => queueMicrotask(() => leftFor(root, document.activeElement))
@@ -1118,7 +1125,11 @@ export class TableWidget extends WidgetType {
       ctx.active = null
       this.paint(dom)
       paintRange(dom, this.table)
-      if (active) {
+      // The grid is also drawn again when a caption's first letter makes the table a numbered one:
+      // the typing goes on in the caption then, and no cell takes the focus from it.
+      if (active && inCaption(dom, document.activeElement))
+        queueMicrotask(() => view.dispatch({ effects: setActiveTable.of(null) }))
+      else if (active) {
         const rows = this.table.model.rows.length
         const columns = this.table.model.rows[0]?.length ?? 1
         const row = Math.min(active.row, rows - 1)

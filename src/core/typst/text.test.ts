@@ -111,6 +111,14 @@ describe('countWords', () => {
     }
   })
 
+  it('counts the words after an address that is no web address', () => {
+    // The line goes on behind the two slashes: "und mehr" are words of it.
+    expect(countWords('Siehe ftp://host/pub und mehr.')).toBe(
+      countWords('Siehe ftp://host/pub') + 2,
+    )
+    expect(countWords('Text // eine Notiz')).toBe(1)
+  })
+
   it('does not count escaped characters as words', () => {
     expect(countWords('\\#kein \\@wort')).toBe(2)
   })

@@ -32,6 +32,19 @@ export async function dispatch(
   } catch (cause) {
     if (cause instanceof IpcFailure) return err(cause.code, cause.message)
     log(`${def.channel} failed`, cause)
-    return err('internal', 'Internal error')
+    const reason = fileReason(cause)
+    return reason ? err('io', reason) : err('internal', 'Internal error')
   }
+}
+
+/**
+ * The reason of a file error of the system that a handler let through: its code and the call that
+ * failed ("EACCES (open)"), which the page has a sentence for. The path stays in the log.
+ */
+function fileReason(cause: unknown): string | null {
+  if (!(cause instanceof Error)) return null
+  const { code, syscall } = cause as NodeJS.ErrnoException
+  if (typeof code !== 'string' || !/^E[A-Z]+$/.test(code) || typeof syscall !== 'string')
+    return null
+  return `${code} (${syscall})`
 }

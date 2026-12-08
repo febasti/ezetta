@@ -44,6 +44,10 @@ describe('markup in pasted text', () => {
     expect(escapeMarkup('Siehe https://example.org/a_b#c und *das*.', false)).toBe(
       'Siehe https://example.org/a_b#c und \\*das\\*.',
     )
+    // Behind the link Typst makes of an address its characters are markup again.
+    expect(escapeMarkup('https://de.wikipedia.org/wiki/Köln#Geschichte_2 weiter', false)).toBe(
+      'https://de.wikipedia.org/wiki/Köln\\#Geschichte\\_2 weiter',
+    )
   })
 
   it('escapes what would start a heading or a list at the start of a line, and only there', () => {

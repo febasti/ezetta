@@ -29,6 +29,25 @@ export const IN_A_CELL: ReadonlySet<EditorCommandId> = new Set<EditorCommandId>(
   'cross-reference',
 ])
 
+/**
+ * The tools that work in a note that is open for writing. Its small editor draws emphasis and
+ * citations and nothing else of the text's own (no formula, quote, reference or code), a note has
+ * no note in it, and what makes a block (a heading, a list, a figure, a table) would be written
+ * into the note's brackets.
+ */
+export const IN_A_NOTE: ReadonlySet<EditorCommandId> = new Set<EditorCommandId>([
+  'undo',
+  'redo',
+  'emphasis',
+  'strong',
+  'highlight',
+  'subscript',
+  'superscript',
+  'smallcaps',
+  'citation',
+  'link',
+])
+
 /** The mark of a footnote in a cell that is being typed in: its number in the sheet, as in the text. */
 class NoteMark extends WidgetType {
   constructor(

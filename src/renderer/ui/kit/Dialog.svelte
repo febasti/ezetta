@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte'
   import IconButton from './IconButton.svelte'
   import { scrollbar } from '../scrollbar'
+  import { isTopModal } from '../../lib/modal'
 
   /**
    * A dialog: the window's ground with the large radius and the float shadow, over a light scrim.
@@ -42,6 +43,7 @@
   }: Props = $props()
 
   const titleId = `dialog-${Math.random().toString(36).slice(2, 8)}`
+  let panelElement = $state<HTMLElement | null>(null)
 
   /** On opening, the focus moves into the dialog (to itself, unless something in it took it). */
   function focusIn(node: HTMLElement): void {
@@ -54,7 +56,9 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (!inline && event.key === 'Escape') (onescape ?? onclose)()
+    // Of two dialogs that are open, Escape closes the one on top.
+    if (!inline && event.key === 'Escape' && panelElement && isTopModal(panelElement))
+      (onescape ?? onclose)()
   }}
 />
 
@@ -66,6 +70,7 @@
     aria-modal={!inline}
     aria-labelledby={titleId}
     tabindex="-1"
+    bind:this={panelElement}
     use:focusIn
   >
     <header>

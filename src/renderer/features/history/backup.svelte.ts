@@ -27,6 +27,13 @@ class BackupStore {
     if (status) this.status = status
   }
 
+  /** A project was opened or closed: what was known belongs to the one before. */
+  async projectChanged(open: boolean): Promise<void> {
+    this.status = null
+    this.files = []
+    if (open) await this.refresh()
+  }
+
   async loadFiles(): Promise<void> {
     const result = await call(window.api.backup.list({}))
     if (result) this.files = result.files
@@ -65,6 +72,9 @@ class BackupStore {
       if (result.result === 'done') notify('info', i18n.t('backup.done'))
       else if (result.result === 'unreachable')
         notify('error', i18n.t('backup.unreachable', { folder: result.status.folder ?? '' }))
+      else if (result.result === 'no_project') notify('error', i18n.t('backup.noProject'))
+      else if (result.result === 'unreadable')
+        notify('error', i18n.t('backup.unreadable', { path: result.status.errorPath ?? '' }))
       await this.loadFiles()
     } finally {
       this.busy = false

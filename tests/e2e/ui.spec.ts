@@ -48,7 +48,7 @@ test('the toolbar has grouped tools, enabled only with an open sheet', async () 
       'Beleg',
       'Querverweis',
       'Fußnote',
-      'Anmerkung',
+      'Markierung',
       'Kommentar',
     ]
     for (const name of names) await expect(tool(page, name)).toBeVisible()
@@ -56,7 +56,7 @@ test('the toolbar has grouped tools, enabled only with an open sheet', async () 
     for (const name of names) await expect(tool(page, name)).toBeDisabled()
     // The sidebars are switched here, and work without a sheet. There is no commands button.
     await expect(tool(page, 'Gruppen')).toBeEnabled()
-    await expect(tool(page, 'Abschnitte')).toBeEnabled()
+    await expect(tool(page, 'Blätter')).toBeEnabled()
     await expect(tool(page, 'Befehle')).toHaveCount(0)
     // Quelltext is in the status bar, not in the toolbar, and works without a sheet.
     await expect(tool(page, 'Quelltext')).toHaveCount(0)
@@ -302,7 +302,7 @@ test('the status chip changes the status, and the continuous view names its grou
     await page.locator('[role=treeitem][data-path="methoden"]').click()
     await expect(page.locator('[data-testid=flow]')).toBeVisible()
     await expect(page.locator('.badge')).toContainText('methoden')
-    await expect(page.locator('.badge')).toContainText('4 Abschnitte')
+    await expect(page.locator('.badge')).toContainText('4 Blätter')
   } finally {
     await app.close()
   }
@@ -432,7 +432,7 @@ test('the toolbar switches the sidebars, and the project menu is in the groups c
     await expect(page.locator('[role=tree]')).toHaveCount(0)
     await expect(tool(page, 'Gruppen')).toHaveAttribute('aria-pressed', 'false')
     await expect(page.locator('[role=option][data-path="methoden/design.typ"]')).toBeVisible()
-    await tool(page, 'Abschnitte').click()
+    await tool(page, 'Blätter').click()
     // With both columns hidden the sidebar is gone and the text has the width.
     await expect(page.locator('.sidebar')).toHaveCount(0)
     await tool(page, 'Gruppen').click()

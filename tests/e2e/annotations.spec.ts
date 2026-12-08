@@ -26,7 +26,7 @@ test.beforeEach(async () => {
 test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
 const read = () => readFile(join(sandbox.projectDir, SHEET), 'utf8')
-const panel = (page: Page) => page.getByRole('tabpanel', { name: 'Kommentare und Anmerkungen' })
+const panel = (page: Page) => page.getByRole('tabpanel', { name: 'Kommentare und Markierungen' })
 const rows = (page: Page) => panel(page).locator('ul').getByRole('button')
 const scope = (page: Page, name: string) =>
   panel(page).getByRole('radiogroup', { name: 'Bereich' }).getByRole('radio', { name })
@@ -59,7 +59,7 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
       'offene Frage',
       'Dieser Absatz fehlt noch.',
     ])
-    await expect(summary(page)).toHaveText('3 Kommentare · 2 Anmerkungen')
+    await expect(summary(page)).toHaveText('3 Kommentare · 2 Markierungen')
     // Every text is one line, cut where the pane ends.
     const heights = await rows(page).evaluateAll((els) =>
       els.map((el) => el.querySelector('.words')!.getBoundingClientRect().height),
@@ -77,7 +77,7 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
     await page.keyboard.type(` ==${long}==`)
     await expect(rows(page)).toHaveCount(6)
     await expect(rows(page).nth(3)).toHaveText(long)
-    await expect(summary(page)).toHaveText('4 Kommentare · 2 Anmerkungen')
+    await expect(summary(page)).toHaveText('4 Kommentare · 2 Markierungen')
     const cut = await rows(page)
       .nth(3)
       .locator('.words')
@@ -94,9 +94,9 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
     await filter(page).click()
     const items = page.getByRole('menu').getByRole('menuitem')
     await expect(items).toHaveText([
-      'Kommentare und Anmerkungen',
+      'Kommentare und Markierungen',
       'Nur Kommentare',
-      'Nur Anmerkungen',
+      'Nur Markierungen',
     ])
     await expect(items.nth(0)).toHaveAttribute('aria-current', 'true')
     await items.nth(1).click()
@@ -108,10 +108,10 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
     ])
     await expect(summary(page)).toHaveText('4 Kommentare')
     await expect(filter(page)).toHaveAttribute('aria-pressed', 'true')
-    await show(page, 'Nur Anmerkungen')
+    await show(page, 'Nur Markierungen')
     await expect(rows(page)).toHaveText(['strukturierenden Inhaltsanalyse', 'offene Frage'])
-    await expect(summary(page)).toHaveText('2 Anmerkungen')
-    await show(page, 'Kommentare und Anmerkungen')
+    await expect(summary(page)).toHaveText('2 Markierungen')
+    await show(page, 'Kommentare und Markierungen')
     await expect(rows(page)).toHaveCount(6)
     await expect(filter(page)).toHaveAttribute('aria-pressed', 'false')
   } finally {
@@ -128,7 +128,7 @@ test('the Notizen tab looks at the group or the project, by sheet, and opens a s
     const later = panel(page).getByRole('region', { name: 'Die Auswertung folgt später.' })
     await expect(design.getByRole('button')).toHaveCount(5)
     await expect(later.getByRole('button')).toHaveText(['Zeitplan ergänzen'])
-    await expect(summary(page)).toHaveText('4 Kommentare · 2 Anmerkungen')
+    await expect(summary(page)).toHaveText('4 Kommentare · 2 Markierungen')
 
     // The project: the same here, since the sheet of notes is not in the export.
     await scope(page, 'Projekt').click()
@@ -142,7 +142,7 @@ test('the Notizen tab looks at the group or the project, by sheet, and opens a s
     await expect(rows(page)).toHaveCount(6)
 
     // The sheet alone: only its own.
-    await scope(page, 'Abschnitt').click()
+    await scope(page, 'Blatt').click()
     await expect(rows(page)).toHaveText(['Zeitplan ergänzen'])
   } finally {
     await app.close()
@@ -154,12 +154,12 @@ test('the Notizen tab says when there is nothing, and its tabs fit the narrowest
   try {
     await openSheet(page, 'methoden/daten/interviews.typ')
     await expect(rows(page)).toHaveCount(0)
-    await expect(panel(page)).toContainText('Keine Kommentare oder Anmerkungen')
-    await expect(summary(page)).toHaveText('0 Kommentare · 0 Anmerkungen')
-    await show(page, 'Nur Anmerkungen')
-    await expect(panel(page)).toContainText('Keine Anmerkungen')
+    await expect(panel(page)).toContainText('Keine Kommentare oder Markierungen')
+    await expect(summary(page)).toHaveText('0 Kommentare · 0 Markierungen')
+    await show(page, 'Nur Markierungen')
+    await expect(panel(page)).toContainText('Keine Markierungen')
     await expect(panel(page)).not.toContainText('Keine Kommentare')
-    await expect(summary(page)).toHaveText('0 Anmerkungen')
+    await expect(summary(page)).toHaveText('0 Markierungen')
 
     // The four tabs stand in one row at the sidebar's smallest width.
     const resizer = page.getByRole('separator').last()

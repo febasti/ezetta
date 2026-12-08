@@ -1,3 +1,4 @@
+import { modalOpen } from './modal'
 import { redo, undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import type { AppMenu, AppMenuItem } from '@shared/menu'
@@ -12,8 +13,8 @@ import { ui } from './ui.svelte'
 
 /**
  * The menu bar on macOS: every command of the app in the places a Mac user looks for it (Ablage,
- * Bearbeiten, Format, Einfügen, Darstellung, Fenster, Hilfe). It is described here, from the same
- * commands the palette lists, and sent to the main process whenever a label, a state or the
+ * Bearbeiten, Format, Einfügen, Darstellung, Fenster, Hilfe). It is described here, from the
+ * commands of `commands.ts`, and sent to the main process whenever a label, a state or the
  * language changes; a chosen item comes back as its command's id. The keys stay the page's: a
  * shortcut reaches the menu only when the page did not handle it.
  */
@@ -240,6 +241,8 @@ export function runMenuCommand(id: string): void {
     else document.execCommand(id === UNDO ? 'undo' : 'redo')
     return
   }
+  // The window's commands wait while a dialog is open over it.
+  if (modalOpen()) return
   const command = allCommands().find((c) => c.id === id)
   if (!command || !(command.available?.() ?? true)) return
   // A text command acts on the sheet, never on a field of a dialog that happens to have the focus.

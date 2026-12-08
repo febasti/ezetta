@@ -83,8 +83,14 @@ export function parseCslJson(text: string): CslJsonFile {
       continue
     }
     seen.add(key)
+    // A number where words can stand (`"volume": 12`, which the format allows) is its digits: the
+    // processor takes text only, and one such field would stop the formatting of every citation.
+    const fields = Object.entries(work).map(([name, value]): [string, unknown] => [
+      name,
+      typeof value === 'number' && Number.isFinite(value) ? String(value) : value,
+    ])
     items.push({
-      ...(work as CslItem),
+      ...(Object.fromEntries(fields) as CslItem),
       id: key,
       type: typeof work['type'] === 'string' && work['type'] !== '' ? work['type'] : 'document',
     })

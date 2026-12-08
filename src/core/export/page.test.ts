@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentStyle, pageGeometry, paperCm, titleBoxGeometry, withPage } from './page'
+import { documentStyle, lengthIn, pageGeometry, paperCm, titleBoxGeometry, withPage } from './page'
 import { checkPageSize } from './paper'
 import { parseStyle } from './style'
 
@@ -131,6 +131,73 @@ describe('where the text stands on the page', () => {
     // Notes stand beside the text only with one column.
     const columns = pageGeometry({ ...style, page: { ...style['page'], columns: '2' } })
     expect(columns.notes).toBe(0)
+  })
+
+  it('keeps a tenth of the page for the text: margins that would leave less give way in proportion', () => {
+    // Two halves of the page in each direction leave no text area at all.
+    const none = pageGeometry(
+      page(
+        'paper = "a4"\nmargin_top = "50%"\nmargin_bottom = "50%"\nmargin_inside = "50%"\nmargin_outside = "50%"',
+      ),
+    )
+    expect(none.top).toBeCloseTo(29.7 * 0.45)
+    expect(none.bottom).toBeCloseTo(29.7 * 0.45)
+    expect(none.inside).toBeCloseTo(21 * 0.45)
+    expect(none.outside).toBeCloseTo(21 * 0.45)
+    expect(none.text).toBeCloseTo(2.1)
+    // More than the page: each margin keeps its share of what the margins may take.
+    const over = pageGeometry(
+      page(
+        'paper = "a4"\nmargin_top = "90%"\nmargin_bottom = "30%"\nmargin_inside = "12cm"\nmargin_outside = "24cm"',
+      ),
+    )
+    expect(over.top).toBeCloseTo(29.7 * 0.9 * 0.75)
+    expect(over.bottom).toBeCloseTo(29.7 * 0.9 * 0.25)
+    expect(over.inside).toBeCloseTo((21 * 0.9) / 3)
+    expect(over.outside).toBeCloseTo((21 * 0.9 * 2) / 3)
+    expect(over.text).toBeCloseTo(2.1)
+  })
+
+  it('leaves margins alone that leave the text more than a tenth of the page', () => {
+    const g = pageGeometry(
+      page(
+        'paper = "a4"\nmargin_top = "44%"\nmargin_bottom = "44%"\nmargin_inside = "58%"\nmargin_outside = "30%"',
+      ),
+    )
+    expect(g.top).toBe(lengthIn('44%', 29.7, EM))
+    expect(g.bottom).toBe(lengthIn('44%', 29.7, EM))
+    expect(g.inside).toBe(lengthIn('58%', 21, EM))
+    expect(g.outside).toBe(lengthIn('30%', 21, EM))
+    expect(g.text).toBeCloseTo(21 * 0.12)
+  })
+
+  it("keeps half of the text's width for the columns: a gap that would take more is that half", () => {
+    const sides = 'paper = "a4"\nmargin_inside = "2cm"\nmargin_outside = "2cm"\ncolumns = "2"'
+    const whole = pageGeometry(page(`${sides}\ncolumn_gap = "100%"`))
+    expect(whole.text).toBeCloseTo(17)
+    expect(whole.gap).toBeCloseTo(8.5)
+    expect(whole.line).toBeCloseTo(4.25)
+    const three = pageGeometry(page(`${sides.replace('"2"', '"3"')}\ncolumn_gap = "12cm"`))
+    expect(three.gap).toBeCloseTo(17 / 4)
+    expect(three.line).toBeCloseTo(17 / 6)
+    // A gap that leaves the columns more is as it is written.
+    expect(pageGeometry(page(`${sides}\ncolumn_gap = "0.8cm"`)).gap).toBeCloseTo(0.8)
+  })
+
+  it('counts the notes beside the text with the margins that give way, and keeps the binding', () => {
+    const g = pageGeometry(
+      page(
+        'paper = "a4"\nmargin_inside = "30%"\nmargin_outside = "30%"',
+        '[element.footnote]\nplacement = "margin"\nmargin_width = "50%"\nmargin_gap = "10%"',
+      ),
+      '2.1cm',
+    )
+    // The margins and the notes ask for 120 % of the page; they may take 80 %, the binding 10 %.
+    expect(g.binding).toBe(2.1)
+    expect(g.inside).toBeCloseTo((21 * 0.3 * 2) / 3)
+    expect(g.outside).toBeCloseTo((21 * 0.3 * 2) / 3)
+    expect(g.notes).toBeCloseTo((21 * 0.6 * 2) / 3)
+    expect(g.text).toBeCloseTo(2.1)
   })
 })
 

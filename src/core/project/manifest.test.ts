@@ -8,6 +8,7 @@ import {
   titeleiLines,
 } from './manifest'
 import { patchItem } from './operations'
+import { QUOTE_STYLES } from '../typst/quoteStyle'
 
 const sample = `
 [project]
@@ -364,6 +365,66 @@ describe('proofing settings', () => {
       parseOk('[project]\nversion = 1\ntitle = "X"\n[proofing]\nlevel = "strict"\n').manifest
         .proofing.level,
     ).toBe('default')
+  })
+})
+
+describe('a choice of a later version under a name this version knows', () => {
+  const later = `[project]
+version = 1
+title = "X"
+
+[proofing]
+level = "strict"
+
+[footnotes]
+restart = "page"
+
+[quotes]
+style = "swiss-guillemets-2"
+
+[[export]]
+name = "PDF"
+template = "essay"
+marks = "margin"
+comments = "margin"
+facing = "spread"
+`
+  it('is read as the default and written back as it was', () => {
+    const { manifest } = parseOk(later)
+    expect(manifest.proofing.level).toBe('default')
+    expect(manifest.footnotes.restart).toBe('continuous')
+    expect(manifest.quotes.style).toBe('auto')
+    expect(manifest.exports[0]).toMatchObject({ marks: 'hide', comments: 'remove' })
+    expect(manifest.exports[0]!.facing).toBeUndefined()
+    const text = serializeManifest(manifest)
+    for (const line of [
+      'level = "strict"',
+      'restart = "page"',
+      'style = "swiss-guillemets-2"',
+      'marks = "margin"',
+      'comments = "margin"',
+      'facing = "spread"',
+    ])
+      expect(text).toContain(line)
+    // And again: nothing is doubled, nothing drifts.
+    expect(serializeManifest(parseOk(text).manifest)).toBe(text)
+  })
+
+  it('gives way to what the writer chooses', () => {
+    const { manifest } = parseOk(later)
+    manifest.proofing.level = 'picky'
+    manifest.footnotes.restart = 'chapter'
+    manifest.quotes.style = QUOTE_STYLES.find((style) => style !== 'auto')!
+    manifest.exports[0] = { ...manifest.exports[0]!, marks: 'show', facing: 'facing' }
+    const text = serializeManifest(manifest)
+    expect(text).toContain('level = "picky"')
+    expect(text).toContain('restart = "chapter"')
+    expect(text).toContain('marks = "show"')
+    expect(text).toContain('facing = "facing"')
+    for (const gone of ['strict', '"page"', 'swiss-guillemets-2', 'marks = "margin"', 'spread'])
+      expect(text).not.toContain(gone)
+    // What was not chosen anew stays.
+    expect(text).toContain('comments = "margin"')
   })
 })
 

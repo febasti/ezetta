@@ -80,6 +80,49 @@ describe('readSupplement', () => {
   })
 })
 
+describe('a word of one letter in the other case than a kind is spelled with', () => {
+  const words = (text: string) => ({ label: null, locator: null, suffix: `, ${text}` })
+
+  it('is words after the citation, unless a number follows it', () => {
+    expect(readSupplement('s. auch Anm. 3')).toEqual(words('s. auch Anm. 3'))
+    expect(readSupplement('s. dort')).toEqual(words('s. dort'))
+    expect(readSupplement('s. o.')).toEqual(words('s. o.'))
+    expect(readSupplement('s. d.')).toEqual(words('s. d.'))
+    expect(readSupplement('s. im Anhang')).toEqual(words('s. im Anhang'))
+    expect(readSupplement('z. B. S. 5')).toEqual(words('z. B. S. 5'))
+    expect(readSupplement('v. a. Kap. 3')).toEqual(words('v. a. Kap. 3'))
+    expect(readSupplement('v. Chr. verfasst')).toEqual(words('v. Chr. verfasst'))
+    expect(readSupplement('N. N.')).toEqual(words('N. N.'))
+  })
+
+  it('is the kind before a number, in digits or in Roman numerals', () => {
+    expect(readSupplement('s. 5')).toMatchObject({ label: 'page', word: 's.', locator: '5' })
+    expect(readSupplement('s. A-12')).toMatchObject({ label: 'page', locator: 'A-12' })
+    expect(readSupplement('P. xii')).toMatchObject({ label: 'page', locator: 'xii' })
+    expect(readSupplement('s. IX, dort mehr')).toMatchObject({
+      label: 'page',
+      locator: 'IX',
+      suffix: ', dort mehr',
+    })
+    expect(readSupplement('z. 3 f.')).toMatchObject({ label: 'line', locator: '3 f.' })
+  })
+
+  it('a word as its kind is spelled names the kind before anything', () => {
+    expect(readSupplement('S. Vorwort')).toMatchObject({ label: 'page', locator: 'Vorwort' })
+    expect(readSupplement('Kap. A')).toMatchObject({ label: 'chapter', locator: 'A' })
+    expect(readSupplement('Buch Λ')).toMatchObject({ label: 'book', locator: 'Λ' })
+    expect(readSupplement('Bl. A ij')).toMatchObject({ label: 'folio', locator: 'A ij' })
+    expect(readSupplement('S.')).toEqual(words('S.'))
+  })
+
+  it("words spelled with a numeral's letters are no place by themselves", () => {
+    expect(readSupplement('im Anhang')).toEqual(words('im Anhang'))
+    expect(readSupplement('d. h.')).toEqual(words('d. h.'))
+    expect(readSupplement('xii–xiv')).toMatchObject({ label: 'page', locator: 'xii–xiv' })
+    expect(readSupplement('IV')).toMatchObject({ label: 'page', locator: 'IV' })
+  })
+})
+
 describe('typedKind', () => {
   it('reads the kind a typed place begins with, and keeps the word as typed', () => {
     expect(typedKind('V. 3')).toEqual({ kind: 'verse', word: 'V.', rest: '3' })

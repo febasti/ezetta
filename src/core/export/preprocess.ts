@@ -1,5 +1,6 @@
 import type { Tree } from '@lezer/common'
 import { parseArgs, typstString } from '../typst/args'
+import { textMarks } from '../typst/asText'
 import { hasWords } from '../typst/captions'
 import type { SheetPlaces } from '../cite/marks'
 import { CITE_LABEL, CITED_LABEL, noteLabel } from '../cite/marks'
@@ -89,9 +90,15 @@ interface Edit {
 /** Comments the app writes itself (`/*#cite-needed*\/`, `/*#check: …*\/`), which are not for the reader. */
 const isMarker = (comment: string): boolean => /^\/\*\s*#/.test(comment)
 
-/** Text for the inside of a content block `[…]`: nothing in it may be read as markup. */
+/**
+ * Text for the inside of a content block `[…]`: nothing in it may be read as markup, also not what
+ * is markup only where a line begins (a heading's `=`, a list's `+`, the stop of `1.`).
+ */
 export const escapeContent = (text: string): string =>
-  text.replace(/[\\#[\]$*_@<>`~/"'-]/g, (c) => `\\${c}`)
+  text
+    .replace(/[\\#[\]$*_@<>`~/"'-]/g, (c) => `\\${c}`)
+    .replace(/^([ \t]*)([=+])/gm, '$1\\$2')
+    .replace(/^([ \t]*\d+)\./gm, '$1\\.')
 
 /** The text of a comment without its delimiters. */
 function commentText(raw: string): string {
@@ -311,6 +318,10 @@ export function preprocessSheet(
       insert: `"/${figure.path.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`,
     })
   }
+
+  // What is text in the editor is text in the document: an e-mail address is no reference, and
+  // an address with two slashes no comment.
+  for (const at of textMarks(parsed, text)) edits.push({ from: at, to: at, insert: '\\' })
 
   // A comment inside a note stays what it is, and an edit that overlaps an earlier one is dropped
   // (a reference inside a comment that became a footnote, a highlight mark inside a link).

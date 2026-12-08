@@ -10,7 +10,7 @@ import { syntaxTree } from '@codemirror/language'
 import { insideOpaque } from '@core/typst/edit'
 import type { IconName } from '../../editor/icons'
 import { i18n } from '../../i18n/i18n.svelte'
-import { isMac, shortcutLabel } from '../../lib/shortcut'
+import { keysText, shortcutText } from '../../lib/shortcutText'
 import type { Shortcut } from '../../lib/shortcut'
 import { editorCommands, runEditorCommand } from './editorCommands'
 import type { EditorCommandId } from './editorCommands'
@@ -231,16 +231,9 @@ function matchIn(label: string, query: string): readonly number[] {
   return at < 0 ? [] : [at, at + query.length]
 }
 
-/** Keys without Cmd or Ctrl, as the system writes them (⇧↩ on a Mac, Shift+Enter elsewhere). */
-function keysLabel(keys: Shortcut): string {
-  const enter = keys.key === 'Enter'
-  if (isMac()) return `${keys.alt ? '⌥' : ''}${keys.shift ? '⇧' : ''}${enter ? '↩' : keys.key}`
-  return `${keys.alt ? 'Alt+' : ''}${keys.shift ? 'Shift+' : ''}${keys.key}`
-}
-
 function completionOf(item: SlashItem, label: string): SlashCompletion {
   const shortcut = editorCommands.find((c) => c.id === item.command)?.shortcut
-  const detail = shortcut ? shortcutLabel(shortcut) : item.keys ? keysLabel(item.keys) : null
+  const detail = shortcut ? shortcutText(shortcut) : item.keys ? keysText(item.keys) : null
   return {
     label,
     ...(detail ? { detail } : {}),

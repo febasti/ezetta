@@ -1,4 +1,3 @@
-import { hasWords } from './captions'
 import type { SheetStats } from '../project/tree'
 import { scanAnnotations, toAnnotationTuple } from './annotations'
 import { scanFootnotes, summarizeFootnotes } from './footnotes'
@@ -88,7 +87,7 @@ export function analyzeSheet(text: string): SheetStats {
     footnotes: summary.count,
     footnotesAfterChapter: summary.afterLastChapter,
     figures: figures.filter((f) => f.numbered).length,
-    tables: tables.filter((t) => t.kind === 'figure' && hasWords(t.caption?.text)).length,
+    tables: tables.filter((t) => t.numbered).length,
     citations: cited.works,
     missingCitations: cited.missing,
     citationChecks: cited.checks,
@@ -203,7 +202,8 @@ function scanMarkup(
       i = skipBlockComment(src, i, to)
       continue
     }
-    if (ch === '/' && src[i + 1] === '/') {
+    // Two slashes after a colon are an address (`ftp://…`), as the parser reads them.
+    if (ch === '/' && src[i + 1] === '/' && src[i - 1] !== ':') {
       while (i < to && src[i] !== '\n') i += 1
       continue
     }

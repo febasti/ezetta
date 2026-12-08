@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, launchAt, MOD } from './helpers'
+import { createSandbox, launch, launchAt, MOD, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -293,6 +293,35 @@ test('a click on a marker or a card writes the note in its margin card, and edit
     await cards(page).nth(1).click()
     await expect(editing(page)).toHaveCount(1)
     await expect(editing(page).locator('.cm-content')).toContainText('Auswahlkriterien')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a link made in an open note is written into the note, and a tool with no place there does nothing', async () => {
+  const { app, page } = await open()
+  try {
+    await markers(page).nth(2).click()
+    await expect(editing(page).locator('.cm-content')).toHaveText('Kurz.')
+    // The window that asks for the address takes the focus: the link still lands in the note.
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.press(`${MOD}+Shift+k`)
+    const dialog = page.getByRole('dialog', { name: 'Hyperlink' })
+    await dialog.getByRole('textbox').fill('example.org/quelle')
+    await dialog.getByRole('textbox').press('Enter')
+    await expect.poll(read).toContain('#footnote[#link("https://example.org/quelle")[Kurz.]]')
+    // The note is open again, to go on writing.
+    await expect(editing(page)).toHaveCount(1)
+
+    // A heading, a figure or a formula has no place in a note: their keys and tools write nothing.
+    const before = await read()
+    await page.keyboard.press(`${MOD}+Alt+1`)
+    await page.keyboard.press(`${MOD}+Alt+b`)
+    await tool(page, 'Fußnote').click()
+    await page.keyboard.type('!')
+    await expect.poll(read).toContain('!]')
+    expect((await read()).replace('!]', ']')).toBe(before)
+    expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
   }

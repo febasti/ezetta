@@ -128,7 +128,7 @@ test('hides and names a button from its right click, also a disabled one', async
     await menuItem(page, 'Symbolleiste anpassen …').click()
     await expect(box(page, 'Vor anzeigen')).toBeChecked()
     for (const name of ['Zurück', 'Vor']) await expect(box(page, `${name} mit Name`)).toHaveCount(0)
-    for (const name of ['Gruppen', 'Abschnitte', 'Seitenleiste'])
+    for (const name of ['Gruppen', 'Blätter', 'Seitenleiste'])
       await expect(box(page, `${name} anzeigen`)).toHaveCount(0)
     await expect(box(page, 'Zurück anzeigen')).not.toBeChecked()
     await expect(box(page, 'Tabelle mit Name')).toBeChecked()

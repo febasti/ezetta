@@ -64,6 +64,14 @@
     version.kind === 'named' && version.name ? version.name : i18n.t(`history.kind.${version.kind}`)
 
   const sheets = $derived(history.files)
+  /** What cannot be read and is left out of the comparison: the first few by name, the rest counted. */
+  const unreadNote = $derived.by((): string => {
+    const named = history.unread.slice(0, 3)
+    const more = history.unread.length - named.length
+    return i18n.t('history.unread', {
+      paths: named.join(', ') + (more > 0 ? i18n.t('history.unreadMore', { count: more }) : ''),
+    })
+  })
   const size = (bytes: number): string =>
     bytes < 1024 * 1024
       ? `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -228,12 +236,18 @@
                   {/if}
                 </h3>
 
-                {#if sheets.length === 0 && history.newSince === 0}
+                {#if history.unread.length > 0}
+                  <p class="hint" role="note">{unreadNote}</p>
+                {/if}
+                {#if history.unknown}
+                  <p class="hint">{i18n.t('history.unknown')}</p>
+                {:else if sheets.length === 0 && history.newSince === 0}
                   <p class="hint">{i18n.t('history.noSheets')}</p>
                 {:else}
                   <div class="all">
                     <Button
                       disabled={history.busy ||
+                        history.unread.length > 0 ||
                         sheets.length + (history.removeNew ? history.newSince : 0) === 0}
                       onclick={() => void history.restoreAll()}
                     >

@@ -27,8 +27,17 @@ describe('safeEntryPath', () => {
   it('keeps ordinary relative names and refuses anything that could leave the folder', () => {
     expect(safeEntryPath('Projekt/content/a.typ')).toBe('Projekt/content/a.typ')
     expect(safeEntryPath('Projekt/')).toBe('Projekt/')
-    for (const bad of ['', '/etc/passwd', '../x', 'a/../../x', 'C:/x', 'a\\b', 'a/./b', 'a\u0000b'])
-      expect(safeEntryPath(bad)).toBeNull()
+    for (const bad of ['', '/etc/passwd', '../x', 'a/../../x', 'a/./b', 'a\u0000b'])
+      for (const platform of ['darwin', 'linux', 'win32'])
+        expect(safeEntryPath(bad, platform)).toBeNull()
+  })
+
+  it('takes a backslash and a colon for parts of a name, except on Windows', () => {
+    for (const name of ['P/a\\b.typ', 'A: Entwurf/project.toml', 'P/..\\..\\x']) {
+      expect(safeEntryPath(name, 'darwin')).toBe(name)
+      expect(safeEntryPath(name, 'linux')).toBe(name)
+      expect(safeEntryPath(name, 'win32')).toBeNull()
+    }
   })
 })
 

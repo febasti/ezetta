@@ -15,4 +15,4 @@ Unter „Symbolleiste“ bestimmst du, welche Knöpfe oben im Fenster stehen und
 
 Unter „Tastenkürzel“ steht jeder Befehl mit seiner Taste. Du kannst jede ändern: Klicke auf das Kürzel und drücke die neue Taste. Ist sie schon vergeben, sagt es dir das Fenster.
 
-„Projekt“ gilt nur für das geöffnete Projekt: die Literaturdateien, die Versionen und wohin es gesichert wird, und die Anführungszeichen, wenn sie nicht der Sprache folgen sollen. Und unter „Info“ stehen die Version, die Lizenz und die Lizenzen aller Programme und Schriften, die Ezetta mitbringt.
+„Projekt“ gilt nur für das geöffnete Projekt: die Bibliografiedateien, die Versionen und wohin es gesichert wird, und die Anführungszeichen, wenn sie nicht der Sprache folgen sollen. Und unter „Info“ stehen die Version, die Lizenz und die Lizenzen aller Programme und Schriften, die Ezetta mitbringt.

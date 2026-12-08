@@ -877,7 +877,7 @@ test('a literature file can be CSL data: its works are cited like any other, and
     await page.keyboard.press(`${MOD}+,`)
     const settings = page.getByRole('dialog', { name: 'Einstellungen' })
     await settings.getByRole('tab', { name: 'Projekt' }).click()
-    const files = settings.getByRole('list', { name: 'Literaturdateien' }).getByRole('listitem')
+    const files = settings.getByRole('list', { name: 'Bibliografiedateien' }).getByRole('listitem')
     await settings.getByRole('button', { name: 'Datei hinzufügen …' }).click()
     await expect(files).toHaveCount(2)
     await expect(files.nth(1)).toContainText('zotero-export.json')
@@ -919,7 +919,7 @@ test('the literature files are a list in the settings: one from outside the proj
     await page.keyboard.press(`${MOD}+,`)
     const settings = page.getByRole('dialog', { name: 'Einstellungen' })
     await settings.getByRole('tab', { name: 'Projekt' }).click()
-    const files = settings.getByRole('list', { name: 'Literaturdateien' }).getByRole('listitem')
+    const files = settings.getByRole('list', { name: 'Bibliografiedateien' }).getByRole('listitem')
     await expect(files).toHaveCount(1)
     await expect(files.first()).toContainText('library.bib')
     await expect(files.first()).toContainText('Im Projektordner')
@@ -955,7 +955,7 @@ test('the literature files are a list in the settings: one from outside the proj
     await expect(chips(page).nth(2)).toHaveText('(Neu 2025)')
     await expect(chips(page).first()).toHaveText('(Smith 1999)')
 
-    // The Literatur tab says which file the works come from, and when it is gone; the line leads
+    // The Bibliografie tab says which file the works come from, and when it is gone; the line leads
     // to the list, where the file can be pointed to again.
     await page
       .locator('.toolbar')
@@ -1064,7 +1064,7 @@ test(
     )
     try {
       await chips(page).nth(0).hover()
-      await expect(tip(page)).toContainText('„unknown1“ steht nicht in der Bibliographie')
+      await expect(tip(page)).toContainText('„unknown1“ steht nicht in der Bibliografie')
       await page.mouse.move(0, 0)
       await chips(page).nth(1).hover()
       await expect(tip(page)).toContainText('Eine Studie')
@@ -1072,7 +1072,7 @@ test(
       await page.mouse.move(0, 0)
       await chips(page).nth(2).hover()
       await expect(tip(page)).toContainText('Ein Buch')
-      await expect(tip(page)).toContainText('nur in der Bibliographie')
+      await expect(tip(page)).toContainText('nur in der Bibliografie')
     } finally {
       await app.close()
     }

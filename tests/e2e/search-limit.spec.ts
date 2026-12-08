@@ -107,9 +107,9 @@ test('an expression that runs away in another sheet is stopped, and what is type
     await replaceField(page).fill('H$1ses')
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
     const question = page.getByRole('alertdialog')
-    await expect(question).toContainText('5 Stellen in 4 Abschnitten ersetzen?')
+    await expect(question).toContainText('5 Stellen in 4 Blättern ersetzen?')
     await question.getByRole('button', { name: 'Alle ersetzen' }).click()
-    await expect(page.getByText('Ersetzt: 5 in 4 Abschnitten')).toBeVisible()
+    await expect(page.getByText('Ersetzt: 5 in 4 Blättern')).toBeVisible()
     await expect
       .poll(read('content/methoden/daten/interviews.typ'))
       .toBe(`Im Hauses wurde gefragt.\n\n${TRAP}\n`)

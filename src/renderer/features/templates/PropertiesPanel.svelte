@@ -12,6 +12,7 @@
     elementById,
     isModifier,
     isShown,
+    mayBeRelative,
   } from '@core/export/elements'
   import { COLOR_TOKENS, checkValue, paletteColors } from '@core/export/style'
   import { pageGeometry } from '@core/export/page'
@@ -331,13 +332,21 @@
       if (explicit(el, def.id)) void editor.set(el.id, def.id, INHERIT)
       return
     }
-    if (checkValue(def, text, el.id !== 'palette') === null) {
+    if (checkValue(def, text, el.id) === null) {
       editor.refused = key
       return
     }
     editor.refused = null
     void editor.set(el.id, def.id, def.type === 'text' ? text : text.trim())
   }
+
+  /** What a refused value is told. The examples name a percentage only where the length may be one. */
+  const refusedText = (el: ElementDef, id: string | undefined): string =>
+    i18n.t(
+      id !== undefined && PROPS[id]?.type === 'length' && !mayBeRelative(el.id, id)
+        ? 'templates.invalidAbsolute'
+        : 'templates.invalid',
+    )
 
   /** The colours of the palette, to show what a colour that names one looks like. */
   const palette = $derived(paletteColors(editor.resolved['palette'] ?? {}))
@@ -616,7 +625,7 @@
       </div>
     {/if}
     {#if editor.refused === key}
-      <p class="invalid" role="alert">{i18n.t('templates.invalid')}</p>
+      <p class="invalid" role="alert">{refusedText(element, id)}</p>
     {/if}
     {#if problemFor(element, id)}
       {@const problem = problemFor(element, id)!}
@@ -684,7 +693,12 @@
       {/if}
     </div>
     {#if line.props.some((id) => editor.refused === `${element.id}.${id}`)}
-      <p class="invalid" role="alert">{i18n.t('templates.invalid')}</p>
+      <p class="invalid" role="alert">
+        {refusedText(
+          element,
+          line.props.find((id) => editor.refused === `${element.id}.${id}`),
+        )}
+      </p>
     {/if}
     {#each line.props as id (id)}
       {#if problemFor(element, id)}

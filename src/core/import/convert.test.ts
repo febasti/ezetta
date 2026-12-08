@@ -329,6 +329,63 @@ describe('convertDocument', () => {
     expect(imageText(doc.images[2]!, null)).toBe('')
   })
 
+  it('keeps a star away from a slash, where the two would begin or end a comment', () => {
+    const strong = (...c: Inline[]): Inline => ({ t: 'Strong', c })
+    const doc = convert([
+      para(str('either/'), strong(str('or')), str(' und '), strong(str('a')), str('/b')),
+      para(strong(str('/pfad/')), str(' und a/'), { t: 'Span', c: [attr(), [str('/b')]] }),
+    ])
+    expect(filled(doc)[0]).toBe(
+      'either/#strong[or] und #strong[a]/b\n\n#strong[/pfad/] und a/\\/b\n',
+    )
+  })
+
+  it('ends an expression of code before a bracket or a field that follows it', () => {
+    const sup = (...c: Inline[]): Inline => ({ t: 'Superscript', c })
+    const note: Inline = { t: 'Note', c: [para(str('Anmerkung'))] }
+    const link: Inline = { t: 'Link', c: [attr(), [str('Seite')], ['https://example.org', '']] }
+    const doc = convert([
+      para(str('Ca'), sup(str('2+')), str('(aq)'), str(' und x'), sup(str('2')), str('.y')),
+      para(str('Wort'), note, str('(siehe dort)'), { t: 'Space' }, link, str('(alt)')),
+      para(str('klein'), image('c.png', [['height', '1em']]), str('(Bild)')),
+      // Text in parentheses after text in parentheses is text.
+      para(str('(a)'), str('(b)'), { t: 'Space' }, sup(str('2')), str(' (c)')),
+    ])
+    expect(filled(doc)[0]).toBe(
+      [
+        'Ca#super[2+];(aq) und x#super[2];.y',
+        'Wort#footnote[Anmerkung];(siehe dort) #link("https://example.org")[Seite];(alt)',
+        'klein#box(image("assets/c.png", height: 1em));(Bild)',
+        '(a)(b) #super[2] (c)',
+      ].join('\n\n') + '\n',
+    )
+  })
+
+  it('writes a picture that is a paragraph by itself as a block image', () => {
+    const doc = convert([
+      para(str('Davor.')),
+      para(image('a.png', [['width', '8cm']])),
+      para({ t: 'Space' }, image('b.png'), { t: 'SoftBreak' }),
+      para(str('Danach.')),
+    ])
+    expect(filled(doc)[0]).toBe(
+      [
+        'Davor.',
+        '#image("assets/a.png", width: 50%)',
+        '#image("assets/b.png", width: 75%)',
+        'Danach.',
+      ].join('\n\n') + '\n',
+    )
+    expect(doc.images.map((need) => [need.inline, need.alone])).toEqual([
+      [false, true],
+      [false, true],
+    ])
+    // A picture that could not be had leaves a frame in its place.
+    expect(imageText(doc.images[0]!, null)).toBe(
+      '#figure(\n  rect(width: 100%, height: 6cm),\n  caption: [],\n)',
+    )
+  })
+
   it('writes a table with its header, merged cells and caption', () => {
     const cell = (
       text: string,

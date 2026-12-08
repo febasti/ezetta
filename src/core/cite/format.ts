@@ -129,7 +129,8 @@ const LED_MARK = /\uE003 ?/g
 const LOOK_TAGS = /<\/?(?:i|b|sc|sup|sub)>/g
 /** The app's count of the footnotes is given to the processor from here on, to find it in its text. */
 const NOTE_BASE = 8_100_000
-const NOTE_NUMBER = /81\d{5}/g
+/** A number of that size standing for itself, not a part of a longer one (an address, a DOI). */
+const NOTE_NUMBER = /(?<!\d)81\d{5}(?!\d)/g
 
 const wrap =
   (code: string) =>
@@ -242,12 +243,19 @@ function joined(runs: readonly Run[]): Run[] {
   return out
 }
 
-/** The number of a footnote in a text becomes a piece of its own, which the template can count again. */
-function withNoteNumbers(runs: Run[]): Run[] {
+/**
+ * The number of a footnote in a citation's text becomes a piece of its own, which the template can
+ * count again. Only a number that was given to the processor (`handed`) is one: the same digits in
+ * a title or an address are the work's own and stay.
+ */
+function withNoteNumbers(runs: Run[], handed: ReadonlySet<number>): Run[] {
+  if (handed.size === 0) return runs
   return runs.flatMap((run) => {
+    if (run.url !== undefined) return [run]
     const out: Run[] = []
     let at = 0
     for (const match of run.t.matchAll(NOTE_NUMBER)) {
+      if (!handed.has(Number(match[0]))) continue
       const unit = Number(match[0]) - NOTE_BASE
       if (match.index > at) out.push({ ...run, t: run.t.slice(at, match.index) })
       out.push({ ...run, t: String(unit), ref: unit })
@@ -514,6 +522,8 @@ export function formatCitations(input: FormatInput): Formatted {
       ...(place && place.suffix !== '' ? { suffix: place.suffix } : {}),
     }
   }
+  /** The numbers of footnotes the processor was given, which its text can name again. */
+  const handed = new Set<number>()
   const requests: CitationData[] = input.cites.flatMap((cite, index) => {
     const planned = plan[index]!
     if (planned.own !== undefined || planned.full) {
@@ -522,6 +532,7 @@ export function formatCitations(input: FormatInput): Formatted {
       return []
     }
     const noteIndex = cite.inNote || makesNote(cite, index) ? NOTE_BASE + cite.unit : 0
+    if (noteIndex !== 0) handed.add(noteIndex)
     if (planned.passages)
       // Each passage and each stretch of works between two is a citation of its own in the same
       // place: the processor sees every work in its turn, and what it makes of a passage is not used.
@@ -601,7 +612,7 @@ export function formatCitations(input: FormatInput): Formatted {
     if (made && !asWritten) runs = capitalized(runs)
     return {
       lead: [],
-      runs: withNoteNumbers(joined(runs)),
+      runs: withNoteNumbers(joined(runs), handed),
       note: made,
       unit: cite.unit,
       work: null,
@@ -624,7 +635,7 @@ export function formatCitations(input: FormatInput): Formatted {
     const lead = planned.lead === undefined ? '' : made ? planned.lead : `${planned.lead} `
     return {
       lead: lead === '' ? [] : [{ t: lead }],
-      runs: withNoteNumbers(runs),
+      runs: withNoteNumbers(runs, handed),
       note: made,
       unit: cite.unit,
       work: null,
@@ -651,7 +662,8 @@ export function formatCitations(input: FormatInput): Formatted {
     const [params, texts] = list
     const all = texts.map((text, index) => ({
       key: String(params.entry_ids[index]?.[0] ?? ''),
-      runs: withNoteNumbers(runsOf(text.replace(/\s+$/, ''))),
+      // No style names a footnote in the list of works: its digits are the works' own.
+      runs: runsOf(text.replace(/\s+$/, '')),
     }))
     // A citation in the full form is its works as the list has them, without the list's number.
     whole = new Map(all.map((entry) => [entry.key, entry.runs]))

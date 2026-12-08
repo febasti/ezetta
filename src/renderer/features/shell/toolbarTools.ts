@@ -1,6 +1,7 @@
 import { nextHeadingStyle } from '@core/typst/edit'
 import { i18n } from '../../i18n/i18n.svelte'
-import { allCommands, shortcutLabel } from '../../lib/commands'
+import { allCommands } from '../../lib/commands'
+import { shortcutText } from '../../lib/shortcutText'
 import type { Shortcut } from '../../lib/commands'
 import { openDropdown } from '../../lib/menu.svelte'
 import type { MenuItem } from '../../lib/menu.svelte'
@@ -57,7 +58,7 @@ const command = (id: EditorCommandId) => editorCommands.find((c) => c.id === id)
 
 /** A name with the shortcut it has, for a tooltip. */
 const withShortcut = (label: string, shortcut: Shortcut | undefined): string =>
-  shortcut ? `${label} (${shortcutLabel(shortcut)})` : label
+  shortcut ? `${label} (${shortcutText(shortcut)})` : label
 
 /** What an editor command's tool has in common: its tooltip, its shortcut, and running it. */
 function text(id: EditorCommandId, icon: IconName, label: string, pressed?: boolean): Tool {

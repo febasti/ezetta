@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { cslLibrary } from './csl'
 import { latexToText, parseName } from './bibtex'
 import { readLibrary } from './library'
 
@@ -133,6 +134,18 @@ describe('a BibTeX file as the editor shows it', () => {
       etAl: false,
     })
     expect(get('smith2020').authors.map((a) => a.family)).toEqual(['Smith', 'Jones', 'Müller'])
+  })
+
+  it('reads a # in a quoted value as a character, and joins values with one outside', () => {
+    const { items } = cslLibrary(
+      '@string{jcp = "Journal of Physics"}\n@article{a, title = "T", journal = jcp # " B", url = "https://example.org/page#section", year = 2020}',
+      new Set(['a']),
+      'en',
+    )
+    expect(items[0]).toMatchObject({
+      URL: 'https://example.org/page#section',
+      'container-title': 'Journal of Physics B',
+    })
   })
 
   it('reads quoted values with commas, and the year from a date', () => {

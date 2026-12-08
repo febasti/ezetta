@@ -19,7 +19,7 @@ import { ZipError, commonTopFolder, extractZip, listZip } from './unzip'
 import type { BackupOutcome } from './backup'
 import { compareConflictCopy, findConflictCopies } from './conflictCopies'
 import type { ConflictCopy } from './conflictCopies'
-import { ProjectHistory } from './history'
+import { ProjectHistory, isFileError } from './history'
 import type { VersionEntry, VersionFile } from './history'
 import { prepareExample } from './exampleProject'
 import type { ExampleLanguage } from './exampleProject'
@@ -103,6 +103,8 @@ export class ProjectHost {
     /** Stops the backup that is running (the project is closing). */
     backupAbort: AbortController | null
     backupError: string | null
+    /** With the error `unreadable`: the folder or file of the project that cannot be read. */
+    backupErrorPath: string | null
     /** The other computers' newest backup, as the window was last told. */
     backupElsewhere: string
   } | null = null
@@ -242,7 +244,8 @@ export class ProjectHost {
       bytes = await readFile(source)
     } catch (cause) {
       if (cause instanceof IpcFailure) throw cause
-      throw new IpcFailure('io', `Cannot read ${basename(source)}`)
+      // The system's own message: it names the reason, which the page has a sentence for.
+      throw new IpcFailure('io', String(cause))
     }
     return unwrap(await session.addAsset(basename(source), bytes)).path
   }
@@ -292,7 +295,9 @@ export class ProjectHost {
       )
     } catch (cause) {
       this.deps.log('example project failed', cause)
-      throw new IpcFailure('io', 'The example project could not be prepared')
+      // A file error says its reason; anything else is the app's own fault.
+      if (isFileError(cause)) throw new IpcFailure('io', String(cause))
+      throw new IpcFailure('internal', 'The example project could not be prepared')
     }
     if (outcome.status === 'modified') return { status: 'modified' }
     return { status: 'opened', snapshot: await this.openPath(outcome.path) }
@@ -353,6 +358,22 @@ export class ProjectHost {
     }
   }
 
+  /**
+   * Takes a version the writer names. A version that is taken by itself and fails is tried again
+   * with the next one, and only the log says so; one the writer asked for is theirs to know of:
+   * the failure is the answer, with the system's reason.
+   */
+  async nameVersion(name: string): Promise<VersionEntry | null> {
+    const open = this.open_
+    if (!open || !open.session.historyEnabled()) return null
+    try {
+      return await open.history.snapshot('named', name)
+    } catch (cause) {
+      this.deps.log('version failed', cause)
+      throw new IpcFailure('io', cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+
   async versions(limit?: number): Promise<{ enabled: boolean; versions: VersionEntry[] }> {
     const open = this.open_
     if (!open) throw new IpcFailure('no_project', 'No project is open')
@@ -365,10 +386,32 @@ export class ProjectHost {
     }
   }
 
-  /** The files that are not the same now as in a version, and how many files are new since. */
-  async versionFiles(id: string): Promise<{ files: VersionFile[]; newSince: number }> {
-    const { files, newSince } = await this.historyOf().differences(id)
-    return { files, newSince: newSince.length }
+  /**
+   * The files that are not the same now as in a version, how many files are new since, and the
+   * folders and files that could not be read and so are not in the comparison (`unread`).
+   */
+  async versionFiles(
+    id: string,
+  ): Promise<{ files: VersionFile[]; newSince: number; unread: string[] }> {
+    const { files, newSince, unread } = await this.differences(this.historyOf(), id)
+    return { files, newSince: newSince.length, unread: unread.map((u) => u.path).sort() }
+  }
+
+  /**
+   * What is not the same now as in a version. While the project's own folder cannot be read there
+   * is no telling, and the answer is the system's reason, as for any file that fails.
+   */
+  private async differences(
+    history: ProjectHistory,
+    id: string,
+  ): ReturnType<ProjectHistory['differences']> {
+    try {
+      return await history.differences(id)
+    } catch (cause) {
+      if (!isFileError(cause)) throw cause
+      this.deps.log('the project could not be compared with a version', cause)
+      throw new IpcFailure('io', cause instanceof Error ? cause.message : String(cause))
+    }
   }
 
   /** A file in a version and as it is now: as text to compare, or only by size when it is not text. */
@@ -430,42 +473,70 @@ export class ProjectHost {
    * Brings the whole project back to a version: every file that is not the same now. With
    * `removeNew` the files that did not exist then go to the system trash; without it nothing is
    * removed. The state before is saved as a version first.
+   *
+   * It stops at the first file that cannot be written or moved to the trash, and that is an answer
+   * and not a failure: files are back by then, and the answer says how many are (`restored`,
+   * `removed`), how many are not (`notRestored`, `notRemoved`) and the system's reason. A file
+   * whose content the versions do not have (it may still be on its way from another computer)
+   * stays as it is and counts as not brought back.
    */
   async restoreAllFromVersion(
     id: string,
     removeNew: boolean,
-  ): Promise<{ snapshot: ProjectSnapshot; restored: number; removed: number }> {
+  ): Promise<{
+    snapshot: ProjectSnapshot
+    restored: number
+    removed: number
+    notRestored: number
+    notRemoved: number
+    reason: string | null
+  }> {
     const open = this.open_
     if (!open) throw new IpcFailure('no_project', 'No project is open')
     // The state before first: that version reads every file, so what differs is then told from
     // what the files hold and not from what was known of them.
     const saved = await this.takeStateBefore(open)
-    const { files, newSince } = await open.history.differences(id)
+    const { files, newSince, unread } = await this.differences(open.history, id)
+    // Not on a guess: what cannot be read may differ too, and the project would be the version
+    // only in part without a word of it.
+    if (unread.length > 0) {
+      const { cause } = unread[0]!
+      throw new IpcFailure('io', cause instanceof Error ? cause.message : String(cause))
+    }
+    const toRemove = removeNew ? newSince : []
     const fs = createRootedFs(open.root, this.deps.trashItem)
     const touched: string[] = []
+    let restored = 0
+    let removed = 0
+    let reason: string | null = null
     try {
       for (const file of files) {
         const bytes = await open.history.readBytes(id, file.path)
         if (bytes === null) continue
+        // Told to the session also when the write fails: the file may be in the trash by then.
+        touched.push(file.path)
         await this.keepReplaced(open, fs, file.path, saved)
         await fs.writeBytesAtomic(file.path, bytes)
-        touched.push(file.path)
+        restored += 1
       }
-      if (removeNew)
-        for (const path of newSince) {
-          await fs.trash(path)
-          touched.push(path)
-        }
+      for (const path of toRemove) {
+        touched.push(path)
+        await fs.trash(path)
+        removed += 1
+      }
     } catch (cause) {
-      // What was done is found by the watcher; the state before is a version, so nothing is lost.
-      if (touched.length > 0) await this.onDiskChange(open.session, touched)
-      throw new IpcFailure('io', String(cause))
+      // Nothing is lost: what was replaced is in the version taken before, or in the trash.
+      this.deps.log('bringing the project back to a version stopped partway', cause)
+      reason = cause instanceof Error ? cause.message : String(cause)
     }
     if (touched.length > 0) await this.onDiskChange(open.session, touched)
     return {
       snapshot: this.snapshot()!,
-      restored: touched.length - (removeNew ? newSince.length : 0),
-      removed: removeNew ? newSince.length : 0,
+      restored,
+      removed,
+      notRestored: files.length - restored,
+      notRemoved: toRemove.length - removed,
+      reason,
     }
   }
 
@@ -497,7 +568,7 @@ export class ProjectHost {
         await open.history.snapshot('named', versionName)
       } catch (cause) {
         this.deps.log('version failed', cause)
-        throw new IpcFailure('io', `No version could be saved before replacing: ${String(cause)}`)
+        throw new IpcFailure('version_failed', String(cause))
       }
     }
     const { replaced, failed, slow } = unwrap(
@@ -595,6 +666,7 @@ export class ProjectHost {
       backupJob: null,
       backupAbort: null,
       backupError: null,
+      backupErrorPath: null,
       backupElsewhere: 'null',
     }
     this.startVersions(this.open_)
@@ -636,7 +708,12 @@ export class ProjectHost {
       }
       const config = this.deps.settings.backupConfig(open.root)
       if (!config) return
-      const changed = (await open.backup.fingerprint()) !== config.lastFingerprint
+      // A project that cannot be read whole has no fingerprint. The backup that is due finds the
+      // same, makes nothing, and says so in its status: the check must not end here unseen.
+      const changed = await open.backup.fingerprint().then(
+        (print) => print !== config.lastFingerprint,
+        () => true,
+      )
       if (backupDue(config.lastAt, Date.now(), changed)) await this.runBackup(false)
     }
     const check = (): void =>
@@ -783,6 +860,7 @@ export class ProjectHost {
       lastFile: config?.lastFile ?? null,
       running: open.backupRunning,
       error: open.backupError,
+      errorPath: open.backupErrorPath,
       elsewhere: await open.backup.elsewhere(),
     }
   }
@@ -812,15 +890,18 @@ export class ProjectHost {
   ): Promise<BackupOutcome['status']> {
     open.backupRunning = true
     open.backupError = null
+    open.backupErrorPath = null
     const stop = new AbortController()
     open.backupAbort = stop
     await this.emitBackup()
     let status: BackupOutcome['status']
     try {
       // The store's files stay where they are while the backup copies them (no packing).
-      status = (await open.history.hold(() => open.backup.run({ force, signal: stop.signal })))
-        .status
-      if (status === 'unreachable') open.backupError = 'unreachable'
+      const outcome = await open.history.hold(() => open.backup.run({ force, signal: stop.signal }))
+      status = outcome.status
+      if (status === 'unreachable' || status === 'no_project' || status === 'unreadable')
+        open.backupError = status
+      if (outcome.status === 'unreadable') open.backupErrorPath = outcome.path
     } catch (cause) {
       status = 'unreachable'
       if (stop.signal.aborted) this.deps.log('the backup was stopped: the project is closing')
@@ -880,7 +961,11 @@ export class ProjectHost {
       return await this.openPath(target)
     } catch (cause) {
       if (cause instanceof IpcFailure) throw cause
-      if (cause instanceof ZipError) throw new IpcFailure('io', cause.message)
+      // What is wrong with the archive is for the log: the writer is told that it is no backup.
+      if (cause instanceof ZipError) {
+        this.deps.log('a backup could not be unpacked', cause)
+        throw new IpcFailure('not_a_backup', cause.message)
+      }
       throw new IpcFailure('io', String(cause))
     } finally {
       // Only the temporary folder this made a moment ago.
@@ -912,6 +997,7 @@ export class ProjectHost {
     if (!open) throw new IpcFailure('no_project', 'No project is open')
     await this.deps.settings.setBackupConfig(open.root, null)
     open.backupError = null
+    open.backupErrorPath = null
     await this.emitBackup()
   }
 

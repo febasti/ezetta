@@ -74,6 +74,7 @@ export type IpcErrorCode =
   | 'not_a_project'
   | 'already_a_project'
   | 'manifest_invalid'
+  | 'manifest_version'
   | 'invalid_name'
   | 'invalid_path'
   | 'invalid_move'
@@ -85,6 +86,10 @@ export type IpcErrorCode =
   | 'not_a_citation_style'
   | 'dependent_citation_style'
   | 'conflict'
+  | 'not_a_template'
+  | 'unknown_base'
+  | 'not_a_backup'
+  | 'version_failed'
   | 'io'
 
 export interface IpcError {
@@ -846,7 +851,14 @@ export const ipc = {
     files: defineInvoke(
       'history:files',
       z.object({ id: z.string().max(80) }).strict(),
-      z.object({ files: z.array(versionFileSchema), newSince: z.number() }).strict(),
+      z
+        .object({
+          files: z.array(versionFileSchema),
+          newSince: z.number(),
+          /** Folders and files of the project that cannot be read now: left out of the comparison. */
+          unread: z.array(z.string()),
+        })
+        .strict(),
     ),
     /** A file as it was in a version, and as it is now: for showing what a restore changes. Null where there is none; a file that is not text comes with its sizes only. */
     compare: defineInvoke(
@@ -874,11 +886,26 @@ export const ipc = {
       z.object({ id: z.string().max(80), path: relPath }).strict(),
       withSnapshot,
     ),
-    /** Brings every file back that is not the same now as in a version; with `removeNew`, files that did not exist then go to the trash. */
+    /**
+     * Brings every file back that is not the same now as in a version; with `removeNew`, files that
+     * did not exist then go to the trash. A restore that stops partway (a file cannot be written or
+     * moved to the trash) answers all the same, since files are back by then: `notRestored` and
+     * `notRemoved` count what it did not get to, and `reason` is the system's message for the file
+     * it stopped at. Both counts are zero when it ran through.
+     */
     restoreAll: defineInvoke(
       'history:restore-all',
       z.object({ id: z.string().max(80), removeNew: z.boolean() }).strict(),
-      z.object({ snapshot: snapshotSchema, restored: z.number(), removed: z.number() }).strict(),
+      z
+        .object({
+          snapshot: snapshotSchema,
+          restored: z.number(),
+          removed: z.number(),
+          notRestored: z.number(),
+          notRemoved: z.number(),
+          reason: z.string().nullable(),
+        })
+        .strict(),
     ),
     /** Turns the automatic versions on or off. */
     setEnabled: defineInvoke(

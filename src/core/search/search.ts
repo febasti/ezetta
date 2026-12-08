@@ -54,7 +54,9 @@ export function findMatches(
   const matches: TextMatch[] = []
   for (let m = regex.exec(text); m; m = regex.exec(text)) {
     if (m[0] === '') {
-      regex.lastIndex += 1
+      // On behind the character here, the whole of it: from the middle of a character of two
+      // units (an emoji, 𝔽) the expression steps back to its start, and would never get past it.
+      regex.lastIndex += (text.codePointAt(regex.lastIndex) ?? 0) > 0xffff ? 2 : 1
       continue
     }
     if (matches.length >= limit) return { matches, invalid: false, truncated: true }

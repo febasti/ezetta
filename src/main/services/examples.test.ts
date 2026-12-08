@@ -82,7 +82,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     /(„Symbolleiste“|"Toolbar")[\s\S]*(„Mehr“|"More")/,
   ],
   ['search and replace', /Umschalt\+Cmd\+R|Shift\+Cmd\+R/],
-  ['search across the project', /Treffer aller Abschnitte|matches of all sheets/],
+  ['search across the project', /Treffer aller Blätter|matches of all sheets/],
   ["the document's paper", /(Papier|paper) \(A4, A5, Letter/],
   ['the zoom and the sidebar of the preview', /(Vorschau|preview)[^\n]*(vergrößerst|zoom)/],
   [
@@ -123,7 +123,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     'the language of a code block, which colours it',
     /(Liste der Sprachen|list of languages)[\s\S]*```python\n/,
   ],
-  ['two sheets side by side, with the shortcut', /Cmd\+\\\\ /],
+  ['two sheets side by side, with the shortcut', /Cmd\+4 /],
   ['the export of a selection of sheets', /„Auswahl exportieren …“|"Export selection …"/],
   [
     'the export in other formats, with Pandoc',

@@ -14,6 +14,33 @@ const scan = (doc: string) => scanFootnotes(parseTypst(doc), doc)
 const texts = (doc: string): string[] =>
   findFootnotes(parseTypst(doc), doc).map((n) => doc.slice(n.contentFrom, n.contentTo))
 
+describe('a note in a caption', () => {
+  const texts = (doc: string): string[] =>
+    scanFootnotes(parseTypst(doc), doc).notes.map((note) =>
+      doc.slice(note.contentFrom, note.contentTo),
+    )
+
+  it('is a note of the sheet, in its place among the others: of a figure, a listing, a table', () => {
+    const figure =
+      'A#footnote[eins]\n\n#figure(\n  image("a.png"),\n  caption: [Bild#footnote[zwei]],\n) <fig-x>\n\nB#footnote[drei]'
+    expect(texts(figure)).toEqual(['eins', 'zwei', 'drei'])
+    const listing =
+      'A#footnote[eins]\n\n#figure(caption: [Code#footnote[zwei]])[\n```py\nx = 1\n```\n] <lst-x>\n\nB#footnote[drei]'
+    expect(texts(listing)).toEqual(['eins', 'zwei', 'drei'])
+    const table =
+      '#figure(\n  table(\n    columns: 2,\n    table.header[A#footnote[kopf]][B],\n    [a#footnote[zelle]], table.cell(colspan: 1)[b],\n  ),\n  caption: [Tab#footnote[titel]],\n) <tbl-x>\n\nC#footnote[danach]'
+    expect(texts(table)).toEqual(['kopf', 'zelle', 'titel', 'danach'])
+  })
+
+  it('counts the chapters before it, and is not found where a note is no note', () => {
+    const doc =
+      '= Eins\n\n#figure(image("a.png"), caption: [Bild#footnote[a]])\n\n= Zwei\n\n#figure(image("b.png"), caption: [Bild#footnote[b]])\n\n#image("a#footnote[nein].png")'
+    const { notes, chapters } = scanFootnotes(parseTypst(doc), doc)
+    expect(notes.map((note) => note.chapters)).toEqual([1, 2])
+    expect(chapters).toBe(2)
+  })
+})
+
 describe('findFootnotes', () => {
   it('finds notes with their extents and inner text', () => {
     const doc = 'Satz.#footnote[Eine Notiz.] Weiter.#footnote[Zwei]'

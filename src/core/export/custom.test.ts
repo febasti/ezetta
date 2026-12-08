@@ -189,6 +189,15 @@ describe('setValue', () => {
     expect(setValue({}, 'nope', 'size', '1em').ok).toBe(false)
     expect(setValue({}, 'body', 'width', '1em').ok).toBe(false)
     expect(setValue({}, 'body', 'size', '1em); #x(').ok).toBe(false)
+    // A percentage only where the engine reads a length as a share.
+    expect(setValue({}, 'body', 'size', '120%').ok).toBe(false)
+    expect(setValue({}, 'epigraph', 'width', '50%').ok).toBe(true)
+    // A style that holds one elsewhere is read without it, like any value that does not fit.
+    expect(
+      parseSets(
+        '[element.body]\nsize = "120%"\njustify = false\n[element.epigraph]\nwidth = "50%"',
+      ),
+    ).toEqual({ body: { justify: false }, epigraph: { width: '50%' } })
     expect(setValue({}, 'body', 'justify', 'yes').ok).toBe(false)
   })
 })

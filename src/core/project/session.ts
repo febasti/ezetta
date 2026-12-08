@@ -33,7 +33,7 @@ import { assetFileName, ASSETS_DIR, imageTypeOf, MAX_ASSET_BYTES } from './asset
 import { DEFAULT_BIBLIOGRAPHY, defaultManifest, parseManifest, serializeManifest } from './manifest'
 import { DATE_PATTERN, titeleiImage, titeleiLines } from './manifest'
 import type { Author, ItemSettings, Manifest, TiteleiFields } from './manifest'
-import { addEntry, moveEntry, patchItem, removeEntry, withOrder } from './operations'
+import { addEntry, moveEntry, patchItem, relinkEntry, removeEntry, withOrder } from './operations'
 import {
   basename,
   CONTENT_DIR,
@@ -85,6 +85,7 @@ export type OpErrorCode =
   | 'not_a_project'
   | 'already_a_project'
   | 'manifest_invalid'
+  | 'manifest_version'
   | 'invalid_name'
   | 'invalid_path'
   | 'invalid_move'
@@ -376,13 +377,11 @@ export class ProjectSession {
       return fail('io', String(cause))
     }
     const parsed = parseManifest(text)
-    if (!parsed.ok) {
-      const detail =
-        parsed.error.code === 'invalid_toml'
-          ? parsed.error.message
-          : `unsupported version ${String(parsed.error.version)}`
-      return fail('manifest_invalid', detail)
-    }
+    if (!parsed.ok)
+      return parsed.error.code === 'invalid_toml'
+        ? fail('manifest_invalid', parsed.error.message)
+        : // A project file of a later version: the message is the version alone.
+          fail('manifest_version', String(parsed.error.version))
     const session = new ProjectSession(fs, parsed.value.manifest)
     session.manifestWarnings = parsed.value.warnings
     await session.rescan(null)
@@ -1156,6 +1155,7 @@ export class ProjectSession {
   /** Forgets a manifest entry whose file or folder is gone ("Entfernen"). */
   async removeMissing(path: string): Promise<Outcome<null>> {
     return this.mutate(async () => {
+      if (!isSafeRelativePath(path) || path === '') return fail('invalid_path', path)
       if (this.nodeOnDisk(path)) return fail('invalid_move', 'The item exists on disk')
       this.manifest = removeEntry(this.withEffectiveOrder(), path)
       return ok(null)
@@ -1166,6 +1166,8 @@ export class ProjectSession {
    * the position and settings of the missing one. */
   async relink(missingPath: string, targetPath: string): Promise<Outcome<null>> {
     return this.mutate(async () => {
+      if (!isSafeRelativePath(missingPath) || missingPath === '')
+        return fail('invalid_path', missingPath)
       if (this.nodeOnDisk(missingPath)) return fail('invalid_move', 'The item exists on disk')
       if (!this.nodeOnDisk(targetPath)) return fail('not_found', targetPath)
       if (missingPath === targetPath) return fail('invalid_move', targetPath)
@@ -1173,7 +1175,7 @@ export class ProjectSession {
       const index = (own(base.order, dirname(missingPath)) ?? []).indexOf(basename(missingPath))
       // A manifest-only move: position, settings, and everything below follow to the new path.
       const samePlace = dirname(missingPath) === dirname(targetPath) && index >= 0
-      this.manifest = moveEntry(base, missingPath, targetPath, samePlace ? index : undefined)
+      this.manifest = relinkEntry(base, missingPath, targetPath, samePlace ? index : undefined)
       return ok(null)
     })
   }
@@ -1839,10 +1841,8 @@ export class ProjectSession {
     return this.serial(async () => {
       if (this.manifestProblem)
         return fail(
-          'manifest_invalid',
-          this.manifestProblem.problem === 'version'
-            ? `unsupported version ${this.manifestProblem.detail}`
-            : this.manifestProblem.detail,
+          this.manifestProblem.problem === 'version' ? 'manifest_version' : 'manifest_invalid',
+          this.manifestProblem.detail,
         )
       const before = this.manifest
       try {
@@ -1914,7 +1914,8 @@ export class ProjectSession {
   }
 
   private withEffectiveOrder(): Manifest {
-    return withOrder(this.manifest, this.reconciled().order)
+    const { order, items } = this.reconciled()
+    return withOrder(this.manifest, order, items)
   }
 
   private remember(path: string, content: string): SheetStats {

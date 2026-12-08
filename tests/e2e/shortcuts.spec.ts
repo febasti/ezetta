@@ -15,11 +15,12 @@ import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
 const MAC = process.platform === 'darwin'
-/** How the app writes a shortcut: ⌥⌘J on a Mac, Ctrl+Alt+J elsewhere. */
+const WINDOWS = process.platform === 'win32'
+/** How the app writes a shortcut: ⌥⌘J on a Mac, and elsewhere with the keys' German names, Strg+Alt+J. */
 const keys = (key: string, options: { alt?: boolean; shift?: boolean } = {}): string =>
   MAC
     ? `${options.alt ? '⌥' : ''}${options.shift ? '⇧' : ''}⌘${key}`
-    : `Ctrl+${options.alt ? 'Alt+' : ''}${options.shift ? 'Shift+' : ''}${key}`
+    : `Strg+${options.alt ? 'Alt+' : ''}${options.shift ? 'Umschalt+' : ''}${key}`
 
 let sandbox: Sandbox
 test.beforeEach(async () => {
@@ -60,6 +61,16 @@ test('lists the commands by kind with the shortcuts they come with, and a search
     await expect(shortcutOf(page, 'Wichtig (fett)')).toHaveText(keys('B'))
     await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText(keys('F', { alt: true }))
     await expect(shortcutOf(page, 'Einstellungen …')).toHaveText(keys(','))
+    await expect(shortcutOf(page, 'Zwei Blätter nebeneinander')).toHaveText(keys('4'))
+    // On Windows Ctrl and Alt are AltGr, which types a character with some keys: the commands
+    // that had such a key come with another one there.
+    const digit = WINDOWS ? { shift: true } : { alt: true }
+    await expect(shortcutOf(page, 'Absatz: Fließtext')).toHaveText(keys('0', digit))
+    await expect(shortcutOf(page, 'Absatz: Überschrift 2')).toHaveText(keys('2', digit))
+    await expect(shortcutOf(page, 'Absatz: Blockzitat')).toHaveText(keys('Q', digit))
+    await expect(shortcutOf(page, 'Formel einfügen')).toHaveText(
+      WINDOWS ? keys('4', { shift: true }) : keys('M', { alt: true }),
+    )
     // Commands without a shortcut can be given one.
     await expect(shortcutOf(page, 'Tabelle einfügen')).toHaveText('Kein Kürzel')
 
@@ -157,6 +168,14 @@ test('a combination another command has is taken over only when asked', async ()
 
     // Reset all: both are as they came.
     await openShortcuts(page)
+    // A reset of the footnote alone does not put two commands on one key: its default is the
+    // search's now, and gives way to it.
+    await row(page, 'Fußnote einfügen')
+      .getByRole('button', { name: /zurücksetzen/ })
+      .click()
+    await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText('Kein Kürzel')
+    await expect(shortcutOf(page, 'Suchen')).toHaveText(keys('F', { alt: true }))
+
     await dialog(page).getByRole('button', { name: 'Alle zurücksetzen' }).click()
     await expect(shortcutOf(page, 'Suchen')).toHaveText(keys('F'))
     await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText(keys('F', { alt: true }))

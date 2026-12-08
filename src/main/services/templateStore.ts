@@ -221,6 +221,19 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
   const folder = (id: string): string => join(deps.customDir, id)
 
   /**
+   * The ids a new template cannot have: those of the templates there are, and the name of
+   * everything in the folder of the writer's own. A folder the list does not show (a template whose
+   * base this version of the app lacks, one whose file cannot be read) is the writer's all the
+   * same: a new template of that name gets a folder of its own and never writes into that one.
+   */
+  const takenIds = async (templates: readonly Template[]): Promise<string[]> => [
+    ...templates.map((t) => t.info.id),
+    ...(await readdir(deps.customDir).catch(() => [] as string[])).map((name) =>
+      name.toLowerCase(),
+    ),
+  ]
+
+  /**
    * Makes the folder `project` (a template's starter, as the compiler or the writer left it) a
    * Typst template: the starter's main file is kept under its own name, the app proposes one for
    * the project, and the file that says what the folder is comes last, before the folder moves
@@ -244,10 +257,7 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     if (starter.name !== TYPST_STARTER_FILE)
       await rename(join(project, starter.name), join(project, TYPST_STARTER_FILE))
     await writeFileAtomic(join(project, TYPST_MAIN_FILE), proposeMain(starter.text))
-    const id = newTemplateId(
-      name,
-      (await all()).map((t) => t.info.id),
-    )
+    const id = newTemplateId(name, await takenIds(await all()))
     await writeFileAtomic(
       join(project, TYPST_TEMPLATE_FILE),
       typstTemplateToToml({ id, name, source }),
@@ -340,10 +350,7 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       const { template: source, all: templates } = await find(baseId)
       if (source.typst) {
         // A copy of a Typst template is its folder again, under another name.
-        const id = newTemplateId(
-          name,
-          templates.map((t) => t.info.id),
-        )
+        const id = newTemplateId(name, await takenIds(templates))
         const temp = join(deps.customDir, `.adding-${randomBytes(4).toString('hex')}`)
         try {
           await copyTree(source.typst.dir, temp)
@@ -360,10 +367,7 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       // A copy of a copy is a copy of the bundled template, with the values changed so far.
       const base = source.custom ? source.custom.base : source.info.id
       const overrides = source.custom?.overrides ?? {}
-      const id = newTemplateId(
-        name,
-        templates.map((t) => t.info.id),
-      )
+      const id = newTemplateId(name, await takenIds(templates))
       await mkdir(folder(id), { recursive: true })
       await writeFileAtomic(join(folder(id), 'style.toml'), setsToToml(overrides))
       await writeFileAtomic(
@@ -431,27 +435,21 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
         try {
           await extractZip(source, temp)
         } catch (cause) {
-          throw new IpcFailure(
-            'io',
-            cause instanceof ZipError ? cause.message : 'This is not a template file',
-          )
+          // Why the archive cannot be read is for the log: the writer is told that it is no
+          // template file.
+          throw new IpcFailure('not_a_template', cause instanceof ZipError ? cause.message : '')
         }
         const top = (await readdir(temp, { withFileTypes: true })).filter((e) => e.isDirectory())
         const unpacked = top.length === 1 ? join(temp, top[0]!.name) : temp
         const info = parseCustom(
           await readFile(join(unpacked, 'custom.toml'), 'utf8').catch(() => ''),
         )
-        if (!info) throw new IpcFailure('invalid_request', 'This is not a template file')
+        if (!info) throw new IpcFailure('not_a_template', 'No custom.toml that can be read')
         const templates = await all()
         if (!templates.some((t) => t.info.id === info.base && t.custom === null && !t.typst))
-          throw new IpcFailure(
-            'not_found',
-            `The template is based on "${info.base}", which this version of the app does not have`,
-          )
-        const id = newTemplateId(
-          info.name,
-          templates.map((t) => t.info.id),
-        )
+          // The message is the name of the template it is based on, which the writer is told.
+          throw new IpcFailure('unknown_base', info.base)
+        const id = newTemplateId(info.name, await takenIds(templates))
         await mkdir(folder(id), { recursive: true })
         // The values are read and written again, so only valid ones arrive.
         const sets = parseSets(await readFile(join(unpacked, 'style.toml'), 'utf8').catch(() => ''))

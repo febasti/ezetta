@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  exceptOnWindows,
   isReserved,
   parseShortcut,
   sameShortcut,
+  keysLabel,
   shortcutLabel,
   shortcutOf,
   toAccelerator,
@@ -61,6 +63,17 @@ describe('shortcutOf', () => {
     expect(altGr('f', 'KeyF')).toEqual({ key: 'f', alt: true })
   })
 
+  it('gives a command another default on Windows, where AltGr would take its key', () => {
+    const mac = { key: '2', alt: true }
+    const windows = { key: '2', shift: true }
+    expect(exceptOnWindows(mac, windows, false)).toEqual(mac)
+    expect(exceptOnWindows(mac, windows, true)).toEqual(windows)
+    // The key of the Windows default arrives: with Shift the place of the key decides.
+    expect(
+      shortcutOf(key({ key: '"', code: 'Digit2', ctrlKey: true, shiftKey: true }), false),
+    ).toEqual(windows)
+  })
+
   it('is no shortcut without Cmd, on a modifier alone, or on a named key', () => {
     expect(shortcutOf(key({ key: 'b', code: 'KeyB' }), true)).toBeNull()
     expect(shortcutOf(key({ key: 'Meta', code: 'MetaLeft', metaKey: true }), true)).toBeNull()
@@ -69,11 +82,47 @@ describe('shortcutOf', () => {
   })
 })
 
+describe('a letter under Shift or Option, on a keyboard that is not an English one', () => {
+  it('is the letter the key has: Z on a German keyboard, where an English one has Y', () => {
+    // Shift+Cmd and the key labelled Z, which sits where an English keyboard has its Y.
+    const shifted = key({ key: 'Z', code: 'KeyY', keyCode: 90, metaKey: true, shiftKey: true })
+    expect(shortcutOf(shifted, true)).toEqual({ key: 'z', shift: true })
+    // Option turns the typed character into another; the key is still Z.
+    const option = key({ key: 'Ω', code: 'KeyY', keyCode: 90, metaKey: true, altKey: true })
+    expect(shortcutOf(option, true)).toEqual({ key: 'z', alt: true })
+    // A on a French keyboard, in the place of Q.
+    const french = key({ key: 'A', code: 'KeyQ', keyCode: 65, ctrlKey: true, shiftKey: true })
+    expect(shortcutOf(french, false)).toEqual({ key: 'a', shift: true })
+  })
+
+  it('is no AltGr character on Windows only because the key sits elsewhere', () => {
+    const event = key({ key: 'z', code: 'KeyY', keyCode: 90, ctrlKey: true, altKey: true })
+    expect(shortcutOf(event, false)).toEqual({ key: 'z', alt: true })
+    // A character AltGr types is still text: @ on the German Q.
+    const at = key({ key: '@', code: 'KeyQ', keyCode: 81, ctrlKey: true, altKey: true })
+    expect(shortcutOf(at, false)).toBeNull()
+  })
+
+  it('goes by the place of the key where an event has no number for it', () => {
+    const event = key({ key: 'π', code: 'KeyP', metaKey: true, altKey: true })
+    expect(shortcutOf(event, true)).toEqual({ key: 'p', alt: true })
+  })
+})
+
 describe('shortcuts as text', () => {
   it('labels them for the Mac and for the other systems', () => {
     expect(shortcutLabel({ key: 'p', alt: true, shift: true }, true)).toBe('⌥⇧⌘P')
     expect(shortcutLabel({ key: ',' }, true)).toBe('⌘,')
     expect(shortcutLabel({ key: 'k', shift: true }, false)).toBe('Ctrl+Shift+K')
+  })
+
+  it('names the keys as a German keyboard does, where the system has no signs for them', () => {
+    expect(shortcutLabel({ key: 'k', shift: true }, false, true)).toBe('Strg+Umschalt+K')
+    expect(shortcutLabel({ key: 'j', alt: true }, false, true)).toBe('Strg+Alt+J')
+    expect(shortcutLabel({ key: 'k', shift: true }, true, true)).toBe('⇧⌘K')
+    expect(keysLabel({ key: 'Enter', shift: true }, false, true)).toBe('Umschalt+Enter')
+    expect(keysLabel({ key: 'Enter', shift: true }, false)).toBe('Shift+Enter')
+    expect(keysLabel({ key: 'Enter', shift: true }, true, true)).toBe('⇧↩')
   })
 
   it('writes them as an accelerator and as a CodeMirror key', () => {

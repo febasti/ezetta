@@ -1,5 +1,6 @@
 import { kindWord, LOCATOR_KINDS, readSupplement, wordsAfter } from './locator'
 import type { LocatorKind } from './locator'
+import { balanced } from '../typst/args'
 
 /**
  * A citation as it is composed in one line, the way a footnote is written: words, a work, its
@@ -129,9 +130,17 @@ export function placeUnder(word: string, place: string, language: string, whole 
 export const afterText = (supplement: string | null, whole = false): string =>
   whole ? '' : wordsAfter(readSupplement(supplement ?? ''))
 
+/**
+ * Words as they can stand in a citation's brackets. A square bracket without its partner would end
+ * the brackets early or never, so the citation could not be written and the words would be lost:
+ * it is a character the writer typed, and is written as one.
+ */
+const closedWords = (words: string): string =>
+  balanced(words) ? words : words.replace(/\\?[[\]]/g, (found) => `\\${found.slice(-1)}`)
+
 /** What the brackets hold, from the place as it is typed and the words after it; null for nothing. */
 export function composeSupplement(place: string, after: string): string | null {
-  const [p, a] = [place.trim(), after.trim()]
+  const [p, a] = [place.trim(), closedWords(after.trim())]
   if (p === '') return a === '' ? null : a
   if (a === '') return p
   return /^[(,;]/.test(a) ? `${p}${a.startsWith('(') ? ' ' : ''}${a}` : `${p}, ${a}`

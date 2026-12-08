@@ -1,4 +1,3 @@
-import { redo, undo } from '@codemirror/commands'
 import { WidgetType } from '@codemirror/view'
 import type { EditorView } from '@codemirror/view'
 import { balanced } from '@core/typst/args'
@@ -10,6 +9,7 @@ import type { CiteConfig } from './citeState'
 import { epigraphEndingAt, quoteClosingAt, quoteField } from './quoteState'
 import type { QuoteConfig } from './quoteState'
 import { sameData } from './sameData'
+import { historyKey, typedIn } from './fieldHistory'
 
 /**
  * How a quote's marks stand out: in the accent while the caret is in the quote (`current`), on the
@@ -284,16 +284,9 @@ export class EpigraphSource extends WidgetType {
       if (edit) view.dispatch({ changes: edit, userEvent: 'input.type' })
     })
     input.addEventListener('keydown', (event) => {
-      const mod = event.metaKey || event.ctrlKey
-      if (mod && event.key.toLowerCase() === 'z') {
-        // One undo history: the sheet's, not the field's own.
-        event.preventDefault()
-        if (event.shiftKey) redo(view)
-        else undo(view)
-      } else if (mod && event.key.toLowerCase() === 'y') {
-        event.preventDefault()
-        redo(view)
-      } else if (event.key === 'Enter' || event.key === 'Escape') {
+      // One undo history: the sheet's, not the field's own.
+      if (historyKey(event, view, input)) return
+      if (event.key === 'Enter' || event.key === 'Escape') {
         event.preventDefault()
         const found = quote()
         if (found) view.dispatch({ selection: { anchor: found.end }, scrollIntoView: true })
@@ -308,7 +301,7 @@ export class EpigraphSource extends WidgetType {
   override updateDOM(dom: HTMLElement): boolean {
     const input = dom.querySelector<HTMLInputElement>('.cm-epigraph-source-input')
     if (!input) return false
-    if (document.activeElement !== input && input.value !== this.text) {
+    if (!typedIn(input) && input.value !== this.text) {
       input.value = this.text
       input.removeAttribute('aria-invalid')
     }

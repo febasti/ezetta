@@ -28,22 +28,28 @@ function skipString(text: string, from: number, end: number): number {
   return -1
 }
 
-/** Index after the bracket group (`(`, `[`, or `{`) that starts at `from`, or -1. */
+/**
+ * Index after the bracket group (`(`, `[`, or `{`) that starts at `from`, or -1. Between `[` and `]`
+ * is text, and it is read as the parser reads it: a quotation mark (`3,5"`), a parenthesis and a
+ * brace are characters there, and only square brackets pair up. In `( … )` and `{ … }`, which are
+ * code, a quotation mark starts a string.
+ */
 export function skipGroup(text: string, from: number, end: number, depth = 0): number {
   if (depth > 100) return -1
-  const close = text[from] === '(' ? ')' : text[from] === '[' ? ']' : '}'
+  const content = text[from] === '['
+  const close = text[from] === '(' ? ')' : content ? ']' : '}'
   let i = from + 1
   while (i < end) {
     const c = text[i]!
     if (c === '\\') i += 2
-    else if (c === '"') {
+    else if (c === '"' && !content) {
       const next = skipString(text, i, end)
       if (next < 0) return -1
       i = next
     } else if (c === '`' || c === '$') {
       const found = text.indexOf(c, i + 1)
       i = found > 0 && found < end ? found + 1 : i + 1
-    } else if (c === '(' || c === '[' || c === '{') {
+    } else if (c === '[' || (!content && (c === '(' || c === '{'))) {
       const next = skipGroup(text, i, end, depth + 1)
       if (next < 0) return -1
       i = next

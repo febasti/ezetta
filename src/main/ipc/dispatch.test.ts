@@ -64,6 +64,21 @@ describe('dispatch', () => {
     )
     expect(result).toEqual({ ok: false, error: { code: 'internal', message: 'Internal error' } })
   })
+  it('passes a file error of the system on with its reason, and without its path', async () => {
+    const result = await dispatch(
+      def,
+      () => {
+        throw Object.assign(new Error("EACCES: permission denied, open '/Users/x/main.typ'"), {
+          code: 'EACCES',
+          syscall: 'open',
+          path: '/Users/x/main.typ',
+        })
+      },
+      { ...trusted, payload: { n: 1 } },
+      log,
+    )
+    expect(result).toEqual({ ok: false, error: { code: 'io', message: 'EACCES (open)' } })
+  })
   it('rejects a handler response that breaks the contract', async () => {
     const result = await dispatch(
       def,

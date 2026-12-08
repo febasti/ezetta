@@ -15,6 +15,28 @@ const pluralRules = (locale: Locale): Intl.PluralRules => {
   return found
 }
 
+const separators = new Map<Locale, { group: string; decimal: string }>()
+/**
+ * The number in a value that came formatted for the language ("1.000" is a thousand in German and
+ * one in English): the marks between its thousands go, and its decimal mark is a point.
+ */
+function numberIn(locale: Locale, value: string): number {
+  let marks = separators.get(locale)
+  if (!marks) {
+    const parts = new Intl.NumberFormat(locale).formatToParts(12345.6)
+    marks = {
+      group: parts.find((part) => part.type === 'group')?.value ?? '',
+      decimal: parts.find((part) => part.type === 'decimal')?.value ?? '.',
+    }
+    separators.set(locale, marks)
+  }
+  const digits = [...value]
+    .filter((char) => /[\d-]/.test(char) || char === marks.decimal)
+    .join('')
+    .replace(marks.decimal, '.')
+  return Number(digits)
+}
+
 /** The index after the brace that closes the one opened just before `from`. */
 function closing(text: string, from: number): number {
   let depth = 1
@@ -26,7 +48,7 @@ function closing(text: string, from: number): number {
 }
 
 /**
- * The form of a plural for a value: `one {# Abschnitt} other {# Abschnitte}`, with `=0 {…}` for an
+ * The form of a plural for a value: `one {# Blatt} other {# Blätter}`, with `=0 {…}` for an
  * exact number. The language's own rules choose (`Intl.PluralRules`); `#` is the value as given (it
  * may come formatted, "1.204": the rules see the number in it).
  */
@@ -39,7 +61,7 @@ function plural(locale: Locale, cases: string, value: string | number): string {
     forms.set(match[1]!, cases.slice(pattern.lastIndex, end - 1))
     pattern.lastIndex = end
   }
-  const n = typeof value === 'number' ? value : Number(String(value).replace(/[^\d,.-]/g, ''))
+  const n = typeof value === 'number' ? value : numberIn(locale, String(value))
   const form = forms.get(`=${n}`) ?? forms.get(pluralRules(locale).select(n)) ?? forms.get('other')
   return (form ?? '').replace(/#/g, String(value))
 }
@@ -66,7 +88,7 @@ function format(locale: Locale, text: string, params: Record<string, string | nu
 
 /**
  * Looks up a message and fills `{name}` placeholders. A count says its noun in the right form with
- * `{count, plural, one {# Abschnitt} other {# Abschnitte}}`.
+ * `{count, plural, one {# Blatt} other {# Blätter}}`.
  */
 export function translate(
   locale: Locale,

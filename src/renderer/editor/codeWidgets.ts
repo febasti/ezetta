@@ -1,4 +1,3 @@
-import { redo, undo } from '@codemirror/commands'
 import { WidgetType } from '@codemirror/view'
 import type { EditorView } from '@codemirror/view'
 import { balanced } from '@core/typst/args'
@@ -9,6 +8,7 @@ import type { FigureRole } from '@core/typst/figureLayout'
 import { CAPTION, paintCaption } from './caption'
 import { blockEndingAt, codeField, codeStartingAt } from './codeState'
 import type { CodeConfig } from './codeState'
+import { historyKey, typedIn } from './fieldHistory'
 
 /** Where the caret goes when a caption is left: behind the block, or to the end of its code. */
 function leave(view: EditorView, block: CodeBlock | undefined): void {
@@ -147,16 +147,9 @@ export class CodeCaption extends WidgetType {
         clear(block, false)
     })
     input.addEventListener('keydown', (event) => {
-      const mod = event.metaKey || event.ctrlKey
-      if (mod && event.key.toLowerCase() === 'z') {
-        // One undo history: the sheet's, not the field's own.
-        event.preventDefault()
-        if (event.shiftKey) redo(view)
-        else undo(view)
-      } else if (mod && event.key.toLowerCase() === 'y') {
-        event.preventDefault()
-        redo(view)
-      } else if (event.key === 'Enter' || event.key === 'Escape') {
+      // One undo history: the sheet's, not the field's own.
+      if (historyKey(event, view, input)) return
+      if (event.key === 'Enter' || event.key === 'Escape') {
         event.preventDefault()
         leave(view, here())
       } else if (event.key === 'Backspace' && input.value === '') {
@@ -183,7 +176,7 @@ export class CodeCaption extends WidgetType {
     if (text) text.textContent = this.text
     if (input) {
       input.placeholder = this.config.labels.captionPlaceholder
-      if (document.activeElement !== input && input.value !== this.source) {
+      if (!typedIn(input) && input.value !== this.source) {
         input.value = this.source
         input.removeAttribute('aria-invalid')
       }

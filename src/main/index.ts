@@ -531,6 +531,9 @@ void app.whenReady().then(async () => {
     const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
     void (window ? requestFlush(window) : Promise.resolve(true)).then((go) => {
       if (!go) return // the writer went back to the text: no quit
+      // Closing the project takes a moment (a last version) or seconds (a backup to a slow
+      // folder). The window goes first: what was typed into it now would not be written again.
+      if (window && !window.isDestroyed()) window.hide()
       void host.close().finally(() => {
         quitFlushed = true
         app.quit()

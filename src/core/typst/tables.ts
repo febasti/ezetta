@@ -1,7 +1,9 @@
 import type { Tree } from '@lezer/common'
 import { balanced, callIn, parseArgs, skipGroup } from './args'
+import { hasWords } from './captions'
 import { endWithLayout, layoutBehind } from './figureLayout'
 import type { FigureLayout } from './figureLayout'
+import { escapeMarkup } from './paste'
 
 /**
  * Tables: `#figure(table(columns: 3, table.header[A][B][C], [a], [b], [c]),
@@ -60,6 +62,12 @@ export interface Table {
   label: string | null
   /** The caption's text between its brackets, or null without one. */
   caption: { from: number; to: number; text: string } | null
+  /**
+   * A table in a figure whose caption has words: it is numbered, and a reference can point at it.
+   * A caption that is not a content block (a string, a call) is taken to have words, as the
+   * compiler prints it.
+   */
+  numbered: boolean
   columns: number
   align: Align[] | null
   /** How many rows at the top are the header (`table.header`); 0 without one. */
@@ -476,6 +484,7 @@ export function scanTables(tree: Tree, doc: string): Table[] {
           layout: null,
           label: null,
           caption: null,
+          numbered: false,
           ...shown(read),
           model: modelOf('bare', read, null, [], null),
         })
@@ -484,8 +493,10 @@ export function scanTables(tree: Tree, doc: string): Table[] {
       // A figure around a table: the table, a caption, and arguments it does not know.
       let inner: ReadTable | null = null
       let caption: Table['caption'] = null
+      let otherCaption = false
       const figureExtra: string[] = []
       for (const arg of parseArgs(doc, argsNode.from, argsNode.to - 1)) {
+        if (arg.name === 'caption') otherCaption = true
         if (arg.name === null) {
           const read: ReadTable | null = inner ? null : readTable(doc, arg.valueFrom, arg.valueTo)
           if (!read) return false // not a figure around a table the grid can hold (an image, say)
@@ -512,6 +523,7 @@ export function scanTables(tree: Tree, doc: string): Table[] {
         layout: layoutBehind(doc, node.to),
         label: label ? label[1]! : null,
         caption,
+        numbered: caption ? hasWords(caption.text) : otherCaption,
         ...shown(inner),
         model: modelOf(
           'figure',
@@ -1078,6 +1090,9 @@ export function setCaption(model: TableModel, caption: string | null): TableMode
   next.caption = caption && caption.trim() !== '' ? caption : null
   // A caption makes a bare table a figure, so that it is numbered.
   if (next.caption && next.kind === 'bare') next.kind = 'figure'
+  // It takes the place of a caption written in another form (a string, a call), which is kept
+  // with the arguments the grid does not know: a figure has one caption.
+  if (next.caption) next.figureExtra = next.figureExtra.filter((arg) => !/^caption\s*:/.test(arg))
   return next
 }
 
@@ -1121,11 +1136,19 @@ export function pasteGrid(
   return tidy(next)
 }
 
-/** Rows of cells from copied text: lines, and tab-separated cells. Null for a single piece of text. */
-export function parseGrid(text: string): string[][] | null {
+/**
+ * Rows of cells from copied text: lines, and tab-separated cells. Null for a single piece of text.
+ * The cells are text from another program, a spreadsheet as a rule: what would be markup in them is
+ * escaped (`$1,200`, `0.05*`, `name@example.com`, `x]`), so the table prints what was copied.
+ * `source` says that they are cells copied from one of the app's own tables, which are markup
+ * already and stay as they are.
+ */
+export function parseGrid(text: string, source = false): string[][] | null {
   const lines = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n')
   if (lines.length === 1 && !lines[0]!.includes('\t')) return null
-  return lines.map((line) => line.split('\t').map((cell) => cell.trim()))
+  return lines.map((line) =>
+    line.split('\t').map((cell) => (source ? cell.trim() : escapeMarkup(cell.trim(), true))),
+  )
 }
 
 /**

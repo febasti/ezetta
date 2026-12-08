@@ -51,12 +51,12 @@ test('a sheet opens beside the one being written, read-only, and closes again', 
     await page.keyboard.type(' Mehr.')
     await expect.poll(read(DESIGN)).toContain('Das Design der Studie. Mehr.')
     expect(await read(AUSWERTUNG)()).not.toContain('Mehr.')
-    // The close button, and the command (Cmd+\) opens and closes it.
+    // The close button, and the command (Cmd+4) opens and closes it.
     await side(page).getByRole('button', { name: 'Nebenansicht schließen' }).click()
     await expect(side(page)).toHaveCount(0)
-    await page.keyboard.press(`${MOD}+Backslash`)
+    await page.keyboard.press(`${MOD}+4`)
     await expect(side(page)).toContainText('Design') // the editor's own sheet, a second time
-    await page.keyboard.press(`${MOD}+Backslash`)
+    await page.keyboard.press(`${MOD}+4`)
     await expect(side(page)).toHaveCount(0)
   } finally {
     await app.close()
@@ -131,7 +131,7 @@ test('a sheet changed on disk while it was read comes back as the file holds it,
 test('the same sheet in both panes: the read-only one follows the typing', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
   try {
-    await page.keyboard.press(`${MOD}+Backslash`)
+    await page.keyboard.press(`${MOD}+4`)
     await expect(side(page)).toContainText('Das Design der Studie.')
     await writing(page).getByText('Das Design der Studie.').click()
     await page.keyboard.press('End')

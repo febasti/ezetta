@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import {
   BACKUP_NOTES_DIR,
@@ -8,6 +8,7 @@ import {
   readBackupName,
 } from '@core/history/backup'
 import type { BackupFile } from '@core/history/backup'
+import { MANIFEST_FILE } from '@core/project/paths'
 import { isInside } from '../security/paths'
 import type { BackupConfig } from './settings'
 import { isCompressedAlready, writeZip } from './zip'
@@ -20,6 +21,41 @@ export type BackupOutcome =
   | { status: 'no_folder' }
   /** The folder is not there (a drive that is not plugged in) or cannot be written to. */
   | { status: 'unreachable' }
+  /** The project's own folder cannot be read, or has no project file: there is nothing to save. */
+  | { status: 'no_project' }
+  /**
+   * A folder or a file inside the project is there and cannot be read (`path`, from the project's
+   * folder): no backup is made, since one without it would pass for a backup of the whole project.
+   */
+  | { status: 'unreadable'; path: string }
+
+/**
+ * A folder or a file of the project that is there and cannot be read: no permission, a disk that
+ * fails. `path` is its place in the project, empty for the project's own folder.
+ */
+export class UnreadableError extends Error {
+  constructor(
+    readonly path: string,
+    cause: unknown,
+  ) {
+    super(`${path || 'the project folder'} cannot be read`, { cause })
+  }
+}
+
+/**
+ * What a look at `path` in the project gives, or null for a folder or file that is no longer there
+ * (it was removed while the project was read). Anything else that keeps it from being read is
+ * raised: left out without a word, its files would be missing from the backup.
+ */
+async function unlessGone<T>(path: string, look: Promise<T>): Promise<T | null> {
+  try {
+    return await look
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
+    throw new UnreadableError(path, cause)
+  }
+}
 
 export interface BackupDeps {
   root: string
@@ -63,6 +99,16 @@ const SKIPPED_TOP_LEVEL = new Set(['_build', 'node_modules'])
  * that no other computer writes; the notes are no part of a backup and do not count as a change
  * of the project.
  */
+/** Has the system write a file (or, where it can, a folder's list of names) to the disk. */
+async function flushed(path: string): Promise<void> {
+  const handle = await open(path, 'r')
+  try {
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+}
+
 export class ProjectBackup {
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -95,14 +141,19 @@ export class ProjectBackup {
     return null
   }
 
-  /** The files to put in a backup, with their names inside the archive. */
+  /**
+   * The files to put in a backup, with their names inside the archive. All of them or none: a
+   * folder or file that cannot be read ends the walk with an `UnreadableError`.
+   */
   private async entries(): Promise<ZipEntry[]> {
     const top = basename(resolve(this.deps.root))
     const out: ZipEntry[] = []
     const walk = async (dir: string): Promise<void> => {
-      const entries = await readdir(join(this.deps.root, ...(dir ? dir.split('/') : [])), {
-        withFileTypes: true,
-      }).catch(() => [])
+      const entries =
+        (await unlessGone(
+          dir,
+          readdir(join(this.deps.root, ...(dir ? dir.split('/') : [])), { withFileTypes: true }),
+        )) ?? []
       for (const entry of entries) {
         const path = dir ? `${dir}/${entry.name}` : entry.name
         if (!dir && SKIPPED_TOP_LEVEL.has(entry.name)) continue
@@ -111,7 +162,7 @@ export class ProjectBackup {
         if (entry.isDirectory()) await walk(path)
         else if (entry.isFile()) {
           const abs = join(this.deps.root, ...path.split('/'))
-          const info = await stat(abs).catch(() => null)
+          const info = await unlessGone(path, stat(abs))
           if (info) {
             const name = `${top}/${path}`
             // Compressing an image or a stored git object again only costs time.
@@ -130,7 +181,18 @@ export class ProjectBackup {
     return out.sort((a, b) => a.name.localeCompare(b.name))
   }
 
-  /** What the project looks like: its files with their sizes and times. Equal while nothing changed. */
+  /** True while the project's folder can be read and holds its project file. */
+  private projectThere(): Promise<boolean> {
+    return stat(join(this.deps.root, MANIFEST_FILE)).then(
+      (info) => info.isFile(),
+      () => false,
+    )
+  }
+
+  /**
+   * What the project looks like: its files with their sizes and times. Equal while nothing changed.
+   * Fails with an `UnreadableError` while a folder or file of the project cannot be read.
+   */
   async fingerprint(): Promise<string> {
     const hash = createHash('sha1')
     for (const entry of await this.entries()) {
@@ -175,12 +237,18 @@ export class ProjectBackup {
     return files.sort((a, b) => b.time - a.time)
   }
 
-  /** Makes a backup now. Unless `force`, nothing is made while nothing changed since the last one. */
+  /**
+   * Makes a backup now. Unless `force`, nothing is made while nothing changed since the last one,
+   * and nothing at all while a part of the project cannot be read: the outcome says which.
+   */
   run(options: { force?: boolean; signal?: AbortSignal } = {}): Promise<BackupOutcome> {
-    return this.serial(async () => {
+    return this.serial<BackupOutcome>(async () => {
       const config = this.deps.config()
       if (!config) return { status: 'no_folder' }
       if ((await this.folderProblem(config.folder)) !== null) return { status: 'unreachable' }
+      // A project whose folder is gone (a drive unplugged, a folder moved) reads as no files at
+      // all. An archive of that would be the newest backup, and count when the old ones are thinned.
+      if (!(await this.projectThere())) return { status: 'no_project' }
       await this.sweep(config.folder)
       const fingerprint = await this.fingerprint()
       if (!options.force && fingerprint === config.lastFingerprint) return { status: 'unchanged' }
@@ -191,7 +259,11 @@ export class ProjectBackup {
       const temp = join(config.folder, `.${name}.tmp`)
       try {
         await writeZip(temp, await this.entries(), options.signal)
+        // On the disk before it gets its name: older backups are thinned out right after, and an
+        // archive that only the system's cache holds is cut short when a stick is pulled.
+        await flushed(temp)
         await renameRetrying(temp, target)
+        await flushed(config.folder).catch(() => undefined)
       } catch (cause) {
         await unlink(temp).catch(() => undefined)
         throw cause
@@ -206,6 +278,12 @@ export class ProjectBackup {
       await this.leaveNote(time)
       await this.thin(time)
       return { status: 'done', file: name }
+    }).catch((cause: unknown) => {
+      if (!(cause instanceof UnreadableError)) throw cause
+      this.deps.log?.('no backup was made', cause)
+      return cause.path === ''
+        ? { status: 'no_project' }
+        : { status: 'unreadable', path: cause.path }
     })
   }
 

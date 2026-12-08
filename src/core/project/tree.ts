@@ -139,9 +139,74 @@ export type Warning =
 
 export interface Reconciled {
   root: GroupNode
-  /** The effective order of every folder: manifest order, missing entries kept, new items appended. */
+  /**
+   * The effective order of every folder: manifest order, missing entries kept, new items appended.
+   * A folder that is not on disk keeps the list the manifest has for it: when the folder is back
+   * (a synced folder that arrives after the project file, a drive plugged in again), so is its order.
+   */
   order: Record<string, string[]>
+  /** The settings of the manifest under the paths of the tree (see `spelledAsOnDisk`). */
+  items: Manifest['items']
   warnings: Warning[]
+}
+
+/** The names the manifest's keys have in each folder: the first step below it of every key. */
+function writtenNames(
+  order: Record<string, string[]>,
+  items: Manifest['items'],
+): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>()
+  for (const key of [...Object.keys(items), ...Object.keys(order)]) {
+    let folder = ''
+    for (const step of key.split('/')) {
+      if (step === '') break
+      let names = out.get(folder)
+      if (!names) out.set(folder, (names = new Set()))
+      names.add(step)
+      folder = join(folder, step)
+    }
+  }
+  return out
+}
+
+/**
+ * The manifest's two tables with every path spelled as the disk spells it. A folder or sheet whose
+ * name on disk differs from the manifest's only in case or in the form of its accents (renamed in
+ * the file manager, or kept by a disk that stores names decomposed) is still that entry: its place,
+ * its settings and the order lists below it follow to the spelling on disk. A name the manifest
+ * also has in the disk's own spelling is left alone: those are two entries.
+ */
+function spelledAsOnDisk(
+  manifest: Manifest,
+  disk: DiskDir,
+): { order: Record<string, string[]>; items: Manifest['items'] } {
+  let order = manifest.order
+  let items = manifest.items
+  let written = writtenNames(order, items)
+  const walk = (folder: string, dir: DiskDir): void => {
+    const onDisk = new Set([...dir.dirs.keys(), ...dir.files])
+    const byKey = new Map([...onDisk].map((name) => [nameKey(name), name]))
+    const names = new Set([...(own(order, folder) ?? []), ...(written.get(folder) ?? [])])
+    const taken = new Set<string>()
+    for (const name of names) {
+      if (onDisk.has(name)) continue
+      const actual = byKey.get(nameKey(name))
+      if (actual === undefined || names.has(actual) || taken.has(actual)) continue
+      taken.add(actual)
+      const list = own(order, folder)
+      ;({ order, items } = rewriteKeys(order, items, join(folder, name), join(folder, actual)))
+      if (list)
+        put(
+          order,
+          folder,
+          list.map((entry) => (entry === name ? actual : entry)),
+        )
+      written = writtenNames(order, items)
+    }
+    for (const [name, child] of dir.dirs) walk(join(folder, name), child)
+  }
+  walk('', disk)
+  return { order, items }
 }
 
 /**
@@ -156,6 +221,7 @@ export function reconcile(
 ): Reconciled {
   const order: Record<string, string[]> = {}
   const warnings: Warning[] = []
+  const spelled = spelledAsOnDisk(manifest, disk)
 
   const build = (folder: string, dir: DiskDir | null, parentInExport: boolean): GroupNode => {
     const onDisk = new Map<string, 'dir' | 'file'>()
@@ -164,7 +230,7 @@ export function reconcile(
       if (!(folder === '' && name === MATERIAL)) onDisk.set(name, 'dir')
     for (const name of dir?.files ?? []) onDisk.set(name, 'file')
 
-    const listed = own(manifest.order, folder) ?? []
+    const listed = own(spelled.order, folder) ?? []
     const diskByKey = new Map([...onDisk.keys()].map((name) => [nameKey(name), name]))
     const seen = new Set<string>()
     const entries: string[] = []
@@ -185,7 +251,7 @@ export function reconcile(
     const known = new Set(entries.map(nameKey))
     const prefix = folder === '' ? '' : `${folder}/`
     const orphans = new Set<string>()
-    for (const key of [...Object.keys(manifest.items), ...Object.keys(manifest.order)]) {
+    for (const key of [...Object.keys(spelled.items), ...Object.keys(spelled.order)]) {
       if (key === '' || !key.startsWith(prefix)) continue
       const first = key.slice(prefix.length).split('/')[0] ?? ''
       if (folder === '' && (first === MATERIAL || first === TITELEI)) continue
@@ -203,7 +269,7 @@ export function reconcile(
     for (const name of entries) {
       const path = join(folder, name)
       const kind = onDisk.get(name)
-      const settings = own(manifest.items, path) ?? {}
+      const settings = own(spelled.items, path) ?? {}
       const exported = settings.export !== false
       const inExport = parentInExport && exported
       if (kind === 'dir') {
@@ -257,7 +323,11 @@ export function reconcile(
     }
   }
 
-  return { root: build('', disk, true), order, warnings }
+  const root = build('', disk, true)
+  // A folder that is not on disk has no order of its own here. What the manifest lists for it stays.
+  for (const [folder, entries] of Object.entries(spelled.order))
+    if (!Object.hasOwn(order, folder)) put(order, folder, entries)
+  return { root, order, items: spelled.items, warnings }
 }
 
 /** Sheets in export order: depth first, skipping excluded items and everything inside them. */
@@ -383,17 +453,17 @@ export function rewriteKeys(
   from: string,
   to: string,
 ): { order: Record<string, string[]>; items: Manifest['items'] } {
+  // What stands at the new path already gives way to what moves there, whichever the table has first.
+  const moves = (key: string): boolean => key !== '' && isSameOrBelow(key, from)
   const newOrder: Record<string, string[]> = {}
-  for (const [folder, entries] of Object.entries(order)) {
-    put(
-      newOrder,
-      isSameOrBelow(folder, from) && folder !== '' ? rebase(folder, from, to) : folder,
-      entries,
-    )
-  }
+  for (const [folder, entries] of Object.entries(order))
+    if (!moves(folder)) put(newOrder, folder, entries)
+  for (const [folder, entries] of Object.entries(order))
+    if (moves(folder)) put(newOrder, rebase(folder, from, to), entries)
   const newItems: Manifest['items'] = {}
-  for (const [path, settings] of Object.entries(items)) {
-    put(newItems, isSameOrBelow(path, from) ? rebase(path, from, to) : path, settings)
-  }
+  for (const [path, settings] of Object.entries(items))
+    if (!moves(path)) put(newItems, path, settings)
+  for (const [path, settings] of Object.entries(items))
+    if (moves(path)) put(newItems, rebase(path, from, to), settings)
   return { order: newOrder, items: newItems }
 }

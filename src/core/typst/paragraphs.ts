@@ -115,6 +115,8 @@ export function joinBackward(input: EditInput): EditResult | null {
   if (!gap || !blankLine(gap.text)) return null
   const above = lineBefore(doc, gap.from)
   if (!above || !joinable(tree, doc, above, line)) return null
+  const label = headingLabel(tree, doc, above)
+  if (label) return joinBeforeLabel(doc, label, line)
   return { changes: [{ from: above.to, to: from, insert: '' }], ...caretAt(above.to) }
 }
 
@@ -123,12 +125,40 @@ export function joinForward(input: EditInput): EditResult | null {
   const { doc, tree, from, to } = input
   if (from !== to || insideOpaque(tree, from)) return null
   const line = lineAt(doc, from)
-  if (from !== line.to || blankLine(line.text)) return null
+  const label = headingLabel(tree, doc, line)
+  // The end of a heading's words is in front of its label.
+  if ((from !== line.to && from !== label?.from) || blankLine(line.text)) return null
   const gap = lineAfter(doc, line.to)
   if (!gap || !blankLine(gap.text)) return null
   const below = lineAfter(doc, gap.to)
   if (!below || !joinable(tree, doc, line, below)) return null
+  if (label) return joinBeforeLabel(doc, label, below)
   return { changes: [{ from, to: below.from, insert: '' }], ...caretAt(from) }
+}
+
+/**
+ * The label that ends a heading's line, with the spaces before it: `= Titel <sec-…>`. A paragraph
+ * that joins the heading goes in front of it: behind it the label would be the words' and no
+ * longer the heading's, and every reference to the heading would point at nothing.
+ */
+function headingLabel(tree: Tree, doc: string, line: Line): { from: number; to: number } | null {
+  if (!/^\s*=+ /.test(line.text)) return null
+  const end = line.from + line.text.trimEnd().length
+  const node = tree.resolveInner(end, -1)
+  if (node.name !== 'Label' || node.to !== end || node.parent?.name !== 'Heading') return null
+  let from = node.from
+  while (from > line.from && (doc[from - 1] === ' ' || doc[from - 1] === '\t')) from -= 1
+  return { from, to: line.to }
+}
+
+/** Joins the line `lower` to a heading in front of the heading's label; the caret is between the two. */
+function joinBeforeLabel(
+  doc: string,
+  label: { from: number; to: number },
+  lower: Line,
+): EditResult {
+  const insert = lower.text + doc.slice(label.from, label.to)
+  return { changes: [{ from: label.from, to: lower.to, insert }], ...caretAt(label.from) }
 }
 
 /**

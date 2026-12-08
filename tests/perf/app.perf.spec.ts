@@ -141,7 +141,7 @@ test('the continuous view of the whole project (80,000 words)', async () => {
   const { app, page } = await launch(thesis.root)
   try {
     const t0 = performance.now()
-    await page.locator('[role=treeitem]', { hasText: 'Alle Abschnitte' }).click()
+    await page.locator('[role=treeitem]', { hasText: 'Alle Blätter' }).click()
     await page.locator('.cm-content .cm-line').first().waitFor()
     await page.waitForFunction(
       () => (document.querySelector('.cm-content')?.textContent ?? '').length > 1000,
@@ -233,7 +233,7 @@ test('five times the project: 800 sheets and 400,000 words', async () => {
     await page.keyboard.type('Ein Satz im großen Projekt. '.repeat(6), { delay: 25 })
     note('typing latency, 800 sheets (ms)', await readLatency(page))
     const t0 = performance.now()
-    await page.locator('[role=treeitem]', { hasText: 'Alle Abschnitte' }).click()
+    await page.locator('[role=treeitem]', { hasText: 'Alle Blätter' }).click()
     await page.waitForFunction(
       () => (document.querySelector('.cm-content')?.textContent ?? '').length > 1000,
     )

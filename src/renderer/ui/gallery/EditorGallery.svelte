@@ -24,7 +24,7 @@
       <span class="cm-cite">(Smith 2020, S. 14)</span>, ein geöffneter Beleg
       <span class="cm-cite active">(Jones und Müller 2019)</span>, einer zu prüfen
       <span class="cm-cite check">(Smith 2020)<Icon name="flag" size={11} /></span>, einer nicht in
-      der Bibliographie <span class="cm-cite missing">(unbekannt)</span>, einer nicht gedruckt
+      der Bibliografie <span class="cm-cite missing">(unbekannt)</span>, einer nicht gedruckt
       <span class="cm-cite unprinted">Smith 2020</span> und eine Stelle ohne Beleg<span
         class="cm-cite-needed">Beleg fehlt</span
       >.

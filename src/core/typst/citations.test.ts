@@ -460,6 +460,18 @@ function apply2(doc: string, edits: { from: number; to: number; insert: string }
 describe('citationOverview', () => {
   const overview = (doc: string) => citationOverview(doc)
 
+  it('finds the citations of a table in a figure, the form every new table has', () => {
+    const doc =
+      '#figure(\n  table(\n    columns: 2,\n    table.header[A][B @weber],\n    [a @kant1781], table.cell(colspan: 1)[b @hegel /*#cite-needed*/],\n  ),\n  caption: [Werte nach @arendt],\n) <tbl-x>'
+    const o = overview(doc)
+    expect(o.works.map(([key]) => key)).toEqual(['weber', 'kant1781', 'hegel', 'arendt'])
+    for (const [key, at] of o.works) expect(doc.slice(at, at + key.length + 1)).toBe(`@${key}`)
+    expect(o.missing).toEqual([doc.indexOf('/*#cite-needed*/')])
+    // A bare table is read the same way.
+    const bare = '#table(\n  columns: 2,\n  table.header[A][B @weber],\n  [a @kant1781], [b],\n)'
+    expect(overview(bare).works.map(([key]) => key)).toEqual(['weber', 'kant1781'])
+  })
+
   it('lists every citation with where it starts, and the markers', () => {
     const doc =
       'A @a und #cite(<b>, form: "year") und @c[S. 1]/*#check*/ und /*#cite-needed*/ und @a.'

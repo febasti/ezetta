@@ -171,7 +171,7 @@
         value={scope}
         onchange={(v) => (scope = v)}
         options={[
-          { value: 'sheet', label: 'Abschnitt' },
+          { value: 'sheet', label: 'Blatt' },
           { value: 'group', label: 'Gruppe' },
           { value: 'project', label: 'Projekt' },
         ]}
@@ -231,14 +231,14 @@
   <div class="grid2">
     <div class="stack">
       <Callout>Die Sprache des Textes gehört zum Projekt, nicht zur Oberfläche.</Callout>
-      <Callout tone="warning">3 Belege sind nicht in der Bibliographie.</Callout>
+      <Callout tone="warning">3 Belege sind nicht in der Bibliografie.</Callout>
       <Callout tone="danger">Die Vorschau konnte nicht erstellt werden.</Callout>
     </div>
     <div class="pane">
       <EmptyState
         icon="circle-check"
         title="Keine Hinweise"
-        text="Rechtschreibung und Grammatik sind in diesem Abschnitt in Ordnung."
+        text="Rechtschreibung und Grammatik sind in diesem Blatt in Ordnung."
       />
     </div>
   </div>
@@ -253,7 +253,7 @@
       </div>
       <div class="list" role="listbox" aria-label="Gruppen">
         <ListRow
-          title="Alle Abschnitte"
+          title="Alle Blätter"
           icon="file"
           selected={chosen === ''}
           onclick={() => (chosen = '')}
@@ -273,7 +273,7 @@
           </ListRow>
         {/each}
       </div>
-      <div class="list" role="listbox" aria-label="Abschnitte">
+      <div class="list" role="listbox" aria-label="Blätter">
         <ListRow title="Methoden" subtitle="Das Design ist qualitativ und explorativ." selected>
           {#snippet accessory()}31{/snippet}
         </ListRow>
@@ -295,7 +295,7 @@
         value={tab}
         onchange={(t) => (tab = t)}
         tabs={[
-          { id: 'literature', label: 'Literatur' },
+          { id: 'literature', label: 'Bibliografie' },
           { id: 'proof', label: 'Prüfung', count: 2 },
           { id: 'stats', label: 'Statistik' },
         ]}
@@ -323,16 +323,12 @@
             value={scope}
             onchange={(v) => (scope = v)}
             options={[
-              { value: 'sheet', label: 'Abschnitt' },
+              { value: 'sheet', label: 'Blatt' },
               { value: 'group', label: 'Gruppe' },
               { value: 'project', label: 'Projekt' },
             ]}
           />
-          <EmptyState
-            icon="book"
-            title="Keine Belege"
-            text="Dieser Abschnitt zitiert noch nichts."
-          />
+          <EmptyState icon="book" title="Keine Belege" text="Dieses Blatt zitiert noch nichts." />
         </Section>
       </div>
     </div>

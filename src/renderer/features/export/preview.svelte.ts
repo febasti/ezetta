@@ -81,7 +81,12 @@ class PreviewStore {
       this.status = 'ready'
       return
     }
-    if (result.reason === 'superseded') return
+    if (result.reason === 'superseded') {
+      // No newer refresh took its place (that one would have answered above), so an export stopped
+      // it. The pages are asked for again, and come when the export is through.
+      void this.refresh()
+      return
+    }
     this.noCompiler = result.reason === 'no_compiler'
     this.diagnostics = result.diagnostics
     this.pages = 0

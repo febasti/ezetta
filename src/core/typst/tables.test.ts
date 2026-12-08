@@ -242,6 +242,55 @@ describe('changing cells and the caption', () => {
   })
 })
 
+describe('a caption that is not a content block', () => {
+  const doc = '#figure(\n  table(columns: 2, [a], [b]),\n  caption: "Werte",\n) <tbl-x>'
+
+  it("is the compiler's to print: the table is numbered, and its caption is kept", () => {
+    const [read] = scan(doc)
+    expect(read).toMatchObject({ kind: 'figure', caption: null, numbered: true })
+    expect(apply(doc, cellEdit(read!, 0, 0, 'x'))).toContain('caption: "Werte",')
+    const rewritten = apply(doc, rewriteTable(read!, read!.model))
+    expect(rewritten.match(/caption:/g)).toHaveLength(1)
+    expect(rewritten).toContain('caption: "Werte",')
+  })
+
+  it('gives way to a caption typed under the table: a figure has one caption', () => {
+    const typed = apply(doc, captionEdit(scan(doc)[0]!, 'Neu'))
+    expect(typed.match(/caption:/g)).toHaveLength(1)
+    expect(typed).toContain('caption: [Neu],')
+    expect(scan(typed)[0]).toMatchObject({ numbered: true, label: 'tbl-x' })
+  })
+
+  it('a table is numbered by the words of its caption, like a figure', () => {
+    expect(scan(SAMPLE_TABLE)[0]!.numbered).toBe(true)
+    expect(scan('#figure(table(columns: 1, [a]), caption: [ ])')[0]!.numbered).toBe(false)
+    expect(scan('#figure(table(columns: 1, [a]))')[0]!.numbered).toBe(false)
+    expect(scan('#table(columns: 1, [a])')[0]!.numbered).toBe(false)
+  })
+})
+
+describe('a straight quotation mark in a cell or a caption', () => {
+  it('reads each cell for itself', () => {
+    const doc = '#table(\n  columns: 2,\n  [3" pipe], [4" pipe],\n  [a], [b (c],\n)'
+    const [read] = scan(doc)
+    expect(read).toMatchObject({ ragged: false })
+    expect(read!.model.rows).toEqual([
+      ['3" pipe', '4" pipe'],
+      ['a', 'b (c'],
+    ])
+    expect(apply(doc, cellEdit(read!, 1, 0, 'x'))).toContain('[x], [b (c],')
+  })
+
+  it('keeps the caption a caption, and writes it once', () => {
+    const typed = apply(SAMPLE_TABLE, captionEdit(scan(SAMPLE_TABLE)[0]!, 'Der 3,5"-Monitor'))
+    const [read] = scan(typed)
+    expect(read!.caption?.text).toBe('Der 3,5"-Monitor')
+    const again = apply(typed, captionEdit(read!, 'Neu'))
+    expect(again.match(/caption:/g)).toHaveLength(1)
+    expect(again).toContain('caption: [Neu]')
+  })
+})
+
 describe('structure', () => {
   const model = () => scan(SAMPLE_TABLE)[0]!.model
 
@@ -474,6 +523,31 @@ describe('pasting from a spreadsheet', () => {
     expect(parseGrid('a\tb')).toEqual([['a', 'b']])
     expect(parseGrid('one\ntwo')).toEqual([['one'], ['two']])
     expect(parseGrid('just text')).toBeNull()
+  })
+
+  it('escapes what would be markup in cells copied from another program', () => {
+    expect(parseGrid('Item #1\t$1,200\nname@example.com\t0.05*\nvar_name\tx]')).toEqual([
+      ['Item \\#1', '\\$1,200'],
+      ['name\\@example.com', '0.05\\*'],
+      ['var\\_name', 'x\\]'],
+    ])
+    // At the start of a cell a list item or a heading would begin.
+    expect(parseGrid('- 5\t= Summe')).toEqual([['\\- 5', '\\= Summe']])
+    // Cells copied from one of the app's own tables are markup and stay.
+    expect(parseGrid('*fett*\t$x^2$', true)).toEqual([['*fett*', '$x^2$']])
+  })
+
+  it('keeps a table readable whatever a spreadsheet had in its cells', () => {
+    const doc = '#table(\n  columns: 2,\n  [a], [b],\n)'
+    const grid = parseGrid('x]\ty\n#z\t*w\n[\t3" pipe')!
+    const source = tableSource(pasteGrid(scan(doc)[0]!.model, 0, 0, grid))
+    const [read] = scan(source)
+    expect(read?.ragged).toBe(false)
+    expect(read?.model.rows).toEqual([
+      ['x\\]', 'y'],
+      ['\\#z', '\\*w'],
+      ['\\[', '3" pipe'],
+    ])
   })
 
   it('fills the cells from where it is put, and grows the table', () => {

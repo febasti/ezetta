@@ -7,10 +7,48 @@ export interface Shortcut {
 
 export const isMac = (): boolean => /Mac|iPhone|iPad/.test(navigator.platform)
 
-export function shortcutLabel(shortcut: Shortcut, mac: boolean = isMac()): string {
+export const isWindows = (): boolean =>
+  typeof navigator !== 'undefined' && /Win/.test(navigator.platform)
+
+/**
+ * A default that Windows cannot have. There Ctrl and Alt together are AltGr, and with some keys
+ * they type a character (@ with Q, µ with M, ², ³ and } with 2, 3 and 0 on a German keyboard): such
+ * a shortcut never arrives (see `shortcutOf`). The command comes with `windows` there and with
+ * `shortcut` everywhere else.
+ */
+export const exceptOnWindows = (
+  shortcut: Shortcut,
+  windows: Shortcut,
+  onWindows: boolean = isWindows(),
+): Shortcut => (onWindows ? windows : shortcut)
+
+/**
+ * The modifier keys by the names a keyboard has for them outside a Mac (which has signs): a German
+ * keyboard says Strg where an English one says Ctrl, and its Shift key is the Umschalttaste.
+ */
+export const keyNames = (german: boolean): { ctrl: string; alt: string; shift: string } =>
+  german
+    ? { ctrl: 'Strg', alt: 'Alt', shift: 'Umschalt' }
+    : { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' }
+
+/** A shortcut as it is shown: in the Mac's signs, or with the names of the keys (`keyNames`). */
+export function shortcutLabel(
+  shortcut: Shortcut,
+  mac: boolean = isMac(),
+  german: boolean = false,
+): string {
   const key = shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key
   if (mac) return `${shortcut.alt ? '⌥' : ''}${shortcut.shift ? '⇧' : ''}⌘${key}`
-  return `Ctrl+${shortcut.alt ? 'Alt+' : ''}${shortcut.shift ? 'Shift+' : ''}${key}`
+  const names = keyNames(german)
+  return `${names.ctrl}+${shortcut.alt ? `${names.alt}+` : ''}${shortcut.shift ? `${names.shift}+` : ''}${key}`
+}
+
+/** Keys without Cmd or Ctrl, shown the same way (⇧↩ on a Mac, Shift+Enter elsewhere). */
+export function keysLabel(keys: Shortcut, mac: boolean = isMac(), german: boolean = false): string {
+  if (mac)
+    return `${keys.alt ? '⌥' : ''}${keys.shift ? '⇧' : ''}${keys.key === 'Enter' ? '↩' : keys.key}`
+  const names = keyNames(german)
+  return `${keys.alt ? `${names.alt}+` : ''}${keys.shift ? `${names.shift}+` : ''}${keys.key}`
 }
 
 /** The keys that are not letters or digits, by their physical place (`KeyboardEvent.code`). */
@@ -37,10 +75,40 @@ function baseKey(code: string): string | null {
   return PUNCTUATION[code] ?? null
 }
 
+/** The keys that are not letters or digits, by the number a key event has for them (`keyCode`). */
+const BY_NUMBER: Record<number, string> = {
+  186: ';',
+  187: '=',
+  188: ',',
+  189: '-',
+  190: '.',
+  191: '/',
+  192: '`',
+  219: '[',
+  220: '\\',
+  221: ']',
+  222: "'",
+}
+
+/**
+ * The key an event's number stands for: the letter the key has on the writer's layout, whatever
+ * Shift or Option turn the typed character into. The editor reads its own shortcuts from the same
+ * number, so a shortcut is the same key for the window's commands and the text's. By its place
+ * alone (`baseKey`) a German keyboard's Z would be Y, and a French one's A would be Q.
+ */
+function layoutKey(keyCode: number | undefined): string | null {
+  if (keyCode === undefined) return null
+  if (keyCode >= 65 && keyCode <= 90) return String.fromCharCode(keyCode + 32)
+  if (keyCode >= 48 && keyCode <= 57) return String.fromCharCode(keyCode)
+  return BY_NUMBER[keyCode] ?? null
+}
+
 /** The part of a key event that makes a shortcut: a plain object, so it can be tested. */
 export interface KeyInput {
   key: string
   code: string
+  /** The key's number, which follows the layout for letters; an event built by hand may have none. */
+  keyCode?: number
   metaKey: boolean
   ctrlKey: boolean
   shiftKey: boolean
@@ -55,19 +123,20 @@ export const isModifierKey = (event: Pick<KeyInput, 'key'>): boolean => MODIFIER
  * The shortcut a key event is, or null when it is not one: no Cmd (Ctrl), a modifier on its own, or
  * a key that is not a single character (arrows, function keys). With Shift or Option held the typed
  * character is not the key ("Option P" types "π", "Shift 7" types "/" on some layouts), so the
- * physical key decides; otherwise the typed character does, as the writer's layout has it.
+ * key itself decides: the letter it has on the writer's layout (`layoutKey`), or its place where
+ * the event says no more; otherwise the typed character does, as the writer's layout has it.
  * On Windows, AltGr arrives as Ctrl and Alt together: a key that Ctrl and Alt turn into another
  * character (@, {, ², € on a German keyboard) is typed text, not a shortcut, as CodeMirror has it.
  */
 export function shortcutOf(event: KeyInput, mac: boolean = isMac()): Shortcut | null {
   if (isModifierKey(event)) return null
   if (!(mac ? event.metaKey : event.ctrlKey)) return null
+  const held = layoutKey(event.keyCode) ?? baseKey(event.code)
   if (!mac && event.altKey && !event.shiftKey && event.key.length === 1) {
-    const base = baseKey(event.code)
-    if (base !== null && event.key.toLowerCase() !== base) return null
+    if (held !== null && event.key.toLowerCase() !== held) return null
   }
   let key = event.key.toLowerCase()
-  if (event.shiftKey || event.altKey) key = baseKey(event.code) ?? key
+  if (event.shiftKey || event.altKey) key = held ?? key
   if (key.length !== 1) return null
   return {
     key,

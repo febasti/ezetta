@@ -116,6 +116,26 @@ test('replaces one match, or all of them in one undo step', async () => {
   }
 })
 
+test('replaces all matches of a sheet that has more than the bar counts', async () => {
+  await rm(sandbox.base, { recursive: true, force: true })
+  // More matches than the editor draws: the bar counts the first 5,000 and says there are more.
+  sandbox = await createSandbox({ [SHEET]: `${'wort '.repeat(10).trim()}\n\n`.repeat(510) })
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').click()
+    await page.keyboard.press(`${MOD}+Shift+r`)
+    await find(page).fill('wort')
+    await replaceField(page).fill('Satz')
+    await expect(bar(page)).toContainText('5000+')
+    await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
+    await expect(page.getByText(/Ersetzt: 5\.?100/)).toBeVisible()
+    await expect.poll(async () => (await read()).includes('wort')).toBe(false)
+    expect((await read()).split('Satz').length - 1).toBe(5100)
+  } finally {
+    await app.close()
+  }
+})
+
 test('regular expressions can use groups in the replacement, and a broken one is reported', async () => {
   const { app, page } = await open()
   try {

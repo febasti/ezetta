@@ -530,6 +530,77 @@ test('a dropped image file becomes a figure at the drop position', async () => {
   }
 })
 
+test('text pasted with a picture of itself is text, and a picture alone is a figure', async () => {
+  const { app, page } = await open()
+  try {
+    const bytes = [...makePng(30, 30)]
+    const paste = (html: string | null, plain: string | null) =>
+      page.locator('.cm-content').evaluate(
+        (content, { data, html, plain }) => {
+          const transfer = new DataTransfer()
+          if (plain !== null) transfer.setData('text/plain', plain)
+          if (html !== null) transfer.setData('text/html', html)
+          transfer.items.add(new File([new Uint8Array(data)], 'image.png', { type: 'image/png' }))
+          content.dispatchEvent(
+            new ClipboardEvent('paste', {
+              clipboardData: transfer,
+              bubbles: true,
+              cancelable: true,
+            }),
+          )
+        },
+        { data: bytes, html, plain },
+      )
+    await page.locator('.cm-content').getByText('Zwischen den Bildern.').click()
+    await page.keyboard.press('End')
+    // What a spreadsheet copies: the cells as text and as a table, and a picture of them.
+    await paste('<table><tr><td>Anna</td><td>12</td></tr></table>', 'Anna\t12')
+    await expect.poll(read).toContain('Anna')
+    await expect(figures(page)).toHaveCount(2)
+    expect(await readdir(join(sandbox.projectDir, 'assets'))).toEqual(['a.png'])
+    // A picture copied in a browser comes with HTML that holds only the picture, and a file copied
+    // in the file manager with its name: both are the picture.
+    await paste('<meta charset="utf-8"><img src="https://example.org/bild.png" alt="">', null)
+    await expect(figures(page)).toHaveCount(3)
+    await paste(null, 'image.png')
+    await expect(figures(page)).toHaveCount(4)
+  } finally {
+    await app.close()
+  }
+})
+
+test('of more dropped pictures than one drop takes, the first arrive and the rest are named', async () => {
+  const { app, page } = await open()
+  try {
+    const bytes = [...makePng(30, 30)]
+    await page.locator('.cm-content').evaluate((content, data) => {
+      const transfer = new DataTransfer()
+      for (let i = 1; i <= 12; i += 1)
+        transfer.items.add(
+          new File([new Uint8Array(data)], `Reihe-${i}.png`, { type: 'image/png' }),
+        )
+      const box = content.getBoundingClientRect()
+      content.dispatchEvent(
+        new DragEvent('drop', {
+          dataTransfer: transfer,
+          bubbles: true,
+          cancelable: true,
+          clientX: box.left + 20,
+          clientY: box.top + 10,
+        }),
+      )
+    }, bytes)
+    await expect(page.getByRole('alert')).toContainText(
+      'Nur die ersten 10 von 12 Bildern wurden eingefügt.',
+    )
+    await expect.poll(async () => (await read()).split('image("assets/Reihe-').length - 1).toBe(10)
+    expect(await read()).not.toContain('Reihe-11.png')
+    expect(await readdir(join(sandbox.projectDir, 'assets'))).not.toContain('Reihe-11.png')
+  } finally {
+    await app.close()
+  }
+})
+
 test('the continuous view shows the figures of every sheet with continuing numbers', async () => {
   const { app, page } = await launch(sandbox)
   try {

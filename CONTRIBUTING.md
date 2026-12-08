@@ -4,7 +4,7 @@ Thank you for helping. This guide covers setting up, the rules the code keeps to
 
 ## Setting up
 
-The app is made for macOS and Linux from the first release. Windows is being added: its unit and end-to-end tests run in CI, and the release workflow builds an installer for it.
+The app is made for macOS, Linux and Windows. The Windows version has been released since 0.9.3; it is tested in CI only (its unit and end-to-end tests run there), and the release workflow builds its installer.
 
 - **Node 22.12 or newer** (`nvm use` reads `.nvmrc`) and npm.
 - **Typst 0.15.1**, the version the app ships, for formula previews, the export and the golden tests: `brew install typst`, or point `EZETTA_TYPST` at another binary. Without it, formulas show as source.
@@ -20,7 +20,7 @@ Try things with a copy of real material, never the only copy. The tests use the 
 
 ## Before you commit
 
-- Run `npm run check`: formatting, lint, type checks, the import boundaries, the design check, and the unit tests. CI runs the same.
+- Run `npm run check`: formatting, lint, type checks, the import boundaries, the design check, the check of the third-party notices, and the unit tests. CI runs the same.
 - Run `npm run test:e2e` when you change what the app does. It builds the app and drives it with Playwright.
 - When you change the look on purpose, run `npm run test:gallery -- -u`, look at the new pictures, and commit them with the change.
 - Keep commits small, and leave the app working after each one. A new dependency needs a reason in the commit message, a license compatible with the GPL, and a run of `npm run notices` so that its license text is shipped.
@@ -38,16 +38,16 @@ Try things with a copy of real material, never the only copy. The tests use the 
 - **The dependency rule.** `core` imports nothing from the other layers. `main` and `renderer` may import `core` and `shared`, never each other. `preload` imports only `shared`. `npm run check:boundaries` enforces it.
 - **Ports.** `core` reaches the outside only through the ports in `src/core/ports.ts`, which `main` implements and the tests fake (`src/core/testing/memoryFs.ts`).
 - **IPC.** Every call is declared once in `src/shared/ipc.ts` (channel, types, schema), validated in the main process, and reaches the renderer as a typed API. The renderer never gets `ipcRenderer`, Node or Electron.
-- **Security.** Context isolation and the sandbox are on, Node integration is off, the Content Security Policy is strict, pages come from the app's own protocol instead of `file://` URLs, and no new windows or navigation are allowed (SPEC 6.6).
+- **Security.** Context isolation and the sandbox are on, Node integration is off, the Content Security Policy is strict, pages come from the app's own protocol instead of `file://` URLs, and no new windows or navigation are allowed.
 
 ## Rules for the product
 
-- **Documents are plain Typst** in a small subset (SPEC 4). The editor draws widgets over the source text; nothing is stored in a hidden format.
-- **Never lose the writer's data.** Files are written atomically (a temporary file, then a rename), deleted only to the system trash, and reconciling the manifest with the disk never drops an entry or a file (SPEC 6.5).
+- **Documents are plain Typst** in a small subset. The editor draws widgets over the source text; nothing is stored in a hidden format.
+- **Never lose the writer's data.** Files are written atomically (a temporary file, then a rename), deleted only to the system trash, and reconciling the manifest with the disk never drops an entry or a file.
 - **All visible text goes through the i18n layer**, in German and English, with plural forms where a count is shown.
 - **Styling uses the design tokens only**: no colour values, sizes or fonts of their own, spacing on the scale, and buttons as flat fills. Screens are built from the blocks in `src/renderer/ui/kit/`. See [docs/DESIGN.md](docs/DESIGN.md).
-- **Content files hold no styling.** How the PDF looks is up to the templates and export profiles (SPEC 7).
-- **Spelling and grammar** are checked by LanguageTool running locally as a child process, never by a web service (SPEC 4.7).
+- **Content files hold no styling.** How the PDF looks is up to the templates and export profiles.
+- **Spelling and grammar** are checked by LanguageTool running locally as a child process, never by a web service.
 - **The example project is kept up to date.** `examples/<language>/` is a small project that explains the app and shows its features, opened from the start screen as a copy (the original is never opened). A change to what the writer sees, such as a new element, tool or setting, goes into it in German and English, and onto the list in `src/main/services/examples.test.ts`, which checks that every feature on it is shown, that both languages say the same, and that the example exports.
 
 The stack, the architecture and the design system are settled; a change to one of them needs a discussion in an issue first.
@@ -72,7 +72,7 @@ The stack, the architecture and the design system are settled; a change to one o
 | `npm run package:win`                                 | The Windows installer (NSIS, x64) in `dist/`, on Windows (`EZETTA_JDK` or `JAVA_HOME` names the JDK)                                 |
 | `npm test`                                            | Unit tests                                                                                                                           |
 | `npm run test:e2e`                                    | Build, then drive the real app with Playwright                                                                                       |
-| `npm run check`                                       | Format check, lint, type checks, boundaries, design check and unit tests                                                             |
+| `npm run check`                                       | Format check, lint, type checks, boundaries, design check, notices check and unit tests                                              |
 | `npm run lint`, `npm run format`, `npm run typecheck` | Each check on its own                                                                                                                |
 | `npm run check:boundaries`                            | The import rule between the layers                                                                                                   |
 | `npm run check:design`                                | The styles keep to the design tokens                                                                                                 |
