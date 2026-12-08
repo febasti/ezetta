@@ -80,8 +80,9 @@
   flex: none;
   color: var(--color-label-tertiary);
 }
-/* A picture over a whole page: its box has the paper's shape (set on it), and the picture covers
- * it as the page cuts it. While the figure is chosen the picture is dragged in its box. */
+/* A picture over a whole page: its box is as wide as the text and has the paper's shape (set on
+ * it), and the picture covers it as the page cuts it. While the figure is chosen the picture is
+ * dragged in its box. */
 .cm-figure-holder.cover .cm-figure-image {
   position: absolute;
   inset: 0;

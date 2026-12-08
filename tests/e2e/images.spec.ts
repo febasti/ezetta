@@ -438,10 +438,13 @@ test(
 
       await place(page, 0, 'Ganze Seite')
       await expect.poll(read).toContain('<fig-w> /* #layout: full-page */')
-      // The box has the shape of the document's page (A4, upright), and the picture covers it.
+      // The box is as wide as the text, has the shape of the document's page (A4, upright), and the
+      // picture covers it: the largest role is not drawn smaller than the others.
       await expect(holder).toHaveClass(/cover/)
       const box = (await holder.boundingBox())!
-      expect(box.height).toBeCloseTo(300, 0)
+      const frame = (await figures(page).nth(0).locator('.cm-figure-frame').boundingBox())!
+      expect(box.width).toBeCloseTo(frame.width, 0)
+      expect(box.width).toBeGreaterThan(wide.width - 1)
       expect(box.width / box.height).toBeCloseTo(21 / 29.7, 2)
       const drawn = (await img.boundingBox())!
       expect(drawn.width).toBeCloseTo(box.width, 0)
@@ -453,17 +456,20 @@ test(
       await expect(bar).toBeVisible()
       await expect(bar.getByRole('radio', { name: 'Breite 75%' })).toBeHidden()
 
-      // The picture reaches 400 × 3 − 212 = 988 px over the box: 99 px to the left are ten
-      // percent more from the left. Up and down there is nothing to move.
+      // The picture, as high as the box, is four times as wide as it: it reaches that less the
+      // box's width over the box, and a tenth of that to the left is ten percent more from the
+      // left. Up and down there is nothing to move.
+      const over = box.height * 4 - box.width
+      // The box is taller than the window may be: the press is near its top.
       const x = box.x + box.width / 2
-      const y = box.y + box.height / 2
+      const y = box.y + 40
       await page.mouse.move(x, y)
       await page.mouse.down()
-      await page.mouse.move(x - 40, y + 10, { steps: 4 })
+      await page.mouse.move(x - over * 0.04, y + 10, { steps: 4 })
       // While it is dragged the picture follows, and the sheet is not written yet.
       await expect.poll(position).toBe('54% 50%')
       expect(await read()).toContain('<fig-w> /* #layout: full-page */')
-      await page.mouse.move(x - 99, y + 30, { steps: 4 })
+      await page.mouse.move(x - over * 0.1, y + 30, { steps: 4 })
       await page.mouse.up()
       await expect.poll(read).toContain('<fig-w> /* #layout: full-page 60% 50% */')
       expect(await position()).toBe('60% 50%')

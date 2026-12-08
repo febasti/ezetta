@@ -22,9 +22,6 @@ const LENGTH = /^\d+(\.\d+)?(%|pt|cm|mm|in|em)$/
 const cssLength = (value: string | null): string | null =>
   value && LENGTH.test(value) ? value : null
 
-/** How high a picture over a whole page is drawn, in pixels: its width follows the paper's shape. */
-const PAGE_HEIGHT = 300
-
 /** Where a picture that covers its box stands in it: the part that stays, as CSS says it. */
 const positionOf = (focus: readonly [number, number]): string => `${focus[0]}% ${focus[1]}%`
 
@@ -227,17 +224,16 @@ export class FigureWidget extends WidgetType {
     // The size belongs to the box around the picture, so the mark of a chosen figure follows the
     // picture and not the width of the text: the picture fills its box.
     const holder = root.querySelector<HTMLElement>('.cm-figure-holder')
-    // A picture over a whole page is drawn as the page cuts it: its box has the paper's shape, and
-    // the picture covers it. The page sets its size, so the widths are not offered.
+    // A picture over a whole page is drawn as the page cuts it: its box is as wide as the text, has
+    // the paper's shape, and the picture covers it. The page sets its size, so the widths are not
+    // offered.
     const role = figure.layout?.role ?? null
     const cover = role === 'full-page' && Boolean(holder?.querySelector('.cm-figure-image'))
     if (holder) {
       const { width, height } = config.page
       holder.classList.toggle('cover', cover)
       holder.style.aspectRatio = cover ? `${width} / ${height}` : ''
-      holder.style.width = cover
-        ? `min(100%, ${Math.round((PAGE_HEIGHT * width) / height)}px)`
-        : (cssLength(figure.width) ?? '')
+      holder.style.width = cover ? '100%' : (cssLength(figure.width) ?? '')
       if (cover && !this.readOnly) holder.title = config.labels.cut
       else holder.removeAttribute('title')
     }
