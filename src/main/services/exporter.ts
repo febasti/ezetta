@@ -1,7 +1,17 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import {
@@ -321,6 +331,22 @@ const TYPST_DEFAULTS = 'defaults.typ'
 
 /** How many thumbnails are kept: one per template and look, so a few dozen is plenty. */
 const THUMBNAIL_CACHE = 64
+
+/**
+ * Refuses a project whose `_build` is not a folder of its own, such as a link that came with a
+ * shared project: the preview deletes in it and the export writes in it, wherever it leads. A
+ * project without one yet is fine; it is made where it belongs.
+ */
+async function ownBuildFolder(root: string): Promise<void> {
+  const folder = join(root, BUILD_DIR)
+  try {
+    if ((await lstat(folder)).isDirectory()) return
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw cause
+  }
+  throw new IpcFailure('linked_build', folder)
+}
 
 /** Whether the compiler can be started: `typst --version` answers. */
 export function compilerAvailable(binary: string): Promise<boolean> {
@@ -704,6 +730,7 @@ export function createExporter(deps: ExporterDeps): {
     const root = deps.host.root
     if (!root) throw new IpcFailure('no_project', 'No project is open')
     if (!(await deps.available())) return { ok: false, reason: 'no_compiler', diagnostics: [] }
+    await ownBuildFolder(root)
     const wanted = given ?? session.exportProfile()
     const { template, prelude } = await templateFor(wanted)
     const profile: ExportProfile = {
@@ -931,6 +958,7 @@ export function createExporter(deps: ExporterDeps): {
       options: resolveOptions(template.info, asked.options),
     }
     unwrap(await session.saveExportProfile(profile))
+    await ownBuildFolder(root)
     const typst = isTypst(template)
       ? await prepareTypst(template, profile, session, root, selection)
       : null
@@ -943,6 +971,8 @@ export function createExporter(deps: ExporterDeps): {
         }),
       )
     else await mkdir(join(root, BUILD_DIR), { recursive: true })
+    // The compiler writes through a link where the PDF was: the last one goes first.
+    await rm(join(root, OUTPUT_FILE), { force: true })
 
     const run = typst
       ? await deps.compiler(typst.folder, {
@@ -1101,6 +1131,8 @@ export function createExporter(deps: ExporterDeps): {
       const root = deps.host.root
       if (!root) throw new IpcFailure('no_project', 'No project is open')
       if (!(await deps.available())) return { ok: false, reason: 'no_compiler', diagnostics: [] }
+      // Said before the writer chooses where the PDF goes, and again when its turn comes.
+      await ownBuildFolder(root)
       const target = await deps.pickSavePath(
         request.dialogTitle,
         request.filterName,

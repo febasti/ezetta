@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -1067,4 +1067,104 @@ describe('the project saved as a Typst folder', () => {
     expect(run.code).toBe(0)
     expect(countPages(await readFile(join(folder, 'main.pdf')))).toBeGreaterThan(1)
   })
+})
+
+describe('a build folder that leads out of the project', () => {
+  /** A compiler that writes what the real one writes: the pages of a preview, or the PDF. */
+  const writing: Compiler = async (cwd, o) => {
+    if (o?.preview) await writeFile(join(cwd, '_build', 'preview', 'p-1.svg'), SVG())
+    else await writeFile(o?.out ?? join(cwd, '_build', 'out.pdf'), '%PDF-1.7\n')
+    return { code: 0, output: '' }
+  }
+  const made = (
+    session: ProjectSession,
+    root: string,
+    target: string | null,
+    customTemplatesDir?: string,
+  ) => {
+    const asked: string[] = []
+    const exporter = createExporter({
+      host: { session: () => session, root } as unknown as ProjectHost,
+      templatesDir: TEMPLATES,
+      ...(customTemplatesDir ? { customTemplatesDir } : {}),
+      compiler: writing,
+      available: () => Promise.resolve(true),
+      pickSavePath: (title) => {
+        asked.push(title)
+        return Promise.resolve(target)
+      },
+      log: () => undefined,
+    })
+    return { exporter, asked }
+  }
+  const request = { dialogTitle: 'x', filterName: 'x', fileName: 'x.pdf' }
+
+  /** A folder of the writer's elsewhere, with what a preview and an export would delete or write over. */
+  async function elsewhere(root: string): Promise<string> {
+    const folder = join(dir!, 'Dokumente')
+    await mkdir(join(folder, 'preview'), { recursive: true })
+    await writeFile(join(folder, 'preview', 'behalten.txt'), 'des Schreibenden')
+    await writeFile(join(folder, 'out.pdf'), 'ein eigenes PDF')
+    // The project as it came from someone else: `_build` is a link (a junction on Windows).
+    await rm(join(root, '_build'), { recursive: true, force: true })
+    await symlink(folder, join(root, '_build'), 'junction')
+    return folder
+  }
+  async function untouched(folder: string): Promise<void> {
+    expect(await readFile(join(folder, 'preview', 'behalten.txt'), 'utf8')).toBe('des Schreibenden')
+    expect(await readFile(join(folder, 'out.pdf'), 'utf8')).toBe('ein eigenes PDF')
+  }
+
+  it('is refused by the preview, with a template of the app and with a Typst template', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const folder = await elsewhere(root)
+    const { exporter } = made(session, root, target, custom)
+    for (const template of ['monographie', 'artikel'])
+      await expect(
+        exporter.preview({ ...defaultProfile('apa-7'), template }),
+        template,
+      ).rejects.toMatchObject({ code: 'linked_build' })
+    await exporter.dispose()
+    await untouched(folder)
+  })
+
+  it('is refused by the export before it asks where the PDF goes', async () => {
+    const { root, session, target } = await project()
+    const custom = await typstTemplate(TYPST_MAIN)
+    const folder = await elsewhere(root)
+    const { exporter, asked } = made(session, root, target, custom)
+    for (const template of ['monographie', 'artikel'])
+      await expect(
+        exporter.run({ ...request, profile: { ...defaultProfile('apa-7'), template } }),
+        template,
+      ).rejects.toMatchObject({ code: 'linked_build' })
+    expect(asked).toEqual([])
+    await exporter.dispose()
+    await untouched(folder)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'does not lead the PDF through a link where the last one was',
+    async () => {
+      const { root, session, target } = await project()
+      const custom = await typstTemplate(TYPST_MAIN)
+      const outside = join(dir!, 'eigenes.pdf')
+      const { exporter } = made(session, root, target, custom)
+      for (const template of ['monographie', 'artikel']) {
+        await writeFile(outside, 'ein eigenes PDF')
+        await mkdir(join(root, '_build'), { recursive: true })
+        await rm(join(root, '_build', 'out.pdf'), { force: true })
+        await symlink(outside, join(root, '_build', 'out.pdf'))
+        const result = await exporter.run({
+          ...request,
+          profile: { ...defaultProfile('apa-7'), template },
+        })
+        expect(result, template).toMatchObject({ ok: true, path: target })
+        expect(await readFile(outside, 'utf8'), template).toBe('ein eigenes PDF')
+        expect(await readFile(target!, 'utf8'), template).toBe('%PDF-1.7\n')
+      }
+      await exporter.dispose()
+    },
+  )
 })

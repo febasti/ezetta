@@ -90,6 +90,7 @@ export type IpcErrorCode =
   | 'unknown_base'
   | 'not_a_backup'
   | 'version_failed'
+  | 'linked_build'
   | 'io'
 
 export interface IpcError {

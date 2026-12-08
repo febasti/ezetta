@@ -911,6 +911,7 @@
   "error.unknown_base": "Diese Vorlage baut auf der Vorlage „{message}“ auf, die es in dieser Version der App nicht gibt.",
   "error.not_a_backup": "Das ist keine Sicherung eines Projekts, oder sie lässt sich nicht lesen.",
   "error.version_failed": "Vorher ließ sich keine Version speichern. Darum wurde nichts geändert.",
+  "error.linked_build": "„_build“ im Projekt ist kein Ordner, sondern ein Verweis oder eine Datei. Lösche es; die App legt den Ordner beim nächsten Export neu an.",
   "cite.form.none": "Nicht gedruckt",
   "cite.check": "Zu prüfen",
   "cite.checkNoteLabel": "Notiz zur Prüfung",
