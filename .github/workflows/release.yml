@@ -101,7 +101,9 @@ jobs:
           if command -v sha256sum >/dev/null; then sum=sha256sum; else sum='shasum -a 256'; fi
           echo "${{ matrix.typst-sha256 }}  typst.$ext" | $sum -c -
           mkdir typst-bin
-          if [ "$ext" = zip ]; then unzip -q -j typst.zip '*/typst.exe' -d typst-bin
+          # The zip is read by Windows' own tar (bsdtar): the runner's Git Bash has no unzip any
+          # more, and its own tar reads no zip.
+          if [ "$ext" = zip ]; then /c/Windows/System32/tar.exe -xf typst.zip -C typst-bin --strip-components=1
           else tar -xJf typst.tar.xz -C typst-bin --strip-components=1; fi
           # Node on Windows needs a Windows path (D:/a/...), not the shell's /d/a/...
           dir="$PWD"
