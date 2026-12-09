@@ -92,6 +92,11 @@
 .cm-note-editor .cm-editor {
   height: auto;
 }
+/* A text the note's editor holds back, since it does not fit the note (as in a table's cell). */
+.cm-note-edit[aria-invalid='true'] .cm-content,
+.cm-note-editor [aria-invalid='true'] .cm-content {
+  color: var(--color-danger);
+}
 
 /* A comment beside the text. At its place stands the comment symbol, as quiet as a pill is. */
 .cm-comment-marker {

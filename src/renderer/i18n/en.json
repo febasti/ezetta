@@ -689,6 +689,7 @@
   "footnote.editor": "Text of footnote {number}",
   "footnote.panel": "Footnotes",
   "footnote.empty": "(empty)",
+  "footnote.invalid": "Not taken yet: a bracket, a ` or a $ stands alone, or the text ends with \\.",
   "footnote.edit": "Edit footnote {number}",
   "error.not_an_image": "This file is not a supported image (PNG, JPEG, GIF, WebP, or SVG).",
   "error.too_large": "The image is too large (30 MB at most).",

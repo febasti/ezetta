@@ -22,6 +22,7 @@ import { quoteInput } from '../../editor/quoteInput'
 import { cspNonceExtension, noBrowserProofing } from '../../editor/theme'
 import { overlayScrollbars } from '../../editor/overlayScrollbars'
 import { typstLanguage } from '../../editor/typst'
+import { fitsIn } from '@core/typst/fits'
 
 /** Extra key bindings for the note editor (the formatting commands), supplied by the editor so this
  * module does not depend on them. */
@@ -58,6 +59,17 @@ const noteTheme = EditorView.theme({
     // Stronger than the editor's own: the open note sits on the accent background of its card or row.
     { backgroundColor: 'color-mix(in srgb, var(--color-accent) 30%, transparent)' },
 })
+
+/** The one change that turns `before` into `after`: what lies between their common start and end. */
+function difference(before: string, after: string): { from: number; to: number; insert: string } {
+  let start = 0
+  const shorter = Math.min(before.length, after.length)
+  while (start < shorter && before[start] === after[start]) start += 1
+  let end = 0
+  while (end < shorter - start && before[before.length - 1 - end] === after[after.length - 1 - end])
+    end += 1
+  return { from: start, to: before.length - end, insert: after.slice(start, after.length - end) }
+}
 
 /** The note editors that are mounted, by the view they edit: each follows changes in the document. */
 const mounted = new WeakMap<EditorView, Set<{ update(update: ViewUpdate): void }>>()
@@ -126,14 +138,37 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
             return
           const note = activeNote(view.state)
           if (!note) return
+          // A text that does not fit the note's brackets (a lone `[`, a `]`, a backslash at the
+          // end) would end the note early or never: it is held back, and the card says so.
+          const text = update.state.doc.toString()
+          const fits = fitsIn('content', text)
+          if (fits) {
+            host.removeAttribute('aria-invalid')
+            host.removeAttribute('title')
+          } else {
+            host.setAttribute('aria-invalid', 'true')
+            host.title = config.labels.invalid
+            return
+          }
+          const written = view.state.sliceDoc(note.contentFrom, note.contentTo)
           const changes: { from: number; to: number; insert: string }[] = []
-          update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-            changes.push({
-              from: note.contentFrom + fromA,
-              to: note.contentFrom + toA,
-              insert: inserted.toString(),
+          if (written === update.startState.doc.toString()) {
+            update.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+              changes.push({
+                from: note.contentFrom + fromA,
+                to: note.contentFrom + toA,
+                insert: inserted.toString(),
+              })
             })
-          })
+          } else {
+            // Something was held back before: the note gets what the editor holds now.
+            const change = difference(written, text)
+            changes.push({
+              from: note.contentFrom + change.from,
+              to: note.contentFrom + change.to,
+              insert: change.insert,
+            })
+          }
           view.dispatch({ changes, annotations: forwarded.of(true), userEvent: 'input.type' })
         }),
       ],
@@ -159,6 +194,8 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
       if (!note) return
       const wanted = update.state.sliceDoc(note.contentFrom, note.contentTo)
       if (wanted !== nested.state.doc.toString()) {
+        host.removeAttribute('aria-invalid')
+        host.removeAttribute('title')
         nested.dispatch({
           changes: { from: 0, to: nested.state.doc.length, insert: wanted },
           annotations: fromDocument.of(true),

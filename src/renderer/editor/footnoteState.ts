@@ -38,6 +38,8 @@ export interface FootnoteConfig {
     /** Title of the note editor. */
     card: (number: number) => string
     empty: string
+    /** Said by the note's editor while it holds back a text that does not fit the note. */
+    invalid: string
   }
   /** Mounts the small editor of the open note in `host`: in a margin card or a row of the list, where it is written in place. */
   mountEditor?: (host: HTMLElement, view: EditorView) => NoteEditorHandle
@@ -64,6 +66,7 @@ const DEFAULT_CONFIG: FootnoteConfig = {
     edit: (number) => String(number),
     card: (number) => String(number),
     empty: '',
+    invalid: '',
   },
 }
 

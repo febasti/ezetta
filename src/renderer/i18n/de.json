@@ -689,6 +689,7 @@
   "footnote.editor": "Text der Fußnote {number}",
   "footnote.panel": "Fußnoten",
   "footnote.empty": "(leer)",
+  "footnote.invalid": "Noch nicht übernommen: Eine Klammer, ein ` oder ein $ steht allein, oder der Text endet mit \\.",
   "footnote.edit": "Fußnote {number} bearbeiten",
   "error.not_an_image": "Diese Datei ist kein unterstütztes Bild (PNG, JPEG, GIF, WebP oder SVG).",
   "error.too_large": "Das Bild ist zu groß (höchstens 30 MB).",

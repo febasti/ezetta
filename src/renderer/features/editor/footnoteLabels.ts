@@ -8,5 +8,6 @@ export function footnoteLabels(): FootnoteConfig['labels'] {
     edit: (number) => i18n.t('footnote.edit', { number }),
     card: (number) => i18n.t('footnote.card', { number }),
     empty: i18n.t('footnote.empty'),
+    invalid: i18n.t('footnote.invalid'),
   }
 }

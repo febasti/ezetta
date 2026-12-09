@@ -298,6 +298,34 @@ test('a click on a marker or a card writes the note in its margin card, and edit
   }
 })
 
+test('a bracket or a backslash at the end is held back in the card until the note fits again', async () => {
+  const { app, page } = await open()
+  try {
+    await markers(page).nth(2).click()
+    const host = editing(page).locator('.cm-note-edit')
+    await expect(host.locator('.cm-content')).toHaveText('Kurz.')
+    await page.keyboard.press('End')
+    // A lone `[` would leave the note open to the end of the sheet.
+    await page.keyboard.type(' [sic', { delay: 20 })
+    await expect(host).toHaveAttribute('aria-invalid', 'true')
+    expect(await read()).toContain('#footnote[Kurz.]')
+    await page.keyboard.type('] a 5\\', { delay: 20 })
+    // A backslash at the end would escape the note's closing bracket.
+    await expect(host).toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('#footnote[Kurz. [sic] a 5]')
+    await page.keyboard.type('\\ b]', { delay: 20 })
+    // A lone `]` would end the note there.
+    await expect(host).toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('#footnote[Kurz. [sic] a 5\\\\ b]')
+    await page.keyboard.press('Backspace')
+    await expect(host).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(editing(page)).toHaveCount(1)
+    expect(await read()).toContain('_Betonung_.#footnote[Kurz. [sic] a 5\\\\ b]\n')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a link made in an open note is written into the note, and a tool with no place there does nothing', async () => {
   const { app, page } = await open()
   try {
