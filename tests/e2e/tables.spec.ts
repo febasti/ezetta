@@ -198,6 +198,62 @@ test('brackets that do not match are not written, and the cell says so', async (
   }
 })
 
+const RAW_TABLE = `#figure(
+  table(
+    columns: 3,
+    table.header[Gruppe][n][Anteil],
+    [A], [12], [$x^2$],
+    [B], [18], [\`code\`],
+  ),
+  caption: [Stichprobe nach Gruppe],
+) <tbl-stichprobe>`
+const RAW_SAMPLE = `Vor der Tabelle.\n\n${RAW_TABLE}\n\nNach der Tabelle.\n`
+
+test('code, a formula and a backslash typed into a cell are written only once they fit it', async () => {
+  const { app, page } = await open(RAW_SAMPLE)
+  try {
+    const invalid = cell(page, 1, 0).locator('.cm-table-field')
+    // A lone backtick would open raw text up to the backtick of `code` two rows down.
+    await cell(page, 1, 0).click()
+    await page.keyboard.type(' `a', { delay: 20 })
+    await expect(invalid).toHaveAttribute('aria-invalid', 'true')
+    expect(await read()).toBe(RAW_SAMPLE)
+    await page.keyboard.type('` Z $b', { delay: 20 })
+    await expect(invalid).toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('[A `a` Z ], [12], [$x^2$],')
+    await page.keyboard.type('$ 5\\', { delay: 20 })
+    // A backslash at the end would escape the closing bracket.
+    await expect(invalid).toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('[A `a` Z $b$ 5], [12], [$x^2$],')
+    await page.keyboard.type('\\', { delay: 20 })
+    await expect(invalid).not.toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('[A `a` Z $b$ 5\\\\], [12], [$x^2$],')
+    const text = await read()
+    expect(text).toContain('[B], [18], [`code`],')
+    await expect(block(page)).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a backslash at the end of the caption is held back until it fits', async () => {
+  const { app, page } = await open()
+  try {
+    const input = block(page).locator('.cm-table-caption-input')
+    await input.click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' 5\\', { delay: 20 })
+    await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('caption: [Stichprobe nach Gruppe 5],')
+    await page.keyboard.type('\\', { delay: 20 })
+    await expect(input).not.toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('caption: [Stichprobe nach Gruppe 5\\\\],')
+    await expect(block(page)).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the toolbar is centered above the table, which is centered in the text', async () => {
   const { app, page } = await open()
   try {

@@ -80,8 +80,11 @@ interface Context {
   view: EditorView
   readOnly: boolean
   extras: TableExtras
-  /** The cell that is being typed in right now. */
-  active: { row: number; column: number } | null
+  /**
+   * The cell that is being typed in right now, and whether the table was ragged when the writer
+   * came into it: only then may a keystroke write the table out in full.
+   */
+  active: { row: number; column: number; ragged?: boolean } | null
   /** The small editor of that cell. */
   editor: CellEditorHandle | null
   /** The pointer is down on a cell: moving it onto another chooses the cells between. */
@@ -583,7 +586,7 @@ function activate(
   if (!cell || !field) return
   const same = ctx.active?.row === row && ctx.active.column === column && ctx.editor !== null
   if (ctx.active && !same) deactivateCell(root, ctx.active.row, ctx.active.column)
-  ctx.active = { row, column }
+  ctx.active = { row, column, ragged: same ? ctx.active!.ragged && table.ragged : table.ragged }
   const text = table.model.rows[row]?.[column] ?? ''
   // The cell is being typed in and holds the text already: its caret stays where the writer has it.
   const kept =
@@ -655,7 +658,10 @@ function closeEditor(ctx: Context | undefined): void {
 
 /**
  * What was typed in a cell goes into the sheet at once: only the text of that cell changes. Text
- * with brackets that do not match is held back, and the cell says so.
+ * that does not fit a cell (`isCellText`) is held back, and the cell says so. A table that was
+ * whole when the writer came into the cell and is read as ragged now was read otherwise than it
+ * was written: the keystroke is held back too, and the table is never written out from that
+ * reading.
  */
 function typed(
   root: HTMLElement,
@@ -667,7 +673,7 @@ function typed(
   const ctx = contexts.get(root)
   const table = current(root)
   if (!ctx || !table) return
-  if (!isCellText(value)) {
+  if (!isCellText(value) || (table.ragged && ctx.active?.ragged === false)) {
     field.setAttribute('aria-invalid', 'true')
     field.title = ctx.config.labels.invalid
     return
@@ -1083,7 +1089,15 @@ export class TableWidget extends WidgetType {
         input.setAttribute('autocomplete', 'off')
         input.addEventListener('input', () => {
           const t = current(root)
-          if (!t || !isCellText(input.value)) return
+          if (!t) return
+          // A text that does not fit the caption's brackets is held back, as in a cell.
+          if (!isCellText(input.value)) {
+            input.setAttribute('aria-invalid', 'true')
+            input.title = contexts.get(root)!.config.labels.invalid
+            return
+          }
+          input.removeAttribute('aria-invalid')
+          input.removeAttribute('title')
           const edit = captionEdit(t, input.value, newId('tbl', view.state.doc.toString()))
           if (edit) contexts.get(root)!.view.dispatch({ changes: edit, userEvent: 'input.type' })
         })

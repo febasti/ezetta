@@ -979,7 +979,7 @@
   "table.ariaPlain": "Tabelle",
   "table.captionPlaceholder": "Beschriftung",
   "table.cell": "Zelle Zeile {row}, Spalte {column}",
-  "table.invalid": "Die Klammern in der Zelle passen nicht zusammen.",
+  "table.invalid": "Noch nicht übernommen: Eine Klammer, ein ` oder ein $ steht allein, oder der Text endet mit \\.",
   "table.toolbar": "Tabelle bearbeiten",
   "table.rowAbove": "Zeile oberhalb",
   "table.rowBelow": "Zeile unterhalb",

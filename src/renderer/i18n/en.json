@@ -979,7 +979,7 @@
   "table.ariaPlain": "Table",
   "table.captionPlaceholder": "Caption",
   "table.cell": "Cell row {row}, column {column}",
-  "table.invalid": "The brackets in the cell do not match.",
+  "table.invalid": "Not taken yet: a bracket, a ` or a $ stands alone, or the text ends with \\.",
   "table.toolbar": "Edit table",
   "table.rowAbove": "Row above",
   "table.rowBelow": "Row below",

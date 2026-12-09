@@ -1,5 +1,6 @@
 import type { Tree } from '@lezer/common'
-import { balanced, callIn, parseArgs, skipGroup } from './args'
+import { callIn, parseArgs, skipGroup } from './args'
+import { fitsIn } from './fits'
 import { hasWords } from './captions'
 import { endWithLayout, layoutBehind } from './figureLayout'
 import type { FigureLayout } from './figureLayout'
@@ -119,8 +120,12 @@ const MAX_SPAN = 200
  */
 export const MAX_COLUMNS = 60
 
-/** True if the text can stand between the brackets of a cell or a caption. */
-export const isCellText = balanced
+/**
+ * True if the text can stand between the brackets of a cell or a caption and stays that one cell:
+ * a lone backtick, dollar sign or bracket, or a backslash at the end, would make the table read
+ * otherwise (`fitsIn`).
+ */
+export const isCellText = (text: string): boolean => fitsIn('content', text)
 
 // --- reading --------------------------------------------------------------------------------------
 
@@ -1152,17 +1157,17 @@ export function parseGrid(text: string, source = false): string[][] | null {
 }
 
 /**
- * The edit for a cell's text: only the text between the brackets changes. Null for text with
- * brackets that do not match, or for a cell that is not in the text (the table is ragged).
+ * The edit for a cell's text: only the text between the brackets changes. Null for text that does
+ * not fit a cell (`isCellText`), or for a cell that is not in the text (the table is ragged).
  */
 export function cellEdit(table: Table, row: number, column: number, text: string): TextEdit | null {
   const cell = table.rows[row]?.[column]
-  if (!cell || !balanced(text) || table.ragged) return null
+  if (!cell || !isCellText(text) || table.ragged) return null
   return cell.text === text ? null : { from: cell.from, to: cell.to, insert: text }
 }
 
 export function captionEdit(table: Table, text: string, id?: string): TextEdit | null {
-  if (!balanced(text)) return null
+  if (!isCellText(text)) return null
   if (table.caption && text.trim() !== '')
     return table.caption.text === text
       ? null

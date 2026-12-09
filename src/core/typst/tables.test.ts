@@ -208,6 +208,16 @@ describe('changing cells and the caption', () => {
     expect(apply(SAMPLE_TABLE, cellEdit(table(), 1, 0, 'a [b]'))).toContain('[a [b]]')
   })
 
+  it('refuses text that would make the table read otherwise: a lone backtick, dollar sign or a backslash at the end', () => {
+    for (const text of ['A `a', 'A $', 'A 5\\', 'a // b', 'a ]']) {
+      expect(cellEdit(table(), 1, 0, text), text).toBeNull()
+      expect(captionEdit(table(), text), text).toBeNull()
+    }
+    expect(apply(SAMPLE_TABLE, cellEdit(table(), 1, 0, 'A `a` Z'))).toContain('[A `a` Z]')
+    expect(apply(SAMPLE_TABLE, cellEdit(table(), 1, 0, 'A 5\\\\'))).toContain('[A 5\\\\]')
+    expect(apply(SAMPLE_TABLE, captionEdit(table(), 'Neu $x$'))).toContain('caption: [Neu $x$]')
+  })
+
   it('does not change a cell of a ragged table in place', () => {
     const [t] = scan('#table(columns: 2, [a], [b], [c])')
     expect(cellEdit(t!, 1, 1, 'x')).toBeNull()
