@@ -232,6 +232,46 @@ export async function extractZip(
   return { files, bytes: total }
 }
 
+/**
+ * The content of one file of a zip, read into memory and never written to the disk, with its size
+ * and checksum verified. Throws when the file is larger than `limit` (by what the directory says,
+ * or by what inflating it gives) or cannot be read.
+ */
+export async function readZipEntry(
+  zipPath: string,
+  entry: ZipFileEntry,
+  limit: number,
+): Promise<Buffer> {
+  if (entry.flags & 1) throw new ZipError('The archive is encrypted')
+  if (entry.method !== 0 && entry.method !== 8)
+    throw new ZipError(`Unsupported compression in ${entry.name}`)
+  if (entry.size > limit) throw new ZipError(`${entry.name} is too large`)
+  if (entry.packed === 0) {
+    if (entry.size !== 0) throw new ZipError(`${entry.name} is damaged`)
+    return Buffer.alloc(0)
+  }
+  const chunks: Buffer[] = []
+  let crc = 0
+  let read = 0
+  const collect = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      crc = zlib.crc32(chunk, crc)
+      read += chunk.length
+      // A bomb: more data than the directory says.
+      if (read > entry.size) return done(new ZipError(`${entry.name} is larger than it says`))
+      chunks.push(chunk)
+      done()
+    },
+  })
+  const start = await dataStart(zipPath, entry)
+  const input = createReadStream(zipPath, { start, end: start + entry.packed - 1 })
+  const stages: (NodeJS.ReadableStream | NodeJS.WritableStream)[] =
+    entry.method === 8 ? [input, zlib.createInflateRaw(), collect] : [input, collect]
+  await pipeline(stages as never)
+  if (read !== entry.size || crc >>> 0 !== entry.crc) throw new ZipError(`${entry.name} is damaged`)
+  return Buffer.concat(chunks)
+}
+
 /** The one folder that holds every file of the archive, or null when the files are not all in one. */
 export function commonTopFolder(entries: readonly ZipFileEntry[]): string | null {
   let top: string | null = null

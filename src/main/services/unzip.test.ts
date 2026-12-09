@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { commonTopFolder, extractZip, listZip, safeEntryPath } from './unzip'
+import { commonTopFolder, extractZip, listZip, readZipEntry, safeEntryPath } from './unzip'
 import { writeZip } from './zip'
 
 const run = promisify(execFile)
@@ -116,6 +116,30 @@ describe('extractZip', () => {
     const top = join(dir, 'top.zip')
     await writeZip(top, [{ name: 'a.txt', path: a, mtime: 0 }])
     expect(commonTopFolder(await listZip(top))).toBeNull()
+  })
+})
+
+describe('readZipEntry', () => {
+  it('reads one file into memory, and refuses one over the limit or damaged', async () => {
+    const zip = join(dir, 'a.zip')
+    const text = 'Hallo Welt, das ist ein Test. '.repeat(100)
+    await writeZip(zip, [
+      { name: 'P/a.txt', path: await make('a', text), mtime: 0 },
+      { name: 'P/leer.txt', path: await make('leer', ''), mtime: 0 },
+    ])
+    const [a, empty] = await listZip(zip)
+    expect((await readZipEntry(zip, a!, 1024 * 1024)).toString('utf8')).toBe(text)
+    expect((await readZipEntry(zip, empty!, 0)).length).toBe(0)
+    await expect(readZipEntry(zip, a!, text.length - 1)).rejects.toThrow(/too large/)
+    // An entry that says it is smaller than it is.
+    await expect(readZipEntry(zip, { ...a!, size: 10 }, 1024 * 1024)).rejects.toThrow(
+      /larger than it says/,
+    )
+    const bytes = await readFile(zip)
+    bytes[a!.offset + 30 + a!.name.length + 3]! ^= 0xff
+    await writeFile(zip, bytes)
+    await expect(readZipEntry(zip, a!, 1024 * 1024)).rejects.toThrow()
+    expect(await readdir(dir)).toEqual(['a.zip', 'src'])
   })
 })
 

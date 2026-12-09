@@ -33,7 +33,7 @@ import { IpcFailure } from '@shared/ipc'
 import { FONTS_DIR, loadTemplates } from './exporter'
 import type { Template } from './exporter'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
-import { ZipError, extractZip } from './unzip'
+import { ZipError, listZip, readZipEntry, safeEntryPath } from './unzip'
 import { writeZip } from './zip'
 import type { ZipEntry } from './zip'
 
@@ -73,6 +73,33 @@ export interface TemplateStoreDeps {
 /** The most a folder may hold that is added as a Typst template. */
 const MAX_TEMPLATE_FILES = 2000
 const MAX_TEMPLATE_BYTES = 200 * 1024 * 1024
+
+/** The most each of a template file's two files may be: a template's values are a few kilobytes. */
+const MAX_TEMPLATE_PART = 512 * 1024
+
+/**
+ * The two files of a template file (`.ezetta-template`, a zip): `custom.toml` and `style.toml`, in
+ * the one folder of the archive or at its top; empty for one that is not there.
+ */
+async function templateFiles(zipPath: string): Promise<{ custom: string; style: string }> {
+  // An archive with a name that leads out of its folder is no template file of the app's.
+  const entries = (await listZip(zipPath)).map((entry) => {
+    const path = safeEntryPath(entry.name)
+    if (path === null) throw new ZipError(`An unsafe name in the archive: ${entry.name}`)
+    return { entry, path }
+  })
+  const folders = new Set(
+    entries.flatMap(({ path }) => (path.includes('/') ? [path.split('/')[0]!] : [])),
+  )
+  const prefix = folders.size === 1 ? `${[...folders][0]!}/` : ''
+  const read = async (name: string): Promise<string> => {
+    const found = entries.find(({ path }) => path === prefix + name)
+    return found
+      ? (await readZipEntry(zipPath, found.entry, MAX_TEMPLATE_PART)).toString('utf8')
+      : ''
+  }
+  return { custom: await read('custom.toml'), style: await read('style.toml') }
+}
 
 /**
  * Copies a folder of a template: its files and folders, none that is hidden, and no link (which
@@ -427,50 +454,40 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
     async importFile(dialogTitle, filterName) {
       const source = await deps.pickTemplateFile(dialogTitle, filterName)
       if (source === null) return null
-      // Unpacked next to the templates (never into them) and only the parts a template has are kept.
-      await mkdir(deps.customDir, { recursive: true })
-      const temp = join(deps.customDir, `.importing-${randomBytes(4).toString('hex')}`)
+      // Only the two files a template has are read from the archive, into memory: nothing else
+      // in it is unpacked, however large it says it is.
+      let files: { custom: string; style: string }
       try {
-        await mkdir(temp)
-        try {
-          await extractZip(source, temp)
-        } catch (cause) {
-          // Why the archive cannot be read is for the log: the writer is told that it is no
-          // template file.
-          throw new IpcFailure('not_a_template', cause instanceof ZipError ? cause.message : '')
-        }
-        const top = (await readdir(temp, { withFileTypes: true })).filter((e) => e.isDirectory())
-        const unpacked = top.length === 1 ? join(temp, top[0]!.name) : temp
-        const info = parseCustom(
-          await readFile(join(unpacked, 'custom.toml'), 'utf8').catch(() => ''),
-        )
-        if (!info) throw new IpcFailure('not_a_template', 'No custom.toml that can be read')
-        const templates = await all()
-        if (!templates.some((t) => t.info.id === info.base && t.custom === null && !t.typst))
-          // The message is the name of the template it is based on, which the writer is told.
-          throw new IpcFailure('unknown_base', info.base)
-        const id = newTemplateId(info.name, await takenIds(templates))
-        await mkdir(folder(id), { recursive: true })
-        // The values are read and written again, so only valid ones arrive.
-        const sets = parseSets(await readFile(join(unpacked, 'style.toml'), 'utf8').catch(() => ''))
-        await writeFileAtomic(join(folder(id), 'style.toml'), setsToToml(sets))
-        // The file that makes it a template comes last: a failure before leaves no half template.
-        await writeFileAtomic(
-          join(folder(id), 'custom.toml'),
-          customToToml({
-            id,
-            name: info.name,
-            base: info.base,
-            options: validOptions(
-              templates.find((t) => t.info.id === info.base)!.info.options,
-              info.options,
-            ),
-          }),
-        )
-        return id
-      } finally {
-        await rm(temp, { recursive: true, force: true }).catch(() => undefined)
+        files = await templateFiles(source)
+      } catch (cause) {
+        // Why the archive cannot be read is for the log: the writer is told that it is no
+        // template file.
+        throw new IpcFailure('not_a_template', cause instanceof ZipError ? cause.message : '')
       }
+      const info = parseCustom(files.custom)
+      if (!info) throw new IpcFailure('not_a_template', 'No custom.toml that can be read')
+      const templates = await all()
+      if (!templates.some((t) => t.info.id === info.base && t.custom === null && !t.typst))
+        // The message is the name of the template it is based on, which the writer is told.
+        throw new IpcFailure('unknown_base', info.base)
+      const id = newTemplateId(info.name, await takenIds(templates))
+      await mkdir(folder(id), { recursive: true })
+      // The values are read and written again, so only valid ones arrive.
+      await writeFileAtomic(join(folder(id), 'style.toml'), setsToToml(parseSets(files.style)))
+      // The file that makes it a template comes last: a failure before leaves no half template.
+      await writeFileAtomic(
+        join(folder(id), 'custom.toml'),
+        customToToml({
+          id,
+          name: info.name,
+          base: info.base,
+          options: validOptions(
+            templates.find((t) => t.info.id === info.base)!.info.options,
+            info.options,
+          ),
+        }),
+      )
+      return id
     },
 
     async setOption(id, optionId, patch) {

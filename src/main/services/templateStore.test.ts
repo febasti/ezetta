@@ -523,6 +523,39 @@ describe('the writer’s own templates', () => {
       ])
     })
 
+    it('reads only its two files: a damaged file beside them is never unpacked', async () => {
+      const zip = fileOf('beside.ezetta-template')
+      await writeZip(
+        zip,
+        await files({
+          'x/custom.toml': 'id = "x"\nname = "Daneben"\nbase = "essay"',
+          'x/style.toml': '[element.body]\nsize = "9pt"',
+          'x/padding.bin': 'Hier könnte ein großer Anhang stehen, der nie gelesen wird.',
+        }),
+      )
+      // A flipped byte in the data of the third file, which unpacking it would notice.
+      const padding = (await listZip(zip)).find((e) => e.name === 'x/padding.bin')!
+      const bytes = await readFile(zip)
+      bytes[padding.offset + 30 + padding.name.length + 3]! ^= 0xff
+      await writeFile(zip, bytes)
+      templateFile = zip
+      const id = (await store().importFile('t', 'f'))!
+      expect(id).toBe('daneben')
+      expect((await store().get(id)).overrides).toEqual({ body: { size: '9pt' } })
+      expect(await readdir(join(dir, 'templates'))).toEqual([id])
+    })
+
+    it('refuses a template file whose values are larger than a template’s', async () => {
+      await writeZip(
+        fileOf('large.ezetta-template'),
+        await files({
+          'x/custom.toml': `id = "x"\nname = "Groß"\nbase = "essay"\n${'# …\n'.repeat(200_000)}`,
+        }),
+      )
+      templateFile = fileOf('large.ezetta-template')
+      await expect(store().importFile('t', 'f')).rejects.toMatchObject({ code: 'not_a_template' })
+    })
+
     it('does nothing when the writer cancels the import', async () => {
       templateFile = null
       expect(await store().importFile('t', 'f')).toBeNull()
