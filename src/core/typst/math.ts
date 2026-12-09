@@ -1,5 +1,6 @@
 import type { Tree } from '@lezer/common'
 import type { TextEdit } from './figures'
+import { fitsIn } from './fits'
 
 /**
  * Formulas: `$x^2$` in the text and `$ E = m c^2 $ <eq-energie>` as a block.
@@ -79,12 +80,21 @@ export function formulaSource(source: string, display: boolean): string {
 }
 
 /**
+ * True if the source, written between the dollar signs, stays one formula: a backslash at its end
+ * would escape the closing dollar sign, an open string or a line comment would run over it, and
+ * the formula would take the text after it up to the next dollar sign (`fitsIn`).
+ */
+export const formulaFits = (source: string, display: boolean): boolean =>
+  fitsIn('math', inner(source, display))
+
+/**
  * The edit that changes a formula's source, and nothing else: it stays an inline or a block formula
- * (what it was made as), and a label behind it stays. Null when nothing would change.
+ * (what it was made as), and a label behind it stays. Null when nothing would change, or when the
+ * source does not fit between the dollar signs (`formulaFits`).
  */
 export function updateFormula(doc: string, formula: Formula, source: string): TextEdit | null {
   const text = inner(source, formula.display)
-  if (text === doc.slice(formula.innerFrom, formula.innerTo)) return null
+  if (!fitsIn('math', text) || text === doc.slice(formula.innerFrom, formula.innerTo)) return null
   return { from: formula.innerFrom, to: formula.innerTo, insert: text }
 }
 

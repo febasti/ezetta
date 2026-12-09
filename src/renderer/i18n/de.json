@@ -731,6 +731,8 @@
   "math.empty": "Formel",
   "math.editor": "Formel bearbeiten",
   "math.source": "Formel in Typst-Schreibweise",
+  "math.held.title": "Noch nicht übernommen",
+  "math.held.hint": "Ein Backslash am Ende, ein offenes Anführungszeichen oder ein // würde die Formel über ihr Ende hinaus verlängern. Typst schreibt Befehle ohne Backslash: alpha statt \\alpha.",
   "math.error.unclosed.title": "Klammer nicht geschlossen",
   "math.error.unclosed.hint": "Zu „{open}“ fehlt das Gegenstück „{close}“. Setze es dorthin, wo der Teil endet.",
   "math.error.closing.title": "Schließende Klammer ohne öffnende",

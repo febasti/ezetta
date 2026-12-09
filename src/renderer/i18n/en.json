@@ -731,6 +731,8 @@
   "math.empty": "Formula",
   "math.editor": "Edit formula",
   "math.source": "Formula in Typst notation",
+  "math.held.title": "Not taken yet",
+  "math.held.hint": "A backslash at the end, an open quotation mark or a // would carry the formula past its end. Typst writes commands without a backslash: alpha, not \\alpha.",
   "math.error.unclosed.title": "Bracket not closed",
   "math.error.unclosed.hint": "The “{open}” has no matching “{close}”. Add it where the part ends.",
   "math.error.closing.title": "A closing bracket without an opening one",

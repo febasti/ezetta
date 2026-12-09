@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { insertFormula } from './edit'
 import {
   formulaAt,
+  formulaFits,
   formulaSource,
   mathDocument,
   parseMathSvg,
@@ -88,6 +89,19 @@ describe('updateFormula', () => {
 
   it('writes a dollar sign in the source escaped', () => {
     expect(apply(doc, updateFormula(doc, inline!, '5 $ x'))).toContain('$5 \\$ x$')
+  })
+
+  it('writes nothing that would escape the closing dollar sign or run over it', () => {
+    const text = 'Es gilt $x$ und $y$ hier.\n'
+    const [x] = scan(text)
+    for (const source of ['x \\', 'x "a', 'x // b', 'a \\\\$ b'])
+      expect(updateFormula(text, x!, source), source).toBeNull()
+    expect(formulaFits('x \\', false)).toBe(false)
+    expect(formulaFits('x \\alpha', false)).toBe(true)
+    expect(apply(text, updateFormula(text, x!, 'x \\alpha'))).toBe(
+      'Es gilt $x \\alpha$ und $y$ hier.\n',
+    )
+    expect(apply(text, updateFormula(text, x!, 'x \\\\'))).toBe('Es gilt $x \\\\$ und $y$ hier.\n')
   })
 
   it('does nothing when nothing changes', () => {

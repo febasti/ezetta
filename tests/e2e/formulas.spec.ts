@@ -309,6 +309,34 @@ test('Quelltext shows the source of formulas instead of drawings', async () => {
   }
 })
 
+test('a backslash at the end of a formula is held back, so the text after it stays', async () => {
+  const sample = 'Es gilt $x$ und $y$ hier.\n'
+  const { app, page } = await openWith(sample)
+  try {
+    await expect(drawings(page)).toHaveCount(2, { timeout: 15_000 })
+    await page.locator('.cm-math-widget:not(.block)').first().click()
+    const field = page.locator('.cm-math-editor .cm-math-source-field')
+    const problem = page.locator('.cm-math-editor .cm-math-problem')
+    await expect(field).toHaveValue('x')
+    await field.press('End')
+    // `x \` would escape the closing dollar sign: the formula would run on to the one of `$y$`.
+    await page.keyboard.type(' \\', { delay: 20 })
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(problem.getByText('Noch nicht übernommen')).toBeVisible()
+    expect(await read()).toBe(sample)
+    // Back to what the sheet has: the note goes.
+    await page.keyboard.press('Backspace')
+    await expect(problem).toBeHidden()
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    // A LaTeX command typed on is written once it fits, and explained.
+    await page.keyboard.type('\\alpha', { delay: 20 })
+    await expect.poll(read).toBe('Es gilt $x \\alpha$ und $y$ hier.\n')
+    await expect(problem.getByText('Unbekannter Befehl')).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
 test('a formula that does not compile says what is wrong and where, and the message goes with the fix', async () => {
   const { app, page } = await open()
   try {

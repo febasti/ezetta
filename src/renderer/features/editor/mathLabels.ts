@@ -9,6 +9,7 @@ export function mathLabels(): MathConfig['labels'] {
     editor: i18n.t('math.editor'),
     source: i18n.t('math.source'),
     hint: i18n.t('math.hint'),
+    held: { title: i18n.t('math.held.title'), hint: i18n.t('math.held.hint') },
     problem: {
       title: (problem) =>
         problem.kind === 'unknown'

@@ -29,6 +29,8 @@ export interface MathConfig {
     /** The field with the Typst source. */
     source: string
     hint: string
+    /** What to say while the field holds back a source that would not end where the formula ends. */
+    held: { title: string; hint: string }
     /** What to say about a formula that does not compile. */
     problem: {
       title: (problem: MathProblem) => string
@@ -49,6 +51,7 @@ const DEFAULT_CONFIG: MathConfig = {
     editor: '',
     source: '',
     hint: '',
+    held: { title: '', hint: '' },
     problem: { title: () => '', hint: () => '', place: () => '', compiler: (message) => message },
   },
 }

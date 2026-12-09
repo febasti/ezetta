@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view'
-import { updateFormula } from '@core/typst/math'
+import { formulaFits, updateFormula } from '@core/typst/math'
 import type { Formula } from '@core/typst/math'
 import { classifyMathError, excerptAt } from '@core/typst/mathError'
 import { activeFormula, activeMathField, closeMath, mathConfig } from './mathState'
@@ -96,6 +96,24 @@ export function createMathEditing(view: EditorView): MathEditing {
     }, CHECK_PAUSE_MS)
   }
 
+  /**
+   * The field holds back a source that would not end where the formula ends: it says so in the
+   * place of a problem, until a source that fits is written (and checked as usual).
+   */
+  let held = false
+  const hold = (): void => {
+    held = true
+    clearTimeout(checking)
+    asked += 1
+    problem.replaceChildren(
+      el('div', 'cm-math-problem-title', labels.held.title),
+      el('div', 'cm-math-problem-hint', labels.held.hint),
+    )
+    problem.hidden = false
+    field.setAttribute('aria-invalid', 'true')
+    field.setAttribute('aria-describedby', problem.id)
+  }
+
   const fit = (): void => {
     // A new line is a line break in the formula, which the field shows as typed.
     field.rows = Math.min(8, Math.max(1, field.value.split('\n').length))
@@ -107,8 +125,22 @@ export function createMathEditing(view: EditorView): MathEditing {
     // An empty block formula would read as an inline one (in Typst too): the last source stays
     // until something is typed, and the field shows it again when it is left.
     if (!formula || (formula.display && field.value.trim() === '')) return
+    if (!formulaFits(field.value, formula.display)) return hold()
     const edit = updateFormula(view.state.doc.toString(), formula, field.value)
-    if (edit) view.dispatch({ changes: edit, userEvent: 'input.type' })
+    if (!edit) {
+      // Back to the source the sheet has: what was said about holding back goes.
+      if (held) {
+        held = false
+        check(formula)
+      }
+      return
+    }
+    // The formula must still end where the written source ends; else the text around it would be
+    // read as part of it, and the next key would write over that.
+    const tr = view.state.update({ changes: edit, userEvent: 'input.type' })
+    if (activeFormula(tr.state)?.innerTo !== edit.from + edit.insert.length) return hold()
+    held = false
+    view.dispatch(tr)
   })
 
   dom.addEventListener('keydown', (event) => {
