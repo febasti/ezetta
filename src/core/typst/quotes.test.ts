@@ -339,6 +339,11 @@ describe('setAttribution', () => {
   it('refuses an inline quote and brackets that do not match', () => {
     expect(set('#quote[Text]', '@a')).toBeNull()
     expect(set('#quote(block: true)[Text]', 'Offen [ nie')).toBeNull()
+    expect(set('#quote(block: true)[Text]', 'Goethe, S. 5\\')).toBeNull()
+    expect(set('#quote(block: true)[Text]', 'Goethe, `x')).toBeNull()
+    expect(set('#quote(block: true)[Text]', 'Goethe, S. 5\\\\')).toBe(
+      '#quote(block: true, attribution: [Goethe, S. 5\\\\])[Text]',
+    )
   })
 
   it('is read back as the attribution, with the source as it was given', () => {

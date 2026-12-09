@@ -278,6 +278,10 @@ describe('updateFigure', () => {
   it('refuses a caption with unbalanced brackets, and returns null when nothing changes', () => {
     const doc = '#figure(image("a.png"), caption: [x])'
     expect(updateFigure(doc, scan(doc)[0]!, { caption: 'a ] b' })).toBeNull()
+    // A backslash at the end, a lone backtick or dollar sign would take the text after it.
+    for (const caption of ['S. 5\\', 'a `b', 'a $b'])
+      expect(updateFigure(doc, scan(doc)[0]!, { caption }), caption).toBeNull()
+    expect(edit(doc, { caption: 'S. 5\\\\' })).toBe('#figure(image("a.png"), caption: [S. 5\\\\])')
     expect(updateFigure(doc, scan(doc)[0]!, { caption: 'x' })).toBeNull()
     expect(edit(doc, { caption: 'Mit [Klammer] ok' })).toBe(
       '#figure(image("a.png"), caption: [Mit [Klammer] ok])',

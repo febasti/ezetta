@@ -1,7 +1,7 @@
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { WidgetType } from '@codemirror/view'
-import { balanced } from '@core/typst/args'
+import { fitsIn } from '@core/typst/fits'
 import { draggedFocus, setLayoutBehind, withRole } from '@core/typst/figureLayout'
 import type { FigureLayout, FigureRole } from '@core/typst/figureLayout'
 import { updateFigure } from '@core/typst/figures'
@@ -516,8 +516,9 @@ export class FigureWidget extends WidgetType {
       const ctx = contexts.get(root)
       const figure = current(root)
       if (!ctx || !figure) return
-      // Brackets that do not match would swallow the text after the figure: they are not written.
-      if (!balanced(input.value)) {
+      // A caption that does not fit its brackets (a lone bracket, backtick or dollar sign, a
+      // backslash at the end) would take the text after the figure with it: it is not written.
+      if (!fitsIn('content', input.value)) {
         input.setAttribute('aria-invalid', 'true')
         input.title = labels.captionInvalid
         return

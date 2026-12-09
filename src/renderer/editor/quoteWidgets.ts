@@ -1,6 +1,6 @@
 import { WidgetType } from '@codemirror/view'
 import type { EditorView } from '@codemirror/view'
-import { balanced } from '@core/typst/args'
+import { fitsIn } from '@core/typst/fits'
 import { pairAsQuote } from '@core/typst/quoteTyping'
 import { addTranslation, quoteToBlock, setAttribution } from '@core/typst/quotes'
 import { chipElement } from './citeWidget'
@@ -306,7 +306,7 @@ export class EpigraphSource extends WidgetType {
     input.addEventListener('input', () => {
       const found = quote()
       if (!found) return
-      if (!balanced(input.value)) {
+      if (!fitsIn('content', input.value)) {
         input.setAttribute('aria-invalid', 'true')
         input.title = this.labels.sourceInvalid
         return

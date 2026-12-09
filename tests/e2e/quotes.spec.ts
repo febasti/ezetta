@@ -679,6 +679,15 @@ test('an epigraph is set apart, and its source is a free-text field under it', a
     await field.fill('Offen [ nie')
     await expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(await read()).toContain('attribution: [Goethe, Faust I]')
+    // Nor is a backslash at the end, which would escape the closing bracket, or a lone backtick.
+    await field.fill('Goethe, S. 5\\')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await field.fill('Goethe, `x')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(await read()).toContain('attribution: [Goethe, Faust I]')
+    await field.fill('Goethe, `x` S. 5\\\\')
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('attribution: [Goethe, `x` S. 5\\\\])[Habe nun, ach!]')
     // An empty field takes the source away.
     await field.fill('')
     await expect.poll(read).toContain('#quote(block: true)[Habe nun, ach!] <epigraph>')

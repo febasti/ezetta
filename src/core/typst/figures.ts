@@ -1,5 +1,6 @@
 import type { Tree } from '@lezer/common'
-import { balanced, callIn, parseArgs, stringValue, typstString } from './args'
+import { callIn, parseArgs, stringValue, typstString } from './args'
+import { fitsIn } from './fits'
 import { hasWords } from './captions'
 import { endWithLayout, layoutBehind } from './figureLayout'
 import type { FigureLayout } from './figureLayout'
@@ -251,10 +252,11 @@ const quoteValue = (value: string | null): string | null =>
 
 /**
  * Applies the changes to one figure and returns the smallest single edit that does it. Only the
- * arguments named in `patch` change. A caption with unbalanced brackets is refused (null).
+ * arguments named in `patch` change. A caption that does not fit its brackets (`fitsIn`) is
+ * refused (null).
  */
 export function updateFigure(doc: string, figure: Figure, patch: FigurePatch): TextEdit | null {
-  if (patch.caption != null && !balanced(patch.caption)) return null
+  if (patch.caption != null && !fitsIn('content', patch.caption)) return null
   let text = doc
   const start = figure.from
   const find = (source: string): Figure | undefined =>

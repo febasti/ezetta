@@ -226,6 +226,10 @@ describe('listings', () => {
     expect(only(named).listing!.caption.text).toBe('Der [Mittelwert]')
     // Brackets that do not match are not written.
     expect(setCaption(added, block, 'offen [')).toBeNull()
+    // Nor what would escape the closing bracket or open raw text.
+    expect(setCaption(added, block, 'S. 5\\')).toBeNull()
+    expect(setCaption(added, block, 'a `b')).toBeNull()
+    expect(addCaption(plain, only(plain), 'S. 5\\')).toBeNull()
     expect(apply(named, removeCaption(only(named))!)).toBe(plain)
   })
 

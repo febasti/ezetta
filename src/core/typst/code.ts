@@ -9,7 +9,8 @@ import {
   noChange,
 } from './edit'
 import type { EditInput, EditResult, TextChange } from './edit'
-import { balanced, parseArgs } from './args'
+import { parseArgs } from './args'
+import { fitsIn } from './fits'
 import { hasWords } from './captions'
 import { endWithLayout, layoutBehind } from './figureLayout'
 import type { FigureLayout } from './figureLayout'
@@ -399,8 +400,8 @@ const listingOpen = (caption: string): string => `#figure(caption: [${caption}])
 
 /**
  * Gives a code block a caption: it becomes a listing, with the label a cross-reference points at.
- * Null for a block that has one, and for a caption whose brackets do not match. `random` is only
- * given in tests.
+ * Null for a block that has one, and for a caption that does not fit its brackets (`fitsIn`).
+ * `random` is only given in tests.
  */
 export function addCaption(
   doc: string,
@@ -408,17 +409,18 @@ export function addCaption(
   caption = '',
   random?: () => number,
 ): TextChange[] | null {
-  if (block.listing || !balanced(caption)) return null
+  if (block.listing || !fitsIn('content', caption)) return null
   return [
     { from: block.from, to: block.from, insert: listingOpen(caption) },
     { from: block.to, to: block.to, insert: `\n] <${newId('lst', doc, random)}>` },
   ]
 }
 
-/** Writes the caption of a listing. Null if nothing changes or its brackets do not match. */
+/** Writes the caption of a listing. Null if nothing changes or it does not fit its brackets. */
 export function setCaption(doc: string, block: CodeBlock, caption: string): TextChange | null {
   const current = block.listing?.caption
-  if (!current || !balanced(caption) || doc.slice(current.from, current.to) === caption) return null
+  if (!current || !fitsIn('content', caption) || doc.slice(current.from, current.to) === caption)
+    return null
   return { from: current.from, to: current.to, insert: caption }
 }
 

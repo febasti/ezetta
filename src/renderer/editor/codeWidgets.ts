@@ -1,6 +1,6 @@
 import { WidgetType } from '@codemirror/view'
 import type { EditorView } from '@codemirror/view'
-import { balanced } from '@core/typst/args'
+import { fitsIn } from '@core/typst/fits'
 import { addCaption, removeCaption, setCaption, setLanguage } from '@core/typst/code'
 import type { CodeBlock } from '@core/typst/code'
 import { setLayoutBehind, withRole } from '@core/typst/figureLayout'
@@ -114,8 +114,9 @@ export class CodeCaption extends WidgetType {
     input.addEventListener('input', () => {
       const block = here()
       if (!block) return
-      // Brackets that do not match would swallow the text after the listing: they are not written.
-      if (!balanced(input.value)) {
+      // A caption that does not fit its brackets (a lone bracket, backtick or dollar sign, a
+      // backslash at the end) would take the text after the listing with it: it is not written.
+      if (!fitsIn('content', input.value)) {
         input.setAttribute('aria-invalid', 'true')
         input.title = labels.captionInvalid
         return

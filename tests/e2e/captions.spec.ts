@@ -138,6 +138,44 @@ test('undo in a caption shows in the field: of a figure, a table and a listing',
   }
 })
 
+test('a backslash or a backtick that would take the text after it is held back: in a figure and a listing', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const fields = page.locator('.cm-content .cm-caption .cm-caption-input')
+    for (const [index, source] of [
+      [0, 'caption: [Ein Bild'],
+      [4, 'caption: [Der Mittelwert'],
+    ] as const) {
+      const field = fields.nth(index)
+      await field.click()
+      await field.evaluate((input: HTMLInputElement) =>
+        input.setSelectionRange(input.value.length, input.value.length),
+      )
+      // A backslash at the end would escape the closing bracket.
+      await page.keyboard.type(' 5\\', { delay: 20 })
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+      await expect.poll(read).toContain(`${source} 5]`)
+      await page.keyboard.type('\\', { delay: 20 })
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+      await expect.poll(read).toContain(`${source} 5\\\\]`)
+      // A lone backtick would open raw text up to the next one in the sheet.
+      await page.keyboard.type(' `x', { delay: 20 })
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+      await page.keyboard.type('`', { delay: 20 })
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+      await expect.poll(read).toContain(`${source} 5\\\\ \`x\`]`)
+    }
+    // Everything around them is as it was.
+    const text = await read()
+    expect(text).toContain('Text davor.')
+    expect(text).toContain('```\ny = 2\n```')
+    expect(text).toContain('Siehe @fig-a und @fig-b.')
+    await expect(page.locator('.cm-content .cm-caption .cm-caption-input')).toHaveCount(6)
+  } finally {
+    await app.close()
+  }
+})
+
 test('where nothing can be typed, only what has a caption shows one', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
   try {

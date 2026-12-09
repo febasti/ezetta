@@ -1,7 +1,8 @@
 import type { Tree } from '@lezer/common'
 import type { EditInput, EditResult } from './edit'
 import { QUOTE_OPEN, insideOpaque } from './edit'
-import { balanced, parseArgs } from './args'
+import { parseArgs } from './args'
+import { fitsIn } from './fits'
 import { groupSource } from './citations'
 import type { Citation } from './citations'
 import { setNamed } from './figures'
@@ -318,12 +319,12 @@ function citationRunAfter(
 /**
  * Sets, changes, or removes the source of a block quote (its `attribution`): `source` is what goes
  * between the brackets, ordinary markup such as `@kant1781[S. 12]` or `Goethe, _Faust_`. Null for
- * an empty source removes it. Null back where it does not apply: an inline quote, or brackets in the
- * source that do not match.
+ * an empty source removes it. Null back where it does not apply: an inline quote, or a source that
+ * does not fit its brackets (`fitsIn`).
  */
 export function setAttribution(doc: string, quote: Quote, source: string | null): TextEdit | null {
   if (!quote.block || !quote.args) return null
-  if (source !== null && !balanced(source)) return null
+  if (source !== null && !fitsIn('content', source)) return null
   const value = source === null || source.trim() === '' ? null : `[${source}]`
   return setNamed(doc, quote.args.from, quote.args.to - 1, 'attribution', value)
 }
