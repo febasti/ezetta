@@ -27,6 +27,7 @@ export const importProblemSchema = z
       'raw',
       'reference',
       'image_missing',
+      'image_outside',
       'image_web',
       'image_type',
       'citation',

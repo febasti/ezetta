@@ -575,6 +575,7 @@
   "import.problem.raw": "Left out: {detail}",
   "import.problem.reference": "The reference to “{detail}” has no target in the document; its text stands there.",
   "import.problem.image_missing": "The image “{detail}” was not found; an empty frame stands in its place.",
+  "import.problem.image_outside": "The image “{detail}” is not in the document’s folder and was not taken over; an empty frame stands in its place.",
   "import.problem.image_web": "The image “{detail}” is on the web and was not downloaded.",
   "import.problem.image_type": "“{detail}” is no image in PNG, JPEG, GIF, WebP or SVG; an empty frame stands in its place.",
   "import.problem.citation": "The work “{detail}” is in no literature file.",

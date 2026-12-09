@@ -20,6 +20,8 @@ export const IMPORT_PROBLEMS = [
   'reference',
   /** A picture that was not found; `detail`: its path. */
   'image_missing',
+  /** A picture outside the document's folder, which the import does not read; `detail`: its path. */
+  'image_outside',
   /** A picture on the web, which the import does not fetch; `detail`: its address. */
   'image_web',
   /** A file that is no picture the app takes (PDF, EPS); `detail`: its path. */

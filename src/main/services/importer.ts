@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,6 +20,7 @@ import { findPandoc, run } from './pandocExporter'
 import { unwrap } from './projectHost'
 import type { ProjectHost } from './projectHost'
 import { externalPathAllowed } from './rootedFs'
+import { isInside } from '../security/paths'
 
 /**
  * Importing a document into the open project. Pandoc (the writer's own, as for the export) reads
@@ -100,7 +101,12 @@ export function readTypstFormulas(output: string, count: number): (string | null
   })
 }
 
-/** A picture's file from the path a document writes; null with the reason when there is none. */
+/**
+ * A picture's file from the path a document writes, or the reason when there is none. Only a
+ * picture below `base`, the document's folder (Word's: where its pictures were taken out), is
+ * read: a document from someone else could name any file on the computer, which would then be
+ * copied into the project.
+ */
 async function pictureFile(
   source: string,
   base: string,
@@ -123,14 +129,23 @@ async function pictureFile(
   }
   for (const tried of [...tries])
     if (extname(tried) === '') tries.push(...PICTURE_ENDINGS.map((e) => tried + e))
+  const folder = await realpath(base)
+  let outside = false
   for (const tried of tries) {
     const file = isAbsolute(tried) ? tried : resolve(base, tried)
-    const info = await stat(file).catch(() => null)
+    // Where the file really is, every link followed.
+    const real = await realpath(file).catch(() => null)
+    if (real === null) continue
+    if (!isInside(folder, real)) {
+      outside = true
+      continue
+    }
+    const info = await stat(real).catch(() => null)
     if (!info?.isFile()) continue
     if (info.size > MAX_PICTURE) return 'image_type'
-    return { name: basename(file), bytes: new Uint8Array(await readFile(file)) }
+    return { name: basename(file), bytes: new Uint8Array(await readFile(real)) }
   }
-  return 'image_missing'
+  return outside ? 'image_outside' : 'image_missing'
 }
 
 export function createImporter(deps: ImporterDeps): {

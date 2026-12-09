@@ -575,6 +575,7 @@
   "import.problem.raw": "Ausgelassen: {detail}",
   "import.problem.reference": "Der Verweis auf „{detail}“ hat kein Ziel im Dokument; sein Text steht da.",
   "import.problem.image_missing": "Das Bild „{detail}“ wurde nicht gefunden; ein leerer Rahmen steht an seiner Stelle.",
+  "import.problem.image_outside": "Das Bild „{detail}“ liegt nicht im Ordner des Dokuments und wurde nicht übernommen; ein leerer Rahmen steht an seiner Stelle.",
   "import.problem.image_web": "Das Bild „{detail}“ liegt im Netz und wurde nicht geladen.",
   "import.problem.image_type": "„{detail}“ ist kein Bild in PNG, JPEG, GIF, WebP oder SVG; ein leerer Rahmen steht an seiner Stelle.",
   "import.problem.citation": "Das Werk „{detail}“ steht in keiner Bibliografiedatei.",

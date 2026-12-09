@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { pandocCandidates, pandocSupported } from '@core/export/pandoc/program'
 import { ProjectSession } from '@core/project/session'
@@ -198,6 +199,46 @@ describe('with Pandoc', () => {
     expect(result.problems).toEqual([])
     // The new sheets are Typst the editor reads without a fault.
     for (const text of sheets) expect(parseTypst(text).toString()).not.toContain('⚠')
+  })
+
+  it('takes only pictures in the document’s folder, wherever the others are named', async ({
+    skip,
+  }) => {
+    if (!pandoc) skip()
+    const { root, session } = await newProject()
+    // A picture of the writer's elsewhere on the computer, which the document must not reach.
+    const private_ = Buffer.concat([PNG, Buffer.from('PRIVAT')])
+    await mkdir(join(dir!, 'Bilder'))
+    const photo = join(dir!, 'Bilder', 'pass.png')
+    await writeFile(photo, private_)
+    const source = join(dir!, 'Downloads')
+    await mkdir(join(source, 'bilder'), { recursive: true })
+    await writeFile(join(source, 'bilder', 'kurve.png'), PNG)
+    const linked = process.platform !== 'win32'
+    if (linked) await symlink(photo, join(source, 'bilder', 'verweis.png'))
+    const named = [
+      pathToFileURL(photo).href,
+      photo,
+      '../Bilder/pass.png',
+      ...(linked ? ['bilder/verweis.png'] : []),
+    ]
+    await writeFile(
+      join(source, 'kapitel.md'),
+      [
+        '# Kapitel',
+        '',
+        '![Kurve](bilder/kurve.png)',
+        '',
+        ...named.flatMap((path) => [`![Fremd](<${path}>)`, '']),
+      ].join('\n'),
+    )
+    const result = ok(await importer(session, root, join(source, 'kapitel.md')).run(REQUEST))
+    expect(
+      result.problems.map((p) => [p.kind, p.detail]),
+      'every picture outside the folder is named',
+    ).toEqual(named.map((path) => ['image_outside', path]))
+    expect(await readdir(join(root, 'assets'))).toEqual(['kurve.png'])
+    expect(await readFile(join(root, 'assets', 'kurve.png'))).toEqual(PNG)
   })
 
   it('imports a Word file with its comments, footnotes, formulas and pictures', async ({
