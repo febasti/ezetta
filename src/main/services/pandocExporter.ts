@@ -2,16 +2,7 @@ import { SHORT_FORMS_OPTION } from '@core/cite/marks'
 import { spawn } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import {
-  basename,
-  delimiter,
-  dirname,
-  extname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-} from 'node:path'
+import { basename, delimiter, dirname, extname, join } from 'node:path'
 import { buildPandoc, formulaKey } from '@core/export/pandoc/document'
 import type { PandocInput } from '@core/export/pandoc/document'
 import type { FormulaResult, PandocProblem } from '@core/export/pandoc/convert'
@@ -42,6 +33,7 @@ import { projectCiteStyle } from './exporter'
 import { unwrap } from './projectHost'
 import type { ProjectHost } from './projectHost'
 import { writeFileAtomic } from './rootedFs'
+import { realFileInside } from '../security/paths'
 
 /**
  * The export through Pandoc: the core makes the project one document in Pandoc's own format, and
@@ -266,11 +258,10 @@ export function createPandocExporter(deps: PandocExporterDeps): {
   ): Promise<Map<string, string>> {
     const out = new Map<string, string>()
     for (const [index, path] of paths.entries()) {
-      // A path is the project's, also one written from its root (`/assets/a.png`).
-      const file = resolve(root, path.replace(/^[/\\]+/, ''))
-      const inside = relative(root, file)
-      if (inside.startsWith('..') || isAbsolute(inside)) continue
-      if (!(await stat(file).catch(() => null))?.isFile()) continue
+      // A path is the project's, also one written from its root (`/assets/a.png`); a link that
+      // leads out of the project is not followed.
+      const file = await realFileInside(root, path.replace(/^[/\\]+/, ''))
+      if (file === null || !(await stat(file).catch(() => null))?.isFile()) continue
       const kind = extname(file).toLowerCase()
       if (direct.includes(kind)) out.set(path, file)
       else if (DRAWN.has(kind)) {

@@ -913,6 +913,7 @@
   "error.not_a_backup": "This is not a backup of a project, or it cannot be read.",
   "error.version_failed": "No version could be saved first, so nothing was changed.",
   "error.linked_build": "“_build” in the project is not a folder but a link or a file. Delete it; the app makes the folder again at the next export.",
+  "error.link_outside": "“{message}” in the project is a link to something outside the project. The preview and the export read nothing outside it; delete the link or put a copy in its place.",
   "cite.form.none": "Not printed",
   "cite.check": "To check",
   "cite.checkNoteLabel": "Note for checking",

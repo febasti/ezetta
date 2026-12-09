@@ -917,6 +917,30 @@ describe('a Typst template', () => {
   })
 })
 
+describe.skipIf(!installed || process.platform === 'win32')(
+  'a link out of the project, with the real compiler',
+  () => {
+    it('is never read by a sheet: the preview is refused until it is gone', async () => {
+      const { root, session, target } = await project({
+        'a.typ': '= A\n\n#read("/assets/notiz.txt")\n',
+      })
+      // The compiler keeps `..` out of its root, but follows a link anywhere.
+      await writeFile(join(dir!, 'geheim.txt'), 'GEHEIM')
+      await symlink(join(dir!, 'geheim.txt'), join(root, 'assets', 'notiz.txt'))
+      const made = exporter(session, root, target)
+      await expect(made.preview(defaultProfile('apa-7'))).rejects.toMatchObject({
+        code: 'link_outside',
+        message: 'assets/notiz.txt',
+      })
+      // A file of the project's own in its place is read as before.
+      await rm(join(root, 'assets', 'notiz.txt'))
+      await writeFile(join(root, 'assets', 'notiz.txt'), 'Eigene Notiz')
+      expect(await made.preview(defaultProfile('apa-7'))).toMatchObject({ ok: true })
+      await made.dispose()
+    })
+  },
+)
+
 describe.skipIf(!installed)('a Typst template with the real Typst compiler', () => {
   const profile = { ...defaultProfile('apa-7'), template: 'artikel', citationStyle: 'template' }
 
@@ -1069,10 +1093,14 @@ describe('the project saved as a Typst folder', () => {
   })
 })
 
-describe('a build folder that leads out of the project', () => {
+describe('links that lead out of the project', () => {
   /** A compiler that writes what the real one writes: the pages of a preview, or the PDF. */
   const writing: Compiler = async (cwd, o) => {
-    if (o?.preview) await writeFile(join(cwd, '_build', 'preview', 'p-1.svg'), SVG())
+    if (o?.preview)
+      await writeFile(
+        o.out?.replace('{p}', '1') ?? join(cwd, '_build', 'preview', 'p-1.svg'),
+        SVG(),
+      )
     else await writeFile(o?.out ?? join(cwd, '_build', 'out.pdf'), '%PDF-1.7\n')
     return { code: 0, output: '' }
   }
@@ -1145,25 +1173,50 @@ describe('a build folder that leads out of the project', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
+    'are refused by preview and export where the project is the compiler’s root, and named',
+    async () => {
+      const { root, session, target } = await project()
+      const custom = await typstTemplate(TYPST_MAIN)
+      await writeFile(join(dir!, 'geheim.txt'), 'GEHEIM')
+      await symlink(join(dir!, 'geheim.txt'), join(root, 'assets', 'notiz.txt'))
+      const { exporter, asked } = made(session, root, target, custom)
+      const app = { ...defaultProfile('apa-7'), template: 'monographie' }
+      const refused = { code: 'link_outside', message: 'assets/notiz.txt' }
+      await expect(exporter.preview(app)).rejects.toMatchObject(refused)
+      await expect(exporter.run({ ...request, profile: app })).rejects.toMatchObject(refused)
+      expect(asked).toEqual([])
+      // A Typst template reads a copy of the project, which takes no link that leads out.
+      const typst = { ...defaultProfile('apa-7'), template: 'artikel' }
+      expect(await exporter.preview(typst)).toMatchObject({ ok: true })
+      await exporter.dispose()
+    },
+  )
+
+  it.skipIf(process.platform === 'win32')(
     'does not lead the PDF through a link where the last one was',
     async () => {
       const { root, session, target } = await project()
       const custom = await typstTemplate(TYPST_MAIN)
       const outside = join(dir!, 'eigenes.pdf')
       const { exporter } = made(session, root, target, custom)
-      for (const template of ['monographie', 'artikel']) {
-        await writeFile(outside, 'ein eigenes PDF')
-        await mkdir(join(root, '_build'), { recursive: true })
-        await rm(join(root, '_build', 'out.pdf'), { force: true })
-        await symlink(outside, join(root, '_build', 'out.pdf'))
-        const result = await exporter.run({
+      await writeFile(outside, 'ein eigenes PDF')
+      await mkdir(join(root, '_build'), { recursive: true })
+      await symlink(outside, join(root, '_build', 'out.pdf'))
+      // A template of the app's reads the project, where the link is refused as every other.
+      await expect(
+        exporter.run({
           ...request,
-          profile: { ...defaultProfile('apa-7'), template },
-        })
-        expect(result, template).toMatchObject({ ok: true, path: target })
-        expect(await readFile(outside, 'utf8'), template).toBe('ein eigenes PDF')
-        expect(await readFile(target!, 'utf8'), template).toBe('%PDF-1.7\n')
-      }
+          profile: { ...defaultProfile('apa-7'), template: 'monographie' },
+        }),
+      ).rejects.toMatchObject({ code: 'link_outside', message: '_build/out.pdf' })
+      // A Typst template reads a copy, and the PDF is written in place of the link.
+      const result = await exporter.run({
+        ...request,
+        profile: { ...defaultProfile('apa-7'), template: 'artikel' },
+      })
+      expect(result).toMatchObject({ ok: true, path: target })
+      expect(await readFile(outside, 'utf8')).toBe('ein eigenes PDF')
+      expect(await readFile(target!, 'utf8')).toBe('%PDF-1.7\n')
       await exporter.dispose()
     },
   )

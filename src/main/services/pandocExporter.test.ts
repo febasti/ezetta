@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -232,6 +232,27 @@ describe('with Pandoc', () => {
     expect(text).not.toContain('GEHEIMWERT')
     // A formula without code is still TeX.
     expect(text).toContain('$a + b$')
+  })
+
+  it('takes no picture through a link that leads out of the project', async ({ skip }) => {
+    if (!pandoc || process.platform === 'win32') skip()
+    const { root, session } = await project()
+    // A picture of the writer's elsewhere, which a link in a project from someone else names.
+    const photo = join(dir!, 'privat', 'foto.png')
+    await mkdir(dirname(photo), { recursive: true })
+    await writeFile(photo, Buffer.concat([PNG, Buffer.from('PRIVATFOTO')]))
+    await rm(join(root, 'assets', 'bild.png'))
+    await symlink(photo, join(root, 'assets', 'bild.png'))
+    const target = join(dir!, 'out', 'Arbeit.md')
+    const result = await exporter(session, root, target).run({
+      ...REQUEST,
+      format: 'markdown',
+      fileName: 'Arbeit.md',
+    })
+    expect(result.ok, result.message).toBe(true)
+    const beside = join(dir!, 'out', 'Arbeit-files')
+    for (const name of await readdir(beside))
+      expect((await readFile(join(beside, name))).includes('PRIVATFOTO'), name).toBe(false)
   })
 
   it('exports the project as a Word file', async ({ skip }) => {

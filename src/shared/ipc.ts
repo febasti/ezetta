@@ -91,6 +91,7 @@ export type IpcErrorCode =
   | 'not_a_backup'
   | 'version_failed'
   | 'linked_build'
+  | 'link_outside'
   | 'io'
 
 export interface IpcError {

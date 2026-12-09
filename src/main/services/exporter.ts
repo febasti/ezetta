@@ -74,7 +74,7 @@ import {
 } from '@core/export/styles'
 import { TYPST_DIR, buildTypstProject } from '@core/export/typstProject'
 import type { TypstProject } from '@core/export/typstProject'
-import { isInside } from '../security/paths'
+import { isInside, linkLeaving } from '../security/paths'
 import {
   addTemplateFiles,
   syncTemplateFiles,
@@ -346,6 +346,15 @@ async function ownBuildFolder(root: string): Promise<void> {
     throw cause
   }
   throw new IpcFailure('linked_build', folder)
+}
+
+/**
+ * Refuses a project with a link that leads out of it, where the project is the compiler's root:
+ * the compiler would read through it whatever a sheet names. The message is the link's path.
+ */
+async function noLinkOut(root: string): Promise<void> {
+  const link = await linkLeaving(root)
+  if (link !== null) throw new IpcFailure('link_outside', link)
 }
 
 /** Whether the compiler can be started: `typst --version` answers. */
@@ -739,6 +748,8 @@ export function createExporter(deps: ExporterDeps): {
       options: resolveOptions(template.info, wanted.options),
     }
     const chosen = selection ? { selection } : {}
+    // A Typst template reads a copy of the project, made with links checked (`typstFolder.ts`).
+    if (!isTypst(template)) await noLinkOut(root)
     const typst = isTypst(template)
       ? await prepareTypst(template, profile, session, root, selection)
       : null
@@ -959,6 +970,7 @@ export function createExporter(deps: ExporterDeps): {
     }
     unwrap(await session.saveExportProfile(profile))
     await ownBuildFolder(root)
+    if (!isTypst(template)) await noLinkOut(root)
     const typst = isTypst(template)
       ? await prepareTypst(template, profile, session, root, selection)
       : null
@@ -1133,6 +1145,7 @@ export function createExporter(deps: ExporterDeps): {
       if (!(await deps.available())) return { ok: false, reason: 'no_compiler', diagnostics: [] }
       // Said before the writer chooses where the PDF goes, and again when its turn comes.
       await ownBuildFolder(root)
+      if (!isTypst((await templateFor(request.profile)).template)) await noLinkOut(root)
       const target = await deps.pickSavePath(
         request.dialogTitle,
         request.filterName,
