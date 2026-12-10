@@ -598,6 +598,83 @@ function paragraphChunks(doc: string, from: number, to: number): { from: number;
   return chunks
 }
 
+/** Elements of the text whose syntax a change must not cut into. */
+const ELEMENTS = new Set([
+  'Emphasis',
+  'Strong',
+  'Highlight',
+  'Expression',
+  'Math',
+  'Raw',
+  'Label',
+  'Ref',
+  'Url',
+  'Escape',
+  'LineComment',
+  'BlockComment',
+  'CodeLine',
+  'CodeBlock',
+])
+
+/**
+ * Where a range may start and end inside an element without cutting its syntax: between the
+ * marks of emphasis, strong text and a highlight, and inside each content block of a function.
+ * Code, math, raw text, a label or a reference has no such place.
+ */
+function innerParts(node: SyntaxNode): { from: number; to: number }[] {
+  if (node.name === 'Expression') {
+    return node.getChildren('Content').flatMap((content) => {
+      const marks = content.getChildren('ContentMark')
+      return marks.length === 2 ? [{ from: marks[0]!.to, to: marks[1]!.from }] : []
+    })
+  }
+  if (node.name === 'Emphasis' || node.name === 'Strong' || node.name === 'Highlight') {
+    const marks = node.getChildren(`${node.name}Mark`)
+    return marks.length === 2 ? [{ from: marks[0]!.to, to: marks[1]!.from }] : []
+  }
+  return []
+}
+
+/**
+ * The range grown over every element it cuts into: one end inside the element and the other
+ * outside it, or both inside but not in one of its inner parts (the address of a link and its
+ * words). The new range holds such elements whole, so markup put around it stays balanced.
+ */
+function wholeElements(tree: Tree, from: number, to: number): { from: number; to: number } {
+  for (let again = true; again;) {
+    again = false
+    tree.iterate({
+      from,
+      to,
+      enter: (ref) => {
+        if (again) return false
+        if (!ELEMENTS.has(ref.name)) return undefined
+        if (ref.to <= from || ref.from >= to) return false
+        if (ref.from >= from && ref.to <= to) return false
+        if (innerParts(ref.node).some((part) => part.from <= from && to <= part.to))
+          return undefined
+        from = Math.min(from, ref.from)
+        to = Math.max(to, ref.to)
+        again = true
+        return false
+      },
+    })
+  }
+  return { from, to }
+}
+
+/** Paragraph chunks, each grown over the elements it cuts into; chunks that then overlap are one. */
+function wholeChunks(input: EditInput, from: number, to: number): { from: number; to: number }[] {
+  const chunks: { from: number; to: number }[] = []
+  for (const chunk of paragraphChunks(input.doc, from, to)) {
+    const grown = wholeElements(input.tree, chunk.from, chunk.to)
+    const last = chunks[chunks.length - 1]
+    if (last && grown.from < last.to) last.to = Math.max(last.to, grown.to)
+    else chunks.push(grown)
+  }
+  return chunks
+}
+
 /**
  * Wraps chunks in the delimiter of `kind`, or in `#emph[…]` where a delimiter inside a word would
  * not work. Kinds without a delimiter (subscript, superscript, small caps) are always a function.
@@ -811,7 +888,8 @@ export function toggleInline(input: EditInput, kind: InlineKind): EditResult {
     while (isWord(input.doc[from - 1])) from -= 1
     while (isWord(input.doc[to])) to += 1
   }
-  const chunks = paragraphChunks(input.doc, from, to)
+  // A range that cuts into an element (half of a link, the end of strong text) grows to hold it.
+  const chunks = wholeChunks(input, from, to)
   if (chunks.length === 0) {
     const d = DELIMITER[kind]
     const [open, close] = d ? [d, d] : [`#${FUNCTION[kind]!}[`, ']']
@@ -911,8 +989,17 @@ export function insertComment(input: EditInput): EditResult {
   const highlight = enclosing(input, ['Highlight'])
   if (!highlight && input.from !== input.to) {
     const chunks = paragraphChunks(doc, input.from, input.to)
-    // A comment in the text would end the new one early, or leave it open.
-    if (chunks.length === 0 || chunks.some((c) => /\/\*|\*\//.test(doc.slice(c.from, c.to))))
+    // A comment in the text would end the new one early, or leave it open; one that takes half of
+    // an element (the opening of strong text, a link's words without its bracket) would leave the
+    // rest of its syntax unbalanced.
+    if (
+      chunks.length === 0 ||
+      chunks.some((c) => /\/\*|\*\//.test(doc.slice(c.from, c.to))) ||
+      chunks.some((c) => {
+        const whole = wholeElements(input.tree, c.from, c.to)
+        return whole.from !== c.from || whole.to !== c.to
+      })
+    )
       return noChange(input)
     const changes = chunks.map((c) => ({
       from: c.from,

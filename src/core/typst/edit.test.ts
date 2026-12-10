@@ -124,6 +124,31 @@ describe('toggleInline: emphasis and strong', () => {
     expect(emph('«Eins\n\nZwei»')).toBe('_«Eins_\n\n_Zwei»_')
   })
 
+  it('grows a selection that cuts into an element to hold it whole', () => {
+    expect(emph('«a *b» c* d')).toBe('_«a *b c*»_ d')
+    expect(emph('a *b «c* d»')).toBe('a _«*b c* d»_')
+    expect(strong('Siehe «#link("https://x.org")[Sei»te] hier')).toBe(
+      'Siehe *«#link("https://x.org")[Seite]»* hier',
+    )
+    expect(hl('a ::b «c:: d» e')).toBe('a ::«::b c:: d»:: e')
+    expect(emph('a «x\\»* b')).toBe('a _«x\\*»_ b')
+  })
+
+  it('grows a selection from the address of a link into its words over the whole link', () => {
+    expect(emph('#link("ht«tp://x.org")[Se»ite]')).toBe('_«#link("http://x.org")[Seite]»_')
+  })
+
+  it('leaves a selection alone that lies inside the words of an element', () => {
+    expect(emph('*a «b» c*')).toBe('*a _«b»_ c*')
+    expect(emph('#link("https://x.org")[ein «Wort» hier]')).toBe(
+      '#link("https://x.org")[ein _«Wort»_ hier]',
+    )
+  })
+
+  it('grows each paragraph on its own', () => {
+    expect(emph('«a *b*\n\nc *d» e*')).toBe('_«a *b*_\n\n_c *d e*»_')
+  })
+
   it('leaves the result parseable as the same element', () => {
     const out = emph('Ein «Wort» hier').replace(/[«»]/g, '')
     const names: string[] = []
@@ -526,6 +551,20 @@ describe('insertComment', () => {
 
   it('does nothing inside a comment', () => {
     expect(comment('a /* x| */ b')).toBe('a /* x| */ b')
+  })
+
+  it('leaves a selection alone that takes half of an element', () => {
+    expect(comment('Die «*starke» Probe* war')).toBe('Die «*starke» Probe* war')
+    expect(comment('Siehe «#link("https://x.org")[Sei»te] hier')).toBe(
+      'Siehe «#link("https://x.org")[Sei»te] hier',
+    )
+    expect(comment('«Eins\n\nZwei *drei» vier*')).toBe('«Eins\n\nZwei *drei» vier*')
+  })
+
+  it('makes a comment of a selection inside the words of an element', () => {
+    expect(comment('Siehe #link("https://x.org")[ein «Wort» hier]')).toBe(
+      'Siehe #link("https://x.org")[ein /* Wort */| hier]',
+    )
   })
 
   it('makes a comment of each paragraph of a multi-paragraph selection', () => {
