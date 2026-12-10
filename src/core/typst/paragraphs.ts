@@ -90,9 +90,19 @@ export function lineBreakHere(input: EditInput): EditResult | null {
     const above = gap && blankLine(gap.text) ? lineBefore(doc, gap.from) : null
     // A heading holds no line break, and a list item would need its indent: those stay apart.
     const plain = above && !blankLine(above.text) && !/^\s*(?:=+|[-+/]|\d+\.)\s/.test(above.text)
-    if (above && plain && joinable(tree, doc, above, line)) {
-      let end = above.to
+    if (gap && above && plain && joinable(tree, doc, above, line)) {
+      // Behind a `//` comment the backslash would be one of its words: it goes in front of it.
+      const comment = lineComment(tree, doc, above)
+      let end = comment ? comment.from : above.to
       while (end > above.from && (doc[end - 1] === ' ' || doc[end - 1] === '\t')) end -= 1
+      if (comment) {
+        if (end === above.from) return lineBreak(input)
+        const changes = [
+          { from: end, to: end, insert: ' \\' },
+          { from: above.to, to: gap.to, insert: '' },
+        ]
+        return { changes, ...caretAt(from + 2 - (gap.to - above.to)) }
+      }
       const insert = ' \\\n'
       return { changes: [{ from: end, to: from, insert }], ...caretAt(end + insert.length) }
     }
@@ -115,6 +125,10 @@ export function joinBackward(input: EditInput): EditResult | null {
   if (!gap || !blankLine(gap.text)) return null
   const above = lineBefore(doc, gap.from)
   if (!above || !joinable(tree, doc, above, line)) return null
+  // Behind a `//` comment the text would be one of its words: one line break stays, which Typst
+  // reads as a space, so the two are one paragraph and the comment still ends at its line.
+  if (lineComment(tree, doc, above))
+    return { changes: [{ from: above.to, to: gap.to, insert: '' }], ...caretAt(above.to + 1) }
   const label = headingLabel(tree, doc, above)
   if (label) return joinBeforeLabel(doc, label, line)
   return { changes: [{ from: above.to, to: from, insert: '' }], ...caretAt(above.to) }
@@ -132,6 +146,8 @@ export function joinForward(input: EditInput): EditResult | null {
   if (!gap || !blankLine(gap.text)) return null
   const below = lineAfter(doc, gap.to)
   if (!below || !joinable(tree, doc, line, below)) return null
+  if (lineComment(tree, doc, line))
+    return { changes: [{ from: line.to, to: gap.to, insert: '' }], ...caretAt(from) }
   if (label) return joinBeforeLabel(doc, label, below)
   return { changes: [{ from, to: below.from, insert: '' }], ...caretAt(from) }
 }
@@ -149,6 +165,17 @@ function headingLabel(tree: Tree, doc: string, line: Line): { from: number; to: 
   let from = node.from
   while (from > line.from && (doc[from - 1] === ' ' || doc[from - 1] === '\t')) from -= 1
   return { from, to: line.to }
+}
+
+/**
+ * The `//` comment that ends `line`, which runs to the end of the line: text joined behind it would
+ * be one of its words and no longer print.
+ */
+function lineComment(tree: Tree, doc: string, line: Line): SyntaxNode | null {
+  const end = line.from + line.text.replace(/\r$/, '').length
+  for (let node: SyntaxNode | null = tree.resolveInner(end, -1); node; node = node.parent)
+    if (node.name === 'LineComment') return node.to >= end ? node : null
+  return null
 }
 
 /** Joins the line `lower` to a heading in front of the heading's label; the caret is between the two. */

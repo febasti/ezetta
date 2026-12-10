@@ -101,6 +101,14 @@ describe('a line break from the slash menu', () => {
     expect(here('Eins.  \n\n|Zwei.')).toBe('Eins. \\\n|Zwei.')
   })
 
+  it('puts the line break in front of a `//` comment that ends the line above', () => {
+    // Behind it the backslash and the next line would be words of the comment.
+    expect(here('Eins. // prüfen\n\n|Zwei.')).toBe('Eins. \\ // prüfen\n|Zwei.')
+    expect(here('Eins.  // prüfen\n\n|')).toBe('Eins. \\  // prüfen\n|')
+    // A line that is only a comment has no text for the break to end: Shift+Enter's break.
+    expect(here('// prüfen\n\n|Zwei.')).toBe(run('// prüfen\n\n|Zwei.', lineBreak))
+  })
+
   it('is the line break of Shift+Enter everywhere else', () => {
     expect(here('Ein|s.')).toBe('Ein \\\n|s.')
     expect(here('|Eins.')).toBe('\\\n|Eins.')
@@ -134,6 +142,16 @@ describe('Backspace and Delete between paragraphs', () => {
     expect(back('= Titel\n\n|Zwei.')).toBe('= Titel|Zwei.')
     expect(back('= Titel <sec-a> und mehr\n\n|Zwei.')).toBe('= Titel <sec-a> und mehr|Zwei.')
     expect(del('= Ti|tel <sec-a>\n\nZwei.')).toBeNull()
+  })
+
+  it('keep one line break behind a `//` comment, so the text is not one of its words', () => {
+    // A single line break is a space to Typst: one paragraph, and the comment ends at its line.
+    expect(back('Eins. // prüfen\n\n|Zwei.')).toBe('Eins. // prüfen\n|Zwei.')
+    expect(back('Eins. // prüfen\n\n|')).toBe('Eins. // prüfen\n|')
+    expect(back('// Notiz\n\n|Zwei.')).toBe('// Notiz\n|Zwei.')
+    expect(del('Eins. // prüfen|\n\nZwei.')).toBe('Eins. // prüfen|\nZwei.')
+    // Two slashes in an address are no comment.
+    expect(back('Siehe https://example.org\n\n|Zwei.')).toBe('Siehe https://example.org|Zwei.')
   })
 
   it('are left to the editor everywhere else', () => {
