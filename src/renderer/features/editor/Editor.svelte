@@ -102,6 +102,8 @@
   let view: EditorView | undefined
   /** Marks changes that come from outside (a reload), so they are not saved again as edits. */
   const external = Annotation.define<boolean>()
+  // The undo history, emptied when the text is read again from disk (`setContent`).
+  const undoHistory = new Compartment()
   const markup = new Compartment()
   const notes = new Compartment()
   const comments = new Compartment()
@@ -422,7 +424,7 @@
 
   onMount(() => {
     const extensions: Extension[] = [
-      history(),
+      undoHistory.of(history()),
       drawSelection(),
       EditorView.lineWrapping,
       // Our shortcuts win over CodeMirror's defaults (for example Mod-i selects the parent syntax node).
@@ -692,11 +694,16 @@
     const handle: EditorHandle = {
       view: created,
       getContent: () => created.state.doc.toString(),
-      setContent: (text) =>
+      // The text on disk takes the place of the editor's, and the history starts anew: an edit
+      // made before, undone in the new text, would put old words into it.
+      setContent: (text) => {
         created.dispatch({
           changes: { from: 0, to: created.state.doc.length, insert: text },
+          effects: undoHistory.reconfigure([]),
           annotations: [external.of(true), Transaction.addToHistory.of(false)],
-        }),
+        })
+        created.dispatch({ effects: undoHistory.reconfigure(history()) })
+      },
       focus: () => created.focus(),
     }
     editor.attach(handle)

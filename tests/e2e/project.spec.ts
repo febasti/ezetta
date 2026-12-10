@@ -2,7 +2,15 @@ import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, MOD, TO_END, POINTER } from './helpers'
+import {
+  AUTOSAVE_SETTLE_MS,
+  createSandbox,
+  launch,
+  MOD,
+  TO_END,
+  POINTER,
+  quietFor,
+} from './helpers'
 import type { Sandbox } from './helpers'
 
 let sandbox: Sandbox
@@ -544,6 +552,55 @@ test('warns instead of overwriting when the open sheet has unsaved edits and cha
     await page.getByRole('button', { name: 'Neu laden' }).click()
     await expect(page.locator('.cm-content')).toContainText('Fremd.')
     await expect(page.locator('.cm-content')).not.toContainText('Meins')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a sheet read again from disk starts a new undo history, by itself and after "Neu laden"', async () => {
+  const path = 'content/methoden/auswertung.typ'
+  const file = join(sandbox.projectDir, path)
+  const content = (page: Page) => page.locator('.cm-content')
+  const { app, page } = await launch(sandbox)
+  try {
+    await openSheet(page, 'methoden', 'methoden/auswertung.typ')
+    // Words are typed and deleted again, and saved; then another program writes the file and the
+    // editor reads it again.
+    const before = await read(path)
+    await content(page).locator('.cm-line').first().click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' Gestrichen.')
+    await expect.poll(() => read(path)).toContain('Gestrichen.')
+    for (let i = 0; i < ' Gestrichen.'.length; i += 1) await page.keyboard.press('Backspace')
+    await expect.poll(() => read(path)).toBe(before)
+    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await writeFile(file, 'Von einem anderen Rechner.\n')
+    await expect(content(page)).toHaveText('Von einem anderen Rechner.')
+    // Undo has nothing from before to put into the new text (the deleted words came back).
+    await content(page).click()
+    await page.keyboard.press(`${MOD}+z`)
+    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    expect(await read(path)).toBe('Von einem anderen Rechner.\n')
+    // What is typed now is undone as always.
+    await content(page).getByText('Von einem anderen Rechner.').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' Neu.')
+    await expect.poll(() => read(path)).toBe('Von einem anderen Rechner. Neu.\n')
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(() => read(path)).toBe('Von einem anderen Rechner.\n')
+
+    // In a conflict the writer gives up their edits for the file's text: they do not come back.
+    await page.keyboard.type(' Meins')
+    for (let i = 0; i < ' Meins'.length; i += 1) await page.keyboard.press('Backspace')
+    await writeFile(file, 'Fremd.\n')
+    await expect(page.getByRole('alert')).toContainText('außerhalb der App geändert')
+    await page.getByRole('button', { name: 'Neu laden' }).click()
+    await expect(content(page)).toHaveText('Fremd.')
+    await content(page).click()
+    await page.keyboard.press(`${MOD}+z`)
+    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await expect(content(page)).toHaveText('Fremd.')
+    expect(await read(path)).toBe('Fremd.\n')
   } finally {
     await app.close()
   }
