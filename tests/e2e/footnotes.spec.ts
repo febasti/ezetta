@@ -326,6 +326,44 @@ test('a bracket or a backslash at the end is held back in the card until the not
   }
 })
 
+/** Sends a copy or a paste event to the open note's editor, as the system does. */
+async function clipboard(page: Page, type: 'copy' | 'paste', plain = ''): Promise<void> {
+  await page.evaluate(
+    ([kind, text]) => {
+      const data = new DataTransfer()
+      if (kind === 'paste') data.setData('text/plain', text!)
+      document
+        .querySelector('.cm-note-card.editing .cm-content')!
+        .dispatchEvent(
+          new ClipboardEvent(kind!, { clipboardData: data, bubbles: true, cancelable: true }),
+        )
+    },
+    [type, plain],
+  )
+}
+
+test('text pasted into a note from another program is escaped; what the app copied is markup', async () => {
+  const { app, page } = await open()
+  try {
+    await markers(page).nth(2).click()
+    const content = editing(page).locator('.cm-note-edit .cm-content')
+    await expect(content).toHaveText('Kurz.')
+    await page.keyboard.press('End')
+    await page.keyboard.type(' *b*', { delay: 20 })
+    await expect.poll(read).toContain('#footnote[Kurz. *b*]')
+    await page.keyboard.press(`${MOD}+a`)
+    await clipboard(page, 'copy')
+    await page.keyboard.press('End')
+    // A price is no formula, `#tag` no call, `*x*` no emphasis, and `]` does not end the note.
+    await clipboard(page, 'paste', ' $1,200 #tag *x*] ')
+    await expect.poll(read).toContain('#footnote[Kurz. *b* \\$1,200 \\#tag \\*x\\*\\] ]')
+    await clipboard(page, 'paste', 'Kurz. *b*')
+    await expect.poll(read).toContain('#footnote[Kurz. *b* \\$1,200 \\#tag \\*x\\*\\] Kurz. *b*]')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a link made in an open note is written into the note, and a tool with no place there does nothing', async () => {
   const { app, page } = await open()
   try {

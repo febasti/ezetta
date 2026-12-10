@@ -23,6 +23,7 @@ import { cspNonceExtension, noBrowserProofing } from '../../editor/theme'
 import { overlayScrollbars } from '../../editor/overlayScrollbars'
 import { typstLanguage } from '../../editor/typst'
 import { fitsIn } from '@core/typst/fits'
+import { pasteIntoPiece, rememberCopies } from './pasteText'
 
 /** Extra key bindings for the note editor (the formatting commands), supplied by the editor so this
  * module does not depend on them. */
@@ -112,6 +113,9 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
         ),
         keymap.of(defaultKeymap),
         typstLanguage.extension,
+        // Text from another program is escaped as in the sheet; what the app copied is markup.
+        rememberCopies,
+        EditorView.domEventHandlers({ paste: (event, note) => pasteIntoPiece(event, note) }),
         // Citations show as chips in a note too, and open the citation editor, as in the text; so
         // does the Beleg command, and `@` offers the works.
         citeField,

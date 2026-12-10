@@ -78,11 +78,12 @@ export function pasteText(event: ClipboardEvent, view: EditorView): boolean {
 }
 
 /**
- * A paste into the small editor of a table's cell, which holds one piece of text: from another
- * program it is escaped as in the sheet (`$1,200` is a price, not the start of a formula), and what
- * was copied in the app is pasted as it is. False leaves the paste to the editor.
+ * A paste into a small editor that holds one piece of the sheet's text (a table's cell, a
+ * footnote's card): from another program it is escaped as in the sheet (`$1,200` is a price, not
+ * the start of a formula, and `]` does not end the note), and what was copied in the app is pasted
+ * as it is. False leaves the paste to the editor.
  */
-export function pasteIntoCell(event: ClipboardEvent, view: EditorView): boolean {
+export function pasteIntoPiece(event: ClipboardEvent, view: EditorView): boolean {
   const data = event.clipboardData
   if (!data) return false
   const { state } = view
