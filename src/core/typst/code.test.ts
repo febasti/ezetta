@@ -155,6 +155,26 @@ describe('code in the text', () => {
     expect(toggle('Ein `|` hier')).toBe('Ein | hier')
   })
 
+  it('escapes the words when the backticks go, so they print as the code did', () => {
+    expect(toggle('Die Formel `x_1 * y|` hier.')).toBe('Die Formel x\\_1 \\* y| hier.')
+    expect(toggle('Mit `#pagebreak()|` beginnt')).toBe('Mit \\#pagebreak()| beginnt')
+    expect(toggle('Ein `|x_1 @a|` hier')).toBe('Ein |x\\_1 \\@a| hier')
+    expect(toggle('`a\\b|`')).toBe('a\\\\b|')
+    // The caret stays before the character it was before.
+    expect(toggle('`a|*b`')).toBe('a|\\*b')
+    // At the start of a line a list item or a heading is escaped too, elsewhere not.
+    expect(toggle('`- Punkt|`')).toBe('\\- Punkt|')
+    expect(toggle('Ein `- Punkt|`')).toBe('Ein - Punkt|')
+  })
+
+  it('escapes a slash or a colon that would make a comment or a highlight with the text around', () => {
+    expect(toggle('a/`/b|`')).toBe('a/\\/b|')
+    expect(toggle('`a/|`/ b')).toBe('a\\/|/ b')
+    expect(toggle('`a/|`*b*')).toBe('a\\/|*b*')
+    expect(toggle('x:`:y|`')).toBe('x:\\:y|')
+    expect(toggle('`y:|`:x')).toBe('y\\:|:x')
+  })
+
   it('leaves alone what cannot be code in the text', () => {
     expect(toggle('Ein |Wo`rt| hier')).toBe('Ein |Wo`rt| hier')
     expect(toggle('|Eins\nZwei|')).toBe('|Eins\nZwei|')

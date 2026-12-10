@@ -9,6 +9,7 @@ import {
   noChange,
 } from './edit'
 import type { EditInput, EditResult, TextChange } from './edit'
+import { escapeMarkup } from './paste'
 import { parseArgs } from './args'
 import { fitsIn } from './fits'
 import { hasWords } from './captions'
@@ -241,13 +242,14 @@ export function toggleInlineCode(input: EditInput): EditResult {
       source.length <= run * 2
         ? { from: node.from + source.length / 2, to: node.from + source.length / 2 }
         : { from: node.from + run, to: node.to - run }
+    // The words are written so that they print as the code did: what would be markup is escaped.
+    const words = doc.slice(inner.from, inner.to)
+    const text = escapedCode(doc, node, words)
     const clamp = (pos: number): number =>
-      Math.min(Math.max(pos, inner.from), inner.to) - (inner.from - node.from)
+      node.from +
+      escapedOffset(words, text, Math.min(Math.max(pos, inner.from), inner.to) - inner.from)
     return {
-      changes: [
-        { from: node.from, to: inner.from, insert: '' },
-        { from: inner.to, to: node.to, insert: '' },
-      ],
+      changes: [{ from: node.from, to: node.to, insert: text }],
       anchor: clamp(input.from),
       head: clamp(input.to),
     }
@@ -268,6 +270,38 @@ export function toggleInlineCode(input: EditInput): EditResult {
   ]
   if (input.from === input.to) return { changes, anchor: input.from + 1, head: input.from + 1 }
   return { changes, anchor: from + 1, head: to + 1 }
+}
+
+/**
+ * The words of code in the text as markup that prints them as they are, at the place of `node`:
+ * escaped as a paste is, and where they meet the text around them, a `/` or `:` that would make a
+ * comment or a highlight with it.
+ */
+function escapedCode(doc: string, node: SyntaxNode, words: string): string {
+  const lineStart = doc.lastIndexOf('\n', node.from - 1) + 1
+  let text = escapeMarkup(words, doc.slice(lineStart, node.from).trim() === '')
+  const before = doc[node.from - 1]
+  if ((before === '/' && text.startsWith('/')) || (before === ':' && text.startsWith(':')))
+    text = `\\${text}`
+  // A `/` or `:` at the end is never escaped by itself: nothing after it in the words calls for it.
+  const after = doc[node.to]
+  const last = text[text.length - 1]
+  if ((last === '/' && (after === '/' || after === '*')) || (last === ':' && after === ':'))
+    text = `${text.slice(0, -1)}\\${last}`
+  return text
+}
+
+/**
+ * Where `offset` in `plain` lies in `escaped`, which is `plain` with backslashes put in: before the
+ * backslash put in front of the character there.
+ */
+function escapedOffset(plain: string, escaped: string, offset: number): number {
+  let j = 0
+  for (let i = 0; i < offset; i += 1) {
+    if (escaped[j] === '\\' && escaped[j + 1] === plain[i]) j += 1
+    j += 1
+  }
+  return j
 }
 
 /** A fence that no run of backticks in `code` can close. */
