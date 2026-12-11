@@ -200,6 +200,31 @@ describe('ProjectHistory', () => {
     expect(second).toBeNull()
     expect(list).toHaveLength(1)
   })
+
+  it('takes no version while a backup holds the store, and takes it when the backup is done', async () => {
+    const h = history()
+    await h.snapshot('auto')
+    const ref = () =>
+      readFile(join(root, '.ezetta', 'history.git', 'refs', 'heads', 'computer-local'), 'utf8')
+    const newest = await h.list()
+    await write('content/a.typ', 'Geändert.')
+    let pending: Promise<unknown> = Promise.resolve()
+    let taken = false
+    const during = await h.hold(async () => {
+      const before = await ref()
+      pending = h.snapshot('auto').then((version) => (taken = version !== null))
+      // What a backup reads meanwhile, after the version had all the time it needs.
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      // The store can be read meanwhile: the versions are listed as they were.
+      expect(await h.list()).toEqual(newest)
+      return { before, after: await ref(), taken }
+    })
+    expect(during.taken).toBe(false)
+    expect(during.after).toBe(during.before)
+    await pending
+    expect(taken).toBe(true)
+    expect(await h.list()).toHaveLength(2)
+  })
 })
 
 // What a crash of the computer can leave behind: files of the store that are there but empty.

@@ -146,16 +146,22 @@ describe('packing the version store', () => {
     expect(await history().read((await h.list())[0]!.id, 'content/b/fest.typ')).toBe('Bleibt.\n')
   })
 
-  it('removes nothing while the store is held', async () => {
+  it('changes nothing while the store is held: versions wait, and are packed after', async () => {
     const h = history({ packAfter: 1 })
     await versions(h, 1)
     await packLoose(gitdir, 1)
+    const files = async () => (await readdir(gitdir, { recursive: true })).sort()
+    let pending: Promise<unknown> = Promise.resolve()
     await h.hold(async () => {
-      await versions(h, 3, 1)
-      expect((await loose()).length).toBeGreaterThan(0)
+      const before = await files()
+      pending = versions(h, 3, 1)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(await files()).toEqual(before)
     })
-    await versions(h, 1, 4)
+    await pending
+    expect(await h.list()).toHaveLength(4)
     expect(await loose()).toEqual([])
+    fsck()
   })
 
   it('lists every version, not only the newest 200', { timeout: 30_000 }, async () => {

@@ -137,6 +137,9 @@ const deflate = promisify(zlib.deflate)
  * so a missing object is never taken for damage. A store from before that has one branch, `main`,
  * which is read and no longer written.
  */
+/** What a version that found the store held answers, to wait and try again. */
+const HELD = Symbol('held')
+
 export class ProjectHistory {
   private readonly gitdir: string
   private queue: Promise<unknown> = Promise.resolve()
@@ -146,8 +149,11 @@ export class ProjectHistory {
    * read every pack again. Replaced when the packs change.
    */
   private cache: object = {}
-  /** While above zero, nothing in the store is removed (a backup is reading it). */
+  /** While above zero, nothing in the store is removed or added (a backup is reading it). */
   private holds = 0
+  /** Settled when nothing holds the store; a version waits for it. */
+  private free: Promise<void> = Promise.resolve()
+  private release: () => void = () => undefined
   private readonly computer: VersionComputer
   /** This computer's line of versions. */
   private readonly ref: string
@@ -391,17 +397,25 @@ export class ProjectHistory {
    * A folder or a file of the project that is there and cannot be read stays as the newest version
    * has it (`keepUnread`); the version before a restore fails instead.
    */
-  snapshot(kind: VersionKind, name: string | null = null): Promise<VersionEntry | null> {
-    return this.serial(async () => {
-      try {
-        return await this.take(kind, name)
-      } catch (cause) {
-        // A store that can no longer be read would refuse every version from now on, unseen. It
-        // is set aside, and versions go on in a new one.
-        if (!(await this.setAsideIfDamaged())) throw cause
-        return this.take(kind, name)
-      }
-    })
+  async snapshot(kind: VersionKind, name: string | null = null): Promise<VersionEntry | null> {
+    // While a backup reads the store, a version waits: taken meanwhile, the backup could hold the
+    // note of the newest version but not the version, and would show no version at all.
+    for (;;) {
+      // Not waiting while nothing holds the store keeps the order in which calls are made.
+      if (this.holds > 0) await this.free
+      const taken = await this.serial(async () => {
+        if (this.holds > 0) return HELD
+        try {
+          return await this.take(kind, name)
+        } catch (cause) {
+          // A store that can no longer be read would refuse every version from now on, unseen. It
+          // is set aside, and versions go on in a new one.
+          if (!(await this.setAsideIfDamaged())) throw cause
+          return this.take(kind, name)
+        }
+      })
+      if (taken !== HELD) return taken
+    }
   }
 
   /**
@@ -612,16 +626,18 @@ export class ProjectHistory {
   }
 
   /**
-   * Keeps the store's files where they are while `work` runs (a backup copying them): no packing
-   * removes any. Waits for a packing that is already running.
+   * Keeps the store as it is while `work` runs (a backup copying it): no packing removes a file,
+   * and a version waits until it is done. Waits for a version or a packing that is already running.
    */
   async hold<T>(work: () => Promise<T>): Promise<T> {
+    if (this.holds === 0) this.free = new Promise((resolve) => (this.release = resolve))
     this.holds += 1
     try {
       await this.serial(async () => undefined)
       return await work()
     } finally {
       this.holds -= 1
+      if (this.holds === 0) this.release()
     }
   }
 
