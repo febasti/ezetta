@@ -625,6 +625,44 @@ test('keeps both versions when the writer moves to another sheet while a conflic
   }
 })
 
+test('a conflict stays the writer’s to decide while they only look around the sheet or open a dialog', async () => {
+  const path = 'content/methoden/auswertung.typ'
+  await writeFile(join(sandbox.projectDir, path), '= Auswertung\n\nDie Auswertung folgt später.\n')
+  const { app, page } = await launch(sandbox)
+  const banner = page.getByRole('alert').filter({ hasText: 'außerhalb der App geändert' })
+  try {
+    await openSheet(page, 'methoden', 'methoden/auswertung.typ')
+    await page.locator('.cm-content').getByText('Die Auswertung folgt später.').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' Meins.')
+    await writeFile(join(sandbox.projectDir, path), '= Auswertung\n\nFremd.\n')
+    await expect(banner).toBeVisible()
+    // The export dialog, then a heading of the same sheet in the Gliederung: neither leaves the sheet.
+    await page.getByRole('button', { name: 'Projektmenü' }).click()
+    await page.getByRole('menuitem', { name: 'Als PDF exportieren …' }).click()
+    const exporting = page.getByRole('dialog', { name: 'Export und Vorlagen' })
+    await expect(exporting).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(exporting).toHaveCount(0)
+    await page.keyboard.press(`${MOD}+3`)
+    await page
+      .getByRole('region', { name: 'Gliederung' })
+      .locator('.outline [role=button]')
+      .filter({ hasText: 'Auswertung' })
+      .first()
+      .click()
+    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    expect(await read(path)).toBe('= Auswertung\n\nFremd.\n')
+    await expect(banner).toBeVisible()
+    // The writer decides.
+    await page.getByRole('button', { name: 'Meine Version behalten' }).click()
+    await expect.poll(() => read(path)).toContain('Meins.')
+    await expect(banner).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('text that cannot be saved is not left behind without asking, for another sheet or another view', async () => {
   // A folder that cannot be written: a test of permissions, which Windows does not have this way.
   test.skip(process.platform === 'win32', 'folder permissions')

@@ -256,11 +256,18 @@ class EditorStore {
       path === this.path &&
       cursor !== undefined &&
       options.restore === undefined &&
-      options.scroll === undefined &&
-      (await this.moveWithin(path, cursor, options.shown === true))
+      options.scroll === undefined
     ) {
-      options.loaded?.()
-      return true
+      if (await this.moveWithin(path, cursor, options.shown === true)) {
+        options.loaded?.()
+        return true
+      }
+      // While a conflict is open the editor's text is not the file's, so a place counted in the
+      // file is not found in it; reading the sheet anew would decide the conflict. It stays.
+      if (this.conflict) {
+        this.handle?.focus()
+        return true
+      }
     }
     const ticket = ++this.opening
     if (!(await this.settle())) return false
@@ -350,7 +357,7 @@ class EditorStore {
    */
   async close(options: { force?: boolean } = {}): Promise<boolean> {
     this.opening += 1
-    if (options.force) await this.flush()
+    if (options.force) await this.flushLeaving()
     else if (!(await this.settle())) return false
     this.path = null
     this.initial = ''
@@ -404,17 +411,30 @@ class EditorStore {
   async settle(): Promise<boolean> {
     // A step that needs this sheet where it is has not ended yet.
     while (this.held) await this.held
-    await this.flush()
+    await this.flushLeaving()
     // This save found that the file changed on disk: moving on settles it for the writer's text,
     // and the file's goes to the trash as a copy (see `write`).
-    if (this.saver.hasPending && this.conflict) await this.flush()
+    if (this.saver.hasPending && this.conflict) await this.flushLeaving()
     if (!this.saver.hasPending || this.path === null) return true
     if (!(await this.askUnsaved(this.path))) return false
     this.saver.discard()
     return true
   }
 
+  /**
+   * Writes what is unsaved, before a step that reads the project (an export, a version, a dialog).
+   * While a conflict with the file on disk is open nothing is written: the writer decides it, and
+   * the step meanwhile sees the file as it is on disk.
+   */
   async flush(): Promise<void> {
+    await this.saver.flush({ respectPause: true })
+  }
+
+  /**
+   * Writes what is unsaved as the text is left (another sheet, the pane beside it, quitting): also
+   * while a conflict is open, which this settles for the writer's text (see `write`).
+   */
+  async flushLeaving(): Promise<void> {
     await this.saver.flush()
   }
 

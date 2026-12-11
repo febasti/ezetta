@@ -58,7 +58,8 @@ class SplitStore {
     try {
       const leaving = editor.keepState()
       const scroll = this.readScroll()
-      await editor.flush()
+      // The text is left, as for another sheet: an open conflict is settled for the writer's text.
+      await editor.flushLeaving()
       if (editor.hasUnsaved) {
         notify('error', i18n.t('split.unsaved'))
         return false

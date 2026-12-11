@@ -192,7 +192,8 @@ class ProjectStore {
         flushSettings(),
         new Promise<void>((done) => setTimeout(done, SETTINGS_AT_CLOSE_MS)),
       ])
-      void Promise.allSettled([editor.flush(), settings]).then(() => {
+      // Quitting leaves the text: an open conflict is settled for the writer's text.
+      void Promise.allSettled([editor.flushLeaving(), settings]).then(() => {
         const path = editor.path
         const unsaved =
           editor.hasUnsaved && path !== null
