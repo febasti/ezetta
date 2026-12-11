@@ -249,6 +249,23 @@ describe('setParagraphStyle', () => {
     expect(style('- Punkt|', { kind: 'bullet' })).toBe('Punkt|')
   })
 
+  it("takes a heading's label away with its heading, and keeps it on another level", () => {
+    const doc = '= Metho|den <sec-methoden>\n\nWie in @sec-methoden.'
+    expect(style(doc, { kind: 'text' })).toBe('Metho|den\n\nWie in @sec-methoden.')
+    expect(style(doc, { kind: 'heading', level: 1 })).toBe('Metho|den\n\nWie in @sec-methoden.')
+    expect(style(doc, { kind: 'bullet' })).toBe('- Metho|den\n\nWie in @sec-methoden.')
+    expect(style(doc, { kind: 'term' })).toBe('/ Metho|den: \n\nWie in @sec-methoden.')
+    expect(style(doc, { kind: 'heading', level: 2 })).toBe(
+      '== Metho|den <sec-methoden>\n\nWie in @sec-methoden.',
+    )
+    // A comment behind the label stays, a label among the words is not the heading's.
+    expect(style('= Ein| Satz <sec-a> // prüfen', { kind: 'text' })).toBe('Ein| Satz // prüfen')
+    expect(style('= Ein| <x> Satz', { kind: 'text' })).toBe('Ein| <x> Satz')
+    expect(style('«= Eins <sec-eins>\n== Zwei <sec-zwei>»', { kind: 'bullet' })).toBe(
+      '«- Eins\n- Zwei»',
+    )
+  })
+
   it('makes bullet and numbered lists, line by line, and converts between them', () => {
     expect(style('«eins\nzwei»', { kind: 'bullet' })).toBe('«- eins\n- zwei»')
     expect(style('«- eins\n- zwei»', { kind: 'numbered' })).toBe('«+ eins\n+ zwei»')

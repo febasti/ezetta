@@ -376,6 +376,10 @@ export function setParagraphStyle(input: EditInput, style: ParagraphStyle): Edit
             : target.kind === 'term'
               ? `${indent}/ `
               : ''
+    // A heading's label goes with the heading: the editor hides it, and a reference to a line that
+    // is no heading any more does not compile. The references show as missing instead.
+    const headingLabel =
+      target.kind === 'heading' ? null : headingLabelAt(input.tree, doc, line.start + indent.length)
     // An item of a term list has two parts, its term and its description around a colon.
     const term = termLineAt(input.tree, doc, line.start)
     if (term) {
@@ -398,7 +402,9 @@ export function setParagraphStyle(input: EditInput, style: ParagraphStyle): Edit
       // A slash that stands there already (an item without its colon) is the item's own.
       const existing =
         match[0].length + /^(?:\/(?:[ \t]+|$))?/.exec(text.slice(match[0].length))![0].length
-      const words = text.slice(existing).trimEnd()
+      const words = text
+        .slice(existing, headingLabel ? headingLabel.from - line.start : undefined)
+        .trimEnd()
       // In a new item without words the caret stands in the term, in front of the colon.
       if (words === '') {
         changes.push({ from: line.start, to: line.end, insert: `${prefix}: ` })
@@ -411,16 +417,37 @@ export function setParagraphStyle(input: EditInput, style: ParagraphStyle): Edit
       changes.push({ from: line.start, to: wordsFrom, insert: prefix })
       for (const at of parts.escapes)
         changes.push({ from: wordsFrom + at, to: wordsFrom + at, insert: '\\' })
-      if (parts.append !== '' || wordsFrom + words.length < line.end)
-        changes.push({ from: wordsFrom + words.length, to: line.end, insert: parts.append })
+      const tail = headingLabel?.to ?? line.end
+      if (parts.append !== '' || wordsFrom + words.length < tail)
+        changes.push({ from: wordsFrom + words.length, to: tail, insert: parts.append })
       continue
     }
     const existing = match[0].length
     if (doc.slice(line.start, line.start + existing) !== prefix) {
       changes.push({ from: line.start, to: line.start + existing, insert: prefix })
     }
+    if (headingLabel) changes.push({ from: headingLabel.from, to: headingLabel.to, insert: '' })
   }
   return result(changes, input.from, input.to, -1, 1, 1)
+}
+
+/**
+ * The label of the heading that starts at `at`, with the spaces before it: the last label of
+ * the heading, behind which only comments stand. Null when the line is no heading or has none.
+ */
+function headingLabelAt(tree: Tree, doc: string, at: number): { from: number; to: number } | null {
+  const lineStart = lineStartOf(doc, at)
+  let heading: SyntaxNode | null = tree.resolveInner(at, 1)
+  while (heading && heading.name !== 'Heading') heading = heading.parent
+  if (!heading || lineStartOf(doc, heading.from) !== lineStart) return null
+  let label: SyntaxNode | null = heading.lastChild
+  while (label && (label.name === 'LineComment' || label.name === 'BlockComment'))
+    label = label.prevSibling
+  if (label?.name !== 'Label') return null
+  if (doc.slice(label.to, label.nextSibling?.from ?? heading.to).trim() !== '') return null
+  let from = label.from
+  while (from > lineStart && (doc[from - 1] === ' ' || doc[from - 1] === '\t')) from -= 1
+  return { from, to: label.to }
 }
 
 function styleOfLine(input: EditInput, lineStart: number): ParagraphStyle {
