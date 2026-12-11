@@ -1,10 +1,12 @@
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
   readFile,
   realpath,
   rm,
+  stat,
   symlink,
   writeFile,
 } from 'node:fs/promises'
@@ -52,6 +54,31 @@ describe('writeFileAtomic', () => {
     expect(await readFile(target, 'utf8')).toBe('alt')
     expect((await readdir(join(root, 'content'))).sort()).toEqual(['a.typ', 'dir.typ'])
   })
+
+  // Permissions as Unix has them: Windows has only the read-only mark, and the administrator is not
+  // held by them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps the permissions a file had, and does not write over one that is read-only',
+    async () => {
+      const own = join(root, 'content', 'privat.typ')
+      await writeFileAtomic(own, 'geheim')
+      await chmod(own, 0o600)
+      await writeFileAtomic(own, 'geheim, mehr')
+      expect(await readFile(own, 'utf8')).toBe('geheim, mehr')
+      expect((await stat(own)).mode & 0o777).toBe(0o600)
+
+      const locked = join(root, 'content', 'abgabe.typ')
+      await writeFileAtomic(locked, 'eingereicht')
+      await chmod(locked, 0o444)
+      await expect(writeFileAtomic(locked, 'geändert')).rejects.toMatchObject({
+        code: 'EACCES',
+        syscall: 'open',
+      })
+      expect(await readFile(locked, 'utf8')).toBe('eingereicht')
+      expect((await stat(locked)).mode & 0o777).toBe(0o444)
+      expect((await readdir(join(root, 'content'))).sort()).toEqual(['abgabe.typ', 'privat.typ'])
+    },
+  )
 })
 
 describe('createRootedFs', () => {

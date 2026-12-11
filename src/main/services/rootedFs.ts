@@ -41,17 +41,30 @@ export async function renameRetrying(
 
 /** Writes `content` to `absPath` via a temporary file in the same directory, flushes it to disk,
  * then renames it over the target. A crash leaves the old file or the new one, never a
- * half-written file. The temporary file is hidden, so scanners and the watcher ignore it. */
+ * half-written file. The temporary file is hidden, so scanners and the watcher ignore it.
+ *
+ * The new file has the old one's permissions (a file only its owner may read stays so). A file
+ * that is read-only is not written over: the writer made it so, and is told that it cannot be
+ * written, as the system says it of any file it may not write. */
 export async function writeFileAtomic(
   absPath: string,
   content: string | Uint8Array,
 ): Promise<void> {
   const dir = dirname(absPath)
   await mkdir(dir, { recursive: true })
+  const before = await stat(absPath).catch(() => null)
+  const mode = before?.isFile() ? before.mode & 0o777 : null
+  if (mode !== null && (mode & 0o200) === 0)
+    throw Object.assign(new Error(`EACCES: permission denied, open '${absPath}'`), {
+      code: 'EACCES',
+      syscall: 'open',
+      path: absPath,
+    })
   const temp = join(dir, `.${basename(absPath)}.${randomBytes(6).toString('hex')}.tmp`)
   try {
     const handle = await open(temp, 'w')
     try {
+      if (mode !== null) await handle.chmod(mode)
       await handle.writeFile(content, typeof content === 'string' ? 'utf8' : undefined)
       await handle.sync()
     } finally {
