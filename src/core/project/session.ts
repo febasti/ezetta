@@ -225,6 +225,19 @@ export type TiteleiPatch = Partial<TiteleiFields>
 const MAX_AUTHORS = 30
 const MAX_FIELD = 300
 
+/**
+ * A field of the title page as the page is given it: as long as the form takes one. The file may
+ * hold a longer one (written by hand, by another program), which stays there and is printed.
+ */
+function shownLine(text: string): string {
+  if (text.length <= MAX_FIELD) return text
+  // Not cut between the two halves of a character outside the basic plane.
+  return text
+    .slice(0, MAX_FIELD)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()
+}
+
 export interface RefreshResult {
   snapshot: ProjectSnapshot
   /** Sheets whose content on disk differs from what this session last read or wrote. */
@@ -449,8 +462,8 @@ export class ProjectSession {
     // What the file holds of an author beyond name and affiliation stays here: the form has no
     // field for it, and `setTitelei` gives it back to the author it belongs to.
     const authors = this.manifest.titelei.authors.map(({ name, affiliation }) => ({
-      name,
-      affiliation,
+      name: shownLine(name),
+      affiliation: shownLine(affiliation),
     }))
     return { ...this.manifest.titelei, authors, slots }
   }
@@ -839,10 +852,20 @@ export class ProjectSession {
       }
       if (patch.authors !== undefined) {
         if (patch.authors.length > MAX_AUTHORS) return fail('invalid_name', 'authors')
+        // A field longer than the form takes comes back as the page was given it: the file keeps it whole.
+        const whole = (value: string, field: 'name' | 'affiliation'): string | null => {
+          const text = line(value)
+          if (text === null) return null
+          return (
+            this.manifest.titelei.authors
+              .map((before) => before[field])
+              .find((before) => before.length > MAX_FIELD && shownLine(before) === text) ?? text
+          )
+        }
         const authors: Author[] = []
         for (const author of patch.authors) {
-          const name = line(author.name)
-          const affiliation = line(author.affiliation)
+          const name = whole(author.name, 'name')
+          const affiliation = whole(author.affiliation, 'affiliation')
           if (name === null || affiliation === null) return fail('invalid_name', 'authors')
           authors.push({ name, affiliation })
         }

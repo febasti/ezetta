@@ -1436,6 +1436,42 @@ describe('the Titelei', () => {
     expect(fs.files.get('project.toml')).not.toMatch(/head|foot|image/)
   })
 
+  it('gives the form an author no longer than it takes, and keeps the whole one in the file', async () => {
+    const fs = project()
+    // Written by hand or by another program: longer than the form takes (300 characters).
+    const long = `Institut für ${'Geschichte und '.repeat(25)}Theorie`
+    const name = `Anna ${'🜁'.repeat(200)}`
+    fs.files.set(
+      'project.toml',
+      `${MANIFEST}\n[titelei]\nauthors = [\n  { name = "${name}", affiliation = "${long}" },\n]\n`,
+    )
+    const session = await open(fs)
+    const [shown] = session.snapshot().titelei.authors
+    expect(shown!.affiliation.length).toBeLessThanOrEqual(300)
+    expect(long.startsWith(shown!.affiliation)).toBe(true)
+    // Not cut between the halves of a character.
+    expect(shown!.name.length).toBeLessThanOrEqual(300)
+    expect(shown!.name).not.toMatch(/[\uD800-\uDBFF]$/)
+    expect(name.startsWith(shown!.name)).toBe(true)
+    const authors = (): { name: string; affiliation: string }[] => {
+      const read = parseManifest(fs.files.get('project.toml')!)
+      if (!read.ok) throw new Error('the project file is not read')
+      return read.value.manifest.titelei.authors.map(({ name, affiliation }) => ({
+        name,
+        affiliation,
+      }))
+    }
+    // Another author added in the form: the first comes back as the form had it, and stays whole.
+    expectOk(await session.setTitelei({ authors: [shown!, { name: 'Ben', affiliation: 'Kiel' }] }))
+    expect(authors()).toEqual([
+      { name, affiliation: long },
+      { name: 'Ben', affiliation: 'Kiel' },
+    ])
+    // Changed in the form, it is what the form says.
+    expectOk(await session.setTitelei({ authors: [{ ...shown!, affiliation: 'Kiel' }] }))
+    expect(authors()).toEqual([{ name, affiliation: 'Kiel' }])
+  })
+
   it('keeps what the file holds of an author beyond the form, through the form', async () => {
     const fs = project()
     fs.files.set(

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { defineInvoke } from '@shared/ipc'
+import { ProjectSession } from '@core/project/session'
+import { MemoryFs } from '@core/testing/memoryFs'
+import { buildApi, defineInvoke, ipc } from '@shared/ipc'
 import { dispatch } from './dispatch'
 
 const def = defineInvoke(
@@ -87,5 +89,54 @@ describe('dispatch', () => {
       log,
     )
     expect(result).toMatchObject({ ok: false, error: { code: 'internal' } })
+  })
+})
+
+describe('a project whose title page holds a longer field than the form takes', () => {
+  it('is sent to the page', async () => {
+    const fs = new MemoryFs()
+    const created = await ProjectSession.create(fs, 'P', 'de')
+    if (!created.ok) throw new Error('no project')
+    const long = 'Institut für '.padEnd(400, 'x')
+    fs.files.set(
+      'project.toml',
+      `${fs.files.get('project.toml')!}\n[titelei]\n[[titelei.authors]]\nname = "${long}"\naffiliation = "${long}"\n`,
+    )
+    const opened = await ProjectSession.open(fs)
+    if (!opened.ok) throw new Error('not opened')
+    const snapshot = opened.value.snapshot()
+    const answered = await dispatch(
+      ipc.project.current,
+      () => ({ snapshot }),
+      {
+        ...trusted,
+        payload: {},
+      },
+      log,
+    )
+    expect(answered).toMatchObject({ ok: true })
+  })
+})
+
+describe('buildApi', () => {
+  it('says so in the log when an event is refused, and passes the others on', () => {
+    let send: (raw: unknown) => void = () => undefined
+    const api = buildApi(
+      () => Promise.resolve(null),
+      (_event, listener) => {
+        send = listener
+        return () => undefined
+      },
+    )
+    const seen: unknown[] = []
+    api.on.backup.changed((payload) => seen.push(payload))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      send({ not: 'a status' })
+      expect(seen).toEqual([])
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('[ipc] the event backup:changed'))
+    } finally {
+      error.mockRestore()
+    }
   })
 })

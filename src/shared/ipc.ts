@@ -1197,6 +1197,8 @@ export function buildApi(invoke: InvokeFn, subscribe: SubscribeFn): EzettaApi {
       subscribe(def.event, (raw) => {
         const parsed = def.payload.safeParse(raw)
         if (parsed.success) listener(parsed.data)
+        // Not passed on, but said: the page's errors go to the log, where a lost event is found.
+        else console.error(`[ipc] the event ${def.event} was refused: ${parsed.error.message}`)
       }),
     )
   })
