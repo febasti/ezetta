@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProjectSession } from '@core/project/session'
 import {
+  compilerAvailable,
   countPages,
   createExporter,
   listFontVariants,
@@ -812,6 +813,27 @@ describe.skipIf(!installed)('with the real Typst compiler', () => {
       fileName: 'x.pdf',
     })
     expect(result).toEqual({ ok: false, reason: 'cancelled', diagnostics: [] })
+  })
+})
+
+// A program that does not answer: a script, which Windows does not run this way.
+describe.skipIf(process.platform === 'win32')('a compiler that does not answer', () => {
+  it('is given up after the time limit, as no compiler and no fonts, and said in the log', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wm-silent-'))
+    try {
+      const silent = join(dir, 'typst')
+      await writeFile(silent, '#!/bin/sh\nsleep 30\n')
+      await chmod(silent, 0o755)
+      const log = vi.fn()
+      const started = Date.now()
+      expect(await compilerAvailable(silent, { timeoutMs: 300, log })).toBe(false)
+      expect(await listFontVariants(silent, [], { timeoutMs: 300, log })).toEqual([])
+      expect(Date.now() - started).toBeLessThan(5_000)
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('typst --version did not answer'))
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('typst fonts did not answer'))
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

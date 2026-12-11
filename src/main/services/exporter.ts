@@ -359,16 +359,49 @@ async function noLinkOut(root: string): Promise<void> {
 }
 
 /** Whether the compiler can be started: `typst --version` answers. */
-export function compilerAvailable(binary: string): Promise<boolean> {
+export function compilerAvailable(binary: string, asking: Asking = {}): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn(binary, ['--version'], {
       shell: false,
       stdio: 'ignore',
       windowsHide: true,
     })
-    child.once('error', () => resolve(false))
-    child.once('exit', (code) => resolve(code === 0))
+    const timer = timeLimit(child, asking, 'typst --version', () => resolve(false))
+    child.once('error', () => {
+      clearTimeout(timer)
+      resolve(false)
+    })
+    child.once('exit', (code) => {
+      clearTimeout(timer)
+      resolve(code === 0)
+    })
   })
+}
+
+/** How the compiler is asked a quick question: how long it may take, and where a silence is told. */
+export interface Asking {
+  /** Ten seconds unless a test says otherwise. */
+  timeoutMs?: number
+  log?: (message: string) => void
+}
+
+/**
+ * Stops a compiler that has not answered in time (a broken installation, a program that checks it
+ * at its start, a folder of fonts on a drive that does not answer) and gives up waiting for it:
+ * otherwise every export, preview and list of fonts would wait for it for good.
+ */
+function timeLimit(
+  child: ChildProcess,
+  asking: Asking,
+  what: string,
+  giveUp: () => void,
+): NodeJS.Timeout {
+  const ms = asking.timeoutMs ?? 10_000
+  return setTimeout(() => {
+    asking.log?.(`${what} did not answer in ${ms / 1000} s: it was stopped`)
+    child.kill()
+    giveUp()
+  }, ms)
 }
 
 /** The compilers at work, so that quitting can stop them. */
@@ -1173,6 +1206,7 @@ export function createExporter(deps: ExporterDeps): {
 export function listFontVariants(
   binary: string,
   fontsDirs: readonly string[],
+  asking: Asking = {},
 ): Promise<FontFamily[]> {
   return new Promise((resolve) => {
     const child = spawn(binary, ['fonts', '--variants', ...fontArgs(fontsDirs)], {
@@ -1184,8 +1218,15 @@ export function listFontVariants(
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       if (output.length < 8_000_000) output += chunk
     })
-    child.once('error', () => resolve([]))
-    child.once('exit', () => resolve(withSmallCaps(parseFontVariants(output))))
+    const timer = timeLimit(child, asking, 'typst fonts', () => resolve([]))
+    child.once('error', () => {
+      clearTimeout(timer)
+      resolve([])
+    })
+    child.once('exit', () => {
+      clearTimeout(timer)
+      resolve(withSmallCaps(parseFontVariants(output)))
+    })
   })
 }
 

@@ -333,10 +333,11 @@ void app.whenReady().then(async () => {
     const known = fontCache.get(key)
     if (known && Date.now() - known.at < 60_000) return known.families
     // The fonts the app brings for its templates are there for every template, the writer's too.
-    const families = listFontVariants(typstBinary, [
-      join(bundledTemplates, BUNDLED_FONTS_DIR),
-      ...(fontsDir ? [fontsDir] : []),
-    ])
+    const families = listFontVariants(
+      typstBinary,
+      [join(bundledTemplates, BUNDLED_FONTS_DIR), ...(fontsDir ? [fontsDir] : [])],
+      { log },
+    )
     fontCache.set(key, { at: Date.now(), families })
     return families
   }
@@ -366,7 +367,7 @@ void app.whenReady().then(async () => {
     customTemplatesDir: customTemplates,
     compiler: spawnCompiler(typstBinary),
     evaluate: spawnEvaluator(typstBinary),
-    available: () => compilerAvailable(typstBinary),
+    available: () => compilerAvailable(typstBinary, { log }),
     pickSavePath: (title, filterName, fileName) =>
       savePath(
         { title, defaultPath: fileName, filters: [{ name: filterName, extensions: ['pdf'] }] },
