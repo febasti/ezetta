@@ -302,6 +302,16 @@
   } else {
     (abstract: "Abstract", preface: "Preface", acknowledgements: "Acknowledgements")
   }
+  // The Titelei counts on its own: what its texts hold (footnotes, figures, tables, listings,
+  // formulas, headings) does not move the numbers of the text, which start at one after it, as the
+  // editor counts them; the acknowledgements at the end start again for themselves.
+  let apart = {
+    counter(heading).update(0)
+    for kind in (image, table, raw) { counter(figure.where(kind: kind)).update(0) }
+    counter(math.equation).update(0)
+    counter(footnote).update(0)
+    marginalia.notecounter.update(0)
+  }
   let contents = meta.at("contents", default: true)
   let author = meta.at("author", default: "")
 
@@ -1280,6 +1290,7 @@
     // list of short forms stood before this one and had them.
     if title-head and "acknowledgements" in parts {
       context if query(<ezetta-short-forms>).len() == 0 {
+        apart
         heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
         parts.acknowledgements
       }
@@ -1307,6 +1318,7 @@
   show <ezetta-short-forms>: it => {
     let s = style.list_of_short_forms
     if title-head and "acknowledgements" in parts {
+      apart
       heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
       parts.acknowledgements
     }
@@ -1637,11 +1649,12 @@
   // The acknowledgements of a text with a title block and no list of works: at its end.
   let closing = if title-head and "acknowledgements" in parts {
     context if query(<ezetta-works>).len() == 0 and query(<ezetta-short-forms>).len() == 0 and query(bibliography).len() == 0 {
+      apart
       heading(level: 1, numbering: none, outlined: false, part-titles.acknowledgements)
       parts.acknowledgements
     }
   } else { none }
-  let set-text = if title-head { opening + with-initials(body, text-width) + closing } else { with-initials(body, text-width) }
+  let set-text = if title-head { opening + apart + with-initials(body, text-width) + closing } else { apart + with-initials(body, text-width) }
   // The text is set in columns (the front matter above stays in one).
   set columns(gutter: if cols > 1 { column-gap } else { style.page.column_gap })
   // A figure may float across all the columns, at the top or the bottom of the page.

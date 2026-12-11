@@ -103,7 +103,19 @@ afterEach(async () => {
   dir = null
 })
 
-async function project() {
+/** Texts of the Titelei with a note, a figure and a formula each, which count on their own. */
+const TITELEI: Record<string, string> = {
+  'titelei/preface.typ': [
+    'Dank an alle.#footnote[Im Vorwort.]',
+    '',
+    '#figure(image("assets/bild.png", width: 20%), caption: [Bild im Vorwort]) <fig-vorwort>',
+    '',
+    '$ x = 1 $',
+  ].join('\n'),
+  'titelei/acknowledgements.typ': 'Danke.#footnote[In der Danksagung.]',
+}
+
+async function project(titelei: Record<string, string> = {}) {
   dir = await mkdtemp(join(tmpdir(), 'wm-selection-'))
   const root = join(dir, 'Arbeit')
   await mkdir(root, { recursive: true })
@@ -115,6 +127,10 @@ async function project() {
   for (const [path, text] of Object.entries(SHEETS)) {
     await mkdir(join(root, 'content', dirname(path)), { recursive: true })
     await writeFile(join(root, 'content', path), text)
+  }
+  for (const [path, text] of Object.entries(titelei)) {
+    await mkdir(join(root, dirname(path)), { recursive: true })
+    await writeFile(join(root, path), text)
   }
   const opened = await ProjectSession.open(fs)
   if (!opened.ok) throw new Error('not opened')
@@ -195,6 +211,30 @@ describe.skipIf(!installed)('an export of a selection, with the real Typst compi
       figures: ['image 1', 'image 3', 'table 2', 'raw 2'],
       footnotes: [1, 4],
     })
+  })
+
+  it('counts the Titelei on its own: the text starts at one after it, with or without it', async () => {
+    const { root, session } = await project(TITELEI)
+    // A title page: the Titelei's texts stand together in the front matter and count together.
+    const profile = defaultProfile('apa-7')
+    const whole = await numbersOf(session, root, profile)
+    expect(whole).toMatchObject({
+      headings: ['1', '2', '2.1', '3', '3.1'],
+      figures: ['image 1', 'image 1', 'image 2', 'table 1', 'raw 1', 'image 3', 'table 2', 'raw 2'],
+      equations: [1, 1, 2],
+      footnotes: [1, 2, 1, 2, 3, 4],
+    })
+    // The third chapter alone, without the Titelei and with it: the same numbers as in the whole.
+    for (const titelei of [false, true]) {
+      const third = await numbersOf(session, root, profile, { sheets: ['c/drei.typ'], titelei })
+      expect(third.figures.slice(-3)).toEqual(['image 3', 'table 2', 'raw 2'])
+      expect(third.footnotes.slice(-1)).toEqual([4])
+    }
+    // A title block: the preface stands before the text, the acknowledgements after the list of
+    // works or at the end, each counted on its own.
+    const head = await numbersOf(session, root, { ...profile, template: 'essay' })
+    expect(head.footnotes).toEqual([1, 1, 2, 3, 4, 1])
+    expect(head.equations).toEqual([1, 1, 2])
   })
 
   it('counts the comments that become notes in the sheets left out', async () => {
