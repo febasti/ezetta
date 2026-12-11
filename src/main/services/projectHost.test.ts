@@ -912,6 +912,33 @@ describe('ProjectHost backup', () => {
     expect(await host.backupStatus()).toMatchObject({ configured: false, folder: null })
   })
 
+  it('makes a backup when asked while a check that finds nothing changed is running', async () => {
+    // The check takes a moment (a larger project): long enough to ask for a backup meanwhile.
+    const host = makeHost({
+      history: (root) => {
+        const real = new ProjectHistory(root, { computer: { id: 'abcd', name: 'Mac' } })
+        return Object.assign(Object.create(real) as ProjectHistory, {
+          hold: async <T>(work: () => Promise<T>): Promise<T> => {
+            await wait(200)
+            return real.hold(work)
+          },
+        })
+      },
+    })
+    await host.pickAndOpen('x')
+    pickedBackup = folder
+    await host.chooseBackupFolder('x')
+    const first = (await host.backupStatus()).lastAt!
+    // As the timer checks: nothing changed, so nothing to make.
+    const check = host.runBackup(false)
+    await wait(50)
+    // "Jetzt sichern" while it runs: made after it. (In the same minute it has the same name.)
+    const now = host.runBackup(true)
+    expect(await check).toBe('unchanged')
+    expect(await now).toBe('done')
+    expect((await host.backupStatus()).lastAt).toBeGreaterThan(first)
+  })
+
   it('refuses a folder inside the project, and keeps no setting for it', async () => {
     const host = makeHost()
     await host.pickAndOpen('x')

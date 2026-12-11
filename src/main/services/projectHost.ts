@@ -107,6 +107,8 @@ export class ProjectHost {
     backupTimer: NodeJS.Timeout | null
     backupRunning: boolean
     backupJob: Promise<BackupOutcome['status']> | null
+    /** Whether the running backup is made whatever changed ("Jetzt sichern"), not only if something did. */
+    backupForced: boolean
     /** Stops the backup that is running (the project is closing). */
     backupAbort: AbortController | null
     backupError: string | null
@@ -682,6 +684,7 @@ export class ProjectHost {
       backupTimer: null,
       backupRunning: false,
       backupJob: null,
+      backupForced: false,
       backupAbort: null,
       backupError: null,
       backupErrorPath: null,
@@ -898,15 +901,22 @@ export class ProjectHost {
 
   /**
    * Makes a backup now. A failure is kept as the status's error, not thrown: the writer is not in
-   * its way. A call made while one is running gets that one's result instead of starting another.
+   * its way. A call made while one is running gets that one's result instead of starting another,
+   * except a forced one while the running one is not: that one may end in "unchanged" and make
+   * nothing, so the forced one is made after it.
    */
   runBackup(force: boolean): Promise<BackupOutcome['status']> {
     const open = this.open_
     // A project that is closing makes its last backup itself.
     if (!open || (open.closing && !open.backupJob))
       throw new IpcFailure('no_project', 'No project is open')
-    open.backupJob ??= this.backupJob(open, force).finally(() => (open.backupJob = null))
-    return open.backupJob
+    const running = open.backupJob
+    if (running && force && !open.backupForced) return running.then(() => this.runBackup(true))
+    if (!running) {
+      open.backupForced = force
+      open.backupJob = this.backupJob(open, force).finally(() => (open.backupJob = null))
+    }
+    return open.backupJob!
   }
 
   private async backupJob(
