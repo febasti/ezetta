@@ -1,5 +1,6 @@
 import type { ProofIssue } from '@core/proof/issues'
 import { applyIssue, recheck, showIssue } from './proofing'
+import { insertGridCommand } from './images'
 import { insertTableCommand } from './tables'
 import type { CitationOverview } from '@core/typst/citations'
 import type { EditorView } from '@codemirror/view'
@@ -519,6 +520,13 @@ class EditorStore {
     if (!this.handle) return
     this.handle.focus()
     insertTableCommand(this.handle.view, rows, columns)
+  }
+
+  /** Inserts a grid of this many frames for pictures at the caret, and chooses it. */
+  insertFigureGrid(rows: number, columns: number): void {
+    if (!this.handle) return
+    this.handle.focus()
+    insertGridCommand(this.handle.view, rows, columns)
   }
 
   setCitations(overview: CitationOverview | null): void {

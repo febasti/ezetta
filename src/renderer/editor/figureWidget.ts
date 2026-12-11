@@ -486,7 +486,18 @@ export class FigureWidget extends WidgetType {
     replace.setAttribute('aria-label', labels.replaceImage)
     replace.append(icon('replace', 16))
     replace.addEventListener('click', () => pick(root))
-    bar.append(sizes, place, replace)
+    // Another picture beside this one: the two become a grid of figures.
+    const beside = el('button', 'k-icon-button k-icon-button-sm cm-figure-tool cm-figure-beside')
+    beside.type = 'button'
+    beside.title = labels.beside
+    beside.setAttribute('aria-label', labels.beside)
+    beside.append(icon('photo-plus', 16))
+    beside.addEventListener('click', () => {
+      const ctx = contexts.get(root)
+      const figure = current(root)
+      if (ctx && figure) ctx.config.pickBeside(ctx.view, figure.from)
+    })
+    bar.append(sizes, place, replace, beside)
     return bar
   }
 

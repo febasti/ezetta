@@ -139,10 +139,17 @@ export const ui = $state({
   previewZoom: previewZoomFromStore(),
   confirm: null as ConfirmRequest | null,
   prompt: null as PromptRequest | null,
-  /** The size picker under the toolbar's table button: where it opens, and what a click does. */
-  tablePicker: null as null | {
+  /**
+   * The size picker under a tool of the toolbar (a new table, new pictures side by side): where it
+   * opens, how many rows and columns it offers at most and marks at first, its words, and what a
+   * click does.
+   */
+  sizePicker: null as null | {
     x: number
     y: number
+    most: { rows: number; columns: number }
+    start: { rows: number; columns: number }
+    labels: { title: string; grid: string; size: (rows: number, columns: number) => string }
     pick: (rows: number, columns: number) => void
   },
   /** The edit popover of a group (name, colour, symbol): which group. */

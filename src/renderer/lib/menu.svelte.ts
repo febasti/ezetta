@@ -5,7 +5,11 @@ import { toAccelerator } from './shortcut'
 
 export interface MenuItem {
   label?: string
-  onselect?: () => void
+  /**
+   * What choosing the item does. The app's own menu says where the item stood (`at`), for an
+   * item that opens something of its own beside it; a system menu does not.
+   */
+  onselect?: (at?: DOMRect) => void
   disabled?: boolean
   danger?: boolean
   checked?: boolean

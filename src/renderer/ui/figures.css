@@ -115,6 +115,101 @@
   display: none;
 }
 
+/* A grid of figures: the pictures side by side in their columns (the shares are set on the grid),
+ * each with its caption under it, and the caption of the whole under all of them. A cell's two
+ * parts stand in the rows of the grid itself, so the pictures of a row stand on one line and their
+ * captions start on one, as the page prints them. */
+.cm-figure-grid {
+  display: block;
+  margin: 0;
+  padding: var(--sp-24) 0;
+}
+.cm-grid-box {
+  position: relative;
+}
+.cm-grid-cells {
+  display: grid;
+  gap: var(--sp-16);
+}
+.cm-grid-cell {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: 0;
+  min-width: 0;
+}
+.cm-grid-picture {
+  align-self: end;
+  min-width: 0;
+}
+.cm-grid-picture .cm-figure-image {
+  width: 100%;
+}
+/* A cell without a picture yet: a frame in a picture's shape, on the panel's ground with a dashed
+ * edge, with the button that chooses one. In a narrow cell the words go and the button is its
+ * symbol alone. */
+.cm-grid-picture {
+  container-type: inline-size;
+}
+.cm-grid-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-8);
+  box-sizing: border-box;
+  aspect-ratio: 4 / 3;
+  padding: var(--sp-8);
+  border: 1px dashed var(--color-field-border);
+  border-radius: var(--r-md);
+  background: var(--color-panel);
+  color: var(--color-label-tertiary);
+  font: var(--type-caption);
+  text-align: center;
+  cursor: default;
+  overflow: hidden;
+}
+@container (max-width: 180px) {
+  .cm-grid-empty-text,
+  .cm-grid-choose-name {
+    display: none;
+  }
+  .cm-grid-empty {
+    padding: 0;
+  }
+}
+.cm-grid-cell-caption {
+  align-self: start;
+}
+/* A chosen grid has the accent ring around its pictures, and the picture pressed last one of its
+ * own: the tools of a picture act on that one. */
+.cm-figure-grid.selected .cm-grid-cells {
+  border-radius: var(--r-sm);
+  outline: 2px solid var(--color-accent);
+  outline-offset: var(--sp-4);
+}
+.cm-figure-grid.selected .cm-grid-cell.active .cm-grid-picture {
+  border-radius: var(--r-sm);
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+/* The tools in the grid's corner while it is chosen, where the role's name stands at rest. */
+.cm-grid-tools {
+  position: absolute;
+  z-index: 2;
+  top: var(--sp-8);
+  right: var(--sp-8);
+  width: max-content;
+  white-space: nowrap;
+  visibility: hidden;
+}
+.cm-figure-grid.selected .cm-grid-tools {
+  visibility: visible;
+}
+.cm-figure-grid.selected .cm-grid-tools ~ .cm-figure-role {
+  visibility: hidden;
+}
+
 /* A figure without an image, or with one that is not there: an empty frame on the panel's ground
  * with a dashed edge, and the way to choose one. */
 .cm-figure-empty,

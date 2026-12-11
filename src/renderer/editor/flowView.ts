@@ -5,7 +5,7 @@ import { buildFlow, segmentAt } from './flowDoc'
 import type { FlowDoc, FlowSegment } from './flowDoc'
 import { codeConfig } from './codeState'
 import type { CodeConfig } from './codeState'
-import { figureConfig, figureField } from './figureState'
+import { figureConfig, figureField, figureGridField } from './figureState'
 import type { FigureConfig } from './figureState'
 import { footnoteConfig, footnoteField } from './footnoteState'
 import { citeConfig, citeField, missingField } from './citeState'
@@ -185,6 +185,7 @@ export function createFlowView(options: {
     typstLanguage.extension,
     markup.of(markupExtension({ showSource: options.showSource, labels: options.markupLabels })),
     figureField,
+    figureGridField,
     codeConfig.of(options.code),
     figureConfig.of({
       ...options.figures,

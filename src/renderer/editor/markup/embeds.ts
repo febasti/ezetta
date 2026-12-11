@@ -1,8 +1,9 @@
 import { isDivider } from '@core/typst/dividers'
 import type { Formula } from '@core/typst/math'
 import type { SyntaxNode } from '@lezer/common'
-import { figureConfig, figureField } from '../figureState'
-import type { FigureConfig, FigureView } from '../figureState'
+import { figureConfig, figureField, figureGridField } from '../figureState'
+import type { FigureConfig, FigureView, GridView } from '../figureState'
+import { FigureGridWidget } from '../figureGridWidget'
 import { FigureWidget } from '../figureWidget'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import type { FootnoteConfig, NoteView } from '../footnoteState'
@@ -33,6 +34,9 @@ export class EmbedMarkup {
   private readonly tablesByStart: Map<number, TableView>
   private readonly figureSettings: FigureConfig
   private readonly figuresByStart: Map<number, FigureView>
+  private readonly gridsByStart: Map<number, GridView>
+  /** Where the `grid` of a figure in parts starts: inside what is drawn as the whole. */
+  private readonly innerGrids: Set<number>
   private readonly noteSettings: FootnoteConfig
   private readonly activeNote: number | null
   private readonly notesByStart: Map<number, NoteView>
@@ -52,6 +56,10 @@ export class EmbedMarkup {
     this.tablesByStart = byStart(state.field(tableField, false))
     this.figureSettings = state.facet(figureConfig)
     this.figuresByStart = byStart(state.field(figureField, false))
+    this.gridsByStart = byStart(state.field(figureGridField, false))
+    this.innerGrids = new Set(
+      [...this.gridsByStart.values()].flatMap((grid) => (grid.group ? [grid.inner.from] : [])),
+    )
     this.noteSettings = state.facet(footnoteConfig)
     this.activeNote = state.field(activeNoteField, false) ?? null
     this.notesByStart = byStart(state.field(footnoteField, false))
@@ -139,6 +147,23 @@ export class EmbedMarkup {
       { from, to, block: true },
       true,
     )
+    return true
+  }
+
+  /** A grid of figures is drawn as one block: its pictures side by side, each with its caption. */
+  grid({ node }: Call): boolean {
+    const { b } = this
+    if (this.innerGrids.has(node.from)) return !b.showSource
+    const grid = this.gridsByStart.get(node.from)
+    if (!grid) return false
+    if (b.showSource) {
+      b.add(mark('cm-figure-source'), grid.from, grid.end)
+      return false
+    }
+    const from = b.doc.lineAt(grid.from).from
+    const to = b.doc.lineAt(grid.end).to
+    const widget = new FigureGridWidget(grid, this.figureSettings, b.selected(from, to))
+    b.addWidget(widget, from, to, { from, to, block: true }, true)
     return true
   }
 

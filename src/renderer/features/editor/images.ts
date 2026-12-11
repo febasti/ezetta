@@ -1,13 +1,14 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
-import { DEFAULT_FIGURE_WIDTH, insertFigure } from '@core/typst/edit'
+import { DEFAULT_FIGURE_WIDTH, insertFigure, insertFigureGrid } from '@core/typst/edit'
+import { besideFigure, cellSource, gridModel, rewriteGrid, withCell } from '@core/typst/figureGrids'
 import { replaceFigureImage } from '@core/typst/figures'
 import { MAX_ASSET_BYTES } from '@core/project/assets'
 import { call } from '../../lib/api'
 import { notify } from '../../lib/ui.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
 import { focusFigureCaption } from '../../editor/figureWidget'
-import { figureField } from '../../editor/figureState'
+import { figureField, figureGridField } from '../../editor/figureState'
 
 export type ImageKind = 'figure' | 'inline'
 
@@ -70,7 +71,61 @@ export async function chooseAndReplace(view: EditorView, from: number): Promise<
   // The sheet may have changed while the dialog was open: find the figure again.
   const figure = view.state.field(figureField).find((f) => f.from === from)
   if (!figure) return
-  view.dispatch({ changes: replaceFigureImage(figure, path, DEFAULT_FIGURE_WIDTH) })
+  // In a grid the picture fills its cell: it has no width of its own.
+  const width = figure.cell ? undefined : DEFAULT_FIGURE_WIDTH
+  view.dispatch({ changes: replaceFigureImage(figure, path, width) })
+  view.focus()
+}
+
+/**
+ * Inserts a grid of figures of `rows` by `columns` empty frames as a paragraph of its own, and
+ * chooses it: its tools show, and each frame has its button to choose a picture.
+ */
+export function insertGridCommand(view: EditorView, rows = 1, columns = 2): void {
+  const { from, to } = view.state.selection.main
+  const result = insertFigureGrid(
+    { doc: view.state.doc.toString(), tree: syntaxTree(view.state), from, to },
+    { rows, columns },
+  )
+  if (result.changes.length === 0) return
+  view.dispatch({
+    changes: result.changes,
+    selection: { anchor: result.anchor },
+    scrollIntoView: true,
+    userEvent: 'input',
+  })
+  const created = view.state.field(figureGridField).findLast((grid) => grid.end <= result.anchor)
+  if (created) view.dispatch({ selection: { anchor: created.from, head: created.end } })
+}
+
+/**
+ * Asks for an image and puts it beside what starts at `from`: into the grid of figures there, as its
+ * last picture, or beside the figure there, which becomes a grid of two with it. The new picture is
+ * a figure with an empty caption and a label of its own.
+ */
+export async function chooseAndPutBeside(view: EditorView, from: number): Promise<void> {
+  const path = await chooseFile()
+  if (!path) return
+  // The sheet may have changed while the dialog was open: find the grid or the figure again.
+  const doc = view.state.doc.toString()
+  const cell = cellSource(doc, path)
+  const grid = view.state.field(figureGridField).find((g) => g.from === from)
+  const figure = view.state
+    .field(figureField)
+    .find((f) => f.from === from && f.cell === null && f.kind !== 'inline')
+  const model = grid ? gridModel(doc, grid) : null
+  const edit =
+    grid && model
+      ? rewriteGrid(doc, grid, withCell(model, model.cells.length, cell))
+      : figure
+        ? besideFigure(doc, figure, cell)
+        : null
+  if (!edit) return
+  view.dispatch({ changes: edit, userEvent: 'input' })
+  // The grid is chosen, so its tools are at hand for the next picture.
+  const made = view.state.field(figureGridField).find((g) => g.from === from)
+  if (made)
+    view.dispatch({ selection: { anchor: made.from, head: made.end }, scrollIntoView: true })
   view.focus()
 }
 

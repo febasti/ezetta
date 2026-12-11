@@ -135,6 +135,7 @@ export function editorMenuItems(
         command(view, 'cross-reference'),
         command(view, 'figure'),
         command(view, 'inline-image'),
+        command(view, 'figure-grid'),
         command(view, 'table'),
         command(view, 'formula'),
         command(view, 'formula-display'),

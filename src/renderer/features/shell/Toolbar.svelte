@@ -98,7 +98,7 @@
             onclick={(event) => {
               const button = event.currentTarget as HTMLElement
               const { menu } = tool
-              if (menu) openDropdown(button, menu())
+              if (menu) openDropdown(button, menu(button))
               else tool.run(button)
             }}
           />

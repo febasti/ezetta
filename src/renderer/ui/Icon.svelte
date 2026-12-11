@@ -55,6 +55,7 @@
   import IconTable from '@tabler/icons-svelte/icons/table'
   import IconMathFunction from '@tabler/icons-svelte/icons/math-function'
   import IconPhoto from '@tabler/icons-svelte/icons/photo'
+  import IconLayoutGrid from '@tabler/icons-svelte/icons/layout-grid'
   import IconPhotoOff from '@tabler/icons-svelte/icons/photo-off'
   import IconPilcrow from '@tabler/icons-svelte/icons/pilcrow'
   import IconPlus from '@tabler/icons-svelte/icons/plus'
@@ -180,6 +181,7 @@
     typography: IconTypography,
     notes: IconNotes,
     image: IconPhoto,
+    'layout-grid': IconLayoutGrid,
     formula: IconMathFunction,
     citation: IconBook,
     tag: IconTag,

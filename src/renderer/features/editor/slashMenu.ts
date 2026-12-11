@@ -135,6 +135,13 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     words: 'bild image inline foto photo symbol',
   },
   {
+    command: 'figure-grid',
+    section: 'insert',
+    icon: 'layout-grid',
+    label: () => i18n.t('image.insertGridPlain'),
+    words: 'bildraster raster bilder nebeneinander image grid pictures side figures abbildungen',
+  },
+  {
     command: 'table',
     section: 'insert',
     icon: 'table',

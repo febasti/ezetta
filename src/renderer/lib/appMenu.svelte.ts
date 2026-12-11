@@ -137,6 +137,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         'separator',
         { command: 'editor-figure' },
         { command: 'editor-inline-image' },
+        { command: 'editor-figure-grid' },
         { command: 'editor-table' },
         'separator',
         { command: 'editor-formula' },

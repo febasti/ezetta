@@ -6,7 +6,7 @@ import { atomicKeys } from '../atomicKeys'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
 import { codeConfig, codeField } from '../codeState'
 import { activeCommentField, commentConfig, commentField, marginRoomField } from '../commentState'
-import { figureConfig, figureField } from '../figureState'
+import { figureConfig, figureField, figureGridField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import { activeMathField, mathConfig, mathField } from '../mathState'
 import { armedQuoteField, quoteConfig, quoteField, smartQuoteField } from '../quoteState'
@@ -58,6 +58,7 @@ const FIELDS: readonly StateField<unknown>[] = [
   footnoteField,
   activeNoteField,
   figureField,
+  figureGridField,
   mathField,
   activeMathField,
   quoteField,

@@ -24,7 +24,7 @@
   import { commentInputRule, formatsAt, paragraphStyleAt, urlAt } from '@core/typst/edit'
   import { typeOnGap } from '@core/typst/paragraphs'
   import { onMount } from 'svelte'
-  import { figureConfig, figureField } from '../../editor/figureState'
+  import { figureConfig, figureField, figureGridField } from '../../editor/figureState'
   import { citeConfig, citeField, missingField } from '../../editor/citeState'
   import { refConfig, refField } from '../../editor/refState'
   import { tableConfig, tableField } from '../../editor/tableState'
@@ -78,12 +78,20 @@
   import { citeLabels } from './citeLabels'
   import { figureLabels } from './figureLabels'
   import { placeFigure } from '../../editor/figureWidget'
+  import { placeGrid } from '../../editor/figureGridWidget'
+  import { GRID_ROLES } from '@core/typst/figureGrids'
   import { rolePicker } from './roleMenu'
   import { footnoteLabels } from './footnoteLabels'
   import { quoteLabels } from './quoteLabels'
   import { tableLabels } from './tableLabels'
   import { mountCellEditor } from './cellEditor'
-  import { chooseAndReplace, imageFilesOf, importFiles, pictureOfText } from './images'
+  import {
+    chooseAndPutBeside,
+    chooseAndReplace,
+    imageFilesOf,
+    importFiles,
+    pictureOfText,
+  } from './images'
   import { pasteText, rememberCopies } from './pasteText'
   import { skipGaps } from '../../editor/paragraphCaret'
   import { editor } from './editorSession.svelte'
@@ -186,6 +194,8 @@
       labels: figureLabels(),
       pick: (target, from) => void chooseAndReplace(target, from),
       pickRole: rolePicker(placeFigure),
+      pickBeside: (target, from) => void chooseAndPutBeside(target, from),
+      pickGridRole: rolePicker(placeGrid, GRID_ROLES),
     })
   }
 
@@ -556,6 +566,7 @@
       }),
       figures.of(figureSettings()),
       figureField,
+      figureGridField,
       mathField,
       mathConfig.of({ service: mathService, labels: mathLabels() }),
       mathEditor,

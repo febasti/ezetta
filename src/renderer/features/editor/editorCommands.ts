@@ -54,7 +54,7 @@ import { chooseCitation } from './citations'
 import { chooseCrossReference } from './crossRefCommand'
 import { insertTableCommand } from './tables'
 import { insertFormulaCommand } from './formulas'
-import { chooseAndInsert, insertPlaceholder } from './images'
+import { chooseAndInsert, insertGridCommand, insertPlaceholder } from './images'
 import { i18n } from '../../i18n/i18n.svelte'
 import type { MessageKey } from '../../i18n/translate'
 import type { IconName } from '../../ui/Icon.svelte'
@@ -80,6 +80,7 @@ export type EditorCommandId =
   | 'footnote'
   | 'figure'
   | 'inline-image'
+  | 'figure-grid'
   | 'citation'
   | 'cross-reference'
   | 'table'
@@ -261,6 +262,11 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
     id: 'inline-image',
     label: () => i18n.t('cmd.inlineImage'),
     run: (view) => chooseAndInsert(view, 'inline'),
+  },
+  {
+    id: 'figure-grid',
+    label: () => i18n.t('cmd.figureGrid'),
+    run: (view) => insertGridCommand(view),
   },
   {
     id: 'divider',

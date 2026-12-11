@@ -44,9 +44,11 @@
     const item = items[index]
     if (!item || item.disabled || item.separator || item.heading || item.info) return
     const action = item.onselect
+    // Where the item stands, before the menu goes: what it opens can stand beside it.
+    const at = element?.querySelector(`[data-item="${index}"]`)?.getBoundingClientRect()
     // A switch is turned with the menu open, so its new state is seen.
     if (!item.toggle) closeMenu()
-    action?.()
+    action?.(at)
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -113,6 +115,7 @@
             class="item"
             class:active={active === i}
             class:danger={item.danger}
+            data-item={i}
             role={item.toggle ? 'menuitemcheckbox' : 'menuitem'}
             aria-label={item.label}
             aria-checked={item.toggle ? item.checked === true : undefined}

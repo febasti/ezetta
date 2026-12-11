@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import EditorPane from './features/editor/EditorPane.svelte'
-  import TablePicker from './features/shell/TablePicker.svelte'
+  import SizePicker from './features/shell/SizePicker.svelte'
   import GroupEditor from './features/sidebar/GroupEditor.svelte'
   import StatusBar from './features/shell/StatusBar.svelte'
   import Toolbar from './features/shell/Toolbar.svelte'
@@ -121,7 +121,7 @@
 <Guarded><SynonymDialog /></Guarded>
 <Guarded onfail={() => settings.close()}><SettingsDialog /></Guarded>
 <Toast />
-<TablePicker />
+<SizePicker />
 <GroupEditor />
 
 <style>
