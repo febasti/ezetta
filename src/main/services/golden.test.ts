@@ -198,6 +198,14 @@ const GRIDS = (layout: string): string =>
     '  [#image("assets/bild.png")],',
     `)] <fig-teile> /* #layout: ${layout} */`,
     '',
+    // Rows of equal height: each picture as wide as its shape asks, a short last row in the middle.
+    '#grid(',
+    '  columns: (auto, auto),',
+    '  [#figure(image("assets/bild.png"), caption: [Gleich hoch]) <fig-hoch-a>],',
+    '  [#figure(image("assets/bild.png"), caption: [Daneben]) <fig-hoch-b>],',
+    '  [#figure(image("assets/bild.png"), caption: [Allein]) <fig-hoch-c>],',
+    ')',
+    '',
   ].join('\n')
 
 const VARIANTS: {

@@ -4,11 +4,15 @@
   import { shortcutText } from '../lib/shortcutText'
   import Icon from './Icon.svelte'
   import { scrollbar } from './scrollbar'
+  import SizeGrid from './SizeGrid.svelte'
 
   let element = $state<HTMLElement>()
   let position = $state({ left: 0, top: 0 })
   /** The item the pointer or the keys are on; none when the menu opens, so the chosen one stands out. */
   let active = $state(-1)
+  /** The grid of sizes that is open beside its item: which item, and where it stands. */
+  let flyout = $state<{ index: number; left: number; top: number } | null>(null)
+  let sizeGrid = $state<SizeGrid>()
 
   /** The items: given as a function they are read again when what it reads changes. */
   const items = $derived.by(() => {
@@ -28,6 +32,7 @@
     if (!current) return
     position = { left: current.x, top: current.y }
     active = -1
+    flyout = null
     void tick().then(() => {
       if (!element) return
       // Keep the menu inside the window.
@@ -40,15 +45,51 @@
     })
   })
 
+  // An item with a grid of sizes shows it while the pointer or the keys are on the item, and the
+  // grid goes when they are on another one. (The pointer in the grid is still on its item.)
+  $effect(() => {
+    if (active === -1 || flyout?.index === active) return
+    if (items[active]?.sizes) openSizes(active)
+    else flyout = null
+  })
+
+  /** Opens the grid of sizes of the item beside it: right of the menu, or left where that has no room. */
+  function openSizes(index: number): void {
+    const sizes = items[index]?.sizes
+    const item = element?.querySelector(`[data-item="${index}"]`)?.getBoundingClientRect()
+    const menu = element?.getBoundingClientRect()
+    if (!sizes || !item || !menu) return
+    // The grid's size follows from its cells: 18 px and 4 px between them, 12 px around, and a
+    // line of words under them.
+    const width = sizes.most.columns * 22 + 20
+    const height = sizes.most.rows * 22 + 48
+    const right = menu.right + 2
+    flyout = {
+      index,
+      left: right + width > window.innerWidth - 4 ? Math.max(4, menu.left - width - 2) : right,
+      top: Math.max(4, Math.min(item.top - 12, window.innerHeight - height - 4)),
+    }
+  }
+
   function choose(index: number): void {
     const item = items[index]
     if (!item || item.disabled || item.separator || item.heading || item.info) return
+    // An item with sizes is chosen by choosing a size: the keys go on in its grid.
+    if (item.sizes) {
+      openSizes(index)
+      void tick().then(() => sizeGrid?.focus())
+      return
+    }
     const action = item.onselect
-    // Where the item stands, before the menu goes: what it opens can stand beside it.
-    const at = element?.querySelector(`[data-item="${index}"]`)?.getBoundingClientRect()
     // A switch is turned with the menu open, so its new state is seen.
     if (!item.toggle) closeMenu()
-    action?.(at)
+    action?.()
+  }
+
+  /** Back from the grid of sizes to the menu's own items. */
+  function leaveSizes(): void {
+    flyout = null
+    element?.focus()
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -66,6 +107,7 @@
           ? (actionable.at(-1) ?? -1)
           : (actionable[(at - 1 + actionable.length) % actionable.length] ?? active)
     else if (event.key === 'Enter' || event.key === ' ') choose(active)
+    else if (event.key === 'ArrowRight' && items[active]?.sizes) choose(active)
     else if (event.key === 'Escape') closeMenu()
     else return
     event.preventDefault()
@@ -118,6 +160,8 @@
             data-item={i}
             role={item.toggle ? 'menuitemcheckbox' : 'menuitem'}
             aria-label={item.label}
+            aria-haspopup={item.sizes ? 'dialog' : undefined}
+            aria-expanded={item.sizes ? flyout?.index === i : undefined}
             aria-checked={item.toggle ? item.checked === true : undefined}
             aria-current={item.checked && !item.toggle ? 'true' : undefined}
             disabled={item.disabled}
@@ -132,7 +176,9 @@
             <span class="label">{item.label}</span>
             {#if item.detail}<span class="detail">{item.detail}</span>{/if}
             {#if item.shortcut}<span class="keys">{shortcutText(item.shortcut)}</span>{/if}
-            {#if item.toggle}
+            {#if item.sizes}
+              <span class="more"><Icon name="chevron-right" size={14} /></span>
+            {:else if item.toggle}
               <span class="switch" class:on={item.checked === true}></span>
             {:else if item.checked}
               <span class="check"><Icon name="check" size={14} /></span>
@@ -141,6 +187,31 @@
         {/if}
       {/each}
     </div>
+    {#if flyout && items[flyout.index]?.sizes}
+      {@const sizes = items[flyout.index]!.sizes!}
+      <div
+        class="flyout"
+        role="dialog"
+        aria-label={sizes.labels.title}
+        style:left="{flyout.left}px"
+        style:top="{flyout.top}px"
+      >
+        <SizeGrid
+          bind:this={sizeGrid}
+          most={sizes.most}
+          start={sizes.start}
+          labels={sizes.labels}
+          onpick={(rows, columns) => {
+            // Taken before the menu goes: its items go with it.
+            const { pick } = sizes
+            closeMenu()
+            pick(rows, columns)
+          }}
+          onescape={leaveSizes}
+          onback={leaveSizes}
+        />
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -215,8 +286,21 @@
     flex: none;
     color: var(--color-accent);
   }
+  .more {
+    display: inline-flex;
+    flex: none;
+    color: var(--color-label-tertiary);
+  }
   .item.active {
     background: var(--color-control);
+  }
+  /* What an item opens beside it (a grid of sizes): a menu of its own beside the menu. */
+  .flyout {
+    position: fixed;
+    padding: var(--sp-12);
+    border-radius: var(--r-lg);
+    background: var(--color-window);
+    box-shadow: var(--shadow-float);
   }
   .item:active:not(:disabled) {
     background: var(--color-control-pressed);

@@ -102,12 +102,19 @@ export function layoutOf(
 /**
  * What the export writes around a figure with a role: a marker that holds the figure, which the
  * template's show rule sets. Invisible to a template that has no such rule. Without a layout the
- * role is "standard": a grid of figures is put into the marker in every case.
+ * role is "standard": a grid of figures is put into the marker in every case. For a grid the marker
+ * also says whether the pictures of a row are equally high (`level`).
  */
-export function placedMarker(layout: FigureLayout | null): { open: string; close: string } {
+export function placedMarker(
+  layout: FigureLayout | null,
+  grid?: { level: boolean },
+): { open: string; close: string } {
   const [x, y] = layout?.focus ?? [50, 50]
+  // What the template cannot read from a grid itself: to the compiler a number of columns and as
+  // many `auto` columns are the same.
+  const more = grid ? `level: ${grid.level}, ` : ''
   return {
-    open: `#metadata((role: "${layout?.role ?? 'standard'}", focus: (${x}%, ${y}%), body: [`,
+    open: `#metadata((role: "${layout?.role ?? 'standard'}", focus: (${x}%, ${y}%), ${more}body: [`,
     close: '])) <ezetta-placed>',
   }
 }

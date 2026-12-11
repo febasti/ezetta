@@ -286,7 +286,7 @@ export function preprocessSheet(
   if (!options.standard) {
     // A grid of figures is made by the template, with a role or without one.
     for (const grid of grids) {
-      const { open, close } = placedMarker(grid.layout)
+      const { open, close } = placedMarker(grid.layout, grid)
       const { labelEnd } = layoutOf(text, grid.to)
       edits.push({ from: grid.from, to: grid.from, insert: open })
       edits.push({ from: labelEnd, to: labelEnd, insert: close })

@@ -23,7 +23,6 @@ const OUTLINE = {
   'chevron-down': ['M6 9l6 6l6 -6'],
   'arrow-left': ['M5 12l14 0', 'M5 12l6 6', 'M5 12l6 -6'],
   'arrow-right': ['M5 12l14 0', 'M13 18l6 -6', 'M13 6l6 6'],
-  x: ['M18 6l-12 12', 'M6 6l12 12'],
   'photo-plus': [
     'M15 8h.01',
     'M12.5 21h-6.5a3 3 0 0 1 -3 -3v-12a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v6.5',

@@ -23,13 +23,9 @@ export function figureLabels(): FigureConfig['labels'] {
     grid: {
       aria: (count) => i18n.t('figureGrid.aria', { count }),
       tools: i18n.t('figureGrid.tools'),
-      add: i18n.t('figureGrid.add'),
-      fewerColumns: i18n.t('figureGrid.fewerColumns'),
-      moreColumns: i18n.t('figureGrid.moreColumns'),
       level: i18n.t('figureGrid.level'),
       moveBack: i18n.t('figureGrid.moveBack'),
       moveOn: i18n.t('figureGrid.moveOn'),
-      remove: i18n.t('figureGrid.remove'),
       captionPlaceholder: i18n.t('figureGrid.caption'),
     },
   }

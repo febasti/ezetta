@@ -37,35 +37,41 @@ const isGridRole = (role: FigureRole): boolean => (GRID_ROLES as readonly string
 export const gridLayout = (layout: FigureLayout | null): FigureLayout | null =>
   layout && isGridRole(layout.role) ? { role: layout.role, focus: [50, 50] } : null
 
-/** The most columns a new picture adds to by itself: with more, it starts a new row. */
-const COLUMNS_BY_ITSELF = 3
-
-/** What a grid holds: the shares of its columns, and the source of each cell. */
+/**
+ * What a grid holds: the shares of its columns, whether the pictures of a row are equally high
+ * (then the shares say only how many stand in a row), and the source of each cell.
+ */
 export interface GridModel {
   shares: number[]
+  level: boolean
   cells: string[]
 }
 
 export const gridModel = (doc: string, grid: FigureGrid): GridModel => ({
   shares: [...grid.shares],
+  level: grid.level,
   cells: grid.cells.map((cell) => doc.slice(cell.from, cell.to).trim()),
 })
 
 /** A share as the sheet writes it: with two decimals at most. */
 const shareSource = (share: number): string => `${Number(share.toFixed(2))}fr`
 
-/** The `columns` of a grid: their number while they are equally wide, else their shares. */
-export function columnsSource(shares: readonly number[]): string {
+/**
+ * The `columns` of a grid: `auto` for each where the pictures of a row are equally high, their
+ * number while they are equally wide, else their shares.
+ */
+export function columnsSource(shares: readonly number[], level = false): string {
   const equal = shares.every((share) => share === shares[0])
-  if (equal) return String(shares.length)
-  // One share in parentheses would be the share itself, not a list: the comma makes it one.
-  return `(${shares.map(shareSource).join(', ')}${shares.length === 1 ? ',' : ''})`
+  if (equal && !level) return String(shares.length)
+  const tracks = level ? shares.map(() => 'auto') : shares.map(shareSource)
+  // One track in parentheses would be the track itself, not a list: the comma makes it one.
+  return `(${tracks.join(', ')}${tracks.length === 1 ? ',' : ''})`
 }
 
 /** The source of a grid of figures. */
 export function gridSource(model: GridModel): string {
   const cells = model.cells.map((cell) => `  [${cell}],\n`).join('')
-  return `#grid(\n  columns: ${columnsSource(model.shares)},\n${cells})`
+  return `#grid(\n  columns: ${columnsSource(model.shares, model.level)},\n${cells})`
 }
 
 /** The source of a new figure in a cell: a picture with an empty caption and a label of its own. */
@@ -73,10 +79,11 @@ export const cellSource = (doc: string, path: string, random?: () => number): st
   `#figure(image(${typstString(path)}), caption: []) <${newFigureId(doc, random)}>`
 
 /**
- * The largest grid the size picker offers: eight pictures across and twelve rows of them fill a
- * page. A grid written by hand, or grown by its tools, may be larger.
+ * The largest grid the size picker offers: six pictures across are small ones at the text's width,
+ * and five rows of them are about what a page holds with their captions. A grid written by hand
+ * may be larger.
  */
-export const GRID_PICKER = { rows: 12, columns: 8 } as const
+export const GRID_PICKER = { rows: 5, columns: 6 } as const
 
 /** The frame that stands in for a picture not chosen yet in a cell: lower than a figure's own. */
 const CELL_PLACEHOLDER = 'rect(width: 100%, height: 3cm)'
@@ -100,7 +107,7 @@ export function newGridSource(
   const cells: string[] = []
   for (let n = 0; n < across * down; n += 1)
     cells.push(emptyCellSource(`${doc}\n${cells.join('\n')}`, random))
-  return gridSource({ shares: Array<number>(across).fill(1), cells })
+  return gridSource({ shares: Array<number>(across).fill(1), level: true, cells })
 }
 
 /** A figure's source as a cell holds it: with its label, without the comment that says where it stands. */
@@ -119,40 +126,16 @@ export function besideFigure(
 ): TextEdit {
   const own = asCell(doc, figure)
   const layout = gridLayout(figure.layout)
-  const source = gridSource({ shares: [1, 1], cells: side === 'after' ? [own, cell] : [cell, own] })
+  const source = gridSource({
+    shares: [1, 1],
+    level: true,
+    cells: side === 'after' ? [own, cell] : [cell, own],
+  })
   return {
     from: figure.from,
     to: figure.end,
     insert: layout ? `${source} ${layoutSource(layout)}` : source,
   }
-}
-
-/** The model with other columns, equally wide: as many as asked, within what a grid takes. */
-export function withColumns(model: GridModel, count: number): GridModel {
-  const columns = Math.min(MAX_GRID_COLUMNS, Math.max(1, Math.round(count)))
-  return { ...model, shares: Array<number>(columns).fill(1) }
-}
-
-/**
- * The model with a new cell at `index`. A grid of one row gets a column for it, up to three; with
- * more pictures than that the new one starts or fills a row.
- */
-export function withCell(model: GridModel, index: number, cell: string): GridModel {
-  const at = Math.min(model.cells.length, Math.max(0, index))
-  const cells = [...model.cells.slice(0, at), cell, ...model.cells.slice(at)]
-  const oneRow = model.cells.length <= model.shares.length
-  if (!oneRow || cells.length <= model.shares.length || model.shares.length >= COLUMNS_BY_ITSELF)
-    return { shares: model.shares, cells }
-  const mean = model.shares.reduce((sum, share) => sum + share, 0) / model.shares.length
-  return { shares: [...model.shares, mean], cells }
-}
-
-/** The model without the cell at `index`: a column that no picture is left for goes with it. */
-export function withoutCell(model: GridModel, index: number): GridModel {
-  const cells = model.cells.filter((_, at) => at !== index)
-  if (cells.length >= model.shares.length) return { shares: model.shares, cells }
-  const column = index % model.shares.length
-  return { shares: model.shares.filter((_, at) => at !== column), cells }
 }
 
 /** The model with the cell at `from` moved to stand at `to`. */
@@ -165,14 +148,44 @@ export function withCellMoved(model: GridModel, from: number, to: number): GridM
 }
 
 /**
- * The shares that make the pictures of a row equally high: each column as wide as its picture's
- * shape asks (`shapes` are the pictures' widths over their heights, one for each column). The
- * narrowest column has the share 1.
+ * The model with the pictures of every row equally high (each as wide as its shape asks, the row
+ * as wide as the grid), or with columns equally wide again.
  */
-export function levelShares(shapes: readonly number[]): number[] {
-  const valid = shapes.map((shape) => (Number.isFinite(shape) && shape > 0 ? shape : 1))
-  const least = Math.min(...valid)
-  return valid.map((shape) => Number((shape / least).toFixed(2)))
+export const withLevel = (model: GridModel, level: boolean): GridModel => ({
+  ...model,
+  shares: model.shares.map(() => 1),
+  level,
+})
+
+/** A picture's shape where it is not known: a frame without a picture, a file not read yet. */
+export const FRAME_SHAPE = 4 / 3
+
+/**
+ * How the pictures of a grid with rows of equal height share the width: for each row the share of
+ * the row's pictures each one takes (`widths`, which sum to 1), and how much of the width the row's
+ * pictures take beside those of a full row (`part`). `shapes` are the pictures' widths over their
+ * heights, in order. A row is as wide as the grid, so its pictures are as high as their shapes
+ * allow, and `part` is 1; the last row, if it has fewer pictures than the others, is no higher than
+ * the row before it, so its pictures may take less (it stands in the middle). The gaps between the
+ * pictures are not in these sums: whoever draws the rows takes them off the width first.
+ */
+export function levelRows(
+  shapes: readonly number[],
+  columns: number,
+): { widths: number[]; part: number }[] {
+  const rows: { widths: number[]; part: number }[] = []
+  const valid = shapes.map((shape) => (Number.isFinite(shape) && shape > 0 ? shape : FRAME_SHAPE))
+  const across = Math.max(1, columns)
+  let before = 0
+  for (let at = 0; at < valid.length; at += across) {
+    const row = valid.slice(at, at + across)
+    const sum = row.reduce((total, shape) => total + shape, 0)
+    // As high as the row before: its pictures then take `sum / before` of what that row's take.
+    const short = row.length < across && before > sum
+    rows.push({ widths: row.map((shape) => shape / sum), part: short ? sum / before : 1 })
+    if (!short) before = sum
+  }
+  return rows
 }
 
 /**

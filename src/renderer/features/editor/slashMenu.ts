@@ -138,7 +138,7 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     command: 'figure-grid',
     section: 'insert',
     icon: 'layout-grid',
-    label: () => i18n.t('image.insertGridPlain'),
+    label: () => i18n.t('image.insertGrid'),
     words: 'bildraster raster bilder nebeneinander image grid pictures side figures abbildungen',
   },
   {

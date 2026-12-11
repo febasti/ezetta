@@ -115,10 +115,11 @@
   display: none;
 }
 
-/* A grid of figures: the pictures side by side in their columns (the shares are set on the grid),
- * each with its caption under it, and the caption of the whole under all of them. A cell's two
- * parts stand in the rows of the grid itself, so the pictures of a row stand on one line and their
- * captions start on one, as the page prints them. */
+/* A grid of figures: the pictures in rows, each with its caption under it, and the caption of the
+ * whole under all of them. The columns of a row are set on it: equally wide, by the sheet's
+ * shares, or by the shapes of its pictures, which makes them equally high. A cell's two parts
+ * stand in the two lines of its row, so the pictures of a row stand on one line and their captions
+ * start on one, as the page prints them. */
 .cm-figure-grid {
   display: block;
   margin: 0;
@@ -128,17 +129,27 @@
   position: relative;
 }
 .cm-grid-cells {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--sp-16);
+}
+.cm-grid-row {
+  display: grid;
+  grid-template-rows: auto auto;
+  column-gap: var(--sp-16);
+  /* A row narrower than the grid (a short last row of pictures equally high) stands in the middle. */
+  margin-inline: auto;
+  width: 100%;
+  box-sizing: border-box;
 }
 .cm-grid-cell {
   display: grid;
   grid-template-rows: subgrid;
   grid-row: span 2;
-  row-gap: 0;
   min-width: 0;
 }
 .cm-grid-picture {
+  position: relative;
   align-self: end;
   min-width: 0;
 }
@@ -181,6 +192,50 @@
 .cm-grid-cell-caption {
   align-self: start;
 }
+/* A caption that is typed in stays one line under its picture: where the cell is too narrow for
+ * it, its words are cut with an ellipsis, and then its label. A press on it shows it whole in a
+ * panel over the line (`.cm-grid-caption-panel`). */
+.cm-grid-cell-caption:has(> .cm-caption-input) {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+/* The label keeps its width and the words give way, down to a few letters: only then is the
+ * label cut as well. */
+.cm-grid-cell-caption > .cm-caption-label {
+  flex: none;
+  max-width: calc(100% - 3em - var(--sp-4));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cm-grid-cell-caption > .cm-caption-input {
+  flex: 0 1 auto;
+  min-width: 3em;
+  text-overflow: ellipsis;
+}
+.cm-grid-cell-caption > .cm-caption-input::placeholder {
+  text-overflow: ellipsis;
+}
+/* The panel a cut caption is read and typed in: over its line, in the caption's own type, the
+ * field as many lines as the words need. */
+.cm-grid-caption-panel.k-popover {
+  position: absolute;
+  z-index: 3;
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--sp-4);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(100%, 360px);
+  padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--r-md);
+  font: inherit;
+}
+.cm-grid-caption-panel .cm-caption-input {
+  flex: 1 1 auto;
+  min-width: 8em;
+  resize: none;
+  overflow: hidden;
+}
 /* A chosen grid has the accent ring around its pictures, and the picture pressed last one of its
  * own: the tools of a picture act on that one. */
 .cm-figure-grid.selected .cm-grid-cells {
@@ -192,6 +247,18 @@
   border-radius: var(--r-sm);
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
+}
+/* While the grid is chosen every picture has the button that chooses another image for it, in
+ * its lower corner (the grid's own tools stand in the upper one). */
+.cm-grid-cell-bar {
+  position: absolute;
+  z-index: 1;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  visibility: hidden;
+}
+.cm-figure-grid.selected .cm-grid-cell-bar {
+  visibility: visible;
 }
 /* The tools in the grid's corner while it is chosen, where the role's name stands at rest. */
 .cm-grid-tools {

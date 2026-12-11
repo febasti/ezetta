@@ -7,16 +7,15 @@ import {
   addGridCaption,
   captionCell,
   gridModel,
-  levelShares,
+  levelRows,
   removeGridCaption,
   rewriteGrid,
   setGridCaption,
   withCellMoved,
-  withColumns,
-  withoutCell,
+  withLevel,
 } from '@core/typst/figureGrids'
 import type { GridModel } from '@core/typst/figureGrids'
-import { MAX_GRID_COLUMNS, updateFigure } from '@core/typst/figures'
+import { updateFigure } from '@core/typst/figures'
 import { fitsIn } from '@core/typst/fits'
 import { partLetter } from '@core/typst/targets'
 import { CAPTION, captionLabel, paintCaption } from './caption'
@@ -47,11 +46,35 @@ function current(root: HTMLElement): GridView | null {
   return ctx.view.state.field(figureGridField).find((g) => g.from <= at && g.end >= at) ?? ctx.grid
 }
 
-/** What a change of the grid needs a new drawing for: its pictures. The rest is painted in place. */
+/**
+ * What a change of the grid needs a new drawing for: its pictures, and how many stand in a row.
+ * The rest is painted in place.
+ */
 const shapeOf = (grid: GridView): string =>
-  grid.cells
-    .map(({ figure }) => [figure.path, figure.empty, figure.alt].join('\u0001'))
-    .join('\u0000')
+  [
+    grid.shares.length,
+    ...grid.cells.map(({ figure }) => [figure.path, figure.empty, figure.alt].join('\u0001')),
+  ].join('\u0000')
+
+/** The panel a cell's caption is read and typed in while it does not fit under its picture. */
+const PANEL = 'cm-grid-caption-panel'
+
+/** A field a caption is typed in: the line under a picture, or the lines of its panel. */
+type CaptionField = HTMLInputElement | HTMLTextAreaElement
+
+/** Whether a cell's caption is cut under its picture: its label, or its words. */
+function cut(row: HTMLElement): boolean {
+  const over = (part: HTMLElement | null): boolean =>
+    part !== null && part.scrollWidth > part.clientWidth + 1
+  const input = row.querySelector<HTMLInputElement>(`:scope > .${CAPTION.input}`)
+  return (
+    over(row.querySelector<HTMLElement>(`:scope > .${CAPTION.label}`)) ||
+    (input !== null && input.value !== '' && over(input))
+  )
+}
+
+/** A share of the width as a column of a row: with no smallest width of its own. */
+const track = (share: number): string => `minmax(0, ${Number(share.toFixed(4))}fr)`
 
 /** Selects the whole grid: it is drawn marked, and Delete removes it. */
 function select(root: HTMLElement): void {
@@ -111,9 +134,11 @@ function rewrite(root: HTMLElement, change: (model: GridModel, grid: GridView) =
  * A grid of figures in the editor: the pictures side by side in their columns, each with its
  * caption under it, and under all of them the caption of the whole. Without words there, every
  * picture is a figure with its own number; with words the grid is one figure, and the pictures are
- * its parts, lettered (a), (b). While the grid is chosen its tools stand in its corner: where it
- * stands on the page, fewer or more columns, pictures of a row equally high, another picture; and
- * for the picture pressed last: its place in the order, another image, out of the grid.
+ * its parts, lettered (a), (b). A caption that does not fit under its picture is cut there, and a
+ * press on it shows it whole in a panel over it, where it is typed. While the grid is chosen its
+ * tools stand in its corner (where it stands on the page, pictures of a row equally high, and the
+ * place in the order of the picture pressed last), and every picture has the button that chooses
+ * another image for it.
  */
 export class FigureGridWidget extends WidgetType {
   private readonly key: string
@@ -127,6 +152,7 @@ export class FigureGridWidget extends WidgetType {
     this.key = [
       shapeOf(grid),
       grid.shares.join(' '),
+      grid.level,
       grid.number,
       grid.group
         ? `${grid.group.caption.text}\u0001${grid.group.caption.to - grid.group.caption.from}`
@@ -175,13 +201,27 @@ export class FigureGridWidget extends WidgetType {
     if (ctx) ctx.active = active
     root.classList.toggle('selected', this.selected)
     root.setAttribute('aria-label', config.labels.grid.aria(grid.cells.length))
-    const cells = root.querySelector<HTMLElement>('.cm-grid-cells')
-    // Each column has its share of the width and no smallest width of its own: a caption's field
-    // gives way, so eight columns still fit the text.
-    if (cells)
-      cells.style.gridTemplateColumns = grid.shares
-        .map((share) => `minmax(0, ${share}fr)`)
-        .join(' ')
+    // The columns of each row. Equally wide or by the sheet's shares, the same in every row; or,
+    // where the pictures of a row are equally high, by the shapes of that row's pictures as they
+    // were loaded (a frame without a picture is four to three). A short last row is then as high
+    // as the row before it: narrower than the grid (its pictures' part of a full row's, and its
+    // own gaps), in the middle.
+    const rows = [...root.querySelectorAll<HTMLElement>('.cm-grid-row')]
+    const shapes = [...root.querySelectorAll<HTMLElement>('.cm-grid-cell')].map((cell) => {
+      const img = cell.querySelector('img')
+      return img && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : NaN
+    })
+    const across = grid.shares.length
+    const levelled = grid.level ? levelRows(shapes, across) : null
+    rows.forEach((row, at) => {
+      const level = levelled?.[at]
+      row.style.gridTemplateColumns = (level ? level.widths : grid.shares).map(track).join(' ')
+      const gaps = (count: number): string => `${count} * var(--sp-16)`
+      row.style.width =
+        level && level.part < 1
+          ? `calc((100% - ${gaps(across - 1)}) * ${Number(level.part.toFixed(4))} + ${gaps(level.widths.length - 1)})`
+          : ''
+    })
 
     root.querySelectorAll<HTMLElement>('.cm-grid-cell').forEach((cell, index) => {
       const figure = grid.cells[index]?.figure
@@ -193,11 +233,14 @@ export class FigureGridWidget extends WidgetType {
         : ''
       const row = cell.querySelector<HTMLElement>(`.${CAPTION.row}`)
       if (row) paintCaption(row, this.cellLabel(figure), source.trim() === '')
-      const input = cell.querySelector<HTMLInputElement>('input')
-      if (input && !typedIn(input) && input.value !== source) {
-        input.value = source
-        input.removeAttribute('aria-invalid')
-      }
+      // The line under the picture, and the panel over it while that is open.
+      for (const field of cell.querySelectorAll<CaptionField>('input, textarea'))
+        if (!typedIn(field) && field.value !== source) {
+          field.value = source
+          field.removeAttribute('aria-invalid')
+        }
+      const panel = cell.querySelector<HTMLElement>(`.${PANEL} .${CAPTION.label}`)
+      if (panel) panel.textContent = this.cellLabel(figure)
       const text = cell.querySelector<HTMLElement>(`.${CAPTION.text}`)
       if (text) text.textContent = figure.caption?.text ?? ''
     })
@@ -230,21 +273,16 @@ export class FigureGridWidget extends WidgetType {
     }
     const place = root.querySelector<HTMLElement>('.cm-grid-place')
     if (place) showRole(place, config.labels.role, config.labels.roleName(role))
-    const columns = grid.shares.length
     const set = (name: string, change: (button: HTMLButtonElement) => void): void => {
       const button = root.querySelector<HTMLButtonElement>(`.cm-grid-tool[data-tool="${name}"]`)
       if (button) change(button)
     }
-    set('fewer', (b) => (b.disabled = columns <= 1))
-    set('more', (b) => (b.disabled = columns >= Math.min(MAX_GRID_COLUMNS, grid.cells.length)))
     set('level', (b) => {
-      b.setAttribute('aria-pressed', String(grid.shares.some((share) => share !== grid.shares[0])))
-      b.disabled = columns < 2
+      b.setAttribute('aria-pressed', String(grid.level))
+      b.disabled = grid.cells.length < 2
     })
     set('back', (b) => (b.disabled = active === null || active === 0))
     set('on', (b) => (b.disabled = active === null || active === grid.cells.length - 1))
-    set('replace', (b) => (b.disabled = active === null))
-    set('remove', (b) => (b.disabled = active === null))
     const ofCell = root.querySelector<HTMLElement>('.cm-grid-cell-tools')
     if (ofCell) ofCell.hidden = active === null
   }
@@ -268,8 +306,17 @@ export class FigureGridWidget extends WidgetType {
     } else {
       root.addEventListener('mousedown', (event) => {
         const target = event.target as HTMLElement
-        if (target.closest('input, button')) return // typing and the tools take their own events
+        // Typing and the tools take their own events.
+        if (target.closest('input, textarea, button')) return
         event.preventDefault()
+        // Beside the words of a caption's panel the press does nothing: its field keeps the focus.
+        if (target.closest(`.${PANEL}`)) return
+        // A press on a caption's label is one on its field.
+        const caption = target.closest<HTMLElement>('.cm-grid-cell-caption')
+        if (caption) {
+          caption.querySelector<HTMLInputElement>(`:scope > .${CAPTION.input}`)?.focus()
+          return
+        }
         const ctx = contexts.get(root)
         const cell = target.closest<HTMLElement>('.cm-grid-cell')
         if (ctx) ctx.active = cell ? Number(cell.dataset['index']) : null
@@ -308,8 +355,18 @@ export class FigureGridWidget extends WidgetType {
     const { grid } = this
     const readOnly = this.readOnly
     const box = el('div', 'cm-grid-box')
+    // A row for every so many pictures as the grid has columns: a row's pictures stand on one
+    // line, and their captions start on one.
     const cells = el('div', 'cm-grid-cells')
-    grid.cells.forEach(({ figure }, index) => cells.append(this.cell(root, view, figure, index)))
+    const across = Math.max(1, grid.shares.length)
+    let row: HTMLElement | null = null
+    grid.cells.forEach(({ figure }, index) => {
+      if (index % across === 0) {
+        row = el('div', 'cm-grid-row')
+        cells.append(row)
+      }
+      row?.append(this.cell(root, view, figure, index))
+    })
     const tag = el('span', 'cm-role-tag cm-figure-role')
     tag.hidden = true
     box.append(cells)
@@ -364,12 +421,19 @@ export class FigureGridWidget extends WidgetType {
       img.src = url
       img.alt = figure.alt ?? (figure.caption?.text || figure.path)
       img.draggable = false
-      img.addEventListener('load', () => view.requestMeasure())
+      // A picture's shape is known once it is loaded: the rows are shared out again.
+      const again = (): void => {
+        const ctx = contexts.get(root)
+        if (ctx) (widgets.get(root) ?? this).paint(root, ctx.view)
+        view.requestMeasure()
+      }
+      img.addEventListener('load', again)
       img.addEventListener('error', () => {
         picture.replaceChildren(frame(labels.missing(figure.path), labels.replaceImage))
-        view.requestMeasure()
+        again()
       })
       picture.append(img)
+      if (!this.readOnly) picture.append(this.replaceTool(root, index))
     }
     const row = el('div', `${CAPTION.row} cm-grid-cell-caption`)
     row.append(el('span', CAPTION.label))
@@ -379,7 +443,53 @@ export class FigureGridWidget extends WidgetType {
     return cell
   }
 
-  /** The field of a cell's caption. A picture by itself becomes a figure with the first word. */
+  /** The button in a picture's corner that chooses another image for it, while the grid is chosen. */
+  private replaceTool(root: HTMLElement, index: number): HTMLElement {
+    const { labels } = this.config
+    const bar = el('div', 'cm-grid-cell-bar k-popover k-bar')
+    // Pressing it does not take the focus or the selection from the text.
+    bar.addEventListener('mousedown', (event) => event.preventDefault())
+    const button = el('button', 'k-icon-button k-icon-button-sm cm-grid-replace')
+    button.type = 'button'
+    button.title = labels.replaceImage
+    button.setAttribute('aria-label', labels.replaceImage)
+    button.append(icon('replace', 16))
+    button.addEventListener('click', () => {
+      const ctx = contexts.get(root)
+      const figure = current(root)?.cells[index]?.figure
+      if (ctx && figure) ctx.config.pick(ctx.view, figure.from)
+    })
+    bar.append(button)
+    return bar
+  }
+
+  /** Writes what `field` holds as the caption of a cell. A picture by itself becomes a figure with the first word. */
+  private typeCell(root: HTMLElement, index: number, field: CaptionField): void {
+    const { labels } = this.config
+    const ctx = contexts.get(root)
+    const figure = current(root)?.cells[index]?.figure
+    if (!ctx || !figure) return
+    if (!fitsIn('content', field.value)) {
+      field.setAttribute('aria-invalid', 'true')
+      field.title = labels.captionInvalid
+      return
+    }
+    field.removeAttribute('aria-invalid')
+    field.removeAttribute('title')
+    const doc = ctx.view.state.doc.toString()
+    const edit =
+      figure.kind === 'figure'
+        ? updateFigure(doc, figure, { caption: field.value })
+        : field.value.trim() === ''
+          ? null
+          : captionCell(doc, figure, field.value)
+    if (edit) ctx.view.dispatch({ changes: edit, userEvent: 'input.type' })
+  }
+
+  /**
+   * The field of a cell's caption: one line under the picture. Where the caption does not fit
+   * there it is cut, and the field hands over to the panel as soon as it has the focus.
+   */
   private cellCaption(root: HTMLElement, index: number): HTMLInputElement {
     const { labels } = this.config
     const input = el('input', `${CAPTION.input} cm-grid-cell-input`)
@@ -387,28 +497,85 @@ export class FigureGridWidget extends WidgetType {
     input.placeholder = labels.captionPlaceholder
     input.setAttribute('autocomplete', 'off')
     input.setAttribute('aria-label', labels.captionPlaceholder)
+    const whole = (caret: number | null): void => {
+      const row = input.parentElement
+      if (row && document.activeElement === input && cut(row))
+        this.openPanel(root, index, input, caret)
+    }
     input.addEventListener('input', () => {
-      const ctx = contexts.get(root)
-      const figure = current(root)?.cells[index]?.figure
-      if (!ctx || !figure) return
-      if (!fitsIn('content', input.value)) {
-        input.setAttribute('aria-invalid', 'true')
-        input.title = labels.captionInvalid
-        return
-      }
-      input.removeAttribute('aria-invalid')
-      input.removeAttribute('title')
-      const doc = ctx.view.state.doc.toString()
-      const edit =
-        figure.kind === 'figure'
-          ? updateFigure(doc, figure, { caption: input.value })
-          : input.value.trim() === ''
-            ? null
-            : captionCell(doc, figure, input.value)
-      if (edit) ctx.view.dispatch({ changes: edit, userEvent: 'input.type' })
+      this.typeCell(root, index, input)
+      whole(input.selectionStart)
     })
+    // After the press that gave it the focus is done with: the panel's field takes the focus then.
+    input.addEventListener('focus', () => setTimeout(() => whole(null)))
     this.fieldKeys(root, input)
     return input
+  }
+
+  /**
+   * Shows a cell's caption whole, in a panel over its line: the label and a field of as many lines
+   * as the words need, which is typed in as the line is. It goes when its field is left.
+   */
+  private openPanel(
+    root: HTMLElement,
+    index: number,
+    input: HTMLInputElement,
+    caret: number | null,
+  ): void {
+    const { labels } = this.config
+    const row = input.parentElement
+    const box = root.querySelector<HTMLElement>('.cm-grid-box')
+    if (!row || !box || row.querySelector(`.${PANEL}`)) return
+    const panel = el('div', `${PANEL} k-popover`)
+    panel.setAttribute('role', 'dialog')
+    panel.setAttribute('aria-label', labels.captionPlaceholder)
+    const label = el(
+      'span',
+      CAPTION.label,
+      row.querySelector(`.${CAPTION.label}`)?.textContent ?? '',
+    )
+    const area = el('textarea', `${CAPTION.input} cm-grid-panel-input`)
+    area.rows = 1
+    area.value = input.value
+    area.placeholder = labels.captionPlaceholder
+    area.setAttribute('autocomplete', 'off')
+    area.setAttribute('aria-label', labels.captionPlaceholder)
+    if (input.hasAttribute('aria-invalid')) area.setAttribute('aria-invalid', 'true')
+    const close = (): void => {
+      panel.remove()
+      input.tabIndex = 0
+    }
+    area.addEventListener('input', () => {
+      // A caption is one line of the sheet: a pasted line break is a space.
+      if (/[\r\n]/.test(area.value)) area.value = area.value.replace(/\s*[\r\n]+\s*/g, ' ')
+      this.typeCell(root, index, area)
+    })
+    area.addEventListener('keydown', (event) => {
+      const ctx = contexts.get(root)
+      if (!ctx || historyKey(event, ctx.view, area)) return
+      if (event.key === 'Enter' || event.key === 'Escape') {
+        event.preventDefault()
+        close()
+        exit(root)
+      }
+    })
+    area.addEventListener('blur', () =>
+      setTimeout(() => {
+        if (document.activeElement !== area) close()
+      }),
+    )
+    panel.append(label, area)
+    // The line under the picture is left out of the Tab order meanwhile: it would hand the focus back.
+    input.tabIndex = -1
+    row.append(panel)
+    // Over the caption's line, in the middle of its cell, as far as the grid has room for it.
+    const [around, line] = [box.getBoundingClientRect(), row.getBoundingClientRect()]
+    const left = line.left + line.width / 2 - around.left - panel.offsetWidth / 2
+    panel.style.left = `${Math.max(0, Math.min(left, around.width - panel.offsetWidth))}px`
+    panel.style.top = `${line.top - around.top}px`
+    area.focus()
+    const at = caret ?? area.value.length
+    area.setSelectionRange(at, at)
   }
 
   /**
@@ -469,7 +636,7 @@ export class FigureGridWidget extends WidgetType {
     })
   }
 
-  /** The tools in the grid's corner: those of the grid, and those of the picture pressed last. */
+  /** The tools in the grid's corner: those of the grid, and the place of the picture pressed last. */
   private tools(root: HTMLElement): HTMLElement {
     const { labels } = this.config
     const bar = el('div', 'cm-grid-tools k-popover k-bar')
@@ -506,48 +673,14 @@ export class FigureGridWidget extends WidgetType {
     const ofGrid = el('div', 'k-bar-group')
     ofGrid.append(
       place,
-      tool('fewer', 'column-remove', labels.grid.fewerColumns, () =>
-        rewrite(root, (model) => withColumns(model, model.shares.length - 1)),
-      ),
-      tool('more', 'column-insert-right', labels.grid.moreColumns, () =>
-        rewrite(root, (model) => withColumns(model, model.shares.length + 1)),
-      ),
       tool('level', 'layout-distribute-horizontal', labels.grid.level, () =>
-        rewrite(root, (model) => {
-          if (model.shares.some((share) => share !== model.shares[0]))
-            return withColumns(model, model.shares.length)
-          // The shapes of the first row's pictures, as they were loaded.
-          const shapes = model.shares.map((_, column) => {
-            const img = root
-              .querySelectorAll<HTMLElement>('.cm-grid-cell')
-              [column]?.querySelector('img')
-            return img && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1
-          })
-          return { ...model, shares: levelShares(shapes) }
-        }),
+        rewrite(root, (model) => withLevel(model, !model.level)),
       ),
-      tool('add', 'photo-plus', labels.grid.add, () => {
-        const ctx = contexts.get(root)
-        const grid = current(root)
-        if (ctx && grid) ctx.config.pickBeside(ctx.view, grid.from)
-      }),
     )
     const ofCell = el('div', 'k-bar-group cm-grid-cell-tools')
     ofCell.append(
       tool('back', 'arrow-left', labels.grid.moveBack, () => move(-1)),
       tool('on', 'arrow-right', labels.grid.moveOn, () => move(1)),
-      tool('replace', 'replace', labels.replaceImage, () => {
-        const ctx = contexts.get(root)
-        const figure = current(root)?.cells[activeOf() ?? -1]?.figure
-        if (ctx && figure) ctx.config.pick(ctx.view, figure.from)
-      }),
-      tool('remove', 'x', labels.grid.remove, () => {
-        const ctx = contexts.get(root)
-        const index = activeOf()
-        if (!ctx || index === null) return
-        ctx.active = null
-        rewrite(root, (model) => withoutCell(model, index))
-      }),
     )
     bar.append(ofGrid, ofCell)
     return bar

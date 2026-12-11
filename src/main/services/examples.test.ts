@@ -71,8 +71,8 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     /(\*Platzierung\*|\*placement\*)[\s\S]*(Ausschnitt zu wählen|choose the part that stays)/,
   ],
   [
-    'pictures side by side as one figure in parts, with shares that make them equally high',
-    /^#figure\(caption: \[[^\]]+\]\)\[#grid\(\n {2}columns: \([\d.]+fr, [\d.]+fr\),\n(?: {2}\[#figure\(image\("assets\/[^"]+"\), caption: \[[^\]]*\]\) <fig-[a-z]+>\],\n){2}\)\] <fig-[a-z]+>$/m,
+    'pictures side by side as one figure in parts, equally high in their row',
+    /^#figure\(caption: \[[^\]]+\]\)\[#grid\(\n {2}columns: \(auto, auto\),\n(?: {2}\[#figure\(image\("assets\/[^"]+"\), caption: \[[^\]]*\]\) <fig-[a-z]+>\],\n){2}\)\] <fig-[a-z]+>$/m,
   ],
   ['a cross-reference to a part of a figure', /@fig-(teilb|partb)/],
   [

@@ -40,8 +40,9 @@ import { parseTypst } from './parser'
  *     [#figure(image("assets/b.png"), caption: []) <fig-b>],
  *   )] <fig-ab>
  *
- * The columns are a number (equally wide) or shares of the width (`fr`). Only this is read as a
- * grid of figures: a `grid` with `columns` and no other named argument, whose cells each hold one
+ * The columns are `auto`, one for each (`(auto, auto)`: in every row the pictures are equally high,
+ * each as wide as its shape asks, and the row fills the width), a number (equally wide), or shares
+ * of the width (`fr`). Only this is read as a grid of figures: a `grid` with `columns` and no other named argument, whose cells each hold one
  * figure or one picture by itself. The writing side is `figureGrids.ts`.
  */
 
@@ -97,6 +98,11 @@ export interface FigureGrid {
   inner: { from: number; to: number; open: number; close: number }
   /** Each column's share of the width: all 1 for columns equally wide. */
   shares: number[]
+  /**
+   * The columns are `auto`: the pictures of a row are equally high, each as wide as its shape
+   * asks, and the shares say only how many stand in a row.
+   */
+  level: boolean
   /** The cells in order: what stands between the brackets of each, and the figure it is. */
   cells: { from: number; to: number; figure: Figure }[]
   /**
@@ -232,22 +238,31 @@ const CALL = /^#([\p{L}_][\p{L}\p{N}_.-]*)\(/u
 /** The most columns a grid of figures has. */
 export const MAX_GRID_COLUMNS = 12
 
-/** The columns' shares of the width, as the `columns` of a grid name them, or null for other columns. */
-function readShares(doc: string, from: number, to: number): number[] | null {
+/**
+ * The columns' shares of the width, as the `columns` of a grid name them, and whether they are
+ * `auto` (the pictures of a row equally high); null for other columns.
+ */
+function readShares(
+  doc: string,
+  from: number,
+  to: number,
+): { shares: number[]; level: boolean } | null {
   const value = doc.slice(from, to)
   if (/^\d+$/.test(value)) {
     const count = Number(value)
-    return count >= 1 && count <= MAX_GRID_COLUMNS ? Array<number>(count).fill(1) : null
+    return count >= 1 && count <= MAX_GRID_COLUMNS
+      ? { shares: Array<number>(count).fill(1), level: false }
+      : null
   }
   if (!value.startsWith('(') || skipGroup(doc, from, to) !== to) return null
   const tracks = parseArgs(doc, from, to - 1).map((arg) => doc.slice(arg.from, arg.to))
   if (tracks.length < 1 || tracks.length > MAX_GRID_COLUMNS) return null
-  if (tracks.every((track) => track === 'auto')) return tracks.map(() => 1)
+  if (tracks.every((track) => track === 'auto')) return { shares: tracks.map(() => 1), level: true }
   const shares = tracks.map((track) => {
     const share = /^(\d+(?:\.\d+)?)fr$/.exec(track)
     return share ? Number(share[1]) : 0
   })
-  return shares.every((share) => share > 0) ? shares : null
+  return shares.every((share) => share > 0) ? { shares, level: false } : null
 }
 
 /** The figure, or the picture by itself, that is all a cell `[…]` holds; null for any other cell. */
@@ -276,12 +291,13 @@ function readGrid(doc: string, node: SyntaxNode): FigureGrid | null {
   if (!argsNode || argsNode.to !== node.to) return null
   const inner = { from: node.from, to: node.to, open: argsNode.from, close: argsNode.to - 1 }
   let shares: number[] = [1]
+  let level = false
   const cells: FigureGrid['cells'] = []
   for (const arg of parseArgs(doc, inner.open, inner.close)) {
     if (arg.name === 'columns') {
       const read = readShares(doc, arg.valueFrom, arg.valueTo)
       if (!read) return null
-      shares = read
+      ;({ shares, level } = read)
     } else if (arg.name !== null) return null
     else {
       if (doc[arg.from] !== '[' || skipGroup(doc, arg.from, arg.to) !== arg.to) return null
@@ -341,7 +357,7 @@ function readGrid(doc: string, node: SyntaxNode): FigureGrid | null {
     }
   })
   const layout = group ? layoutBehind(doc, to) : (layoutAt(doc, to)?.layout ?? null)
-  return { from, to, end, inner, shares, cells, group, layout }
+  return { from, to, end, inner, shares, level, cells, group, layout }
 }
 
 interface Pictures {

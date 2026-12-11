@@ -5,11 +5,7 @@ import { toAccelerator } from './shortcut'
 
 export interface MenuItem {
   label?: string
-  /**
-   * What choosing the item does. The app's own menu says where the item stood (`at`), for an
-   * item that opens something of its own beside it; a system menu does not.
-   */
-  onselect?: (at?: DOMRect) => void
+  onselect?: () => void
   disabled?: boolean
   danger?: boolean
   checked?: boolean
@@ -20,6 +16,16 @@ export interface MenuItem {
   role?: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'
   /** A menu inside the item: one level only. */
   submenu?: MenuItem[]
+  /**
+   * A grid of sizes inside the item, in the app's own menu: it opens beside the item while the
+   * pointer or the keys are on it, the menu stays, and choosing a size closes both.
+   */
+  sizes?: {
+    most: { rows: number; columns: number }
+    start: { rows: number; columns: number }
+    labels: { title: string; grid: string; size: (rows: number, columns: number) => string }
+    pick: (rows: number, columns: number) => void
+  }
   /** A symbol before the label, in the app's own menu. */
   icon?: IconName
   /** A quiet word after the label: what the item stands at ("3.000", "Keine Sicherung"). */

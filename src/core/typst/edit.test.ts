@@ -650,7 +650,7 @@ describe('insertFigureGrid', () => {
     const input = parse('Erster Absatz.\n\nZweiter.|')
     const out = applyChanges(input.doc, insertFigureGrid(input, { rows: 2, columns: 3 }))
     expect(out).toMatch(
-      /^Erster Absatz\.\n\nZweiter\.\n\n#grid\(\n {2}columns: 3,\n(?: {2}\[#figure\(rect\(width: 100%, height: 3cm\), caption: \[\]\) <fig-[a-z0-9]{6}>\],\n){6}\)$/,
+      /^Erster Absatz\.\n\nZweiter\.\n\n#grid\(\n {2}columns: \(auto, auto, auto\),\n(?: {2}\[#figure\(rect\(width: 100%, height: 3cm\), caption: \[\]\) <fig-[a-z0-9]{6}>\],\n){6}\)$/,
     )
     const code = parse('`co|de`')
     expect(insertFigureGrid(code, { rows: 1, columns: 2 }).changes).toEqual([])

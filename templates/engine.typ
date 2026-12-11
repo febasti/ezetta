@@ -942,6 +942,8 @@
   // figure's number and the letter. The grid is made again for the width its role gives it: the
   // columns share that width as the sheet says (equally, or by `fr` shares), the pictures fill
   // their cells, and in a row they stand on one line, so that the captions start on one line.
+  // With `auto` columns the pictures of every row are equally high instead, each as wide as its
+  // shape asks, and each row fills the width.
   // A grid takes the roles text-width, text-and-margin, page-width and own-page, and is a standard
   // one in the two others. Too high for its role, it is set in the next smaller one, and at last
   // made narrower until the page holds it. A standard grid does what the template's figures do: in
@@ -955,6 +957,10 @@
     if role == "text-and-margin" and not notes-in-margin { role = "text-width" }
     let column = (whole-width - (cols - 1) * column-gap) / cols
     let tracks = lattice.columns
+    // The sheet's `auto` columns: the pictures of a row are equally high, each as wide as its shape
+    // asks, and the tracks say only how many stand in a row. The marker says so: here a number of
+    // columns reads as so many `auto` columns too.
+    let level = spec.at("level", default: false)
     let shares = if type(tracks) != array { none } else if tracks.all(t => t == auto) { tracks.map(_ => 1.0) } else if tracks.all(t => type(t) == fraction) { tracks.map(t => t / 1fr) } else { none }
     // Typst holds every child of a grid as a cell. A grid with lines, a header or merged cells is
     // not one of figures: it stays as the sheet has it.
@@ -965,7 +971,45 @@
     let figure-in(cell) = element-in(cell, figure)
     let picture-in(cell) = { let f = figure-in(cell); element-in(if f != none { f.body } else { cell }, image) }
     let lettered = (kind: part-kind, numbering: "(a)", supplement: none, outlined: false)
-    let made(width) = {
+    // A cell as it is set: its picture `wide` in a box `high` (at the box's bottom), as a figure
+    // of its own or as a part of the figure around the grid.
+    let dressed(cell, wide, high) = {
+      let im = picture-in(cell)
+      let f = figure-in(cell)
+      // A figure without a picture yet is a part all the same; anything else stays what it is.
+      if im == none { return if group and f != none { remade(f, f.body, ..lettered) } else { cell } }
+      let body = block(width: wide, height: high, spacing: 0pt, align(bottom, sized(im, width: wide)))
+      if group {
+        if f == none {
+          // A picture by itself: a part without words. A label behind it is the part's.
+          let name = im.at("label", default: none)
+          [#figure(body, caption: [], ..lettered)#name]
+        } else { remade(f, body, ..lettered, ..(if f.at("caption", default: none) == none { (caption: []) } else { (:) })) }
+      } else if f == none { figure(body, kind: image, numbering: none, outlined: false) } else { remade(f, body, kind: image) }
+    }
+    // A picture's width over its height; a frame without a picture counts as four to three.
+    let shape-of(cell) = {
+      let im = picture-in(cell)
+      if im == none { 4 / 3 } else { let natural = measure(image(im.source)); natural.width / natural.height }
+    }
+    let made(width) = if level {
+      // Row by row: a row is as wide as the grid, so its pictures are as high as their shapes
+      // allow. The last row, if it has fewer pictures, is no higher than the row before it and
+      // stands in the middle.
+      let rows = ()
+      let before = none
+      for row in cells.chunks(n) {
+        let shapes = row.map(shape-of)
+        let high = (width - (row.len() - 1) * gap) / shapes.sum()
+        if row.len() < n and before != none and before < high { high = before }
+        before = high
+        rows.push(block(width: width, spacing: 0pt, align(center, grid(
+          columns: shapes.map(a => a * high), column-gutter: gap, align: top + center,
+          ..row.zip(shapes).map(((cell, a)) => dressed(cell, a * high, high)),
+        ))))
+      }
+      stack(dir: ttb, spacing: gap, ..rows)
+    } else {
       let inner = width - (n - 1) * gap
       let widths = shares.map(s => inner * (s / shares.sum()))
       let out = ()
@@ -973,25 +1017,8 @@
         let c = calc.rem(i, n)
         let row = cells.slice(i - c, calc.min(cells.len(), i - c + n))
         // The pictures of a row are set in boxes of one height, each at the bottom of its own.
-        let heights = row.enumerate().map(((j, other)) => {
-          let im = picture-in(other)
-          if im == none { 0pt } else { let natural = measure(image(im.source)); widths.at(j) * (natural.height / natural.width) }
-        })
-        let im = picture-in(cell)
-        let f = figure-in(cell)
-        if im == none {
-          // A figure without a picture yet is a part all the same; anything else stays what it is.
-          out.push(if group and f != none { remade(f, f.body, ..lettered) } else { cell })
-          continue
-        }
-        let body = block(width: widths.at(c), height: calc.max(..heights), spacing: 0pt, align(bottom, sized(im, width: widths.at(c))))
-        out.push(if group {
-          if f == none {
-            // A picture by itself: a part without words. A label behind it is the part's.
-            let name = im.at("label", default: none)
-            [#figure(body, caption: [], ..lettered)#name]
-          } else { remade(f, body, ..lettered, ..(if f.at("caption", default: none) == none { (caption: []) } else { (:) })) }
-        } else if f == none { figure(body, kind: image, numbering: none, outlined: false) } else { remade(f, body, kind: image) })
+        let heights = row.enumerate().map(((j, other)) => if picture-in(other) == none { 0pt } else { widths.at(j) / shape-of(other) })
+        out.push(dressed(cell, widths.at(c), calc.max(..heights)))
       }
       grid(columns: widths, column-gutter: gap, row-gutter: gap, align: top + center, ..out)
     }
@@ -999,7 +1026,7 @@
     let width-of(r) = if r == "page-width" { page-width } else if r == "text-and-margin" { whole-width + notes } else if r in ("text-width", "own-page") or spans { whole-width } else { column }
     // The grid in its width, with the mark at its corner (what was asked, what was done, how wide).
     let lattice-of(w, r) = block(width: w, spacing: 0pt, {
-      place(top + left, [#metadata((asked: asked, done: r, grid: true, width: w)) <ezetta-role>])
+      place(top + left, [#metadata((asked: asked, done: r, grid: true, width: w, level: level)) <ezetta-role>])
       made(w)
     })
     let whole(w, r, wrap: body => body, ..more) = if group {

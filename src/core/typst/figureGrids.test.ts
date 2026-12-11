@@ -7,15 +7,13 @@ import {
   gridLayout,
   gridModel,
   gridSource,
-  levelShares,
+  levelRows,
   newGridSource,
   removeGridCaption,
   rewriteGrid,
   setGridCaption,
-  withCell,
   withCellMoved,
-  withColumns,
-  withoutCell,
+  withLevel,
 } from './figureGrids'
 import type { TextEdit } from './figures'
 import { scanFigureGrids, scanFigures } from './figures'
@@ -93,7 +91,12 @@ describe('reading a grid of figures', () => {
   it('reads a picture by itself in a cell, and a place on the page behind a grid', () => {
     const doc =
       '#grid(columns: (auto, auto), [#image("a.png")], [#image("b.png", width: 50%)]) /* #layout: own-page */'
-    expect(grids(doc)[0]).toMatchObject({ shares: [1, 1], layout: { role: 'own-page' } })
+    // Columns that are `auto`: the pictures of a row are equally high.
+    expect(grids(doc)[0]).toMatchObject({
+      shares: [1, 1],
+      level: true,
+      layout: { role: 'own-page' },
+    })
     expect(figures(doc)).toMatchObject([
       { kind: 'image', path: 'a.png', layout: null },
       { kind: 'image', path: 'b.png', width: '50%' },
@@ -166,7 +169,9 @@ describe('numbering', () => {
 })
 
 describe('writing a grid of figures', () => {
-  it('writes the columns as a number, or as shares', () => {
+  it('writes the columns as a number, as shares, or as `auto` for rows of equal height', () => {
+    expect(columnsSource([1, 1, 1], true)).toBe('(auto, auto, auto)')
+    expect(columnsSource([1], true)).toBe('(auto,)')
     expect(columnsSource([1, 1, 1])).toBe('3')
     expect(columnsSource([2, 2])).toBe('2')
     expect(columnsSource([3, 2])).toBe('(3fr, 2fr)')
@@ -174,16 +179,22 @@ describe('writing a grid of figures', () => {
   })
 
   it('reads what it writes', () => {
-    const model = { shares: [2.25, 1], cells: ['#image("a.png")', '#image("b.png")'] }
-    const doc = gridSource(model)
-    expect(gridModel(doc, grids(doc)[0]!)).toEqual(model)
+    for (const model of [
+      { shares: [2.25, 1], level: false, cells: ['#image("a.png")', '#image("b.png")'] },
+      { shares: [1, 1], level: true, cells: ['#image("a.png")', '#image("b.png")'] },
+      { shares: [1], level: true, cells: ['#image("a.png")', '#image("b.png")'] },
+    ]) {
+      const doc = gridSource(model)
+      expect(gridModel(doc, grids(doc)[0]!)).toEqual(model)
+    }
   })
 
   it('makes a new grid of frames, each a figure with a label of its own', () => {
     const doc = 'Text with <fig-taken>.'
     const source = newGridSource(doc, 2, 3)
     const [grid] = grids(source)
-    expect(grid).toMatchObject({ shares: [1, 1, 1], group: null })
+    // Its pictures will be equally high in every row.
+    expect(grid).toMatchObject({ shares: [1, 1, 1], level: true, group: null })
     const cells = figures(source)
     expect(cells).toHaveLength(6)
     expect(cells.every((cell) => cell.empty && cell.kind === 'figure' && !cell.numbered)).toBe(true)
@@ -191,7 +202,7 @@ describe('writing a grid of figures', () => {
     expect(cells.some((cell) => cell.label === 'fig-taken')).toBe(false)
     // Within what the picker offers and a grid takes.
     expect(grids(newGridSource('', 99, 99))[0]!.shares).toHaveLength(12)
-    expect(figures(newGridSource('', 99, 1))).toHaveLength(12)
+    expect(figures(newGridSource('', 99, 1))).toHaveLength(5)
     expect(figures(newGridSource('', 0, 0))).toHaveLength(1)
   })
 
@@ -201,7 +212,7 @@ describe('writing a grid of figures', () => {
     const cell = cellSource(doc, 'assets/b.png', fixed)
     const out = apply(doc, besideFigure(doc, figures(doc)[0]!, cell))
     expect(out).toBe(
-      `A.\n\n#grid(\n  columns: 2,\n  [#figure(\n  image("a.png", width: 60%),\n  caption: [One],\n) <fig-a>],\n  [${cell}],\n) /* #layout: page-width */\n\nB.`,
+      `A.\n\n#grid(\n  columns: (auto, auto),\n  [#figure(\n  image("a.png", width: 60%),\n  caption: [One],\n) <fig-a>],\n  [${cell}],\n) /* #layout: page-width */\n\nB.`,
     )
     expect(grids(out)[0]).toMatchObject({ layout: { role: 'page-width' } })
     expect(figures(out).map((f) => f.label)).toEqual(['fig-a', expect.stringMatching(/^fig-/)])
@@ -211,7 +222,7 @@ describe('writing a grid of figures', () => {
     const doc = '#figure(image("a.png"), caption: [One]) <fig-a> /* #layout: full-page 20% 30% */'
     const out = apply(doc, besideFigure(doc, figures(doc)[0]!, '#image("b.png")', 'before'))
     expect(out).toBe(
-      '#grid(\n  columns: 2,\n  [#image("b.png")],\n  [#figure(image("a.png"), caption: [One]) <fig-a>],\n)',
+      '#grid(\n  columns: (auto, auto),\n  [#image("b.png")],\n  [#figure(image("a.png"), caption: [One]) <fig-a>],\n)',
     )
     expect(gridLayout({ role: 'margin', focus: [50, 50] })).toBeNull()
     expect(gridLayout({ role: 'own-page', focus: [10, 10] })).toEqual({
@@ -220,58 +231,64 @@ describe('writing a grid of figures', () => {
     })
   })
 
-  it('adds a column for a new picture in a row of up to three, then starts a row', () => {
-    const two = { shares: [1, 1], cells: ['a', 'b'] }
-    const three = withCell(two, 2, 'c')
-    expect(three).toEqual({ shares: [1, 1, 1], cells: ['a', 'b', 'c'] })
-    expect(withCell(three, 1, 'd')).toEqual({ shares: [1, 1, 1], cells: ['a', 'd', 'b', 'c'] })
-    expect(withCell({ shares: [1, 1], cells: ['a', 'b', 'c'] }, 3, 'd').shares).toEqual([1, 1])
-    expect(withCell({ shares: [3, 1], cells: ['a', 'b'] }, 2, 'c').shares).toEqual([3, 1, 2])
-  })
-
-  it('takes a cell out, with the column no picture is left for', () => {
-    expect(withoutCell({ shares: [3, 2, 1], cells: ['a', 'b', 'c'] }, 1)).toEqual({
-      shares: [3, 1],
-      cells: ['a', 'c'],
-    })
-    expect(withoutCell({ shares: [1, 1], cells: ['a', 'b', 'c'] }, 0)).toEqual({
-      shares: [1, 1],
-      cells: ['b', 'c'],
-    })
-  })
-
-  it('moves a cell and sets the columns', () => {
-    const model = { shares: [3, 2], cells: ['a', 'b', 'c'] }
+  it('moves a cell', () => {
+    const model = { shares: [3, 2], level: false, cells: ['a', 'b', 'c'] }
     expect(withCellMoved(model, 0, 2).cells).toEqual(['b', 'c', 'a'])
     expect(withCellMoved(model, 2, 0).cells).toEqual(['c', 'a', 'b'])
-    expect(withColumns(model, 3).shares).toEqual([1, 1, 1])
-    expect(withColumns(model, 0).shares).toEqual([1])
-    expect(withColumns(model, 99).shares).toHaveLength(12)
+    expect(withCellMoved(model, 1, 1)).toBe(model)
   })
 
-  it('makes the pictures of a row equally high', () => {
-    expect(levelShares([1.5, 0.75])).toEqual([2, 1])
-    expect(levelShares([1, 1.333])).toEqual([1, 1.33])
+  it('turns rows of equal height on and off, with as many pictures in a row as before', () => {
+    const model = { shares: [3, 2], level: false, cells: ['a', 'b', 'c'] }
+    expect(withLevel(model, true)).toEqual({ shares: [1, 1], level: true, cells: ['a', 'b', 'c'] })
+    expect(withLevel(withLevel(model, true), false)).toMatchObject({ shares: [1, 1], level: false })
+  })
+
+  it('shares the width of every row by the shapes of its pictures', () => {
+    // A picture three to two beside one two to three: nine parts of the width to four.
+    const [row] = levelRows([1.5, 2 / 3], 2)
+    expect(row!.widths.map((w) => Number(w.toFixed(4)))).toEqual([0.6923, 0.3077])
+    expect(row!.part).toBe(1)
+    // Every row fills the width, whatever its pictures: each has its own height.
+    const rows = levelRows([1.5, 1.5, 4, 1], 2)
+    expect(rows.map((r) => r.widths.reduce((sum, w) => sum + w, 0))).toEqual([1, 1])
+    expect(rows.map((r) => r.part)).toEqual([1, 1])
+    // A last row with fewer pictures is as high as the row before it: one of three alike takes a
+    // third of what the three take.
+    expect(levelRows([1.5, 1.5, 1.5, 1.5], 3)[1]).toEqual({ widths: [1], part: 1 / 3 })
+    // But never wider than the grid, and a shape that is not known is four to three.
+    expect(levelRows([1, 1, 1, 5], 3)[1]).toEqual({ widths: [1], part: 1 })
+    expect(levelRows([NaN, 0], 2)[0]!.widths).toEqual([0.5, 0.5])
+    expect(levelRows([], 3)).toEqual([])
   })
 
   it('writes only the grid, and keeps the caption of the whole and the place', () => {
     const grid = grids(GROUP)[0]!
-    const out = apply(GROUP, rewriteGrid(GROUP, grid, withColumns(gridModel(GROUP, grid), 2)))
+    const out = apply(
+      GROUP,
+      rewriteGrid(GROUP, grid, { ...gridModel(GROUP, grid), shares: [1, 1] }),
+    )
     expect(out).toBe(GROUP.replace('(3fr, 2fr)', '2'))
     expect(rewriteGrid(GROUP, grid, gridModel(GROUP, grid))).toBeNull()
   })
 
   it('makes the last cell a figure by itself again, on the grid’s place', () => {
     const grid = grids(GROUP)[0]!
-    const out = apply(GROUP, rewriteGrid(GROUP, grid, withoutCell(gridModel(GROUP, grid), 1)))
+    const first = (doc: string, at: number) => {
+      const model = gridModel(doc, grids(doc)[0]!)
+      return { ...model, shares: [1], cells: [model.cells[at]!] }
+    }
+    const out = apply(GROUP, rewriteGrid(GROUP, grid, first(GROUP, 0)))
     expect(out).toBe(
       '#figure(image("assets/a.png"), caption: [The first]) <fig-a> /* #layout: page-width */\n',
     )
     const pair = grids(PAIR)[0]!
-    expect(apply(PAIR, rewriteGrid(PAIR, pair, withoutCell(gridModel(PAIR, pair), 0)))).toBe(
+    expect(apply(PAIR, rewriteGrid(PAIR, pair, first(PAIR, 1)))).toBe(
       'Before.\n\n#figure(image("assets/b.png"), caption: [The second]) <fig-b>\n\nAfter.',
     )
-    expect(apply(GROUP, rewriteGrid(GROUP, grid, { shares: [1], cells: [] }))).toBe('\n')
+    expect(apply(GROUP, rewriteGrid(GROUP, grid, { shares: [1], level: false, cells: [] }))).toBe(
+      '\n',
+    )
   })
 
   it('gives a grid a caption of the whole, changes it and takes it away', () => {

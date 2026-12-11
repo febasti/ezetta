@@ -101,11 +101,13 @@ const SHEET = [
   '  [#image("assets/quer.svg")],',
   ')] <fig-leer>',
   '',
-  // A new grid, as the app inserts it: a frame where no picture is chosen yet.
+  // A new grid, as the app inserts it: rows of equal height, a frame where no picture is chosen
+  // yet, and a last row with fewer pictures.
   '#grid(',
-  '  columns: 2,',
+  '  columns: (auto, auto),',
   '  [#figure(rect(width: 100%, height: 3cm), caption: []) <fig-rahmen>],',
   cell('quer', 'Neben einem leeren Rahmen', 'fig-neben-rahmen'),
+  cell('hoch', 'Allein in der letzten Zeile', 'fig-letzte'),
   ')',
   '',
   '#pagebreak(to: "even")',
@@ -130,6 +132,7 @@ const MARKS = `query(<ezetta-role>).filter(m => m.value.at("grid", default: fals
   asked: m.value.asked,
   done: m.value.done,
   width: m.value.width.mm(),
+  level: m.value.level,
   page: m.location().page(),
   x: m.location().position().x.mm(),
 ))`
@@ -145,6 +148,7 @@ interface Mark {
   asked: string
   done: string
   width: number
+  level: boolean
   page: number
   x: number
 }
@@ -281,6 +285,8 @@ describe.skipIf(!installed)('grids of figures, with the real Typst compiler', ()
       }
       const standard = marks.filter((m) => m.asked === 'standard')
       expect(standard).toHaveLength(4)
+      // One of them has rows of equal height.
+      expect(marks.filter((m) => m.level)).toHaveLength(1)
       for (const m of standard) expect(m.x).toBeCloseTo(textLeft(m), 1)
 
       // On a page of its own, in the middle of the text's width.

@@ -43,13 +43,9 @@ export interface FigureConfig {
     grid: {
       aria: (count: number) => string
       tools: string
-      add: string
-      fewerColumns: string
-      moreColumns: string
       level: string
       moveBack: string
       moveOn: string
-      remove: string
       captionPlaceholder: string
     }
   }
@@ -69,7 +65,7 @@ export interface FigureConfig {
   ) => void
   /**
    * Asks for an image file and puts it beside the figure that starts at `from`, which becomes a
-   * grid with it, or into the grid that starts there.
+   * grid of two with it.
    */
   pickBeside: (view: EditorView, from: number) => void
   /** Shows the roles a grid takes at `anchor`, for the grid that starts at `from`. */
@@ -106,13 +102,9 @@ const DEFAULT_CONFIG: FigureConfig = {
     grid: {
       aria: (count) => String(count),
       tools: '',
-      add: '',
-      fewerColumns: '',
-      moreColumns: '',
       level: '',
       moveBack: '',
       moveOn: '',
-      remove: '',
       captionPlaceholder: '',
     },
   },

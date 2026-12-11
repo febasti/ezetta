@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { DEFAULT_FIGURE_WIDTH, insertFigure, insertFigureGrid } from '@core/typst/edit'
-import { besideFigure, cellSource, gridModel, rewriteGrid, withCell } from '@core/typst/figureGrids'
+import { besideFigure, cellSource } from '@core/typst/figureGrids'
 import { replaceFigureImage } from '@core/typst/figures'
 import { MAX_ASSET_BYTES } from '@core/project/assets'
 import { call } from '../../lib/api'
@@ -99,30 +99,20 @@ export function insertGridCommand(view: EditorView, rows = 1, columns = 2): void
 }
 
 /**
- * Asks for an image and puts it beside what starts at `from`: into the grid of figures there, as its
- * last picture, or beside the figure there, which becomes a grid of two with it. The new picture is
- * a figure with an empty caption and a label of its own.
+ * Asks for an image and puts it beside the figure that starts at `from`, which becomes a grid of
+ * two with it. The new picture is a figure with an empty caption and a label of its own.
  */
 export async function chooseAndPutBeside(view: EditorView, from: number): Promise<void> {
   const path = await chooseFile()
   if (!path) return
-  // The sheet may have changed while the dialog was open: find the grid or the figure again.
+  // The sheet may have changed while the dialog was open: find the figure again.
   const doc = view.state.doc.toString()
-  const cell = cellSource(doc, path)
-  const grid = view.state.field(figureGridField).find((g) => g.from === from)
   const figure = view.state
     .field(figureField)
     .find((f) => f.from === from && f.cell === null && f.kind !== 'inline')
-  const model = grid ? gridModel(doc, grid) : null
-  const edit =
-    grid && model
-      ? rewriteGrid(doc, grid, withCell(model, model.cells.length, cell))
-      : figure
-        ? besideFigure(doc, figure, cell)
-        : null
-  if (!edit) return
-  view.dispatch({ changes: edit, userEvent: 'input' })
-  // The grid is chosen, so its tools are at hand for the next picture.
+  if (!figure) return
+  view.dispatch({ changes: besideFigure(doc, figure, cellSource(doc, path)), userEvent: 'input' })
+  // The grid is chosen, so its tools are at hand.
   const made = view.state.field(figureGridField).find((g) => g.from === from)
   if (made)
     view.dispatch({ selection: { anchor: made.from, head: made.end }, scrollIntoView: true })

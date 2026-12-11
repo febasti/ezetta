@@ -37,28 +37,21 @@ export interface Tool {
   pressed?: boolean
   disabled?: boolean
   shortcut?: Shortcut | undefined
-  /** The entries of a tool that opens a menu; `anchor` is the button the menu opens under. */
-  menu?: (anchor: HTMLElement) => MenuItem[]
+  /** The entries of a tool that opens a menu. */
+  menu?: () => MenuItem[]
   /** Opens something of its own below the button (the table's size picker): it has a chevron too. */
   opens?: boolean
   /** What a click does; `anchor` is the button clicked. Not used by a tool with a menu. */
   run: (anchor: HTMLElement) => void
 }
 
-/**
- * Opens the size picker: under `anchor` (a tool's button), or, opened from an entry of a menu,
- * beside where that entry stood (`beside`), as a menu inside a menu would open. The pointer that
- * chose the entry is then next to the picker and not on one of its sizes.
- */
+/** Opens the size picker under `anchor`, a tool's button. */
 function openSizePicker(
   anchor: HTMLElement,
   request: Omit<NonNullable<typeof ui.sizePicker>, 'x' | 'y'>,
-  beside?: DOMRect,
 ): void {
   const rect = anchor.getBoundingClientRect()
-  ui.sizePicker = beside
-    ? { x: beside.right + 2, y: beside.top, ...request }
-    : { x: rect.left, y: rect.bottom + 2, ...request }
+  ui.sizePicker = { x: rect.left, y: rect.bottom + 2, ...request }
 }
 
 /** The formats in the format menu, with the key of each in the caret's format state. */
@@ -256,7 +249,7 @@ export function toolFor(id: ToolId): Tool {
         label: i18n.t('toolbar.image'),
         title: withShortcut(command('figure').label(), command('figure').shortcut),
         disabled: !canEdit(),
-        menu: (anchor) => [
+        menu: () => [
           {
             icon: 'text-caption',
             label: i18n.t('image.insertFigure'),
@@ -267,25 +260,21 @@ export function toolFor(id: ToolId): Tool {
             label: i18n.t('image.insertInline'),
             onselect: () => editor.run('inline-image'),
           },
-          // Pictures side by side: their number is chosen from a small grid, as a table's size is.
+          // An image grid: its rows and columns are chosen from a grid of sizes that opens beside
+          // the entry, as a table's size is chosen under its tool.
           {
             icon: 'layout-grid',
             label: i18n.t('image.insertGrid'),
-            onselect: (at) =>
-              openSizePicker(
-                anchor,
-                {
-                  most: GRID_PICKER,
-                  start: { rows: 1, columns: 2 },
-                  labels: {
-                    title: i18n.t('figureGrid.pickerTitle'),
-                    grid: i18n.t('figureGrid.pickerGrid'),
-                    size: (rows, columns) => i18n.t('figureGrid.size', { rows, columns }),
-                  },
-                  pick: (rows, columns) => editor.insertFigureGrid(rows, columns),
-                },
-                at,
-              ),
+            sizes: {
+              most: GRID_PICKER,
+              start: { rows: 1, columns: 2 },
+              labels: {
+                title: i18n.t('figureGrid.pickerTitle'),
+                grid: i18n.t('figureGrid.pickerGrid'),
+                size: (rows, columns) => i18n.t('figureGrid.size', { rows, columns }),
+              },
+              pick: (rows, columns) => editor.insertFigureGrid(rows, columns),
+            },
           },
         ],
         run: () => undefined,
@@ -403,7 +392,7 @@ export function moreItems(anchor: HTMLElement): MenuItem[] {
       if (!tool.menu) continue
       items.push({ heading: true, label: tool.label })
       items.push(
-        ...tool.menu(anchor).map(({ checked, ...item }) => ({
+        ...tool.menu().map(({ checked, ...item }) => ({
           ...item,
           ...(checked ? { checked } : {}),
           disabled: tool.disabled === true,
