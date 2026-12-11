@@ -1,4 +1,5 @@
-import { rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createSandbox, launch, MOD } from './helpers'
@@ -150,6 +151,51 @@ test('an excluded sheet is listed when it is what is being looked at, and the bu
     await expect(works(page)).toHaveText([/Adler, A\. \(2021\)\. Zuerst\.\s*2×/])
     await toggle(page).click()
     await expect(sidebar(page)).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('lists the works of a file in a list of sources under that list, as the PDF prints them', async () => {
+  // The sources once more in a file of their own, beside the whole library.
+  const sources = join(sandbox.projectDir, 'quellen.bib')
+  await writeFile(sources, '@book{jones2019, title = {Ein Buch}}\n')
+  const { app, page } = await launch(sandbox, { env: { EZETTA_TEST_BIB: sources } })
+  try {
+    await page.locator('[role=treeitem][data-path="einleitung"]').click()
+    await page.locator('[role=option][data-path="einleitung/einleitung.typ"]').click()
+    await expect(page.locator('.cm-content')).toBeVisible()
+    await page.keyboard.press(`${MOD}+,`)
+    const settings = page.getByRole('dialog', { name: 'Einstellungen' })
+    await settings.getByRole('tab', { name: 'Projekt' }).click()
+    const files = settings.getByRole('list', { name: 'Bibliografiedateien' }).getByRole('listitem')
+    await settings.getByRole('button', { name: 'Datei hinzufügen …' }).click()
+    await expect(files).toHaveCount(2)
+    // A key in the library and in the sources' file is no key counted twice once it is in a list.
+    await expect(files.nth(1)).toContainText('1 doppelt')
+    const list = settings.getByRole('combobox', { name: 'Verzeichnis für quellen.bib' })
+    await expect(list).toHaveValue('literature')
+    await list.selectOption({ label: 'Gedruckte Quellen' })
+    await expect(files.nth(1)).not.toContainText('doppelt')
+    await expect
+      .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
+      .toContain('[bibliography_lists]\n"quellen.bib" = "printed"')
+    await settings.getByRole('button', { name: 'Schließen' }).click()
+    await toggle(page).click()
+    const parts = sidebar(page).getByRole('list', { name: /Quellen|Literatur/ })
+    await expect(parts).toHaveCount(2)
+    await expect(parts.first()).toHaveAccessibleName('Gedruckte Quellen')
+    // The data is still the library's, the upper file's.
+    await expect(parts.first().locator('.work')).toHaveText([/Jones, M\., & Müller, J\. \(2019\)/])
+    await expect(parts.last()).toHaveAccessibleName('Literatur')
+    await expect(parts.last().locator('.work')).toHaveText([/Smith, J\. \(2020\)/])
+
+    // Back to the literature: one list again.
+    await page.keyboard.press(`${MOD}+,`)
+    await settings.getByRole('tab', { name: 'Projekt' }).click()
+    await list.selectOption({ label: 'Literatur' })
+    await settings.getByRole('button', { name: 'Schließen' }).click()
+    await expect(sidebar(page).getByRole('list', { name: 'Zitierte Werke' })).toBeVisible()
   } finally {
     await app.close()
   }

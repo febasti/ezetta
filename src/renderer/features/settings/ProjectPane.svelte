@@ -96,17 +96,19 @@
                       {i18n.t('settings.bib.relink')}
                     </Button>
                   {:else}
-                    <Select
-                      size="sm"
-                      value={file.list ?? 'literature'}
-                      options={listOptions}
-                      label={i18n.t('settings.bib.list', { name: nameOf(file.path) })}
-                      onchange={(list: PrintedList) =>
-                        void project.setBibliographyList(
-                          file.path,
-                          list === 'literature' ? null : list,
-                        )}
-                    />
+                    <span class="list">
+                      <Select
+                        size="sm"
+                        value={file.list ?? 'literature'}
+                        options={listOptions}
+                        label={i18n.t('settings.bib.list', { name: nameOf(file.path) })}
+                        onchange={(list: PrintedList) =>
+                          void project.setBibliographyList(
+                            file.path,
+                            list === 'literature' ? null : list,
+                          )}
+                      />
+                    </span>
                     <span
                       class="count"
                       title={file.shadowed > 0 ? i18n.t('settings.bib.shadowedHint') : undefined}
@@ -246,7 +248,19 @@
     align-items: center;
     gap: var(--sp-4);
   }
+  /* The list of each file, in one column: as wide as its longest name. */
+  .list {
+    display: inline-flex;
+    width: 168px;
+    margin-right: var(--sp-4);
+  }
+  .list :global(.select) {
+    flex: 1;
+  }
+  /* The count in a column of its own, so the buttons after it stand under one another. */
   .count {
+    min-width: 6em;
+    text-align: right;
     margin-right: var(--sp-8);
     color: var(--color-label-secondary);
     font: var(--type-caption);

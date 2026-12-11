@@ -4,6 +4,8 @@
   import Link from '../../ui/kit/Link.svelte'
   import Section from '../../ui/kit/Section.svelte'
   import Segmented from '../../ui/kit/Segmented.svelte'
+  import { PRINTED_LISTS } from '@core/bib/lists'
+  import type { PrintedList } from '@core/bib/lists'
   import { referencePieces } from '@core/bib/reference'
   import { i18n } from '../../i18n/i18n.svelte'
   import { setLiteratureScope, ui } from '../../lib/ui.svelte'
@@ -34,7 +36,52 @@
           ? i18n.t('literature.files.someMissing', { count: files.length, lost })
           : i18n.t('literature.files.count', { count: files.length }),
   )
+  type Work = (typeof summary.works)[number]
+  /**
+   * The works under the lists the PDF prints them in, when one of them is in a list of sources
+   * (its literature file says so): the sources first, the literature last. Otherwise one list.
+   */
+  const parts = $derived.by((): { list: PrintedList; works: Work[] }[] | null => {
+    if (!summary.works.some((work) => work.entry?.list)) return null
+    return PRINTED_LISTS.map((list) => ({
+      list,
+      works: summary.works.filter((work) => (work.entry?.list ?? 'literature') === list),
+    })).filter((part) => part.works.length > 0)
+  })
 </script>
+
+<!-- The works as a list of references: each in full, with how often it is cited. -->
+{#snippet worksList(works: readonly Work[], label: string)}
+  <ul class="works" aria-label={label}>
+    {#each works as work (work.key)}
+      {@const here = ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
+      <li class="work">
+        <span
+          class="dot"
+          class:here
+          title={here ? i18n.t('literature.here') : undefined}
+          aria-hidden="true"
+        ></span>
+        {#if work.entry}
+          <p class="reference selectable">
+            {#each referencePieces(work.entry, language) as piece, i (i)}{#if piece.italic}<em
+                  >{piece.text}</em
+                >{:else if piece.link}<span class="link">{piece.text}</span
+                >{:else}{piece.text}{/if}{/each}
+          </p>
+        {:else}
+          <p class="reference missing selectable">
+            <span class="key">{work.key}</span>
+            <span class="unknown">{i18n.t('literature.unknown')}</span>
+          </p>
+        {/if}
+        <span class="count" title={i18n.t('literature.cited', { count: work.count })}
+          >{work.count}×</span
+        >
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 
 <div class="literature" role="tabpanel" aria-label={i18n.t('literature.title')}>
   <header>
@@ -81,42 +128,21 @@
       </Section>
     {/if}
 
-    <Section>
-      {#if summary.works.length === 0}
-        <EmptyState icon="book" title={i18n.t('literature.empty')} />
-      {:else}
-        <!-- The works as a list of references: each in full, with how often it is cited. -->
-        <ul class="works" aria-label={i18n.t('literature.works')}>
-          {#each summary.works as work (work.key)}
-            {@const here = ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
-            <li class="work">
-              <span
-                class="dot"
-                class:here
-                title={here ? i18n.t('literature.here') : undefined}
-                aria-hidden="true"
-              ></span>
-              {#if work.entry}
-                <p class="reference selectable">
-                  {#each referencePieces(work.entry, language) as piece, i (i)}{#if piece.italic}<em
-                        >{piece.text}</em
-                      >{:else if piece.link}<span class="link">{piece.text}</span
-                      >{:else}{piece.text}{/if}{/each}
-                </p>
-              {:else}
-                <p class="reference missing selectable">
-                  <span class="key">{work.key}</span>
-                  <span class="unknown">{i18n.t('literature.unknown')}</span>
-                </p>
-              {/if}
-              <span class="count" title={i18n.t('literature.cited', { count: work.count })}
-                >{work.count}×</span
-              >
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </Section>
+    {#if parts}
+      {#each parts as part (part.list)}
+        <Section title={i18n.t(`workList.${part.list}`)}>
+          {@render worksList(part.works, i18n.t(`workList.${part.list}`))}
+        </Section>
+      {/each}
+    {:else}
+      <Section>
+        {#if summary.works.length === 0}
+          <EmptyState icon="book" title={i18n.t('literature.empty')} />
+        {:else}
+          {@render worksList(summary.works, i18n.t('literature.works'))}
+        {/if}
+      </Section>
+    {/if}
   </div>
 </div>
 
