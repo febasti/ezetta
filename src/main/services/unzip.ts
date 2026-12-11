@@ -272,16 +272,20 @@ export async function readZipEntry(
   return Buffer.concat(chunks)
 }
 
-/** The one folder that holds every file of the archive, or null when the files are not all in one. */
-export function commonTopFolder(entries: readonly ZipFileEntry[]): string | null {
-  let top: string | null = null
+/**
+ * Where in the archive the one folder is that holds `marker` (a project's `project.toml`): a folder at
+ * its top, or `''` for the archive itself. Null when there is none, or more than one, and so no
+ * telling which is meant. What a Mac's Finder adds to an archive it makes (`__MACOSX/`) and loose
+ * files beside the folder do not count.
+ */
+export function folderHolding(entries: readonly ZipFileEntry[], marker: string): string | null {
+  const found = new Set<string>()
   for (const entry of entries) {
     const path = safeEntryPath(entry.name)
-    if (path === null) continue
-    const first = path.split('/')[0]!
-    if (!path.includes('/') && !path.endsWith('/')) return null // a file at the top
-    if (top === null) top = first
-    else if (top !== first) return null
+    if (path === null || path.split('/')[0] === '__MACOSX') continue
+    if (path === marker) found.add('')
+    else if (path.split('/').length === 2 && path.endsWith(`/${marker}`))
+      found.add(path.split('/')[0]!)
   }
-  return top
+  return found.size === 1 ? [...found][0]! : null
 }

@@ -17,7 +17,7 @@ import { isInside, realFileInside } from '../security/paths'
 import { createRootedFs, externalPathAllowed, renameRetrying } from './rootedFs'
 import type { SettingsStore } from './settings'
 import { ProjectBackup } from './backup'
-import { ZipError, commonTopFolder, extractZip, listZip } from './unzip'
+import { ZipError, extractZip, folderHolding, listZip } from './unzip'
 import type { BackupOutcome } from './backup'
 import { compareConflictCopy, findConflictCopies } from './conflictCopies'
 import type { ConflictCopy } from './conflictCopies'
@@ -985,11 +985,16 @@ export class ProjectHost {
     const temp = join(parent, `.ezetta-restoring-${randomBytes(4).toString('hex')}`)
     try {
       const entries = await listZip(zipPath)
-      const top =
-        commonTopFolder(entries) ?? (basename(zipPath).replace(/\.zip$/i, '') || 'Projekt')
+      // The folder with the project in it: beside it may be what a Mac's Finder adds when it packs
+      // the archive again, or a note; they are not brought back.
+      const found = folderHolding(entries, 'project.toml')
+      // Unpacked first: an archive that is damaged or hostile is said to be no backup at all.
       await mkdir(temp, { recursive: true })
       await extractZip(zipPath, temp)
-      const unpacked = commonTopFolder(entries) === null ? temp : join(temp, top)
+      if (found === null) throw new IpcFailure('not_a_project', 'The backup has no project in it')
+      const top = found || basename(zipPath).replace(/\.zip$/i, '') || 'Projekt'
+      const unpacked = found === '' ? temp : join(temp, found)
+      if (found === '') await rm(join(temp, '__MACOSX'), { recursive: true, force: true })
       if (!(await stat(join(unpacked, 'project.toml')).catch(() => null)))
         throw new IpcFailure('not_a_project', 'The backup has no project in it')
       let target = join(parent, top)

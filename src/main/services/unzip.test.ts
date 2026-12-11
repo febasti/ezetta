@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { commonTopFolder, extractZip, listZip, readZipEntry, safeEntryPath } from './unzip'
+import { extractZip, folderHolding, listZip, readZipEntry, safeEntryPath } from './unzip'
 import { writeZip } from './zip'
 
 const run = promisify(execFile)
@@ -57,7 +57,7 @@ describe('extractZip', () => {
     expect(await readFile(join(out, 'P/content/ä ö.typ'), 'utf8')).toBe('= Überschrift\n')
     expect((await readFile(join(out, 'P/leer.txt'))).length).toBe(0)
     expect((await readFile(join(out, 'P/assets/gross.bin'))).equals(big)).toBe(true)
-    expect(commonTopFolder(await listZip(zip))).toBe('P')
+    expect(folderHolding(await listZip(zip), 'project.toml')).toBe('P')
   })
 
   it.skipIf(!existsSync('/usr/bin/zip'))('unpacks an archive made by the zip program', async () => {
@@ -99,23 +99,27 @@ describe('extractZip', () => {
     await expect(listZip(join(dir, 'text.zip'))).rejects.toThrow(/Not a zip/)
   })
 
-  it('finds the one folder that holds everything, and says when there is none', async () => {
+  it('finds the one folder that holds a file, and says when there is none or more than one', async () => {
     const a = await make('x', 'x')
-    const one = join(dir, 'one.zip')
-    await writeZip(one, [
-      { name: 'P/a', path: a, mtime: 0 },
-      { name: 'P/b/c', path: a, mtime: 0 },
-    ])
-    expect(commonTopFolder(await listZip(one))).toBe('P')
-    const two = join(dir, 'two.zip')
-    await writeZip(two, [
-      { name: 'P/a', path: a, mtime: 0 },
-      { name: 'Q/b', path: a, mtime: 0 },
-    ])
-    expect(commonTopFolder(await listZip(two))).toBeNull()
-    const top = join(dir, 'top.zip')
-    await writeZip(top, [{ name: 'a.txt', path: a, mtime: 0 }])
-    expect(commonTopFolder(await listZip(top))).toBeNull()
+    const folder = async (name: string, names: string[]) => {
+      const zip = join(dir, name)
+      await writeZip(
+        zip,
+        names.map((entry) => ({ name: entry, path: a, mtime: 0 })),
+      )
+      return folderHolding(await listZip(zip), 'project.toml')
+    }
+    expect(await folder('one.zip', ['P/project.toml', 'P/b/c'])).toBe('P')
+    // What a Mac's Finder adds, and a note beside the folder, do not count.
+    expect(
+      await folder('finder.zip', ['P/project.toml', '__MACOSX/P/._project.toml', 'LIESMICH.txt']),
+    ).toBe('P')
+    // The archive is the project itself.
+    expect(await folder('flat.zip', ['project.toml', 'content/a.typ'])).toBe('')
+    // A file of that name deeper down is no project's.
+    expect(await folder('deep.zip', ['P/Q/project.toml'])).toBeNull()
+    expect(await folder('two.zip', ['P/project.toml', 'Q/project.toml'])).toBeNull()
+    expect(await folder('none.zip', ['a.txt'])).toBeNull()
   })
 })
 

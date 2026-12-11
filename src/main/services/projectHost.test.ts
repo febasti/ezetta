@@ -11,7 +11,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_VERSIONED_BYTES } from '@core/history/versions'
 import type { BackupStatusDto } from '@shared/backup'
@@ -1137,6 +1137,35 @@ describe('ProjectHost backup', () => {
     expect(snapshot?.title).toBe('Beispielprojekt')
     pickedZip = null
     expect(await fresh.restoreBackupFromFile('Datei', 'Zip', 'Wohin?')).toBeNull()
+  })
+
+  it('restores a backup packed again with something beside the project, and brings back the project only', async () => {
+    const host = makeHost()
+    const parent = join(base, 'Ziel')
+    await mkdir(parent)
+    const { writeZip } = await import('./zip')
+    const note = join(base, 'notiz.txt')
+    await writeFile(note, 'Sicherung vom Dezember')
+    const files = async (dir: string, inside: string): Promise<string[]> =>
+      (await readdir(join(dir, inside), { withFileTypes: true, recursive: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
+    // As a Mac's Finder packs a folder: what it adds beside it, and a note someone put in.
+    const zip = join(base, 'neu gepackt.zip')
+    await writeZip(zip, [
+      ...(await files(base, 'copy')).map((path) => ({
+        name: path.split(sep).join('/'),
+        path: join(base, path),
+        mtime: 0,
+      })),
+      { name: '__MACOSX/copy/._project.toml', path: note, mtime: 0 },
+      { name: 'LIESMICH.txt', path: note, mtime: 0 },
+    ])
+    const snapshot = await host.restoreFromZip(zip, parent)
+    expect(snapshot.title).toBe('Beispielprojekt')
+    expect(await readdir(parent)).toEqual(['copy'])
+    expect(await readdir(join(parent, 'copy'))).not.toContain('LIESMICH.txt')
+    expect(await readdir(join(parent, 'copy'))).not.toContain('__MACOSX')
   })
 
   it('refuses a zip that is no project or that is hostile, and leaves nothing behind', async () => {
