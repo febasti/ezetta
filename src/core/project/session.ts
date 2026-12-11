@@ -1,6 +1,6 @@
 import { conflictOrigin } from './conflicts'
 import { fileReason, UNKNOWN_FILE_REASON } from '../fileReason'
-import { own } from '../own'
+import { own, put } from '../own'
 import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
@@ -68,6 +68,8 @@ import { entryOf, readWorks } from '../bib/library'
 import { bibTextOf, formatOfPath } from '../bib/sources'
 import type { BibSource } from '../bib/sources'
 import type { BibEntry, BibLibrary, BibProblem } from '../bib/bibtex'
+import { listOfFile, listsOfWorks } from '../bib/lists'
+import type { WorkList } from '../bib/lists'
 import type { FootnoteRestart } from '../typst/footnotes'
 import { withWord } from '../proof/issues'
 import { contentHash } from './contentHash'
@@ -189,10 +191,16 @@ export interface BibliographyFile {
   path: string
   /** The works it holds. */
   works: number
-  /** How many of them have a key that a file before it has too: those are not used. */
+  /**
+   * How many of them have a key that a file before it in the same kind of list has too: those are
+   * not used. A work that a file of the literature and a file of a list both hold is no such work:
+   * that is how a work is put into a list (`bib/lists.ts`).
+   */
   shadowed: number
   /** The file is not there, or cannot be read. */
   missing: boolean
+  /** The list its works go into; absent for the literature. */
+  list?: WorkList
 }
 
 /** An export, and the citations in it that the bibliography has no work for. */
@@ -1772,14 +1780,20 @@ export class ProjectSession {
     const paths = this.manifest.project.bibliography
     const texts: (string | null)[] = []
     for (const path of paths) texts.push(await this.readBibliographyText(path))
+    const listOf = (path: string): WorkList | undefined =>
+      listOfFile(this.manifest.bibliographyLists, path)
     const stamp = paths
       .map((path, i) => {
         const text = texts[i] ?? null
-        return `${path}:${text === null ? '-' : `${text.length}:${contentHash(text)}`}`
+        return `${path}:${listOf(path) ?? ''}:${text === null ? '-' : `${text.length}:${contentHash(text)}`}`
       })
       .join('|')
     if (stamp === this.bibliography.stamp) return
+    // A work's data is that of the first file that holds it; its list, that of the first file in a
+    // list that holds it. So a key counts twice only within one kind of file.
     const seen = new Set<string>()
+    const seenIn = { literature: new Set<string>(), lists: new Set<string>() }
+    const keysOf: { list?: WorkList | undefined; keys: string[] }[] = []
     const entries: BibLibrary['entries'] = []
     const problems: BibProblem[] = []
     const files: BibliographyFile[] = []
@@ -1791,10 +1805,14 @@ export class ProjectSession {
           ? { items: [], problems: [] }
           : readWorks({ text, format: formatOfPath(path) }, this.manifest.project.language)
       const library = { entries: works.items.map(entryOf), problems: works.problems }
+      const list = listOf(path)
+      const kind = list === undefined ? seenIn.literature : seenIn.lists
+      keysOf.push({ list, keys: library.entries.map((entry) => entry.key) })
       let shadowed = 0
       for (const entry of library.entries) {
-        if (seen.has(entry.key)) shadowed += 1
-        else {
+        if (kind.has(entry.key)) shadowed += 1
+        kind.add(entry.key)
+        if (!seen.has(entry.key)) {
           seen.add(entry.key)
           entries.push(entry)
         }
@@ -1806,9 +1824,20 @@ export class ProjectSession {
           ? library.problems.map((p) => ({ ...p, file: name }))
           : library.problems),
       )
-      files.push({ path, works: library.entries.length, shadowed, missing: text === null })
+      files.push({
+        path,
+        works: library.entries.length,
+        shadowed,
+        missing: text === null,
+        ...(list ? { list } : {}),
+      })
     })
-    this.bibliography = { stamp, library: { entries, problems }, files }
+    const lists = listsOfWorks(keysOf)
+    const listed = entries.map((entry) => {
+      const list = lists.get(entry.key)
+      return list ? { ...entry, list } : entry
+    })
+    this.bibliography = { stamp, library: { entries: listed, problems }, files }
   }
 
   /**
@@ -1839,12 +1868,23 @@ export class ProjectSession {
     change: (paths: string[]) => Outcome<string[]>,
   ): Promise<Outcome<null>> {
     return this.mutate(async () => {
-      const changed = change(this.manifest.project.bibliography)
+      const before = this.manifest.project.bibliography
+      const changed = change(before)
       if (!changed.ok) return changed
       const paths = changed.value
+      // A file keeps its list where it stays; one in the place of another (the same index, a new
+      // path) takes that one's list; one taken out takes its list along.
+      const lists: Record<string, string> = {}
+      paths.forEach((path, i) => {
+        const was = before.includes(path) ? path : before[i]
+        const list = was === undefined ? undefined : own(this.manifest.bibliographyLists, was)
+        if (list !== undefined && (before.includes(path) || !paths.includes(was!)))
+          put(lists, path, list)
+      })
       this.manifest = {
         ...this.manifest,
         project: { ...this.manifest.project, bibliography: paths },
+        bibliographyLists: lists,
       }
       await this.reloadBibliography()
       return ok(null)
@@ -1872,6 +1912,24 @@ export class ProjectSession {
         ? ok(paths.filter((p) => p !== path))
         : fail('not_found', 'This is not a literature file of the project'),
     )
+  }
+
+  /**
+   * Sets the list the works of the literature file `path` go into, or the literature (null). Only a
+   * file of the project's list has one.
+   */
+  async setBibliographyList(path: string, list: WorkList | null): Promise<Outcome<null>> {
+    return this.mutate(async () => {
+      if (!this.manifest.project.bibliography.includes(path))
+        return fail('not_found', 'This is not a literature file of the project')
+      const lists = Object.fromEntries(
+        Object.entries(this.manifest.bibliographyLists).filter(([p]) => p !== path),
+      )
+      if (list !== null) put(lists, path, list)
+      this.manifest = { ...this.manifest, bibliographyLists: lists }
+      await this.reloadBibliography()
+      return ok(null)
+    })
   }
 
   /** Puts `path` in the place of the literature file `old` (one that moved, or was renamed). */

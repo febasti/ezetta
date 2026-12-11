@@ -825,6 +825,88 @@ describe('the bibliography', () => {
     expect(await session.removeBibliography('library.bib')).toMatchObject({ ok: false })
   })
 
+  it('puts the works of a file into its list, also those a file of the literature has too', async () => {
+    const fs = project()
+    // The whole library in one file, the sources once more in a second.
+    fs.files.set(
+      'library.bib',
+      '@book{kant1781, author = {Kant, Immanuel}, title = {Kritik}, year = {1781}}\n' +
+        '@book{hdt, editor = {Rosén, Haiim}, title = {Historiae}, year = {1987}}\n' +
+        '@book{arendt1958, author = {Arendt, Hannah}, title = {The Human Condition}, year = {1958}}',
+    )
+    fs.files.set(
+      'quellen.json',
+      JSON.stringify([
+        { id: 'hdt', type: 'book', title: 'Alt', issued: { 'date-parts': [[1900]] } },
+        { id: 'protokoll', type: 'manuscript', title: 'Ratsprotokoll', archive: 'StadtAF' },
+      ]),
+    )
+    fs.files.set('archiv.json', JSON.stringify([{ id: 'protokoll', type: 'manuscript' }]))
+    const session = await open(fs)
+    expectOk(await session.addBibliography('quellen.json'))
+    expectOk(await session.addBibliography('archiv.json'))
+    const lists = () =>
+      Object.fromEntries(session.library().entries.map((entry) => [entry.key, entry.list]))
+    // Before a file is in a list, all of them are the literature, and a key in two files counts.
+    expect(session.snapshot().bibliographyFiles.map((f) => f.shadowed)).toEqual([0, 1, 1])
+    expect(lists()).toEqual({
+      kant1781: undefined,
+      hdt: undefined,
+      arendt1958: undefined,
+      protokoll: undefined,
+    })
+
+    expectOk(await session.setBibliographyList('quellen.json', 'printed'))
+    expectOk(await session.setBibliographyList('archiv.json', 'unprinted'))
+    expect(lists()).toEqual({
+      kant1781: undefined,
+      hdt: 'printed',
+      arendt1958: undefined,
+      // In two lists, the upper file's.
+      protokoll: 'printed',
+    })
+    // The data is still the upper file's.
+    expect(session.library().entries.find((e) => e.key === 'hdt')!.year).toBe('1987')
+    // A key in the literature and in a list is no key counted twice; one in two lists is.
+    expect(
+      session.snapshot().bibliographyFiles.map(({ path, shadowed, list }) => ({
+        path,
+        shadowed,
+        list,
+      })),
+    ).toEqual([
+      { path: 'library.bib', shadowed: 0, list: undefined },
+      { path: 'quellen.json', shadowed: 0, list: 'printed' },
+      { path: 'archiv.json', shadowed: 1, list: 'unprinted' },
+    ])
+    expect(fs.files.get('project.toml')).toContain(
+      '[bibliography_lists]\n"archiv.json" = "unprinted"\n"quellen.json" = "printed"\n',
+    )
+    expect(
+      (await open(fs)).snapshot().bibliographyFiles.map((f) => f.list ?? 'literature'),
+    ).toEqual(['literature', 'printed', 'unprinted'])
+
+    // A file put where another was takes its list; one taken out takes its list along.
+    fs.files.set('quellen-neu.json', fs.files.get('quellen.json')!)
+    expectOk(await session.replaceBibliography('quellen.json', 'quellen-neu.json'))
+    expect(session.snapshot().bibliographyFiles[1]).toMatchObject({
+      path: 'quellen-neu.json',
+      list: 'printed',
+    })
+    expectOk(await session.removeBibliography('archiv.json'))
+    expectOk(await session.addBibliography('archiv.json'))
+    expect(session.snapshot().bibliographyFiles[2]!.list).toBeUndefined()
+    expect(fs.files.get('project.toml')).not.toContain('archiv.json" =')
+
+    // Back to the literature; and only a file of the project has a list.
+    expectOk(await session.setBibliographyList('quellen-neu.json', null))
+    expect(fs.files.get('project.toml')).not.toContain('bibliography_lists')
+    expect(await session.setBibliographyList('fremd.json', 'sources')).toMatchObject({
+      ok: false,
+      error: { code: 'not_found' },
+    })
+  })
+
   it('changes the list of literature files from the list as it is when the change is saved', async () => {
     // Reading the project file takes a moment, as on any real disk.
     class SlowFs extends MemoryFs {

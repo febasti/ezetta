@@ -109,6 +109,44 @@ describe('parseManifest', () => {
     expect(parseOk(serializeManifest(none.manifest)).manifest.project.bibliography).toEqual([])
   })
 
+  it('reads and writes the list each literature file goes into', () => {
+    const read = parseOk(
+      [
+        '[project]',
+        'version = 1',
+        'title = "X"',
+        'bibliography = ["library.json", "quellen.json", "/home/me/archiv.bib", "neu.json"]',
+        '',
+        '[bibliography_lists]',
+        '"quellen.json" = "sources"',
+        '"/home/me/archiv.bib" = "unprinted"',
+        '"neu.json" = "letters"',
+        '"weg.json" = "printed"',
+        '"zahl.json" = 3',
+        '',
+      ].join('\n'),
+    )
+    // A list a later version may know stays as it is; a value that is no text is kept beside it.
+    expect(read.manifest.bibliographyLists).toEqual({
+      'quellen.json': 'sources',
+      '/home/me/archiv.bib': 'unprinted',
+      'neu.json': 'letters',
+      'weg.json': 'printed',
+    })
+    expect(read.warnings).toContain('bibliography_lists."zahl.json"')
+    const written = serializeManifest(read.manifest)
+    // The lines of files the project no longer has go; the others are written sorted.
+    expect(written).toContain(
+      '[bibliography_lists]\n"/home/me/archiv.bib" = "unprinted"\n"neu.json" = "letters"\n"quellen.json" = "sources"\n',
+    )
+    expect(written).not.toContain('weg.json')
+    expect(parseOk(written).manifest.bibliographyLists['quellen.json']).toBe('sources')
+    // A project with no file in a list has no table.
+    expect(serializeManifest(defaultManifest('Neu'))).not.toContain('bibliography_lists')
+    // The table is not an unknown one: it is not written twice.
+    expect(written.match(/\[bibliography_lists\]/g)).toHaveLength(1)
+  })
+
   it('reports invalid TOML instead of throwing', () => {
     expect(parseManifest('[project\n')).toMatchObject({
       ok: false,

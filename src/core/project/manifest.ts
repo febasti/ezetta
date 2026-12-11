@@ -102,6 +102,12 @@ export interface Manifest {
     bibliography: string[]
     citationStyle: string
   }
+  /**
+   * The list each literature file's works go into (`bib/lists.ts`), by the file's path as
+   * `bibliography` has it: `sources`, `unprinted` or `printed`. A file that is not here is
+   * literature. A value this version does not know is kept as it is and read as literature.
+   */
+  bibliographyLists: Record<string, string>
   goals: { words?: number }
   /** The title page fields: subtitle, authors, date, version. */
   titelei: TiteleiFields
@@ -138,6 +144,8 @@ export interface Manifest {
     footnotes: TomlTable
     quotes: TomlTable
     history: TomlTable
+    /** What `[bibliography_lists]` holds that is no text: kept, and written back. */
+    bibliographyLists: TomlTable
     /**
      * What this version does not know of each export profile, by its place in `exports`: unknown
      * keys, and under `options` the values that are neither text nor a switch.
@@ -177,6 +185,7 @@ export function defaultManifest(title: string, language = 'de'): Manifest {
       bibliography: [DEFAULT_BIBLIOGRAPHY],
       citationStyle: 'apa-7',
     },
+    bibliographyLists: {},
     goals: {},
     titelei: { subtitle: '', authors: [], date: '', version: '', head: '', foot: '', image: '' },
     footnotes: { restart: 'continuous' },
@@ -199,6 +208,7 @@ export function defaultManifest(title: string, language = 'de'): Manifest {
       footnotes: {},
       quotes: {},
       history: {},
+      bibliographyLists: {},
       exports: [],
       rest: {},
     },
@@ -285,6 +295,7 @@ export function parseManifest(
       bibliography: readBibliography(project['bibliography'], [LEGACY_BIBLIOGRAPHY]),
       citationStyle: str(project['citation_style'], base.project.citationStyle),
     },
+    bibliographyLists: {},
     goals: {},
     titelei: readTitelei(titelei, warnings),
     footnotes: { restart: footnotes['restart'] === 'chapter' ? 'chapter' : 'continuous' },
@@ -343,6 +354,7 @@ export function parseManifest(
         ...unread(quotes, 'style', (value) => QUOTE_STYLES.some((style) => style === value)),
       },
       history: takeKnown(history, ['enabled']),
+      bibliographyLists: {},
       exports: profiles.map((read) => read.extra),
       rest: takeKnown(doc, [
         'project',
@@ -352,6 +364,7 @@ export function parseManifest(
         'footnotes',
         'quotes',
         'history',
+        'bibliography_lists',
         'export',
         'order',
         'items',
@@ -379,6 +392,15 @@ export function parseManifest(
     warnings.push('history.enabled')
   }
 
+  if (isTable(doc['bibliography_lists'])) {
+    for (const [path, list] of Object.entries(doc['bibliography_lists'])) {
+      if (typeof list === 'string' && list !== '') put(manifest.bibliographyLists, path, list)
+      else {
+        warnings.push(`bibliography_lists."${path}"`)
+        put(manifest.extras.bibliographyLists, path, list)
+      }
+    }
+  }
   if (isTable(doc['order'])) {
     for (const [folder, list] of Object.entries(doc['order'])) {
       if (Array.isArray(list))
@@ -454,6 +476,12 @@ export function serializeManifest(manifest: Manifest): string {
       ...extras.project,
     },
   }
+  // Only the lists of the files the project has: a file taken out of the list takes its line along.
+  const lists = sortedEntries({
+    ...manifest.bibliographyLists,
+    ...extras.bibliographyLists,
+  }).filter(([path]) => project.bibliography.includes(path))
+  if (lists.length > 0) doc['bibliography_lists'] = Object.fromEntries(lists)
   const goalsTable: TomlTable = {
     ...(goals.words !== undefined ? { words: goals.words } : {}),
     ...extras.goals,

@@ -6,6 +6,8 @@
 import { z } from 'zod'
 
 export const statusSchema = z.enum(['draft', 'revised', 'final'])
+/** The list a literature file's works go into, when it is not the literature (`core/bib/lists.ts`). */
+export const workListSchema = z.enum(['unprinted', 'printed', 'sources'])
 export type StatusDto = z.infer<typeof statusSchema>
 
 export interface SheetNodeDto {
@@ -165,6 +167,7 @@ export const snapshotSchema = z.object({
       works: z.number(),
       shadowed: z.number(),
       missing: z.boolean(),
+      list: workListSchema.optional(),
     }),
   ),
   quoteBlockMarks: z.boolean(),

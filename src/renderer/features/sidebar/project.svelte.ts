@@ -3,6 +3,7 @@ import { MATERIAL, slotOf, TITELEI } from '@core/project/paths'
 import type { TiteleiSlot } from '@core/project/paths'
 import { findNode, flattenSheets, outsideGroups, structureSheets } from '@core/project/tree'
 import { offsetsAfter } from '@core/typst/footnotes'
+import type { WorkList } from '@core/bib/lists'
 import type { QuoteStyle } from '@core/typst/quoteStyle'
 import { fromTuple } from '@core/typst/targets'
 import type { SheetTargets } from '@core/typst/targets'
@@ -725,6 +726,12 @@ class ProjectStore {
   /** Takes a literature file out of the project's list; the file stays where it is. */
   async removeBibliography(path: string): Promise<void> {
     const result = await call(window.api.project.removeBibliography({ path }))
+    if (result) this.apply(result.snapshot)
+  }
+
+  /** Puts the works of a literature file into a list of sources, or back into the literature (null). */
+  async setBibliographyList(path: string, list: WorkList | null): Promise<void> {
+    const result = await call(window.api.project.setBibliographyList({ path, list }))
     if (result) this.apply(result.snapshot)
   }
 

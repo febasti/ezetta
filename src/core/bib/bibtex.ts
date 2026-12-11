@@ -1,3 +1,4 @@
+import type { WorkList } from './lists'
 /**
  * A tolerant reader for BibTeX and BibLaTeX files, as exported by Zotero with Better BibTeX: the
  * entries with their fields, LaTeX as text, names, and what of a file cannot be read. It never
@@ -36,6 +37,11 @@ export interface BibEntry {
    * short form alone, is in no list of works, and has no year or place of publication to show.
    */
   noEdition?: true
+  /**
+   * The list the work is printed in, when it is not the literature: that of the literature file in
+   * a list that holds it (`bib/lists.ts`).
+   */
+  list?: WorkList
 }
 
 /** The fields of a full reference: where and how a work was published, and where to find it. */

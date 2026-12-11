@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { PRINTED_LISTS } from '@core/bib/lists'
+  import type { PrintedList } from '@core/bib/lists'
   import { QUOTE_STYLES } from '@core/typst/quoteStyle'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
@@ -51,6 +53,12 @@
         ? i18n.t('settings.bib.inProject')
         : i18n.t('settings.bib.inProjectFolder', { folder: folderOf(path) })
       : folderOf(path)
+  /** The lists a file's works can go into: the literature first, as most files are. */
+  const listOptions = $derived(
+    ['literature' as const, ...PRINTED_LISTS.filter((list) => list !== 'literature')].map(
+      (list) => ({ value: list, label: i18n.t(`workList.${list}`) }),
+    ),
+  )
 </script>
 
 {#if !project.snapshot}
@@ -88,6 +96,17 @@
                       {i18n.t('settings.bib.relink')}
                     </Button>
                   {:else}
+                    <Select
+                      size="sm"
+                      value={file.list ?? 'literature'}
+                      options={listOptions}
+                      label={i18n.t('settings.bib.list', { name: nameOf(file.path) })}
+                      onchange={(list: PrintedList) =>
+                        void project.setBibliographyList(
+                          file.path,
+                          list === 'literature' ? null : list,
+                        )}
+                    />
                     <span
                       class="count"
                       title={file.shadowed > 0 ? i18n.t('settings.bib.shadowedHint') : undefined}

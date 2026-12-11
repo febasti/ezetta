@@ -243,6 +243,10 @@ export function createHandlers({
         await host.removeBibliography(path)
         return { snapshot: snapshotOrThrow() }
       },
+      setBibliographyList: async ({ path, list }) => {
+        unwrap(await host.session().setBibliographyList(path, list))
+        return { snapshot: snapshotOrThrow() }
+      },
       relinkBibliography: async ({ path, dialogTitle, filterName }) => ({
         snapshot: await host.relinkBibliography(path, dialogTitle, filterName),
       }),

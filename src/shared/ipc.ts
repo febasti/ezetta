@@ -50,6 +50,7 @@ import {
   snapshotSchema,
   statusSchema,
   titeleiSlotSchema,
+  workListSchema,
 } from './project'
 import {
   proofCheckRequestSchema,
@@ -221,6 +222,7 @@ const bibliographySchema = z
             .optional(),
           shortForm: z.string().optional(),
           noEdition: z.literal(true).optional(),
+          list: workListSchema.optional(),
         })
         .strict(),
     ),
@@ -583,6 +585,15 @@ export const ipc = {
     removeBibliography: defineInvoke(
       'project:remove-bibliography',
       z.object({ path: z.string().min(1).max(4096) }).strict(),
+      withSnapshot,
+    ),
+    /**
+     * Sets the list a literature file's works are printed in: a list of sources, or the literature
+     * (null), where every work goes that is in no other list.
+     */
+    setBibliographyList: defineInvoke(
+      'project:set-bibliography-list',
+      z.object({ path: z.string().min(1).max(4096), list: workListSchema.nullable() }).strict(),
       withSnapshot,
     ),
     /**
