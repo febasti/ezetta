@@ -262,7 +262,13 @@ export class ProjectHost {
   private async openNow(path: string): Promise<ProjectSnapshot> {
     try {
       if (!(await stat(path)).isDirectory()) throw new Error('not a folder')
-    } catch {
+    } catch (cause) {
+      // A folder that is there but may not be looked into (no permission, on macOS a folder in
+      // Documents the app has not been allowed into yet, a share that wants a new sign-in) stays in
+      // the list, and the writer is told the system's reason.
+      const code = (cause as NodeJS.ErrnoException).code
+      if (code !== undefined && code !== 'ENOENT' && code !== 'ENOTDIR')
+        throw new IpcFailure('io', String(cause))
       // A project that is gone from a place that is still there was moved or deleted: it leaves
       // the list of recent projects. Where the place is gone too, the project may be on a drive
       // that is not plugged in or a share that is not connected: it stays in the list, to be

@@ -178,6 +178,30 @@ describe('ProjectHost', () => {
     expect((await host.openPath(unplugged)).title).toBe('Beispielprojekt')
   })
 
+  // Permissions as Unix has them: Windows does not have them, and the administrator is not held by them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps a recent project that may not be looked at, and says why',
+    async () => {
+      const host = makeHost()
+      const locked = join(base, 'Dokumente')
+      const inside = join(locked, 'Dissertation')
+      await cp(fixture, inside, { recursive: true })
+      await settings.addRecent({ path: inside, title: 'Dissertation' })
+      // Its folder can be listed by name, not entered: the project is there, out of reach.
+      await chmod(locked, 0o600)
+      try {
+        await expect(host.openPath(inside)).rejects.toMatchObject({
+          code: 'io',
+          message: expect.stringContaining('EACCES') as unknown,
+        })
+        expect(settings.recentProjects().map((project) => project.path)).toEqual([inside])
+      } finally {
+        await chmod(locked, 0o755)
+      }
+      expect((await host.openPath(inside)).title).toBe('Beispielprojekt')
+    },
+  )
+
   it('requires an open project for session access', () => {
     expect(() => makeHost().session()).toThrowError(expect.objectContaining({ code: 'no_project' }))
   })
