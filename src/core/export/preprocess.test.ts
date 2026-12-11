@@ -109,6 +109,14 @@ describe('references to headings', () => {
     expect(problems).toEqual([])
   })
 
+  it('print the title of a heading as words, also where it held code or an escaped character', () => {
+    const headingText = () => '„Die Direktive #include für *alle* $x$“'
+    const { text } = run('Siehe @sec-a und @sec-a[den `#include`-Abschnitt].\n', { headingText })
+    expect(text).toBe(
+      'Siehe #link(<sec-a>)[„Die Direktive \\#include für \\*alle\\* \\$x\\$“] und #link(<sec-a>)[den `#include`-Abschnitt].\n',
+    )
+  })
+
   it('are reported, and left as they are, when no heading has the label', () => {
     const { text, problems } = run('A\n\nSiehe @sec-fehlt.\n')
     expect(text).toContain('@sec-fehlt')

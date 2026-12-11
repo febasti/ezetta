@@ -206,7 +206,9 @@ export function preprocessSheet(
     // Typst's own reference prints what the template's numbering makes of the heading. Words of
     // the writer's own in place of that are a link in every case.
     if (options.standard && !own) continue
-    const shown = own ? (reference.supplement ?? link) : link
+    // The writer's own words are markup already; the heading's title is plain text, in which
+    // what was code (`#include`) or an escaped character would be read as markup again.
+    const shown = own ? (reference.supplement ?? link) : escapeContent(link)
     edits.push({
       from: reference.from,
       to: reference.to,
