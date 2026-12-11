@@ -132,20 +132,125 @@
     noteKeymapFacet.of(editorKeymap((_view, command) => editor.run(command.id))),
   ]
   const focus = new Compartment()
+  const labels = new Compartment()
 
   /**
    * Gives `compartment` what `make` returns whenever `key` (the settings it is made from, compared
-   * as JSON) changes. Before the editor exists there is nothing to change: it is created with the
-   * settings of the moment.
+   * as JSON) or the language of the interface changes: what is made holds words in that language.
+   * Before the editor exists there is nothing to change: it is created with the settings of the
+   * moment.
    */
   function reconfigureWhen(compartment: Compartment, key: () => unknown, make: () => Extension) {
     let last: string | undefined
     $effect(() => {
-      const next = JSON.stringify(key())
+      const next = JSON.stringify([key(), i18n.locale])
       if (next === last) return
       last = next
       view?.dispatch({ effects: compartment.reconfigure(make()) })
     })
+  }
+
+  /** The words of the windows over the text (cross-references, citations, tables, formulas). */
+  function labelSettings(): Extension {
+    return [
+      refLabelsFacet.of({
+        editor: i18n.t('xref.editor'),
+        search: i18n.t('xref.search'),
+        empty: i18n.t('xref.empty'),
+        none: i18n.t('xref.none'),
+        kind: i18n.t('xref.kind'),
+        kinds: {
+          all: i18n.t('xref.kind.all'),
+          sec: i18n.t('xref.kind.sec'),
+          fig: i18n.t('xref.kind.fig'),
+          tbl: i18n.t('xref.kind.tbl'),
+          eq: i18n.t('xref.kind.eq'),
+          lst: i18n.t('xref.kind.lst'),
+        },
+        goTo: i18n.t('xref.goTo'),
+        remove: i18n.t('xref.remove'),
+        missing: i18n.t('xref.missingNote', { label: '{label}' }),
+        excluded: i18n.t('xref.excludedNote', { label: '{label}' }),
+        failed: i18n.t('xref.failed'),
+      }),
+      citeLabelsFacet.of({
+        editor: i18n.t('cite.editor'),
+        search: i18n.t('cite.pickerPlaceholder'),
+        searchMore: i18n.t('cite.searchMore'),
+        searchReplace: i18n.t('cite.searchReplace'),
+        notFound: i18n.t('cite.notFound'),
+        missingRow: i18n.t('cite.pickerMissing'),
+        missingRowDetail: i18n.t('cite.pickerMissingDetail'),
+        resultsEmpty: i18n.t('cite.pickerEmpty'),
+        resultsNone: i18n.t('cite.pickerNone'),
+        supplement: i18n.t('cite.supplement'),
+        supplementPlaceholder: i18n.t('cite.supplementPlaceholder'),
+        supplementInvalid: i18n.t('cite.supplementInvalid'),
+        kind: i18n.t('cite.kind'),
+        kinds: {
+          page: i18n.t('cite.kind.page'),
+          chapter: i18n.t('cite.kind.chapter'),
+          section: i18n.t('cite.kind.section'),
+          paragraph: i18n.t('cite.kind.paragraph'),
+          volume: i18n.t('cite.kind.volume'),
+          book: i18n.t('cite.kind.book'),
+          part: i18n.t('cite.kind.part'),
+          verse: i18n.t('cite.kind.verse'),
+          line: i18n.t('cite.kind.line'),
+          column: i18n.t('cite.kind.column'),
+          folio: i18n.t('cite.kind.folio'),
+          note: i18n.t('cite.kind.note'),
+          figure: i18n.t('cite.kind.figure'),
+          table: i18n.t('cite.kind.table'),
+          issue: i18n.t('cite.kind.issue'),
+          opus: i18n.t('cite.kind.opus'),
+          'sub-verbo': i18n.t('cite.kind.sub-verbo'),
+        },
+        words: i18n.t('cite.words'),
+        form: i18n.t('cite.form'),
+        formGroup: (count) => i18n.t('cite.formGroup', { count }),
+        forms: {
+          normal: i18n.t('cite.form.normal'),
+          prose: i18n.t('cite.form.prose'),
+          year: i18n.t('cite.form.year'),
+          author: i18n.t('cite.form.author'),
+          none: i18n.t('cite.form.none'),
+        },
+        check: i18n.t('cite.check'),
+        checkNote: i18n.t('cite.checkNoteLabel'),
+        checkNotePlaceholder: i18n.t('cite.checkNotePlaceholder'),
+        removeChip: i18n.t('cite.removeChip'),
+        hintSelect: i18n.t('cite.hintSelect'),
+        needed: i18n.t('cite.needed'),
+        problems: (count) => i18n.t('cite.pickerProblems', { count }),
+      }),
+      tableLabelsFacet.of({
+        toolbar: i18n.t('table.toolbar'),
+        rowAbove: i18n.t('table.rowAbove'),
+        rowBelow: i18n.t('table.rowBelow'),
+        columnLeft: i18n.t('table.columnLeft'),
+        columnRight: i18n.t('table.columnRight'),
+        deleteRow: i18n.t('table.deleteRow'),
+        deleteColumn: i18n.t('table.deleteColumn'),
+        deleteRows: (count) => i18n.t('table.deleteRows', { count }),
+        deleteColumns: (count) => i18n.t('table.deleteColumns', { count }),
+        stretch: i18n.t('table.stretch'),
+        align: i18n.t('table.align'),
+        alignLeft: i18n.t('table.alignLeft'),
+        alignCenter: i18n.t('table.alignCenter'),
+        alignRight: i18n.t('table.alignRight'),
+        header: i18n.t('table.header'),
+        merge: i18n.t('table.merge'),
+        split: i18n.t('table.split'),
+        footer: i18n.t('table.footer'),
+        subhead: i18n.t('table.subhead'),
+        headerRows: i18n.t('table.headerRows'),
+        footerRows: i18n.t('table.footerRows'),
+        caption: i18n.t('table.caption'),
+        remove: i18n.t('table.remove'),
+      }),
+      mathConfig.of({ service: mathService, labels: mathLabels() }),
+    ]
   }
 
   function focusSettings() {
@@ -391,6 +496,8 @@
 
   reconfigureWhen(focus, () => ui.typewriter, focusSettings)
 
+  reconfigureWhen(labels, () => null, labelSettings)
+
   // A shortcut the writer sets in the settings applies to the open editor at once.
   reconfigureWhen(shortcuts, () => keybindings.signature, shortcutKeys)
 
@@ -461,114 +568,18 @@
       proofC.of(proofSettings()),
       proofing,
       searchExtension({ onState: (state) => search.receive(state), limited: limitedSearch }),
-      refLabelsFacet.of({
-        editor: i18n.t('xref.editor'),
-        search: i18n.t('xref.search'),
-        empty: i18n.t('xref.empty'),
-        none: i18n.t('xref.none'),
-        kind: i18n.t('xref.kind'),
-        kinds: {
-          all: i18n.t('xref.kind.all'),
-          sec: i18n.t('xref.kind.sec'),
-          fig: i18n.t('xref.kind.fig'),
-          tbl: i18n.t('xref.kind.tbl'),
-          eq: i18n.t('xref.kind.eq'),
-          lst: i18n.t('xref.kind.lst'),
-        },
-        goTo: i18n.t('xref.goTo'),
-        remove: i18n.t('xref.remove'),
-        missing: i18n.t('xref.missingNote', { label: '{label}' }),
-        excluded: i18n.t('xref.excludedNote', { label: '{label}' }),
-        failed: i18n.t('xref.failed'),
-      }),
       unifyCitationGroups,
-      citeLabelsFacet.of({
-        editor: i18n.t('cite.editor'),
-        search: i18n.t('cite.pickerPlaceholder'),
-        searchMore: i18n.t('cite.searchMore'),
-        searchReplace: i18n.t('cite.searchReplace'),
-        notFound: i18n.t('cite.notFound'),
-        missingRow: i18n.t('cite.pickerMissing'),
-        missingRowDetail: i18n.t('cite.pickerMissingDetail'),
-        resultsEmpty: i18n.t('cite.pickerEmpty'),
-        resultsNone: i18n.t('cite.pickerNone'),
-        supplement: i18n.t('cite.supplement'),
-        supplementPlaceholder: i18n.t('cite.supplementPlaceholder'),
-        supplementInvalid: i18n.t('cite.supplementInvalid'),
-        kind: i18n.t('cite.kind'),
-        kinds: {
-          page: i18n.t('cite.kind.page'),
-          chapter: i18n.t('cite.kind.chapter'),
-          section: i18n.t('cite.kind.section'),
-          paragraph: i18n.t('cite.kind.paragraph'),
-          volume: i18n.t('cite.kind.volume'),
-          book: i18n.t('cite.kind.book'),
-          part: i18n.t('cite.kind.part'),
-          verse: i18n.t('cite.kind.verse'),
-          line: i18n.t('cite.kind.line'),
-          column: i18n.t('cite.kind.column'),
-          folio: i18n.t('cite.kind.folio'),
-          note: i18n.t('cite.kind.note'),
-          figure: i18n.t('cite.kind.figure'),
-          table: i18n.t('cite.kind.table'),
-          issue: i18n.t('cite.kind.issue'),
-          opus: i18n.t('cite.kind.opus'),
-          'sub-verbo': i18n.t('cite.kind.sub-verbo'),
-        },
-        words: i18n.t('cite.words'),
-        form: i18n.t('cite.form'),
-        formGroup: (count) => i18n.t('cite.formGroup', { count }),
-        forms: {
-          normal: i18n.t('cite.form.normal'),
-          prose: i18n.t('cite.form.prose'),
-          year: i18n.t('cite.form.year'),
-          author: i18n.t('cite.form.author'),
-          none: i18n.t('cite.form.none'),
-        },
-        check: i18n.t('cite.check'),
-        checkNote: i18n.t('cite.checkNoteLabel'),
-        checkNotePlaceholder: i18n.t('cite.checkNotePlaceholder'),
-        removeChip: i18n.t('cite.removeChip'),
-        hintSelect: i18n.t('cite.hintSelect'),
-        needed: i18n.t('cite.needed'),
-        problems: (count) => i18n.t('cite.pickerProblems', { count }),
-      }),
       quoteField,
       quotes.of(quoteSettings()),
       codes.of(codeConfig.of(codeSettings(editor.path))),
       tableField,
       tables.of(tableSettings()),
       tableToolbar,
-      tableLabelsFacet.of({
-        toolbar: i18n.t('table.toolbar'),
-        rowAbove: i18n.t('table.rowAbove'),
-        rowBelow: i18n.t('table.rowBelow'),
-        columnLeft: i18n.t('table.columnLeft'),
-        columnRight: i18n.t('table.columnRight'),
-        deleteRow: i18n.t('table.deleteRow'),
-        deleteColumn: i18n.t('table.deleteColumn'),
-        deleteRows: (count) => i18n.t('table.deleteRows', { count }),
-        deleteColumns: (count) => i18n.t('table.deleteColumns', { count }),
-        stretch: i18n.t('table.stretch'),
-        align: i18n.t('table.align'),
-        alignLeft: i18n.t('table.alignLeft'),
-        alignCenter: i18n.t('table.alignCenter'),
-        alignRight: i18n.t('table.alignRight'),
-        header: i18n.t('table.header'),
-        merge: i18n.t('table.merge'),
-        split: i18n.t('table.split'),
-        footer: i18n.t('table.footer'),
-        subhead: i18n.t('table.subhead'),
-        headerRows: i18n.t('table.headerRows'),
-        footerRows: i18n.t('table.footerRows'),
-        caption: i18n.t('table.caption'),
-        remove: i18n.t('table.remove'),
-      }),
       figures.of(figureSettings()),
       figureField,
       figureGridField,
       mathField,
-      mathConfig.of({ service: mathService, labels: mathLabels() }),
+      labels.of(labelSettings()),
       mathEditor,
       notes.of(noteSettings()),
       footnoteField,

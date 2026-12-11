@@ -1055,6 +1055,13 @@ export class TableWidget extends WidgetType {
     fillTable(root, table)
     fillRole(root, table)
     fillCaption(root, table)
+    // In the language of the moment: the writer may have switched it since the field was made.
+    const input = root.querySelector<HTMLInputElement>('.cm-table-caption-input')
+    const word = this.config.labels.captionPlaceholder
+    if (input && input.placeholder !== word) {
+      input.placeholder = word
+      input.setAttribute('aria-label', word)
+    }
   }
 
   override toDOM(view: EditorView): HTMLElement {

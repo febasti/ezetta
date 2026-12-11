@@ -130,6 +130,36 @@ test('theme and language change at once and are stored', async () => {
   }
 })
 
+test('the words the editor draws in the text follow a switch of the language at once', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    'Ein Satz.#footnote[]\n\n#figure(image("fehlt.png"))\n\n#figure(\n  table(\n    columns: 2,\n    [a], [b],\n    [c], [d],\n  ),\n) <tbl-x>\n\nNach der Tabelle.\n',
+  )
+  const { app, page } = await open()
+  try {
+    const note = page.locator('.cm-note-card').first()
+    const figureCaption = page.locator('.cm-content .cm-figure-caption-input')
+    const tableCaption = page.locator('.cm-content .cm-table-block .cm-table-caption-input')
+    await expect(note).toContainText('(leer)')
+    await expect(figureCaption).toHaveAttribute('placeholder', 'Beschriftung')
+    await expect(tableCaption).toHaveAttribute('placeholder', 'Beschriftung')
+    await page.keyboard.press(`${MOD}+,`)
+    await dialog(page).locator('select').first().selectOption('en')
+    const english = page.getByRole('dialog', { name: 'Settings' })
+    await expect(english).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(english).toHaveCount(0)
+    // Without another sheet or a new start.
+    await expect(note).toContainText('(empty)')
+    await expect(figureCaption).toHaveAttribute('placeholder', 'Caption')
+    await expect(tableCaption).toHaveAttribute('placeholder', 'Caption')
+    await page.locator('.cm-content .cm-table-block [data-row="0"][data-column="0"]').click()
+    await expect(page.locator('.cm-table-toolbar')).toHaveAttribute('aria-label', 'Edit table')
+  } finally {
+    await app.close()
+  }
+})
+
 test('what the writer chose is in the settings file, and there at the next start', async () => {
   const first = await open()
   try {
