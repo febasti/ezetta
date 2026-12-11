@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ProjectSession } from '@core/project/session'
 import { MemoryFs } from '@core/testing/memoryFs'
 import { buildApi, defineInvoke, ipc } from '@shared/ipc'
-import { dispatch } from './dispatch'
+import { dispatch, ioFailure } from './dispatch'
 
 const def = defineInvoke(
   'test:echo',
@@ -80,6 +80,25 @@ describe('dispatch', () => {
       log,
     )
     expect(result).toEqual({ ok: false, error: { code: 'io', message: 'EACCES (open)' } })
+  })
+  it('tells the page the reason of a file error a handler names, and the log the whole of it', async () => {
+    const logged = vi.fn()
+    const cause = Object.assign(new Error("EEXIST: file already exists, mkdir '/Users/x/_build'"), {
+      code: 'EEXIST',
+      syscall: 'mkdir',
+    })
+    const result = await dispatch(
+      def,
+      () => {
+        throw ioFailure(cause)
+      },
+      { ...trusted, payload: { n: 1 } },
+      logged,
+    )
+    expect(result).toEqual({ ok: false, error: { code: 'io', message: 'EEXIST (mkdir)' } })
+    expect(logged).toHaveBeenCalledWith('test:echo failed', cause)
+    // What is no file error of the system says nothing of itself.
+    expect(ioFailure(new Error('git: object missing in /Users/x')).message).toBe('unknown')
   })
   it('rejects a handler response that breaks the contract', async () => {
     const result = await dispatch(

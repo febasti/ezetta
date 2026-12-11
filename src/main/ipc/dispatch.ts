@@ -1,3 +1,4 @@
+import { fileReason, UNKNOWN_FILE_REASON } from '@core/fileReason'
 import type { InvokeDef, Result } from '@shared/ipc'
 import { err, IpcFailure, ok } from '@shared/ipc'
 import { isTrustedUrl } from '../security/origin'
@@ -30,7 +31,11 @@ export async function dispatch(
     }
     return ok(response.data)
   } catch (cause) {
-    if (cause instanceof IpcFailure) return err(cause.code, cause.message)
+    if (cause instanceof IpcFailure) {
+      // A file error's whole message (which names the path) is for the log.
+      if (cause.cause !== undefined) log(`${def.channel} failed`, cause.cause)
+      return err(cause.code, cause.message)
+    }
     log(`${def.channel} failed`, cause)
     const reason = fileReason(cause)
     return reason ? err('io', reason) : err('internal', 'Internal error')
@@ -38,13 +43,10 @@ export async function dispatch(
 }
 
 /**
- * The reason of a file error of the system that a handler let through: its code and the call that
- * failed ("EACCES (open)"), which the page has a sentence for. The path stays in the log.
+ * A file that could not be read or written, as the page is told it: the reason the system gave
+ * ("EACCES (open)"), which the page has a sentence for. The whole cause, which names the path,
+ * reaches the log through `dispatch`.
  */
-function fileReason(cause: unknown): string | null {
-  if (!(cause instanceof Error)) return null
-  const { code, syscall } = cause as NodeJS.ErrnoException
-  if (typeof code !== 'string' || !/^E[A-Z]+$/.test(code) || typeof syscall !== 'string')
-    return null
-  return `${code} (${syscall})`
+export function ioFailure(cause: unknown): IpcFailure {
+  return new IpcFailure('io', fileReason(cause) ?? UNKNOWN_FILE_REASON, { cause })
 }

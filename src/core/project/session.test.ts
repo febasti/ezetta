@@ -587,7 +587,10 @@ describe('adding images', () => {
       error: { code: 'too_large' },
     })
     fs.failWrite = (p) => p.startsWith('assets/')
-    expect(await session.addAsset('x.png', PNG)).toMatchObject({ ok: false, error: { code: 'io' } })
+    const failed = await session.addAsset('x.png', PNG)
+    // The page is told the reason; the system's message, which names the path, is for the log.
+    expect(failed).toMatchObject({ ok: false, error: { code: 'io', message: 'EIO (write)' } })
+    expect(!failed.ok && (failed.error.cause as Error).message).toContain('assets/x.png')
   })
 
   it('sheets report their figure counts: the figures whose caption has words', async () => {

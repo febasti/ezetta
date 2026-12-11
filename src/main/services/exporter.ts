@@ -84,6 +84,7 @@ import {
 import { parseTemplate, resolveOptions } from '@core/export/template'
 import type { TemplateInfo } from '@core/export/template'
 import { IpcFailure } from '@shared/ipc'
+import { ioFailure } from '../ipc/dispatch'
 import type { z } from 'zod'
 import type {
   exportInfoSchema,
@@ -1010,7 +1011,7 @@ export function createExporter(deps: ExporterDeps): {
       await writeFileAtomic(target, pdf)
     } catch (cause) {
       deps.log('the PDF could not be written', cause)
-      throw new IpcFailure('io', String(cause))
+      throw ioFailure(cause)
     }
     return { ok: true, path: target, pages: countPages(pdf), diagnostics }
   }
@@ -1058,7 +1059,7 @@ export function createExporter(deps: ExporterDeps): {
         return { ok: true, path: target, kept, missing: written.missing }
       } catch (cause) {
         deps.log('the Typst folder could not be written', cause)
-        throw new IpcFailure('io', String(cause))
+        throw ioFailure(cause)
       }
     },
 

@@ -1,4 +1,5 @@
 import { conflictOrigin } from './conflicts'
+import { fileReason, UNKNOWN_FILE_REASON } from '../fileReason'
 import { own } from '../own'
 import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
@@ -102,6 +103,8 @@ export type OpErrorCode =
 export interface OpError {
   code: OpErrorCode
   message: string
+  /** What went wrong, for the log: a file error's message names the path, which the page is not told. */
+  cause?: unknown
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: OpError }
@@ -138,6 +141,12 @@ const ok = <T>(value: T): Outcome<T> => ({ ok: true, value })
 const fail = (code: OpErrorCode, message: string): Outcome<never> => ({
   ok: false,
   error: { code, message },
+})
+
+/** A file that could not be read or written: its reason for the page, the whole cause for the log. */
+const ioFail = (cause: unknown): Outcome<never> => ({
+  ok: false,
+  error: { code: 'io', message: fileReason(cause) ?? UNKNOWN_FILE_REASON, cause },
 })
 
 export interface ProjectSnapshot {
@@ -376,7 +385,7 @@ export class ProjectSession {
       await session.rescan(null)
       return ok(session)
     } catch (cause) {
-      return fail('io', String(cause))
+      return ioFail(cause)
     }
   }
 
@@ -387,7 +396,7 @@ export class ProjectSession {
         return fail('not_a_project', 'No project.toml in this folder')
       text = await fs.readFile(MANIFEST_FILE)
     } catch (cause) {
-      return fail('io', String(cause))
+      return ioFail(cause)
     }
     const parsed = parseManifest(text)
     if (!parsed.ok)
@@ -496,7 +505,7 @@ export class ProjectSession {
         this.remember(path, content)
         return ok(content)
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
     })
   }
@@ -567,7 +576,7 @@ export class ProjectSession {
       if (found === SUPERSEDED) return ok({ sheets: [], invalid: false, slow: false })
       return ok({ sheets: found, invalid: false, slow: false })
     } catch (cause) {
-      return fail('io', String(cause))
+      return ioFail(cause)
     }
   }
 
@@ -615,7 +624,7 @@ export class ProjectSession {
           replacement,
         })
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
       if (texts === SUPERSEDED) return fail('io', 'The search was stopped')
       if (texts === SLOW) return ok({ replaced, failed: [], slow: true })
@@ -662,7 +671,7 @@ export class ProjectSession {
         }
         await this.fs.writeFileAtomic(file, content)
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
       const stats = this.remember(path, content)
       this.revision += 1
@@ -714,7 +723,7 @@ export class ProjectSession {
         await this.fs.writeBytesAtomic(path, bytes)
         return ok({ path })
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
     })
   }
@@ -780,7 +789,7 @@ export class ProjectSession {
         await this.fs.writeFileAtomic(`${STYLES_DIR}/${file}`, text)
         return ok({ id: `${STYLES_DIR}/${file}`, label: checked.title || file })
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
     })
   }
@@ -1297,7 +1306,7 @@ export class ProjectSession {
       try {
         await this.fs.writeFileAtomic(this.manifest.proofing.dictionary, next)
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
       return ok(null)
     })
@@ -1462,7 +1471,7 @@ export class ProjectSession {
           quoteStyle: this.manifest.quotes.style,
         })
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
     })
   }
@@ -1591,7 +1600,7 @@ export class ProjectSession {
         const noAuthors = titled && !this.manifest.titelei.authors.some((a) => a.name !== '')
         return ok({ ...output, unknownCitations, emptyPassages, emptyImages, noAuthors })
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
     })
   }
@@ -1636,7 +1645,7 @@ export class ProjectSession {
           }),
         )
       } catch (cause) {
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
     })
   }
@@ -1897,7 +1906,7 @@ export class ProjectSession {
         // Disk and manifest may disagree after a failure; reconciliation repairs that on next load.
         this.manifest = before
         await this.rescanDisk().catch(() => undefined)
-        return fail('io', String(cause))
+        return ioFail(cause)
       }
     })
   }

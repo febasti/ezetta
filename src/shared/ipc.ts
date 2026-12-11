@@ -104,11 +104,13 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: IpcError }
 /** Thrown by a handler for an expected failure. Its code and message reach the renderer as a typed
  * result; any other thrown error becomes a generic 'internal' result. */
 export class IpcFailure extends Error {
+  /** `cause` is for the log of the main process: only the code and the message reach the page. */
   constructor(
     readonly code: IpcErrorCode,
     message: string,
+    options?: { cause?: unknown },
   ) {
-    super(message)
+    super(message, options)
   }
 }
 

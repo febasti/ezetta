@@ -27,6 +27,7 @@ import type { PandocFormat } from '@core/export/pandoc/program'
 import { previewProblem } from '@core/typst/math'
 import { supplementsFor } from '@core/typst/targets'
 import { IpcFailure } from '@shared/ipc'
+import { ioFailure } from '../ipc/dispatch'
 import type { z } from 'zod'
 import type { pandocInfoSchema, pandocResultSchema } from '@shared/export'
 import { projectCiteStyle } from './exporter'
@@ -463,7 +464,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
           await writeFileAtomic(target, await readFile(output))
         } catch (cause) {
           deps.log('the exported file could not be written', cause)
-          throw new IpcFailure('io', String(cause))
+          throw ioFailure(cause)
         }
         return {
           ok: true,

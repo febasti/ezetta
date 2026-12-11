@@ -1,6 +1,10 @@
 import type { DirEntry, FileSystem } from '../ports'
 
 /** In-memory FileSystem for tests. Paths are project-relative, as in the real port. */
+/** A failed write as the system reports it: a message that names the path, its code and the call. */
+const ioError = (path: string): Error =>
+  Object.assign(new Error(`EIO: i/o error, write '${path}'`), { code: 'EIO', syscall: 'write' })
+
 export class MemoryFs implements FileSystem {
   readonly files = new Map<string, string>()
   readonly dirs = new Set<string>([''])
@@ -42,13 +46,13 @@ export class MemoryFs implements FileSystem {
   }
 
   async writeFileAtomic(path: string, content: string): Promise<void> {
-    if (this.failWrite?.(path)) throw new Error(`EIO: ${path}`)
+    if (this.failWrite?.(path)) throw ioError(path)
     this.writes += 1
     this.put(path, content)
   }
 
   async writeBytesAtomic(path: string, content: Uint8Array): Promise<void> {
-    if (this.failWrite?.(path)) throw new Error(`EIO: ${path}`)
+    if (this.failWrite?.(path)) throw ioError(path)
     this.mkdirSync(path.split('/').slice(0, -1).join('/'))
     this.bytes.set(path, content)
   }

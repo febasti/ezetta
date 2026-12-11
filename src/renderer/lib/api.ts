@@ -1,13 +1,17 @@
 import type { IpcError, Result } from '@shared/ipc'
 import { i18n } from '../i18n/i18n.svelte'
-import { ioReason } from './ioReason'
+import { ioCode, ioReason } from './ioReason'
 import { notify } from './ui.svelte'
 
 export function errorText(error: IpcError): string {
-  // A file error comes with the system's own message, in English: where it names a reason the app
-  // has a sentence for, the writer reads that.
-  const reason = error.code === 'io' ? ioReason(error.message) : null
-  if (reason) return i18n.t(`error.io.${reason}`)
+  // A file error comes with the system's code: a sentence for it where the app has one, else the
+  // code itself, which says what happened to someone who is asked for help.
+  if (error.code === 'io') {
+    const reason = ioReason(error.message)
+    if (reason) return i18n.t(`error.io.${reason}`)
+    const code = ioCode(error.message)
+    return code ? i18n.t('error.io', { message: code }) : i18n.t('error.io.unknown')
+  }
   return i18n.t(`error.${error.code}`, { message: error.message })
 }
 

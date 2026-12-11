@@ -9,7 +9,9 @@ import { ProjectSession } from '@core/project/session'
 import type { OpError, Outcome, ProjectSnapshot } from '@core/project/session'
 import type { SearchEngine } from '@core/search/job'
 import type { SearchOptions } from '@core/search/search'
+import { fileReason, UNKNOWN_FILE_REASON } from '@core/fileReason'
 import { IpcFailure } from '@shared/ipc'
+import { ioFailure } from '../ipc/dispatch'
 import type { ProjectChangedDto } from '@shared/project'
 import { isInside, realFileInside } from '../security/paths'
 import { createRootedFs, externalPathAllowed, renameRetrying } from './rootedFs'
@@ -80,10 +82,11 @@ export interface ProjectHostDeps {
 /** Turns a failed core outcome into the typed failure the IPC layer sends to the renderer. */
 export function unwrap<T>(outcome: Outcome<T>): T {
   if (outcome.ok) return outcome.value
-  throw new IpcFailure(outcome.error.code, outcome.error.message)
+  throw fromError(outcome.error)
 }
 
-const fromError = (error: OpError): IpcFailure => new IpcFailure(error.code, error.message)
+const fromError = (error: OpError): IpcFailure =>
+  new IpcFailure(error.code, error.message, { cause: error.cause })
 
 /**
  * Owns the one open project: its core session, the folder watcher, and the pushes to the renderer.
@@ -155,7 +158,7 @@ export class ProjectHost {
     try {
       await mkdir(path, { recursive: true })
     } catch (cause) {
-      throw new IpcFailure('io', String(cause))
+      throw ioFailure(cause)
     }
     return this.inTurn(async () => {
       const session = await ProjectSession.create(
@@ -249,7 +252,7 @@ export class ProjectHost {
     } catch (cause) {
       if (cause instanceof IpcFailure) throw cause
       // The system's own message: it names the reason, which the page has a sentence for.
-      throw new IpcFailure('io', String(cause))
+      throw ioFailure(cause)
     }
     return unwrap(await session.addAsset(basename(source), bytes)).path
   }
@@ -267,8 +270,7 @@ export class ProjectHost {
       // Documents the app has not been allowed into yet, a share that wants a new sign-in) stays in
       // the list, and the writer is told the system's reason.
       const code = (cause as NodeJS.ErrnoException).code
-      if (code !== undefined && code !== 'ENOENT' && code !== 'ENOTDIR')
-        throw new IpcFailure('io', String(cause))
+      if (code !== undefined && code !== 'ENOENT' && code !== 'ENOTDIR') throw ioFailure(cause)
       // A project that is gone from a place that is still there was moved or deleted: it leaves
       // the list of recent projects. Where the place is gone too, the project may be on a drive
       // that is not plugged in or a share that is not connected: it stays in the list, to be
@@ -306,7 +308,7 @@ export class ProjectHost {
     } catch (cause) {
       this.deps.log('example project failed', cause)
       // A file error says its reason; anything else is the app's own fault.
-      if (isFileError(cause)) throw new IpcFailure('io', String(cause))
+      if (isFileError(cause)) throw ioFailure(cause)
       throw new IpcFailure('internal', 'The example project could not be prepared')
     }
     if (outcome.status === 'modified') return { status: 'modified' }
@@ -384,7 +386,7 @@ export class ProjectHost {
       return await open.history.snapshot('named', name)
     } catch (cause) {
       this.deps.log('version failed', cause)
-      throw new IpcFailure('io', cause instanceof Error ? cause.message : String(cause))
+      throw ioFailure(cause)
     }
   }
 
@@ -424,7 +426,7 @@ export class ProjectHost {
     } catch (cause) {
       if (!isFileError(cause)) throw cause
       this.deps.log('the project could not be compared with a version', cause)
-      throw new IpcFailure('io', cause instanceof Error ? cause.message : String(cause))
+      throw ioFailure(cause)
     }
   }
 
@@ -477,7 +479,7 @@ export class ProjectHost {
       await this.keepReplaced(open, fs, path, saved)
       await fs.writeBytesAtomic(path, content)
     } catch (cause) {
-      throw new IpcFailure('io', String(cause))
+      throw ioFailure(cause)
     }
     await this.onDiskChange(open.session, [path])
     return this.snapshot()!
@@ -515,7 +517,7 @@ export class ProjectHost {
     // only in part without a word of it.
     if (unread.length > 0) {
       const { cause } = unread[0]!
-      throw new IpcFailure('io', cause instanceof Error ? cause.message : String(cause))
+      throw ioFailure(cause)
     }
     const toRemove = removeNew ? newSince : []
     const fs = createRootedFs(open.root, this.deps.trashItem)
@@ -541,7 +543,7 @@ export class ProjectHost {
     } catch (cause) {
       // Nothing is lost: what was replaced is in the version taken before, or in the trash.
       this.deps.log('bringing the project back to a version stopped partway', cause)
-      reason = cause instanceof Error ? cause.message : String(cause)
+      reason = fileReason(cause) ?? UNKNOWN_FILE_REASON
     }
     if (touched.length > 0) await this.onDiskChange(open.session, touched)
     return {
@@ -848,7 +850,7 @@ export class ProjectHost {
         await fs.trash(copy.path)
       }
     } catch (cause) {
-      throw new IpcFailure('io', String(cause))
+      throw ioFailure(cause)
     }
     await this.onDiskChange(open.session, touched)
     return { snapshot: this.snapshot()!, conflicts: await this.conflicts() }
@@ -992,7 +994,7 @@ export class ProjectHost {
         this.deps.log('a backup could not be unpacked', cause)
         throw new IpcFailure('not_a_backup', cause.message)
       }
-      throw new IpcFailure('io', String(cause))
+      throw ioFailure(cause)
     } finally {
       // Only the temporary folder this made a moment ago.
       await rm(temp, { recursive: true, force: true }).catch(() => undefined)

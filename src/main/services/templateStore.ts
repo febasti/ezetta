@@ -30,6 +30,7 @@ import {
   typstTemplateToToml,
 } from '@core/export/typstTemplate'
 import { IpcFailure } from '@shared/ipc'
+import { ioFailure } from '../ipc/dispatch'
 import { FONTS_DIR, loadTemplates } from './exporter'
 import type { Template } from './exporter'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
@@ -448,7 +449,7 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
         await renameRetrying(temp, target)
       } catch (cause) {
         await unlink(temp).catch(() => undefined)
-        throw new IpcFailure('io', String(cause))
+        throw ioFailure(cause)
       }
       return target
     },

@@ -545,14 +545,20 @@ describe('ProjectHost versions', () => {
   it('says so when a version the writer names cannot be taken, and only logs one of its own', async () => {
     const failing = (root: string): ProjectHistory => {
       const history = new ProjectHistory(root)
-      history.snapshot = () => Promise.reject(new Error('ENOSPC: no space left on device'))
+      history.snapshot = () =>
+        Promise.reject(
+          Object.assign(new Error(`ENOSPC: no space left on device, write '${root}/x'`), {
+            code: 'ENOSPC',
+            syscall: 'write',
+          }),
+        )
       return history
     }
     const host = makeHost({ history: failing })
     await host.pickAndOpen('x')
     await expect(host.nameVersion('Abgabe')).rejects.toMatchObject({
       code: 'io',
-      message: expect.stringContaining('ENOSPC'),
+      message: 'ENOSPC (write)',
     })
     expect(await host.takeVersion('auto')).toBeNull()
   })
@@ -720,7 +726,11 @@ describe('ProjectHost versions', () => {
     const host = makeHost({
       trashItem: (path) =>
         path.endsWith('zwei-neu.typ')
-          ? Promise.reject(new Error('EPERM: operation not permitted, trash'))
+          ? Promise.reject(
+              Object.assign(new Error(`EPERM: operation not permitted, trash '${path}'`), {
+                code: 'EPERM',
+              }),
+            )
           : Promise.resolve(void trashed.push(path)),
     })
     await host.pickAndOpen('x')
@@ -733,7 +743,8 @@ describe('ProjectHost versions', () => {
     await writeFile(join(content, 'zzz-neu.typ'), '= Drei\n')
     const stopped = await host.restoreAllFromVersion(saved!.id, true)
     expect(stopped).toMatchObject({ restored: 1, removed: 1, notRestored: 0, notRemoved: 2 })
-    expect(stopped.reason).toContain('EPERM')
+    // The reason, not the system's message with the path.
+    expect(stopped.reason).toBe('EPERM')
     expect(await readFile(join(content, 'a.typ'), 'utf8')).toBe('= A alt\n')
     expect(trashed).toEqual([join(content, 'eins-neu.typ')])
     expect(await readFile(join(content, 'zwei-neu.typ'), 'utf8')).toBe('= Zwei\n')
