@@ -50,6 +50,10 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ],
   ['a citation of a place that is no page', /@[a-z]+\d{4}\[(?:Kap|ch)\. \d+\]/],
   ['a passage: a work cited by its short form and the place', /@(?:herodot|aristoteles)\[[^\]]+\]/],
+  [
+    'the sources apart from the literature, by a bibliography file of their own',
+    /(„Gedruckte Quellen“|"Published Sources")[\s\S]*(Better BibTeX)/,
+  ],
   ['a place that still needs a citation', /\/\*#cite-needed\*\//],
   ['a citation marked to check', /\/\*#check: [^*]+\*\//],
   ['a footnote', /#footnote\[/],

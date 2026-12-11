@@ -536,6 +536,7 @@
               <li><a href="#citation-forms">Forms of a citation</a></li>
               <li><a href="#open-citations">Open and doubtful citations</a></li>
               <li><a href="#passages">Passages and short forms</a></li>
+              <li><a href="#sources">Sources and literature</a></li>
               <li><a href="#literature-tab">The Literature tab</a></li>
               <li><a href="#citation-style">Citation styles</a></li>
             </ol>
@@ -1653,6 +1654,45 @@
               “ibid.”.
             </p>
 
+            <h3 id="sources">Sources and literature</h3>
+            <p>
+              Many theses keep the sources apart from the research literature in the list at the
+              end. Ezetta does this by file: in
+              <a href="#literature-files">the settings under <span class="ui">Project</span></a
+              >, each literature file has a list its works go into:
+              <span class="ui">Literature</span> (the default), <span class="ui">Sources</span>,
+              <span class="ui">Unpublished sources</span> or
+              <span class="ui">Published sources</span>. While a cited work is in one of the source
+              lists, the PDF prints one chapter, “Sources and Bibliography”, with each list under a
+              heading of its own. Each list is sorted and set by the citation style on its own.
+            </p>
+            <ul>
+              <li>
+                A work in a file of a source list is a source, even when a file of the literature
+                holds it too. So you can keep your whole library in one file and export only the
+                sources once more into a second.
+              </li>
+              <li>
+                Its details (authors, title, year) still come from the first file in the list that
+                holds it. A work only the sources' file has takes its details from there.
+              </li>
+              <li>
+                In Zotero, make a collection for the sources (or one for each list) and export it
+                with Better BibTeX, keeping it updated, into a file of its own. A file exported by
+                hand is only as new as its last export.
+              </li>
+              <li>
+                A citation style that numbers its works prints one list, since a number in the text
+                must lead to a work in order; the export says so. The template option
+                <span class="ui">Sources and literature in one list</span> prints one list in any
+                case. The titles of the lists are values of the element
+                <span class="ui">Bibliography</span>.
+              </li>
+              <li>
+                Word, HTML and EPUB get the lists as the PDF does. LaTeX and Markdown keep one list.
+              </li>
+            </ul>
+
             <h3 id="literature-tab">The Literature tab</h3>
             <figure class="small">
               <img src="images/literature.png" alt="The Literature tab" loading="lazy" />
@@ -1662,10 +1702,11 @@
               The Literature tab lists the works cited in the open sheet, the chosen group or the
               whole project (the switch at its top), each as a full reference with the number of
               citations. In the group and project views a dot marks the works cited in the open
-              sheet. A work cited by its short form alone shows no year. Works not found in the
-              literature files come last, marked. Above them, <span class="ui">Open</span> lists the
-              missing citations and those to check; a click shows where they are, and a click on a
-              place opens the sheet there.
+              sheet. While a cited work is in a list of sources, the works stand under the headings
+              of their lists. A work cited by its short form alone shows no year. Works not found in
+              the literature files come last, marked. Above them, <span class="ui">Open</span> lists
+              the missing citations and those to check; a click shows where they are, and a click on
+              a place opens the sheet there.
             </p>
             <p>
               The references here are for reading in the app (in the manner of APA). The PDF's list

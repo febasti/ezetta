@@ -2,8 +2,11 @@
 version = 1
 title = "Example project"
 language = "en"
-bibliography = "library.json"
+bibliography = ["library.json", "sources.json"]
 citation_style = "apa-7"
+
+[bibliography_lists]
+"sources.json" = "printed"
 
 [goals]
 words = 3000
