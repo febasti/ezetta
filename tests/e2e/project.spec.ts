@@ -234,6 +234,44 @@ test(
   },
 )
 
+test(
+  'several sheets dragged together keep their order, below them or above, however they were chosen',
+  POINTER,
+  async () => {
+    for (const name of ['x', 'y', 'z'])
+      await writeFile(join(sandbox.projectDir, 'content/einleitung', `${name}.typ`), `${name}\n`)
+    const order = async () =>
+      (await read('project.toml'))
+        .match(/^"?einleitung"? = \[([^\]]*)\]/m)?.[1]
+        ?.replaceAll(/\s+/g, ' ')
+        .trim()
+    // Listed after the sheet that is there (a sheet the project file does not name is put by its name).
+    const { app, page } = await launch(sandbox)
+    const drop = async (from: string, onto: string, half: 'upper' | 'lower') => {
+      const box = (await row(page, onto).boundingBox())!
+      await row(page, from).dragTo(row(page, onto), {
+        targetPosition: { x: box.width / 2, y: half === 'upper' ? 3 : box.height - 3 },
+      })
+    }
+    try {
+      await group(page, 'einleitung').click()
+      await expect(row(page, 'einleitung/z.typ')).toBeVisible()
+      // The first two, below the last: they go after it, together.
+      await row(page, 'einleitung/einleitung.typ').click()
+      await row(page, 'einleitung/x.typ').click({ modifiers: ['Shift'] })
+      await drop('einleitung/x.typ', 'einleitung/z.typ', 'lower')
+      await expect.poll(order).toBe('"y.typ", "z.typ", "einleitung.typ", "x.typ"')
+      // The last two, chosen from below, above the first: in the order they were listed.
+      await row(page, 'einleitung/x.typ').click()
+      await row(page, 'einleitung/einleitung.typ').click({ modifiers: [MOD] })
+      await drop('einleitung/einleitung.typ', 'einleitung/y.typ', 'upper')
+      await expect.poll(order).toBe('"einleitung.typ", "x.typ", "y.typ", "z.typ"')
+    } finally {
+      await app.close()
+    }
+  },
+)
+
 /**
  * Holds a drag at a place until the list has caught up: the browser sends the first dragover a
  * moment after the pointer arrives, so the pointer is nudged by a pixel until `ready` holds.

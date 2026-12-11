@@ -571,18 +571,42 @@ class ProjectStore {
   /** Moves items into `toParent`. `index` is the position among the siblings that stay behind. */
   async move(paths: readonly string[], toParent: string, index?: number): Promise<void> {
     await editor.flush()
-    let offset = 0
-    for (const path of paths) {
+    // Several items keep the order they are listed in, whatever order they were chosen in.
+    const listed = this.listed()
+    const order = [...paths].sort((a, b) => listed.indexOf(a) - listed.indexOf(b))
+    // The item the moved ones go before; none for the end of the group.
+    const before = index === undefined ? undefined : this.siblingsWithout(toParent, paths)[index]
+    let previous: string | null = null
+    for (const path of order) {
       if (isSameOrBelow(toParent, path)) continue // a group cannot move into itself
-      const at = index === undefined ? undefined : index + offset
-      const result = await call(
+      // Counted in the list as it is now (the main process takes only this item out of it): the
+      // first goes before the item at `index`, each other one right after the one moved before it.
+      let at: number | undefined
+      if (index !== undefined) {
+        const now = this.siblingsWithout(toParent, [path])
+        const after: string | null = previous
+        if (after !== null) at = now.indexOf(after) + 1
+        else if (before !== undefined) at = now.indexOf(before)
+      }
+      const result: { path: string; snapshot: SnapshotDto } | null = await call(
         window.api.project.move({ path, toParent, ...(at === undefined ? {} : { index: at }) }),
       )
       if (!result) return
       this.remap(path, result.path)
       this.apply(result.snapshot)
-      offset += 1
+      previous = result.path
     }
+  }
+
+  /** Every item of the tree as it is listed (depth first): the order moved items keep. */
+  private listed(): string[] {
+    const paths: string[] = []
+    const walk = (node: TreeNodeDto): void => {
+      paths.push(node.path)
+      for (const child of asGroup(node)?.children ?? []) walk(child)
+    }
+    if (this.snapshot) walk(this.snapshot.tree)
+    return paths
   }
 
   /** Moves paths to a place in the list of sheets: before or after a row, or to the group's end. */
