@@ -112,6 +112,9 @@ async function flushed(path: string, folder = false): Promise<void> {
   }
 }
 
+/** The hidden name a file has while it is written, before it gets its own. */
+const TEMPORARY = /^\..*\.tmp$/
+
 export class ProjectBackup {
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -162,6 +165,8 @@ export class ProjectBackup {
         if (!dir && SKIPPED_TOP_LEVEL.has(entry.name)) continue
         if (path === BACKUP_NOTES_DIR) continue
         if (entry.isSymbolicLink()) continue
+        // A file being written (a sheet saved a moment ago): half of it, and gone in a moment.
+        if (TEMPORARY.test(entry.name)) continue
         if (entry.isDirectory()) await walk(path)
         else if (entry.isFile()) {
           const abs = join(this.deps.root, ...path.split('/'))
@@ -261,7 +266,9 @@ export class ProjectBackup {
       const target = join(config.folder, name)
       const temp = join(config.folder, `.${name}.tmp`)
       try {
-        await writeZip(temp, await this.entries(), options.signal)
+        const { gone } = await writeZip(temp, await this.entries(), options.signal)
+        // Removed or renamed after the list was made: it is not in the project any more either.
+        if (gone.length > 0) this.deps.log?.('left out of the backup, gone while it was made', gone)
         // On the disk before it gets its name: older backups are thinned out right after, and an
         // archive that only the system's cache holds is cut short when a stick is pulled.
         await flushed(temp)

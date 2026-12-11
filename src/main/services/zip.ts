@@ -1,6 +1,7 @@
-import { createReadStream, createWriteStream } from 'node:fs'
+import { createWriteStream } from 'node:fs'
 import type { WriteStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { once } from 'node:events'
 import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
@@ -77,6 +78,20 @@ const longField = (values: readonly number[]): Buffer => {
   return Buffer.concat([head, ...values.map(eight)])
 }
 
+/** A file opened for reading, or null when it is not there (any other failure is raised). */
+async function openUnlessGone(path: string): Promise<FileHandle | null> {
+  try {
+    return await open(path, 'r')
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
+    throw cause
+  }
+}
+
+/** The whole file from its start, through a handle that stays open for another reading. */
+const read = (file: FileHandle) => file.createReadStream({ start: 0, autoClose: false })
+
 /** The date and time of a file in the two 16-bit words of the zip format (local time, 2-second steps). */
 function dosTime(ms: number): { time: number; date: number } {
   const d = new Date(Math.max(ms, Date.UTC(1980, 0, 2)))
@@ -97,13 +112,17 @@ async function write(out: WriteStream, data: Buffer): Promise<void> {
  * 4 GB in it, are written in the long form (Zip64); everything else is byte for byte the short
  * form. The archive is written to `destination` directly: the caller makes it a temporary name
  * and renames it when this has finished. `signal` stops it.
+ *
+ * A file that is no longer there when its turn comes (it was removed or renamed after the list was
+ * made) is left out and named in `gone`: the caller decides what that means. A file that is opened
+ * is read whole, also when it is removed meanwhile.
  */
 export async function writeZip(
   destination: string,
   entries: readonly ZipEntry[],
   signal?: AbortSignal,
   limits: ZipLimits = {},
-): Promise<{ files: number; bytes: number }> {
+): Promise<{ files: number; bytes: number; gone: string[] }> {
   const max32 = limits.max32 ?? MAX_32
   const max16 = limits.max16 ?? MAX_16
   /** Whether a size or a place needs the long form: the short form's largest value means "see the long one". */
@@ -113,6 +132,7 @@ export async function writeZip(
   const failed = new Promise<never>((_, reject) => out.once('error', reject))
   failed.catch(() => undefined)
   const central: Buffer[] = []
+  const gone: string[] = []
   let offset = 0
   let bytes = 0
   const put = async (data: Buffer): Promise<void> => {
@@ -122,129 +142,134 @@ export async function writeZip(
   try {
     for (const entry of entries) {
       signal?.throwIfAborted()
-      const name = Buffer.from(entry.name, 'utf8')
-      const { time, date } = dosTime(entry.mtime)
-      const headerOffset = offset
-      const stored = entry.store === true
-      // A stored file's checksum is read first, so its header is complete and every reader can follow
-      // it; a compressed one has its checksum and sizes written behind it.
-      let storedCrc = 0
-      let storedSize = 0
-      if (stored) {
-        for await (const chunk of createReadStream(entry.path)) {
-          storedCrc = zlib.crc32(chunk as Buffer, storedCrc)
-          storedSize += (chunk as Buffer).length
-        }
+      // Opened before its header is written: a file that is gone leaves nothing in the archive.
+      const file = await openUnlessGone(entry.path)
+      if (file === null) {
+        gone.push(entry.name)
+        continue
       }
-      // Whether the file's own header is in the long form. A stored file's size is known; one that
-      // is compressed is taken for long with a margin (see `LONG_MARGIN`).
-      const longFile = stored
-        ? long(storedSize)
-        : long((entry.size ?? (await stat(entry.path)).size) + LONG_MARGIN)
-      const flags = stored ? 0x0800 : FLAGS
-      // In the long form the sizes stand in the extra field: a stored file's in full, and nothing
-      // yet for one whose sizes follow its data, which are then eight bytes each there too.
-      const localExtra = longFile ? longField(stored ? [storedSize, storedSize] : [0, 0]) : null
-      const local = Buffer.alloc(30)
-      local.writeUInt32LE(LOCAL_SIGNATURE, 0)
-      local.writeUInt16LE(longFile ? LONG_VERSION : VERSION, 4) // version needed
-      local.writeUInt16LE(flags, 6)
-      local.writeUInt16LE(stored ? STORED : DEFLATED, 8)
-      local.writeUInt16LE(time, 10)
-      local.writeUInt16LE(date, 12)
-      if (stored) local.writeUInt32LE(storedCrc, 14)
-      if (longFile) {
-        local.writeUInt32LE(MAX_32, 18)
-        local.writeUInt32LE(MAX_32, 22)
-      } else if (stored) {
-        local.writeUInt32LE(storedSize, 18)
-        local.writeUInt32LE(storedSize, 22)
-      } // otherwise the checksum and sizes (offsets 14 to 25) follow the data
-      local.writeUInt16LE(name.length, 26)
-      local.writeUInt16LE(localExtra?.length ?? 0, 28)
-      await put(Buffer.concat([local, name, ...(localExtra ? [localExtra] : [])]))
-
-      let crc = 0
-      let size = 0
-      let packed = 0
-      const measure = new Transform({
-        transform(chunk: Buffer, _encoding, done) {
-          crc = zlib.crc32(chunk, crc)
-          size += chunk.length
-          done(null, chunk)
-        },
-      })
-      const count = new Transform({
-        transform(chunk: Buffer, _encoding, done) {
-          packed += chunk.length
-          done(null, chunk)
-        },
-      })
-      // The compressed data goes to the archive in pieces, written through `put` so the offset is right.
-      const sink = new Transform({
-        transform(chunk: Buffer, _encoding, done) {
-          put(Buffer.from(chunk)).then(
-            () => done(),
-            (cause) => done(cause as Error),
-          )
-        },
-      })
-      if (stored) {
-        await pipeline(createReadStream(entry.path), measure, count, sink, { signal })
-        // The file changed while it was being read: the header's checksum no longer fits.
-        if (size !== storedSize || crc >>> 0 !== storedCrc >>> 0)
-          throw new Error(`${entry.name} changed while it was being backed up`)
-      } else {
-        await pipeline(
-          createReadStream(entry.path),
-          measure,
-          zlib.createDeflateRaw({ level: 6 }),
-          count,
-          sink,
-          { signal },
-        )
+      try {
+        const name = Buffer.from(entry.name, 'utf8')
+        const { time, date } = dosTime(entry.mtime)
+        const headerOffset = offset
+        const stored = entry.store === true
+        // A stored file's checksum is read first, so its header is complete and every reader can follow
+        // it; a compressed one has its checksum and sizes written behind it.
+        let storedCrc = 0
+        let storedSize = 0
+        if (stored) {
+          for await (const chunk of read(file)) {
+            storedCrc = zlib.crc32(chunk as Buffer, storedCrc)
+            storedSize += (chunk as Buffer).length
+          }
+        }
+        // Whether the file's own header is in the long form. A stored file's size is known; one that
+        // is compressed is taken for long with a margin (see `LONG_MARGIN`).
+        const longFile = stored
+          ? long(storedSize)
+          : long((entry.size ?? (await file.stat()).size) + LONG_MARGIN)
+        const flags = stored ? 0x0800 : FLAGS
+        // In the long form the sizes stand in the extra field: a stored file's in full, and nothing
+        // yet for one whose sizes follow its data, which are then eight bytes each there too.
+        const localExtra = longFile ? longField(stored ? [storedSize, storedSize] : [0, 0]) : null
+        const local = Buffer.alloc(30)
+        local.writeUInt32LE(LOCAL_SIGNATURE, 0)
+        local.writeUInt16LE(longFile ? LONG_VERSION : VERSION, 4) // version needed
+        local.writeUInt16LE(flags, 6)
+        local.writeUInt16LE(stored ? STORED : DEFLATED, 8)
+        local.writeUInt16LE(time, 10)
+        local.writeUInt16LE(date, 12)
+        if (stored) local.writeUInt32LE(storedCrc, 14)
         if (longFile) {
-          const descriptor = Buffer.alloc(8)
-          descriptor.writeUInt32LE(DESCRIPTOR_SIGNATURE, 0)
-          descriptor.writeUInt32LE(crc, 4)
-          await put(Buffer.concat([descriptor, eight(packed), eight(size)]))
-        } else {
-          // It grew past the margin while it was read: its header says the short form.
-          if (size >= MAX_32 || packed >= MAX_32)
-            throw new Error(`${entry.name} changed while it was being backed up`)
-          const descriptor = Buffer.alloc(16)
-          descriptor.writeUInt32LE(DESCRIPTOR_SIGNATURE, 0)
-          descriptor.writeUInt32LE(crc, 4)
-          descriptor.writeUInt32LE(packed, 8)
-          descriptor.writeUInt32LE(size, 12)
-          await put(descriptor)
-        }
-      }
-      bytes += size
+          local.writeUInt32LE(MAX_32, 18)
+          local.writeUInt32LE(MAX_32, 22)
+        } else if (stored) {
+          local.writeUInt32LE(storedSize, 18)
+          local.writeUInt32LE(storedSize, 22)
+        } // otherwise the checksum and sizes (offsets 14 to 25) follow the data
+        local.writeUInt16LE(name.length, 26)
+        local.writeUInt16LE(localExtra?.length ?? 0, 28)
+        await put(Buffer.concat([local, name, ...(localExtra ? [localExtra] : [])]))
 
-      // The directory's record: what does not fit its four bytes is all ones there, and stands in
-      // full in the extra field, in this order.
-      const extra = longField([
-        ...(long(size) ? [size] : []),
-        ...(long(packed) ? [packed] : []),
-        ...(long(headerOffset) ? [headerOffset] : []),
-      ])
-      const version = longFile || extra.length > 0 ? LONG_VERSION : VERSION
-      const entryRecord = Buffer.alloc(46)
-      entryRecord.writeUInt32LE(CENTRAL_SIGNATURE, 0)
-      entryRecord.writeUInt16LE(version, 4) // made by
-      entryRecord.writeUInt16LE(version, 6) // version needed
-      entryRecord.writeUInt16LE(flags, 8)
-      entryRecord.writeUInt16LE(stored ? STORED : DEFLATED, 10)
-      entryRecord.writeUInt16LE(time, 12)
-      entryRecord.writeUInt16LE(date, 14)
-      entryRecord.writeUInt32LE(crc, 16)
-      entryRecord.writeUInt32LE(long(packed) ? MAX_32 : packed, 20)
-      entryRecord.writeUInt32LE(long(size) ? MAX_32 : size, 24)
-      entryRecord.writeUInt16LE(name.length, 28)
-      entryRecord.writeUInt16LE(extra.length, 30)
-      entryRecord.writeUInt32LE(long(headerOffset) ? MAX_32 : headerOffset, 42)
-      central.push(Buffer.concat([entryRecord, name, extra]))
+        let crc = 0
+        let size = 0
+        let packed = 0
+        const measure = new Transform({
+          transform(chunk: Buffer, _encoding, done) {
+            crc = zlib.crc32(chunk, crc)
+            size += chunk.length
+            done(null, chunk)
+          },
+        })
+        const count = new Transform({
+          transform(chunk: Buffer, _encoding, done) {
+            packed += chunk.length
+            done(null, chunk)
+          },
+        })
+        // The compressed data goes to the archive in pieces, written through `put` so the offset is right.
+        const sink = new Transform({
+          transform(chunk: Buffer, _encoding, done) {
+            put(Buffer.from(chunk)).then(
+              () => done(),
+              (cause) => done(cause as Error),
+            )
+          },
+        })
+        if (stored) {
+          await pipeline(read(file), measure, count, sink, { signal })
+          // The file changed while it was being read: the header's checksum no longer fits.
+          if (size !== storedSize || crc >>> 0 !== storedCrc >>> 0)
+            throw new Error(`${entry.name} changed while it was being backed up`)
+        } else {
+          await pipeline(read(file), measure, zlib.createDeflateRaw({ level: 6 }), count, sink, {
+            signal,
+          })
+          if (longFile) {
+            const descriptor = Buffer.alloc(8)
+            descriptor.writeUInt32LE(DESCRIPTOR_SIGNATURE, 0)
+            descriptor.writeUInt32LE(crc, 4)
+            await put(Buffer.concat([descriptor, eight(packed), eight(size)]))
+          } else {
+            // It grew past the margin while it was read: its header says the short form.
+            if (size >= MAX_32 || packed >= MAX_32)
+              throw new Error(`${entry.name} changed while it was being backed up`)
+            const descriptor = Buffer.alloc(16)
+            descriptor.writeUInt32LE(DESCRIPTOR_SIGNATURE, 0)
+            descriptor.writeUInt32LE(crc, 4)
+            descriptor.writeUInt32LE(packed, 8)
+            descriptor.writeUInt32LE(size, 12)
+            await put(descriptor)
+          }
+        }
+        bytes += size
+
+        // The directory's record: what does not fit its four bytes is all ones there, and stands in
+        // full in the extra field, in this order.
+        const extra = longField([
+          ...(long(size) ? [size] : []),
+          ...(long(packed) ? [packed] : []),
+          ...(long(headerOffset) ? [headerOffset] : []),
+        ])
+        const version = longFile || extra.length > 0 ? LONG_VERSION : VERSION
+        const entryRecord = Buffer.alloc(46)
+        entryRecord.writeUInt32LE(CENTRAL_SIGNATURE, 0)
+        entryRecord.writeUInt16LE(version, 4) // made by
+        entryRecord.writeUInt16LE(version, 6) // version needed
+        entryRecord.writeUInt16LE(flags, 8)
+        entryRecord.writeUInt16LE(stored ? STORED : DEFLATED, 10)
+        entryRecord.writeUInt16LE(time, 12)
+        entryRecord.writeUInt16LE(date, 14)
+        entryRecord.writeUInt32LE(crc, 16)
+        entryRecord.writeUInt32LE(long(packed) ? MAX_32 : packed, 20)
+        entryRecord.writeUInt32LE(long(size) ? MAX_32 : size, 24)
+        entryRecord.writeUInt16LE(name.length, 28)
+        entryRecord.writeUInt16LE(extra.length, 30)
+        entryRecord.writeUInt32LE(long(headerOffset) ? MAX_32 : headerOffset, 42)
+        central.push(Buffer.concat([entryRecord, name, extra]))
+      } finally {
+        await file.close()
+      }
     }
     const directoryOffset = offset
     const directory = Buffer.concat(central)
@@ -284,7 +309,7 @@ export async function writeZip(
     await put(end)
     out.end()
     await Promise.race([once(out, 'finish'), failed])
-    return { files: entries.length, bytes }
+    return { files: central.length, bytes, gone }
   } catch (cause) {
     // Closed before the caller removes the file: a stream that is still opening would make it again.
     const closed = out.closed ? Promise.resolve() : once(out, 'close')

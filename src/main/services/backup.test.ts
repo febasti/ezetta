@@ -127,6 +127,16 @@ describe('ProjectBackup', () => {
     expect(await readdir(other)).toEqual([])
   })
 
+  it('leaves out a file that is being written under its hidden name', async () => {
+    await write('content/a/.eins.typ.3f2a9c1b0d4e.tmp', '= Ei')
+    await write('content/a/.notiz.typ', 'eine versteckte Datei des Schreibenden')
+    await backup().run()
+    const out = join(base, 'out')
+    await extractZip(join(folder, (await readdir(folder))[0]!), out)
+    const there = await readdir(join(out, 'Dissertation/content/a'))
+    expect(there.sort()).toEqual(['.notiz.typ', 'eins.typ'])
+  })
+
   it('says so when there is no folder or it is not reachable', async () => {
     config = null
     expect(await backup().run()).toEqual({ status: 'no_folder' })

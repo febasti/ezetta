@@ -442,7 +442,9 @@ export function createTemplateStore(deps: TemplateStoreDeps): {
       ]
       const temp = `${target}.${randomBytes(4).toString('hex')}.tmp`
       try {
-        await writeZip(temp, entries)
+        const { gone } = await writeZip(temp, entries)
+        // A template whose files went meanwhile (deleted in another window) is no template.
+        if (gone.length > 0) throw new Error(`${gone.join(', ')} is gone`)
         await renameRetrying(temp, target)
       } catch (cause) {
         await unlink(temp).catch(() => undefined)

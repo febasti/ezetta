@@ -98,9 +98,28 @@ describe('writeZip', () => {
     await expect(
       writeZip(join(dir, 'a.zip'), [{ name: 'x', path, mtime: 0 }], controller.signal),
     ).rejects.toBeDefined()
+    // A folder where a file was listed: there, but not to be read as one.
     await expect(
-      writeZip(join(dir, 'b.zip'), [{ name: 'x', path: join(dir, 'gibt-es-nicht'), mtime: 0 }]),
+      writeZip(join(dir, 'b.zip'), [{ name: 'x', path: join(dir, 'src'), mtime: 0 }]),
     ).rejects.toBeDefined()
+  })
+
+  it('leaves out a file that is gone when its turn comes, names it, and writes the others', async () => {
+    const gone = await make('weg.typ', 'weg')
+    await rm(gone)
+    const zip = join(dir, 'gone.zip')
+    const result = await writeZip(zip, [
+      { name: 'P/a.typ', path: await make('a.typ', 'eins'), mtime: 0 },
+      { name: 'P/weg.typ', path: gone, mtime: 0, size: 3 },
+      { name: 'P/bild.png', path: join(dir, 'gibt-es-nicht', 'bild.png'), mtime: 0, store: true },
+      { name: 'P/b.typ', path: await make('b.typ', 'zwei'), mtime: 0 },
+    ])
+    expect(result).toMatchObject({ files: 2, gone: ['P/weg.typ', 'P/bild.png'] })
+    const files = await readZip(zip)
+    expect([...files.keys()]).toEqual(['P/a.typ', 'P/b.typ'])
+    expect(files.get('P/b.typ')?.toString()).toBe('zwei')
+    const { listZip } = await import('./unzip')
+    expect((await listZip(zip)).map((e) => e.name)).toEqual(['P/a.typ', 'P/b.typ'])
   })
 
   it('stores a file without compressing it, with its checksum in the header, and reads it back', async () => {
