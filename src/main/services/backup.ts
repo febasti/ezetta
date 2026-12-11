@@ -271,15 +271,20 @@ export class ProjectBackup {
         await unlink(temp).catch(() => undefined)
         throw cause
       }
-      await this.deps.save({
-        ...config,
-        lastAt: time,
-        lastFingerprint: fingerprint,
-        lastFile: name,
-        titles: this.titles(),
-      })
+      // The settings as they are now: the writer may have turned backups off or chosen another
+      // folder while this one was written. Then they stay as the writer left them.
+      const now = this.deps.config()
+      const still = now !== null && now.folder === config.folder
+      if (still)
+        await this.deps.save({
+          ...now,
+          lastAt: time,
+          lastFingerprint: fingerprint,
+          lastFile: name,
+          titles: this.titles(),
+        })
       await this.leaveNote(time)
-      await this.thin(time)
+      if (still) await this.thin(time)
       return { status: 'done', file: name }
     }).catch((cause: unknown) => {
       if (!(cause instanceof UnreadableError)) throw cause

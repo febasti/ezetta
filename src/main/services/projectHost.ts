@@ -950,7 +950,10 @@ export class ProjectHost {
       lastFingerprint: null,
       lastFile: null,
     })
-    await this.runBackup(true)
+    // A backup that is running goes into the folder it started with: the first backup in the new
+    // one is made after it, not handed back in its place.
+    await open.backupJob
+    if (this.open_ === open && !open.closing) await this.runBackup(true)
     return { chosen: true, problem: null }
   }
 

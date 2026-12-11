@@ -91,6 +91,42 @@ describe('ProjectBackup', () => {
     expect(await b.run()).toMatchObject({ status: 'done' })
   })
 
+  it('leaves the settings as the writer changed them while it ran: off, or another folder', async () => {
+    const other = join(base, 'Platte')
+    await mkdir(other)
+    // Changed right after the backup has read its settings, while the archive is being written.
+    const changeTo = async (changed: BackupConfig | null) => {
+      let read = false
+      const b = new ProjectBackup({
+        root,
+        title: () => title,
+        config: () => {
+          if (!read) {
+            read = true
+            const before = config
+            setImmediate(() => void (config = changed))
+            return before
+          }
+          return config
+        },
+        save: async (c) => void (config = c),
+        trash: async () => undefined,
+        now: () => clock,
+      })
+      return b.run({ force: true })
+    }
+    expect(await changeTo(null)).toMatchObject({ status: 'done' })
+    expect(config).toBeNull()
+    clock += 3_600_000
+    config = { folder, lastAt: null, lastFingerprint: null, lastFile: null }
+    const chosen = { folder: other, lastAt: null, lastFingerprint: null, lastFile: null }
+    expect(await changeTo(chosen)).toMatchObject({ status: 'done' })
+    expect(config).toEqual(chosen)
+    // Both backups are in the folder they were begun in.
+    expect(await readdir(folder)).toHaveLength(2)
+    expect(await readdir(other)).toEqual([])
+  })
+
   it('says so when there is no folder or it is not reachable', async () => {
     config = null
     expect(await backup().run()).toEqual({ status: 'no_folder' })

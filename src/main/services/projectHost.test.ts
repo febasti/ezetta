@@ -813,6 +813,70 @@ describe('ProjectHost backup', () => {
     await expect(host.backupPath('../../etc/passwd')).rejects.toMatchObject({ code: 'not_found' })
   })
 
+  /**
+   * A host whose backups run `then` once, right after a backup has read its settings: the writer
+   * changes them while the archive is being written.
+   */
+  function hostChangingDuringBackup(): { host: ProjectHost; then: (work: () => void) => void } {
+    let armed = false
+    let action: (() => void) | null = null
+    const read = settings.backupConfig.bind(settings)
+    vi.spyOn(settings, 'backupConfig').mockImplementation((root) => {
+      const config = read(root)
+      if (armed && action) {
+        armed = false
+        setImmediate(action)
+        action = null
+      }
+      return config
+    })
+    const host = makeHost({
+      history: (root) => {
+        const real = new ProjectHistory(root, { computer: { id: 'abcd', name: 'Mac' } })
+        return Object.assign(Object.create(real) as ProjectHistory, {
+          hold: <T>(work: () => Promise<T>): Promise<T> =>
+            real.hold(() => {
+              armed = true
+              return work()
+            }),
+        })
+      },
+    })
+    return { host, then: (work) => void (action = work) }
+  }
+
+  it('makes the first backup in a folder chosen while a backup runs, and keeps that folder', async () => {
+    const { host, then } = hostChangingDuringBackup()
+    await host.pickAndOpen('x')
+    const other = join(base, 'Platte')
+    await mkdir(other)
+    const later: { chosen?: Promise<unknown> } = {}
+    then(() => {
+      pickedBackup = other
+      later.chosen = host.chooseBackupFolder('x')
+    })
+    pickedBackup = folder
+    await host.chooseBackupFolder('x')
+    expect(await later.chosen).toEqual({ chosen: true, problem: null })
+    const status = await host.backupStatus()
+    expect(status.folder).toBe(other)
+    expect(await readdir(folder)).toHaveLength(1)
+    expect(await readdir(other)).toEqual([status.lastFile])
+  })
+
+  it('stays off when it is turned off while a backup runs', async () => {
+    const { host, then } = hostChangingDuringBackup()
+    await host.pickAndOpen('x')
+    const later: { off?: Promise<void> } = {}
+    then(() => void (later.off = host.disableBackup()))
+    pickedBackup = folder
+    await host.chooseBackupFolder('x')
+    expect(later.off).toBeDefined()
+    await later.off
+    expect(await readdir(folder)).toHaveLength(1)
+    expect(await host.backupStatus()).toMatchObject({ configured: false, folder: null })
+  })
+
   it('refuses a folder inside the project, and keeps no setting for it', async () => {
     const host = makeHost()
     await host.pickAndOpen('x')
