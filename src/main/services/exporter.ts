@@ -644,6 +644,7 @@ export function createExporter(deps: ExporterDeps): {
     emptyPassages: built.emptyPassages,
     emptyImages: built.emptyImages,
     noAuthors: built.noAuthors,
+    oneListByNumber: built.oneListByNumber,
     highlights: built.counts.highlights,
     comments: built.counts.comments,
     missingCitations: built.counts.missingCitations,

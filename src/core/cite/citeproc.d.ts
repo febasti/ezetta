@@ -39,7 +39,13 @@ declare module 'citeproc' {
     ): [id: string, noteIndex: number, text: string][]
     updateUncitedItems(ids: string[]): void
     setOutputFormat(mode: string): void
-    makeBibliography(): [BibliographyParams, string[]] | false
+    /**
+     * The list of works; with `select`, only the works whose variable `field` is `value` (each
+     * condition must hold), sorted and set by the style as a list of their own.
+     */
+    makeBibliography(bibsection?: {
+      select?: { field: string; value: string }[]
+    }): [BibliographyParams, string[]] | false
   }
   export const Output: { Formats: Record<string, Record<string, unknown>> }
   /** An element of a style as the processor reads it. */

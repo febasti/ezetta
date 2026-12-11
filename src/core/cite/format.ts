@@ -4,6 +4,8 @@ import { withoutTags } from '../bib/bibtex'
 import type { CslDate, CslItem, CslName } from '../bib/csl'
 import { readSupplement } from './locator'
 import { namesEdition, shortFormOf } from '../bib/shortForm'
+import { PRINTED_LISTS } from '../bib/lists'
+import type { PrintedList, WorkList } from '../bib/lists'
 import { passageForm, passagePieces, passageText } from './passage'
 import { indexMacros } from './styleMacros'
 import { cslWords, plainWords, typstPieces } from './words'
@@ -67,6 +69,12 @@ export interface FormattedWorks {
   numbered: boolean
 }
 
+/** One of the lists the works are printed in apart: its works, in the style's order. */
+export interface WorksSection {
+  list: PrintedList
+  entries: { key: string; runs: Run[] }[]
+}
+
 /** One line of the list of short forms: the short form, and the work it stands for. */
 export interface ShortFormEntry {
   key: string
@@ -84,6 +92,17 @@ export interface Formatted {
    * by its short form. Absent otherwise.
    */
   shortForms?: ShortFormEntry[]
+  /**
+   * The list of works in parts, the sources apart from the literature, each made by the style on its
+   * own: when a cited work is in a list of sources (`FormatInput.lists`). `works` is then all of
+   * them in one, for what needs a work's text. Absent otherwise.
+   */
+  sections?: WorksSection[]
+  /**
+   * The works are in lists of their own, but the style numbers its works: a number in the text must
+   * lead to a work in one list, in order, so there is one.
+   */
+  sectionsRefused?: true
 }
 
 export interface FormatInput {
@@ -112,7 +131,15 @@ export interface FormatInput {
    * where the style numbers its works: a number in the list of works may have no gap.
    */
   shortFormsListed?: boolean
+  /**
+   * The list each work is printed in, when it is not the literature (`bib/lists.ts`). With a work
+   * of the document in one, the list of works is printed in parts.
+   */
+  lists?: ReadonlyMap<string, WorkList>
 }
+
+/** The variable a work says its list in to the processor: no style has one of that name. */
+const LIST_FIELD = 'ezetta-list'
 
 // The marks of the output format: private-use characters, which no text has (they are taken out
 // of the text before it is formatted).
@@ -435,10 +462,16 @@ export function formatCitations(input: FormatInput): Formatted {
   const notes = isNoteStyle(input.style)
   const items = new Map(input.items.map((item) => [item.id, item]))
   const lang = localeFor(input.language, input.locales)
+  // Each work says its list to the processor in a variable no style knows, by which each part of
+  // the list of works is chosen (`makeBibliography` with `select`).
+  const lists = input.lists && input.lists.size > 0 ? input.lists : null
   const engine = new CSL.Engine(
     {
       retrieveLocale: (name) => input.locales[name] ?? input.locales['en-US'] ?? false,
-      retrieveItem: (id) => items.get(id),
+      retrieveItem: (id) => {
+        const item = items.get(id)
+        return item && lists ? { ...item, [LIST_FIELD]: lists.get(id) ?? 'literature' } : item
+      },
     },
     input.style,
     lang,
@@ -658,6 +691,8 @@ export function formatCitations(input: FormatInput): Formatted {
     }
   let whole = new Map<string, Run[]>()
   let works: FormattedWorks | null = null
+  const sections: WorksSection[] = []
+  let refused = false
   if (list) {
     const [params, texts] = list
     const all = texts.map((text, index) => ({
@@ -676,22 +711,38 @@ export function formatCitations(input: FormatInput): Formatted {
           .map(({ part: _, ...run }): Run => run),
       ])
     })
-    const entries = all.filter(
-      (entry) =>
-        entry.runs.length > 0 &&
-        // A work that is cited by a short form is listed when its entry names an edition.
-        (!shortForms.has(entry.key) || namesEdition(items.get(entry.key))) &&
-        // And not twice: while the list of short forms is printed, it is there.
-        (byNumber || !inShortForms.has(entry.key)) &&
-        (byNumber || !input.unlisted?.has(entry.key)) &&
-        (!input.listed || input.listed.has(entry.key)),
-    )
+    const listed = (entry: { key: string; runs: Run[] }): boolean =>
+      entry.runs.length > 0 &&
+      // A work that is cited by a short form is listed when its entry names an edition.
+      (!shortForms.has(entry.key) || namesEdition(items.get(entry.key))) &&
+      // And not twice: while the list of short forms is printed, it is there.
+      (byNumber || !inShortForms.has(entry.key)) &&
+      (byNumber || !input.unlisted?.has(entry.key)) &&
+      (!input.listed || input.listed.has(entry.key))
+    const entries = all.filter(listed)
     if (entries.length > 0)
       works = {
         entries,
         hanging: Boolean(params.hangingindent),
         numbered: Boolean(params['second-field-align']),
       }
+    // The lists apart, when a work that is printed is in a list of sources.
+    if (lists && entries.some((entry) => lists.has(entry.key))) {
+      if (byNumber) refused = true
+      else
+        for (const name of PRINTED_LISTS) {
+          const part = engine.makeBibliography({ select: [{ field: LIST_FIELD, value: name }] })
+          if (!part) continue
+          const [partParams, partTexts] = part
+          const partEntries = partTexts
+            .map((text, index) => ({
+              key: String(partParams.entry_ids[index]?.[0] ?? ''),
+              runs: runsOf(text.replace(/\s+$/, '')),
+            }))
+            .filter(listed)
+          if (partEntries.length > 0) sections.push({ list: name, entries: partEntries })
+        }
+    }
   }
   const collator = new Intl.Collator(german ? 'de' : 'en', { sensitivity: 'base' })
   const short: ShortFormEntry[] = [...inShortForms]
@@ -715,5 +766,12 @@ export function formatCitations(input: FormatInput): Formatted {
   input.cites.forEach((cite, index) => {
     cites[index]!.work = cite.works.find((work) => inList.has(work.key))?.key ?? null
   })
-  return { cites, works, notes, ...(short.length > 0 ? { shortForms: short } : {}) }
+  return {
+    cites,
+    works,
+    notes,
+    ...(short.length > 0 ? { shortForms: short } : {}),
+    ...(sections.length > 0 ? { sections } : {}),
+    ...(refused ? { sectionsRefused: true as const } : {}),
+  }
 }

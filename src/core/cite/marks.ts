@@ -30,6 +30,8 @@ export interface CiteWith {
   locales: Readonly<Record<string, string>>
   /** The list of short forms is printed: its works are there, and not in the list of works. */
   shortForms?: boolean
+  /** The works are printed in one list, though some are in lists of sources (the template's option). */
+  oneList?: boolean
 }
 
 export interface DocumentCitations {
@@ -46,6 +48,8 @@ export const WORKS_LABEL = 'ezetta-works'
 export const SHORT_FORMS_LABEL = 'ezetta-short-forms'
 /** The template's option that prints the list of short forms, and its element. */
 export const SHORT_FORMS_OPTION = 'list_of_short_forms'
+/** The template's option that prints all works in one list, the sources among the literature. */
+export const ONE_LIST_OPTION = 'bibliography_one_list'
 /**
  * In a Typst project the citation stays as it is written, in a box with this label and its place in
  * the data before it: the rules put the formatted citation in the box's place, or leave the

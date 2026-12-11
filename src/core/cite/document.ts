@@ -1,3 +1,4 @@
+import type { WorkList } from '../bib/lists'
 import type { BibSource } from '../bib/sources'
 import { shortFormOf } from '../bib/shortForm'
 import { cslLibraryOf } from '../bib/sources'
@@ -34,6 +35,8 @@ export interface CiteDocumentInput {
   language: string
   /** The list of short forms is printed: its works are there, and not in the list of works. */
   shortFormsListed?: boolean
+  /** The list of each work in a list of sources (`bib/lists.ts`): the list of works is in parts. */
+  lists?: ReadonlyMap<string, WorkList>
 }
 
 export function citeDocument(input: CiteDocumentInput): DocumentCitations {
@@ -137,6 +140,7 @@ export function citeDocument(input: CiteDocumentInput): DocumentCitations {
     unlisted: library.unlisted,
     ...(input.printed ? { listed } : {}),
     ...(input.shortFormsListed ? { shortFormsListed: true } : {}),
+    ...(input.lists ? { lists: input.lists } : {}),
   })
   // A citation that is not printed has no text in the data.
   for (const index of leftOut) {

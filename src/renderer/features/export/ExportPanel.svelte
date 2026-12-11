@@ -261,6 +261,12 @@
                 </Link>
               </li>
             {/if}
+            {#if warnings.oneListByNumber}
+              <li>
+                {@render flag()}
+                <span>{i18n.t('export.warn.oneListByNumber')}</span>
+              </li>
+            {/if}
             {#each warnings.unknownCitations as citation, index (index)}
               <li>
                 {@render flag()}

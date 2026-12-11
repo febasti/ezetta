@@ -14,7 +14,20 @@ import { referencesElsewhere, skipCall } from './selection'
 import type { ExportSelection } from './selection'
 import { typstStyleFor } from './styles'
 import type { DocumentCitations } from '../cite/marks'
+import { PRINTED_LISTS } from '../bib/lists'
 import { CITATIONS_FILE, WORKS_LABEL } from '../cite/marks'
+
+/**
+ * What `defaults.typ` is told of the list of works: its title, and while it is in parts the title
+ * of the whole and of each part, in the document's language.
+ */
+const worksMetadata = (language: string, inParts: boolean): string => {
+  const word = (prop: string): string =>
+    typstString(defaultWord('bibliography', prop, language) ?? '')
+  return inParts
+    ? `(title: ${word('whole_title')}, parts: (${PRINTED_LISTS.map((list) => `${list}: ${word(`${list}_title`)}`).join(', ')}))`
+    : `(title: ${word('title_text')})`
+}
 
 /**
  * A project as a plain Typst project, for a template that is not the app's (one from Typst
@@ -175,7 +188,7 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     `bibliography: ${
       !cited
         ? compilers
-        : `if citations == none { ${compilers} } else { ${cited.formatted.works ? `[#metadata((title: ${typstString(defaultWord('bibliography', 'title_text', input.language) ?? '')}))<${WORKS_LABEL}>]` : 'none'} }`
+        : `if citations == none { ${compilers} } else { ${cited.formatted.works ? `[#metadata(${worksMetadata(input.language, cited.formatted.sections !== undefined)})<${WORKS_LABEL}>]` : 'none'} }`
     }`,
   ]
   const project = [

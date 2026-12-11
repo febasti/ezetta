@@ -109,6 +109,7 @@ class ExportStore {
           w.emptyPassages.length +
           w.emptyImages.length +
           (this.noAuthors ? 1 : 0) +
+          (w.oneListByNumber ? 1 : 0) +
           this.fontIssues.length
       : this.fontIssues.length
   })

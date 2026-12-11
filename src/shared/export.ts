@@ -96,6 +96,11 @@ export const warningsSchema = z
     emptyImages: z.array(z.object({ sheet: z.string(), line: z.number() }).strict()),
     /** The title page is printed and the project names no author for it. */
     noAuthors: z.boolean(),
+    /**
+     * Works are in a list of sources, and the citation style numbers its works: they are printed
+     * in one list all the same.
+     */
+    oneListByNumber: z.boolean(),
   })
   .strict()
 

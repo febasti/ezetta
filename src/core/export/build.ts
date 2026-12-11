@@ -30,6 +30,7 @@ import type { ResolvedStyle } from './style'
 import { referenceStyleOf } from './numbering'
 import type { HeadingNumbering, SupplementOverrides } from './numbering'
 import type { DocumentCitations } from '../cite/marks'
+import { PRINTED_LISTS } from '../bib/lists'
 import { CITATIONS_FILE, SHORT_FORMS_LABEL, SHORT_FORMS_OPTION, WORKS_LABEL } from '../cite/marks'
 import { inFootnoteStyleOf, isNoteStyle, typstStyleFor } from './styles'
 import { resolveOptions } from './template'
@@ -289,11 +290,22 @@ function headingTexts(
   }
 }
 
-/** The title the template sets for the bibliography, or the language's own. */
-const bibliographyTitleOf = (style: ResolvedStyle, language: string): string => {
-  const own = style['bibliography']?.['title_text']
-  return typeof own === 'string' ? own : (defaultWord('bibliography', 'title_text', language) ?? '')
+/** A title the template sets for the bibliography, or the language's own. */
+const bibliographyWord = (style: ResolvedStyle, prop: string, language: string): string => {
+  const own = style['bibliography']?.[prop]
+  return typeof own === 'string' ? own : (defaultWord('bibliography', prop, language) ?? '')
 }
+
+/**
+ * What the template is told of the list of works: its title, and while it is in parts the title of
+ * the whole and of each part.
+ */
+const worksMark = (style: ResolvedStyle, language: string, inParts: boolean): string =>
+  inParts
+    ? `(title: ${typstString(bibliographyWord(style, 'whole_title', language))}, parts: (${PRINTED_LISTS.map(
+        (list) => `${list}: ${typstString(bibliographyWord(style, `${list}_title`, language))}`,
+      ).join(', ')}))`
+    : `(title: ${typstString(bibliographyWord(style, 'title_text', language))})`
 
 /** The title the template sets for the list of short forms, or the language's own. */
 const shortFormsTitleOf = (style: ResolvedStyle, language: string): string => {
@@ -492,13 +504,13 @@ export function buildExport(input: BuildInput): BuildOutput {
       ? input.cited.formatted.works
         ? [
             '',
-            `#metadata((title: ${typstString(bibliographyTitleOf(style, input.language))}))<${WORKS_LABEL}>`,
+            `#metadata(${worksMark(style, input.language, input.cited.formatted.sections !== undefined)})<${WORKS_LABEL}>`,
           ]
         : []
       : input.bibliography
         ? [
             '',
-            `#bibliography(${typstString(input.bibliography)}, title: ${typstString(bibliographyTitleOf(style, input.language))}, style: ${typstString(typstStyleFor(profile.citationStyle))})`,
+            `#bibliography(${typstString(input.bibliography)}, title: ${typstString(bibliographyWord(style, 'title_text', input.language))}, style: ${typstString(typstStyleFor(profile.citationStyle))})`,
           ]
         : []),
     '',

@@ -60,3 +60,9 @@ id = "list_of_short_forms"
 type = "bool"
 default = false
 label = { de = "Siglenverzeichnis", en = "List of short forms" }
+
+[[options]]
+id = "bibliography_one_list"
+type = "bool"
+default = false
+label = { de = "Quellen und Literatur in einem Verzeichnis", en = "Sources and literature in one list" }

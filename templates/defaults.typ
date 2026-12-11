@@ -70,11 +70,19 @@
     set par(first-line-indent: 0pt)
     let entry(e, part: none) = [#cite-pieces(e.runs.filter(r => r.at("part", default: none) == part))]
     let marked(e, body) = [#block(width: 100%, body)#label("ezetta-work-" + e.key)]
-    if w.numbered {
+    let listed(entries) = if w.numbered {
       grid(columns: (auto, 1fr), column-gutter: 0.65em, row-gutter: 0.65em,
-        ..w.entries.map(e => (entry(e, part: "left"), marked(e, entry(e)))).flatten())
+        ..entries.map(e => (entry(e, part: "left"), marked(e, entry(e)))).flatten())
     } else {
-      for e in w.entries { marked(e, par(hanging-indent: if w.hanging { 1.5em } else { 0pt }, cite-pieces(e.runs))) }
+      for e in entries { marked(e, par(hanging-indent: if w.hanging { 1.5em } else { 0pt }, cite-pieces(e.runs))) }
+    }
+    // In parts, the sources apart from the literature: each under a heading of the next level.
+    let sections = citations.at("sections", default: none)
+    if sections == none or "parts" not in it.value { listed(w.entries) } else {
+      for section in sections {
+        heading(level: 2, numbering: none, it.value.parts.at(section.list))
+        listed(section.entries)
+      }
     }
   }
   // With citations in footnotes, a citation that already stands in a footnote is set as text; the

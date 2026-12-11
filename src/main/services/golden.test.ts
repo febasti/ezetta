@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { MAIN_FILE } from '@core/export/build'
 import { defaultProfile } from '@core/export/profile'
+import type { WorkList } from '@core/bib/lists'
 import type { ExportProfile } from '@core/export/profile'
 import { mergeSets, parseSets, setsToToml } from '@core/export/custom'
 import type { Sets } from '@core/export/custom'
@@ -226,6 +227,8 @@ const VARIANTS: {
   extraSheets?: Record<string, string>
   /** The bibliography file, when it is not the usual one. */
   bib?: string
+  /** More literature files after it, each with the list its works go into (`bib/lists.ts`). */
+  lists?: { name: string; text: string; list: WorkList }[]
   /** The title page fields beyond author and subtitle, and the texts of the Titelei by slot. */
   titelei?: {
     authors?: { name: string; affiliation: string }[]
@@ -1018,6 +1021,24 @@ const VARIANTS: {
     },
     sets: { list_of_short_forms: { list_title: 'Siglen' } },
   },
+  // The sources apart from the literature, in two lists of their own under the whole's title.
+  {
+    name: 'monographie-quellen',
+    template: 'monographie',
+    options: {},
+    bib:
+      BIB +
+      '@book{protokoll, title = {Ratsprotokolle 1520--1525}, year = {1525}}\n' +
+      '@book{briefe, author = {Luther, Martin}, title = {Briefwechsel}, editor = {Clemen, Otto}, publisher = {Böhlau}, location = {Weimar}, year = {1931}}\n',
+    lists: [
+      { name: 'archiv.bib', text: '@book{protokoll, title = {x}}\n', list: 'unprinted' },
+      { name: 'quellen.bib', text: '@book{briefe, title = {x}}\n', list: 'printed' },
+    ],
+    extraSheets: {
+      'zusatz/zusatz.typ':
+        '= Zusatz\n\nNach den Protokollen @protokoll[fol. 4r], den Briefen @briefe[S. 3] und @smith2020[S. 3].\n',
+    },
+  },
   {
     name: 'essay-literatureinzug',
     template: 'essay',
@@ -1586,6 +1607,12 @@ async function exportPages(variant: (typeof VARIANTS)[number]): Promise<string[]
   await writeFile(join(root, 'library.bib'), variant.bib ?? BIB)
   // The works of these tests are a BibTeX file; a new project starts with one of CSL data.
   if (!(await created.value.addBibliography('library.bib')).ok) throw new Error('no literature')
+  for (const file of variant.lists ?? []) {
+    await writeFile(join(root, file.name), file.text)
+    if (!(await created.value.addBibliography(file.name)).ok) throw new Error('no literature')
+    if (!(await created.value.setBibliographyList(file.name, file.list)).ok)
+      throw new Error('no list')
+  }
   await mkdir(join(root, 'assets'), { recursive: true })
   await writeFile(join(root, 'assets', 'bild.png'), PNG)
   for (const [path, text] of Object.entries({ ...SHEETS, ...variant.extraSheets })) {

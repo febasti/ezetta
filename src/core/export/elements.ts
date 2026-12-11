@@ -406,6 +406,12 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('title_text', 'text', 'Titel', 'Title'),
     // A list of figures or of tables has a title property of its own, so it does not take the contents'.
     prop('list_title', 'text', 'Titel', 'Title'),
+    // The titles of the list of works while it is in parts: of the whole, and of each part.
+    prop('whole_title', 'text', 'Titel des Ganzen', 'Title of the whole'),
+    prop('unprinted_title', 'text', 'Ungedruckte Quellen', 'Unpublished sources'),
+    prop('printed_title', 'text', 'Gedruckte Quellen', 'Published sources'),
+    prop('sources_title', 'text', 'Quellen', 'Sources'),
+    prop('literature_title', 'text', 'Literatur', 'Literature'),
     prop('marker', 'enum', 'Aufzählungszeichen', 'Bullet', [
       'default',
       'bullet',
@@ -798,7 +804,14 @@ const DEFAULT_WORDS: Readonly<
   Record<string, Readonly<Record<string, { de: string; en: string }>>>
 > = {
   contents: { title_text: { de: 'Inhaltsverzeichnis', en: 'Contents' } },
-  bibliography: { title_text: { de: 'Literaturverzeichnis', en: 'Bibliography' } },
+  bibliography: {
+    title_text: { de: 'Literaturverzeichnis', en: 'Bibliography' },
+    whole_title: { de: 'Quellen- und Literaturverzeichnis', en: 'Sources and Bibliography' },
+    unprinted_title: { de: 'Ungedruckte Quellen', en: 'Unpublished Sources' },
+    printed_title: { de: 'Gedruckte Quellen', en: 'Published Sources' },
+    sources_title: { de: 'Quellen', en: 'Sources' },
+    literature_title: { de: 'Literatur', en: 'Literature' },
+  },
   list_of_figures: { list_title: { de: 'Abbildungsverzeichnis', en: 'List of figures' } },
   list_of_tables: { list_title: { de: 'Tabellenverzeichnis', en: 'List of tables' } },
   list_of_listings: { list_title: { de: 'Listingverzeichnis', en: 'List of listings' } },
@@ -956,6 +969,13 @@ export const PROP_SECTIONS: readonly {
     en: 'Label',
     props: ['title_text', 'label_line', 'label_weight', 'label_style'],
     only: ['title_head_abstract'],
+  },
+  {
+    id: 'bib_parts',
+    de: 'Quellen und Literatur',
+    en: 'Sources and literature',
+    props: ['whole_title', 'unprinted_title', 'printed_title', 'sources_title', 'literature_title'],
+    only: ['bibliography'],
   },
   {
     id: 'initial',
@@ -1744,7 +1764,18 @@ export const ELEMENTS: readonly ElementDef[] = [
     'indexes',
     'Literaturverzeichnis',
     'Bibliography',
-    [...TEXT, 'line_height', 'title_text', 'hanging_indent', 'entry_spacing'],
+    [
+      ...TEXT,
+      'line_height',
+      'title_text',
+      'hanging_indent',
+      'entry_spacing',
+      'whole_title',
+      'unprinted_title',
+      'printed_title',
+      'sources_title',
+      'literature_title',
+    ],
     { size: '1em' },
   ),
   // The works that are cited by a short form ("Hdt.", "KrV"), each with what it stands for. It

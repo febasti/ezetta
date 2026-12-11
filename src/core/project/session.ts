@@ -5,7 +5,7 @@ import type { FileSystem } from '../ports'
 import { analyzeSheet } from '../typst/text'
 import { BUILD_DIR, buildExport } from '../export/build'
 import { buildTypstProject } from '../export/typstProject'
-import { SHORT_FORMS_OPTION } from '../cite/marks'
+import { ONE_LIST_OPTION, SHORT_FORMS_OPTION } from '../cite/marks'
 import type { CiteWith, DocumentCitations } from '../cite/marks'
 import { collectCitations } from '../cite/collect'
 import { citeDocument } from '../cite/document'
@@ -215,6 +215,8 @@ export type PreparedExport = BuildOutput & {
   emptyImages: { sheet: string; line: number }[]
   /** The title page is printed, and no author is named for it. */
   noAuthors: boolean
+  /** Works are in lists of sources, and the style numbers its works: they are in one list. */
+  oneListByNumber: boolean
 }
 
 /** The texts and settings an export through Pandoc is made from. */
@@ -1503,8 +1505,17 @@ export class ProjectSession {
       style: citeproc.style,
       locales: citeproc.locales,
       ...(citeproc.shortForms ? { shortFormsListed: true } : {}),
+      ...(citeproc.oneList ? {} : { lists: this.workLists() }),
       language: this.manifest.project.language,
     })
+  }
+
+  /** The list of each work that is in a list of sources, as the literature files say. */
+  private workLists(): Map<string, WorkList> {
+    const lists = new Map<string, WorkList>()
+    for (const entry of this.bibliography.library.entries)
+      if (entry.list) lists.set(entry.key, entry.list)
+    return lists
   }
 
   /**
@@ -1568,10 +1579,17 @@ export class ProjectSession {
         let bibliography: string | null = null
         const copy = options.citeproc ? null : await this.bibliographyCopy(known, citedKeys)
         // The template's list of short forms takes its works out of the list of works.
-        const shortForms =
-          resolveOptions(template.info, profile.options)[SHORT_FORMS_OPTION] === true
+        const chosen = resolveOptions(template.info, profile.options)
+        const shortForms = chosen[SHORT_FORMS_OPTION] === true
+        const oneList = chosen[ONE_LIST_OPTION] === true
         const formatted = options.citeproc
-          ? await this.citedBy({ ...options.citeproc, shortForms }, all, checked, sheets, known)
+          ? await this.citedBy(
+              { ...options.citeproc, shortForms, oneList },
+              all,
+              checked,
+              sheets,
+              known,
+            )
           : undefined
         if (copy !== null) {
           if (options.write) await this.fs.writeFileAtomic(`${BUILD_DIR}/bibliography.bib`, copy)
@@ -1655,7 +1673,15 @@ export class ProjectSession {
         const printed = selectionOptions(resolveOptions(template.info, profile.options), selection)
         const titled = printed[TITLE_PLACE] !== 'none'
         const noAuthors = titled && !this.manifest.titelei.authors.some((a) => a.name !== '')
-        return ok({ ...output, unknownCitations, emptyPassages, emptyImages, noAuthors })
+        const oneListByNumber = formatted?.formatted.sectionsRefused === true
+        return ok({
+          ...output,
+          unknownCitations,
+          emptyPassages,
+          emptyImages,
+          noAuthors,
+          oneListByNumber,
+        })
       } catch (cause) {
         return ioFail(cause)
       }

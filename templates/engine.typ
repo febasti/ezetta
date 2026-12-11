@@ -1428,22 +1428,35 @@
       }
     }
     heading(numbering: none, it.value.title)
-    set text(..text-args(bib))
-    set par(first-line-indent: 0pt)
     let gap = bib.entry_spacing
     let hanging = if not w.hanging { 0pt } else if bib.hanging_indent != none { bib.hanging_indent } else { 1.5em }
     let entry(e, part: none) = [#cite-pieces(e.runs.filter(r => r.at("part", default: none) == part))]
     let marked(e, body) = [#block(width: 100%, body)#label("ezetta-work-" + e.key)]
-    spaced(bib.line_height, context {
-      let space = if gap != none { gap } else { par.spacing }
-      if w.numbered {
-        grid(columns: (auto, 1fr), column-gutter: 0.65em, row-gutter: space,
-          ..w.entries.map(e => (entry(e, part: "left"), marked(e, entry(e)))).flatten())
-      } else {
-        set block(spacing: space)
-        for e in w.entries { marked(e, par(hanging-indent: hanging, cite-pieces(e.runs))) }
+    let listed(entries) = {
+      set text(..text-args(bib))
+      set par(first-line-indent: 0pt)
+      spaced(bib.line_height, context {
+        let space = if gap != none { gap } else { par.spacing }
+        if w.numbered {
+          grid(columns: (auto, 1fr), column-gutter: 0.65em, row-gutter: space,
+            ..entries.map(e => (entry(e, part: "left"), marked(e, entry(e)))).flatten())
+        } else {
+          set block(spacing: space)
+          for e in entries { marked(e, par(hanging-indent: hanging, cite-pieces(e.runs))) }
+        }
+      })
+    }
+    // In parts, the sources apart from the literature (`bib/lists.ts`): each under a heading of
+    // the next level, without a number, in the order the app gives them.
+    let sections = cited.at("sections", default: none)
+    if sections == none or "parts" not in it.value {
+      listed(w.entries)
+    } else {
+      for section in sections {
+        [#heading(level: 2, numbering: none, it.value.parts.at(section.list))<ezetta-works-part>]
+        listed(section.entries)
       }
-    })
+    }
   }
   // The list of short forms: every work that is cited by one ("Hdt.", "KrV"), with what it stands
   // for. Its heading is one of the chapters'; the short forms have a column of their own.
