@@ -213,8 +213,19 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
       },
       shortFormsBlock(shortForms, shared.notes),
     )
-  // The works as the app formatted them, each with the name its citations lead to.
-  if (works) back.push(listHead, worksBlock(works, shared.notes))
+  // The works as the app formatted them, each with the name its citations lead to; in parts, the
+  // sources apart from the literature, each under a heading of the next level.
+  const sections = shared.formatted?.formatted.sections
+  if (works && sections) {
+    const word = (prop: string): Inline[] =>
+      words(defaultWord('bibliography', prop, input.language) ?? '')
+    back.push({ t: 'Header', c: [1, attr('', ['unnumbered']), word('whole_title')] })
+    for (const section of sections)
+      back.push(
+        { t: 'Header', c: [2, attr('', ['unnumbered']), word(`${section.list}_title`)] },
+        worksBlock(works, shared.notes, section),
+      )
+  } else if (works) back.push(listHead, worksBlock(works, shared.notes))
   // Where the program that formats the keys puts the works; biblatex prints them and their
   // heading itself.
   else if (listed && input.citations === 'keys') back.push(listHead, div(attr('refs'), []))

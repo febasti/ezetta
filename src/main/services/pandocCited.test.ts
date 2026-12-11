@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readLibrary } from '@core/bib/library'
+import type { WorkList } from '@core/bib/lists'
 import { citeDocument } from '@core/cite/document'
 import { EMPTY_TITELEI } from '@core/export/build'
 import type { Block, Inline } from '@core/export/pandoc/ast'
@@ -26,7 +27,13 @@ const BIB = [
 const library = readLibrary(BIB)
 const works = new Map(library.entries.map((entry) => [entry.key, entry]))
 
-function built(style: string, text: string, more: Partial<PandocInput> = {}, shortForms = false) {
+function built(
+  style: string,
+  text: string,
+  more: Partial<PandocInput> = {},
+  shortForms = false,
+  lists?: ReadonlyMap<string, WorkList>,
+) {
   const sheets = more.sheets ?? [{ path: 'a.typ', text }]
   const cited = citeDocument({
     sheets,
@@ -36,6 +43,7 @@ function built(style: string, text: string, more: Partial<PandocInput> = {}, sho
     locales,
     language: 'de',
     ...(shortForms ? { shortFormsListed: true } : {}),
+    ...(lists ? { lists } : {}),
   })
   return buildPandoc({
     title: 'Arbeit',
@@ -365,5 +373,43 @@ describe('a passage', () => {
     // A citation leads to the first of its works that is listed: here the passage, in this list.
     expect(links.map((link) => link.c[2][0])).toEqual(['#ref-hdt', '#ref-hdt'])
     expect(JSON.stringify(list)).toContain('"ref-hdt"')
+  })
+})
+
+describe('the list of works in parts', () => {
+  it('writes the sources apart from the literature, each part under its heading', () => {
+    const { document } = built(
+      'apa.csl',
+      'Nach @kant, @weber und @arendt.',
+      {},
+      false,
+      new Map([['kant', 'printed']]),
+    )
+    const back = document.blocks.slice(-5)
+    expect(back.map((block) => block.t)).toEqual(['Header', 'Header', 'Div', 'Header', 'Div'])
+    expect(
+      back.filter((b) => b.t === 'Header').map((b) => [b.c[0], flat(b.c[2] as Inline[])]),
+    ).toEqual([
+      [1, 'Quellen- und Literaturverzeichnis'],
+      [2, 'Gedruckte Quellen'],
+      [2, 'Literatur'],
+    ])
+    const parts = back.filter((b): b is Extract<Block, { t: 'Div' }> => b.t === 'Div')
+    // Each part has a name of its own and Word's style for the list.
+    expect(parts.map((part) => part.c[0])).toEqual([
+      [
+        'refs-printed',
+        ['references', 'csl-bib-body', 'hanging-indent'],
+        [['custom-style', 'Bibliography']],
+      ],
+      [
+        'refs-literature',
+        ['references', 'csl-bib-body', 'hanging-indent'],
+        [['custom-style', 'Bibliography']],
+      ],
+    ])
+    expect(
+      parts.map((part) => part.c[1].map((entry) => (entry.t === 'Div' ? entry.c[0][0] : null))),
+    ).toEqual([['ref-kant'], ['ref-arendt', 'ref-weber']])
   })
 })

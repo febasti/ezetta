@@ -126,11 +126,23 @@ function entryInlines(runs: readonly Run[], numbered: boolean, notes: NoteNumber
   return out
 }
 
-/** The list of works: each entry a paragraph with its name, in the block Pandoc keeps for the list. */
-export function worksBlock(works: FormattedWorks, notes: NoteNumbers): Block {
+/**
+ * The list of works: each entry a paragraph with its name, in the block Pandoc keeps for the list.
+ * A part of a list in parts (the sources apart from the literature) has a name of its own, and
+ * asks for the style Pandoc gives the list in Word ("Bibliography"), which it gives `refs` alone.
+ */
+export function worksBlock(
+  works: FormattedWorks,
+  notes: NoteNumbers,
+  part?: { list: string; entries: FormattedWorks['entries'] },
+): Block {
+  const classes = ['references', 'csl-bib-body', ...(works.hanging ? ['hanging-indent'] : [])]
+  const entries = part ? part.entries : works.entries
   return div(
-    attr('refs', ['references', 'csl-bib-body', ...(works.hanging ? ['hanging-indent'] : [])]),
-    works.entries.map((entry) =>
+    part
+      ? attr(`refs-${part.list}`, classes, [['custom-style', 'Bibliography']])
+      : attr('refs', classes),
+    entries.map((entry) =>
       div(attr(workId(entry.key), ['csl-entry']), [
         para(entryInlines(entry.runs, works.numbered, notes)),
       ]),
