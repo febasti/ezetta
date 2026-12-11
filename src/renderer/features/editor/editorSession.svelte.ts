@@ -347,7 +347,14 @@ class EditorStore {
     this.mountKey += 1
     this.conflict = false
     this.orphaned = false
+    this.stopStats()
     this.liveStats = analyzeSheet(content)
+  }
+
+  /** A count of the sheet that is still due goes: it would count the text that was left. */
+  private stopStats(): void {
+    if (this.statsTimer) clearTimeout(this.statsTimer)
+    this.statsTimer = null
   }
 
   /**
@@ -369,6 +376,7 @@ class EditorStore {
     this.overwriteNext = false
     this.base = null
     this.saver.discard()
+    this.stopStats()
     this.mountKey += 1
     return true
   }
@@ -599,8 +607,12 @@ class EditorStore {
     const handle = this.handle
     this.saver.edit(this.path, () => handle.getContent())
     this.liveVersion += 1
-    if (this.statsTimer) clearTimeout(this.statsTimer)
+    const path = this.path
+    this.stopStats()
     this.statsTimer = setTimeout(() => {
+      this.statsTimer = null
+      // Counted only while this text is still the one in the editor.
+      if (this.handle !== handle || this.path !== path) return
       this.liveStats = analyzeSheet(handle.getContent())
     }, 250)
   }

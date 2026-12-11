@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, MOD, openSheet } from './helpers'
+import { createSandbox, launch, launchAt, MOD, openSheet, quietFor } from './helpers'
 import type { Sandbox } from './helpers'
 
 let sandbox: Sandbox
@@ -105,6 +105,29 @@ test('the sheet count follows what is typed', async () => {
     await expect(panel(page).getByRole('region', { name: 'Dieses Blatt' })).toContainText(
       '17 Wörter',
     )
+  } finally {
+    await app.close()
+  }
+})
+
+test('another sheet opened right after a keystroke shows its own count, not the one left', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const badge = page.getByRole('group', { name: 'Status und Wörter' })
+    await expect(badge).toContainText('13 von 1.200')
+    await page.locator('.cm-content').getByText('qualitativ').click()
+    await page.keyboard.press('End')
+    // A word, and at once the other sheet: the count of the first is still due.
+    await page.keyboard.type(' x')
+    await page.locator('[role=option][data-path="methoden/auswertung.typ"]').dispatchEvent('click')
+    await expect(page.locator('.cm-content')).toContainText('Die Auswertung folgt später.')
+    await quietFor(page, 800)
+    // Four words, not the fourteen of the sheet that was left ("14 Wörter" holds "4 Wörter").
+    const four = /(?<!\d)4 Wörter/
+    await expect(badge).toContainText(four)
+    await page.getByRole('button', { name: 'Seitenleiste', exact: true }).click()
+    await page.getByRole('tab', { name: 'Statistik' }).click()
+    await expect(panel(page).getByRole('region', { name: 'Dieses Blatt' })).toContainText(four)
   } finally {
     await app.close()
   }
