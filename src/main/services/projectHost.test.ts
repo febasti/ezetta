@@ -873,6 +873,42 @@ describe('ProjectHost backup', () => {
     expect(await readdir(folder)).toEqual(made)
   })
 
+  it('starts no backup once the project is closing, and makes the one at closing', async () => {
+    await settings.setBackupConfig(projectDir, {
+      folder,
+      lastAt: null,
+      lastFingerprint: null,
+      lastFile: null,
+    })
+    // The last version takes a moment, and a backup longer (a larger project): the first check,
+    // 10 ms after opening, comes while the project is closing, and its backup would outlast it.
+    const host = makeHost({
+      backups: true,
+      versions: true,
+      history: (root) => {
+        const real = new ProjectHistory(root, { computer: { id: 'abcd', name: 'Mac' } })
+        return Object.assign(Object.create(real) as ProjectHistory, {
+          snapshot: async (kind: never, name?: string | null) => {
+            await wait(300)
+            return real.snapshot(kind, name ?? null)
+          },
+          hold: async <T>(work: () => Promise<T>): Promise<T> => {
+            await wait(400)
+            return real.hold(work)
+          },
+        })
+      },
+    })
+    await host.pickAndOpen('x')
+    await host.close()
+    // The backup at closing is there when the closing is done, whole, and nothing follows it.
+    const made = await readdir(folder)
+    expect(made.filter((name) => name.endsWith('.zip'))).toHaveLength(1)
+    expect(made.filter((name) => name.endsWith('.tmp'))).toEqual([])
+    await wait(500)
+    expect(await readdir(folder)).toEqual(made)
+  })
+
   it('reports a folder that is not there (a drive that is unplugged) without failing', async () => {
     const host = makeHost()
     await host.pickAndOpen('x')

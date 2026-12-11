@@ -96,6 +96,10 @@ export class ProjectHost {
     watcher: ProjectWatcher
     history: ProjectHistory
     timer: NodeJS.Timeout | null
+    /** The first version and the first backup check, which come a moment after opening. */
+    firstTimers: NodeJS.Timeout[]
+    /** Set as the project starts closing: no check starts a backup from then on. */
+    closing: boolean
     backup: ProjectBackup
     backupTimer: NodeJS.Timeout | null
     backupRunning: boolean
@@ -317,8 +321,10 @@ export class ProjectHost {
   private async closeNow(): Promise<void> {
     const current = this.open_
     if (current) {
+      current.closing = true
       if (current.timer) clearInterval(current.timer)
       if (current.backupTimer) clearInterval(current.backupTimer)
+      current.firstTimers.forEach(clearTimeout)
       // What the editor sent to be written is on disk before anything lets go of the project: the
       // last version holds it, and quitting does not cut a save short.
       await current.session.idle()
@@ -330,8 +336,10 @@ export class ProjectHost {
           .snapshot('auto')
           .catch((cause) => this.deps.log('version failed', cause))
       // The last state is backed up too, if it changed; a big project must not hold the closing up
-      // (one that had to be stopped a moment ago would not finish now either).
-      if (!stopped) await this.backupAtClose(current)
+      // (one that had to be stopped a moment ago would not finish now either). A backup that a
+      // check started while the closing began is settled first: the one at closing would not run
+      // beside it, and the quit would cut it off.
+      if (!stopped && !(await this.settleBackup(current))) await this.backupAtClose(current)
     }
     this.open_ = null
     this.lastSent = ''
@@ -660,6 +668,8 @@ export class ProjectHost {
       watcher,
       history,
       timer: null,
+      firstTimers: [],
+      closing: false,
       backup,
       backupTimer: null,
       backupRunning: false,
@@ -692,6 +702,7 @@ export class ProjectHost {
     open.timer.unref?.()
     const first = setTimeout(take, this.deps.firstVersionDelayMs ?? 2000)
     first.unref?.()
+    open.firstTimers.push(first)
   }
 
   // --- backup ----------------------------------------------------------------------
@@ -699,9 +710,11 @@ export class ProjectHost {
   /** A check every few minutes whether a backup is due: something changed, and the last is an hour old. */
   private startBackups(open: NonNullable<ProjectHost['open_']>): void {
     const tick = async (): Promise<void> => {
-      if (this.open_ !== open || open.backupRunning) return
+      const over = (): boolean => this.open_ !== open || open.closing
+      if (over() || open.backupRunning) return
       // Another computer's note of its backup arrives with the synced folder, which tells no one.
       const elsewhere = JSON.stringify(await open.backup.elsewhere())
+      if (over()) return
       if (elsewhere !== open.backupElsewhere) {
         open.backupElsewhere = elsewhere
         void this.emitBackup()
@@ -714,6 +727,7 @@ export class ProjectHost {
         (print) => print !== config.lastFingerprint,
         () => true,
       )
+      if (over()) return
       if (backupDue(config.lastAt, Date.now(), changed)) await this.runBackup(false)
     }
     const check = (): void =>
@@ -722,6 +736,7 @@ export class ProjectHost {
     open.backupTimer.unref?.()
     const first = setTimeout(check, this.deps.firstBackupDelayMs ?? 10_000)
     first.unref?.()
+    open.firstTimers.push(first)
   }
 
   private async backupAtClose(open: NonNullable<ProjectHost['open_']>): Promise<void> {
@@ -879,7 +894,9 @@ export class ProjectHost {
    */
   runBackup(force: boolean): Promise<BackupOutcome['status']> {
     const open = this.open_
-    if (!open) throw new IpcFailure('no_project', 'No project is open')
+    // A project that is closing makes its last backup itself.
+    if (!open || (open.closing && !open.backupJob))
+      throw new IpcFailure('no_project', 'No project is open')
     open.backupJob ??= this.backupJob(open, force).finally(() => (open.backupJob = null))
     return open.backupJob
   }
