@@ -1749,8 +1749,18 @@ export class ProjectSession {
     return ok(null)
   }
 
-  private setBibliographyFiles(paths: string[]): Promise<Outcome<null>> {
+  /**
+   * Changes the list of literature files. The new list is made from the one the manifest holds when
+   * the change is saved, not from one read before: a refresh that read the project file meanwhile
+   * (a synced folder) or another change of the list would be written over otherwise.
+   */
+  private changeBibliographyFiles(
+    change: (paths: string[]) => Outcome<string[]>,
+  ): Promise<Outcome<null>> {
     return this.mutate(async () => {
+      const changed = change(this.manifest.project.bibliography)
+      if (!changed.ok) return changed
+      const paths = changed.value
       this.manifest = {
         ...this.manifest,
         project: { ...this.manifest.project, bibliography: paths },
@@ -1766,29 +1776,34 @@ export class ProjectSession {
    * It must be readable BibTeX. A file that is one of them already stays where it is.
    */
   async addBibliography(path: string): Promise<Outcome<null>> {
+    if (this.manifest.project.bibliography.includes(path)) return ok(null)
     const checked = await this.checkBibliography(path)
     if (!checked.ok) return checked
-    const paths = this.manifest.project.bibliography
-    return paths.includes(path) ? ok(null) : this.setBibliographyFiles([...paths, path])
+    return this.changeBibliographyFiles((paths) =>
+      ok(paths.includes(path) ? paths : [...paths, path]),
+    )
   }
 
   /** Takes `path` out of the literature files. The file itself is not touched. */
   async removeBibliography(path: string): Promise<Outcome<null>> {
-    const paths = this.manifest.project.bibliography
-    if (!paths.includes(path))
-      return fail('not_found', 'This is not a literature file of the project')
-    return this.setBibliographyFiles(paths.filter((p) => p !== path))
+    return this.changeBibliographyFiles((paths) =>
+      paths.includes(path)
+        ? ok(paths.filter((p) => p !== path))
+        : fail('not_found', 'This is not a literature file of the project'),
+    )
   }
 
   /** Puts `path` in the place of the literature file `old` (one that moved, or was renamed). */
   async replaceBibliography(old: string, path: string): Promise<Outcome<null>> {
-    const paths = this.manifest.project.bibliography
-    if (!paths.includes(old))
+    if (!this.manifest.project.bibliography.includes(old))
       return fail('not_found', 'This is not a literature file of the project')
     const checked = await this.checkBibliography(path)
     if (!checked.ok) return checked
-    const replaced = paths.map((p) => (p === old ? path : p))
-    return this.setBibliographyFiles([...new Set(replaced)])
+    return this.changeBibliographyFiles((paths) =>
+      paths.includes(old)
+        ? ok([...new Set(paths.map((p) => (p === old ? path : p)))])
+        : fail('not_found', 'This is not a literature file of the project'),
+    )
   }
 
   /** The literature files outside the project, so that they can be watched where they are. */

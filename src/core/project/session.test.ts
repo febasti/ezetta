@@ -822,6 +822,49 @@ describe('the bibliography', () => {
     expect(await session.removeBibliography('library.bib')).toMatchObject({ ok: false })
   })
 
+  it('changes the list of literature files from the list as it is when the change is saved', async () => {
+    // Reading the project file takes a moment, as on any real disk.
+    class SlowFs extends MemoryFs {
+      override async readFile(path: string): Promise<string> {
+        if (path === 'project.toml') await new Promise((resolve) => setTimeout(resolve, 20))
+        return super.readFile(path)
+      }
+    }
+    const fs = new SlowFs({ ...Object.fromEntries(project().files) })
+    for (const name of ['a', 'b', 'c', 'z'])
+      fs.files.set(`${name}.bib`, `@book{${name}, title = {${name}}}`)
+    const session = await open(fs)
+    const written = () => writtenManifest(fs).project.bibliography
+
+    // Two files added at once: both stay.
+    const added = await Promise.all([
+      session.addBibliography('a.bib'),
+      session.addBibliography('b.bib'),
+    ])
+    added.forEach(expectOk)
+    expect(written()).toEqual(['library.bib', 'a.bib', 'b.bib'])
+
+    // Another computer adds z.bib to the project file (a synced folder), and the writer adds c.bib
+    // while the refresh is still reading it: the list keeps z.bib.
+    const before = fs.files.get('project.toml')!
+    fs.files.set('project.toml', before.replace('"b.bib"', '"b.bib", "z.bib"'))
+    const [refreshed, adding] = await Promise.all([
+      session.refresh(['project.toml']),
+      session.addBibliography('c.bib'),
+    ])
+    void refreshed
+    expectOk(adding)
+    expect(written()).toEqual(['library.bib', 'a.bib', 'b.bib', 'z.bib', 'c.bib'])
+
+    // Taking one out and pointing another elsewhere at once keeps both changes.
+    const changed = await Promise.all([
+      session.removeBibliography('a.bib'),
+      session.replaceBibliography('b.bib', 'z.bib'),
+    ])
+    changed.forEach(expectOk)
+    expect(written()).toEqual(['library.bib', 'z.bib', 'c.bib'])
+  })
+
   it('is an empty library when the file is empty or missing', async () => {
     const fs = project()
     const session = await open(fs)
