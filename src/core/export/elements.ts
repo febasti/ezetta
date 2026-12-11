@@ -432,6 +432,7 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('frame_color', 'color', 'Rahmenfarbe', 'Border colour'),
     prop('frame_radius', 'length', 'Eckenradius', 'Corner radius'),
     prop('frame_distance', 'length', 'Abstand zum Bild', 'Distance to the image'),
+    prop('grid_gap', 'length', 'Abstand zwischen den Bildern', 'Gap between the pictures'),
     prop('list_indent', 'length', 'Einzug der Liste', 'Indent of the list'),
     prop('level_indent', 'length', 'Einzug je Ebene', 'Indent per level'),
     prop('marker_gap', 'length', 'Abstand zum Text', 'Distance to the text'),
@@ -1075,6 +1076,7 @@ export const PROP_SECTIONS: readonly {
     en: 'Border',
     props: ['frame_width', 'frame_color', 'frame_radius', 'frame_distance'],
   },
+  { id: 'grid', de: 'Bildraster', en: 'Image grid', props: ['grid_gap'] },
   { id: 'border', de: 'Linien', en: 'Lines', props: BORDER_PROPS },
   {
     id: 'words',
@@ -1571,9 +1573,11 @@ export const ELEMENTS: readonly ElementDef[] = [
       'frame_color',
       'frame_radius',
       'frame_distance',
+      'grid_gap',
     ],
     {
       align: 'center',
+      grid_gap: '1em',
       frame_color: '#000000',
       span_columns: false,
       above: '0.8em',

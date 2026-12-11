@@ -101,12 +101,13 @@ export function layoutOf(
 
 /**
  * What the export writes around a figure with a role: a marker that holds the figure, which the
- * template's show rule sets. Invisible to a template that has no such rule.
+ * template's show rule sets. Invisible to a template that has no such rule. Without a layout the
+ * role is "standard": a grid of figures is put into the marker in every case.
  */
-export function placedMarker(layout: FigureLayout): { open: string; close: string } {
-  const [x, y] = layout.focus
+export function placedMarker(layout: FigureLayout | null): { open: string; close: string } {
+  const [x, y] = layout?.focus ?? [50, 50]
   return {
-    open: `#metadata((role: "${layout.role}", focus: (${x}%, ${y}%), body: [`,
+    open: `#metadata((role: "${layout?.role ?? 'standard'}", focus: (${x}%, ${y}%), body: [`,
     close: '])) <ezetta-placed>',
   }
 }

@@ -4,8 +4,8 @@ import type { HeadingNumbering } from '../export/numbering'
 import type { SheetTarget } from '../project/tree'
 import { findCodeBlocks } from './code'
 import type { CodeBlock } from './code'
-import type { Figure, TextEdit } from './figures'
-import { scanFigures } from './figures'
+import type { Figure, FigureGrid, TextEdit } from './figures'
+import { scanFigureGrids, scanFigures } from './figures'
 import { plainText } from './footnotes'
 import { scanFormulas } from './math'
 import type { Formula } from './math'
@@ -37,7 +37,10 @@ export interface Target {
   at: number
   /** Where a label would be written. */
   labelAt: number
-  /** For headings the level (1 is a chapter), otherwise 0. */
+  /**
+   * For headings the level (1 is a chapter). For a figure 1 when it is a part of the figure before
+   * it (a grid with a caption of the whole), which has a letter: "3a". Otherwise 0.
+   */
   level: number
   /** The heading's text, the caption, or the formula, shortened. */
   title: string
@@ -61,6 +64,7 @@ const COMMENTS = new Set(['LineComment', 'BlockComment'])
 /** What other scans of the same text found already, so that `scanTargets` need not look again. */
 export interface FoundInSheet {
   figures?: readonly Figure[]
+  grids?: readonly FigureGrid[]
   tables?: readonly Table[]
   formulas?: readonly Formula[]
   code?: readonly CodeBlock[]
@@ -89,6 +93,28 @@ export function scanTargets(
       level: 0,
       title: shorten(figure.caption?.text ?? ''),
     })
+  }
+  // A grid with a caption of the whole is one figure, and its cells are the parts of it, each with
+  // a letter whether it has a caption or not.
+  for (const grid of found.grids ?? scanFigureGrids(tree, doc)) {
+    if (!grid.group?.numbered) continue
+    out.push({
+      kind: 'fig',
+      label: grid.group.label,
+      at: grid.from,
+      labelAt: grid.to,
+      level: 0,
+      title: shorten(grid.group.caption.text),
+    })
+    for (const { figure } of grid.cells)
+      out.push({
+        kind: 'fig',
+        label: figure.label,
+        at: figure.from,
+        labelAt: figure.to,
+        level: 1,
+        title: shorten(figure.caption?.text ?? ''),
+      })
   }
   for (const table of found.tables ?? scanTables(tree, doc)) {
     if (!table.numbered) continue
@@ -238,6 +264,18 @@ export interface NumberedTarget extends Target {
   inExport: boolean
 }
 
+/** The letter of the nth part of a figure, as Typst counts with letters: a to z, then aa, ab. */
+export function partLetter(n: number): string {
+  let out = ''
+  for (let rest = Math.max(1, Math.floor(n)); rest > 0; rest = Math.floor((rest - 1) / 26))
+    out = String.fromCharCode(97 + ((rest - 1) % 26)) + out
+  return out
+}
+
+/** True for a figure that is a part of another: it has a letter, and is not counted as a figure. */
+export const isPart = (target: Pick<Target, 'kind' | 'level'>): boolean =>
+  target.kind === 'fig' && target.level > 0
+
 /** Numbers every target across the sheets: only the sheets in the export count, in the order given. */
 export function numberTargets(
   sheets: readonly SheetTargets[],
@@ -246,6 +284,8 @@ export function numberTargets(
   const out: NumberedTarget[] = []
   const counts: Record<Exclude<TargetKind, 'sec'>, number> = { fig: 0, tbl: 0, eq: 0, lst: 0 }
   const headings: number[] = []
+  // The parts of the last figure so far.
+  let parts = 0
   for (const sheet of sheets) {
     sheet.targets.forEach((target, index) => {
       let number = ''
@@ -256,7 +296,13 @@ export function numberTargets(
           headings.length = depth
           headings[depth - 1]! += 1
           number = formatHeadingNumber(headings, numbering)
-        } else number = String((counts[target.kind] += 1))
+        } else if (target.kind === 'fig' && target.level > 0) {
+          parts += 1
+          number = `${counts.fig}${partLetter(parts)}`
+        } else {
+          if (target.kind === 'fig') parts = 0
+          number = String((counts[target.kind] += 1))
+        }
       }
       out.push({ ...target, path: sheet.path, index, number, inExport: sheet.inExport })
     })

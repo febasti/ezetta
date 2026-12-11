@@ -219,6 +219,39 @@ describe('figures with a role', () => {
     )
   })
 
+  it('are a grid of figures in every case, which the template makes: with the role "standard" without one', () => {
+    const grid = (second: string): string =>
+      `#grid(\n  columns: 2,\n  [#figure(image("/a.png"), caption: [A]) <fig-a>],\n  [${second}],\n)`
+    const input = `Davor.\n\n${grid('#figure(image("/b.png"), caption: []) <fig-b>')}\n\nDanach.\n`
+    const { text } = run(input)
+    // A figure in a cell whose caption has no words has no number, as anywhere.
+    expect(text).toBe(
+      `Davor.\n\n${OPEN('standard')}${grid('#figure(image("/b.png"), numbering: none) <fig-b>')}${CLOSE}\n\nDanach.\n`,
+    )
+    expect(lines(text)).toBe(lines(input))
+    expect(run(`${grid('#image("b.png")')} /* #layout: page-width */`).text).toBe(
+      `${OPEN('page-width')}${grid('#image("/b.png")')}${CLOSE} /* #layout: page-width */`,
+    )
+  })
+
+  it('are a figure in parts once, with its label inside the marker, and its parts keep their captions', () => {
+    const parts =
+      '#figure(caption: [Beide])[#grid(\n  columns: 2,\n  [#figure(image("/a.png"), caption: [A]) <fig-a>],\n  [#figure(image("/b.png"), caption: []) <fig-b>],\n)] <fig-ab>'
+    // A part has its letter without words too: its empty caption stays for the template.
+    expect(run(`${parts} /* #layout: own-page */`).text).toBe(
+      `${OPEN('own-page')}${parts}${CLOSE} /* #layout: own-page */`,
+    )
+    expect(run(parts).text).toBe(`${OPEN('standard')}${parts}${CLOSE}`)
+    // Without words in the caption of the whole the cells are figures by themselves.
+    expect(run(parts.replace('[Beide]', '[]')).text).toBe(
+      `${OPEN('standard')}${parts.replace('caption: [Beide]', 'numbering: none').replace('caption: []) <fig-b>', 'numbering: none) <fig-b>')}${CLOSE}`,
+    )
+    // A template that is not the app's gets the grid as the sheet has it.
+    expect(run(parts, { standard: { root: '/ezetta' } }).text).toBe(
+      parts.replaceAll('image("/', 'image("/ezetta/'),
+    )
+  })
+
   it('stay as they are beside text, with a role that is not known, and with another comment', () => {
     for (const input of [
       'Text #image("/a.png") /* #layout: margin */',

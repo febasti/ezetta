@@ -1,6 +1,7 @@
 import type { SyntaxNodeRef, Tree } from '@lezer/common'
 import { parseArgs, skipGroup } from '../typst/args'
 import { citationGroups, groupExtent, scanCitations } from '../typst/citations'
+import { scanFigureGrids } from '../typst/figures'
 import { originalOf, scanQuotes } from '../typst/quotes'
 import { smartQuotes } from '../typst/smartQuotes'
 import type { SmartMark } from '../typst/smartQuotes'
@@ -119,6 +120,8 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
   // A table the editor draws as a grid: its cells and its caption are text of their own, and
   // everything between them (the calls, the arguments, the brackets) is markup.
   const tables = new Map<number, Table>(scanTables(tree, doc).map((table) => [table.from, table]))
+  // A grid of figures, by where its arguments start: the captions in its cells are text of their own.
+  const grids = new Map(scanFigureGrids(tree, doc).map((grid) => [grid.inner.open, grid]))
   /**
    * Text of its own inside a call: the pieces are read like any text, each as a stream of its
    * own, and everything between them (the call, its arguments, the brackets) is markup.
@@ -190,6 +193,14 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
       return undefined
     }
     if (name === 'Args' && base === 0) {
+      const grid = grids.get(from)
+      if (grid) {
+        const captions = grid.cells.flatMap(({ figure }) =>
+          figure.caption ? [{ from: figure.caption.from, to: figure.caption.to }] : [],
+        )
+        claimPieces(from, to, captions)
+        return false
+      }
       // The arguments of a figure are markup but for its caption, which is text of its own.
       const fn = ref.node.parent?.getChild('FuncName')
       const caption = fn && doc.slice(fn.from, fn.to) === 'figure' ? captionIn(from, to) : null

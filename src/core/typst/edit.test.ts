@@ -9,6 +9,7 @@ import {
   insertFigure,
   insertFormula,
   insertDivider,
+  insertFigureGrid,
   insertTable,
   insertFootnote,
   linkAt,
@@ -641,6 +642,18 @@ describe('insertDivider', () => {
   it('does nothing in code, math, raw text or a comment', () => {
     for (const source of ['$x |+ y$', '`co|de`', '/* No|tiz */'])
       expect(insertDivider(parse(source)).changes).toEqual([])
+  })
+})
+
+describe('insertFigureGrid', () => {
+  it('puts a grid of empty frames in a paragraph of its own, and does nothing in code', () => {
+    const input = parse('Erster Absatz.\n\nZweiter.|')
+    const out = applyChanges(input.doc, insertFigureGrid(input, { rows: 2, columns: 3 }))
+    expect(out).toMatch(
+      /^Erster Absatz\.\n\nZweiter\.\n\n#grid\(\n {2}columns: 3,\n(?: {2}\[#figure\(rect\(width: 100%, height: 3cm\), caption: \[\]\) <fig-[a-z0-9]{6}>\],\n){6}\)$/,
+    )
+    const code = parse('`co|de`')
+    expect(insertFigureGrid(code, { rows: 1, columns: 2 }).changes).toEqual([])
   })
 })
 

@@ -567,6 +567,63 @@ describe('with Pandoc', () => {
     expect(styled).toContain('Definition: Die befragten Personen.')
   })
 
+  /** The project with a sheet of figures side by side and of one figure in parts. */
+  async function withGrids(): Promise<{ root: string; session: ProjectSession; target: string }> {
+    const { root, target } = await project()
+    const cell = (caption: string, label: string): string =>
+      `  [#figure(image("assets/bild.png"), caption: [${caption}]) <${label}>],`
+    await writeFile(
+      join(root, 'content', 'methoden', 'raster.typ'),
+      [
+        'Siehe @fig-links, @fig-teile und @fig-teil-b.',
+        '',
+        '#grid(',
+        '  columns: 2,',
+        cell('Links', 'fig-links'),
+        cell('Rechts', 'fig-rechts'),
+        ')',
+        '',
+        '#figure(caption: [Zwei Ansichten])[#grid(',
+        '  columns: 2,',
+        cell('Von vorn', 'fig-teil-a'),
+        cell('', 'fig-teil-b'),
+        ')] <fig-teile> /* #layout: page-width */',
+      ].join('\n'),
+    )
+    return { root, session: await open(root), target }
+  }
+
+  it('writes figures side by side one after another, and a figure in parts with its letters', async ({
+    skip,
+  }) => {
+    if (!pandoc || typst === 'typst') skip()
+    const { root, session, target } = await withGrids()
+    const result = await exporter(session, root, target).run(REQUEST)
+    expect(result.ok, result.message).toBe(true)
+    expect(result.problems).toEqual([])
+    const { text, body } = readBack(target)
+    expect(text).toContain('Siehe Abbildung\u00A03, Abbildung\u00A05 und Abbildung\u00A05b.')
+    expect(body).toContain('Abbildung\u00A03: Links')
+    expect(body).toContain('Abbildung\u00A04: Rechts')
+    expect(body).toContain('Abbildung\u00A05: Zwei Ansichten')
+    expect(body).toContain('(a) Von vorn')
+    expect(body).toContain('(b)')
+
+    // LaTeX letters the parts itself: figures in a figure, each with its label.
+    const file = target.replace(/\.docx$/, '.tex')
+    const latex = await exporter(session, root, file).run({ ...REQUEST, format: 'latex' })
+    expect(latex.ok, latex.message).toBe(true)
+    const tex = (await readFile(file, 'utf8')).replace(/\s+/g, ' ')
+    expect(tex).toContain(
+      'Siehe Abbildung~\\ref{fig-links}, Abbildung~\\ref{fig-teile} und Abbildung~\\ref{fig-teil-b}.',
+    )
+    expect(tex).toMatch(/\\caption\{Links\}\\label\{fig-links\} \\end\{figure\}/)
+    expect(tex).toMatch(
+      /\\begin\{subfigure\}[^]*\\caption\{Von vorn\}\\label\{fig-teil-a\} \\end\{subfigure\}[^]*\\caption\{\}\\label\{fig-teil-b\} \\end\{subfigure\} \\caption\{Zwei Ansichten\}\\label\{fig-teile\}/,
+    )
+    expect(tex).toContain('\\usepackage{subcaption}')
+  })
+
   it('exports HTML as one file that holds its images and its formulas', async ({ skip }) => {
     if (!pandoc || typst === 'typst') skip()
     const { text, files, folder } = await exported('html')

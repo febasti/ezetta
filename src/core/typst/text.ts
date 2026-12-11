@@ -2,7 +2,7 @@ import type { SheetStats } from '../project/tree'
 import { scanAnnotations, toAnnotationTuple } from './annotations'
 import { scanFootnotes, summarizeFootnotes } from './footnotes'
 import { citationOverview } from './citations'
-import { scanFigures } from './figures'
+import { scanFigureGrids, scanFigures } from './figures'
 import { scanTables } from './tables'
 import { scanTargets, toTuple } from './targets'
 import { parseTypst } from './parser'
@@ -74,6 +74,7 @@ export function analyzeSheet(text: string): SheetStats {
   const preview = sheetPreview(tree, text)
   const summary = summarizeFootnotes(scanFootnotes(tree, text))
   const figures = scanFigures(tree, text)
+  const grids = scanFigureGrids(tree, text)
   const tables = scanTables(tree, text)
   const cited = citationOverview(text, tree)
   return {
@@ -86,12 +87,13 @@ export function analyzeSheet(text: string): SheetStats {
     preview: preview.lines,
     footnotes: summary.count,
     footnotesAfterChapter: summary.afterLastChapter,
-    figures: figures.filter((f) => f.numbered).length,
+    figures:
+      figures.filter((f) => f.numbered).length + grids.filter((g) => g.group?.numbered).length,
     tables: tables.filter((t) => t.numbered).length,
     citations: cited.works,
     missingCitations: cited.missing,
     citationChecks: cited.checks,
-    targets: scanTargets(tree, text, { figures, tables }).map(toTuple),
+    targets: scanTargets(tree, text, { figures, grids, tables }).map(toTuple),
     annotations: scanAnnotations(tree, text).map(toAnnotationTuple),
   }
 }

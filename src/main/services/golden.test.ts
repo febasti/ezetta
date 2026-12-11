@@ -178,6 +178,28 @@ const TABELLEN = [
   `${LONG}`,
 ].join('\n')
 
+/** A sheet with figures side by side and with a figure in parts, which stands as `layout` says. */
+const GRIDS = (layout: string): string =>
+  [
+    '= Zusatz',
+    '',
+    'Siehe @fig-links, @fig-teile und @fig-teil-b.',
+    '',
+    '#grid(',
+    '  columns: 2,',
+    '  [#figure(image("assets/bild.png"), caption: [Links]) <fig-links>],',
+    '  [#figure(image("assets/bild.png"), caption: [Rechts, mit einer Beschriftung über mehr als eine Zeile hinweg]) <fig-rechts>],',
+    ')',
+    '',
+    '#figure(caption: [Eine Abbildung in drei Teilen])[#grid(',
+    '  columns: (2fr, 1fr, 1fr),',
+    '  [#figure(image("assets/bild.png"), caption: [Der breite Teil]) <fig-teil-a>],',
+    '  [#figure(image("assets/bild.png"), caption: []) <fig-teil-b>],',
+    '  [#image("assets/bild.png")],',
+    `)] <fig-teile> /* #layout: ${layout} */`,
+    '',
+  ].join('\n')
+
 const VARIANTS: {
   name: string
   template: string
@@ -1054,6 +1076,22 @@ const VARIANTS: {
       figure: { align: 'right', frame_width: '1pt', frame_distance: '10pt' },
       figure_caption: { caption_fit: true },
     },
+  },
+  // Grids of figures: side by side, each with its number, and one figure in parts with letters,
+  // a part without words and a reference to it.
+  {
+    name: 'monographie-raster',
+    template: 'monographie',
+    options: {},
+    extraSheets: { 'zusatz/zusatz.typ': GRIDS('text-width') },
+  },
+  // Over the text and the notes' column, with a gap of the template's own.
+  {
+    name: 'tufte-raster',
+    template: 'tufte',
+    options: {},
+    extraSheets: { 'zusatz/zusatz.typ': GRIDS('text-and-margin') },
+    sets: { figure: { grid_gap: '2em' } },
   },
   {
     name: 'zeitschrift-bildunterschrift',

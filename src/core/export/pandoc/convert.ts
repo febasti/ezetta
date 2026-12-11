@@ -14,8 +14,8 @@ import { scanComments } from '../../typst/comments'
 import type { Comment } from '../../typst/comments'
 import { isDivider } from '../../typst/dividers'
 import { lineStartOf } from '../../typst/edit'
-import { scanFigures } from '../../typst/figures'
-import type { Figure } from '../../typst/figures'
+import { scanFigureGrids, scanFigures } from '../../typst/figures'
+import type { Figure, FigureGrid } from '../../typst/figures'
 import { scanFormulas } from '../../typst/math'
 import type { Formula } from '../../typst/math'
 import { parseTypst } from '../../typst/parser'
@@ -26,7 +26,7 @@ import type { SmartMark } from '../../typst/smartQuotes'
 import type { Quote } from '../../typst/quotes'
 import { rowKind, scanTables, spanGrid } from '../../typst/tables'
 import type { Table } from '../../typst/tables'
-import { referenceText, scanCrossRefs } from '../../typst/targets'
+import { partLetter, referenceText, scanCrossRefs } from '../../typst/targets'
 import type { CrossRef, NumberedTarget, Supplements } from '../../typst/targets'
 import {
   LINE_BREAK,
@@ -207,6 +207,7 @@ function joinCited(before: Inline[], cited: readonly Inline[]): void {
 export class SheetConverter {
   private readonly tree: Tree
   private readonly figures: Map<number, Figure>
+  private readonly grids: Map<number, FigureGrid>
   private readonly tables: Map<number, Table>
   private readonly quotes: Map<number, Quote>
   private readonly formulas: Map<number, Formula>
@@ -238,6 +239,7 @@ export class SheetConverter {
     const tree = parseTypst(text)
     this.tree = tree
     this.figures = byStart(scanFigures(tree, text))
+    this.grids = byStart(scanFigureGrids(tree, text))
     this.tables = byStart(scanTables(tree, text))
     this.quotes = byStart(scanQuotes(tree, text))
     this.formulas = byStart(scanFormulas(tree, text))
@@ -449,6 +451,8 @@ export class SheetConverter {
     if (isDivider(node, this.read)) return [{ t: 'HorizontalRule' }]
     const quote = this.quotes.get(node.from)
     if (quote?.block) return this.blockQuote(node, quote)
+    const grid = this.grids.get(node.from)
+    if (grid) return this.grid(grid)
     const figure = this.figures.get(node.from)
     if (figure && figure.kind !== 'inline') return this.figure(figure)
     const table = this.tables.get(node.from)
@@ -621,8 +625,8 @@ export class SheetConverter {
     ]
   }
 
-  private figure(figure: Figure): Block[] {
-    const number = figure.numbered ? this.numbers.get(figure.from)?.number : undefined
+  /** The picture of a figure, or null for one that has none (which is said, if it should have one). */
+  private picture(figure: Figure, sized = true): Inline | null {
     const source = figure.empty ? null : this.shared.image(figure.path)
     if (!figure.empty && source === null)
       this.shared.problems.push({
@@ -632,12 +636,52 @@ export class SheetConverter {
         path: figure.path,
       })
     const size: [string, string][] = []
-    const width = dimension(figure.width)
-    const height = dimension(figure.height)
+    const width = sized ? dimension(figure.width) : null
+    const height = sized ? dimension(figure.height) : null
     if (width) size.push(['width', width])
     if (height && !height.endsWith('%')) size.push(['height', height])
-    const picture =
-      source === null ? null : image(attr('', [], size), words(figure.alt ?? ''), source)
+    return source === null ? null : image(attr('', [], size), words(figure.alt ?? ''), source)
+  }
+
+  /**
+   * A grid of figures. Side by side they are figures one after another, each with its number: the
+   * formats have no columns for them. With a caption of the whole they are one figure that holds
+   * its parts, each a figure with its letter.
+   */
+  private grid(grid: FigureGrid): Block[] {
+    const whole = grid.group?.numbered ? grid.group : null
+    if (!whole) return grid.cells.flatMap(({ figure }) => this.figure(figure))
+    const atFigure = this.shared.captions === 'plain'
+    const parts = grid.cells.flatMap(({ figure }): Block[] => {
+      const picture = this.picture(figure, false)
+      if (!picture) return []
+      const letter = atFigure
+        ? []
+        : [span(attr(figure.label ?? ''), [str(`(${partLetter((figure.part ?? 0) + 1)})`)])]
+      const said = figure.caption
+        ? tidy(this.child(figure.caption.from, figure.caption.to).inlines())
+        : []
+      const caption = [...letter, ...(letter.length > 0 && said.length > 0 ? [SPACE] : []), ...said]
+      const id = atFigure ? (figure.label ?? '') : ''
+      return [
+        {
+          t: 'Figure',
+          c: [attr(id), [null, caption.length > 0 ? [plain(caption)] : []], [plain([picture])]],
+        },
+      ]
+    })
+    const caption = [
+      ...this.captionLabel('fig', whole.label, this.numbers.get(grid.from)?.number),
+      ...tidy(this.child(whole.caption.from, whole.caption.to).inlines()),
+    ]
+    if (parts.length === 0) return styledAs(this.shared.styles, 'Image Caption', [para(caption)])
+    const id = atFigure ? (whole.label ?? '') : ''
+    return [{ t: 'Figure', c: [attr(id), [null, [plain(caption)]], parts] }]
+  }
+
+  private figure(figure: Figure): Block[] {
+    const number = figure.numbered ? this.numbers.get(figure.from)?.number : undefined
+    const picture = this.picture(figure)
     if (!figure.numbered || !figure.caption) return picture ? [para([picture])] : []
     const caption = [
       ...this.captionLabel('fig', figure.label, number),

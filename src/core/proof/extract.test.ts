@@ -162,6 +162,26 @@ describe('proofUnits', () => {
     ])
   })
 
+  it('reads the captions in a grid of figures, and the caption of the whole', () => {
+    const doc = [
+      '#figure(caption: [Zwei _Ansichten_ des Ortes])[#grid(',
+      '  columns: 2,',
+      '  [#figure(image("assets/a.png"), caption: [Von vorn]) <fig-a>],',
+      '  [#figure(image("assets/b.png"), caption: []) <fig-b>],',
+      '  [#image("assets/c.png")],',
+      ')] <fig-ab>',
+      '',
+      'Ein Satz danach.',
+    ].join('\n')
+    const found = units(doc)
+    for (const unit of found) expect(source(unit)).toBe(doc.slice(unit.from, unit.to))
+    expect(found.map((unit) => [read(unit), unit.fragment])).toEqual([
+      ['Zwei Ansichten des Ortes', true],
+      ['Von vorn', true],
+      ['Ein Satz danach.', false],
+    ])
+  })
+
   it('gives no unit to a text that has no prose', () => {
     expect(units('\n\n#pagebreak()\n\n// nur Kommentar\n')).toEqual([])
   })

@@ -792,7 +792,11 @@
   show figure.caption: it => {
     let c = if it.kind == table { tc } else if it.kind == raw { lc } else { fc }
     set text(..text-args(c))
-    let caption = if it.kind == image or it.kind == table or it.kind == raw { with-label(it, c) } else { it }
+    // A part of a figure (in a grid of figures): its letter, then its words, or the letter alone.
+    let caption = if it.kind == "ezetta-part" {
+      text(..label-args(c), context it.counter.display(it.numbering))
+      if it.body != [] { [ ]; it.body }
+    } else if it.kind == image or it.kind == table or it.kind == raw { with-label(it, c) } else { it }
     spaced(c.line_height, if c.align != none { set align(align-of(c.align)); caption } else { caption })
   }
   // A caption may be limited to the width of what it belongs to. A width in percent is of the space there is.
@@ -843,6 +847,11 @@
   let fg = style.figure
   let image-align = align-of(fg.align)
   show figure.where(kind: image): set align(image-align)
+  // A part of a figure is a figure of a kind of its own: counted by letters within its figure, not
+  // listed, its caption where the figures have theirs.
+  let part-kind = "ezetta-part"
+  show figure.where(kind: part-kind): set figure.caption(position: caption-side(fc))
+  show figure.where(kind: part-kind): set figure(gap: fc.caption_gap) if fc.caption_gap != none
   let framed = fg.frame_width != none and fg.frame_width != 0pt
   let in-line = state("ezetta-in-line", false)
   let not-apart(it) = { in-line.update(true); it; in-line.update(false) }
@@ -926,9 +935,105 @@
       box(image(img.source, width: w, height: h)),
     ))
   }
+  // A grid of figures. The export puts every one into the marker, with the role "standard" where
+  // its sheet names none. Without a caption of the whole its cells are figures side by side, each
+  // with its own number; in a figure with a caption of the whole they are the parts of that figure,
+  // lettered (a), (b), with a caption of their own or without, and a reference to one prints the
+  // figure's number and the letter. The grid is made again for the width its role gives it: the
+  // columns share that width as the sheet says (equally, or by `fr` shares), the pictures fill
+  // their cells, and in a row they stand on one line, so that the captions start on one line.
+  // A grid takes the roles text-width, text-and-margin, page-width and own-page, and is a standard
+  // one in the two others. Too high for its role, it is set in the next smaller one, and at last
+  // made narrower until the page holds it. A standard grid does what the template's figures do: in
+  // a template that floats its figures over all the columns it is as wide as the text and floats.
+  let placed-grid(spec, fig, lattice) = {
+    // Only with a caption of the whole that has words (the export takes the number from any other).
+    let group = fig != none and fig.at("numbering", default: "1") != none
+    let gap = (if fg.grid_gap == none { 1em } else { fg.grid_gap }).to-absolute()
+    let asked = spec.role
+    let role = if asked in ("margin", "full-page") { "standard" } else { asked }
+    if role == "text-and-margin" and not notes-in-margin { role = "text-width" }
+    let column = (whole-width - (cols - 1) * column-gap) / cols
+    let tracks = lattice.columns
+    let shares = if type(tracks) != array { none } else if tracks.all(t => t == auto) { tracks.map(_ => 1.0) } else if tracks.all(t => type(t) == fraction) { tracks.map(t => t / 1fr) } else { none }
+    // Typst holds every child of a grid as a cell. A grid with lines, a header or merged cells is
+    // not one of figures: it stays as the sheet has it.
+    let plain = lattice.children.all(c => c.func() == grid.cell and c.at("colspan", default: 1) == 1 and c.at("rowspan", default: 1) == 1)
+    if shares == none or shares.len() == 0 or not plain { return spec.body }
+    let cells = lattice.children.map(c => c.body)
+    let n = shares.len()
+    let figure-in(cell) = element-in(cell, figure)
+    let picture-in(cell) = { let f = figure-in(cell); element-in(if f != none { f.body } else { cell }, image) }
+    let lettered = (kind: part-kind, numbering: "(a)", supplement: none, outlined: false)
+    let made(width) = {
+      let inner = width - (n - 1) * gap
+      let widths = shares.map(s => inner * (s / shares.sum()))
+      let out = ()
+      for (i, cell) in cells.enumerate() {
+        let c = calc.rem(i, n)
+        let row = cells.slice(i - c, calc.min(cells.len(), i - c + n))
+        // The pictures of a row are set in boxes of one height, each at the bottom of its own.
+        let heights = row.enumerate().map(((j, other)) => {
+          let im = picture-in(other)
+          if im == none { 0pt } else { let natural = measure(image(im.source)); widths.at(j) * (natural.height / natural.width) }
+        })
+        let im = picture-in(cell)
+        let f = figure-in(cell)
+        if im == none {
+          // A figure without a picture yet is a part all the same; anything else stays what it is.
+          out.push(if group and f != none { remade(f, f.body, ..lettered) } else { cell })
+          continue
+        }
+        let body = block(width: widths.at(c), height: calc.max(..heights), spacing: 0pt, align(bottom, sized(im, width: widths.at(c))))
+        out.push(if group {
+          if f == none {
+            // A picture by itself: a part without words. A label behind it is the part's.
+            let name = im.at("label", default: none)
+            [#figure(body, caption: [], ..lettered)#name]
+          } else { remade(f, body, ..lettered, ..(if f.at("caption", default: none) == none { (caption: []) } else { (:) })) }
+        } else if f == none { figure(body, kind: image, numbering: none, outlined: false) } else { remade(f, body, kind: image) })
+      }
+      grid(columns: widths, column-gutter: gap, row-gutter: gap, align: top + center, ..out)
+    }
+    let spans = cols > 1 and fg.span_columns
+    let width-of(r) = if r == "page-width" { page-width } else if r == "text-and-margin" { whole-width + notes } else if r in ("text-width", "own-page") or spans { whole-width } else { column }
+    // The grid in its width, with the mark at its corner (what was asked, what was done, how wide).
+    let lattice-of(w, r) = block(width: w, spacing: 0pt, {
+      place(top + left, [#metadata((asked: asked, done: r, grid: true, width: w)) <ezetta-role>])
+      made(w)
+    })
+    let whole(w, r, wrap: body => body, ..more) = if group {
+      remade(fig, { counter(figure.where(kind: part-kind)).update(0); wrap(lattice-of(w, r)) }, kind: image, ..more.named())
+    } else { block(width: 100%, above: fg.above, below: fg.below, align(center, wrap(lattice-of(w, r)))) }
+    let limit = area-height - 2em.to-absolute()
+    let height(w, r) = measure(whole(w, r), width: width-of(r)).height
+    if role == "page-width" and height(page-width, role) > limit { role = if notes-in-margin { "text-and-margin" } else { "text-width" } }
+    if role == "text-and-margin" and height(width-of(role), role) > limit { role = "text-width" }
+    if role == "text-width" and height(width-of(role), role) > limit { role = "standard" }
+    let w = width-of(role)
+    let (h, tries) = (height(w, role), 0)
+    while h > limit and tries < 6 { w = w * (limit / h) * 0.97; h = height(w, role); tries += 1 }
+    let over-columns = if cols > 1 { (placement: auto, scope: "parent") } else { (:) }
+    let floated(body) = if cols > 1 { place(auto, float: true, scope: "parent", body) } else { body }
+    if role == "standard" { if group or not spans { whole(w, role) } else { floated(whole(w, role)) } }
+    else if role == "text-width" { if group { whole(w, role, ..over-columns) } else { floated(whole(w, role)) } }
+    else if role == "text-and-margin" { marginalia.wideblock(whole(w, role)) }
+    else if role == "page-width" {
+      // The pictures reach the paper's edges; the parts' captions keep the gap's distance from them.
+      let edges(body) = {
+        let wide = to-paper-edges({ show figure.caption: cap => pad(x: gap, cap); body })
+        if notes-in-margin { marginalia.wideblock(wide) } else { wide }
+      }
+      if group { whole(w, role, wrap: edges, ..over-columns) } else { floated(whole(w, role, wrap: edges)) }
+    } else if role == "own-page" {
+      place(top + center, float: true, clearance: 0pt, ..(if cols > 1 { (scope: "parent") } else { (:) }), block(width: 100%, height: area-height, align(center + horizon, whole(w, role))))
+    }
+  }
   let placed(spec) = context {
     let img = element-in(spec.body, image)
     let fig = element-in(spec.body, figure)
+    let lattice = element-in(if fig != none { fig.body } else { spec.body }, grid)
+    if lattice != none { return placed-grid(spec, fig, lattice) }
     // A picture by itself is set as a figure without a caption and without a number.
     if fig == none and img != none { fig = figure(img, numbering: none, outlined: false, kind: image) }
     if fig == none { return spec.body }
@@ -1334,6 +1439,23 @@
   }
   // A reference to a figure, a table or a formula is set as the references are; a citation is not.
   show ref: it => {
+    // A reference to a part of a figure: the figure's word and number, then the part's letter.
+    if it.element != none and it.element.func() == figure and it.element.kind == "ezetta-part" {
+      let part = it.element
+      let r = style.references
+      return context {
+        let whole = query(figure.where(kind: image).before(part.location())).last()
+        set text(..text-args(r))
+        let shown = link(part.location(), {
+          whole.supplement
+          sym.space.nobreak
+          numbering(whole.numbering, ..counter(figure.where(kind: image)).at(whole.location()))
+          numbering("a", ..counter(figure.where(kind: "ezetta-part")).at(part.location()))
+        })
+        let shown = if r.fill != none { highlight(fill: r.fill, shown) } else { shown }
+        if r.underline { underline(shown) } else { shown }
+      }
+    }
     if it.element == none {
       return if cited != none and str(it.target) in stray-keys { stray(str(it.target)) } else { it }
     }

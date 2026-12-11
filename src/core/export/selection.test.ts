@@ -71,6 +71,13 @@ describe('skippedBy', () => {
     expect(first.headings).toEqual([1])
   })
 
+  it('counts a figure in parts once: its parts have letters', () => {
+    const sheet =
+      '#figure(caption: [Beide])[#grid(columns: 2, [#figure(image("a.png"), caption: [A]) <fig-a>], [#image("b.png")])] <fig-ab>\n\n' +
+      '#grid(columns: 2, [#figure(image("a.png"), caption: [C]) <fig-c>], [#figure(image("b.png"), caption: [D]) <fig-d>])\n'
+    expect(skippedBy(sheet, sheet, NOTHING_SKIPPED).figures).toBe(3)
+  })
+
   it('tells when nothing was left out', () => {
     expect(isNothing(NOTHING_SKIPPED)).toBe(true)
     expect(isNothing(skippedBy('Nur Text.', 'Nur Text.', NOTHING_SKIPPED))).toBe(true)

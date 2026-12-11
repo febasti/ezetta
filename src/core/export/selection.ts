@@ -1,6 +1,6 @@
 import { scanFootnotes } from '../typst/footnotes'
 import { parseTypst } from '../typst/parser'
-import { numberTargets, referenceText, scanTargets } from '../typst/targets'
+import { isPart, numberTargets, referenceText, scanTargets } from '../typst/targets'
 import type { NumberedTarget, Supplements } from '../typst/targets'
 import type { HeadingNumbering } from './numbering'
 import { escapeContent } from './preprocess'
@@ -72,7 +72,7 @@ export function skippedBy(text: string, prepared: string, before: Skipped): Skip
   const out: Skipped = { ...before, headings: [...before.headings] }
   for (const target of scanTargets(parseTypst(text), text)) {
     if (target.kind === 'sec') out.headings.push(Math.max(1, target.level))
-    else if (target.kind === 'fig') out.figures += 1
+    else if (target.kind === 'fig') out.figures += isPart(target) ? 0 : 1
     else if (target.kind === 'tbl') out.tables += 1
     else if (target.kind === 'eq') out.equations += 1
     else out.listings += 1

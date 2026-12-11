@@ -1,6 +1,7 @@
 import { escapeMarkup } from './paste'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { balanced, typstString } from './args'
+import { newGridSource } from './figureGrids'
 import { figureSource, newFigureId } from './figures'
 import { newId } from './ids'
 import { formulaSource } from './math'
@@ -1152,6 +1153,18 @@ export function insertTable(
   const columns = Math.max(1, Math.min(options.columns, 30))
   const label = newId('tbl', input.doc, options.random)
   return insertBlock(input, `${tableSource(newTable(rows, columns, label))} <${label}>`)
+}
+
+/**
+ * Inserts a grid of figures of `rows` by `columns` frames, each to choose a picture in, as a
+ * paragraph of its own. The caret ends up after it. Does nothing in code, math, raw text, or comments.
+ */
+export function insertFigureGrid(
+  input: EditInput,
+  options: { rows: number; columns: number; random?: () => number },
+): EditResult {
+  if (insideOpaque(input.tree, input.to)) return noChange(input)
+  return insertBlock(input, newGridSource(input.doc, options.rows, options.columns, options.random))
 }
 
 /**

@@ -7,7 +7,7 @@ import { CITE_LABEL, CITED_LABEL, noteLabel } from '../cite/marks'
 import { citationOverview } from '../typst/citations'
 import { DIVIDER_MARKER, scanDividers } from '../typst/dividers'
 import { layoutOf, placedMarker } from '../typst/figureLayout'
-import { scanFigures } from '../typst/figures'
+import { scanFigureGrids, scanFigures } from '../typst/figures'
 import { originalOf, scanQuotes } from '../typst/quotes'
 import { parseTypst } from '../typst/parser'
 import { scanCrossRefs } from '../typst/targets'
@@ -26,7 +26,8 @@ import { scanCrossRefs } from '../typst/targets'
  *  - A divider (`#divider()`) is not a function Typst knows: it becomes a marker the template draws.
  *  - A figure with a role (the comment behind it says where it stands, `figureLayout.ts`) is put
  *    into a marker that the template sets. Only a figure, or a picture by itself, that stands on
- *    lines of its own: beside text it is set as any other.
+ *    lines of its own: beside text it is set as any other. A grid of figures is put into the marker
+ *    in every case, with the role "standard" where it has none: the template makes the grid.
  *  - A figure (a picture, a table, a listing) whose caption has no words is not numbered and prints
  *    no caption: it gets `numbering: none`, in place of its empty caption if it has one. A reference
  *    to it has nothing to name: it is listed as a problem and printed as its label with a question
@@ -241,30 +242,40 @@ export function preprocessSheet(
   }
 
   // A figure of any kind whose caption has no words: not numbered, and without the empty caption.
+  // `open` and `close` are the parentheses of its arguments.
+  const unnumber = (open: number, close: number): void => {
+    const args = parseArgs(text, open, close)
+    if (args.some((arg) => arg.name === 'numbering')) return
+    const caption = args.find((arg) => arg.name === 'caption')
+    if (!caption) edits.push({ from: open + 1, to: open + 1, insert: 'numbering: none, ' })
+    else if (
+      text[caption.valueFrom] === '[' &&
+      text[caption.valueTo - 1] === ']' &&
+      !hasWords(text.slice(caption.valueFrom + 1, caption.valueTo - 1))
+    )
+      edits.push({
+        from: caption.from,
+        to: caption.to,
+        insert: `numbering: none${breaksIn(text.slice(caption.from, caption.to))}`,
+      })
+  }
   parsed.iterate({
     enter: (ref) => {
       if (ref.name !== 'Expression') return undefined
       const name = ref.node.getChild('FuncName')
       const argsNode = ref.node.getChild('Args')
       if (!name || !argsNode || text.slice(name.from, name.to) !== 'figure') return undefined
-      const args = parseArgs(text, argsNode.from, argsNode.to - 1)
-      if (args.some((arg) => arg.name === 'numbering')) return undefined
-      const caption = args.find((arg) => arg.name === 'caption')
-      if (!caption)
-        edits.push({ from: argsNode.from + 1, to: argsNode.from + 1, insert: 'numbering: none, ' })
-      else if (
-        text[caption.valueFrom] === '[' &&
-        text[caption.valueTo - 1] === ']' &&
-        !hasWords(text.slice(caption.valueFrom + 1, caption.valueTo - 1))
-      )
-        edits.push({
-          from: caption.from,
-          to: caption.to,
-          insert: `numbering: none${breaksIn(text.slice(caption.from, caption.to))}`,
-        })
+      unnumber(argsNode.from, argsNode.to - 1)
       return undefined
     },
   })
+  // The figures in the cells of a grid, which the tree does not read into. A part of a figure
+  // (in a grid with a caption of the whole) has its letter with a caption or without one.
+  const grids = scanFigureGrids(parsed, text)
+  for (const grid of grids)
+    for (const { figure } of grid.cells)
+      if (figure.kind === 'figure' && figure.part === null)
+        unnumber(text.indexOf('(', figure.from), figure.to - 1)
 
   if (!options.standard)
     for (const divider of scanDividers(parsed, text))
@@ -272,10 +283,19 @@ export function preprocessSheet(
 
   // A figure with a role: the marker opens before it and closes behind its label, so a reference
   // still finds the figure. The comment stays where it is, behind the marker.
-  if (!options.standard)
+  if (!options.standard) {
+    // A grid of figures is made by the template, with a role or without one.
+    for (const grid of grids) {
+      const { open, close } = placedMarker(grid.layout)
+      const { labelEnd } = layoutOf(text, grid.to)
+      edits.push({ from: grid.from, to: grid.from, insert: open })
+      edits.push({ from: labelEnd, to: labelEnd, insert: close })
+    }
+    const inGrid = new Set(grids.map((grid) => grid.from))
     parsed.iterate({
       enter: (ref) => {
         if (ref.name !== 'Expression') return undefined
+        if (inGrid.has(ref.from)) return false
         const name = ref.node.getChild('FuncName')
         const called = name ? text.slice(name.from, name.to) : ''
         if (called !== 'figure' && called !== 'image') return undefined
@@ -293,6 +313,7 @@ export function preprocessSheet(
         return false
       },
     })
+  }
 
   // A translation belongs to the block quote right before it, which the template sets it with; one
   // with no such quote loses its label and prints as the block quote it is.
