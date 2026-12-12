@@ -34,7 +34,15 @@ else
     echo "LanguageTool $LANGUAGETOOL_VERSION does not match its checksum." >&2
     exit 1
   fi
-  unzip -q .dev/languagetool.zip -d .dev/languagetool
+  # Git Bash on a Windows runner has no unzip: Windows' own tar (bsdtar) reads a zip, as the tar
+  # of macOS does. GNU tar, Git Bash's own, does not.
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q .dev/languagetool.zip -d .dev/languagetool
+  elif [ -x /c/Windows/System32/tar.exe ]; then
+    /c/Windows/System32/tar.exe -xf .dev/languagetool.zip -C .dev/languagetool
+  else
+    tar -xf .dev/languagetool.zip -C .dev/languagetool
+  fi
   rm .dev/languagetool.zip
 fi
 
