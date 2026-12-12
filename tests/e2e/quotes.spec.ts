@@ -2,7 +2,15 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, TO_END, SELECT_WORD_LEFT } from './helpers'
+import {
+  createSandbox,
+  launch,
+  launchAt,
+  MOD,
+  openSheet,
+  TO_END,
+  SELECT_WORD_LEFT,
+} from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -34,8 +42,18 @@ test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
 const read = () => readFile(join(sandbox.projectDir, SHEET), 'utf8')
 
+/**
+ * Starts the app on the sheet as the test wrote it. A project is opened with its quotes of an earlier
+ * version (`#quote[…]`) written as quotation marks, so the sheet is written again once the project
+ * is open, as a file comes that another computer still writes in the old form: the editor still
+ * reads and draws such quotes.
+ */
 async function open() {
-  return launchAt(sandbox, 'methoden/design.typ')
+  const written = await read()
+  const opened = await launch(sandbox)
+  await writeFile(join(sandbox.projectDir, SHEET), written)
+  await openSheet(opened.page)
+  return opened
 }
 
 const line = (page: Page, text: string) => page.locator('.cm-content .cm-line', { hasText: text })
@@ -52,6 +70,20 @@ test('draws the quotation marks of the project language and never shows the synt
     // The marks are decoration: the file has none.
     const source = await read()
     expect(source).not.toMatch(/[„“‚‘]/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a project is opened with its old quotes written as the quotation marks they printed', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    await expect(line(page, 'Er sagte')).toHaveText('Er sagte „Hallo ‚innen‘ Welt“ dort.')
+    const text = await read()
+    expect(text).toContain(`Er sagte "Hallo 'innen' Welt" dort.`)
+    expect(text).toContain('Kurz "drei kleine Wörter" hier.')
+    expect(text).toContain('#quote(block: true)[Ein Block.]')
+    expect(text).not.toContain('#quote[')
   } finally {
     await app.close()
   }

@@ -318,6 +318,7 @@
   "history.kind.named": "Version",
   "history.kind.export": "Before the PDF export",
   "history.kind.restore": "Before a restore",
+  "history.kind.quotes": "Before the quotation marks were converted",
   "history.empty": "No versions yet. They are made automatically when something changes: every 10 minutes, and when the project closes.",
   "history.off": "Automatic versions are off. Turn them on so that earlier versions of your sheets are not lost.",
   "history.turnOn": "Turn on",

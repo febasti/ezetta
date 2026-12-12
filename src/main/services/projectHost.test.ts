@@ -319,6 +319,35 @@ describe('ProjectHost', () => {
 describe('ProjectHost versions', () => {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+  it('writes the quotes of an earlier version as quotation marks on opening, after a version', async () => {
+    const sheet = join(projectDir, 'content', 'alt.typ')
+    const old = 'Er sagte #quote[Hallo #quote[du]] und ging.\n'
+    await writeFile(sheet, old)
+    const host = makeHost({ versions: true })
+    await host.pickAndOpen('x')
+    expect(await readFile(sheet, 'utf8')).toBe(`Er sagte "Hallo 'du'" und ging.\n`)
+    // The way back: a version of its own holds the text as it was.
+    const version = (await host.versions()).versions.find((v) => v.kind === 'quotes')!
+    expect((await host.compareVersion(version.id, 'content/alt.typ')).version).toBe(old)
+    // Opened again, there is nothing left to write and no second such version.
+    await host.close()
+    await host.pickAndOpen('x')
+    expect((await host.versions()).versions.filter((v) => v.kind === 'quotes')).toHaveLength(1)
+  })
+
+  it('leaves old quotes as they are while versions are on and none can be taken', async () => {
+    const sheet = join(projectDir, 'content', 'alt.typ')
+    await writeFile(sheet, '#quote[Hallo]\n')
+    const failing = (root: string): ProjectHistory => {
+      const history = new ProjectHistory(root)
+      history.snapshot = () => Promise.reject(new Error('no space'))
+      return history
+    }
+    const host = makeHost({ versions: true, history: failing })
+    await host.pickAndOpen('x')
+    expect(await readFile(sheet, 'utf8')).toBe('#quote[Hallo]\n')
+  })
+
   it('takes a version soon after opening, and when the project is closed', async () => {
     const host = makeHost({ versions: true })
     await host.pickAndOpen('x')

@@ -690,6 +690,7 @@ export class ProjectHost {
       backupErrorPath: null,
       backupElsewhere: 'null',
     }
+    await this.convertOldQuotes(this.open_)
     this.startVersions(this.open_)
     void this.tellConflicts(root)
     this.startBackups(this.open_)
@@ -699,6 +700,36 @@ export class ProjectHost {
       .addRecent({ path: root, title: snapshot.title })
       .catch((cause) => this.deps.log('could not save recent projects', cause))
     return snapshot
+  }
+
+  /**
+   * Quotes of an earlier version (`#quote[…]` in the text) are written as quotation marks when a
+   * project opens, where they print the same; the rest stay as they are, so no quote loses its marks.
+   * A version of the project as it was is taken first, under a kind of its own. While versions are
+   * on and none can be taken, nothing is written: the next opening tries again.
+   */
+  private async convertOldQuotes(open: NonNullable<ProjectHost['open_']>): Promise<void> {
+    const result = await open.session.convertOldQuotes(async () => {
+      if (!open.session.historyEnabled()) return true
+      try {
+        await open.history.snapshot('quotes')
+        return true
+      } catch (cause) {
+        this.deps.log('version failed', cause)
+        return false
+      }
+    })
+    if (!result.ok) {
+      this.deps.log('converting old quotes failed', result.error)
+      return
+    }
+    const { converted, kept, failed, refused } = result.value
+    if (refused) this.deps.log('old quotes left as they are: no version could be taken')
+    if (converted.length > 0)
+      this.deps.log(
+        `old quotes written as quotation marks: ${converted.reduce((sum, sheet) => sum + sheet.count, 0)} in ${converted.length} sheets, ${kept} left as they are`,
+      )
+    for (const path of failed) this.deps.log(`old quotes could not be written in ${path}`)
   }
 
   /**

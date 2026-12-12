@@ -1,7 +1,7 @@
 /** Wire shapes for the versions of a project. They mirror `src/main/services/history.ts`. */
 import { z } from 'zod'
 
-export const versionKindSchema = z.enum(['auto', 'named', 'export', 'restore'])
+export const versionKindSchema = z.enum(['auto', 'named', 'export', 'restore', 'quotes'])
 
 export const versionSchema = z
   .object({

@@ -1794,6 +1794,65 @@ describe('citation styles of the project’s own', () => {
   })
 })
 
+describe('quotes of an earlier version', () => {
+  const OLD = 'Er sagte #quote[Hallo #quote[du] dort] und ging.'
+
+  it('writes them as quotation marks in every sheet, the Titelei’s and the material’s too', async () => {
+    const fs = project()
+    fs.files.set('content/methoden/design.typ', OLD)
+    await fs.writeFileAtomic('titelei/abstract.typ', 'Kurz: #quote[Ja].')
+    await fs.writeFileAtomic('material/alt/notiz.typ', "#quote[Notiz] und #quote['s Haus].")
+    const session = await open(fs)
+    let asked = 0
+    const done = expectOk(
+      await session.convertOldQuotes(() => {
+        asked += 1
+        return Promise.resolve(true)
+      }),
+    )
+    expect(asked).toBe(1)
+    expect(fs.files.get('content/methoden/design.typ')).toBe(`Er sagte "Hallo 'du' dort" und ging.`)
+    expect(fs.files.get('titelei/abstract.typ')).toBe('Kurz: "Ja".')
+    // The one that would not print the same stays as it was, with its marks.
+    expect(fs.files.get('material/alt/notiz.typ')).toBe('"Notiz" und #quote[\'s Haus].')
+    expect(done.converted.map((sheet) => [sheet.path, sheet.count]).sort()).toEqual(
+      [
+        [':titelei/abstract.typ', 1],
+        [':material/alt/notiz.typ', 1],
+        ['methoden/design.typ', 2],
+      ].sort(),
+    )
+    expect(done).toMatchObject({ kept: 1, failed: [], refused: false })
+  })
+
+  it('nests a quote in a block quote with marks as the project prints it', async () => {
+    const fs = project()
+    fs.files.set('project.toml', fs.files.get('project.toml')! + '\n[quotes]\nblock_marks = true\n')
+    fs.files.set('content/methoden/design.typ', '#quote(block: true)[x #quote[y] z]')
+    expectOk(await (await open(fs)).convertOldQuotes(() => Promise.resolve(true)))
+    expect(fs.files.get('content/methoden/design.typ')).toBe(`#quote(block: true)[x 'y' z]`)
+  })
+
+  it('writes nothing when the way back cannot be made, and does not ask without old quotes', async () => {
+    const fs = project()
+    fs.files.set('content/methoden/design.typ', OLD)
+    const session = await open(fs)
+    const done = expectOk(await session.convertOldQuotes(() => Promise.resolve(false)))
+    expect(done).toMatchObject({ converted: [], refused: true })
+    expect(fs.files.get('content/methoden/design.typ')).toBe(OLD)
+
+    let asked = false
+    const clean = await open(project())
+    expectOk(
+      await clean.convertOldQuotes(() => {
+        asked = true
+        return Promise.resolve(true)
+      }),
+    )
+    expect(asked).toBe(false)
+  })
+})
+
 describe('importing a document', () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
   const str = (c: string) => ({ t: 'Str' as const, c })

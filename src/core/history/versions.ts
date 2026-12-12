@@ -9,11 +9,18 @@ import { treePathOf } from '../project/paths'
 /**
  * `auto`: taken by the app while the writer works, and when the project closes. `named`: saved by
  * the writer with a name. `export`: taken before a PDF is made. `restore`: the state before
- * something was brought back, so that restoring can itself be undone.
+ * something was brought back, so that restoring can itself be undone. `quotes`: the project before
+ * the quotes of an earlier version were written as quotation marks (`quoteMigration.ts`).
  */
-export type VersionKind = 'auto' | 'named' | 'export' | 'restore'
+export type VersionKind = 'auto' | 'named' | 'export' | 'restore' | 'quotes'
 
-export const VERSION_KINDS: readonly VersionKind[] = ['auto', 'named', 'export', 'restore']
+export const VERSION_KINDS: readonly VersionKind[] = [
+  'auto',
+  'named',
+  'export',
+  'restore',
+  'quotes',
+]
 
 /** A version is taken at most this often while there are changes. */
 export const AUTO_INTERVAL_MS = 10 * 60 * 1000

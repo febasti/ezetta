@@ -28,6 +28,7 @@ import { citationOverview } from '../typst/citations'
 import type { QuoteStyle } from '../typst/quoteStyle'
 import { bibliographyForTypst } from '../bib/forTypst'
 import { scanFigures } from '../typst/figures'
+import { convertOldQuotes } from '../typst/quoteMigration'
 import { scanTargets } from '../typst/targets'
 import { parseTypst } from '../typst/parser'
 import { assetFileName, ASSETS_DIR, imageTypeOf, MAX_ASSET_BYTES } from './assets'
@@ -640,6 +641,54 @@ export class ProjectSession {
       }
       if (replaced.length > 0) this.revision += 1
       return ok({ replaced, failed, slow: false })
+    })
+  }
+
+  /**
+   * Writes the quotes of an earlier version (`#quote[…]` in the text) as quotation marks in every
+   * sheet, where they print the same (`quoteMigration.ts`). All texts are worked out first; then,
+   * when one changes, `before` is asked once (the version that is the way back) and nothing is
+   * written when it says no. A sheet that cannot be read or written is left as it is.
+   */
+  async convertOldQuotes(before: () => Promise<boolean>): Promise<
+    Outcome<{
+      converted: { path: string; file: string; count: number }[]
+      kept: number
+      failed: string[]
+      refused: boolean
+    }>
+  > {
+    return this.serial(async () => {
+      const converted: { path: string; file: string; count: number }[] = []
+      const failed: string[] = []
+      const changes: { path: string; file: string; text: string; count: number }[] = []
+      let kept = 0
+      const sheets = [...listSheets(this.disk), ...[...this.slotFiles].map(slotPath)]
+      for (const path of sheets) {
+        const file = projectFile(path)
+        let text: string
+        try {
+          text = await this.fs.readFile(file)
+        } catch {
+          continue
+        }
+        const done = convertOldQuotes(text, { blockMarks: this.manifest.quotes.blockMarks })
+        kept += done.kept
+        if (done.converted > 0) changes.push({ path, file, text: done.text, count: done.converted })
+      }
+      if (changes.length === 0) return ok({ converted, kept, failed, refused: false })
+      if (!(await before())) return ok({ converted, kept, failed, refused: true })
+      for (const { path, file, text, count } of changes) {
+        try {
+          await this.fs.writeFileAtomic(file, text)
+          this.remember(path, text)
+          converted.push({ path, file, count })
+        } catch {
+          failed.push(path)
+        }
+      }
+      if (converted.length > 0) this.revision += 1
+      return ok({ converted, kept, failed, refused: false })
     })
   }
 

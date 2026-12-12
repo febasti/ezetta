@@ -318,6 +318,7 @@
   "history.kind.named": "Version",
   "history.kind.export": "Vor dem PDF-Export",
   "history.kind.restore": "Vor einer Wiederherstellung",
+  "history.kind.quotes": "Vor der Umstellung der Anführungszeichen",
   "history.empty": "Noch keine Versionen. Sie entstehen automatisch, sobald sich etwas ändert: alle 10 Minuten und beim Schließen des Projekts.",
   "history.off": "Die automatischen Versionen sind ausgeschaltet. Schalte sie ein, damit frühere Fassungen deiner Blätter nicht verloren gehen.",
   "history.turnOn": "Einschalten",

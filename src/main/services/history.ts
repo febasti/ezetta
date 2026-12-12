@@ -511,8 +511,9 @@ export class ProjectHistory {
         changed += 1
         touch(path)
       }
-    // A version the writer names is kept even when nothing changed since the last one: the name is the point.
-    if (changed === 0 && (kind !== 'named' || head.size === 0)) return null
+    // A version the writer names is kept even when nothing changed since the last one: the name is
+    // the point. So is the one before the quotes were written anew: it is the way back to find.
+    if (changed === 0 && ((kind !== 'named' && kind !== 'quotes') || head.size === 0)) return null
     if (files.size === 0) return null
     const tree = await this.writeTree(files, (dir) => (dirty.has(dir) ? undefined : trees.get(dir)))
     const id = await git.commit({
