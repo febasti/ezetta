@@ -94,14 +94,17 @@ const ADDRESS = /https?:\/\//g
 /**
  * The characters of a run of text that Typst would read as markup, escaped with a backslash so they
  * print as typed: code (`#`), strong and emphasis, math, references and labels, raw text, the
- * no-break space, brackets, the escape itself, comments (`//`, `/*`), and the app's highlight
- * (`::`).
+ * no-break space, brackets, the escape itself, comments (`//`, `/*`), the app's highlight (`::`),
+ * and the shorthands: dashes (`--`, `---`), the soft hyphen (`-?`), the minus sign (`-` before a
+ * digit, after a space or at the start) and the ellipsis (`...`).
  */
 const escapeRun = (text: string): string =>
   text
     .replace(/[\\#*_$@<`~[\]]/g, '\\$&')
     .replace(/\/(?=[/*])/g, '\\/')
     .replace(/::/g, ':\\:')
+    .replace(/-(?=[-?])|(?<=^|\s)-(?=\d)/g, '\\-')
+    .replace(/\.(?=\.\.)/g, '\\.')
 
 /**
  * A text from another program as Typst markup that prints it as it is: what would be markup is

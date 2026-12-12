@@ -71,6 +71,13 @@ const isOpeningBracket = (c: string): boolean => c === '(' || c === '[' || c ===
 const isWhitespace = (c: string): boolean => /\s/u.test(c)
 const isNumeric = (c: string): boolean => /\p{N}/u.test(c)
 const isAlphabetic = (c: string): boolean => /\p{Alphabetic}/u.test(c)
+const isHighSurrogate = (c: string): boolean => c >= '\uD800' && c <= '\uDBFF'
+const isLowSurrogate = (c: string): boolean => c >= '\uDC00' && c <= '\uDFFF'
+/** The last character of `text`, both halves of one outside the BMP. */
+const lastCharacter = (text: string): string =>
+  text.length > 1 && isLowSurrogate(text.at(-1)!) && isHighSurrogate(text.at(-2)!)
+    ? text.slice(-2)
+    : text.slice(-1)
 
 /** Typst's `SmartQuoter`: one per paragraph. */
 class Quoter {
@@ -272,6 +279,9 @@ class Reader {
       }
       if (c === '"' || c === "'") this.quoter.quote(i, c === '"')
       else if (c === '~') this.quoter.text('\u00A0')
+      else if (isLowSurrogate(c) && i > from && isHighSurrogate(doc[i - 1]!))
+        // A character outside the BMP is two units: its first half was passed on its own.
+        this.quoter.text(doc.slice(i - 1, i + 1))
       else this.quoter.text(c)
     }
     if (newlines === 1) this.quoter.text(' ')
@@ -320,11 +330,11 @@ class Reader {
           return
         }
         const inner = text.replace(/^`+|`+$/g, '')
-        if (inner !== '') quoter.text(inner.at(-1)!)
+        if (inner !== '') quoter.text(lastCharacter(inner))
         return
       }
       case 'Url':
-        quoter.text(doc[node.to - 1]!)
+        quoter.text(lastCharacter(doc.slice(node.from, node.to)))
         return
       case 'Ref':
         // A citation `@key` prints a bracket or a name, a reference to a section a number.

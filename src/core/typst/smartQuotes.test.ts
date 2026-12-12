@@ -37,6 +37,13 @@ describe('smart quotes as Typst sets them', () => {
     expect(printed("5' lang")).toBe('5′ lang')
   })
 
+  it('reads a character outside the BMP as one, as Typst does', () => {
+    // 𝐀 and 𠀀 are letters, 𝟓 a digit, each written with two units.
+    expect(printed("𝐀's und 𠀀's")).toBe('𝐀’s und 𠀀’s')
+    expect(printed('𝟓" lang')).toBe('𝟓″ lang')
+    expect(printed("`𝐀`'s")).toBe('`𝐀`’s')
+  })
+
   it('opens a single quotation for an elision at the start of a word, as Typst does', () => {
     expect(printed("und 's Haus")).toBe('und ‚s Haus')
   })

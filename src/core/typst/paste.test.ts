@@ -58,7 +58,18 @@ describe('markup in pasted text', () => {
     expect(escapeMarkup('12. Mai', true)).toBe('12\\. Mai')
     expect(escapeMarkup('/ Begriff: x', true)).toBe('\\/ Begriff: x')
     expect(escapeMarkup('- eins', false)).toBe('- eins')
-    expect(escapeMarkup('-5 Grad', true)).toBe('-5 Grad')
+  })
+
+  it('escapes the shorthands, so dashes, hyphens, minus signs and dots print as copied', () => {
+    expect(escapeMarkup('ls --help, Zeile---Ende, Frage-? Ja...', false)).toBe(
+      'ls \\--help, Zeile\\-\\--Ende, Frage\\-? Ja\\...',
+    )
+    // A hyphen before a digit is a minus sign only after a space or at the start.
+    expect(escapeMarkup('-5 Grad, a -5 b, x-5, (-5), 1990-2000', true)).toBe(
+      '\\-5 Grad, a \\-5 b, x-5, (-5), 1990-2000',
+    )
+    expect(escapeMarkup('a....b', false)).toBe('a\\.\\...b')
+    expect(escapeMarkup('Mann-Frau, ein - Strich', false)).toBe('Mann-Frau, ein - Strich')
   })
 })
 

@@ -28,6 +28,22 @@ describe('text that ends inside content that is not closed', () => {
   })
 })
 
+describe('text that nests without end', () => {
+  it('counts code nested deeper than the stack would hold', () => {
+    const nested = `Eins #f${'('.repeat(20000)}${')'.repeat(20000)} zwei`
+    expect(countWords(nested)).toBe(2)
+    expect(analyzeSheet(nested).words).toBe(2)
+  })
+
+  it('counts content nested in calls up to a depth, and passes over what lies deeper', () => {
+    const nested = (depth: number): string =>
+      `Eins ${'#f[a '.repeat(depth)}${']'.repeat(depth)} zwei`
+    expect(countWords(nested(50))).toBe(52)
+    expect(countWords(nested(20000))).toBe(102)
+    expect(analyzeSheet(nested(5000)).words).toBe(102)
+  })
+})
+
 describe('countWords', () => {
   it('counts plain prose, including umlauts and numbers', () => {
     expect(countWords('Die Größe wächst um 12 Prozent.')).toBe(6)
@@ -165,6 +181,7 @@ describe('characters', () => {
     expect(chars('_betont_ und *wichtig* <sec-x>')).toBe(18)
     expect(chars('a /* b */ c // d\ne')).toBe(5)
     expect(chars('Wert $x^2$ und `code` ende')).toBe(13)
+    expect(chars('a ::b:: c')).toBe(5)
   })
 
   it('counts dashes, ellipses, escapes and a non-breaking space as one character', () => {

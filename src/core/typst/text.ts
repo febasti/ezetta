@@ -146,12 +146,19 @@ function blankLine(src: string, from: number, to: number): boolean {
   return i >= to || src[i] === '\n'
 }
 
+/**
+ * How deep content may nest in function calls (`#f[#g[…]]`) and still be counted: deeper content is
+ * passed over, so a file that nests without end is counted without running out of stack.
+ */
+const MAX_DEPTH = 100
+
 function scanMarkup(
   src: string,
   from: number,
   to: number,
   sink: 'body' | 'footnote',
   counter: Counter,
+  depth = 0,
 ): void {
   let i = from
   let lineStart = true
@@ -231,7 +238,7 @@ function scanMarkup(
       }
     }
     if (ch === '#') {
-      i = scanExpression(src, i, to, sink, counter)
+      i = scanExpression(src, i, to, sink, counter, depth)
       continue
     }
     if (ch === '@' && KEY_CHAR.test(src[i + 1] ?? '')) {
@@ -267,9 +274,14 @@ function scanMarkup(
       i = j
       continue
     }
-    // Markup that prints nothing of its own: strong, emphasis, the brackets of a content block.
+    // Markup that prints nothing of its own: strong, emphasis, the brackets of a content block, the
+    // marks of a highlight.
     if (ch === '*' || ch === '_' || ch === '[' || ch === ']') {
       i += 1
+      continue
+    }
+    if (ch === ':' && src[i + 1] === ':') {
+      i += 2
       continue
     }
     if (ch === '~') {
@@ -294,6 +306,7 @@ function scanExpression(
   to: number,
   sink: 'body' | 'footnote',
   counter: Counter,
+  depth: number,
 ): number {
   let i = start + 1
   const first = src[i] ?? ''
@@ -318,13 +331,15 @@ function scanExpression(
   // content that is not closed ends at `to`, where `skipContent` would stay.
   while (i < to && src[i] === '[') {
     const end = skipContent(src, i, to)
-    scanMarkup(
-      src,
-      i + 1,
-      Math.max(i + 1, end - 1),
-      name === 'footnote' ? 'footnote' : sink,
-      counter,
-    )
+    if (depth < MAX_DEPTH)
+      scanMarkup(
+        src,
+        i + 1,
+        Math.max(i + 1, end - 1),
+        name === 'footnote' ? 'footnote' : sink,
+        counter,
+        depth + 1,
+      )
     i = Math.max(end, i + 1)
   }
   return i
@@ -377,17 +392,23 @@ function skipContent(src: string, start: number, to: number): number {
 }
 
 /** `src[start]` is "(" or "{": returns the index after the matching closer. Strings are skipped
- * and content blocks inside are skipped as content. */
+ * and content blocks inside are skipped as content. Nested groups are kept in a list, not by
+ * calling itself, so no depth of them runs out of stack. */
 function skipCode(src: string, start: number, to: number): number {
-  const closer = src[start] === '(' ? ')' : '}'
+  const closers = [src[start] === '(' ? ')' : '}']
   let i = start + 1
   while (i < to) {
     const ch = src[i]!
     if (ch === '"') i = skipUntil(src, i + 1, to, '"')
-    else if (ch === '(' || ch === '{') i = skipCode(src, i, to)
-    else if (ch === '[') i = skipContent(src, i, to)
-    else if (ch === closer) return i + 1
-    else if (ch === '/' && src[i + 1] === '*') i = skipBlockComment(src, i, to)
+    else if (ch === '(' || ch === '{') {
+      closers.push(ch === '(' ? ')' : '}')
+      i += 1
+    } else if (ch === '[') i = skipContent(src, i, to)
+    else if (ch === closers.at(-1)) {
+      closers.pop()
+      i += 1
+      if (closers.length === 0) return i
+    } else if (ch === '/' && src[i + 1] === '*') i = skipBlockComment(src, i, to)
     else if (ch === '/' && src[i + 1] === '/') while (i < to && src[i] !== '\n') i += 1
     else i += 1
   }

@@ -34,6 +34,7 @@ const SAMPLES = [
   '"un\n"zwei" drei"',
   '"Offen\n\n"neu" und \'alt',
   "Die '90er und rock 'n' roll.",
+  "Die 𝐀's und 𠀀's, 𝟓\" lang, `𝐀`' und https://example.org/𝐀' ok.",
 ]
 
 /** The marks Typst prints for the samples, in order. */
