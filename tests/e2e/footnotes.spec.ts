@@ -393,6 +393,32 @@ test('a link made in an open note is written into the note, and a tool with no p
   }
 })
 
+test('a note closed and opened again before the next frame takes what is typed', async () => {
+  const { app, page } = await open()
+  try {
+    await markers(page).nth(2).click()
+    await expect(editing(page).locator('.cm-content')).toHaveText('Kurz.')
+    // Frames come late, as on a slow or a virtual computer: the window that asks for the address
+    // closes the note, and it is opened again before the margin draws its card anew.
+    await page.evaluate(() => {
+      const draw = window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => draw(callback), 1000)
+    })
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.press(`${MOD}+Shift+k`)
+    const dialog = page.getByRole('dialog', { name: 'Hyperlink' })
+    await dialog.getByRole('textbox').fill('example.org/quelle')
+    await dialog.getByRole('textbox').press('Enter')
+    // The card does not keep the editor it had: that one lost the focus.
+    await expect(editing(page).locator('.cm-content')).toBeFocused()
+    await page.keyboard.type('!')
+    await expect.poll(read).toContain('#footnote[#link("https://example.org/quelle")[Kurz.]!]')
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('as floating cards a click on a marker opens the note in a card over the text', async () => {
   const { app, page } = await open()
   try {

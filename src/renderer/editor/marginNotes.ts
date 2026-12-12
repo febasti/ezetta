@@ -1,19 +1,28 @@
 import { Compartment } from '@codemirror/state'
-import type { Extension } from '@codemirror/state'
+import type { Extension, Transaction } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { PluginValue, ViewUpdate } from '@codemirror/view'
 import type { Comment } from '@core/typst/comments'
 import { followComments, mountCommentEditor } from './commentEditor'
 import {
   activeCommentField,
+  closeCommentEffect,
   commentConfig,
   commentField,
   marginRoomEffect,
   marginRoomField,
   openComment,
+  openCommentEffect,
 } from './commentState'
 import { el } from './dom'
-import { activeNoteField, footnoteConfig, footnoteField, openNote } from './footnoteState'
+import {
+  activeNoteField,
+  closeNoteEffect,
+  footnoteConfig,
+  footnoteField,
+  openNote,
+  openNoteEffect,
+} from './footnoteState'
 import { activeTableField } from './tableState'
 import { noteMarkAt } from './tableWidget'
 import type { NoteEditorHandle, NoteView, NotesLayout } from './footnoteState'
@@ -139,8 +148,16 @@ class MarginPlugin implements PluginValue {
   private readonly container = document.createElement('div')
   /** Cards by the kind and its order in the document, so typing above one does not remake them. */
   private readonly cards = new Map<string, HTMLElement>()
-  /** The editors in cards: the open note or comment is written in its card. */
-  private readonly editors = new Map<string, { host: HTMLElement; handle: NoteEditorHandle }>()
+  /**
+   * The editors in cards: the open note or comment is written in its card. Each knows the opening
+   * it was made for (`openings`).
+   */
+  private readonly editors = new Map<
+    string,
+    { host: HTMLElement; handle: NoteEditorHandle; kind: Entry['kind']; opening: number }
+  >()
+  /** How often a note's and a comment's card was opened (`countOpenings`). */
+  private readonly openings = { note: 0, comment: 0 }
   /** The drawn words of the notes, by the same order. */
   private readonly texts = new Map<string, { destroy(): void; update(source: string): boolean }>()
   private layout: NotesLayout = 'none'
@@ -175,6 +192,13 @@ class MarginPlugin implements PluginValue {
 
   update(update: ViewUpdate): void {
     const { state, startState } = update
+    const before = { ...this.openings }
+    for (const tr of update.transactions) this.countOpenings(tr)
+    if (this.openings.note !== before.note || this.openings.comment !== before.comment)
+      // Once the event that closed the card is done (Enter in its field), not in a microtask: one
+      // runs between its listeners, and the card's own would see a key from nowhere and open the
+      // card again. A frame that comes sooner takes the editor away itself (`edit`).
+      window.setTimeout(() => this.dropStale())
     followComments(update)
     if (
       update.docChanged ||
@@ -545,14 +569,52 @@ class MarginPlugin implements PluginValue {
       card.classList.remove('editing')
       return
     }
-    if (open) return
+    // An editor of an earlier opening has lost the focus: a new one takes it.
+    const opening = this.openings[entry.kind]
+    if (open && open.opening === opening) return
+    if (open) this.unmount(key)
     const host = document.createElement('div')
     host.className = entry.kind === 'note' ? 'cm-note-edit' : 'cm-note-edit cm-comment-edit'
     card.append(host)
     card.classList.add('editing')
-    this.editors.set(key, { host, handle: mountEditor(host, view) })
+    this.editors.set(key, { host, handle: mountEditor(host, view), kind: entry.kind, opening })
     this.editors.get(key)!.handle.focus()
     this.needsHeights = true
+  }
+
+  /**
+   * Takes away at once the editors of a card that was closed, or of another opening. The cards are
+   * drawn at the next frame, which can come late (a slow computer, a virtual one): a card closed
+   * and opened again meanwhile, as around the window that asks for a link, would still show its
+   * old editor, which looks open but has lost the focus, so what is typed goes nowhere.
+   */
+  private dropStale(): void {
+    if (this.destroyed) return
+    for (const [key, open] of [...this.editors]) {
+      if (open.opening === this.openings[open.kind]) continue
+      this.unmount(key)
+      this.cards.get(key)?.classList.remove('editing')
+    }
+  }
+
+  /**
+   * Counts the openings of a note's and a comment's card: a card closed, or another one opened.
+   * Opening the card that is open already is none, so its editor keeps its caret.
+   */
+  private countOpenings(tr: Transaction): void {
+    for (const effect of tr.effects) {
+      if (
+        effect.is(closeNoteEffect) ||
+        (effect.is(openNoteEffect) && effect.value !== tr.startState.field(activeNoteField))
+      )
+        this.openings.note += 1
+      if (
+        effect.is(closeCommentEffect) ||
+        (effect.is(openCommentEffect) &&
+          effect.value !== (tr.startState.field(activeCommentField, false) ?? null))
+      )
+        this.openings.comment += 1
+    }
   }
 
   private unmount(key: string): void {
