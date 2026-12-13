@@ -45,8 +45,13 @@ export function createLogFile(
       try {
         const bytes = Buffer.byteLength(line)
         if (currentSize() > 0 && currentSize() + bytes > maxBytes) {
-          renameSync(path, join(dir, OLD_NAME))
-          size = 0
+          try {
+            renameSync(path, join(dir, OLD_NAME))
+            size = 0
+          } catch {
+            // Another program holds a file open (a viewer on Windows): the log grows past its
+            // size until the next line can rotate it, rather than losing the lines meanwhile.
+          }
         }
         appendFileSync(path, line)
         size = currentSize() + bytes

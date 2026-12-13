@@ -44,6 +44,16 @@ export type ViewSettings = Record<string, unknown>
 
 /** The names this version writes into the file. Any other belongs to a later version. */
 const KNOWN = ['recent', 'words', 'backups', 'window', 'theme', 'reopenLast', 'computer', 'view']
+const BACKUP_FIELDS = ['folder', 'lastAt', 'lastFingerprint', 'lastFile', 'titles']
+const WINDOW_FIELDS = ['x', 'y', 'width', 'height', 'maximized']
+
+/** The fields of a table that this version does not write: a later version's, kept as they are. */
+function unknownFields(value: object, known: readonly string[]): Record<string, unknown> {
+  const rest: Record<string, unknown> = {}
+  for (const [name, field] of Object.entries(value))
+    if (!known.includes(name)) put(rest, name, field)
+  return rest
+}
 
 /**
  * App-level settings in the user data folder. A missing file means the defaults. A file that can no
@@ -72,6 +82,9 @@ export class SettingsStore {
   private view: ViewSettings = {}
   /** What a later version of the app wrote into the file: kept as it is, and written back. */
   private extra: Record<string, unknown> = {}
+  /** The same inside a project's backup entry, by the project's folder, and inside the window's. */
+  private backupExtra: Record<string, Record<string, unknown>> = {}
+  private windowExtra: Record<string, unknown> = {}
   private readonly file: string
   /** The file is there and could not be read: nothing is written over it in this run. */
   private unreadable = false
@@ -115,11 +128,13 @@ export class SettingsStore {
       }
       const backups = (data as { backups?: unknown }).backups
       this.backups = {}
+      this.backupExtra = {}
       if (backups && typeof backups === 'object') {
         for (const [root, value] of Object.entries(backups)) {
           const v = value as Partial<BackupConfig> | null
-          if (v && typeof v.folder === 'string')
-            this.backups[root] = {
+          if (v && typeof v.folder === 'string') {
+            put(this.backupExtra, root, unknownFields(v, BACKUP_FIELDS))
+            put(this.backups, root, {
               folder: v.folder,
               lastAt: typeof v.lastAt === 'number' ? v.lastAt : null,
               lastFingerprint: typeof v.lastFingerprint === 'string' ? v.lastFingerprint : null,
@@ -127,7 +142,8 @@ export class SettingsStore {
               ...(Array.isArray(v.titles)
                 ? { titles: v.titles.filter((t): t is string => typeof t === 'string') }
                 : {}),
-            }
+            })
+          }
         }
       }
       const w = (data as { window?: Partial<WindowState> | null }).window
@@ -141,6 +157,7 @@ export class SettingsStore {
               maximized: w.maximized === true,
             }
           : null
+      this.windowExtra = this.window && w ? unknownFields(w, WINDOW_FIELDS) : {}
       const theme = (data as { theme?: unknown }).theme
       this.theme = THEMES.includes(theme as AppTheme) ? (theme as AppTheme) : null
       this.reopenLast = (data as { reopenLast?: unknown }).reopenLast === true
@@ -158,7 +175,9 @@ export class SettingsStore {
       this.recent = []
       this.words = []
       this.backups = {}
+      this.backupExtra = {}
       this.window = null
+      this.windowExtra = {}
       this.theme = null
       this.reopenLast = false
       this.computer = null
@@ -276,12 +295,15 @@ export class SettingsStore {
   }
 
   backupConfig(root: string): BackupConfig | null {
-    return this.backups[root] ?? null
+    return own(this.backups, root) ?? null
   }
 
   async setBackupConfig(root: string, config: BackupConfig | null): Promise<void> {
+    // A later version's fields go with the entry, and with the folder they were written for.
+    if (config === null || own(this.backups, root)?.folder !== config.folder)
+      delete this.backupExtra[root]
     if (config === null) delete this.backups[root]
-    else this.backups[root] = config
+    else put(this.backups, root, config)
     await this.save()
   }
 
@@ -322,8 +344,13 @@ export class SettingsStore {
             ...this.extra,
             recent: this.recent,
             words: this.words,
-            backups: this.backups,
-            window: this.window,
+            backups: Object.fromEntries(
+              Object.entries(this.backups).map(([root, config]) => [
+                root,
+                { ...own(this.backupExtra, root), ...config },
+              ]),
+            ),
+            window: this.window && { ...this.windowExtra, ...this.window },
             theme: this.theme,
             reopenLast: this.reopenLast,
             computer: this.computer,

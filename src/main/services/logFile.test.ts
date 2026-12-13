@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -35,6 +35,22 @@ describe('createLogFile', () => {
     const again = createLogFile(dir, { maxBytes: 100, now: at })
     again.write('after restart')
     expect(await readFile(join(dir, 'ezetta.log'), 'utf8')).toContain('after restart')
+  })
+
+  it('goes on writing when the full log cannot be rotated', async () => {
+    const dir = join(base, 'logs')
+    // A folder in the old file's place makes the rename fail, as a viewer holding the file does.
+    await mkdir(join(dir, 'ezetta.old.log', 'x'), { recursive: true })
+    const log = createLogFile(dir, { maxBytes: 100, now: at })
+    for (let i = 0; i < 10; i += 1) log.write(`message ${i}`)
+    const text = await readFile(join(dir, 'ezetta.log'), 'utf8')
+    expect(text.trimEnd().split('\n')).toHaveLength(10)
+    expect(text).toContain('message 9')
+    // Once the way is free, the next line rotates it.
+    await rm(join(dir, 'ezetta.old.log'), { recursive: true })
+    log.write('after')
+    expect(await readFile(join(dir, 'ezetta.log'), 'utf8')).toBe('2026-11-14T10:00:00.000Z after\n')
+    expect(await readFile(join(dir, 'ezetta.old.log'), 'utf8')).toBe(text)
   })
 
   it('never throws when the folder cannot be made', async () => {

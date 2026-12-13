@@ -246,6 +246,67 @@ describe('what a later version of the app wrote into the file', () => {
     expect((await loaded()).personalWords()).toEqual(['gut', 'neu'])
   })
 
+  it('is kept inside a backup entry and the window too', async () => {
+    await writeFile(
+      file(),
+      JSON.stringify({
+        backups: {
+          '/Projekte/Diss': { folder: '/Volumes/Stick', lastAt: 1, keepYears: 5 },
+          '/Projekte/Buch': { folder: '/Volumes/Stick', lastAt: 2, verified: true },
+        },
+        window: { x: 1, y: 2, width: 900, height: 700, maximized: false, display: 'b' },
+      }),
+    )
+    const store = await loaded()
+    // This version knows only its own fields.
+    expect(store.backupConfig('/Projekte/Diss')).not.toHaveProperty('keepYears')
+    expect(store.windowState()).not.toHaveProperty('display')
+    await store.addPersonalWord('Dasein')
+    // A backup made into the same folder keeps them, a new folder or no backup leaves them behind.
+    await store.setBackupConfig('/Projekte/Diss', {
+      folder: '/Volumes/Stick',
+      lastAt: 3,
+      lastFingerprint: 'f',
+      lastFile: 'Diss.zip',
+    })
+    await store.setBackupConfig('/Projekte/Buch', {
+      folder: '/Volumes/Platte',
+      lastAt: null,
+      lastFingerprint: null,
+      lastFile: null,
+    })
+    await store.setWindowState({ x: 5, y: 6, width: 1000, height: 800, maximized: true })
+    const saved = JSON.parse(await readFile(file(), 'utf8')) as {
+      backups: Record<string, Record<string, unknown>>
+      window: Record<string, unknown>
+    }
+    expect(saved.backups['/Projekte/Diss']).toEqual({
+      folder: '/Volumes/Stick',
+      lastAt: 3,
+      lastFingerprint: 'f',
+      lastFile: 'Diss.zip',
+      keepYears: 5,
+    })
+    expect(saved.backups['/Projekte/Buch']).not.toHaveProperty('verified')
+    expect(saved.window).toEqual({
+      x: 5,
+      y: 6,
+      width: 1000,
+      height: 800,
+      maximized: true,
+      display: 'b',
+    })
+    await store.setBackupConfig('/Projekte/Diss', null)
+    await store.setBackupConfig('/Projekte/Diss', {
+      folder: '/Volumes/Stick',
+      lastAt: null,
+      lastFingerprint: null,
+      lastFile: null,
+    })
+    const again = JSON.parse(await readFile(file(), 'utf8')) as typeof saved
+    expect(again.backups['/Projekte/Diss']).not.toHaveProperty('keepYears')
+  })
+
   it('is forgotten with a file that is set aside', async () => {
     await writeFile(file(), JSON.stringify({ sync: { every: 5 }, view: { locale: 'de' } }))
     const store = await loaded()
