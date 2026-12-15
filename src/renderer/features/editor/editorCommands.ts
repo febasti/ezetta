@@ -518,6 +518,16 @@ export function listKeymap(): KeyBinding[] {
 }
 
 /**
+ * Tab and Shift+Tab where nothing takes them (a list, a term, a code block do): nothing happens.
+ * Left to the page, the key would move the focus out of the text to the next control of the window,
+ * and what is typed next would be lost or press that control. The way out of the text by key is
+ * the editor's own: Escape, then Tab.
+ */
+export function tabKeymap(): KeyBinding[] {
+  return [{ key: 'Tab', run: () => true, shift: () => true }]
+}
+
+/**
  * Paragraphs as Typst reads them (`core/typst/paragraphs.ts`): Enter writes a new paragraph, Shift+Enter
  * a line break, Backspace and Delete join two paragraphs in one press, and Up and Down go over the
  * empty line between them (`editor/paragraphCaret.ts`). Each falls through to the

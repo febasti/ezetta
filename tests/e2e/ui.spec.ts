@@ -387,6 +387,31 @@ test('the question before a delete has the focus on "Abbrechen": Enter leaves ev
   }
 })
 
+test('Tab in a paragraph stays in the text; Escape and then Tab leaves it', async () => {
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').getByText('Ein Wort').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' a')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('b')
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.type('c')
+    await expect(page.locator('.cm-content')).toBeFocused()
+    await expect.poll(() => read()).toContain('noch ein Satz. abc')
+    // In a list Tab still indents the item.
+    await page.locator('.cm-content').getByText('Zweiter Punkt').click()
+    await page.keyboard.press('Tab')
+    await expect.poll(() => read()).toContain('- Erster Punkt\n  - Zweiter Punkt')
+    // The way out by key: Escape, then Tab.
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Tab')
+    await expect(page.locator('.cm-content')).not.toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
 test('undo with the keyboard still works alongside the toolbar', async () => {
   const { app, page } = await open()
   try {

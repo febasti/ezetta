@@ -55,6 +55,7 @@
     listKeymap,
     paragraphKeymap,
     quoteKeymap,
+    tabKeymap,
   } from './editorCommands'
   import { bibliography } from '../bibliography/bibliography.svelte'
   import { tableLabelsFacet, tableToolbar } from './tableToolbar'
@@ -555,6 +556,8 @@
       skipGaps,
       rememberCopies,
       keymap.of([...defaultKeymap, ...historyKeymap]),
+      // Last of all: Tab stays in the text where no key map above has a use for it.
+      keymap.of(tabKeymap()),
       typstLanguage.extension,
       markup.of(markupExtension({ showSource: ui.showSource, labels: markupLabels })),
       citeField,
