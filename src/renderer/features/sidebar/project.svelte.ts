@@ -472,14 +472,37 @@ class ProjectStore {
     return node?.name ?? basename(path)
   }
 
-  /** Makes an empty sheet (its file gets a generated name) and opens it, ready to type in. */
-  async createSheet(parent = this.groupForNew()): Promise<void> {
-    const result = await call(window.api.project.createSheet({ parent }))
+  /**
+   * Makes an empty sheet (its file gets a generated name) and opens it, ready to type in. It goes
+   * right behind the sheet the writer is at (the one in the editor, else the one chosen last), in
+   * that sheet's folder; with no such sheet in the list it is the last of the selected group. The
+   * list stays the one it was, and shows the new card.
+   */
+  async createSheet(parent?: string): Promise<void> {
+    const at = parent === undefined ? this.sheetAt() : null
+    const folder = at !== null ? dirname(at) : (parent ?? this.groupForNew())
+    const result = await call(
+      window.api.project.createSheet({ parent: folder, ...(at !== null ? { after: at } : {}) }),
+    )
     if (!result) return
     this.apply(result.snapshot)
-    this.selectedGroup = parent
+    if (at === null) this.selectedGroup = folder
     this.selection = [result.path]
+    this.anchor = result.path
     await this.openSheet(result.path)
+  }
+
+  /**
+   * The sheet of the list the writer is at, for what is made next to it: the one in the editor, or
+   * the one chosen last. None in the Titelei (its sheets are fixed) and none that the list does
+   * not show.
+   */
+  private sheetAt(): string | null {
+    if (this.selectedGroup === TITELEI) return null
+    const listed = this.flatRows.flatMap((r) => (r.node.kind === 'sheet' ? [r.node.path] : []))
+    const open = this.mode === 'editor' ? editor.path : null
+    if (open !== null && listed.includes(open)) return open
+    return this.selection.findLast((path) => listed.includes(path)) ?? null
   }
 
   /** Where a new sheet or group goes: the selected group; in the Titelei, the top of the document. */

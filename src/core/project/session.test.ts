@@ -296,6 +296,19 @@ describe('structure operations', () => {
     expect(methoden.children.at(-1)).toMatchObject({ kind: 'sheet', name: 'Neu' })
   })
 
+  it('creates a sheet right behind another one of its folder, else at the end', async () => {
+    const names = (): string[] =>
+      (findNode(session.snapshot().tree, 'methoden') as GroupNode).children.map((c) => c.name)
+    const first = names()[0]!
+    expectOk(await session.createSheet('methoden', 'Danach', `methoden/${first}.typ`))
+    expect(names().slice(0, 2)).toEqual([first, 'Danach'])
+    // An item of another folder, or one that is not there, says nothing about the place.
+    expectOk(await session.createSheet('methoden', 'Fremd', 'einleitung/einleitung.typ'))
+    expect(names().at(-1)).toBe('Fremd')
+    expectOk(await session.createSheet('methoden', 'Ohne', 'methoden/gibt-es-nicht.typ'))
+    expect(names().at(-1)).toBe('Ohne')
+  })
+
   it('rejects bad and clashing names without changing anything', async () => {
     const before = fs.files.get('project.toml')
     for (const name of ['', '  ', 'a/b', 'a:b', '.hidden', 'x'.repeat(200)]) {

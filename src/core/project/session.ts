@@ -858,8 +858,16 @@ export class ProjectSession {
 
   // --- structure ----------------------------------------------------------------------------
 
-  /** Creates an empty sheet. Without a `name` it gets a generated one, `s-` and six letters or digits. */
-  async createSheet(parent: string, name?: string): Promise<Outcome<{ path: string }>> {
+  /**
+   * Creates an empty sheet. Without a `name` it gets a generated one, `s-` and six letters or
+   * digits. It is the last item of its folder, or, with `after` (an item of the same folder), the
+   * one right behind that.
+   */
+  async createSheet(
+    parent: string,
+    name?: string,
+    after?: string,
+  ): Promise<Outcome<{ path: string }>> {
     return this.mutate(async () => {
       if (parent === MATERIAL) return fail('invalid_move', 'The material holds folders only')
       const chosen = name ?? (await this.generatedName(parent))
@@ -869,7 +877,12 @@ export class ProjectSession {
       const path = join(parent, file)
       await this.fs.writeFileAtomic(projectFile(path), '')
       this.remember(path, '')
-      this.manifest = addEntry(this.withEffectiveOrder(), parent, file)
+      const ordered = this.withEffectiveOrder()
+      const before =
+        after !== undefined && dirname(after) === parent
+          ? (own(ordered.order, parent) ?? []).indexOf(basename(after))
+          : -1
+      this.manifest = addEntry(ordered, parent, file, before < 0 ? undefined : before + 1)
       return ok({ path })
     })
   }

@@ -1,7 +1,8 @@
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt } from './helpers'
+import { createSandbox, launch, launchAt } from './helpers'
 import type { Sandbox } from './helpers'
 
 // Where the writer is: the card of the sheet in the editor, the place a project is left at, the
@@ -17,10 +18,21 @@ test.beforeEach(async () => {
 })
 test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
+const read = (path: string) => readFile(join(sandbox.projectDir, path), 'utf8')
 const group = (page: Page, path: string) => page.locator(`[role=treeitem][data-path="${path}"]`)
 const card = (page: Page, path: string) => page.locator(`[role=option][data-path="${path}"]`)
 const text = (page: Page) => page.locator('.cm-editor:not([data-testid=flow] *) .cm-content')
 const flow = (page: Page) => page.locator('[data-testid=flow] .cm-content')
+
+/** The order list of a folder as the project file has it (a plain name stands without marks). */
+async function order(folder: string): Promise<string[]> {
+  const manifest = await read('project.toml')
+  const line = manifest
+    .split('\n')
+    .find((l) => l.startsWith(`"${folder}" = [`) || l.startsWith(`${folder} = [`))
+  if (line === undefined) return []
+  return [...line.slice(line.indexOf('[')).matchAll(/"([^"]+)"/g)].map((m) => m[1]!)
+}
 
 test('the card of the sheet in the editor is marked, whichever card is chosen and however the sheet was opened', async () => {
   const { app, page } = await launchAt(sandbox, DESIGN)
@@ -60,6 +72,49 @@ test('the card of the sheet in the editor is marked, whichever card is chosen an
     await outline.getByRole('button', { name: 'Gliederung ein-/ausblenden' }).click()
     await expect(card(page, EINLEITUNG)).toHaveAttribute('aria-current', 'true')
     await expect(card(page, EINLEITUNG)).toHaveAttribute('aria-selected', 'true')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a new sheet goes right behind the one in the editor, and without one to the end of the list, in sight', async () => {
+  // A list longer than the column is high.
+  const many = Object.fromEntries(
+    Array.from({ length: 16 }, (_, n) => [
+      `content/einleitung/x${String(n).padStart(2, '0')}.typ`,
+      `Ein Blatt mit der Nummer ${n}, das zwei Zeilen im Kasten füllt, damit die Liste lang wird.\n`,
+    ]),
+  )
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox(many)
+  const { app, page } = await launch(sandbox)
+  try {
+    // "Alle Blätter", no sheet open: the new one is the last of the top level, and its card shows.
+    await page.getByRole('button', { name: 'Neues Blatt' }).click()
+    const last = page.locator('[role=option][data-path^="s-"]')
+    await expect(last).toHaveCount(1)
+    await expect(last).toBeInViewport()
+    await expect(last).toHaveAttribute('aria-current', 'true')
+    await expect.poll(async () => (await order('')).at(-1)).toMatch(/^s-[a-z0-9]{6}\.typ$/)
+
+    // With a sheet in the editor the new one stands right behind it, in its folder, and the list
+    // stays the one it was.
+    await card(page, DESIGN).click()
+    await expect(text(page)).toContainText('Das Design der Studie')
+    await page.getByRole('button', { name: 'Neues Blatt' }).click()
+    const behind = page.locator('[role=option][data-path^="methoden/s-"]')
+    await expect(behind).toHaveCount(1)
+    await expect(behind).toHaveAttribute('aria-current', 'true')
+    await expect
+      .poll(() => order('methoden'))
+      .toEqual([
+        'design.typ',
+        expect.stringMatching(/^s-[a-z0-9]{6}\.typ$/),
+        'daten',
+        'auswertung.typ',
+      ])
+    await expect(group(page, '')).toHaveAttribute('aria-selected', 'true')
+    await expect(text(page)).toBeFocused()
   } finally {
     await app.close()
   }

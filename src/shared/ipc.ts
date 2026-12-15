@@ -405,8 +405,9 @@ export const ipc = {
     ),
     createSheet: defineInvoke(
       'project:create-sheet',
-      // Without a name the sheet gets a generated file name.
-      z.object({ parent: relPath, name: name.optional() }).strict(),
+      // Without a name the sheet gets a generated file name. `after` is an item of the same
+      // folder the sheet goes right behind; without it the sheet is the folder's last.
+      z.object({ parent: relPath, name: name.optional(), after: relPath.optional() }).strict(),
       withPathAndSnapshot,
     ),
     createGroup: defineInvoke(
