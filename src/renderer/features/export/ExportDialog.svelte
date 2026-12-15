@@ -119,6 +119,21 @@
     void exporting.close()
   }
 
+  /** What the last export did, while no other one is running. */
+  const outcome = $derived(exporting.busy ? null : exporting.result)
+
+  /** The footer's word on a failed export leads to what the compiler said, at the panel's top. */
+  function showResult(): void {
+    exporting.elementId = EXPORT
+    if (properties) properties.scrollTop = 0
+  }
+  // An export that failed is read at once: its panel shows from the top, where the reasons are.
+  $effect(() => {
+    const result = exporting.result
+    if (result && !result.ok && result.reason !== 'cancelled' && properties)
+      properties.scrollTop = 0
+  })
+
   /** The summary in the footer leads to the list of what is open, in the panel of the export. */
   async function showOpen(): Promise<void> {
     exporting.elementId = EXPORT
@@ -187,6 +202,25 @@
           <span class="quiet">· {i18n.t('export.pages', { count: preview.pages })}</span>
         {/if}
       </div>
+      <!-- What the last export did stands beside the button that started it: the panel that says
+           more may be another one, or scrolled away. -->
+      {#if outcome?.ok}
+        <div class="outcome" data-outcome="saved">
+          <span class="mark"><Icon name="circle-check" size={16} /></span>
+          <span class="saved" title={outcome.path}>{i18n.t('export.result.saved')}</span>
+          <Button size="sm" onclick={() => void exporting.showFile('open')}>
+            {i18n.t('export.result.open')}
+          </Button>
+          <Button size="sm" onclick={() => void exporting.showFile('reveal')}>
+            {i18n.t('export.result.reveal')}
+          </Button>
+        </div>
+      {:else if outcome && outcome.reason !== 'cancelled'}
+        <div class="outcome" data-outcome="failed">
+          <span class="mark failed"><Icon name="warning" size={16} /></span>
+          <Link onclick={showResult}>{i18n.t('export.result.failed')}</Link>
+        </div>
+      {/if}
       <Button
         variant="primary"
         size="lg"
@@ -425,6 +459,20 @@
   }
   .mark.open {
     color: var(--color-warning);
+  }
+  .mark.failed {
+    color: var(--color-danger);
+  }
+  .outcome {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-8);
+    color: var(--color-label);
+    font: var(--type-body);
+  }
+  .saved {
+    margin-right: var(--sp-4);
   }
   .quiet {
     color: var(--color-label-secondary);

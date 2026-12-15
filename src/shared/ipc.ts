@@ -729,6 +729,15 @@ export const ipc = {
     ),
     /** Asks where to save, then exports the project as a PDF with the profile. */
     run: defineInvoke('export:run', exportRequestSchema, exportResultSchema),
+    /**
+     * Opens the PDF the last export wrote with the system's program for it, or shows it in the
+     * file manager. `shown` is false when there is no such file or it could not be opened.
+     */
+    show: defineInvoke(
+      'export:show',
+      z.object({ how: z.enum(['open', 'reveal']) }).strict(),
+      z.object({ shown: z.boolean() }).strict(),
+    ),
     /** Compiles the project with the saved profile into page images for the preview pane. A newer call supersedes one that is still running. */
     /** How the template of the saved profile numbers headings, for the cross-reference chips in the text. */
     numbering: defineInvoke('export:numbering', empty, headingNumberingSchema),

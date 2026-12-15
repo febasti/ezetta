@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -125,6 +125,18 @@ function requestFlush(window: BrowserWindow): Promise<boolean> {
       if (flushWait === wait) flushWait = null
     })
   return flushing
+}
+
+/**
+ * Tests must not open the system's file manager or a program for a file: in development the
+ * environment variable `EZETTA_TEST_SHOW` names a file that gets a line for each such wish
+ * instead ("open <path>", "reveal <path>"). True when the wish was noted there.
+ */
+function shownInstead(how: 'open' | 'reveal', absPath: string): boolean {
+  const note = devEnv('EZETTA_TEST_SHOW')
+  if (!note) return false
+  appendFileSync(note, `${how} ${absPath}\n`)
+  return true
 }
 
 /** The window a dialog belongs to, while there is one. */
@@ -439,7 +451,14 @@ void app.whenReady().then(async () => {
       flushDone: (unsaved) => flushWait?.done(unsaved),
       openExternal: (url) => shell.openExternal(url),
       copyText: (text) => clipboard.writeText(text),
-      reveal: (absPath) => shell.showItemInFolder(absPath),
+      reveal: (absPath) => {
+        if (!shownInstead('reveal', absPath)) shell.showItemInFolder(absPath)
+      },
+      openFile: async (absPath) => {
+        if (shownInstead('open', absPath)) return true
+        if (!existsSync(absPath)) return false
+        return (await shell.openPath(absPath)) === ''
+      },
       revealLog: () => {
         if (!logFile) return
         // A log that was never written is made, so the file manager has something to show.

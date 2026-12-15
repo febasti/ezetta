@@ -107,6 +107,31 @@ test('exports a PDF to the place asked for, from the dialog, and remembers the c
   }
 })
 
+test('what the export did stands beside its button, with the ways to the file', async () => {
+  const shown = join(sandbox.base, 'shown.txt')
+  const { app, page } = await open({ EZETTA_TEST_SHOW: shown })
+  try {
+    await openDialog(page)
+    const outcome = dialog(page).locator('[data-outcome="saved"]')
+    await expect(outcome).toHaveCount(0)
+    // On another panel than the export's: the result is in view all the same.
+    await dialog(page)
+      .getByRole('button', { name: /Monographie/ })
+      .first()
+      .click()
+    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await expect(outcome).toContainText('PDF gespeichert', { timeout: 60_000 })
+    await outcome.getByRole('button', { name: 'Öffnen' }).click()
+    await outcome.getByRole('button', { name: 'Im Ordner zeigen' }).click()
+    // The main process is asked for the file the export wrote, and no other.
+    await expect
+      .poll(() => readFile(shown, 'utf8').catch(() => ''))
+      .toBe(`open ${target()}\nreveal ${target()}\n`)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the counts of what is open lead to their places, and a reference that nothing answers to is listed', async () => {
   sandbox = await createSandbox({
     [SHEET]:
@@ -210,6 +235,10 @@ test('says which sheet and line an error is in, and a click goes there', async (
     // Typed on the sheet's last, empty line, the text is a paragraph of its own, behind an empty line.
     await expect(error).toContainText('Zeile 5')
     expect(existsSync(target())).toBe(false)
+    // Beside the button that started it, the footer says so too, on every panel.
+    await expect(dialog(page).locator('[data-outcome="failed"]')).toContainText(
+      'Export fehlgeschlagen',
+    )
     await error.getByRole('button').click()
     await expect(dialog(page)).toHaveCount(0)
     await expect(page.locator('.cm-content')).toContainText('#unbekannt(1)')

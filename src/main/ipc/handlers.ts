@@ -36,6 +36,8 @@ export interface HandlerDeps {
   copyText: (text: string) => Promise<void>
   /** Shows a file in the system's file manager. */
   reveal: (absPath: string) => void
+  /** Opens a file with the program the system has for it; false when it could not. */
+  openFile: (absPath: string) => Promise<boolean>
   /** How the window is framed (macOS: the title bar merged with the toolbar). */
   windowChrome: () => { inset: boolean; fullscreen: boolean }
   /** Shows a native menu at a place in the window; null when the app draws its own menus. */
@@ -71,6 +73,7 @@ export function createHandlers({
   openExternal,
   copyText,
   reveal,
+  openFile,
   popupMenu,
   setMenu,
   about,
@@ -79,6 +82,8 @@ export function createHandlers({
   setWindowMode,
   windowChrome,
 }: HandlerDeps): Handlers {
+  /** The PDF the last export of this run wrote, which the page may ask to see. */
+  let exported: string | null = null
   const snapshotOrThrow = () => {
     const snapshot = host.snapshot()
     if (!snapshot) throw new IpcFailure('no_project', 'No project is open')
@@ -295,7 +300,16 @@ export function createHandlers({
       saveTypstFolder: (request) => exporter.saveTypstFolder(request),
       run: async (request) => {
         await host.takeVersion('export')
-        return exporter.run(request)
+        const result = await exporter.run(request)
+        if (result.ok) exported = result.path
+        return result
+      },
+      // Only the file the last export wrote: the page names no path.
+      show: async ({ how }) => {
+        if (exported === null) return { shown: false }
+        if (how === 'open') return { shown: await openFile(exported) }
+        reveal(exported)
+        return { shown: true }
       },
     },
     pandoc: {

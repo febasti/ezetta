@@ -741,13 +741,24 @@ class ExportStore {
     }
   }
 
-  /** Opens the sheet a message is about, at its line. */
+  /**
+   * Opens the PDF the last export wrote with the system's program for it, or shows it in the file
+   * manager. The main process knows which file that is; where it cannot be opened (it was moved,
+   * or no program is set for it), its place is said.
+   */
+  async showFile(how: 'open' | 'reveal'): Promise<void> {
+    const answer = await call(window.api.export.show({ how }))
+    if (answer && !answer.shown && this.result?.ok)
+      notify('error', i18n.t('export.result.notShown', { path: this.result.path }))
+  }
+
   /** Leaves the dialog for the Titelei, where the authors are entered. */
   async goToTitelei(): Promise<void> {
     await this.leave()
     project.selectGroup(TITELEI)
   }
 
+  /** Opens the sheet a message is about, at its line. */
   async goTo(sheet: string, line: number): Promise<void> {
     const read = await call(window.api.project.readSheet({ path: sheet }))
     let offset = 0
