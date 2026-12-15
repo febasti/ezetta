@@ -184,6 +184,28 @@ export function typedKind(text: string): { kind: LocatorKind; word: string; rest
   return { kind: lead.label as LocatorKind, word: typed.slice(0, lead.length), rest: rest.trim() }
 }
 
+/**
+ * True for words typed right behind a work that are its place, or the start of it: a number
+ * ("19", "12–14, 20"), a kind's word with its place ("S. 19", "Kap. A", "Buch IV"), or a kind's
+ * abbreviation that still waits for its place ("S.", "Kap."). Such words are not a search for
+ * another work, although nearly every number is some work's year.
+ *
+ * Kept for the search: Roman numerals alone ("mc" may become "McLuhan"), and words that only may
+ * name a kind, a word spelled out or of one letter before something that is no number ("Buch der
+ * Lieder", "V. Woolf").
+ */
+export function typedPlace(text: string): boolean {
+  const words = text.trim()
+  if (words === '') return false
+  const located = readSupplement(words)
+  if (located.locator === null)
+    return leadingLabel(words)?.length === words.length && /[.§¶]$/.test(words)
+  if (!located.word) return /^\d/.test(words)
+  const letters = located.word.replace(/[^\p{L}]/gu, '').length
+  if (/[§¶]/.test(located.word) || (/\.$/.test(located.word) && letters > 1)) return true
+  return /\d/.test(/^\S+/.exec(located.locator)?.[0] ?? '') || startsRoman(located.locator)
+}
+
 /** The words after a place as a field shows them: without the comma that parts them from it. */
 export const wordsAfter = (located: Located): string => located.suffix.replace(/^,?\s*/, '')
 

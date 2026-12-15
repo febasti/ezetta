@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readSupplement, typedKind } from './locator'
+import { readSupplement, typedKind, typedPlace } from './locator'
 
 describe('readSupplement', () => {
   it('reads the kind of place from the word before it, in German and English', () => {
@@ -150,5 +150,35 @@ describe('typedKind', () => {
     expect(typedKind('14')).toBeNull()
     expect(typedKind('Vorwort')).toBeNull()
     expect(typedKind('')).toBeNull()
+  })
+})
+
+describe('typedPlace', () => {
+  it('takes a number for the place of the work it is typed behind', () => {
+    for (const text of ['19', ' 19 ', '12–14, 20', '5 f.', '1977'])
+      expect(typedPlace(text)).toBe(true)
+  })
+
+  it("takes a kind's word with its place, and an abbreviation that waits for its place", () => {
+    for (const text of [
+      'S. 19',
+      'pp. 5–7',
+      'Kap. A',
+      '§ 5',
+      'Seite 5',
+      'Buch IV',
+      'V. 3',
+      'V. xii',
+    ])
+      expect(typedPlace(text)).toBe(true)
+    for (const text of ['S.', 'Kap.', '§', 's. v.']) expect(typedPlace(text)).toBe(true)
+  })
+
+  it('leaves to the search what may be the name of a work', () => {
+    for (const text of ['', 'kant', 'mc', 'xii', 'Vers', 'Seite', '1977 Eco', 's. auch Kant'])
+      expect(typedPlace(text)).toBe(false)
+    // A word spelled out, or of one letter, names a place only before a number.
+    for (const text of ['Buch der Lieder', 'V. Woolf', 'Notes on Nationalism', 'p. bourdieu'])
+      expect(typedPlace(text)).toBe(false)
   })
 })

@@ -16,7 +16,7 @@ import {
   searchIn,
   worksFromGaps,
 } from '@core/cite/compose'
-import { kindWord, LOCATOR_KINDS, typedKind } from '@core/cite/locator'
+import { kindWord, LOCATOR_KINDS, typedKind, typedPlace } from '@core/cite/locator'
 import type { LocatorKind } from '@core/cite/locator'
 import {
   citationGroups,
@@ -329,6 +329,10 @@ function createCiteEditor(view: EditorView): TooltipView {
     const text = typing.value
     // The empty field at the end lists every work, as a place to begin.
     if (text.trim() === '') return typing === search ? { query: '', lead: '' } : null
+    // Behind the last work, a number or a kind's word is that work's place and no search: nearly
+    // every number is some work's year, and Enter would take that work.
+    if (model.kind === 'group' && typing === search && !/[;@]/.test(text) && typedPlace(text))
+      return null
     const works = candidates(model)
     const found = searchIn(
       text,
@@ -755,10 +759,12 @@ function createCiteEditor(view: EditorView): TooltipView {
     if (key !== resultsKey) {
       resultsKey = key
       rows = computeRows(model, query)
-      active = Math.min(
-        model.kind === 'new' && rows.length > 1 ? 1 : 0,
-        Math.max(rows.length - 1, 0),
-      )
+      // The first work found is marked, so Enter takes it. With nothing typed the list is every
+      // work, as a place to begin: none is marked, and Enter closes the editor.
+      active =
+        query === ''
+          ? -1
+          : Math.min(model.kind === 'new' && rows.length > 1 ? 1 : 0, Math.max(rows.length - 1, 0))
     }
     const items = rows.map((row, index) => {
       const li = el('li', 'k-row')

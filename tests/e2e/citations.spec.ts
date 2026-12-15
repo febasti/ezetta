@@ -685,6 +685,59 @@ test('several works are cited one after the other in the same field', async () =
   }
 })
 
+test('Enter takes only a work that is marked: the empty field closes, and a place typed behind a work is its place', async () => {
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(`${MOD}+End`)
+    await page.keyboard.type('Ein Satz')
+    await belegButton(page).click()
+    // Nothing is typed: the list is every work as a place to begin, none of them is marked, and
+    // Enter closes the editor with nothing cited.
+    await expect(results(page)).toHaveCount(4)
+    await expect(dialog(page).locator('[aria-selected="true"]')).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeHidden()
+    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    expect(await read()).toMatch(/Ein Satz\n?$/)
+
+    await belegButton(page).click()
+    await search(page).fill('smith')
+    await expect(dialog(page).locator('[aria-selected="true"]')).toContainText('Smith 2020')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('Ein Satz @smith2020')
+    // Behind the work a page is its place, although "19" is in the year of another work: no work
+    // is offered for it, and Enter writes it and closes.
+    await search(page).pressSequentially('S. 19')
+    await expect(results(page)).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeHidden()
+    await expect.poll(read).toContain('Ein Satz @smith2020[S. 19]')
+
+    // Opened again, the place is in the work's chip. Enter in the empty field closes: no second
+    // work is cited.
+    await chips(page).last().click()
+    await expect(place(page)).toHaveValue('19')
+    await expect(search(page)).toBeFocused()
+    await expect(results(page)).toHaveCount(2)
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toBeHidden()
+    // A bare number is a place too; after an @ it is a search again.
+    await chips(page).last().click()
+    await search(page).pressSequentially('2019')
+    await expect(results(page)).toHaveCount(0)
+    await search(page).fill('@2019')
+    await expect(results(page)).toHaveCount(1)
+    await expect(results(page).first()).toContainText('Jones und Müller 2019')
+    await search(page).fill('')
+    await page.keyboard.press('Escape')
+    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    expect(await read()).toMatch(/Ein Satz @smith2020\[S\. 19\]\n?$/)
+  } finally {
+    await app.close()
+  }
+})
+
 test('Backspace in the empty search selects the last work, a second press removes it', async () => {
   const { app, page } = await openWith('Wie @smith2020 @jones2019 zeigt.\n')
   try {
