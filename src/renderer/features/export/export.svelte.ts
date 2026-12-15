@@ -233,6 +233,9 @@ class ExportStore {
   private async leave(): Promise<void> {
     clearTimeout(this.timer)
     clearTimeout(this.thumbTimer)
+    // A template chosen a moment ago is still being read: it is the export's before the profile
+    // is saved, or the choice would be lost with the closing.
+    await this.choosing
     await this.flushMain()
     this.open = false
     this.past = []
@@ -254,7 +257,16 @@ class ExportStore {
    * writer made stays where the new template has that option; one that was only the old template's
    * default gives way to the new template's.
    */
-  async select(id: string): Promise<void> {
+  select(id: string): Promise<void> {
+    const taken = this.choosing.then(() => this.take(id))
+    this.choosing = taken.catch(() => undefined)
+    return taken
+  }
+
+  /** The choices of a template that are under way, one after the other; closing waits for them. */
+  private choosing: Promise<void> = Promise.resolve()
+
+  private async take(id: string): Promise<void> {
     await this.flushMain()
     const detail = await call(window.api.templates.get({ id }))
     if (!detail) return
