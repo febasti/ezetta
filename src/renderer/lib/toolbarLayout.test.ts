@@ -17,7 +17,7 @@ describe('the toolbar without changes', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it('shows the tools it always had, and keeps the new ones out', () => {
+  it('shows the tools it always had with the search and More, and keeps the other new ones out', () => {
     expect(ids.filter((id) => isShown({}, id))).toEqual([
       'groups',
       'sheets',
@@ -39,6 +39,8 @@ describe('the toolbar without changes', () => {
       'code',
       'highlight',
       'comment',
+      'search',
+      'more',
       'sidebar',
     ])
   })
@@ -73,7 +75,7 @@ describe('the toolbar without changes', () => {
       { group: 'panels', tools: ['outline'] },
       { group: 'insert', tools: ['divider', 'lineBreak'] },
       { group: 'check', tools: ['proof'] },
-      { group: 'view', tools: ['search', 'export'] },
+      { group: 'view', tools: ['export'] },
     ])
   })
 })

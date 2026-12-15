@@ -47,6 +47,8 @@ const DEFAULT = [
   'code',
   'highlight',
   'comment',
+  'search',
+  'more',
   'sidebar',
 ]
 

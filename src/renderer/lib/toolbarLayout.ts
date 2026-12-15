@@ -93,7 +93,9 @@ export const TOOLBAR_GROUPS: readonly ToolbarGroup[] = [
   {
     id: 'view',
     side: 'right',
-    tools: [off('search'), off('export'), off('more'), fixed('sidebar')],
+    // The search and the list of what is not in the toolbar are there to begin with: without a
+    // menu bar (Windows, Linux) nothing else in the window leads to them.
+    tools: [on('search'), off('export'), on('more'), fixed('sidebar')],
   },
 ]
 

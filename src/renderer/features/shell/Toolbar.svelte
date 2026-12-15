@@ -23,21 +23,26 @@
 
   /**
    * Tools carry their names, where the writer wants them, while the toolbar has room for them. In a
-   * narrower window they are all icons (the name stays the tooltip), so the bar still fits; it only
-   * scrolls when even that is not enough. `wide` is the width the toolbar needed with the names,
-   * measured when they no longer fit, to know when they fit again.
+   * narrower window the tools first stand closer together, and then they are all icons (the name
+   * stays the tooltip), so the bar still fits; it only scrolls when even that is not enough.
+   * `needs` is the width the toolbar needed at each of the roomier steps, measured when it no
+   * longer fitted, to know when it fits again.
    */
   let bar: HTMLDivElement | undefined = $state()
-  let compact = $state(false)
-  let wide = 0
+  /** 0: as drawn; 1: the tools close together; 2: and icons only. */
+  let step = $state(0)
+  const compact = $derived(step === 2)
+  const needs = [0, 0]
   const fit = (): void => {
     if (!bar) return
-    if (!compact) {
-      if (bar.scrollWidth > bar.clientWidth) {
-        wide = bar.scrollWidth
-        compact = true
-      }
-    } else if (bar.clientWidth >= wide) compact = false
+    if (step > 0 && bar.clientWidth >= needs[step - 1]!) {
+      step -= 1
+      void tick().then(fit)
+    } else if (step < 2 && bar.scrollWidth > bar.clientWidth) {
+      needs[step] = bar.scrollWidth
+      step += 1
+      void tick().then(fit)
+    }
   }
   $effect(() => {
     if (!bar) return
@@ -50,7 +55,7 @@
   $effect(() => {
     void i18n.locale
     void toolbar.choices
-    compact = false
+    step = 0
     void tick().then(fit)
   })
 
@@ -110,6 +115,7 @@
 
 <div
   class="toolbar"
+  class:tight={step > 0}
   role="toolbar"
   tabindex="-1"
   aria-label={i18n.t('toolbar.label')}
@@ -175,6 +181,16 @@
     height: var(--sp-16);
     margin: 0 var(--sp-4) 0 0;
     background: var(--color-separator);
+  }
+  /* In a window too narrow for the tools as drawn, they stand closer together before any of them
+     loses its name. */
+  .toolbar.tight,
+  .tight .side,
+  .tight .center {
+    gap: var(--sp-4);
+  }
+  .tight .group {
+    gap: 0;
   }
   /* Around each tool, so a right click finds it, also on one that is disabled. */
   .slot {
