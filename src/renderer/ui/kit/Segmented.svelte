@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+  import { tick } from 'svelte'
   import type { Snippet } from 'svelte'
   import Icon from '../Icon.svelte'
   import type { IconName } from '../Icon.svelte'
@@ -61,7 +62,13 @@
     for (let n = 1; n < options.length; n += 1) {
       const to = options[(at + step * n + options.length * n) % options.length]
       if (to && !to.disabled) {
+        // The focus goes with the choice, as in a group of radio buttons: the ring is on the
+        // segment that is chosen now, not on the one that was.
+        const track = event.currentTarget as HTMLElement
         onchange(to.value)
+        void tick().then(() =>
+          track.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
+        )
         return
       }
     }

@@ -67,6 +67,24 @@ test('is hidden until asked for, and lists the works of the open sheet with coun
   }
 })
 
+test('the arrow keys move the scope and the keyboard focus with it', async () => {
+  const { app, page } = await open()
+  try {
+    await toggle(page).click()
+    await scope(page, 'Blatt').focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(scope(page, 'Gruppe')).toBeChecked()
+    await expect(scope(page, 'Gruppe')).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(scope(page, 'Projekt')).toBeChecked()
+    await expect(scope(page, 'Projekt')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(scope(page, 'Gruppe')).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
 test('shows the group or the whole project, leaves out sheets that are not exported, and counts notes and captions', async () => {
   const { app, page } = await open()
   try {
