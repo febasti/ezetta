@@ -89,23 +89,26 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-{#if project.ready}
-  {#if project.snapshot}
-    <Toolbar />
-    <div class="shell">
-      {#if ui.outlineVisible || ui.groupsVisible || ui.sheetsVisible}
-        <Guarded pane><Sidebar /></Guarded>
-      {/if}
-      <Guarded pane><EditorPane /></Guarded>
-      {#if ui.rightSidebarVisible && fittedWidths().right !== null}
-        <Guarded pane><RightSidebar /></Guarded>
-      {/if}
-    </div>
-    <StatusBar />
-  {:else}
-    <Welcome />
+<!-- The window itself: out of reach while a dialog is open over it (`lib/modal.ts`). -->
+<div class="window" data-window>
+  {#if project.ready}
+    {#if project.snapshot}
+      <Toolbar />
+      <div class="shell">
+        {#if ui.outlineVisible || ui.groupsVisible || ui.sheetsVisible}
+          <Guarded pane><Sidebar /></Guarded>
+        {/if}
+        <Guarded pane><EditorPane /></Guarded>
+        {#if ui.rightSidebarVisible && fittedWidths().right !== null}
+          <Guarded pane><RightSidebar /></Guarded>
+        {/if}
+      </div>
+      <StatusBar />
+    {:else}
+      <Welcome />
+    {/if}
   {/if}
-{/if}
+</div>
 {#if !project.snapshot}
   <!-- Without the toolbar, a strip at the top moves the window (macOS, title bar merged). -->
   <div class="drag-strip" aria-hidden="true"></div>
@@ -125,6 +128,10 @@
 <GroupEditor />
 
 <style>
+  /* No box of its own: its parts are laid out as the app's. */
+  .window {
+    display: contents;
+  }
   .shell {
     display: flex;
     flex: 1;

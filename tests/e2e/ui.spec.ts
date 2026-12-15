@@ -324,6 +324,43 @@ test('keyboard focus is visible on tools and rows', async () => {
   }
 })
 
+test('a dialog keeps the keyboard focus, and gives it back to the text when it closes', async () => {
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').getByText('Ein Wort').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press(`${MOD}+,`)
+    const settings = page.getByRole('dialog', { name: 'Einstellungen' })
+    await expect(settings).toBeVisible()
+    // Tab goes round in the dialog, further than it has stops: never to a tool, a row or the text
+    // of the window behind it.
+    const places = new Set<string>()
+    for (let i = 0; i < 24; i += 1) {
+      await page.keyboard.press('Tab')
+      const at = await page.evaluate(() => {
+        const element = document.activeElement
+        return {
+          behind: element?.closest('[data-window]') != null,
+          inDialog: element?.closest('[role=dialog]') != null,
+          name: `${element?.tagName} ${element?.id} ${element?.textContent?.slice(0, 20)}`,
+        }
+      })
+      expect(at.behind, at.name).toBe(false)
+      if (at.inDialog) places.add(at.name)
+    }
+    expect(places.size).toBeGreaterThan(2)
+    // A key that would press a tool of the window does nothing there.
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+    // The focus is in the text again, at the caret: what is typed next is written.
+    await expect(page.locator('.cm-content')).toBeFocused()
+    await page.keyboard.type(' Getippt.')
+    await expect.poll(() => read()).toContain('noch ein Satz. Getippt.')
+  } finally {
+    await app.close()
+  }
+})
+
 test('undo with the keyboard still works alongside the toolbar', async () => {
   const { app, page } = await open()
   try {

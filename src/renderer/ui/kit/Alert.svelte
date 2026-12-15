@@ -1,10 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { modal } from '../../lib/modal'
 
   /**
    * A small question, as the system's alerts: a title, what it is about, maybe a field, and its
    * buttons at the right (the main one last). No header and no ×; Escape answers "no". It opens
-   * high in the window, over a light scrim, above any dialog.
+   * high in the window, over a light scrim, above any dialog. The keyboard focus stays in it, and
+   * goes back to where it was when the question is answered (`lib/modal.ts`).
    */
   interface Props {
     title: string
@@ -35,6 +37,8 @@
     aria-modal="true"
     aria-labelledby="{id}-title"
     aria-describedby={message ? `${id}-message` : undefined}
+    tabindex="-1"
+    use:modal
   >
     <h2 id="{id}-title">{title}</h2>
     {#if message}<p id="{id}-message">{message}</p>{/if}
@@ -66,6 +70,7 @@
     box-shadow: var(--shadow-float);
     color: var(--color-label);
     font: var(--type-body);
+    outline: none;
   }
   h2 {
     margin: 0;
