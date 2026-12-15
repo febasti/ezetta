@@ -3,7 +3,7 @@ import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, TYPST } from './helpers'
+import { createSandbox, launchAt, TYPST, MOD } from './helpers'
 import type { Sandbox } from './helpers'
 
 // The preview inside the editor is made by the real Typst compiler (`brew install typst`).
@@ -712,6 +712,54 @@ test('the text can be set in columns, with a gap, and figures can span them', as
 })
 
 /** Makes a copy of a template with this name and waits until it is the one shown. */
+test('a change to a template is taken back with Cmd+Z, and Escape gives up what is typed in a field', async () => {
+  const { app, page } = await open()
+  try {
+    await openEditor(page)
+    await makeCopy(page, 'Schritte')
+    const toml = () => readFile(style('schritte'), 'utf8').catch(() => '')
+    await choose(page, 'Überschrift 2')
+    const properties = editor(page).locator('.columns > .properties')
+    const size = properties.locator('#prop-heading_2-size')
+    const before = await size.inputValue()
+    await size.fill('2em')
+    await size.press('Tab')
+    await expect.poll(toml).toContain('size = "2em"')
+    const align = editor(page).getByRole('radiogroup', { name: 'Ausrichtung' })
+    await align.getByRole('radio', { name: 'Zentriert' }).click()
+    await expect.poll(toml).toContain('align = "center"')
+
+    // One step back for each change, newest first; with Shift a step is made again.
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(toml).not.toContain('align = "center"')
+    expect(await toml()).toContain('size = "2em"')
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(toml).not.toContain('size = "2em"')
+    await expect(size).toHaveValue(before)
+    await page.keyboard.press(`${MOD}+Shift+z`)
+    await expect.poll(toml).toContain('size = "2em"')
+    await expect(size).toHaveValue('2')
+
+    // Escape in a field that is being typed in gives up the typing, and the dialog stays.
+    await size.click()
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.type('7')
+    await page.keyboard.press('Escape')
+    await expect(editor(page)).toBeVisible()
+    await expect(size).toHaveValue('2')
+    await size.press('Tab')
+    expect(await toml()).toContain('size = "2em"')
+    expect(await toml()).not.toContain('size = "7em"')
+    // Escape with nothing typed closes the dialog, as everywhere.
+    await size.click()
+    await page.keyboard.press('Escape')
+    await expect(editor(page)).toHaveCount(0)
+    expect(await toml()).toContain('size = "2em"')
+  } finally {
+    await app.close()
+  }
+})
+
 async function makeCopy(page: Page, name: string) {
   await copyButton(page).click()
   await prompt(page).getByLabel('Name der Vorlage').fill(name)
@@ -1715,6 +1763,10 @@ test('the title page has layouts to start from: a click sets one, another replac
 
     // A value changed by hand is no layout's.
     await layout('Unten links').click()
+    await expect(undo).toBeVisible()
+    // The way back is still there after a look at another panel.
+    await choose(page, 'Fließtext')
+    await choose(page, 'Titelseite')
     await expect(undo).toBeVisible()
     const padding = properties.locator('#prop-title_page-padding')
     await padding.fill('3%')

@@ -4,13 +4,7 @@
   import { bodyEmCm, lengthIn, titleBoxGeometry, withPage } from '@core/export/page'
   import { resolveStyle } from '@core/export/style'
   import type { ResolvedStyle } from '@core/export/style'
-  import {
-    TITLE_LAYOUTS,
-    layoutChanges,
-    layoutValues,
-    matchingLayout,
-    restoreChanges,
-  } from '@core/export/titleLayouts'
+  import { TITLE_LAYOUTS, layoutChanges, matchingLayout } from '@core/export/titleLayouts'
   import { exporting as editor } from '../export/export.svelte'
   import { i18n } from '../../i18n/i18n.svelte'
   import Link from '../../ui/kit/Link.svelte'
@@ -129,31 +123,20 @@
   }
   const cards = $derived(TITLE_LAYOUTS.map((l) => ({ ...l, drawn: drawing(l.id) })))
 
-  /** What "Rückgängig" brings back, while the values are still the ones the layout gave. */
-  let undo = $state<{ template: string; before: Sets; after: string } | null>(null)
-  const undoable = $derived(
-    undo !== null &&
-      undo.template === detail?.id &&
-      JSON.stringify(layoutValues(own)) === undo.after,
-  )
+  /**
+   * "Rückgängig" brings back the values from before a layout, until the next change. The step is
+   * the editor's own (Cmd+Z does the same), so it is still there after a look at another panel.
+   */
+  const undoable = $derived(editor.layoutUndo)
 
   function choose(id: string): void {
     if (readOnly || !detail) return
     const changes = layoutChanges(id, base, own)
-    const after = applyChanges(own, changes)
-    if (!after.ok) return
-    undo = {
-      template: detail.id,
-      before: layoutValues(own),
-      after: JSON.stringify(layoutValues(after.sets)),
-    }
-    void editor.setMany(changes)
+    if (!applyChanges(own, changes).ok) return
+    void editor.setMany(changes, true)
   }
   function takeBack(): void {
-    if (!undo) return
-    const { before } = undo
-    undo = null
-    void editor.setMany(restoreChanges(before))
+    void editor.undoValues()
   }
 
   /** The arrow keys move between the layouts; Enter or a click chooses one. */

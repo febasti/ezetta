@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { applyChanges, mergeSets, setValueForAll } from '@core/export/custom'
+import { applyChanges, changesBetween, mergeSets, setValueForAll } from '@core/export/custom'
 import type { Sets, ValueChange } from '@core/export/custom'
 import { withPage } from '@core/export/page'
 import { resolveStyle } from '@core/export/style'
@@ -222,6 +222,8 @@ class ExportStore {
     clearTimeout(this.thumbTimer)
     await this.flushMain()
     this.open = false
+    this.past = []
+    this.future = []
     preview.profile = null
     preview.selection = null
     preview.reset()
@@ -565,10 +567,63 @@ class ExportStore {
     }
   }
 
+  /**
+   * The values of the writer's own template before each change, newest last, and those a step back
+   * left: Cmd+Z in the dialog steps back, with Shift forth again. Kept while the dialog is open.
+   */
+  private past = $state<{ id: string; sets: Sets; layout: boolean }[]>([])
+  private future = $state<{ id: string; sets: Sets }[]>([])
+  /** Whether a change of the shown template can be taken back, or made again. */
+  canUndo = $derived(this.past.some((step) => step.id === this.detail?.id))
+  canRedo = $derived(this.future.some((step) => step.id === this.detail?.id))
+  /** Whether the last change of the shown template was a layout of the title page. */
+  layoutUndo = $derived.by(() => {
+    const last = this.past.at(-1)
+    // Until the next change, and once: a step back is a change too.
+    return last !== undefined && last.layout && last.id === this.detail?.id && !this.canRedo
+  })
+
+  /** Keeps the values as they are, before a change. */
+  private remember(detail: { id: string; overrides: Sets }, layout = false): void {
+    this.past = [...this.past.slice(-99), { id: detail.id, sets: detail.overrides, layout }]
+    this.future = []
+  }
+
+  /** Takes the last change of the shown template back. */
+  async undoValues(): Promise<void> {
+    const detail = this.detail
+    if (!detail || detail.builtin) return
+    // A step that changed nothing (a value that was refused, or set to what it was) is passed over.
+    for (;;) {
+      const index = this.past.findLastIndex((step) => step.id === detail.id)
+      if (index < 0) return
+      const step = this.past[index]!
+      this.past = this.past.filter((_, i) => i !== index)
+      const changes = changesBetween(detail.overrides, step.sets)
+      if (changes.length === 0) continue
+      this.future = [...this.future, { id: detail.id, sets: detail.overrides }]
+      await this.writeMany(changes)
+      return
+    }
+  }
+
+  /** Makes the change again that was taken back last. */
+  async redoValues(): Promise<void> {
+    const detail = this.detail
+    if (!detail || detail.builtin) return
+    const index = this.future.findLastIndex((step) => step.id === detail.id)
+    if (index < 0) return
+    const step = this.future[index]!
+    this.future = this.future.filter((_, i) => i !== index)
+    this.past = [...this.past, { id: detail.id, sets: detail.overrides, layout: false }]
+    await this.writeMany(changesBetween(detail.overrides, step.sets))
+  }
+
   /** Sets a value of the shown template, or with `null` takes it back to the base's. */
   async set(element: string, prop: string, value: PropValue | null): Promise<void> {
     const detail = this.detail
     if (!detail || detail.builtin) return
+    this.remember(detail)
     // Shown at once, as the main process will write it (a value for all headings reaches every
     // level), so a click is not undone by the answer to an earlier one still on its way.
     const optimistic = setValueForAll(detail.baseSets, detail.overrides, element, prop, value)
@@ -586,10 +641,20 @@ class ExportStore {
     this.written(detail.id, result.overrides)
   }
 
-  /** Sets several values of the shown template in one write (a layout of the title page); `null` takes one back. */
-  async setMany(changes: ValueChange[]): Promise<void> {
+  /**
+   * Sets several values of the shown template in one write (a layout of the title page); `null`
+   * takes one back. `layout` says that it is a layout, whose way back the layouts show themselves.
+   */
+  async setMany(changes: ValueChange[], layout = false): Promise<void> {
     const detail = this.detail
-    if (!detail || detail.builtin) return
+    if (!detail || detail.builtin || changes.length === 0) return
+    this.remember(detail, layout)
+    await this.writeMany(changes)
+  }
+
+  private async writeMany(changes: ValueChange[]): Promise<void> {
+    const detail = this.detail
+    if (!detail || detail.builtin || changes.length === 0) return
     const optimistic = applyChanges(detail.overrides, changes)
     if (optimistic.ok) this.detail = { ...detail, overrides: optimistic.sets }
     this.writes += 1

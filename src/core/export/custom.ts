@@ -122,6 +122,25 @@ export function applyChanges(
 }
 
 /**
+ * The changes that make `to` of `from`: every value that `to` sets otherwise, and `null` for one it
+ * does not set. This is how the template editor steps back to the values before a change (undo),
+ * whatever the change reached: a value for all headings, a layout of the title page.
+ */
+export function changesBetween(from: Sets, to: Sets): ValueChange[] {
+  const changes: ValueChange[] = []
+  for (const element of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    const before = from[element] ?? {}
+    const after = to[element] ?? {}
+    for (const prop of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      const value = Object.hasOwn(after, prop) ? after[prop]! : null
+      const had = Object.hasOwn(before, prop) ? before[prop]! : null
+      if (value !== had) changes.push({ element, prop, value })
+    }
+  }
+  return changes
+}
+
+/**
  * A value set on an element that stands for others as a whole ("Alle Überschriften"): it is set
  * there, and on every one of them that sets the property itself (in the base or in the writer's
  * changes), so the choice reaches them all; one that inherits it follows anyway. `base` is what

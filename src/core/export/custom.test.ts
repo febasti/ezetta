@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   INHERIT,
+  applyChanges,
   applyOptionOverrides,
+  changesBetween,
   cleanName,
   fontFileName,
   customToToml,
@@ -15,6 +17,7 @@ import {
   setsToToml,
   setValueForAll,
 } from './custom'
+import type { Sets } from './custom'
 import { resolveOptions } from './template'
 import type { TemplateOption } from './template'
 import { parseStyle } from './style'
@@ -122,6 +125,29 @@ describe('a value of all headings', () => {
       ok: true,
       sets: { body: { size: '12pt' } },
     })
+  })
+})
+
+describe('changesBetween', () => {
+  it('names every value that differs, and null for one that is no longer set', () => {
+    const from: Sets = { body: { size: '11pt', font: 'A' }, heading_1: { italic: true } }
+    const to: Sets = { body: { size: '12pt', font: 'A' }, heading_2: { color: '#112233' } }
+    const changes = changesBetween(from, to)
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        { element: 'body', prop: 'size', value: '12pt' },
+        { element: 'heading_1', prop: 'italic', value: null },
+        { element: 'heading_2', prop: 'color', value: '#112233' },
+      ]),
+    )
+    expect(changes).toHaveLength(3)
+    const made = applyChanges(from, changes)
+    expect(made.ok && made.sets).toEqual(to)
+  })
+
+  it('names nothing for the same values', () => {
+    const sets: Sets = { body: { size: '11pt' } }
+    expect(changesBetween(sets, { body: { size: '11pt' } })).toEqual([])
   })
 })
 

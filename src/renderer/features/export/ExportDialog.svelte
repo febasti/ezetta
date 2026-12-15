@@ -64,6 +64,61 @@
       action()
     }
 
+  type Field = HTMLInputElement | HTMLTextAreaElement
+  const isField = (node: unknown): node is Field =>
+    (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) &&
+    !node.closest('.cm-editor')
+  let columns = $state<HTMLDivElement>()
+  /** The field that has the focus, with the text it had when it got it. */
+  let entered: { field: Field; text: string } | null = null
+  /** The fields that were typed in since they got the focus or wrote their value. */
+  const typedIn = new WeakSet<Field>()
+
+  /** Whether this dialog is the one on top: a question or a small window over it has the keys. */
+  function onTop(target: EventTarget | null): boolean {
+    const own = columns?.closest('[role="dialog"]')
+    const around =
+      target instanceof Element ? target.closest('[role="dialog"], [role="alertdialog"]') : null
+    if (around) return around === own
+    return (
+      document.querySelectorAll('[role="dialog"][aria-modal="true"], [role="alertdialog"]')
+        .length === 1
+    )
+  }
+
+  /**
+   * Cmd+Z takes the last change to the template back, and with Shift (or Cmd+Y) it is made again.
+   * A field that is being typed in keeps the keys for its own text, and so does the main file of
+   * a Typst template, which has its own steps.
+   */
+  function onKeydown(event: KeyboardEvent): void {
+    if (!exporting.open || !(event.metaKey || event.ctrlKey) || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    const target = event.target
+    if (target instanceof Element && target.closest('.cm-editor')) return
+    if (!onTop(target) || (isField(target) && typedIn.has(target))) return
+    const again = key === 'y' || event.shiftKey
+    if (again ? !exporting.canRedo : !exporting.canUndo) return
+    event.preventDefault()
+    void (again ? exporting.redoValues() : exporting.undoValues())
+  }
+
+  /**
+   * Escape in a field that was typed in gives the field back what it had, and the dialog stays:
+   * a half-typed value is not written by the closing. Escape again, or anywhere else, closes.
+   */
+  function onEscape(): void {
+    const active = document.activeElement
+    if (isField(active) && entered?.field === active && active.value !== entered.text) {
+      active.value = entered.text
+      active.dispatchEvent(new Event('input', { bubbles: true }))
+      typedIn.delete(active)
+      return
+    }
+    void exporting.close()
+  }
+
   /** The summary in the footer leads to the list of what is open, in the panel of the export. */
   async function showOpen(): Promise<void> {
     exporting.elementId = EXPORT
@@ -100,6 +155,8 @@
   </ListRow>
 {/snippet}
 
+<svelte:window onkeydown={onKeydown} />
+
 {#if exporting.open && exporting.info && exporting.profile && detail}
   <Dialog
     title={i18n.t('export.title')}
@@ -108,6 +165,7 @@
     height="workspace"
     position="center"
     onclose={() => void exporting.close()}
+    onescape={onEscape}
   >
     {#snippet footer()}
       <!-- What the writer needs to know before pressing the button, in view on every panel. -->
@@ -139,7 +197,24 @@
       </Button>
     {/snippet}
 
-    <div class="columns">
+    <div
+      class="columns"
+      bind:this={columns}
+      onfocusin={(event) => {
+        if (!isField(event.target)) return
+        entered = { field: event.target, text: event.target.value }
+        typedIn.delete(event.target)
+      }}
+      oninput={(event) => {
+        if (isField(event.target) && event.isTrusted) typedIn.add(event.target)
+      }}
+      onchange={(event) => {
+        if (!isField(event.target)) return
+        typedIn.delete(event.target)
+        if (entered?.field === event.target)
+          entered = { field: event.target, text: event.target.value }
+      }}
+    >
       <!-- One list leads to everything: the template at its top, the document's settings, then the
            elements of the template in groups. -->
       <nav class="sidebar" use:scrollbar aria-label={i18n.t('templates.elements')}>

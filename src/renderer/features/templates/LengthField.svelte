@@ -79,7 +79,14 @@
   }
   function keydown(event: KeyboardEvent): void {
     if (event.key === 'Enter') commit()
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    else if (event.key === 'Escape' && draft !== null) {
+      // What is being typed is given up; the dialog around the field stays.
+      event.preventDefault()
+      event.stopPropagation()
+      draft = null
+      if (event.currentTarget instanceof HTMLInputElement)
+        event.currentTarget.value = parsed ? show(parsed.n) : (value ?? '')
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault()
       nudge(event.key === 'ArrowUp' ? 1 : -1)
     }
