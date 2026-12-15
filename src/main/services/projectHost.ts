@@ -1107,6 +1107,21 @@ export class ProjectHost {
   }
 
   /**
+   * A sheet could not be written: its folder may be gone. On Windows the watcher holds the
+   * folder by a handle that moves with it and tells nothing of a rename, so the host looks
+   * itself, and reads the project again while it is gone: the window says that the folder
+   * cannot be reached, and the host waits for it to come back.
+   */
+  folderMayBeGone(): void {
+    const open = this.open_
+    if (!open || open.closing || open.returnTimer) return
+    void isFolder(open.root).then((there) => {
+      if (!there && this.open_ === open && !open.closing && !open.returnTimer)
+        void this.onDiskChange(open.session, null)
+    })
+  }
+
+  /**
    * The project's folder can go while the project is open: a drive that is unplugged, a synced
    * folder that drops out for a moment, a folder renamed in the file manager. The watcher of a
    * folder that is gone tells nothing more, also not that the folder is there again. So while the

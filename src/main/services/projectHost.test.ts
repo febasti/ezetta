@@ -152,6 +152,36 @@ describe('ProjectHost', () => {
     expect(liveWatchers).toBe(0)
   })
 
+  it('finds a folder gone by a failed save, where the watcher tells nothing (Windows)', async () => {
+    const host = makeHost()
+    await host.openPath(projectDir)
+    const away = join(base, 'away')
+    await rename(projectDir, away)
+    // No word of the watcher: the window only finds that its sheet could not be written.
+    host.folderMayBeGone()
+    await vi.waitFor(() =>
+      expect(events.at(-1)?.snapshot.warnings.some((w) => w.kind === 'manifest')).toBe(true),
+    )
+    await rename(away, projectDir)
+    await vi.waitFor(() => {
+      const snapshot = events.at(-1)?.snapshot
+      expect(snapshot?.warnings.some((w) => w.kind === 'manifest')).toBe(false)
+      expect(snapshot?.totalSheets).toBe(1)
+    })
+    await host.close()
+    expect(liveWatchers).toBe(0)
+  })
+
+  it('looks no further when a save failed and the folder is there', async () => {
+    const host = makeHost()
+    await host.openPath(projectDir)
+    const before = events.length
+    host.folderMayBeGone()
+    await new Promise((done) => setTimeout(done, 100))
+    expect(events.length).toBe(before)
+    await host.close()
+  })
+
   it('keeps one watcher when two projects are opened at once', async () => {
     const other = join(base, 'other')
     await cp(fixture, other, { recursive: true })

@@ -268,9 +268,9 @@ export function createHandlers({
       renderMath: ({ source, display, font }) => math.render(source, display, font),
       addImage: async ({ name, data }) => unwrap(await host.session().addAsset(name, data)),
       writeSheet: async ({ path, content, base, overwrite }) => {
-        const { words, footnoteWords, kept } = unwrap(
-          await host.session().writeSheet(path, content, { base, overwrite }),
-        )
+        const written = await host.session().writeSheet(path, content, { base, overwrite })
+        if (!written.ok) host.folderMayBeGone()
+        const { words, footnoteWords, kept } = unwrap(written)
         return { words, footnoteWords, kept }
       },
     },
