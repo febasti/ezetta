@@ -1002,11 +1002,52 @@ function exclusiveWithin(tree: Tree, doc: string, from: number, to: number): Syn
 }
 
 /**
- * Toggles an inline format. Inside an existing one it is removed. On a selection it
- * wraps each paragraph of the selection (without the whitespace at its edges). With a caret in or
- * next to a word it wraps the word. On an empty spot it inserts an empty pair with the caret inside.
+ * The format key pressed again while writing in a format, with a caret and no selection. At the
+ * end of the formatted words it ends the format: the caret steps out behind the closing mark, and
+ * the words keep their format (as a word processor does; taking the format off would undo what
+ * was just typed in it). In a pair that is still empty it takes the pair away. Null anywhere else.
+ */
+function closeAtCaret(input: EditInput, kind: InlineKind): EditResult | null {
+  const { doc, from } = input
+  const node = findInline(input, kind)
+  const inner = node ? innerParts(node).at(-1) : undefined
+  if (node && inner) {
+    if (inner.from === inner.to)
+      return {
+        changes: [{ from: node.from, to: node.to, insert: '' }],
+        anchor: node.from,
+        head: node.from,
+      }
+    if (from === inner.to) return { changes: [], anchor: node.to, head: node.to }
+    return null
+  }
+  // An empty pair that is not read as the format (`::::` is no highlight, `__` no emphasis).
+  const mark = DELIMITER[kind]
+  if (
+    mark &&
+    doc.slice(from - mark.length, from) === mark &&
+    doc.slice(from, from + mark.length) === mark
+  ) {
+    // Only the pair itself: a mark more on either side belongs to something else.
+    if (doc[from - mark.length - 1] !== mark[0] && doc[from + mark.length] !== mark[0])
+      return {
+        changes: [{ from: from - mark.length, to: from + mark.length, insert: '' }],
+        anchor: from - mark.length,
+        head: from - mark.length,
+      }
+  }
+  return null
+}
+
+/**
+ * Toggles an inline format. Inside an existing one it is removed, except at its end, where the
+ * key ends the format and the words keep it (`closeAtCaret`). On a selection it wraps each stretch
+ * of words in it (`textChunks`). With a caret in or next to a word it wraps the word. On an empty
+ * spot it inserts an empty pair with the caret inside, which the key pressed again takes away.
  */
 export function toggleInline(input: EditInput, kind: InlineKind): EditResult {
+  const closed = input.from === input.to ? closeAtCaret(input, kind) : null
+  if (closed) return closed
   if (EXCLUSIVE.includes(kind)) return toggleExclusive(input, kind)
   const existing = findInline(input, kind)
   if (existing) return unwrapInline(input, existing)

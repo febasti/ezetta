@@ -111,6 +111,23 @@ describe('toggleInline: emphasis and strong', () => {
     expect(emph('Ein «_Wort_» hier')).toBe('Ein «Wort» hier')
   })
 
+  it('ends the format at the end of its words: the caret steps out, and the words keep it', () => {
+    // Cmd+I, a word, Cmd+I: the word stays emphasised, and what is typed next is plain.
+    expect(emph('Ein _|_ hier')).toBe('Ein | hier')
+    expect(emph('Ein _Wort|_ hier')).toBe('Ein _Wort_| hier')
+    expect(strong('Ein *Wort|* hier')).toBe('Ein *Wort*| hier')
+    expect(emph('Wo#emph[r|]t')).toBe('Wo#emph[r]|t')
+    // Pressed once more, behind the words, it opens a new stretch, as it does on any empty spot.
+    expect(emph('Ein _Wort_| hier')).toBe('Ein _Wort__|_ hier')
+  })
+
+  it('takes an empty pair away when the key is pressed again', () => {
+    expect(emph(emph('Ein | hier'))).toBe('Ein | hier')
+    expect(strong(strong('Ein | hier'))).toBe('Ein | hier')
+    // Marks that belong to something else are left alone.
+    expect(emph('a__|__b')).not.toBe('a_|_b')
+  })
+
   it('leaves a heading a heading: its sign and its label are no words', () => {
     expect(emph('«= Kapitel eins»')).toBe('= _«Kapitel eins»_')
     expect(strong('«== Zwei <sec-zwei>»\nText')).toBe('== *«Zwei»* <sec-zwei>\nText')
@@ -204,7 +221,8 @@ describe('toggleInline: subscript, superscript, small caps', () => {
 
   it('takes the format off again, from the text and from the caret', () => {
     expect(sub('H#sub[«2»]O')).toBe('H«2»O')
-    expect(sup('mc#super[2|]')).toBe('mc2|')
+    expect(sup('mc#super[2|]x')).toBe('mc#super[2]|x')
+    expect(sup('mc#super[|2]')).toBe('mc|2')
     expect(caps('#smallcaps[NA|SA]')).toBe('NA|SA')
   })
 
@@ -216,7 +234,8 @@ describe('toggleInline: subscript, superscript, small caps', () => {
   it('subscript and superscript never nest: inside one, another switches it', () => {
     expect(sup('H#sub[«2»]O')).toBe('H#super[«2»]O')
     expect(sub('H#super[2|]O')).toBe('H#sub[2|]O')
-    expect(sub('H#sub[2|]O')).toBe('H2|O')
+    expect(sub('H#sub[2|]O')).toBe('H#sub[2]|O')
+    expect(sub('H#sub[|2]O')).toBe('H|2O')
   })
 
   it('subscript and superscript over a selection take the ones inside off first', () => {
@@ -254,6 +273,14 @@ describe('toggleInline: subscript, superscript, small caps', () => {
     expect(sup('_ein «2» Text_')).toBe('_ein #super[«2»] Text_')
     const at = formatsAt(parse('#super[a|b] #sub[c] #smallcaps[d]'))
     expect(at).toMatchObject({ superscript: true, subscript: false, smallcaps: false })
+  })
+})
+
+describe('toggleInline: a highlight that is opened and closed without a selection', () => {
+  it('ends at the end of its words, and an empty one is taken away', () => {
+    expect(hl('Ein ::Wort|:: hier')).toBe('Ein ::Wort::| hier')
+    expect(hl(hl('Ein | hier'))).toBe('Ein | hier')
+    expect(hl('«= Titel»')).toBe('= ::«Titel»::')
   })
 })
 

@@ -129,6 +129,26 @@ test('"Quelltext" shows everything as written, then returns to the styled view',
   }
 })
 
+test('a format key opens the format while writing and ends it again; pressed twice it leaves nothing', async () => {
+  const { app, page } = await open()
+  try {
+    await toEnd(page)
+    await page.keyboard.type('Dann ')
+    await page.keyboard.press(`${MOD}+i`)
+    await page.keyboard.type('betont')
+    await page.keyboard.press(`${MOD}+i`)
+    await page.keyboard.type(' und weiter. ')
+    // Twice with nothing typed between: no empty marks stay behind.
+    await page.keyboard.press(`${MOD}+b`)
+    await page.keyboard.press(`${MOD}+b`)
+    await page.keyboard.type('Ende.')
+    await expect.poll(read).toContain('Dann _betont_ und weiter. Ende.')
+    expect(await read()).not.toContain('**')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a format over the whole sheet leaves headings, list items and blocks what they are', async () => {
   await writeFile(
     join(sandbox.projectDir, SHEET),
