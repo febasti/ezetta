@@ -247,14 +247,16 @@ export function typeOnGap(input: EditInput, text: string): EditResult | null {
   const line = lineAt(doc, from)
   if (line.text !== '') return null
   const above = lineBefore(doc, line.from)
-  // After a line break the reader sees (a backslash), the line belongs to the paragraph; after a
-  // block (a figure, a table, a block quote, a formula) a paragraph starts anyway.
+  // After a line break the reader sees (a backslash), the line belongs to the paragraph.
   if (!above || blankLine(above.text) || /(^|[^\\])\\\s*$/.test(above.text)) return null
-  if (endsBlock(tree, doc, above)) return null
   const below = lineAfter(doc, line.to)
   const after = below && !blankLine(below.text) ? '\n' : ''
-  const insert = `\n${text}${after}`
-  return { changes: [{ from, to, insert }], ...caretAt(from + 1 + text.length) }
+  // After a block (a figure, a table, a block quote, a formula) a paragraph starts anyway, so no
+  // empty line is needed above; towards text right below one is, or the two would be one paragraph.
+  const before = endsBlock(tree, doc, above) ? '' : '\n'
+  if (before === '' && after === '') return null
+  const insert = `${before}${text}${after}`
+  return { changes: [{ from, to, insert }], ...caretAt(from + before.length + text.length) }
 }
 
 /**

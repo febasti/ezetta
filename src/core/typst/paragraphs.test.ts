@@ -203,6 +203,19 @@ describe('typing on the empty line after a paragraph', () => {
   it('starts a paragraph after text that ends in a call', () => {
     expect(type('Text mit #emph[x]\n|')).toBe('Text mit #emph[x]\n\nX|')
   })
+
+  it('after a block keeps what is typed apart from the text right below it', () => {
+    // A paragraph starts after a figure anyway; without the empty line below, what is typed and
+    // the text under it would be one paragraph.
+    expect(type('#figure(\n  image("a.png"),\n) <fig-a>\n|\nText.')).toBe(
+      '#figure(\n  image("a.png"),\n) <fig-a>\nX|\n\nText.',
+    )
+    expect(type('#divider()\n|\nText.')).toBe('#divider()\nX|\n\nText.')
+    expect(type('$ x $ <eq-a>\n|\nText.')).toBe('$ x $ <eq-a>\nX|\n\nText.')
+    expect(type('```py\nx = 1\n```\n|\nText.')).toBe('```py\nx = 1\n```\nX|\n\nText.')
+    // With an empty line below already, nothing is to be done.
+    expect(type('#divider()\n|\n\nText.')).toBeNull()
+  })
 })
 
 describe('the empty line between two paragraphs', () => {

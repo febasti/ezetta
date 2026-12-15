@@ -169,6 +169,20 @@ test('a format over the whole sheet leaves headings, list items and blocks what 
   }
 })
 
+test('text typed on the line after a divider stays apart from the paragraph below', async () => {
+  await writeFile(join(sandbox.projectDir, SHEET), 'Davor.\n\n#divider()\n\nDanach.\n')
+  const { app, page, content } = await open()
+  try {
+    await content.getByText('Danach.').click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.type('Neu.')
+    await expect.poll(read).toBe('Davor.\n\n#divider()\nNeu.\n\nDanach.\n')
+  } finally {
+    await app.close()
+  }
+})
+
 test('emphasis and strong by keyboard toggle on a word and on a selection', async () => {
   const { app, page, content } = await open()
   try {

@@ -137,7 +137,8 @@ test('the caret goes into a code block and out of it, never onto its fences', as
     await clickEnd(page, 'print(mean')
     await page.keyboard.press('ArrowRight')
     await page.keyboard.type('?')
-    await expect.poll(read).toContain('print(mean([1, 2, 3]))\n```\n?\nDanach')
+    // What is typed there is a paragraph of its own, apart from the text below.
+    await expect.poll(read).toContain('print(mean([1, 2, 3]))\n```\n?\n\nDanach')
   } finally {
     await app.close()
   }
