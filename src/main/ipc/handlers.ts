@@ -157,6 +157,11 @@ export function createHandlers({
       },
       openExample: ({ language, choice }) => host.openExample(language, choice),
       recent: () => ({ projects: [...settings.recentProjects()] }),
+      place: () => ({ place: host.root === null ? null : settings.projectPlace(host.root) }),
+      setPlace: async (place) => {
+        if (host.root !== null) await settings.setProjectPlace(host.root, place)
+        return {}
+      },
       createSheet: async ({ parent, name, after }) => {
         const { path } = unwrap(await host.session().createSheet(parent, name, after))
         return { path, snapshot: snapshotOrThrow() }

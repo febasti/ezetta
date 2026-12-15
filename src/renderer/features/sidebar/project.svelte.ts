@@ -28,6 +28,8 @@ import { split } from '../editor/split.svelte'
 
 /** How long a closing window waits for its own settings to be saved. */
 const SETTINGS_AT_CLOSE_MS = 1000
+/** How long after the writer moved on the place in the project is told to the main process. */
+const PLACE_AFTER_MS = 1000
 
 const asGroup = (node: TreeNodeDto | null): GroupNodeDto | null =>
   node?.kind === 'group' ? node : null
@@ -68,6 +70,9 @@ class ProjectStore {
   contentStamp = $state(0)
 
   private anchor: string | null = null
+  /** The place is told a moment after it changed; while the project goes back to its place, not at all. */
+  private placeTimer: ReturnType<typeof setTimeout> | null = null
+  private returning = false
 
   /** What a cross-reference can point at, sheet by sheet in project order (from the sheet statistics). */
   targetSheets = $derived.by((): SheetTargets[] =>
@@ -188,9 +193,10 @@ class ProjectStore {
           : null
       void window.api.app.flushStarted({ pending })
       // The window's own settings with the text (a column moved a moment ago is not sent yet),
-      // but the closing waits for the text only: the settings get a second.
+      // and where the writer is in the project, for the next start. But the closing waits for the
+      // text only: these get a second.
       const settings = Promise.race([
-        flushSettings(),
+        Promise.all([flushSettings(), this.keepPlace()]),
         new Promise<void>((done) => setTimeout(done, SETTINGS_AT_CLOSE_MS)),
       ])
       // Quitting leaves the text: an open conflict is settled for the writer's text.
@@ -221,9 +227,64 @@ class ProjectStore {
     if (current?.snapshot) {
       this.apply(current.snapshot, true)
       this.opened += 1
+      await this.returnToPlace()
     }
     await this.refreshRecent()
     this.ready = true
+    // Where the writer is in the project is kept for the next time it is opened: told a moment
+    // after the group, the view or the sheet changed, and after each save (the caret moves on).
+    $effect.root(() => {
+      $effect(() => {
+        void [this.selectedGroup, this.mode, editor.path, editor.saveState, this.opened]
+        if (this.placeTimer) clearTimeout(this.placeTimer)
+        this.placeTimer = setTimeout(() => void this.keepPlace(), PLACE_AFTER_MS)
+      })
+    })
+  }
+
+  /**
+   * Tells the main process where the writer is in the open project (the group that is listed, the
+   * sheet in the editor, the caret in it), which keeps it for this computer: the project opens
+   * there the next time. Called before the project is left, too.
+   */
+  private async keepPlace(): Promise<void> {
+    if (this.placeTimer) clearTimeout(this.placeTimer)
+    this.placeTimer = null
+    if (!this.snapshot || this.returning) return
+    const sheet = this.mode === 'editor' ? editor.path : null
+    const caret = sheet === null ? null : (editor.view?.state.selection.main.head ?? null)
+    // Not worth a word to the writer when it fails: the project then opens at its start.
+    await window.api.project
+      .setPlace({ group: this.selectedGroup, sheet, caret })
+      .catch(() => undefined)
+  }
+
+  /**
+   * Goes back to where the project was left on this computer: its sheet with the caret where it
+   * stood, or the group that was being read. What is no longer there (a sheet deleted or moved
+   * meanwhile, on another computer) is left out, down to the project's start.
+   */
+  private async returnToPlace(): Promise<void> {
+    this.returning = true
+    try {
+      const answer = await window.api.project.place({}).catch(() => null)
+      const place = answer?.ok ? answer.value.place : null
+      if (!place || !this.snapshot) return
+      const group =
+        place.group === TITELEI || asGroup(this.node(place.group)) !== null ? place.group : ''
+      if (place.sheet !== null && this.node(place.sheet)?.kind === 'sheet') {
+        this.selectedGroup = group
+        await this.openSheet(place.sheet, place.caret ?? undefined, { shown: true })
+      } else if (group === TITELEI) {
+        this.selectedGroup = TITELEI
+        await this.showTitelei()
+      } else if (group !== '') {
+        this.selectedGroup = group
+        await this.enterFlow('group')
+      }
+    } finally {
+      this.returning = false
+    }
   }
 
   async refreshRecent(): Promise<void> {
@@ -268,11 +329,22 @@ class ProjectStore {
     this.mode = 'editor'
     this.apply(snapshot, true)
     this.opened += 1
+    await this.returnToPlace()
     await this.refreshRecent()
   }
 
+  /**
+   * Before another project takes this one's place: the text is written (false when it could not be
+   * and the writer went back to it), and the place in this project is kept.
+   */
+  private async leaveProject(): Promise<boolean> {
+    if (!(await editor.settle())) return false
+    await this.keepPlace()
+    return true
+  }
+
   async createProject(): Promise<void> {
-    if (!(await editor.settle())) return
+    if (!(await this.leaveProject())) return
     const result = await call(
       window.api.project.create({
         language: i18n.locale,
@@ -283,7 +355,7 @@ class ProjectStore {
   }
 
   async openProject(): Promise<void> {
-    if (!(await editor.settle())) return
+    if (!(await this.leaveProject())) return
     const result = await call(
       window.api.project.open({ dialogTitle: i18n.t('dialog.openProject') }),
     )
@@ -295,7 +367,7 @@ class ProjectStore {
    * A copy the writer has changed is kept unless they say to start over: the original is never touched.
    */
   async openExample(): Promise<void> {
-    if (!(await editor.settle())) return
+    if (!(await this.leaveProject())) return
     const language = i18n.locale === 'de' ? 'de' : 'en'
     let result = await call(window.api.project.openExample({ language }))
     if (result?.status === 'modified') {
@@ -317,13 +389,15 @@ class ProjectStore {
   }
 
   async openRecent(path: string): Promise<void> {
-    if (!(await editor.settle())) return
+    if (!(await this.leaveProject())) return
     const result = await call(window.api.project.openRecent({ path }))
     await this.adopt(result?.snapshot)
     await this.refreshRecent()
   }
 
   async closeProject(): Promise<void> {
+    if (!(await editor.settle())) return
+    await this.keepPlace()
     if (!(await editor.close())) return
     editor.forget()
     split.reset()

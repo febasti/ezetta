@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, fileText, launch, launchAt, MOD, TO_END } from './helpers'
+import { createSandbox, fileText, launch, launchAt, MOD, TO_END, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 // Where the writer is: the card of the sheet in the editor, the place a project is left at, the
@@ -156,6 +156,52 @@ test('a sheet keeps its undo history and its caret while another sheet is looked
     await card(page, AUSWERTUNG).click()
     await expect(text(page)).toContainText('Von außen neu.')
     await expect(tool(page, 'Zurück')).toBeDisabled()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a project opens where it was left: its sheet with the caret, or the group that was read', async () => {
+  let { app, page } = await launchAt(sandbox, DESIGN)
+  await text(page).click()
+  await page.keyboard.press(TO_END)
+  // Before "Übung." in the last line.
+  await page.keyboard.press('ArrowLeft')
+  for (let n = 0; n < 6; n += 1) await page.keyboard.press('ArrowLeft')
+  await app.close()
+
+  ;({ app, page } = await launch(sandbox))
+  try {
+    await expect(text(page)).toContainText('Das Design der Studie')
+    await expect(text(page)).toBeFocused()
+    await expect(group(page, 'methoden')).toHaveAttribute('aria-selected', 'true')
+    await expect(card(page, DESIGN)).toHaveAttribute('aria-current', 'true')
+    await page.keyboard.type('viel ')
+    await expect.poll(() => read(`content/${DESIGN}`)).toContain('Öl und viel Übung.')
+
+    // Left while a group was read: it is read again.
+    await group(page, 'einleitung').click()
+    await expect(flow(page)).toContainText('Die Größe der Stichprobe')
+  } finally {
+    await app.close()
+  }
+  ;({ app, page } = await launch(sandbox))
+  try {
+    await expect(flow(page)).toContainText('Die Größe der Stichprobe')
+    await expect(group(page, 'einleitung')).toHaveAttribute('aria-selected', 'true')
+  } finally {
+    await app.close()
+  }
+
+  // A sheet that is gone meanwhile is left out: its group is read.
+  ;({ app } = await launchAt(sandbox, AUSWERTUNG))
+  await app.close()
+  await rm(join(sandbox.projectDir, 'content', AUSWERTUNG))
+  ;({ app, page } = await launch(sandbox))
+  try {
+    await expect(group(page, 'methoden')).toHaveAttribute('aria-selected', 'true')
+    await expect(flow(page)).toContainText('Das Design der Studie')
+    expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
   }

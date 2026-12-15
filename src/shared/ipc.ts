@@ -171,6 +171,14 @@ const empty = z.object({}).strict()
 const appTheme = z.enum(['light', 'dark', 'sepia', 'system'])
 /** A project snapshot, or null when the writer cancelled a dialog. */
 const maybeSnapshot = z.object({ snapshot: snapshotSchema.nullable() }).strict()
+/** A place in a project: a group, maybe a sheet, maybe the caret in it. */
+const placeSchema = z
+  .object({
+    group: relPath,
+    sheet: relPath.nullable(),
+    caret: z.number().int().min(0).nullable(),
+  })
+  .strict()
 const withSnapshot = z.object({ snapshot: snapshotSchema }).strict()
 /** A query of find and replace (`SearchOptions` of the core). */
 const searchOptionsSchema = z
@@ -365,6 +373,17 @@ export const ipc = {
     /** The open project, if any. Used when the renderer starts, because a project may already be
      * open (reopened at launch). */
     current: defineInvoke('project:current', empty, maybeSnapshot),
+    /**
+     * Where the writer was in the open project when it was last left on this computer (the group
+     * listed, the sheet in the editor, the caret as the editor counts), or null: not known.
+     */
+    place: defineInvoke(
+      'project:place',
+      empty,
+      z.object({ place: placeSchema.nullable() }).strict(),
+    ),
+    /** Keeps where the writer is in the open project, for the next time it is opened here. */
+    setPlace: defineInvoke('project:set-place', placeSchema, empty),
     /** Shows the system dialog for a new project folder. `dialogTitle` comes from the i18n layer. */
     create: defineInvoke(
       'project:create',

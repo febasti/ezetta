@@ -25,7 +25,20 @@ export interface BackupConfig {
   titles?: string[]
 }
 
+/**
+ * Where the writer was in a project when it was last left on this computer: the group whose sheets
+ * were listed, the sheet in the editor (none: the group was read, or nothing was open) and the
+ * caret in it, counted as the editor counts. Machine-specific, like the backup.
+ */
+export interface ProjectPlace {
+  group: string
+  sheet: string | null
+  caret: number | null
+}
+
 const MAX_RECENT = 10
+/** Of how many projects the place is kept, the ones left last. */
+const MAX_PLACES = 30
 
 /** Where the window was when it closed, to open it there again. */
 export interface WindowState {
@@ -43,7 +56,17 @@ const THEMES: readonly AppTheme[] = ['light', 'dark', 'sepia', 'system']
 export type ViewSettings = Record<string, unknown>
 
 /** The names this version writes into the file. Any other belongs to a later version. */
-const KNOWN = ['recent', 'words', 'backups', 'window', 'theme', 'reopenLast', 'computer', 'view']
+const KNOWN = [
+  'recent',
+  'words',
+  'backups',
+  'places',
+  'window',
+  'theme',
+  'reopenLast',
+  'computer',
+  'view',
+]
 const BACKUP_FIELDS = ['folder', 'lastAt', 'lastFingerprint', 'lastFile', 'titles']
 const WINDOW_FIELDS = ['x', 'y', 'width', 'height', 'maximized']
 
@@ -71,6 +94,8 @@ export class SettingsStore {
   private words: string[] = []
   /** The backup of each project, by the project's folder. */
   private backups: Record<string, BackupConfig> = {}
+  /** Where each project was left, by the project's folder, the one left last at the end. */
+  private places = new Map<string, ProjectPlace>()
   private window: WindowState | null = null
   /** The theme the renderer last chose, so the next window opens in its colours. */
   private theme: AppTheme | null = null
@@ -146,6 +171,22 @@ export class SettingsStore {
           }
         }
       }
+      const places = (data as { places?: unknown }).places
+      this.places = new Map()
+      if (places && typeof places === 'object' && !Array.isArray(places)) {
+        for (const [root, value] of Object.entries(places)) {
+          const v = value as Partial<ProjectPlace> | null
+          if (!v || typeof v.group !== 'string') continue
+          this.places.set(root, {
+            group: v.group,
+            sheet: typeof v.sheet === 'string' ? v.sheet : null,
+            caret:
+              typeof v.caret === 'number' && Number.isInteger(v.caret) && v.caret >= 0
+                ? v.caret
+                : null,
+          })
+        }
+      }
       const w = (data as { window?: Partial<WindowState> | null }).window
       this.window =
         w && [w.x, w.y, w.width, w.height].every((n) => typeof n === 'number' && Number.isFinite(n))
@@ -176,6 +217,7 @@ export class SettingsStore {
       this.words = []
       this.backups = {}
       this.backupExtra = {}
+      this.places = new Map()
       this.window = null
       this.windowExtra = {}
       this.theme = null
@@ -307,6 +349,26 @@ export class SettingsStore {
     await this.save()
   }
 
+  /** Where the project in this folder was left, if this computer knows. */
+  projectPlace(root: string): ProjectPlace | null {
+    return this.places.get(root) ?? null
+  }
+
+  /** Keeps where a project was left. The file is written only when the place is another. */
+  async setProjectPlace(root: string, place: ProjectPlace): Promise<void> {
+    const before = this.places.get(root)
+    const same =
+      before?.group === place.group && before.sheet === place.sheet && before.caret === place.caret
+    // Left last: it goes to the end, and the projects left longest ago give way.
+    this.places.delete(root)
+    this.places.set(root, { group: place.group, sheet: place.sheet, caret: place.caret })
+    for (const other of this.places.keys()) {
+      if (this.places.size <= MAX_PLACES) break
+      this.places.delete(other)
+    }
+    if (!same) await this.save()
+  }
+
   personalWords(): readonly string[] {
     return this.words
   }
@@ -350,6 +412,7 @@ export class SettingsStore {
                 { ...own(this.backupExtra, root), ...config },
               ]),
             ),
+            places: Object.fromEntries(this.places),
             window: this.window && { ...this.windowExtra, ...this.window },
             theme: this.theme,
             reopenLast: this.reopenLast,

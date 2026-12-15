@@ -137,6 +137,55 @@ describe('SettingsStore', () => {
   })
 })
 
+describe('where a project was left', () => {
+  it('is kept by the project folder for the next start, and unknown for any other', async () => {
+    const store = await loaded()
+    expect(store.projectPlace('/Projekte/Diss')).toBeNull()
+    await store.setProjectPlace('/Projekte/Diss', {
+      group: 'methoden',
+      sheet: 'methoden/design.typ',
+      caret: 42,
+    })
+    await store.setProjectPlace('/Projekte/Buch', { group: '', sheet: null, caret: null })
+    const again = await loaded()
+    expect(again.projectPlace('/Projekte/Diss')).toEqual({
+      group: 'methoden',
+      sheet: 'methoden/design.typ',
+      caret: 42,
+    })
+    expect(again.projectPlace('/Projekte/Buch')).toEqual({ group: '', sheet: null, caret: null })
+    expect(again.projectPlace('/Projekte/Anderes')).toBeNull()
+  })
+
+  it('keeps the places of the projects left last, and reads only what is a place', async () => {
+    const store = await loaded()
+    for (let n = 0; n < 32; n += 1)
+      await store.setProjectPlace(`/p/${n}`, { group: '', sheet: 'a.typ', caret: n })
+    // Left again: it is the newest, and stays when others give way.
+    await store.setProjectPlace('/p/2', { group: '', sheet: 'a.typ', caret: 2 })
+    await store.setProjectPlace('/p/32', { group: '', sheet: 'a.typ', caret: 32 })
+    expect(store.projectPlace('/p/0')).toBeNull()
+    expect(store.projectPlace('/p/3')).toBeNull()
+    expect(store.projectPlace('/p/2')).not.toBeNull()
+    expect(store.projectPlace('/p/32')).not.toBeNull()
+
+    await writeFile(
+      file(),
+      JSON.stringify({
+        places: {
+          '/a': { group: 'x', sheet: 7, caret: -1 },
+          '/b': { sheet: 'a.typ' },
+          '/c': 'here',
+        },
+      }),
+    )
+    const read = await loaded()
+    expect(read.projectPlace('/a')).toEqual({ group: 'x', sheet: null, caret: null })
+    expect(read.projectPlace('/b')).toBeNull()
+    expect(read.projectPlace('/c')).toBeNull()
+  })
+})
+
 describe('what the window keeps', () => {
   it('is nothing at first, and a change of nothing writes no file', async () => {
     const store = await loaded()
