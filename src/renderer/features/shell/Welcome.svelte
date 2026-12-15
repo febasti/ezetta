@@ -5,6 +5,7 @@
   import logoLight from '../../assets/logo-light.png'
   import logoDark from '../../assets/logo-dark.png'
   import { backup } from '../history/backup.svelte'
+  import { settings } from '../settings/settings.svelte'
   import { project } from '../sidebar/project.svelte'
   import { scrollbar } from '../../ui/scrollbar'
 
@@ -68,6 +69,13 @@
           </li>
         {/each}
       </ul>
+      <!-- The app's own settings (language, look, shortcuts) need no project: without a menu bar
+        this is the way to them from here. -->
+      <div class="more">
+        <Button variant="plain" icon="settings" onclick={() => settings.show()}>
+          {i18n.t('settings.open')}
+        </Button>
+      </div>
     </div>
   </section>
 </main>
@@ -143,6 +151,13 @@
     justify-content: space-between;
     gap: var(--sp-16);
     padding: var(--sp-12) 0;
+    border-top: 1px solid var(--color-separator);
+  }
+  /* Under the last row's place for a hairline, at the left, quiet. */
+  .more {
+    display: flex;
+    margin-top: calc(-1 * var(--sp-12));
+    padding-top: var(--sp-12);
     border-top: 1px solid var(--color-separator);
   }
   .text {

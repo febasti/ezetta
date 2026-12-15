@@ -79,6 +79,23 @@ test('shows the welcome screen when no project is open', async () => {
   }
 })
 
+test('the welcome screen leads to the settings, which need no project', async () => {
+  const { app, page } = await launch(sandbox, { project: false })
+  try {
+    const way = page.getByRole('button', { name: 'Einstellungen …' })
+    await way.click()
+    const settings = page.getByRole('dialog', { name: 'Einstellungen' })
+    await expect(settings).toBeVisible()
+    await expect(settings.getByRole('tab', { name: 'Allgemein' })).toBeVisible()
+    // Closed, the keyboard is back where it was.
+    await page.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+    await expect(way).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
 test('a second start with the same data folder ends, and the first goes on', async () => {
   const { app, page } = await launch(sandbox)
   try {
