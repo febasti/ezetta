@@ -725,6 +725,12 @@ test('an epigraph is set apart, and its source is a free-text field under it', a
     await expect.poll(read).toContain('#quote(block: true)[Habe nun, ach!] <epigraph>')
     await field.press('Enter')
     await expect(page.locator('.cm-content .cm-line.cm-epigraph')).toBeVisible()
+    // A source that is left while it is held back is written, its lone bracket escaped.
+    await field.click()
+    await field.fill('Goethe [Teil 1')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await field.press('Enter')
+    await expect.poll(read).toContain('attribution: [Goethe \\[Teil 1])[Habe nun, ach!]')
   } finally {
     await app.close()
   }

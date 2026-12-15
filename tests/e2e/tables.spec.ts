@@ -236,6 +236,39 @@ test('code, a formula and a backslash typed into a cell are written only once th
   }
 })
 
+test('a cell or a caption left while its text is held back keeps the words, the lone sign escaped', async () => {
+  const { app, page } = await open()
+  try {
+    await cell(page, 1, 0).click()
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.type('5 $ je Stück', { delay: 10 })
+    await expect(cell(page, 1, 0).locator('.cm-table-field')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    // On to the next cell: what the first held back is written.
+    await page.keyboard.press('Tab')
+    await expect.poll(read).toContain('[5 \\$ je Stück]')
+    await page.keyboard.type('x [ y', { delay: 10 })
+    // Out of the table with a press in the text.
+    await page.locator('.cm-content > .cm-line', { hasText: 'Nach der Tabelle.' }).click()
+    await expect.poll(read).toContain('[x \\[ y]')
+
+    const input = block(page).locator('.cm-table-caption-input')
+    await input.click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' in $', { delay: 10 })
+    await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('caption: [Stichprobe nach Gruppe in \\$],')
+    await expect(block(page)).toHaveCount(1)
+    expect(await read()).toContain('Nach der Tabelle.')
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('a backslash at the end of the caption is held back until it fits', async () => {
   const { app, page } = await open()
   try {

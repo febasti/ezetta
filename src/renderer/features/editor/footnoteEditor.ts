@@ -22,7 +22,7 @@ import { quoteInput } from '../../editor/quoteInput'
 import { cspNonceExtension, noBrowserProofing } from '../../editor/theme'
 import { overlayScrollbars } from '../../editor/overlayScrollbars'
 import { typstLanguage } from '../../editor/typst'
-import { fitsIn } from '@core/typst/fits'
+import { fitsIn, madeToFit } from '@core/typst/fits'
 import { pasteIntoPiece, rememberCopies } from './pasteText'
 
 /** Extra key bindings for the note editor (the formatting commands), supplied by the editor so this
@@ -87,7 +87,34 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
   const initial = activeNote(view.state)!
   const config = view.state.facet(footnoteConfig)
 
+  /**
+   * What the note holds back (a lone dollar sign, a bracket without its partner) when it is left:
+   * the text the sheet has for it, and the text typed, made to fit by escaping that sign. The
+   * words typed there are written then all the same, instead of being lost with the card.
+   */
+  const heldBack = (): { at: number; written: string; fitted: string } | null => {
+    const note = activeNote(view.state)
+    if (!note || host.getAttribute('aria-invalid') !== 'true') return null
+    const fitted = madeToFit(nested.state.doc.toString())
+    const written = view.state.sliceDoc(note.contentFrom, note.contentTo)
+    return fitted === written || !fitsIn('content', fitted)
+      ? null
+      : { at: note.contentFrom, written, fitted }
+  }
+  const writeHeldBack = (held: { at: number; written: string; fitted: string }): void => {
+    // Only where the note still stands as it stood.
+    if (view.state.sliceDoc(held.at, held.at + held.written.length) !== held.written) return
+    const change = difference(held.written, held.fitted)
+    view.dispatch({
+      changes: { from: held.at + change.from, to: held.at + change.to, insert: change.insert },
+      annotations: forwarded.of(true),
+      userEvent: 'input.type',
+    })
+  }
+
   const close = (): void => {
+    const held = heldBack()
+    if (held) writeHeldBack(held)
     const note = activeNote(view.state)
     closeNote(view)
     view.focus()
@@ -183,9 +210,14 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
   const onFocusOut = (event: FocusEvent): void => {
     const next = event.relatedTarget as Node | null
     if (next && host.contains(next)) return
+    const held = heldBack()
     queueMicrotask(() => {
-      if (view.state.field(activeNoteField) !== null && !host.contains(document.activeElement))
-        closeNote(view)
+      if (view.state.field(activeNoteField) === null || host.contains(document.activeElement))
+        return
+      closeNote(view)
+      // What was held back is written after the press that took the focus is done with: the
+      // editor has worked out its place already, and the sheet must not change under it.
+      if (held) setTimeout(() => writeHeldBack(held))
     })
   }
   host.addEventListener('focusout', onFocusOut)

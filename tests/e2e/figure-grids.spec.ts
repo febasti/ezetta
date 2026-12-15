@@ -400,6 +400,11 @@ test('the caption of the whole makes the grid one figure with lettered parts, an
     await part.fill('Der Ort ]')
     await expect(part).toHaveAttribute('aria-invalid', 'true')
     expect(await read()).toContain('caption: [Der Ort im Winter]) <fig-b>')
+    // Left while it is held back, a caption is written with its lone sign escaped.
+    await part.fill('Im $ Winter')
+    await expect(part).toHaveAttribute('aria-invalid', 'true')
+    await page.locator('.cm-line', { hasText: 'Danach.' }).click()
+    await expect.poll(read).toContain('caption: [Im \\$ Winter]) <fig-b>')
     await part.fill('Der Ort')
 
     // Emptied and left, the caption of the whole goes, and each picture is a figure again.

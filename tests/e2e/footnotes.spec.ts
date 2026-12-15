@@ -326,6 +326,54 @@ test('a bracket or a backslash at the end is held back in the card until the not
   }
 })
 
+test('a note left while its text is held back keeps the words, the lone sign escaped', async () => {
+  const { app, page } = await open()
+  try {
+    // Left with a press in the text: a lone dollar sign would open a formula to the next one.
+    await markers(page).nth(2).click()
+    const host = editing(page).locator('.cm-note-edit')
+    await expect(host.locator('.cm-content')).toHaveText('Kurz.')
+    await page.keyboard.press('End')
+    await page.keyboard.type(' Es kostet 5 $ je Stück, sagt Meier.', { delay: 10 })
+    await expect(host).toHaveAttribute('aria-invalid', 'true')
+    await expect.poll(read).toContain('#footnote[Kurz. Es kostet 5 ]')
+    await page.locator('.cm-content > .cm-line', { hasText: 'Die Studie folgt' }).click()
+    await expect(editing(page)).toHaveCount(0)
+    await expect
+      .poll(read)
+      .toContain('_Betonung_.#footnote[Kurz. Es kostet 5 \\$ je Stück, sagt Meier.]\n')
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('a note left with Escape while its text is held back keeps the words too', async () => {
+  const { app, page } = await open()
+  try {
+    // A bracket without its partner.
+    await markers(page).nth(1).click()
+    await expect(editing(page).locator('.cm-note-edit .cm-content')).toContainText(
+      'Auswahlkriterien',
+    )
+    await page.keyboard.press('End')
+    await page.keyboard.type(' [sic und mehr', { delay: 10 })
+    await expect(editing(page).locator('.cm-note-edit')).toHaveAttribute('aria-invalid', 'true')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect
+      .poll(read)
+      .toContain('#footnote[Auswahlkriterien: Erfahrung, Alter. \\[sic und mehr]\n')
+    // Typing goes on behind the note, and nothing else in the sheet changed.
+    await page.keyboard.type('X')
+    await expect.poll(read).toContain('\\[sic und mehr]X\n')
+    expect(await read()).toContain('#footnote[Siehe @smith2020[S. 14] für die Begründung.]')
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 /** Sends a copy or a paste event to the open note's editor, as the system does. */
 async function clipboard(page: Page, type: 'copy' | 'paste', plain = ''): Promise<void> {
   await page.evaluate(

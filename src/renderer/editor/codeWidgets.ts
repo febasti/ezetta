@@ -9,6 +9,7 @@ import { CAPTION, paintCaption } from './caption'
 import { blockEndingAt, codeField, codeStartingAt } from './codeState'
 import type { CodeConfig } from './codeState'
 import { historyKey, typedIn } from './fieldHistory'
+import { settlingField, writeHeldBackOnLeave } from './heldBack'
 
 /** Where the caret goes when a caption is left: behind the block, or to the end of its code. */
 function leave(view: EditorView, block: CodeBlock | undefined): void {
@@ -136,7 +137,9 @@ export class CodeCaption extends WidgetType {
       const changes = addCaption(doc, block, input.value)
       if (!changes) return
       view.dispatch({ changes, userEvent: 'input.type' })
-      if (document.activeElement !== input)
+      // The first words were typed, so the typing goes on in the listing's field; a caption that
+      // was held back and is written now that the field was left takes no focus.
+      if (document.activeElement !== input && !settlingField(input))
         focusCaption(view, block.contentFrom + changes[0]!.insert.length)
     })
     input.addEventListener('blur', () => {
@@ -164,6 +167,7 @@ export class CodeCaption extends WidgetType {
         view.focus()
       }
     })
+    writeHeldBackOnLeave(input)
     row.append(input)
     return row
   }

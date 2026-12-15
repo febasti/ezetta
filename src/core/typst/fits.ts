@@ -22,6 +22,60 @@ export function fitsIn(container: 'content' | 'math', text: string): boolean {
   return container === 'math' ? appReadsFormula(text) : appReadsContent(text)
 }
 
+/**
+ * A text for a content block that fits (`fitsIn`), made of one that does not: what a field writes
+ * when the writer leaves it while its text is held back, so that no word typed there is lost. The
+ * sign that stands alone is escaped and so printed as it was typed: a dollar sign that opens no
+ * formula ("5 $ je Stück"), a bracket without its partner, a backtick, a backslash at the end, the
+ * start of a comment. The last such sign is tried first, since it is what was typed last; where
+ * one is not enough, they are escaped from the end until the text fits, and at last every sign of
+ * markup. A text that fits comes back as it is, and so does one that nothing here makes fit.
+ */
+export function madeToFit(text: string): string {
+  if (fitsIn('content', text)) return text
+  const places = loneCandidates(text)
+  for (let i = places.length - 1; i >= 0; i -= 1) {
+    const tried = escapedAt(text, [places[i]!])
+    if (fitsIn('content', tried)) return tried
+  }
+  for (let i = places.length - 2; i >= 0; i -= 1) {
+    const tried = escapedAt(text, places.slice(i))
+    if (fitsIn('content', tried)) return tried
+  }
+  const all = text.replace(/\\?([\\#$@<`[\]/])/g, (found, sign: string) =>
+    found.length === 2 ? found : `\\${sign}`,
+  )
+  return fitsIn('content', all) ? all : text
+}
+
+/** Where a sign stands that can leave a content block open or end it early, unless it is escaped. */
+function loneCandidates(text: string): number[] {
+  const places: number[] = []
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at]!
+    if (char === '\\') {
+      // An escape takes the next sign with it; a backslash at the very end escapes the bracket.
+      if (at === text.length - 1) places.push(at)
+      at += 1
+      continue
+    }
+    if ('[]$`'.includes(char)) places.push(at)
+    else if (char === '/' && (text[at + 1] === '/' || text[at + 1] === '*')) places.push(at)
+  }
+  return places
+}
+
+/** The text with a backslash before each of the places (in rising order). */
+function escapedAt(text: string, places: readonly number[]): string {
+  let out = ''
+  let from = 0
+  for (const place of places) {
+    out += `${text.slice(from, place)}\\`
+    from = place
+  }
+  return out + text.slice(from)
+}
+
 /** The app reads `#f[text]` as one call with one content block, and the argument reader agrees. */
 function appReadsContent(text: string): boolean {
   const source = `#f[${text}] Z`

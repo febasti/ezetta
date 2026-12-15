@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitsIn } from './fits'
+import { fitsIn, madeToFit } from './fits'
 
 describe('fitsIn content', () => {
   const fits = (text: string): boolean => fitsIn('content', text)
@@ -148,5 +148,51 @@ describe('fitsIn math', () => {
     expect(fits('a /* b */ c')).toBe(true)
     expect(fits('#h(1em')).toBe(false)
     expect(fits('#h(1em) x')).toBe(true)
+  })
+})
+
+describe('madeToFit', () => {
+  const made = (text: string): string => {
+    const out = madeToFit(text)
+    expect(fitsIn('content', out)).toBe(true)
+    return out
+  }
+
+  it('leaves a text that fits as it is', () => {
+    expect(made('Ein Preis von $x$ und [so].')).toBe('Ein Preis von $x$ und [so].')
+    expect(made('')).toBe('')
+  })
+
+  it('escapes a dollar sign that opens no formula', () => {
+    expect(made('Der Preis betrug 5 $ pro Stück.')).toBe('Der Preis betrug 5 \\$ pro Stück.')
+  })
+
+  it('escapes a bracket without its partner, and keeps a pair', () => {
+    expect(made('Kurz [sic und weiter')).toBe('Kurz \\[sic und weiter')
+    expect(made('Kurz sic] und weiter')).toBe('Kurz sic\\] und weiter')
+    expect(made('Goethe, [Faust] [Teil 1')).toBe('Goethe, [Faust] \\[Teil 1')
+  })
+
+  it('escapes a lone backtick and keeps raw text that closes', () => {
+    expect(made('Die Taste ` hier')).toBe('Die Taste \\` hier')
+    expect(made('`code` und ` allein')).toBe('`code` und \\` allein')
+  })
+
+  it('doubles a backslash at the end', () => {
+    expect(made('a 5\\')).toBe('a 5\\\\')
+  })
+
+  it('escapes the start of a comment that does not close', () => {
+    expect(made('und/*oder')).toBe('und\\/*oder')
+    expect(made('siehe // hier')).toBe('siehe \\// hier')
+  })
+
+  it('escapes several signs where one is not enough', () => {
+    expect(made('a [ b $ c')).toBe('a \\[ b \\$ c')
+    expect(made('5 $ und ` und [')).toBe('5 \\$ und \\` und \\[')
+  })
+
+  it('makes a # fit that starts no expression at the end', () => {
+    made('Nummer #')
   })
 })

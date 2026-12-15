@@ -26,6 +26,7 @@ import {
   spanGrid,
   stepCell,
 } from '@core/typst/tables'
+import { madeToFit } from '@core/typst/fits'
 import type { Align, CellRange, Step, TableModel } from '@core/typst/tables'
 import { CAPTION, captionLabel, paintCaption } from './caption'
 import { citeConfig, openCite } from './citeState'
@@ -48,6 +49,7 @@ import { smartGlyph } from '@core/typst/smartQuotes'
 import { chipText as refChipText, refConfig, refField, resolve } from './refState'
 import { el } from './dom'
 import { historyKey, typedIn } from './fieldHistory'
+import { writeHeldBackOnLeave } from './heldBack'
 import { isOwnCopy, rememberCopy } from './ownCopy'
 import { sameData } from './sameData'
 
@@ -633,6 +635,8 @@ function deactivateCell(root: HTMLElement, row: number, column: number): void {
   const ctx = contexts.get(root)
   const cell = root.querySelector<HTMLElement>(`[data-row="${row}"][data-column="${column}"]`)
   const field = cell?.querySelector<HTMLElement>('.cm-table-field')
+  if (ctx?.editor && field?.getAttribute('aria-invalid') === 'true')
+    keepHeldBack(root, row, column, ctx.editor.text())
   closeEditor(ctx)
   if (!cell || !field) return
   field.hidden = true
@@ -640,6 +644,25 @@ function deactivateCell(root: HTMLElement, row: number, column: number): void {
   field.removeAttribute('title')
   cell.querySelector<HTMLElement>('.cm-table-shown')!.hidden = false
   cell.classList.remove('editing')
+}
+
+/**
+ * A cell is left while its editor holds a text the cell cannot (a lone dollar sign, a bracket
+ * without its partner): the text is written all the same, with that sign escaped, so the words
+ * typed there are not lost. Later, since the cell may be left for a press in the text, whose
+ * place the editor has worked out already. Only into the cell as it stands in the sheet: a table
+ * that reads as ragged is not written out for it.
+ */
+function keepHeldBack(root: HTMLElement, row: number, column: number, text: string): void {
+  const fitted = madeToFit(text)
+  if (fitted === text || !isCellText(fitted)) return
+  setTimeout(() => {
+    const ctx = contexts.get(root)
+    const table = root.isConnected ? current(root) : null
+    if (!ctx || !table || (ctx.active?.row === row && ctx.active.column === column)) return
+    const edit = cellEdit(table, row, column, fitted)
+    if (edit) ctx.view.dispatch({ changes: edit, userEvent: 'input.type' })
+  })
 }
 
 /**
@@ -1116,6 +1139,7 @@ export class TableWidget extends WidgetType {
             exit(root)
           }
         })
+        writeHeldBackOnLeave(input)
         caption.append(input)
       }
       root.append(caption)

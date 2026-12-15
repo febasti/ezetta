@@ -21,6 +21,7 @@ import { partLetter } from '@core/typst/targets'
 import { CAPTION, captionLabel, paintCaption } from './caption'
 import { el } from './dom'
 import { historyKey, typedIn } from './fieldHistory'
+import { heldBack, settle, writeHeldBackOnLeave } from './heldBack'
 import { assetUrl, figureGridField } from './figureState'
 import type { FigureConfig, FigureView, GridView } from './figureState'
 import { icon } from './icons'
@@ -508,6 +509,8 @@ export class FigureGridWidget extends WidgetType {
     })
     // After the press that gave it the focus is done with: the panel's field takes the focus then.
     input.addEventListener('focus', () => setTimeout(() => whole(null)))
+    // Not while the panel shows the same caption: the writer is still at it there.
+    writeHeldBackOnLeave(input, () => input.parentElement?.querySelector(`.${PANEL}`) != null)
     this.fieldKeys(root, input)
     return input
   }
@@ -542,8 +545,15 @@ export class FigureGridWidget extends WidgetType {
     area.setAttribute('aria-label', labels.captionPlaceholder)
     if (input.hasAttribute('aria-invalid')) area.setAttribute('aria-invalid', 'true')
     const close = (): void => {
+      // A caption held back in the panel is written through the line under the picture, which
+      // stays; later, since the panel may be left for a press in the text.
+      const fitted = heldBack(area)
       panel.remove()
       input.tabIndex = 0
+      if (fitted !== null)
+        setTimeout(() => {
+          if (input.isConnected && document.activeElement !== input) settle(input, fitted)
+        })
     }
     area.addEventListener('input', () => {
       // A caption is one line of the sheet: a pasted line break is a space.
@@ -619,6 +629,7 @@ export class FigureGridWidget extends WidgetType {
         if (changes) ctx.view.dispatch({ changes, userEvent: 'input' })
       }),
     )
+    writeHeldBackOnLeave(input)
     this.fieldKeys(root, input)
     return input
   }

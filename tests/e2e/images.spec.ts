@@ -248,6 +248,16 @@ test('the caption is typed in place without losing the focus, and unbalanced bra
     await expect.poll(read).toContain('caption: [Fertig]')
     await page.keyboard.press(`${MOD}+z`)
     await expect.poll(read).not.toContain('caption: [Fertig]')
+
+    // A caption that is left while it is held back is written, its lone sign escaped: no word
+    // typed there is lost.
+    await field.click()
+    await field.fill('Preis in $ je Stück')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('caption: [Preis in \\$ je Stück]')
+    await expect(field).toHaveValue('Preis in \\$ je Stück')
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true')
   } finally {
     await app.close()
   }

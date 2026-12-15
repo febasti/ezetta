@@ -12,6 +12,7 @@ import type { FigureConfig, FigureView } from './figureState'
 import { el } from './dom'
 import { roleButton, showRole } from './roleButton'
 import { historyKey, typedIn } from './fieldHistory'
+import { writeHeldBackOnLeave } from './heldBack'
 
 /** The widths the tools over an image offer. */
 export const WIDTHS = ['25%', '50%', '75%', '100%']
@@ -549,6 +550,7 @@ export class FigureWidget extends WidgetType {
         exit(root)
       }
     })
+    writeHeldBackOnLeave(input)
     bar.append(input)
     return bar
   }

@@ -11,6 +11,7 @@ import { epigraphEndingAt, quoteClosingAt, quoteField, smartQuoteField } from '.
 import type { QuoteConfig } from './quoteState'
 import { sameData } from './sameData'
 import { historyKey, typedIn } from './fieldHistory'
+import { writeHeldBackOnLeave } from './heldBack'
 
 /**
  * How a quote's marks stand out: in the accent while the caret is in the quote (`current`), on the
@@ -326,6 +327,7 @@ export class EpigraphSource extends WidgetType {
         view.focus()
       }
     })
+    writeHeldBackOnLeave(input)
     line.append(input)
     return line
   }
