@@ -1016,3 +1016,37 @@ test(
     }
   },
 )
+
+test('a project folder that was gone for a moment is read again, and what was typed meanwhile is saved', async () => {
+  const sheet = join(sandbox.projectDir, 'content', 'methoden', 'design.typ')
+  const { app, page } = await launch(sandbox)
+  try {
+    await openSheet(page, 'methoden', 'methoden/design.typ')
+    await page.locator('.cm-content').click()
+    await page.keyboard.press(TO_END)
+    // A drive that is unplugged, a synced folder that drops out: the folder is not there.
+    const away = `${sandbox.projectDir}-weg`
+    await rename(sandbox.projectDir, away)
+    await page.keyboard.type(' WORTWEG')
+    await expect(page.getByText('Der Projektordner ist nicht erreichbar')).toBeVisible()
+    await expect(
+      page.getByText('Gespeichert wird er erst, wenn die Datei wieder da ist'),
+    ).toBeVisible()
+    // The notice breaks into lines and does not widen the sidebar over the text.
+    const text = await page.locator('main.pane').boundingBox()
+    expect(text!.width).toBeGreaterThan(400)
+
+    await rename(away, sandbox.projectDir)
+    await expect(page.getByText('Der Projektordner ist nicht erreichbar')).toBeHidden({
+      timeout: 15_000,
+    })
+    await expect(page.getByText('Gespeichert wird er erst')).toBeHidden()
+    await expect.poll(() => readFile(sheet, 'utf8'), { timeout: 15_000 }).toContain('WORTWEG')
+    // Writing goes on as before.
+    await page.keyboard.type(' WORTDA')
+    await expect.poll(() => readFile(sheet, 'utf8')).toContain('WORTWEG WORTDA')
+    await expect(page.locator('[role=treeitem][data-path="methoden"]')).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})

@@ -77,6 +77,8 @@ export interface ProjectHostDeps {
   firstBackupDelayMs?: number
   /** Milliseconds a backup may take while the project closes, before it is stopped (tests change it). */
   backupCloseMs?: number
+  /** Milliseconds between the looks for a project folder that is gone (tests change it). */
+  returnCheckMs?: number
 }
 
 /** Turns a failed core outcome into the typed failure the IPC layer sends to the renderer. */
@@ -99,6 +101,8 @@ export class ProjectHost {
     watcher: ProjectWatcher
     history: ProjectHistory
     timer: NodeJS.Timeout | null
+    /** Runs while the project's folder is gone: looks whether it is there again. */
+    returnTimer: NodeJS.Timeout | null
     /** The first version and the first backup check, which come a moment after opening. */
     firstTimers: NodeJS.Timeout[]
     /** Set as the project starts closing: no check starts a backup from then on. */
@@ -333,6 +337,7 @@ export class ProjectHost {
     if (current) {
       current.closing = true
       if (current.timer) clearInterval(current.timer)
+      if (current.returnTimer) clearInterval(current.returnTimer)
       if (current.backupTimer) clearInterval(current.backupTimer)
       current.firstTimers.forEach(clearTimeout)
       // What the editor sent to be written is on disk before anything lets go of the project: the
@@ -648,10 +653,7 @@ export class ProjectHost {
 
   private async attachNow(root: string, session: ProjectSession): Promise<ProjectSnapshot> {
     await this.closeNow()
-    const watch = this.deps.watch ?? watchProject
-    const watcher = watch(root, (paths) => void this.onDiskChange(session, paths), {
-      onError: (cause) => this.deps.log('watcher error', cause),
-    })
+    const watcher = this.watch(root, session)
     const computer = {
       id: await this.deps.settings.computerId(),
       name: hostname().replace(/\.(local|lan|home|fritz\.box)$/i, ''),
@@ -678,6 +680,7 @@ export class ProjectHost {
       watcher,
       history,
       timer: null,
+      returnTimer: null,
       firstTimers: [],
       closing: false,
       backup,
@@ -1089,10 +1092,58 @@ export class ProjectHost {
     return resolve(folder, found.name)
   }
 
-  private async onDiskChange(session: ProjectSession, paths: string[]): Promise<void> {
+  private watch(root: string, session: ProjectSession): ProjectWatcher {
+    const watch = this.deps.watch ?? watchProject
+    return watch(root, (paths) => void this.onDiskChange(session, paths), {
+      onError: (cause) => {
+        this.deps.log('watcher error', cause)
+        void this.awaitReturn(session)
+      },
+    })
+  }
+
+  /**
+   * The project's folder can go while the project is open: a drive that is unplugged, a synced
+   * folder that drops out for a moment, a folder renamed in the file manager. The watcher of a
+   * folder that is gone tells nothing more, also not that the folder is there again. So while the
+   * folder is gone, the host looks for it every two seconds; when it is back, it is watched anew
+   * and read again, and the window is told, so the sheet that was open is saved again.
+   */
+  private async awaitReturn(session: ProjectSession): Promise<void> {
+    const open = this.open_
+    if (!open || open.session !== session || open.closing || open.returnTimer) return
+    if (await isFolder(open.root)) return
+    if (this.open_ !== open || open.closing || open.returnTimer) return
+    this.deps.log(`the project folder is gone: ${open.root}`)
+    let looking = false
+    open.returnTimer = setInterval(() => {
+      if (looking) return
+      looking = true
+      void (async () => {
+        try {
+          if (this.open_ !== open || open.closing || !(await isFolder(open.root))) return
+          if (open.returnTimer) clearInterval(open.returnTimer)
+          open.returnTimer = null
+          this.deps.log('the project folder is there again')
+          const old = open.watcher
+          open.watcher = this.watch(open.root, session)
+          await old.close().catch((cause) => this.deps.log('watcher error', cause))
+          if (this.open_ !== open || open.closing) return
+          // Everything is read again: the manifest, the literature, every folder.
+          await this.onDiskChange(session, null)
+        } finally {
+          looking = false
+        }
+      })()
+    }, this.deps.returnCheckMs ?? 2000)
+    open.returnTimer.unref()
+  }
+
+  private async onDiskChange(session: ProjectSession, paths: string[] | null): Promise<void> {
     try {
       const { snapshot, externallyChanged } = await session.refresh(paths)
       if (this.open_?.session !== session) return // a different project was opened meanwhile
+      void this.awaitReturn(session)
       void this.tellConflicts(this.open_.root)
       this.syncExternalWatch() // the manifest may name another bibliography file
       const print = fingerprint(snapshot)
@@ -1104,6 +1155,13 @@ export class ProjectHost {
     }
   }
 }
+
+/** Whether a folder is there. */
+const isFolder = (path: string): Promise<boolean> =>
+  stat(path).then(
+    (found) => found.isDirectory(),
+    () => false,
+  )
 
 /** Snapshot identity without the revision counter. */
 function fingerprint(snapshot: ProjectSnapshot): string {

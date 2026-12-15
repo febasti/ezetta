@@ -6,6 +6,7 @@ import {
   readFile,
   readdir,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -60,6 +61,7 @@ function makeHost(
   const host = new ProjectHost({
     ...(options.history ? { history: options.history } : {}),
     ...(options.backupCloseMs !== undefined ? { backupCloseMs: options.backupCloseMs } : {}),
+    returnCheckMs: 20,
     backupCheckMs: options.backups ? 50 : 3_600_000,
     firstBackupDelayMs: options.backups ? 10 : 3_600_000,
     emitBackup: (status) => void backupEvents.push(status),
@@ -123,6 +125,31 @@ describe('ProjectHost', () => {
     expect(snapshot?.title).toBe('Beispielprojekt')
     expect(snapshot?.totalSheets).toBe(1)
     expect(host.root).toBe(projectDir)
+  })
+
+  it('reads the project again and watches it anew when its folder was gone and is back', async () => {
+    const host = makeHost()
+    await host.openPath(projectDir)
+    const first = onChange
+    // A drive unplugged, a synced folder that drops out: the watcher tells that the files went.
+    const away = join(base, 'away')
+    await rename(projectDir, away)
+    onChange?.(['project.toml', 'content/einleitung/einleitung.typ'])
+    await vi.waitFor(() =>
+      expect(events.at(-1)?.snapshot.warnings.some((w) => w.kind === 'manifest')).toBe(true),
+    )
+    expect(events.at(-1)?.snapshot.totalSheets).toBe(0)
+    // The old watcher tells nothing more. The host finds the folder by itself.
+    await rename(away, projectDir)
+    await vi.waitFor(() => {
+      const snapshot = events.at(-1)?.snapshot
+      expect(snapshot?.warnings.some((w) => w.kind === 'manifest')).toBe(false)
+      expect(snapshot?.totalSheets).toBe(1)
+    })
+    await vi.waitFor(() => expect(liveWatchers).toBe(1))
+    expect(onChange).not.toBe(first)
+    await host.close()
+    expect(liveWatchers).toBe(0)
   })
 
   it('keeps one watcher when two projects are opened at once', async () => {

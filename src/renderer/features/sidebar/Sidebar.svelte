@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
+  import { ioReason } from '../../lib/ioReason'
   import { fittedWidths, ui, setWidth } from '../../lib/ui.svelte'
   import ColumnResizer from '../../ui/ColumnResizer.svelte'
   import Callout from '../../ui/kit/Callout.svelte'
@@ -11,9 +12,17 @@
   const fit = $derived(fittedWidths())
   /** What is wrong with the project file, in the writer's language: the first thing, if any. */
   const manifestNotice = $derived.by(() => {
-    for (const warning of project.snapshot?.warnings ?? [])
-      if (warning.kind === 'manifest')
+    for (const warning of project.snapshot?.warnings ?? []) {
+      if (warning.kind !== 'manifest') continue
+      if (warning.problem !== 'unreadable')
         return i18n.t(`manifest.${warning.problem}`, { detail: warning.detail })
+      // The system's own words name a path and a code; the reason is said in the app's words.
+      const reason = ioReason(warning.detail)
+      if (reason === 'ENOENT') return i18n.t('manifest.missing')
+      return i18n.t('manifest.unreadable', {
+        detail: reason ? i18n.t(`error.io.${reason}`) : warning.detail,
+      })
+    }
     return undefined
   })
 </script>
@@ -48,6 +57,9 @@
   }
   .notice {
     padding: var(--sp-8) var(--sp-8) 0;
+    /* The sidebar is as wide as its columns: a long notice breaks into lines and widens nothing. */
+    contain: inline-size;
+    overflow-wrap: anywhere;
   }
   .columns {
     display: flex;
