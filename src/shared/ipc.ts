@@ -1082,6 +1082,11 @@ export const ipc = {
           replacement: z.string().max(100_000),
           paths: z.array(relPath).max(5000),
           versionName: z.string().max(200),
+          /**
+           * Leave the matches in what is not a sheet's words (a function's name, a label, a key,
+           * an address): the writer does not see them while the source is not shown.
+           */
+          wordsOnly: z.boolean().optional(),
         })
         .strict(),
       z
@@ -1093,6 +1098,8 @@ export const ipc = {
           versioned: z.boolean(),
           /** The search was stopped at its time limit: nothing was replaced. */
           slow: z.boolean(),
+          /** Matches left as they are, with `wordsOnly`. */
+          skipped: z.number(),
         })
         .strict(),
     ),

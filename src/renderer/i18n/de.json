@@ -255,6 +255,7 @@
   "search.invalid": "Ungültiger Ausdruck",
   "search.slow": "Der Ausdruck braucht zu lange",
   "search.replaced": "Ersetzt: {count}",
+  "search.skipped": "Unverändert: {count} in Verweisen, Adressen oder Befehlen. Mit „Quelltext“ werden auch sie ersetzt.",
   "search.scope": "Suchen in: {scope}",
   "search.matches": "{count, plural, one {# Stelle} other {# Stellen}}",
   "search.inSheets": "{count, plural, one {# Blatt} other {# Blättern}}",

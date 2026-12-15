@@ -255,6 +255,7 @@
   "search.invalid": "Invalid expression",
   "search.slow": "The expression takes too long",
   "search.replaced": "Replaced: {count}",
+  "search.skipped": "Left as they are: {count} in references, addresses or commands. With “Source” on they are replaced too.",
   "search.scope": "Search in: {scope}",
   "search.matches": "{count, plural, one {# match} other {# matches}}",
   "search.inSheets": "{count, plural, one {# sheet} other {# sheets}}",

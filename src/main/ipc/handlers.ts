@@ -411,8 +411,8 @@ export function createHandlers({
     },
     search: {
       find: async ({ options, paths }) => unwrap(await host.session().searchSheets(paths, options)),
-      replace: ({ options, replacement, paths, versionName }) =>
-        host.replaceInSheets(paths, options, replacement, versionName),
+      replace: ({ options, replacement, paths, versionName, wordsOnly }) =>
+        host.replaceInSheets(paths, options, replacement, versionName, wordsOnly),
     },
     thesaurus: {
       synonyms: (request) => synonyms(request),

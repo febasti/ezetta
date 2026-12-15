@@ -15,13 +15,22 @@ export type SearchJob =
   | { kind: 'find'; text: string; options: SearchOptions; all?: boolean }
   /** What several sheets hold of a query, as a list shows it. */
   | { kind: 'sheets'; sheets: { path: string; text: string }[]; options: SearchOptions }
-  /** The texts with every match replaced. */
-  | { kind: 'replace'; texts: string[]; options: SearchOptions; replacement: string }
+  /**
+   * The texts with every match replaced; with `wordsOnly`, without the matches in what is not a
+   * text's words (`hidden.ts`), which are counted.
+   */
+  | {
+      kind: 'replace'
+      texts: string[]
+      options: SearchOptions
+      replacement: string
+      wordsOnly?: boolean
+    }
 
 export interface SearchAnswers {
   find: SearchResult
   sheets: SheetHits[]
-  replace: { text: string; count: number }[]
+  replace: { text: string; count: number; skipped: number }[]
 }
 
 export type AnswerOf<J extends SearchJob> = SearchAnswers[J['kind']]
@@ -34,7 +43,9 @@ export function runSearchJob(job: SearchJob): SearchAnswers[keyof SearchAnswers]
     case 'sheets':
       return searchSheets(job.sheets, job.options)
     case 'replace':
-      return job.texts.map((text) => replaceInText(text, job.options, job.replacement))
+      return job.texts.map((text) =>
+        replaceInText(text, job.options, job.replacement, job.wordsOnly === true),
+      )
   }
 }
 

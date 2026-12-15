@@ -1764,6 +1764,23 @@ describe('search across sheets', () => {
     expect(found.sheets.map((s) => s.path)).toEqual(['notizen/ideen.typ'])
   })
 
+  it('replaces in words only when asked to, and says how many matches it left', async () => {
+    const fs = project()
+    fs.files.set(
+      'content/methoden/design.typ',
+      '= Design <sec-design>\n\nDas Design, siehe @sec-design.\n',
+    )
+    const session = await open(fs)
+    const done = expectOk(
+      await session.replaceInSheets(['methoden/design.typ'], query('design'), 'Plan', true),
+    )
+    expect(done.replaced.map((r) => r.count)).toEqual([2])
+    expect(done.skipped).toBe(2)
+    expect(fs.files.get('content/methoden/design.typ')).toBe(
+      '= Plan <sec-design>\n\nDas Plan, siehe @sec-design.\n',
+    )
+  })
+
   it('says that a regular expression is not valid', async () => {
     const session = await open(project())
     const found = expectOk(await session.searchSheets(ALL, query('(', { regexp: true })))
@@ -1798,7 +1815,7 @@ describe('search across sheets', () => {
     const done = expectOk(
       await session.replaceInSheets(ALL, query('(e+)+$', { regexp: true }), 'x'),
     )
-    expect(done).toEqual({ replaced: [], failed: [], slow: true })
+    expect(done).toEqual({ replaced: [], failed: [], slow: true, skipped: 0 })
     expect(new Map(fs.files)).toEqual(before)
   })
 

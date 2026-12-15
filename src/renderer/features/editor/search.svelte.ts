@@ -360,9 +360,19 @@ class SearchStore {
   private async replaceHere(view: NonNullable<typeof editor.view>): Promise<void> {
     // Nothing is replaced on a count that is not known.
     if (this.query === '' || this.count === 0 || this.slowHere) return
-    const count = await replaceAllAsked(view, this.replacement, this.options)
-    if (count === SLOW) notify('error', i18n.t('search.slow'), 12_000)
-    else if (count > 0) notify('info', i18n.t('search.replaced', { count }))
+    const done = await replaceAllAsked(view, this.replacement, this.options, !ui.showSource)
+    if (done === SLOW) notify('error', i18n.t('search.slow'), 12_000)
+    else this.sayReplaced(done.count > 0 ? i18n.t('search.replaced', done) : '', done.skipped)
+  }
+
+  /**
+   * Says what "Alle ersetzen" did: how many were replaced, and how many were left because they
+   * are no words of the text (a key, an address, a function's name), which stays to be read.
+   */
+  private sayReplaced(replaced: string, skipped: number): void {
+    const left = skipped > 0 ? i18n.t('search.skipped', { count: skipped }) : ''
+    const text = [replaced, left].filter((part) => part !== '').join(' ')
+    if (text !== '') notify('info', text, skipped > 0 ? 12_000 : undefined)
   }
 
   /**
@@ -396,6 +406,8 @@ class SearchStore {
     }
     const options = this.options
     const replacement = this.replacement
+    // What the editor hides is not meant; with the source shown, all of it is.
+    const wordsOnly = !ui.showSource
     const open = editor.path
     const paths = this.sheets.flatMap((sheet) => (sheet.path === open ? [] : [sheet.path]))
     const versions = project.snapshot?.historyEnabled ?? false
@@ -417,34 +429,37 @@ class SearchStore {
       // The open sheet's last words belong to the state before, too.
       await editor.flush()
       const written = await call(
-        window.api.search.replace({ options, replacement, paths, versionName }),
+        window.api.search.replace({ options, replacement, paths, versionName, wordsOnly }),
       )
       if (written === null) return null
       project.apply(written.snapshot)
       // Stopped at the time limit: no sheet was written, and the open one is left alone too.
-      if (written.slow) return { written, count: SLOW as number | typeof SLOW }
+      if (written.slow) return { written, here: SLOW as typeof SLOW }
       // With the query that was asked about (the field may hold another by now), in whichever
       // editor shows the sheet now.
       const now = editor.view
-      const count =
-        now && editor.path === open ? await replaceAllAsked(now, replacement, options) : 0
-      return { written, count }
+      const here =
+        now && editor.path === open
+          ? await replaceAllAsked(now, replacement, options, wordsOnly)
+          : { count: 0, skipped: 0 }
+      return { written, here }
     })
     if (result === null) return
     const { written: done } = result
-    if (result.count === SLOW) notify('error', i18n.t('search.slow'), 12_000)
-    const here = result.count === SLOW ? 0 : result.count
-    const sheets = done.sheets + (here > 0 ? 1 : 0)
+    if (result.here === SLOW) notify('error', i18n.t('search.slow'), 12_000)
+    const here = result.here === SLOW ? { count: 0, skipped: 0 } : result.here
+    const sheets = done.sheets + (here.count > 0 ? 1 : 0)
     if (done.failed.length > 0)
       notify('error', i18n.t('search.replaceFailed', { count: done.failed.length }), 12_000)
-    if (sheets > 0)
-      notify(
-        'info',
-        i18n.t('search.replacedIn', {
-          count: done.replaced + here,
-          sheets: i18n.t('search.inSheets', { count: sheets }),
-        }),
-      )
+    this.sayReplaced(
+      sheets > 0
+        ? i18n.t('search.replacedIn', {
+            count: done.replaced + here.count,
+            sheets: i18n.t('search.inSheets', { count: sheets }),
+          })
+        : '',
+      done.skipped + here.skipped,
+    )
   }
 }
 

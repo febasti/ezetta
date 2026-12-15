@@ -47,9 +47,20 @@ describe('runSearchJob', () => {
       replacement: '$2$1',
     })
     expect(out).toEqual([
-      { text: 'Jahr 9919 und 0120', count: 2 },
-      { text: 'kein Jahr', count: 0 },
+      { text: 'Jahr 9919 und 0120', count: 2, skipped: 0 },
+      { text: 'kein Jahr', count: 0, skipped: 0 },
     ])
+  })
+
+  it('leaves what is not a text’s words when asked to', () => {
+    const out = runSearchJob({
+      kind: 'replace',
+      texts: ['kant und @kant[S. 1]'],
+      options: query('kant'),
+      replacement: 'Kant',
+      wordsOnly: true,
+    })
+    expect(out).toEqual([{ text: 'Kant und @kant[S. 1]', count: 1, skipped: 1 }])
   })
 
   it('is what the engine without a worker does', async () => {

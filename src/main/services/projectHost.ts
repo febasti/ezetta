@@ -575,6 +575,8 @@ export class ProjectHost {
     options: SearchOptions,
     replacement: string,
     versionName: string,
+    /** Leave what is not a sheet's words (a function's name, a label, a key, an address). */
+    wordsOnly = false,
   ): Promise<{
     snapshot: ProjectSnapshot
     replaced: number
@@ -582,6 +584,7 @@ export class ProjectHost {
     failed: string[]
     versioned: boolean
     slow: boolean
+    skipped: number
   }> {
     const open = this.open_
     if (!open) throw new IpcFailure('no_project', 'No project is open')
@@ -594,8 +597,8 @@ export class ProjectHost {
         throw new IpcFailure('version_failed', String(cause))
       }
     }
-    const { replaced, failed, slow } = unwrap(
-      await open.session.replaceInSheets(paths, options, replacement),
+    const { replaced, failed, slow, skipped } = unwrap(
+      await open.session.replaceInSheets(paths, options, replacement, wordsOnly),
     )
     if (replaced.length > 0)
       await this.onDiskChange(
@@ -609,6 +612,7 @@ export class ProjectHost {
       failed,
       versioned,
       slow,
+      skipped,
     }
   }
 

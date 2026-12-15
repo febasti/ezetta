@@ -605,17 +605,20 @@ export class ProjectSession {
     paths: readonly string[],
     options: SearchOptions,
     replacement: string,
+    wordsOnly = false,
   ): Promise<
     Outcome<{
       replaced: { path: string; file: string; count: number }[]
       failed: string[]
       slow: boolean
+      /** Matches left as they are, in what is not a sheet's words (with `wordsOnly`). */
+      skipped: number
     }>
   > {
     return this.serial(async () => {
       const replaced: { path: string; file: string; count: number }[] = []
       const failed: string[] = []
-      if (compileSearch(options) === null) return ok({ replaced, failed, slow: false })
+      if (compileSearch(options) === null) return ok({ replaced, failed, slow: false, skipped: 0 })
       const sheets: { path: string; file: string; before: string }[] = []
       for (const path of new Set(paths)) {
         if (this.checkSheetPath(path)) continue
@@ -629,21 +632,25 @@ export class ProjectSession {
       // All texts are worked out before the first is written: a search that is stopped at its
       // limit has changed no file. The queue is held meanwhile, so no save comes between the
       // reading and the writing.
-      let texts: { text: string; count: number }[] | typeof SLOW | typeof SUPERSEDED
+      let texts:
+        { text: string; count: number; skipped: number }[] | typeof SLOW | typeof SUPERSEDED
       try {
         texts = await this.searchEngine(options).run({
           kind: 'replace',
           texts: sheets.map((sheet) => sheet.before),
           options,
           replacement,
+          wordsOnly,
         })
       } catch (cause) {
         return ioFail(cause)
       }
       if (texts === SUPERSEDED) return fail('io', 'The search was stopped')
-      if (texts === SLOW) return ok({ replaced, failed: [], slow: true })
+      if (texts === SLOW) return ok({ replaced, failed: [], slow: true, skipped: 0 })
+      let skipped = 0
       for (const [at, { path, file, before }] of sheets.entries()) {
         const after = texts[at]
+        skipped += after?.skipped ?? 0
         if (!after || after.count === 0 || after.text === before) continue
         try {
           await this.fs.writeFileAtomic(file, after.text)
@@ -653,7 +660,7 @@ export class ProjectSession {
         }
       }
       if (replaced.length > 0) this.revision += 1
-      return ok({ replaced, failed, slow: false })
+      return ok({ replaced, failed, slow: false, skipped })
     })
   }
 

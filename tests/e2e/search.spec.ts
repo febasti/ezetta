@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -27,6 +27,36 @@ const replaceField = (page: Page) => bar(page).getByRole('textbox', { name: 'Ers
 async function open() {
   return launchAt(sandbox, 'methoden/design.typ')
 }
+
+test('"Alle ersetzen" leaves what is no word of the text, says how many, and replaces them with the source shown', async () => {
+  const text =
+    '= Kant <sec-kant>\n\nWie Kant sagt, siehe @sec-kant und #link("https://kant.example")[Kant online].\n'
+  await writeFile(join(sandbox.projectDir, SHEET), text)
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').click()
+    await page.keyboard.press(`${MOD}+Shift+r`)
+    await find(page).fill('kant')
+    await replaceField(page).fill('Hegel')
+    await expect(bar(page)).toContainText('/ 6')
+    await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
+    // The label, the reference's key and the link's address are as they were.
+    await expect
+      .poll(read)
+      .toBe(
+        '= Hegel <sec-kant>\n\nWie Hegel sagt, siehe @sec-kant und #link("https://kant.example")[Hegel online].\n',
+      )
+    await expect(page.getByText(/Ersetzt: 3 Unverändert: 3 in Verweisen, Adressen/)).toBeVisible()
+
+    // With the source shown the writer sees all of them, and all are replaced.
+    await page.locator('footer').getByRole('button', { name: 'Quelltext' }).click()
+    await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
+    await expect.poll(read).not.toContain('kant')
+    await expect(page.getByText('Ersetzt: 3', { exact: true })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
 
 test('finds matches, counts them, and steps through them with Enter and Shift+Enter', async () => {
   const { app, page } = await open()

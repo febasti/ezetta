@@ -78,11 +78,15 @@ describe('replaceInText', () => {
   it('fills groups of a regular expression', () => {
     expect(
       replaceInText('Abb. 3 und Abb. 12', opts('Abb\\. (\\d+)', { regexp: true }), 'Bild $1'),
-    ).toEqual({ text: 'Bild 3 und Bild 12', count: 2 })
+    ).toEqual({ text: 'Bild 3 und Bild 12', count: 2, skipped: 0 })
   })
 
   it('leaves a text without a match as it is', () => {
-    expect(replaceInText('nichts', opts('Haus'), 'Hof')).toEqual({ text: 'nichts', count: 0 })
+    expect(replaceInText('nichts', opts('Haus'), 'Hof')).toEqual({
+      text: 'nichts',
+      count: 0,
+      skipped: 0,
+    })
   })
 })
 

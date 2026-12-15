@@ -3,6 +3,7 @@
  * each match for a list, and a sheet's text with every match replaced. Pure functions over the
  * rules of `search.ts`, so a sheet that is not open is searched exactly as the open one.
  */
+import { inWords } from './hidden'
 import { findMatches, MATCH_LIMIT, replacementsFor } from './search'
 import type { SearchOptions, TextMatch } from './search'
 
@@ -120,14 +121,20 @@ export function searchSheets(
   return out
 }
 
-/** The text with every match replaced, and how many there were. */
+/**
+ * The text with every match replaced, and how many there were. With `wordsOnly`, a match that
+ * reaches into what is not the sheet's words (a function's name, a label, a key, an address;
+ * `hidden.ts`) is left as it is and counted in `skipped`.
+ */
 export function replaceInText(
   text: string,
   options: SearchOptions,
   replacement: string,
-): { text: string; count: number } {
-  const { matches } = findMatches(text, options, Number.POSITIVE_INFINITY)
-  if (matches.length === 0) return { text, count: 0 }
+  wordsOnly = false,
+): { text: string; count: number; skipped: number } {
+  const found = findMatches(text, options, Number.POSITIVE_INFINITY).matches
+  const { kept: matches, skipped } = wordsOnly ? inWords(text, found) : { kept: found, skipped: 0 }
+  if (matches.length === 0) return { text, count: 0, skipped }
   const parts: string[] = []
   let at = 0
   for (const change of replacementsFor(text, matches, options, replacement)) {
@@ -135,7 +142,7 @@ export function replaceInText(
     at = change.to
   }
   parts.push(text.slice(at))
-  return { text: parts.join(''), count: matches.length }
+  return { text: parts.join(''), count: matches.length, skipped }
 }
 
 /** A place among the matches of several sheets. */

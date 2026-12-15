@@ -2,6 +2,7 @@ import { EditorSelection, Facet, StateEffect, StateField } from '@codemirror/sta
 import type { ChangeDesc, EditorState, Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
 import type { ViewUpdate } from '@codemirror/view'
+import { inWords } from '@core/search/hidden'
 import { needsLimit, SLOW, SUPERSEDED } from '@core/search/job'
 import type { AnswerOf, SearchJob } from '@core/search/job'
 import { compileSearch, findMatches, replacementFor, replacementsFor } from '@core/search/search'
@@ -371,14 +372,16 @@ export function replaceCurrent(view: EditorView, replacement: string): boolean {
  * Replaces every match of `asked` in the text as it is now, in one step (one undo): all of them,
  * whatever the bar's query is by now and however many the editor draws and counts. A replacement
  * over several sheets was asked about a while ago, and the sheets that are not open are replaced
- * in without a limit. Returns how many were replaced, or `SLOW` when the search was stopped at its
- * time limit.
+ * in without a limit. With `wordsOnly`, the matches in what is not the sheet's words (a function's
+ * name, a label, a key, an address: what the editor hides) are left and counted in `skipped`.
+ * Returns how many were replaced, or `SLOW` when the search was stopped at its time limit.
  */
 export async function replaceAllAsked(
   view: EditorView,
   replacement: string,
   asked: SearchOptions,
-): Promise<number | typeof SLOW> {
+  wordsOnly = false,
+): Promise<{ count: number; skipped: number } | typeof SLOW> {
   const limited = view.state.facet(searchConfig).limited
   let text = view.state.doc.toString()
   let matches: readonly TextMatch[]
@@ -394,10 +397,11 @@ export async function replaceAllAsked(
       text = view.state.doc.toString()
     }
   } else matches = findMatches(text, asked, Number.POSITIVE_INFINITY).matches
-  if (matches.length === 0) return 0
-  const changes = replacementsFor(text, matches, asked, replacement)
+  const { kept, skipped } = wordsOnly ? inWords(text, matches) : { kept: matches, skipped: 0 }
+  if (kept.length === 0) return { count: 0, skipped }
+  const changes = replacementsFor(text, kept, asked, replacement)
   view.dispatch({ changes, userEvent: 'input.replace' })
-  return changes.length
+  return { count: changes.length, skipped }
 }
 
 /** Ends the search: the highlights go, and the current match stays selected. */
