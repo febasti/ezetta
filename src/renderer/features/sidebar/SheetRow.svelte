@@ -128,6 +128,7 @@
   class:inside={marked === 'inside'}
   role="option"
   aria-selected={selected}
+  aria-current={isOpen ? 'true' : undefined}
   tabindex="0"
   data-row
   data-path={node.path}
@@ -203,8 +204,8 @@
 
 <style>
   /* A sheet is a small card on the sidebar's ground: the first
-     lines on top, its status and word count under them. The chosen one has a neutral ring, not a
-     colour. Made of the foundation's values only. */
+     lines on top, its status and word count under them. The chosen ones have a neutral ring, the
+     one in the editor the selection's ground. Made of the foundation's values only. */
   .row {
     position: relative;
     display: flex;
@@ -218,6 +219,17 @@
     color: var(--color-label);
     cursor: default;
     user-select: none;
+  }
+  /* The sheet that is in the editor stands on the selection's ground. The ring says which cards
+     are chosen, and that need not be this one (a right click on another card, a sheet opened
+     from a list elsewhere). What is written small on it is one step darker, to be read there. */
+  .row.open {
+    background: var(--color-selection);
+  }
+  .row.open .meta,
+  .row.open .role,
+  .row.open .empty {
+    color: var(--color-label-secondary);
   }
   .row.selected {
     border-color: var(--color-label-secondary);
@@ -237,9 +249,11 @@
     box-shadow: inset 0 0 0 1px var(--color-accent);
   }
   /* A scrapsheet: a sheet that is not in the export, drawn as a note on the side, dashed, without a status. */
+  .row.scratch:not(.open) {
+    background: transparent;
+  }
   .row.scratch {
     border-style: dashed;
-    background: transparent;
   }
   .status.scrapsheet {
     display: inline-flex;

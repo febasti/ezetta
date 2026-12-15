@@ -409,7 +409,34 @@ class ProjectStore {
    */
   async openSheet(path: string, cursor?: number, options: OpenOptions = {}): Promise<boolean> {
     this.mode = 'editor'
-    return editor.open(path, cursor, options)
+    const moved = await editor.open(path, cursor, options)
+    if (moved && editor.path === path) this.reveal(path)
+    return moved
+  }
+
+  /**
+   * Shows the sheet that is in the editor in the columns too, however it was opened (a heading of
+   * the outline, a match of the search, a place in a list): it is the chosen sheet, unless it is
+   * one of several that are, and a list that does not hold it gives way to one that does.
+   */
+  private reveal(path: string): void {
+    if (!this.selection.includes(path)) {
+      this.selection = [path]
+      this.anchor = path
+    }
+    if (slotOf(path) !== null) {
+      this.selectedGroup = TITELEI
+      return
+    }
+    const tree = this.snapshot?.tree
+    if (!tree) return
+    const lists = (group: string): boolean => {
+      const node = group === TITELEI ? null : asGroup(findNode(tree, group))
+      return node !== null && structureSheets(node).some((row) => row.node.path === path)
+    }
+    if (lists(this.selectedGroup)) return
+    // "Alle Blätter" holds every sheet of the document; one of the material is in its folder's list.
+    this.selectedGroup = lists('') ? '' : dirname(path)
   }
 
   /** Shows a group with one of its sheets open for writing, as a click on the sheet's card does. */

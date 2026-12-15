@@ -10,6 +10,8 @@
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import FolderIcon from '../../ui/FolderIcon.svelte'
   import Icon from '../../ui/Icon.svelte'
+  import { editor } from '../editor/editorSession.svelte'
+  import { tick } from 'svelte'
   import { groupMenuItems } from './groupMenu'
   import { project } from './project.svelte'
   import SheetRow from './SheetRow.svelte'
@@ -57,6 +59,25 @@
   })
 
   let rowsElement = $state<HTMLElement>()
+
+  // The card of the sheet in the editor is in sight: a sheet opened from elsewhere (the outline, a
+  // match of the search), or a new one at the end of a long list, would be open out of view.
+  $effect(() => {
+    const open = editor.path
+    const list = rowsElement
+    void project.selectedGroup
+    if (open === null || !list) return
+    void tick().then(() => {
+      const card = [...list.querySelectorAll<HTMLElement>('[data-row]')].find(
+        (row) => row.dataset['path'] === open,
+      )
+      if (!card) return
+      // Only this list moves (`scrollIntoView` would move every box around it as well).
+      const [box, at] = [list.getBoundingClientRect(), card.getBoundingClientRect()]
+      if (at.top < box.top) list.scrollTop -= box.top - at.top + 8
+      else if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom + 8
+    })
+  })
 
   /**
    * Where a drag at the pointer would land, from the pointer's height among the rows: the rows have
