@@ -173,6 +173,41 @@ test('the @ menu searches again with every key, and marks the works with a book'
   }
 })
 
+test('Tab goes round inside the citation window and does not leave it', async () => {
+  const { app, page } = await open()
+  try {
+    await chips(page).first().click()
+    await expect(dialog(page)).toBeVisible()
+    const inside = () =>
+      page.evaluate(() => document.activeElement?.closest('[role=dialog]') !== null)
+    const seen = new Set<string>()
+    for (let n = 0; n < 10; n += 1) {
+      await page.keyboard.press('Tab')
+      expect(await inside()).toBe(true)
+      seen.add(
+        await page.evaluate(() => {
+          const at = document.activeElement
+          return `${at?.tagName}.${at?.className}:${at?.getAttribute('aria-label') ?? ''}`
+        }),
+      )
+    }
+    // It went round: more presses than the window has controls, and the search among them.
+    expect(seen.size).toBeGreaterThan(1)
+    expect(seen.size).toBeLessThan(10)
+    expect([...seen].some((name) => name.includes('cm-cite-search'))).toBe(true)
+    for (let n = 0; n < 10; n += 1) {
+      await page.keyboard.press('Shift+Tab')
+      expect(await inside()).toBe(true)
+    }
+    await expect(dialog(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(page.locator('.cm-content').first()).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
 test('a citation is atomic: Backspace selects it, a second press removes it whole', async () => {
   const { app, page } = await open()
   try {

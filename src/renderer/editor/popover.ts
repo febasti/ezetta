@@ -27,3 +27,29 @@ export function centered<T extends TooltipView>(
   })
   return tooltip
 }
+
+/**
+ * Keeps Tab inside a window that opens in the text and closes when the focus leaves it (the
+ * citation window, the cross-reference picker): from its last control Tab goes to its first, and
+ * with Shift from the first to the last. Without this, Tab at the window's end went on to the
+ * controls of the app's window, and the window in the text was gone. Escape closes it.
+ */
+export function keepTab(dom: HTMLElement): void {
+  dom.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return
+    const stops = [
+      ...dom.querySelectorAll<HTMLElement>('input, select, textarea, button, [tabindex]'),
+    ].filter(
+      (element) =>
+        element.tabIndex >= 0 &&
+        !(element as HTMLButtonElement).disabled &&
+        element.getClientRects().length > 0,
+    )
+    if (stops.length === 0) return
+    const at = stops.indexOf(document.activeElement as HTMLElement)
+    const atEdge = at < 0 || at === (event.shiftKey ? 0 : stops.length - 1)
+    if (!atEdge) return
+    event.preventDefault()
+    stops[event.shiftKey ? stops.length - 1 : 0]!.focus()
+  })
+}

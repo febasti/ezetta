@@ -56,7 +56,7 @@ import {
 } from '../../editor/citeState'
 import { icon } from '../../editor/icons'
 import { quoteField } from '../../editor/quoteState'
-import { centered } from '../../editor/popover'
+import { centered, keepTab } from '../../editor/popover'
 import { el } from '../../editor/dom'
 
 /** Labels of the citation editor, supplied by the editor (it has the i18n layer). */
@@ -1000,6 +1000,7 @@ function createCiteEditor(view: EditorView): TooltipView {
   })
 
   sync()
+  keepTab(dom)
   return centered(view, {
     dom,
     mount() {

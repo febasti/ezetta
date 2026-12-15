@@ -97,6 +97,26 @@ test('a block formula shows the number the export gives it, and the reference to
   }
 })
 
+test('Tab goes round inside the picker and does not leave it', async () => {
+  const { app, page } = await open()
+  try {
+    await caretAtEnd(page)
+    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
+    await expect(picker(page)).toBeVisible()
+    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key)
+      expect(
+        await page.evaluate(() => document.activeElement?.closest('[role=dialog]') !== null),
+      ).toBe(true)
+    }
+    await expect(picker(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(picker(page)).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the label of a heading stays out of sight, and Enter at the end keeps it on the heading', async () => {
   const { app, page } = await open()
   try {

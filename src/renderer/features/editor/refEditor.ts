@@ -23,7 +23,7 @@ import {
   resolve,
 } from '../../editor/refState'
 import { TARGET_ICONS, icon } from '../../editor/icons'
-import { centered } from '../../editor/popover'
+import { centered, keepTab } from '../../editor/popover'
 import { el } from '../../editor/dom'
 
 /** Labels of the picker, supplied by the editor (it has the i18n layer). */
@@ -358,6 +358,7 @@ function createRefEditor(view: EditorView): TooltipView {
     if (at >= 0) active = at
   }
   draw()
+  keepTab(dom)
   return centered(view, {
     dom,
     mount() {
