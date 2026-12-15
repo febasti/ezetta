@@ -35,15 +35,20 @@ export interface SheetNote {
 }
 
 /**
- * The editor's state as it was when its sheet left the editor (the panes side by side): its text,
- * its undo history (CodeMirror's state as JSON), and how far it was scrolled.
+ * The editor's state as it was when its sheet left the editor (for another sheet, another view, or
+ * the pane beside it): its text, its undo history (CodeMirror's state as JSON), where the caret
+ * stood, and how far it was scrolled.
  */
 export interface KeptState {
   path: string
   text: string
   json: unknown
+  caret: number
   scroll: number
 }
+
+/** Of how many sheets that left the editor the state is kept, the last ones. */
+const LEFT_KEPT = 6
 
 /** How a sheet opens, beside where its cursor stands. */
 export interface OpenOptions {
@@ -129,6 +134,12 @@ class EditorStore {
   private opening = 0
   /** A kept state for the sheet about to be opened; used only if its text is the file's text. */
   private restore: KeptState | null = null
+  /**
+   * The states of the sheets that left the editor, by path, the last one last. A sheet the writer
+   * comes back to has its undo history again, its caret and its place, as long as its file still
+   * holds the text it was left with.
+   */
+  private left = new Map<string, KeptState>()
   private statsTimer: ReturnType<typeof setTimeout> | null = null
   /**
    * The sheet's text as the editor last knew it on disk (read or written), as a `contentHash`. A
@@ -240,8 +251,9 @@ class EditorStore {
 
   /**
    * Opens a sheet. Unsaved text of the previous one is written first. `scroll` starts the text
-   * scrolled that far; `restore` is a kept state of this sheet (with its undo history), taken only if
-   * its text is exactly what the file holds now, else the sheet opens fresh from the file; `loaded`
+   * scrolled that far; `restore` is a kept state of this sheet (with its undo history; without one,
+   * the state the sheet had when it last left this editor), taken only if its text is exactly
+   * what the file holds now, else the sheet opens fresh from the file; `loaded`
    * runs in the same moment the sheet is taken, so what depends on it changes with it. Resolves
    * false only when the editor stayed with its sheet, whose text could not be written (`settle`).
    */
@@ -277,10 +289,30 @@ class EditorStore {
     this.initialCursor =
       cursor === undefined || options.shown ? cursor : shownOffset(result.content, cursor)
     this.initialScroll = options.scroll
-    this.restore = options.restore?.path === path ? options.restore : null
+    this.leave()
+    this.restore =
+      (options.restore?.path === path ? options.restore : null) ?? this.left.get(path) ?? null
+    this.left.delete(path)
     options.loaded?.()
     this.load(path, result.content)
     return true
+  }
+
+  /** Keeps the state of the sheet that is about to leave the editor, for when it comes back. */
+  private leave(): void {
+    const state = this.keepState()
+    if (!state) return
+    this.left.delete(state.path)
+    this.left.set(state.path, state)
+    for (const path of this.left.keys()) {
+      if (this.left.size <= LEFT_KEPT) break
+      this.left.delete(path)
+    }
+  }
+
+  /** Forgets the sheets that left the editor: another project, or none. */
+  forget(): void {
+    this.left.clear()
   }
 
   /**
@@ -330,6 +362,7 @@ class EditorStore {
       path: this.path,
       text: handle.getContent(),
       json: handle.view.state.toJSON({ history: historyField }),
+      caret: handle.view.state.selection.main.head,
       scroll: handle.view.scrollDOM.scrollTop,
     }
   }
@@ -366,6 +399,7 @@ class EditorStore {
     this.opening += 1
     if (options.force) await this.flushLeaving()
     else if (!(await this.settle())) return false
+    this.leave()
     this.path = null
     this.initial = ''
     this.initialCursor = undefined
@@ -671,6 +705,12 @@ class EditorStore {
       this.base = { ...this.base, path: rebase(this.base.path, from, to) }
     // Text that is not written yet goes to the sheet where it is now.
     this.saver.moved((path) => (isSameOrBelow(path, from) ? rebase(path, from, to) : path))
+    for (const [path, state] of [...this.left]) {
+      if (!isSameOrBelow(path, from)) continue
+      this.left.delete(path)
+      const moved = rebase(path, from, to)
+      this.left.set(moved, { ...state, path: moved })
+    }
   }
 
   isAffected(path: string): boolean {

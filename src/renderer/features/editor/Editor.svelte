@@ -695,10 +695,11 @@
         },
       }),
     ]
-    const anchor = Math.min(cursor ?? startOf(initial), initial.length)
-    // The sheet comes back from the other pane: its undo history comes with it, if its text is the
-    // file's text (it was saved when it left). Otherwise it starts fresh from the file.
+    // The sheet comes back (from the other pane, or after a look at another sheet): its undo
+    // history comes with it, if its text is the file's text (it was saved when it left). Otherwise
+    // it starts fresh from the file. Without a place to go to, the caret is where it was left.
     const kept = editor.takeRestore(initial)
+    const anchor = Math.min(cursor ?? kept?.caret ?? startOf(initial), initial.length)
     let state: EditorState | null = null
     if (kept) {
       try {
@@ -738,7 +739,10 @@
     // A sheet that was just created is being named; the name field keeps the focus.
     if (project.renaming === null) created.focus()
     const scroll = editor.initialScroll
-    if (scroll !== undefined) {
+    if (scroll === undefined && cursor === undefined && kept) {
+      // Back in a sheet that was left: it shows what it showed then.
+      created.scrollDOM.scrollTop = kept.scroll
+    } else if (scroll !== undefined) {
       // It takes the place of a pane that was being read: the text stays where it was, and the
       // caret (where the click was) is in sight.
       created.scrollDOM.scrollTop = scroll

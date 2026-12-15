@@ -1,8 +1,8 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, launchAt } from './helpers'
+import { createSandbox, fileText, launch, launchAt, MOD, TO_END } from './helpers'
 import type { Sandbox } from './helpers'
 
 // Where the writer is: the card of the sheet in the editor, the place a project is left at, the
@@ -23,6 +23,8 @@ const group = (page: Page, path: string) => page.locator(`[role=treeitem][data-p
 const card = (page: Page, path: string) => page.locator(`[role=option][data-path="${path}"]`)
 const text = (page: Page) => page.locator('.cm-editor:not([data-testid=flow] *) .cm-content')
 const flow = (page: Page) => page.locator('[data-testid=flow] .cm-content')
+const tool = (page: Page, name: string) =>
+  page.locator('.toolbar').getByRole('button', { name, exact: true })
 
 /** The order list of a folder as the project file has it (a plain name stands without marks). */
 async function order(folder: string): Promise<string[]> {
@@ -115,6 +117,45 @@ test('a new sheet goes right behind the one in the editor, and without one to th
       ])
     await expect(group(page, '')).toHaveAttribute('aria-selected', 'true')
     await expect(text(page)).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a sheet keeps its undo history and its caret while another sheet is looked at', async () => {
+  const { app, page } = await launchAt(sandbox, DESIGN)
+  try {
+    await text(page).click()
+    await page.keyboard.press(TO_END)
+    await page.keyboard.type('Neu getippt.')
+    for (let n = 0; n < 4; n += 1) await page.keyboard.press('ArrowLeft')
+    await expect.poll(fileText(join(sandbox.projectDir, 'content', DESIGN))).toContain('Neu getip')
+
+    await card(page, AUSWERTUNG).click()
+    await expect(text(page)).toContainText('Die Auswertung folgt')
+    await card(page, DESIGN).click()
+    await expect(text(page)).toContainText('Neu getippt.')
+
+    // The caret is where it was left, and what was typed before can be taken back.
+    await expect(tool(page, 'Zurück')).toBeEnabled()
+    await page.keyboard.type('X')
+    await expect(text(page)).toContainText('Neu getiXppt.')
+    await page.keyboard.press(`${MOD}+z`)
+    await page.keyboard.press(`${MOD}+z`)
+    await expect(text(page)).not.toContainText('Neu geti')
+    await expect.poll(() => read(`content/${DESIGN}`)).not.toContain('Neu geti')
+
+    // A sheet whose file changed meanwhile starts anew: its history is of another text.
+    await card(page, AUSWERTUNG).click()
+    await expect(text(page)).toContainText('Die Auswertung folgt')
+    await page.keyboard.type('Vorn. ')
+    await expect.poll(fileText(join(sandbox.projectDir, 'content', AUSWERTUNG))).toContain('Vorn.')
+    await card(page, DESIGN).click()
+    await expect(text(page)).toContainText('Das Design der Studie')
+    await writeFile(join(sandbox.projectDir, 'content', AUSWERTUNG), 'Von außen neu.\n')
+    await card(page, AUSWERTUNG).click()
+    await expect(text(page)).toContainText('Von außen neu.')
+    await expect(tool(page, 'Zurück')).toBeDisabled()
   } finally {
     await app.close()
   }

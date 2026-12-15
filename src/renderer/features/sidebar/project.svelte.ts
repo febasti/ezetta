@@ -260,6 +260,7 @@ class ProjectStore {
   async adopt(snapshot: SnapshotDto | null | undefined): Promise<void> {
     if (!snapshot) return
     await editor.close({ force: true })
+    editor.forget()
     split.reset()
     this.selectedGroup = ''
     this.selection = []
@@ -324,6 +325,7 @@ class ProjectStore {
 
   async closeProject(): Promise<void> {
     if (!(await editor.close())) return
+    editor.forget()
     split.reset()
     await call(window.api.project.close({}))
     this.snapshot = null
