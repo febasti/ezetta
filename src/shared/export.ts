@@ -111,6 +111,11 @@ export const exportInfoSchema = z
     templates: z.array(templateSchema),
     styles: z.array(z.object({ id: z.string(), label: z.string() }).strict()),
     profile: profileSchema,
+    /**
+     * The template the project names, when this computer does not have it (one of the writer's own
+     * from another computer): `profile` names the template the pages are made with meanwhile.
+     */
+    missingTemplate: z.string().nullable(),
     warnings: warningsSchema,
     /** Whether the Typst compiler was found. */
     compiler: z.boolean(),

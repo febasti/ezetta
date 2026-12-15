@@ -199,6 +199,20 @@ describe('the warnings about images', () => {
   })
 })
 
+describe('a project that names a template this computer does not have', () => {
+  it('is told so, and gets the pages of the default template meanwhile', async () => {
+    const { root, session } = await project()
+    const saved = session.exportProfile()
+    expect((await exporter(session, root, null).info()).missingTemplate).toBeNull()
+    await session.saveExportProfile({ ...saved, template: 'meine-arbeit' })
+    const info = await exporter(session, root, null).info()
+    expect(info.missingTemplate).toBe('meine-arbeit')
+    expect(info.profile.template).toBe('monographie')
+    // The project still names its own.
+    expect(session.exportProfile().template).toBe('meine-arbeit')
+  })
+})
+
 describe('the warning about a comment that is not closed', () => {
   it('names the sheet and line where the comment starts, and no closed comment', async () => {
     const { root, session } = await project({

@@ -16,7 +16,7 @@
   import { elementById, PROPS } from '@core/export/elements'
   import { FRONT_MATTER_OPTIONS } from '@core/export/selection'
   import DocumentField from './DocumentField.svelte'
-  import { MAIN, exporting } from './export.svelte'
+  import { MAIN, exporting, TEMPLATES } from './export.svelte'
   import { EXPORT_ICON } from './groupIcons'
   import { pageFields } from './pageFields'
 
@@ -250,6 +250,17 @@
               <li>
                 {@render flag()}
                 <span>{i18n.t('export.warn.checks', { count: warnings.checks })}</span>
+              </li>
+            {/if}
+            {#if exporting.missingTemplate !== null}
+              <li>
+                {@render flag()}
+                <Link onclick={() => (exporting.elementId = TEMPLATES)}>
+                  {i18n.t('export.warn.missingTemplate', {
+                    id: exporting.missingTemplate,
+                    name: exporting.detail?.name ?? '',
+                  })}
+                </Link>
               </li>
             {/if}
             {#if exporting.noAuthors}

@@ -1169,6 +1169,7 @@ export function createExporter(deps: ExporterDeps): {
           ...(await session.citationStyles()),
         ],
         profile,
+        missingTemplate: template.info.id === saved.template ? null : saved.template,
         warnings: warningsOf(template.typst ? { ...built, noAuthors: false } : built),
         compiler: await deps.available(),
       }

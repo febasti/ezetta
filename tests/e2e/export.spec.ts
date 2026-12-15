@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
+import { appendFile, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -228,6 +228,39 @@ test('code, a code block and a listing with a reference to it are exported', asy
     await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
     const pdf = await readFile(target())
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a project whose template is not on this computer says so and keeps it until another is chosen', async () => {
+  // One of the writer's own templates, made on another computer.
+  await appendFile(
+    join(sandbox.projectDir, 'project.toml'),
+    '\n[[export]]\nname = "Abgabe"\ntemplate = "meine-arbeit"\ncitation_style = "apa-7"\nmarks = "hide"\ncomments = "remove"\n',
+  )
+  const manifest = () => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')
+  const { app, page } = await open()
+  try {
+    await openDialog(page)
+    const notice = dialog(page).getByText('gibt es auf diesem Computer nicht')
+    await expect(notice).toContainText('„meine-arbeit“')
+    await expect(notice).toContainText('„Monographie“')
+    // Another setting is changed: the project still names its own template.
+    await dialog(page).getByRole('checkbox', { name: 'Silbentrennung' }).uncheck()
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect.poll(manifest).toContain('hyphenate = false')
+    expect(await manifest()).toContain('template = "meine-arbeit"')
+    expect(await manifest()).not.toContain('template = "monographie"')
+
+    // Choosing a template here is the writer's word: it is the project's from then on.
+    await openDialog(page)
+    await dialog(page).getByText('gibt es auf diesem Computer nicht').click()
+    await dialog(page).getByRole('button', { name: 'Essay', exact: true }).click()
+    await expect(dialog(page).getByText('gibt es auf diesem Computer nicht')).toHaveCount(0)
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+    await expect.poll(manifest).toContain('template = "essay"')
   } finally {
     await app.close()
   }

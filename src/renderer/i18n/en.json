@@ -478,6 +478,7 @@
   "export.warn.emptyPassage": "Citation that prints nothing: {key} is cited by its place alone, and none is given",
   "export.warn.oneListByNumber": "The citation style numbers its works: sources and literature stand in one list.",
   "export.warn.noAuthors": "No authors for the title page",
+  "export.warn.missingTemplate": "The project’s template (“{id}”) is not on this computer. The pages are set with “{name}”; the project keeps its template until you choose one here.",
   "export.warn.emptyImage": "Image not chosen yet (an empty frame is printed)",
   "export.warn.openComment": "A comment that starts with /* and does not end: what follows in the sheet is not printed",
   "export.warn.reference": "Cross-reference to a heading that is not in the export: {label}",

@@ -110,6 +110,7 @@ class ExportStore {
           w.emptyImages.length +
           w.openComments.length +
           (this.noAuthors ? 1 : 0) +
+          (this.missingTemplate !== null ? 1 : 0) +
           (w.oneListByNumber ? 1 : 0) +
           this.fontIssues.length
       : this.fontIssues.length
@@ -154,6 +155,7 @@ class ExportStore {
     this.list = list
     this.profile = structuredClone(info.profile) as Profile
     this.saved = JSON.stringify(this.profile)
+    this.missingTemplate = info.missingTemplate
     this.result = null
     this.folder = null
     const detail = await call(window.api.templates.get({ id: info.profile.template }))
@@ -206,11 +208,22 @@ class ExportStore {
     this.profile.citationStyle = style.id
   }
 
+  /**
+   * The template the project names and this computer lacks (one of the writer's own, made on
+   * another computer), until the writer chooses a template here. The dialog works with another one
+   * meanwhile, but the project keeps its own: a change of any other setting does not write the
+   * stand-in over it.
+   */
+  missingTemplate = $state<string | null>(null)
+
   /** Remembers the profile when it changed, and tells the rest of the app which template it names now. */
   private async save(): Promise<void> {
     const profile = this.profile
     if (!profile || JSON.stringify(profile) === this.saved) return
-    const snapshot = $state.snapshot(profile) as Profile
+    const snapshot = {
+      ...($state.snapshot(profile) as Profile),
+      ...(this.missingTemplate !== null ? { template: this.missingTemplate } : {}),
+    }
     if (await call(window.api.export.saveProfile({ profile: snapshot }))) {
       this.saved = JSON.stringify(profile)
     }
@@ -246,6 +259,8 @@ class ExportStore {
     const detail = await call(window.api.templates.get({ id }))
     if (!detail) return
     const profile = this.profile
+    // The writer's own choice: the project is no longer kept at a template this computer lacks.
+    this.missingTemplate = null
     if (profile && profile.template !== id) {
       const from = this.info?.templates.find((t) => t.id === profile.template)
       const to = this.info?.templates.find((t) => t.id === id)

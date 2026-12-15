@@ -478,6 +478,7 @@
   "export.warn.emptyPassage": "Beleg, der nichts druckt: {key} wird nur mit der Stelle belegt, und es steht keine da",
   "export.warn.oneListByNumber": "Der Zitierstil nummeriert seine Werke: Quellen und Literatur stehen in einem Verzeichnis.",
   "export.warn.noAuthors": "Keine Autoren für die Titelseite",
+  "export.warn.missingTemplate": "Die Vorlage des Projekts („{id}“) gibt es auf diesem Computer nicht. Die Seiten sind mit „{name}“ gesetzt; das Projekt behält seine Vorlage, bis du hier eine wählst.",
   "export.warn.emptyImage": "Bild noch nicht gewählt (ein leerer Rahmen wird gedruckt)",
   "export.warn.openComment": "Kommentar, der mit /* beginnt und nicht endet: Was danach im Blatt steht, wird nicht gedruckt",
   "export.warn.reference": "Querverweis auf eine Überschrift, die nicht im Export ist: {label}",
