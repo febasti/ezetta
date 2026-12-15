@@ -120,8 +120,12 @@ test('a Typst template is added from a folder, set up in its main file, and expo
     await expect(dialog(page).locator('.cm-main-marked')).toHaveCount(1)
     for (let i = 0; i < '#nichts()'.length; i += 1) await page.keyboard.press('Backspace')
     await page.keyboard.type('Nachwort.')
-    await expect(dialog(page).getByText('unknown variable: nichts')).toHaveCount(0)
-    await expect(pages(page).first()).toBeVisible()
+    // The pages are made again after the pause in the typing, behind the template's small picture
+    // in the compiler's queue: with many tests at once that takes more than the usual wait.
+    await expect(dialog(page).getByText('unknown variable: nichts')).toHaveCount(0, {
+      timeout: 30_000,
+    })
+    await expect(pages(page).first()).toBeVisible({ timeout: 30_000 })
     await expect.poll(fileText(mainFile())).toContain('Nachwort.')
 
     // The document's settings keep what a template of any kind has, and leave the page to it.
