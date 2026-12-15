@@ -7,12 +7,14 @@
    */
   interface Props {
     onclick: (event: MouseEvent) => void
+    /** For a link that shows and hides what follows it: whether that is shown now. */
+    expanded?: boolean
     children: Snippet
   }
-  let { onclick, children }: Props = $props()
+  let { onclick, expanded, children }: Props = $props()
 </script>
 
-<button type="button" class="link" {onclick}>{@render children()}</button>
+<button type="button" class="link" aria-expanded={expanded} {onclick}>{@render children()}</button>
 
 <style>
   .link {

@@ -107,6 +107,43 @@ test('exports a PDF to the place asked for, from the dialog, and remembers the c
   }
 })
 
+test('the counts of what is open lead to their places, and a reference that nothing answers to is listed', async () => {
+  sandbox = await createSandbox({
+    [SHEET]:
+      '= Design <sec-design>\n\nEin /* offen */ Kommentar.\n\nSiehe @fig-nirgends und/*#cite-needed*/ mehr.\n',
+    'content/methoden/auswertung.typ': '= Auswertung\n\nNoch /* einer */ hier.\n',
+  })
+  const { app, page } = await open()
+  try {
+    await openDialog(page)
+    await expect(dialog(page)).toContainText('Offene Kommentare: 2')
+    await expect(dialog(page)).toContainText(
+      'Querverweis, dessen Ziel nicht im Export ist: fig-nirgends',
+    )
+    // A count opens the list of its places.
+    const comments = dialog(page).getByRole('button', { name: /Offene Kommentare: 2/ })
+    await expect(comments).toHaveAttribute('aria-expanded', 'false')
+    await comments.click()
+    await expect(comments).toHaveAttribute('aria-expanded', 'true')
+    const places = dialog(page).locator('.places').getByRole('button')
+    await expect(places).toHaveText([/Design · Zeile 3/, /Auswertung · Zeile 3/])
+    await dialog(page)
+      .getByRole('button', { name: /Fehlende Belege: 1/ })
+      .click()
+    await expect(dialog(page).locator('.places').getByRole('button')).toHaveCount(3)
+
+    // A place is a way to its line.
+    await places.nth(1).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(page.locator('.cm-content')).toContainText('Noch')
+    await expect(
+      page.locator('[role=option][data-path="methoden/auswertung.typ"]'),
+    ).toHaveAttribute('aria-current', 'true')
+  } finally {
+    await app.close()
+  }
+})
+
 test('takes a citation style from a CSL file into the project, and exports with it', async () => {
   sandbox = await createSandbox({
     [SHEET]: '= Design\n\nEin Beleg @smith2020[S. 4] und noch einer @smith2020[S. 5].\n',
@@ -185,7 +222,7 @@ test('a reference to a heading that is in the export is a link, and one that is 
   const { app, page } = await open()
   try {
     await openDialog(page)
-    await expect(dialog(page)).not.toContainText('Querverweis auf eine Überschrift')
+    await expect(dialog(page)).not.toContainText('Querverweis, dessen Ziel')
     await dialog(page).getByRole('button', { name: 'Schließen' }).click()
 
     // Leave the heading out of the export: the other sheet's reference leads nowhere.
@@ -193,7 +230,7 @@ test('a reference to a heading that is in the export is a link, and one that is 
     await page.getByRole('menuitem', { name: 'Als Notizblatt markieren' }).click()
     await openDialog(page)
     await expect(dialog(page)).toContainText(
-      'Querverweis auf eine Überschrift, die nicht im Export ist',
+      'Querverweis, dessen Ziel nicht im Export ist: sec-design',
     )
   } finally {
     await app.close()

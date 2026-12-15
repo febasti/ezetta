@@ -80,7 +80,23 @@ export const warningsSchema = z
     comments: z.number(),
     missingCitations: z.number(),
     checks: z.number(),
-    /** References to headings that no sheet in the export has. */
+    /**
+     * Where the comments, the places that still need a citation and the citations to check stand,
+     * in the order of the export.
+     */
+    open: z.array(
+      z
+        .object({
+          kind: z.enum(['comment', 'missing', 'check']),
+          sheet: z.string(),
+          line: z.number(),
+        })
+        .strict(),
+    ),
+    /**
+     * References that lead nowhere in the export: to a heading no sheet of it has, to a figure
+     * without a caption, or to a label that nothing has.
+     */
     references: z.array(
       z.object({ sheet: z.string(), line: z.number(), label: z.string() }).strict(),
     ),

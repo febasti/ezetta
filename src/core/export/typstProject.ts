@@ -6,7 +6,14 @@ import type { QuoteStyle } from '../typst/quoteStyle'
 import { scanTargets, supplementsFor } from '../typst/targets'
 import { TITELEI_SLOTS } from '../project/paths'
 import { EMPTY_TITELEI, authorLine, cleanTexts, dateLiteral, lang, partFile } from './build'
-import type { BuildCounts, BuildInput, ExportFile, SheetProblem, TiteleiInput } from './build'
+import type {
+  BuildCounts,
+  BuildInput,
+  ExportFile,
+  OpenPlace,
+  SheetProblem,
+  TiteleiInput,
+} from './build'
 import { defaultWord } from './elements'
 import { DEFAULT_HEADING_NUMBERING } from './numbering'
 import { projectPath } from './preprocess'
@@ -101,6 +108,7 @@ export interface TypstProject {
   assets: { from: string; to: string }[]
   problems: SheetProblem[]
   counts: BuildCounts
+  open: OpenPlace[]
 }
 
 /** A list of Typst values as an array literal: one item needs its comma. */
@@ -256,5 +264,6 @@ export function buildTypstProject(input: TypstProjectInput): TypstProject {
     assets: [...assets].map(([from, to]) => ({ from, to })),
     problems: cleaned.problems,
     counts: cleaned.counts,
+    open: cleaned.open,
   }
 }

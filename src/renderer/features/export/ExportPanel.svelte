@@ -40,10 +40,46 @@
   )
   /** The chosen sheets named in the panel; the rest are counted. */
   const NAMED = 4
+
+  type OpenKind = 'comment' | 'missing' | 'check'
+  /** The counts whose places are shown. */
+  const shown = $state<Partial<Record<OpenKind, boolean>>>({})
 </script>
 
 {#snippet flag()}
   <span class="mark"><Icon name="warning" size={16} /></span>
+{/snippet}
+
+<!-- A count of what is open, which leads to its places: there may be dozens, so they show when asked for. -->
+{#snippet counted(kind: OpenKind, label: string)}
+  {@const places = (warnings?.open ?? []).filter((place) => place.kind === kind)}
+  <li>
+    {@render flag()}
+    {#if places.length === 0}
+      <span>{label}</span>
+    {:else}
+      <div class="counted">
+        <Link expanded={shown[kind] === true} onclick={() => (shown[kind] = !shown[kind])}>
+          <span class="sr-only">{i18n.t('export.warn.places', { label })}</span>
+          <span class="toggle" aria-hidden="true">
+            {label}
+            <Icon name={shown[kind] ? 'chevron-down' : 'chevron-right'} size={14} />
+          </span>
+        </Link>
+        {#if shown[kind]}
+          <ul class="places">
+            {#each places as place, index (index)}
+              <li>
+                <Link onclick={() => void exporting.goTo(place.sheet, place.line)}>
+                  {project.sheetLabel(place.sheet)} · {i18n.t('export.line', { line: place.line })}
+                </Link>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
+  </li>
 {/snippet}
 
 {#if info && profile}
@@ -219,22 +255,19 @@
         {:else}
           <ul class="open">
             {#if warnings.comments > 0}
-              <li>
-                {@render flag()}
-                <span>{i18n.t('export.warn.comments', { count: warnings.comments })}</span>
-              </li>
+              {@render counted(
+                'comment',
+                i18n.t('export.warn.comments', { count: warnings.comments }),
+              )}
             {/if}
             {#if warnings.missingCitations > 0}
-              <li>
-                {@render flag()}
-                <span>{i18n.t('export.warn.missing', { count: warnings.missingCitations })}</span>
-              </li>
+              {@render counted(
+                'missing',
+                i18n.t('export.warn.missing', { count: warnings.missingCitations }),
+              )}
             {/if}
             {#if warnings.checks > 0}
-              <li>
-                {@render flag()}
-                <span>{i18n.t('export.warn.checks', { count: warnings.checks })}</span>
-              </li>
+              {@render counted('check', i18n.t('export.warn.checks', { count: warnings.checks }))}
             {/if}
             {#if exporting.missingTemplate !== null}
               <li>
@@ -474,5 +507,19 @@
   }
   .done .mark {
     padding-top: 1px;
+  }
+  .counted {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-8);
+    min-width: 0;
+  }
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-4);
+  }
+  .places {
+    gap: var(--sp-4);
   }
 </style>

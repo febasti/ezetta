@@ -650,6 +650,7 @@ export function createExporter(deps: ExporterDeps): {
     comments: built.counts.comments,
     missingCitations: built.counts.missingCitations,
     checks: built.counts.checks,
+    open: built.open,
     references: built.problems.map((p) => ({
       sheet: p.sheet,
       line: p.line,

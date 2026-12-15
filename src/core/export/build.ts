@@ -15,7 +15,7 @@ import { defaultWord } from './elements'
 import type { ExportProfile } from './profile'
 import { documentStyle } from './page'
 import { preprocessSheet, projectPath } from './preprocess'
-import type { PreprocessOptions } from './preprocess'
+import type { OpenMark, PreprocessOptions } from './preprocess'
 import {
   isNothing,
   NOTHING_SKIPPED,
@@ -129,11 +129,21 @@ export interface BuildCounts {
   checks: number
 }
 
+/**
+ * A place of the export the writer left open (a comment, a place that still needs a citation, a
+ * citation marked to be checked), in the order of the export.
+ */
+export interface OpenPlace extends OpenMark {
+  sheet: string
+}
+
 export interface BuildOutput {
   files: ExportFile[]
   main: string
   problems: SheetProblem[]
   counts: BuildCounts
+  /** Where what `counts` counts of comments and citations' marks stands. */
+  open: OpenPlace[]
 }
 
 export const lang = (language: string): string => language.slice(0, 2).toLowerCase()
@@ -346,6 +356,7 @@ export interface CleanedTexts {
   parts: { slot: TiteleiSlot; text: string }[]
   problems: SheetProblem[]
   counts: BuildCounts
+  open: OpenPlace[]
 }
 
 /**
@@ -359,6 +370,7 @@ export function cleanTexts(
 ): CleanedTexts {
   const problems: SheetProblem[] = []
   const counts: BuildCounts = { highlights: 0, comments: 0, missingCitations: 0, checks: 0 }
+  const open: OpenPlace[] = []
 
   // What a citation may name: a work, or a label of the export (a cross-reference written `@label`).
   const labels = new Set(
@@ -366,6 +378,12 @@ export function cleanTexts(
       scanTargets(parseTypst(sheet.text), sheet.text).flatMap((t) => (t.label ? [t.label] : [])),
     ),
   )
+  // Every label that is written anywhere in the export, also one on something the app does not
+  // read as a target: a reference to a label that is none of these has nothing to point at.
+  const written = new Set<string>()
+  for (const { text } of [...input.sheets, ...(input.titelei ?? EMPTY_TITELEI).parts])
+    for (const found of text.matchAll(/<([\p{L}\p{N}_][\p{L}\p{N}_.:-]*)>/gu))
+      written.add(found[1]!)
   // The labels of figures, tables and listings whose caption has no words: they have no number, so
   // a reference to one names nothing.
   const numbered = new Set<string>()
@@ -392,6 +410,7 @@ export function cleanTexts(
       ...options,
       ...(unknownWork ? { unknownWork } : {}),
       unnumbered: (label) => unnumbered.has(label),
+      missing: (label) => !labels.has(label) && !written.has(label),
       ...(cited ? { cited } : {}),
     })
   }
@@ -404,6 +423,7 @@ export function cleanTexts(
         message: { kind: 'reference', label: problem.label },
       })
     for (const key of Object.keys(counts) as (keyof BuildCounts)[]) counts[key] += done.counts[key]
+    for (const mark of done.open) open.push({ ...mark, sheet: shown })
     return done.text
   }
   // With a selection only the chosen sheets are printed; what the sheets left out count is carried
@@ -433,7 +453,7 @@ export function cleanTexts(
     slot: part.slot,
     text: clean(part.text, slotPath(part.slot)),
   }))
-  return { sheets, parts, problems, counts }
+  return { sheets, parts, problems, counts, open }
 }
 
 export function buildExport(input: BuildInput): BuildOutput {
@@ -472,7 +492,7 @@ export function buildExport(input: BuildInput): BuildOutput {
       content: part.text,
     })),
   ]
-  const { problems, counts } = cleaned
+  const { problems, counts, open } = cleaned
   // Before a printed sheet that follows left-out ones, the counters move on by what those hold.
   const includes = cleaned.sheets.map((sheet) => {
     const include = `#include ${typstString(`content/${sheet.path}`)}`
@@ -533,5 +553,5 @@ export function buildExport(input: BuildInput): BuildOutput {
       content: styleToTypst(style),
     },
   )
-  return { files, main: MAIN_FILE, problems, counts }
+  return { files, main: MAIN_FILE, problems, counts, open }
 }

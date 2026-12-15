@@ -111,6 +111,28 @@ describe('buildExport', () => {
     ])
   })
 
+  it('reports a reference to a figure nothing has, and none to a label written on something it does not read', () => {
+    const output = buildExport(
+      input({
+        sheets: [
+          {
+            path: 'a.typ',
+            text: 'Siehe @fig-nirgends, @fig-eigen und @eq-da.\n\n#box[x] <fig-eigen>\n\n$ a = b $ <eq-da>\n\n/* offen */ Text/*#cite-needed*/\n',
+          },
+        ],
+      }),
+    )
+    expect(output.problems).toEqual([
+      { sheet: 'a.typ', line: 1, message: { kind: 'reference', label: 'fig-nirgends' } },
+    ])
+    expect(file(output, '_build/content/a.typ')).toContain('@fig-nirgends, @fig-eigen und @eq-da.')
+    // What the writer left open is listed with its place.
+    expect(output.open).toEqual([
+      { kind: 'comment', sheet: 'a.typ', line: 7 },
+      { kind: 'missing', sheet: 'a.typ', line: 7 },
+    ])
+  })
+
   /** The input with a style that sets `heading` values, as a template's style.toml would. */
   const styled = (style: string) =>
     input({

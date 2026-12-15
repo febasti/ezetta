@@ -53,6 +53,8 @@ export interface PreprocessOptions {
   unknownWork?: (key: string) => boolean
   /** True for the label of a figure, a table or a listing whose caption has no words: it has no number. */
   unnumbered?: (label: string) => boolean
+  /** True for a label that nothing in the export has: a reference to it stops the compiler. */
+  missing?: (label: string) => boolean
   /**
    * The copy is for a template that is not the app's. `root` is where the project's pictures are
    * for the compiler, from its root (`/ezetta`).
@@ -72,14 +74,28 @@ export interface PreprocessOptions {
 }
 
 export type Problem =
-  /** A reference to a heading that no sheet in the export has, or to a figure without a caption. */
+  /**
+   * A reference to a heading that no sheet in the export has, to a figure without a caption, or
+   * to a label that is nowhere in the export.
+   */
   { kind: 'reference'; label: string; line: number }
+
+/**
+ * A place the writer left open: a comment, a place that still needs a citation, a citation marked
+ * to be checked.
+ */
+export interface OpenMark {
+  kind: 'comment' | 'missing' | 'check'
+  line: number
+}
 
 export interface Preprocessed {
   text: string
   problems: Problem[]
   /** What the sheet has, for the warnings before an export. */
   counts: { highlights: number; comments: number; missingCitations: number; checks: number }
+  /** Where the comments and the citations' marks counted above stand, in the order of the text. */
+  open: OpenMark[]
 }
 
 interface Edit {
@@ -135,6 +151,7 @@ export function preprocessSheet(
   const edits: Edit[] = []
   const problems: Problem[] = []
   const counts = { highlights: 0, comments: 0, missingCitations: 0, checks: 0 }
+  const open: OpenMark[] = []
   const lineOf = (pos: number): number => text.slice(0, pos).split('\n').length
 
   // Where the notes are: a footnote cannot hold another one.
@@ -164,11 +181,17 @@ export function preprocessSheet(
       if (ref.name === 'BlockComment' || ref.name === 'LineComment') {
         const raw = text.slice(ref.from, ref.to)
         if (isMarker(raw)) {
-          if (/^\/\*\s*#\s*cite-needed/.test(raw)) counts.missingCitations += 1
-          else if (/^\/\*\s*#\s*check/.test(raw)) counts.checks += 1
+          if (/^\/\*\s*#\s*cite-needed/.test(raw)) {
+            counts.missingCitations += 1
+            open.push({ kind: 'missing', line: lineOf(ref.from) })
+          } else if (/^\/\*\s*#\s*check/.test(raw)) {
+            counts.checks += 1
+            open.push({ kind: 'check', line: lineOf(ref.from) })
+          }
           return false
         }
         counts.comments += 1
+        open.push({ kind: 'comment', line: lineOf(ref.from) })
         const body = commentText(raw)
         if (options.comments === 'footnote' && body !== '' && !inNote(ref.from)) {
           // The line breaks around the words (a comment that opens or closes on a line of its own)
@@ -199,7 +222,13 @@ export function preprocessSheet(
       edits.push({ from: reference.from, to: reference.to, insert: away })
       continue
     }
-    if (!reference.label.startsWith('sec-')) continue
+    if (!reference.label.startsWith('sec-')) {
+      // Nothing has this label: said before the export. The reference stays as it is, and the
+      // compiler stops at it, as at a heading that is not there.
+      if (options.missing?.(reference.label))
+        problems.push({ kind: 'reference', label: reference.label, line: lineOf(reference.from) })
+      continue
+    }
     const link = options.headingText(reference.label)
     if (link === null) {
       problems.push({ kind: 'reference', label: reference.label, line: lineOf(reference.from) })
@@ -364,5 +393,5 @@ export function preprocessSheet(
     at = edit.to
   }
   out += text.slice(at)
-  return { text: out, problems, counts }
+  return { text: out, problems, counts, open }
 }

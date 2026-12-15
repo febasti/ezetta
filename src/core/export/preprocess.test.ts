@@ -58,6 +58,13 @@ describe('comments', () => {
     const result = run(input)
     expect(result.text).toBe(input)
     expect(result.counts).toMatchObject({ comments: 2, checks: 1, missingCitations: 1 })
+    // Where each of them stands, in the order of the text.
+    expect(result.open).toEqual([
+      { kind: 'comment', line: 1 },
+      { kind: 'comment', line: 1 },
+      { kind: 'check', line: 2 },
+      { kind: 'missing', line: 2 },
+    ])
   })
 
   it('become footnotes for a review, with nothing in them read as markup', () => {
@@ -367,6 +374,31 @@ describe('figures without a caption', () => {
     expect(problems).toEqual([{ kind: 'reference', label: 'fig-a', line: 2 }])
     expect(text).toContain('[\\[fig\\-a?\\]]')
     expect(text).toContain('und @fig-b.')
+  })
+})
+
+describe('a reference to a label that nothing has', () => {
+  it('is a problem, in the text and in a caption, and stays as it is written', () => {
+    const input =
+      'Siehe @fig-weg und @fig-da.\n\n#figure(image("/a.png"), caption: [Wie @tbl-weg zeigt]) <fig-da>\n'
+    const { text, problems } = run(input, { missing: (label) => label.endsWith('-weg') })
+    expect(problems).toEqual([
+      { kind: 'reference', label: 'fig-weg', line: 1 },
+      { kind: 'reference', label: 'tbl-weg', line: 3 },
+    ])
+    expect(text).toBe(input)
+  })
+
+  it('is said once for a heading, and what leads into a sheet that is left out is no such reference', () => {
+    const { text, problems } = run('Siehe @sec-weg, @fig-dort und @fig-weg.', {
+      missing: () => true,
+      elsewhere: (label) => (label === 'fig-dort' ? 'Abbildung 2' : null),
+    })
+    expect(problems).toEqual([
+      { kind: 'reference', label: 'sec-weg', line: 1 },
+      { kind: 'reference', label: 'fig-weg', line: 1 },
+    ])
+    expect(text).toContain('Abbildung 2 und @fig-weg.')
   })
 })
 
