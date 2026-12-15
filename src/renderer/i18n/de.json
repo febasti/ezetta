@@ -906,6 +906,7 @@
   "proof.enableRule": "Einschalten",
   "proof.ignore": "Ignorieren",
   "proof.disableRule": "Regel ausschalten",
+  "proof.rule.spelling": "Rechtschreibung (alle Wörter)",
   "proof.addToProject": "Zum Projektwörterbuch",
   "proof.addToPersonal": "Zum eigenen Wörterbuch",
   "statusbar.proof.count": "Prüfung: {count, plural, one {# Hinweis} other {# Hinweise}}",

@@ -80,10 +80,16 @@ export function proofTip(
         act.addWord('personal'),
       ),
     )
-  more.append(
-    button('k-button k-button-sm k-button-plain proof-action', labels.ignore, act.ignore),
-    button('k-button k-button-sm k-button-plain proof-action', labels.disableRule, act.disableRule),
-  )
+  more.append(button('k-button k-button-sm k-button-plain proof-action', labels.ignore, act.ignore))
+  // Not for a misspelled word: its rule is the whole spelling check, which has its own switch.
+  if (issue.category !== 'spelling')
+    more.append(
+      button(
+        'k-button k-button-sm k-button-plain proof-action',
+        labels.disableRule,
+        act.disableRule,
+      ),
+    )
   card.append(more)
   return card
 }

@@ -906,6 +906,7 @@
   "proof.enableRule": "Switch on",
   "proof.ignore": "Ignore",
   "proof.disableRule": "Switch rule off",
+  "proof.rule.spelling": "Spelling (all words)",
   "proof.addToProject": "Add to project dictionary",
   "proof.addToPersonal": "Add to my dictionary",
   "statusbar.proof.count": "Proofing: {count, plural, one {# issue} other {# issues}}",

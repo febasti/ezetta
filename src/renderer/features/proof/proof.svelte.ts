@@ -2,9 +2,23 @@ import { LANGUAGE_VARIANTS, checkerLanguage, ignoreKey } from '@core/proof/issue
 import type { ProofCategory, ProofIssue } from '@core/proof/issues'
 import type { ProofState } from '@shared/proof'
 import { call } from '../../lib/api'
+import { i18n } from '../../i18n/i18n.svelte'
+import { persist, stored } from '../../lib/settings'
 import { proofActive } from '../../lib/ui.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import { project } from '../sidebar/project.svelte'
+
+/** Of how many switched-off rules the description is kept. */
+const RULE_NAMES_KEPT = 100
+
+/** The descriptions kept from earlier runs, as far as they are what was written. */
+function keptRuleNames(): Record<string, string> {
+  const kept = stored('proofRuleNames')
+  if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) return {}
+  return Object.fromEntries(
+    Object.entries(kept).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  )
+}
 
 export const CATEGORIES: readonly ProofCategory[] = ['spelling', 'grammar', 'style', 'typography']
 
@@ -85,8 +99,30 @@ class ProofStore {
   }
 
   async disableRule(ruleId: string): Promise<void> {
+    // What the rule is about, in the checker's words, for the list of what is switched off: the
+    // project keeps the rule's id, which says nothing to a writer.
+    const about = editor.issues.find((issue) => issue.ruleId === ruleId)?.ruleDescription.trim()
+    if (about) {
+      const names = Object.entries({ ...this.ruleNames, [ruleId]: about.slice(0, 200) })
+      this.ruleNames = Object.fromEntries(names.slice(-RULE_NAMES_KEPT))
+      persist('proofRuleNames', this.ruleNames)
+    }
     const current = project.snapshot?.proofing.disabledRules ?? []
-    await project.setProofing({ disabledRules: [...current, ruleId] })
+    if (!current.includes(ruleId))
+      await project.setProofing({ disabledRules: [...current, ruleId] })
+  }
+
+  /** What the rules that were switched off on this computer are about, by id. */
+  ruleNames = $state<Record<string, string>>(keptRuleNames())
+
+  /**
+   * How a switched-off rule is named in the list: by what it is about where that is known, a rule
+   * of the spelling check (which an earlier version let be switched off whole) as what it is, and
+   * else by its id.
+   */
+  ruleName(ruleId: string): string {
+    if (/SPELLER_RULE|MORFOLOGIK_RULE|HUNSPELL/.test(ruleId)) return i18n.t('proof.rule.spelling')
+    return this.ruleNames[ruleId] ?? ruleId
   }
 
   async enableRule(ruleId: string): Promise<void> {

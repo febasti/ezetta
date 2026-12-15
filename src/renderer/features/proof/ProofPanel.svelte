@@ -228,14 +228,17 @@
                   >
                     {i18n.t('proof.ignore')}
                   </button>
-                  <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- shares the DOM kit classes with the hover card -->
-                  <button
-                    type="button"
-                    class="k-button k-button-sm k-button-plain proof-action"
-                    onclick={() => void proof.disableRule(issue.ruleId)}
-                  >
-                    {i18n.t('proof.disableRule')}
-                  </button>
+                  <!-- Not for a misspelled word: its rule is the whole spelling check, which has its own switch above. -->
+                  {#if issue.category !== 'spelling'}
+                    <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- shares the DOM kit classes with the hover card -->
+                    <button
+                      type="button"
+                      class="k-button k-button-sm k-button-plain proof-action"
+                      onclick={() => void proof.disableRule(issue.ruleId)}
+                    >
+                      {i18n.t('proof.disableRule')}
+                    </button>
+                  {/if}
                 </div>
               </div>
             {/if}
@@ -249,7 +252,7 @@
         <ul class="rules">
           {#each disabledRules as rule (rule)}
             <li>
-              <span class="rule">{rule}</span>
+              <span class="rule" title={rule}>{proof.ruleName(rule)}</span>
               <Button size="sm" variant="plain" onclick={() => void proof.enableRule(rule)}>
                 {i18n.t('proof.enableRule')}
               </Button>

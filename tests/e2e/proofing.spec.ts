@@ -152,6 +152,9 @@ test('the actions of an open entry: dictionary, ignore, and switching the rule o
     await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
     const entry = (text: string) => panel(page).locator('li', { hasText: text }).first()
     await entry('Tesst').locator('[aria-expanded]').click()
+    // A misspelled word has no rule to switch off: that would be the whole spelling check.
+    await expect(entry('Tesst').getByRole('button', { name: 'Ignorieren' })).toBeVisible()
+    await expect(entry('Tesst').getByRole('button', { name: 'Regel ausschalten' })).toHaveCount(0)
     await entry('Tesst').getByRole('button', { name: 'Zum Projektwörterbuch' }).click()
     await expect(spelling(page)).toHaveCount(0)
     expect(await read('dictionary.txt')).toBe('Tesst\n')
@@ -160,7 +163,12 @@ test('the actions of an open entry: dictionary, ignore, and switching the rule o
     await entry('Er gehen').getByRole('button', { name: 'Regel ausschalten' }).click()
     await expect(grammar(page)).toHaveCount(0)
     expect(await read('project.toml')).toMatch(/disabled_rules = \[ "[A-Z_0-9]+" \]/)
-    // The rule can be switched on again at the foot of the tab.
+    // The list at the foot of the tab names the rule by what it is about, not by its id.
+    const off = panel(page).locator('.rules .rule')
+    await expect(off).toHaveCount(1)
+    expect(await off.innerText()).not.toMatch(/^[A-Z_0-9]+$/)
+    await expect(off).toHaveAttribute('title', /^[A-Z_0-9]+$/)
+    // The rule can be switched on again there.
     await panel(page).getByRole('button', { name: 'Einschalten' }).click()
     await expect(grammar(page).first()).toBeVisible({ timeout: 20_000 })
   } finally {
