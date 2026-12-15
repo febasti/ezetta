@@ -5,6 +5,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -91,6 +92,21 @@ describe('createRootedFs', () => {
     expect(await fs.exists('content/g/a.typ')).toBe(false)
     await fs.trash('content/g/b.typ')
     expect(trashItem).toHaveBeenCalledWith(join(root, 'content', 'g', 'b.typ'))
+  })
+
+  it('writes nothing while the project folder itself is gone, and makes no folder in its place', async () => {
+    const fs = createRootedFs(root, trashItem)
+    await fs.writeFileAtomic('content/a.typ', 'Text')
+    const away = join(base, 'away')
+    await rename(root, away)
+    await expect(fs.writeFileAtomic('content/a.typ', 'Mehr')).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
+    await expect(stat(root)).rejects.toMatchObject({ code: 'ENOENT' })
+    // Back again, the folder is written as before.
+    await rename(away, root)
+    await fs.writeFileAtomic('content/a.typ', 'Mehr')
+    expect(await readFile(join(root, 'content', 'a.typ'), 'utf8')).toBe('Mehr')
   })
 
   it('hides dotfiles and symbolic links from listings', async () => {

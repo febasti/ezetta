@@ -134,6 +134,9 @@ export function createRootedFs(
         return abs
       } catch (cause) {
         if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause
+        // The project's folder itself is gone (renamed, its drive unplugged): nothing is written,
+        // since a write would make the folders on its way anew, a second project in its place.
+        if (probe === absRoot) throw cause
         const parent = dirname(probe)
         if (parent === probe || !probe.startsWith(absRoot + sep)) return abs
         probe = parent
@@ -171,7 +174,12 @@ export function createRootedFs(
       }
       return out
     },
-    exists: async (path) => exists(await confined(path)),
+    exists: async (path) =>
+      // While the project's folder is gone nothing in it is there.
+      confined(path).then(exists, (cause: NodeJS.ErrnoException) => {
+        if (cause.code === 'ENOENT') return false
+        throw cause
+      }),
     async mkdir(path) {
       await mkdir(await confined(path), { recursive: true })
     },
