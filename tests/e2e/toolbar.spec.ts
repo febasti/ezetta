@@ -88,7 +88,16 @@ test('switches buttons on and off in the settings, keeps that, and restores the 
     await expect(tool(page, 'divider')).toBeVisible()
     await expect(tool(page, 'link')).toHaveCount(0)
     await openPage(page)
+    // Asked first, and Enter leaves the toolbar as it is.
+    const question = page.getByRole('alertdialog', {
+      name: 'Symbolleiste auf den Standard zurücksetzen?',
+    })
     await dialog(page).getByRole('button', { name: 'Standard wiederherstellen' }).click()
+    await page.keyboard.press('Enter')
+    await expect(question).toHaveCount(0)
+    await expect(tool(page, 'divider')).toBeVisible()
+    await dialog(page).getByRole('button', { name: 'Standard wiederherstellen' }).click()
+    await question.getByRole('button', { name: 'Wiederherstellen' }).click()
     await close(page)
     expect(await tools(page)).toEqual(DEFAULT)
     await expect.poll(stored).toBeNull()

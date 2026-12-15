@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
+  import { confirmDialog } from '../../lib/ui.svelte'
   import { allCommands, COMMAND_GROUPS, commandGroup, matchesQuery } from '../../lib/commands'
   import { keybindings } from '../../lib/keybindings.svelte'
   import { isModifierKey, isReserved, sameShortcut, shortcutOf } from '../../lib/shortcut'
@@ -119,6 +120,16 @@
     if (recording === null) return
     if (!(event.target as Element | null)?.closest('[data-recording="true"]')) stop()
   }
+  /** All shortcuts back to the app's own: asked first, since the writer's choices are gone with it. */
+  async function resetAll(): Promise<void> {
+    const sure = await confirmDialog({
+      title: i18n.t('shortcuts.resetAll.title'),
+      message: i18n.t('shortcuts.resetAll.message'),
+      confirmLabel: i18n.t('shortcuts.resetAll.confirm'),
+      danger: true,
+    })
+    if (sure) keybindings.resetAll()
+  }
 </script>
 
 <svelte:window onkeydowncapture={onKeydown} onmousedowncapture={onMousedown} />
@@ -141,7 +152,7 @@
       variant="plain"
       icon="undo"
       disabled={!keybindings.anyCustom}
-      onclick={() => keybindings.resetAll()}
+      onclick={() => void resetAll()}
     >
       {i18n.t('shortcuts.resetAll')}
     </Button>

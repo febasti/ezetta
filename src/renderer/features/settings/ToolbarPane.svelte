@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
+  import { confirmDialog } from '../../lib/ui.svelte'
   import { toolbar } from '../../lib/toolbar.svelte'
   import { canBeNamed, isFixed, TOOLBAR_GROUPS } from '../../lib/toolbarLayout'
   import type { ToolId } from '../../lib/toolbarLayout'
@@ -20,6 +21,16 @@
     // The heading's symbol follows the caret in the toolbar; here it is the plain one.
     return { icon: id === 'heading' ? 'heading' : tool.icon, label: tool.label }
   }
+  /** The toolbar as it comes: asked first, since the writer's choice of tools is gone with it. */
+  async function reset(): Promise<void> {
+    const sure = await confirmDialog({
+      title: i18n.t('toolbar.settings.reset.title'),
+      message: i18n.t('toolbar.settings.reset.message'),
+      confirmLabel: i18n.t('toolbar.settings.reset.confirm'),
+      danger: true,
+    })
+    if (sure) toolbar.reset()
+  }
 </script>
 
 <div class="pane">
@@ -30,7 +41,7 @@
       variant="plain"
       icon="undo"
       disabled={!toolbar.changed}
-      onclick={() => toolbar.reset()}
+      onclick={() => void reset()}
     >
       {i18n.t('toolbar.settings.reset')}
     </Button>
