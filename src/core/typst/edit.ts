@@ -626,6 +626,104 @@ function paragraphChunks(doc: string, from: number, to: number): { from: number;
   return chunks
 }
 
+/** Functions that stand on lines of their own and hold no words a format could go around. */
+const BLOCK_FUNCTIONS = new Set([
+  'figure',
+  'table',
+  'image',
+  'grid',
+  'divider',
+  'pagebreak',
+  'outline',
+  'bibliography',
+])
+
+/**
+ * The stretches of words in [from, to) that a format can go around: the paragraphs between empty
+ * lines, each cut where a line starts something else (a heading, a list item, a term) and without
+ * what is not its words: the marker of a heading, of a list item or of a term, a heading's label,
+ * the colon between a term and its description. A block on lines of its own (a figure, a table, a
+ * divider, a code block, a formula) has no such words; of a block quote, its text is one stretch.
+ * So a format over a heading, or over the whole sheet, leaves every one of them what it is.
+ */
+function textChunks(input: EditInput, from: number, to: number): { from: number; to: number }[] {
+  const { doc, tree } = input
+  /** What is left out, as ranges. */
+  const cuts: { from: number; to: number }[] = []
+  const cut = (a: number, b: number): void => {
+    if (b > a) cuts.push({ from: a, to: b })
+  }
+  /** The line breaks around an item: what stands above and below it is another stretch. */
+  const apart = (node: SyntaxNode): void => {
+    if (doc[node.from - 1] === '\n') cut(node.from - 1, node.from)
+    if (doc[node.to] === '\n') cut(node.to, node.to + 1)
+  }
+  const alone = (node: SyntaxNode): boolean =>
+    doc.slice(lineStartOf(doc, node.from), node.from).trim() === ''
+  tree.iterate({
+    from,
+    to,
+    enter: (ref) => {
+      const node = ref.node
+      if (ref.name === 'Heading' || ref.name === 'ListItem' || ref.name === 'TermItem') {
+        apart(node)
+        const mark = node.getChild(`${ref.name.replace('Item', '')}Mark`)
+        if (mark) cut(lineStartOf(doc, mark.from), mark.to)
+        if (ref.name === 'Heading')
+          for (const label of node.getChildren('Label')) cut(label.from, label.to)
+        const colon = ref.name === 'TermItem' ? node.getChild('TermColon') : null
+        if (colon) cut(colon.from, colon.to)
+        return undefined
+      }
+      if (ref.name === 'CodeBlock' || ref.name === 'CodeLine') {
+        cut(ref.from, ref.to)
+        return false
+      }
+      if ((ref.name === 'Math' || ref.name === 'Raw') && alone(node)) {
+        // A formula or code on lines of its own, perhaps with its label behind it.
+        const end = lineEndOf(doc, ref.to)
+        if (/^\s*(<[^<>\s]+>)?\s*$/.test(doc.slice(ref.to, end))) {
+          cut(ref.from, end)
+          return false
+        }
+        return undefined
+      }
+      if (ref.name !== 'Expression' || !alone(node)) return undefined
+      const name = funcName(doc, node)
+      if (BLOCK_FUNCTIONS.has(name)) {
+        // With its label and the comment that says where it stands.
+        cut(ref.from, lineEndOf(doc, ref.to))
+        return false
+      }
+      if (name === 'quote' && /\bblock\s*:\s*true\b/.test(doc.slice(ref.from, ref.to))) {
+        const inner = innerParts(node).at(-1)
+        if (!inner) return undefined
+        cut(ref.from, inner.from)
+        cut(inner.to, lineEndOf(doc, ref.to))
+      }
+      return undefined
+    },
+  })
+  cuts.sort((a, b) => a.from - b.from)
+  const out: { from: number; to: number }[] = []
+  const push = (a: number, b: number): void => {
+    while (a < b && isBlank(doc[a])) a += 1
+    while (b > a && isBlank(doc[b - 1])) b -= 1
+    if (b > a) out.push({ from: a, to: b })
+  }
+  for (const chunk of paragraphChunks(doc, from, to)) {
+    let at = chunk.from
+    for (const piece of cuts) {
+      if (piece.to <= at) continue
+      if (piece.from >= chunk.to) break
+      push(at, Math.min(piece.from, chunk.to))
+      at = Math.max(at, piece.to)
+    }
+    push(at, chunk.to)
+  }
+  return out
+}
+
 /** Elements of the text whose syntax a change must not cut into. */
 const ELEMENTS = new Set([
   'Emphasis',
@@ -694,7 +792,7 @@ function wholeElements(tree: Tree, from: number, to: number): { from: number; to
 /** Paragraph chunks, each grown over the elements it cuts into; chunks that then overlap are one. */
 function wholeChunks(input: EditInput, from: number, to: number): { from: number; to: number }[] {
   const chunks: { from: number; to: number }[] = []
-  for (const chunk of paragraphChunks(input.doc, from, to)) {
+  for (const chunk of textChunks(input, from, to)) {
     const grown = wholeElements(input.tree, chunk.from, chunk.to)
     const last = chunks[chunks.length - 1]
     if (last && grown.from < last.to) last.to = Math.max(last.to, grown.to)
@@ -821,8 +919,10 @@ function toggleExclusive(input: EditInput, kind: InlineKind): EditResult {
     ]
   })
 
-  const chunks = paragraphChunks(doc, from, to).flatMap((chunk) => splitAround(doc, chunk, others))
+  const chunks = textChunks(input, from, to).flatMap((chunk) => splitAround(doc, chunk, others))
   if (chunks.length === 0) {
+    // A selection without words (a figure, an empty line) gets no format.
+    if (input.from !== input.to) return noChange(input)
     const open = `#${FUNCTION[kind]!}[`
     const pos = input.from + open.length
     return {
@@ -919,6 +1019,8 @@ export function toggleInline(input: EditInput, kind: InlineKind): EditResult {
   // A range that cuts into an element (half of a link, the end of strong text) grows to hold it.
   const chunks = wholeChunks(input, from, to)
   if (chunks.length === 0) {
+    // A selection without words (a figure, an empty line) gets no format.
+    if (input.from !== input.to) return noChange(input)
     const d = DELIMITER[kind]
     const [open, close] = d ? [d, d] : [`#${FUNCTION[kind]!}[`, ']']
     return {

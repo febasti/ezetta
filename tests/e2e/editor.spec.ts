@@ -129,6 +129,26 @@ test('"Quelltext" shows everything as written, then returns to the styled view',
   }
 })
 
+test('a format over the whole sheet leaves headings, list items and blocks what they are', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    '= Titel <sec-titel>\n\nEin Satz.\n\n- Punkt\n\n#divider()\n\nEnde.\n',
+  )
+  const { app, page, content } = await open()
+  try {
+    await content.click()
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.press(`${MOD}+b`)
+    await expect
+      .poll(read)
+      .toBe('= *Titel* <sec-titel>\n\n*Ein Satz.*\n\n- *Punkt*\n\n#divider()\n\n*Ende.*\n')
+    // The heading is still a heading, the divider still drawn.
+    await expect(content.locator('.cm-divider, .cm-divider-widget').first()).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
 test('emphasis and strong by keyboard toggle on a word and on a selection', async () => {
   const { app, page, content } = await open()
   try {

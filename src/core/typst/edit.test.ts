@@ -111,6 +111,38 @@ describe('toggleInline: emphasis and strong', () => {
     expect(emph('Ein «_Wort_» hier')).toBe('Ein «Wort» hier')
   })
 
+  it('leaves a heading a heading: its sign and its label are no words', () => {
+    expect(emph('«= Kapitel eins»')).toBe('= _«Kapitel eins»_')
+    expect(strong('«== Zwei <sec-zwei>»\nText')).toBe('== *«Zwei»* <sec-zwei>\nText')
+    // A heading and the text right under it are two stretches.
+    expect(emph('«= Kapitel\nText dazu.»')).toBe('= _«Kapitel_\n_Text dazu.»_')
+  })
+
+  it('goes around the words of list items and of terms, each on its own', () => {
+    expect(emph('«- Eins\n- Zwei»')).toBe('- _«Eins_\n- _Zwei»_')
+    expect(strong('«+ Eins\n  weiter»')).toBe('+ *«Eins\n  weiter»*')
+    expect(emph('«/ Begriff: Beschreibung»')).toBe('/ _«Begriff_: _Beschreibung»_')
+  })
+
+  it('over the whole sheet formats the words and leaves figures, tables, dividers, code and formulas as they are', () => {
+    const blocks = [
+      '#figure(image("assets/a.png"), caption: [Ein Bild]) <fig-a> /* #layout: margin */',
+      '#divider()',
+      '```py\nx = 1\n```',
+      '$ a = b $ <eq-a>',
+    ]
+    for (const block of blocks)
+      expect(strong(`«= Titel\n\nEin Satz.\n\n${block}\n\nNoch einer.»`)).toBe(
+        `= *«Titel*\n\n*Ein Satz.*\n\n${block}\n\n*Noch einer.»*`,
+      )
+    // A block alone gets nothing.
+    expect(emph('«#divider()»')).toBe('«#divider()»')
+    // Of a block quote, its text.
+    expect(emph('«#quote(block: true, attribution: [Kant])[Sapere aude.]»')).toBe(
+      '#quote(block: true, attribution: [Kant])[_«Sapere aude.»_]',
+    )
+  })
+
   it('removes strong around emphasis without touching the emphasis', () => {
     expect(strong('*a _b|_ c*')).toBe('a _b|_ c')
   })
