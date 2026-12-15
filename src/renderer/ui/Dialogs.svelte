@@ -20,13 +20,16 @@
     }
   })
   $effect(() => {
-    // The confirming button has the focus, so Enter confirms and Escape cancels.
-    if (ui.confirm)
+    // The confirming button has the focus, so Enter confirms and Escape cancels. Where confirming
+    // takes something away, the other button has it: Enter then leaves everything as it is.
+    if (ui.confirm) {
+      const button = ui.confirm.danger ? 'first-child' : 'last-child'
       void tick().then(() =>
         document
-          .querySelector<HTMLButtonElement>('[role="alertdialog"] .actions button:last-child')
+          .querySelector<HTMLButtonElement>(`[role="alertdialog"] .actions button:${button}`)
           ?.focus(),
       )
+    }
   })
 
   function answerConfirm(value: boolean): void {
@@ -52,7 +55,10 @@
       <Button onclick={() => answerConfirm(false)}
         >{ui.confirm!.cancelLabel ?? i18n.t('confirm.cancel')}</Button
       >
-      <Button variant="primary" onclick={() => answerConfirm(true)}>
+      <Button
+        variant={ui.confirm!.danger ? 'danger' : 'primary'}
+        onclick={() => answerConfirm(true)}
+      >
         {ui.confirm!.confirmLabel}
       </Button>
     {/snippet}

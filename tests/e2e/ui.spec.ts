@@ -361,6 +361,32 @@ test('a dialog keeps the keyboard focus, and gives it back to the text when it c
   }
 })
 
+test('the question before a delete has the focus on "Abbrechen": Enter leaves everything as it is', async () => {
+  const { app, page } = await open()
+  try {
+    const group = page.locator('[role=treeitem][data-path="methoden"]')
+    await group.click()
+    await page.keyboard.press('Backspace')
+    const question = page.getByRole('alertdialog')
+    await expect(question).toContainText('löschen?')
+    await expect(question.getByRole('button', { name: 'Abbrechen' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(question).toHaveCount(0)
+    await expect(group).toBeVisible()
+    expect(await read()).toContain('= Methoden')
+    // The focus is on the row it came from, and the question can still be answered with yes.
+    await expect(group).toBeFocused()
+    await page.keyboard.press('Backspace')
+    await expect(question.getByRole('button', { name: 'Abbrechen' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(question.getByRole('button', { name: 'In den Papierkorb' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(group).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('undo with the keyboard still works alongside the toolbar', async () => {
   const { app, page } = await open()
   try {

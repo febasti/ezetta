@@ -360,6 +360,7 @@ class ExportStore {
       title: i18n.t('templates.typst.reset.title'),
       message: i18n.t('templates.typst.reset.message'),
       confirmLabel: i18n.t('templates.typst.reset.confirm'),
+      danger: true,
     })
     if (!sure) return
     await this.flushMain()
@@ -509,6 +510,7 @@ class ExportStore {
       title: i18n.t('templates.remove.title'),
       message: i18n.t('templates.remove.message', { name: entry.name[this.lang] }),
       confirmLabel: i18n.t('templates.remove.confirm'),
+      danger: true,
     })
     if (!sure) return
     const done = await call(window.api.templates.remove({ id: entry.id }))

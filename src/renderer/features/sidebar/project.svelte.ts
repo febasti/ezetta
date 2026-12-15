@@ -215,6 +215,7 @@ class ProjectStore {
         message: i18n.t('quit.unsaved.detail', { name: this.sheetLabel(path) }),
         confirmLabel: i18n.t('quit.unsaved.discard'),
         cancelLabel: i18n.t('quit.unsaved.cancel'),
+        danger: true,
       })
     const current = await call(window.api.project.current({}))
     if (current?.snapshot) {
@@ -302,6 +303,7 @@ class ProjectStore {
         message: i18n.t('example.modified.message'),
         confirmLabel: i18n.t('example.startOver'),
         cancelLabel: i18n.t('example.keep'),
+        danger: true,
       })
       result = await call(
         window.api.project.openExample({ language, choice: startOver ? 'fresh' : 'continue' }),
@@ -551,6 +553,7 @@ class ProjectStore {
             }),
       message,
       confirmLabel: i18n.t('confirm.delete'),
+      danger: true,
     })
     if (!confirmed) return
     for (const node of nodes) {

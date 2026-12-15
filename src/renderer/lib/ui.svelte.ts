@@ -10,6 +10,12 @@ export interface ConfirmRequest {
   confirmLabel: string
   /** The cancel button's text, where "Cancel" would not say what it does (here it keeps something). */
   cancelLabel?: string
+  /**
+   * For a question whose "yes" takes something away (a sheet into the trash, words that are not
+   * saved): the confirming button is the danger button, and the focus is on the other one, so
+   * Enter does not confirm.
+   */
+  danger?: boolean
   resolve: (confirmed: boolean) => void
 }
 

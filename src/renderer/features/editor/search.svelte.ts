@@ -407,6 +407,8 @@ class SearchStore {
       }),
       message: versions ? i18n.t('search.confirm.versioned') : i18n.t('search.confirm.unversioned'),
       confirmLabel: i18n.t('search.replaceAll'),
+      // Without versions there is no way back.
+      danger: !versions,
     })
     if (!confirmed || editor.path !== open) return
     // The open sheet stays in the editor until it is replaced in too: a writer who goes on to
