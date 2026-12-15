@@ -25,6 +25,45 @@ export function commentWords(source: string): string {
   return body.replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * Where `/*` is not looked at: in a comment, raw text, code and an escape it starts no comment, and
+ * a formula is written through its own field, which refuses one that does not close.
+ */
+const NO_COMMENT_STARTS = new Set([
+  'BlockComment',
+  'LineComment',
+  'Raw',
+  'Math',
+  'Args',
+  'CodeBlock',
+  'CodeLine',
+  'Label',
+  'Url',
+  'Escape',
+])
+
+/**
+ * Where a comment is opened and not closed (`/*` with no `*\/` for it, as in "und/*oder*"), or null.
+ * The app reads such a text as ordinary text, but Typst reads a comment that runs to the end of the
+ * sheet: nothing after it is printed. The editor marks the place, and the export names it before a
+ * PDF is made.
+ */
+export function unclosedComment(tree: Tree, doc: string): number | null {
+  let at = doc.indexOf('/*')
+  if (at < 0) return null
+  const elsewhere: [number, number][] = []
+  tree.iterate({
+    enter: (ref) => {
+      if (!NO_COMMENT_STARTS.has(ref.name)) return undefined
+      elsewhere.push([ref.from, ref.to])
+      return false
+    },
+  })
+  for (; at >= 0; at = doc.indexOf('/*', at + 1))
+    if (!elsewhere.some(([from, to]) => from <= at && at < to)) return at
+  return null
+}
+
 /** All comments of a text, in order. */
 export function scanComments(tree: Tree, doc: string): Comment[] {
   const out: Comment[] = []

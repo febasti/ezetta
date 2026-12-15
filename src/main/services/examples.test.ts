@@ -246,6 +246,7 @@ describe('the example project', () => {
           // Citations that the bibliography does not have, and marks that are meant to be open.
           expect(built.value.unknownCitations).toEqual([])
           expect(built.value.emptyImages).toEqual([])
+          expect(built.value.openComments).toEqual([])
           expect(built.value.problems).toEqual([])
           expect(built.value.noAuthors).toBe(false)
           expect(built.value.counts).toMatchObject({ missingCitations: 1, checks: 1 })

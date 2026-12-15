@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { commentSource, commentWords, removeComment, scanComments } from './comments'
+import {
+  commentSource,
+  commentWords,
+  removeComment,
+  scanComments,
+  unclosedComment,
+} from './comments'
 import { parseTypst } from './parser'
 
 const scan = (doc: string) => scanComments(parseTypst(doc), doc)
@@ -69,5 +75,34 @@ describe('removeComment', () => {
     expect(removed('Eins/* x */ zwei', '/* x */')).toBe('Eins zwei')
     expect(removed('Eins /* x */zwei', '/* x */')).toBe('Eins zwei')
     expect(removed('/* x */ zwei', '/* x */')).toBe(' zwei')
+  })
+})
+
+describe('unclosedComment', () => {
+  const open = (doc: string): number | null => unclosedComment(parseTypst(doc), doc)
+
+  it('finds a comment that is opened and not closed', () => {
+    expect(open('Das ist und/*oder* ein Versehen.\n\nNoch ein Absatz.')).toBe(11)
+    expect(open('Text /* offen')).toBe(5)
+  })
+
+  it('takes none where the comment closes, or where there is none', () => {
+    expect(open('Text /* zu */ weiter.')).toBeNull()
+    expect(open('Text /* außen /* innen */ zu */ weiter.')).toBeNull()
+    expect(open('Ein Bruch 3/4 und *wichtig*.')).toBeNull()
+    expect(open('')).toBeNull()
+  })
+
+  it('finds the one that stays open behind a closed one', () => {
+    expect(open('A /* zu */ B /* offen')).toBe(13)
+  })
+
+  it('leaves out raw text, formulas, code, line comments and an escaped sign', () => {
+    expect(open('Code `a /* b` hier.')).toBeNull()
+    expect(open('```\na /* b\n```\n')).toBeNull()
+    expect(open('Formel $a /* b$ hier.')).toBeNull()
+    expect(open('// eine Zeile /* nur Kommentar\nText.')).toBeNull()
+    expect(open('Gedruckt: \\/*oder*.')).toBeNull()
+    expect(open('#image("a/*.png")')).toBeNull()
   })
 })

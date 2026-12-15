@@ -643,6 +643,7 @@ export function createExporter(deps: ExporterDeps): {
     unknownCitations: built.unknownCitations,
     emptyPassages: built.emptyPassages,
     emptyImages: built.emptyImages,
+    openComments: built.openComments,
     noAuthors: built.noAuthors,
     oneListByNumber: built.oneListByNumber,
     highlights: built.counts.highlights,

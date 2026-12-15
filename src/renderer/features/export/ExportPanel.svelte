@@ -294,6 +294,15 @@
                 </Link>
               </li>
             {/each}
+            {#each warnings.openComments as comment, index (index)}
+              <li>
+                {@render flag()}
+                <Link onclick={() => void exporting.goTo(comment.sheet, comment.line)}>
+                  {i18n.t('export.warn.openComment')}
+                  · {project.sheetLabel(comment.sheet)}
+                </Link>
+              </li>
+            {/each}
             {#each exporting.fontIssues as problem, index (index)}
               <li>
                 {@render flag()}

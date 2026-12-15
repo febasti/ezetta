@@ -1,3 +1,4 @@
+import { unclosedComment } from '@core/typst/comments'
 import { RangeSet } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
@@ -8,6 +9,7 @@ import { ChipMarkup } from './chips'
 import { CodeMarkup } from './code'
 import { EllipsisMarkup } from './ellipsis'
 import { EmbedMarkup } from './embeds'
+import { labelsFacet } from './facets'
 import { keepTogether, lineSpacing, splitGrounds } from './layout'
 import { QuoteMarkup } from './quotes'
 import { SmartQuoteMarkup } from './smartQuotes'
@@ -113,6 +115,17 @@ export function build(state: EditorState): Built {
       return undefined
     },
   })
+
+  // A comment that is opened and not closed: Typst prints nothing after it, so its start is marked.
+  const open = b.doc.length < 2 ? null : unclosedComment(tree, b.doc.toString())
+  if (open !== null && !b.showSource) {
+    const title = state.facet(labelsFacet).openComment
+    b.add(
+      Decoration.mark({ class: 'cm-open-comment', ...(title ? { attributes: { title } } : {}) }),
+      open,
+      open + 2,
+    )
+  }
 
   ellipsis.draw()
   new SmartQuoteMarkup(b).draw()

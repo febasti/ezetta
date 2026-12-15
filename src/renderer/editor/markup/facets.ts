@@ -8,6 +8,8 @@ export const showSourceFacet = Facet.define<boolean, boolean>({
 export interface MarkupLabels {
   /** Accessible label of a comment pill. */
   comment: (text: string) => string
+  /** What the start of a comment that is not closed says under the pointer. */
+  openComment?: string
   /** Accessible label of a divider. */
   divider?: string
   /** What stands in an empty term of a term list, and in the empty description of the item the caret is in. */

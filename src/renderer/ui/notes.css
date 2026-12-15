@@ -178,3 +178,10 @@
 .note-words .cm-smallcaps {
   font-variant-caps: small-caps;
 }
+
+/* The start of a comment that is not closed: nothing after it in the sheet is printed. */
+.cm-open-comment {
+  color: var(--color-danger);
+  text-decoration: underline wavy;
+  text-decoration-thickness: 1px;
+}

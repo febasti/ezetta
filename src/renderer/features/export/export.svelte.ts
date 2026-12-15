@@ -108,6 +108,7 @@ class ExportStore {
           w.unknownCitations.length +
           w.emptyPassages.length +
           w.emptyImages.length +
+          w.openComments.length +
           (this.noAuthors ? 1 : 0) +
           (w.oneListByNumber ? 1 : 0) +
           this.fontIssues.length

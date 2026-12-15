@@ -199,6 +199,17 @@ describe('the warnings about images', () => {
   })
 })
 
+describe('the warning about a comment that is not closed', () => {
+  it('names the sheet and line where the comment starts, and no closed comment', async () => {
+    const { root, session } = await project({
+      'a/eins.typ': '= Eins\n\nGeschlossen /* so */ und gut.\n',
+      'a/zwei.typ': '= Zwei\n\nDas ist und/*oder* ein Versehen.\n\nDieser Absatz fehlte im PDF.\n',
+    })
+    const run = exporter(session, root, null)
+    expect((await run.info()).warnings.openComments).toEqual([{ sheet: 'a/zwei.typ', line: 3 }])
+  })
+})
+
 describe('the preview', () => {
   /** A compiler that makes `pages` page images, or none, after `ms`. */
   function fakeCompiler(

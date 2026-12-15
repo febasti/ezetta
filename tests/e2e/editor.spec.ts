@@ -496,3 +496,20 @@ test('a long sheet keeps its height while scrolling, also at the end and past it
     await app.close()
   }
 })
+
+test('the start of a comment that is not closed is marked: nothing after it would be printed', async () => {
+  const { app, page } = await open()
+  try {
+    await toEnd(page)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Das ist und/*oder ein Versehen.')
+    const mark = page.locator('.cm-content .cm-open-comment')
+    await expect(mark).toHaveText('/*')
+    await expect(mark).toHaveAttribute('title', /wird nicht gedruckt/)
+    // Closed, it is a comment like any other.
+    await page.keyboard.type(' */')
+    await expect(mark).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})

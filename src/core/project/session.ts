@@ -27,6 +27,7 @@ import type { ExportProfile } from '../export/profile'
 import { citationOverview } from '../typst/citations'
 import type { QuoteStyle } from '../typst/quoteStyle'
 import { bibliographyForTypst } from '../bib/forTypst'
+import { unclosedComment } from '../typst/comments'
 import { scanFigures } from '../typst/figures'
 import { convertOldQuotes } from '../typst/quoteMigration'
 import { scanTargets } from '../typst/targets'
@@ -213,6 +214,8 @@ export type PreparedExport = BuildOutput & {
   emptyPassages: { sheet: string; line: number; key: string }[]
   /** Figures whose image is not chosen yet: they print as an empty frame. */
   emptyImages: { sheet: string; line: number }[]
+  /** Comments that are opened and not closed: what stands after one is not printed. */
+  openComments: { sheet: string; line: number }[]
   /** The title page is printed, and no author is named for it. */
   noAuthors: boolean
   /** Works are in lists of sources, and the style numbers its works: they are in one list. */
@@ -1662,13 +1665,23 @@ export class ProjectSession {
               }
         // Figures without an image print as an empty frame: list them, so none is exported by accident.
         const emptyImages: PreparedExport['emptyImages'] = []
-        for (const sheet of checked)
-          for (const figure of scanFigures(parseTypst(sheet.text), sheet.text))
+        // A comment that is not closed takes the rest of its sheet out of the PDF without a word.
+        const openComments: PreparedExport['openComments'] = []
+        for (const sheet of checked) {
+          const tree = parseTypst(sheet.text)
+          for (const figure of scanFigures(tree, sheet.text))
             if (figure.empty)
               emptyImages.push({
                 sheet: sheet.path,
                 line: sheet.text.slice(0, figure.from).split('\n').length,
               })
+          const open = unclosedComment(tree, sheet.text)
+          if (open !== null)
+            openComments.push({
+              sheet: sheet.path,
+              line: sheet.text.slice(0, open).split('\n').length,
+            })
+        }
         // The authors are printed on the title page, or above the text where there is none.
         const printed = selectionOptions(resolveOptions(template.info, profile.options), selection)
         const titled = printed[TITLE_PLACE] !== 'none'
@@ -1679,6 +1692,7 @@ export class ProjectSession {
           unknownCitations,
           emptyPassages,
           emptyImages,
+          openComments,
           noAuthors,
           oneListByNumber,
         })
