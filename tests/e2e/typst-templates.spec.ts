@@ -111,7 +111,12 @@ test('a Typst template is added from a folder, set up in its main file, and expo
     await mainField(page).click()
     await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.type('#nichts()')
-    await expect(dialog(page).getByText('unknown variable: nichts')).toBeVisible()
+    // Under the main file (and where the pages would be).
+    await expect(
+      dialog(page)
+        .getByRole('region', { name: 'Vorlage einrichten' })
+        .getByText('unknown variable: nichts'),
+    ).toBeVisible()
     await expect(dialog(page).locator('.cm-main-marked')).toHaveCount(1)
     for (let i = 0; i < '#nichts()'.length; i += 1) await page.keyboard.press('Backspace')
     await page.keyboard.type('Nachwort.')

@@ -9,6 +9,7 @@
   import { setPreviewSidebar, setPreviewZoom, ui } from '../../lib/ui.svelte'
   import type { PreviewZoom } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
+  import Diagnostics from './Diagnostics.svelte'
   import { pageSrc, preview } from './preview.svelte'
   import {
     MAX_ZOOM,
@@ -56,6 +57,8 @@
   } | null>(null)
 
   const ready = $derived(preview.status === 'ready' && preview.sizes.length > 0)
+  /** What stopped the pages from being made; a warning alone stops nothing. */
+  const failures = $derived(preview.diagnostics.filter((d) => d.severity === 'error').slice(0, 12))
   const scale = $derived(scaleOf(ui.previewZoom, preview.sizes, room))
   const drawn = $derived(
     preview.sizes.map((p) => ({
@@ -483,9 +486,15 @@
       tabindex="0"
     >
       {#if preview.status === 'error'}
-        <p class="empty problem" role="alert">
-          {preview.noCompiler ? i18n.t('preview.noCompiler') : i18n.t('preview.failed')}
-        </p>
+        <div class="failed">
+          <p class="empty problem" role="alert">
+            {preview.noCompiler ? i18n.t('preview.noCompiler') : i18n.t('preview.failed')}
+          </p>
+          <!-- Why: what the compiler said, each with the way to its line. -->
+          {#if failures.length > 0}
+            <Diagnostics diagnostics={failures} />
+          {/if}
+        </div>
       {:else if ready}
         <div class="sheets" class:dim={preview.busy}>
           {#each drawn as size, i (i)}
@@ -704,6 +713,20 @@
     margin: var(--sp-24);
     color: var(--color-label-tertiary);
     font: var(--type-body);
+  }
+  /* A preview that could not be made, and why: on the window's ground, to be read. */
+  .failed {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-12);
+    max-width: 480px;
+    margin: var(--sp-24);
+    padding: var(--sp-16);
+    border-radius: var(--r-lg);
+    background: var(--color-window);
+  }
+  .failed .empty {
+    margin: 0;
   }
   .problem {
     color: var(--color-danger);

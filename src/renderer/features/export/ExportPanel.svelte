@@ -16,6 +16,7 @@
   import { elementById, PROPS } from '@core/export/elements'
   import { FRONT_MATTER_OPTIONS } from '@core/export/selection'
   import DocumentField from './DocumentField.svelte'
+  import Diagnostics from './Diagnostics.svelte'
   import { MAIN, exporting, TEMPLATES } from './export.svelte'
   import { EXPORT_ICON } from './groupIcons'
   import { pageFields } from './pageFields'
@@ -76,24 +77,7 @@
           <Callout tone="danger">{i18n.t('export.failed')}</Callout>
         {/if}
         {#if result.diagnostics.length > 0}
-          <ul class="diagnostics">
-            {#each result.diagnostics as d, index (index)}
-              <li class={d.severity}>
-                {#if d.sheet}
-                  <Link onclick={() => void exporting.goTo(d.sheet!, d.line)}>
-                    {project.sheetLabel(d.sheet)} · {i18n.t('export.line', { line: d.line })}
-                  </Link>
-                {:else if d.main}
-                  <Link onclick={() => (exporting.elementId = MAIN)}>
-                    {i18n.t('templates.typst.main')} · {i18n.t('export.line', { line: d.line })}
-                  </Link>
-                {:else}
-                  <span class="where">{i18n.t('export.template')}</span>
-                {/if}
-                <span class="message selectable">{d.message}</span>
-              </li>
-            {/each}
-          </ul>
+          <Diagnostics diagnostics={result.diagnostics} />
         {/if}
       </div>
     {/if}
@@ -466,8 +450,7 @@
   .open .mark {
     padding-top: 1px;
   }
-  .quiet,
-  .where {
+  .quiet {
     margin: 0;
     color: var(--color-label-tertiary);
     font: var(--type-caption);
@@ -491,15 +474,5 @@
   }
   .done .mark {
     padding-top: 1px;
-  }
-  .diagnostics {
-    gap: var(--sp-8);
-  }
-  .diagnostics li.error .message {
-    color: var(--color-danger);
-  }
-  .message {
-    display: block;
-    overflow-wrap: anywhere;
   }
 </style>

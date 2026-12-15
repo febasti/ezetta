@@ -74,6 +74,13 @@ test('an error in a sheet is shown where the pages would be', async () => {
       { timeout: 30_000 },
     )
     await expect(pages(page)).toHaveCount(0)
+    // Why, and where: the compiler's word with the sheet and the line, which leads there.
+    const error = pane(page).locator('.diagnostics li.error').first()
+    await expect(error).toContainText('unknown variable')
+    await expect(error).toContainText('Zeile 5')
+    await error.getByRole('button').click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(page.locator('.cm-content')).toContainText('#nicht_vorhanden(1)')
   } finally {
     await app.close()
   }
