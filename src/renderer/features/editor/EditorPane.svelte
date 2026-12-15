@@ -39,6 +39,18 @@
   {/if}
   {#if editor.orphaned}
     <div class="banner"><Callout tone="warning">{i18n.t('editor.orphaned')}</Callout></div>
+  {:else if editor.saveFailure !== null && !editor.conflict}
+    <!-- A save that failed is said where the writer looks, with its reason, until one goes through. -->
+    <div class="banner" data-save-failed>
+      <Callout tone="danger">
+        <div class="conflict">
+          <span>{i18n.t('editor.saveFailed', { reason: editor.saveFailure })}</span>
+          <Button size="sm" variant="primary" onclick={() => editor.retrySave()}
+            >{i18n.t('editor.saveRetry')}</Button
+          >
+        </div>
+      </Callout>
+    </div>
   {/if}
 
   <!-- The editor's column and the read-only one keep their order here; the style puts the editor

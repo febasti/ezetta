@@ -232,6 +232,8 @@
   "editor.keptInTrash": "Your version is saved. The one changed outside the app is in the trash as “{name}”.",
   "editor.keptBeside": "Your version is saved. The one changed outside the app is next to it as “{name}”.",
   "editor.orphaned": "The file was moved or deleted. Your text stays visible here. It is saved only once the file is back.",
+  "editor.saveFailed": "This sheet could not be saved. {reason} What you write stays in this window; saving is tried again every few seconds.",
+  "editor.saveRetry": "Try again",
   "cmd.find": "Find",
   "cmd.findReplace": "Find and replace",
   "cmd.findNext": "Find next",

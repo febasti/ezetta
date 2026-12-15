@@ -734,6 +734,35 @@ test('text that cannot be saved is not left behind without asking, for another s
   }
 })
 
+test('a save that fails is said over the text with its reason, until one goes through', async () => {
+  test.skip(process.platform === 'win32', 'folder permissions')
+  const { app, page } = await launch(sandbox)
+  const folder = join(sandbox.projectDir, 'content', 'methoden')
+  const line = page.locator('[data-save-failed]')
+  try {
+    await openSheet(page, 'methoden', 'methoden/auswertung.typ')
+    await expect(line).toHaveCount(0)
+    await chmod(folder, 0o555)
+    await page.locator('.cm-content').click()
+    await page.keyboard.type('Nicht zu sichern. ')
+    await expect(line).toContainText('Dieses Blatt konnte nicht gespeichert werden.')
+    await expect(line).toContainText('fehlt die Berechtigung')
+    // It stays while the saving is tried again and fails again,
+    await line.getByRole('button', { name: 'Erneut versuchen' }).click()
+    await quietFor(page, 500)
+    await expect(line).toBeVisible()
+    expect(await read('content/methoden/auswertung.typ')).not.toContain('Nicht zu sichern.')
+    // and goes with the save that works.
+    await chmod(folder, 0o755)
+    await line.getByRole('button', { name: 'Erneut versuchen' }).click()
+    await expect(line).toHaveCount(0)
+    await expect.poll(() => read('content/methoden/auswertung.typ')).toContain('Nicht zu sichern.')
+  } finally {
+    await chmod(folder, 0o755)
+    await app.close()
+  }
+})
+
 test('the writer can give up text that cannot be saved, and the sheet on disk stays as it was', async () => {
   test.skip(process.platform === 'win32', 'folder permissions')
   const { app, page } = await launch(sandbox)

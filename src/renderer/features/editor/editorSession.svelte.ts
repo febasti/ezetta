@@ -12,7 +12,7 @@ import type { NotesLayout } from '../../editor/footnoteState'
 import { analyzeSheet } from '@core/typst/text'
 import { Autosaver } from '../../editor/autosave'
 import type { SaveState } from '../../editor/autosave'
-import { call } from '../../lib/api'
+import { call, errorText } from '../../lib/api'
 import { notify } from '../../lib/ui.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
 import { shownOffset } from '@core/lineEndings'
@@ -88,6 +88,12 @@ class EditorStore {
   conflict = $state(false)
   /** The open file is gone from the project (moved or deleted outside the app). */
   orphaned = $state(false)
+  /**
+   * Why the open sheet's text could not be written, in words, from the first save that failed
+   * until one goes through. Saving is tried again by itself meanwhile, so the save state goes back
+   * and forth; this stays, for the line over the text.
+   */
+  saveFailure = $state<string | null>(null)
   liveStats = $state<
     Pick<
       SheetStats,
@@ -162,7 +168,14 @@ class EditorStore {
   private async write(path: string, content: string): Promise<boolean | 'held'> {
     const base = this.base?.path === path ? this.base.hash : undefined
     const overwrite = this.conflict || this.overwriteNext
-    const result = await window.api.project.writeSheet({ path, content, base, overwrite })
+    const result = await window.api.project
+      .writeSheet({ path, content, base, overwrite })
+      .catch(() => null)
+    if (result === null) {
+      // The call itself did not come back: no reason to name.
+      if (this.path === path) this.saveFailure = i18n.t('error.io.unknown')
+      return false
+    }
     if (!result.ok) {
       if (result.error.code === 'conflict') {
         // Another program changed the file since it was read: the writer decides.
@@ -174,8 +187,11 @@ class EditorStore {
       }
       if (result.error.code === 'not_found' || result.error.code === 'invalid_path')
         this.orphaned = true
+      // A file that is gone has its own line over the text; any other reason is said in words.
+      else if (this.path === path) this.saveFailure = errorText(result.error)
       return false
     }
+    if (this.path === path) this.saveFailure = null
     this.base = { path, hash: contentHash(content) }
     if (overwrite && this.path === path) {
       // This save settled the conflict in favour of the writer's text: saving goes on as usual.
@@ -380,6 +396,7 @@ class EditorStore {
     this.mountKey += 1
     this.conflict = false
     this.orphaned = false
+    this.saveFailure = null
     this.stopStats()
     this.liveStats = analyzeSheet(content)
   }
@@ -407,6 +424,7 @@ class EditorStore {
     this.restore = null
     this.conflict = false
     this.orphaned = false
+    this.saveFailure = null
     this.overwriteNext = false
     this.base = null
     this.saver.discard()
@@ -478,6 +496,11 @@ class EditorStore {
    */
   async flushLeaving(): Promise<void> {
     await this.saver.flush()
+  }
+
+  /** Tries now to write what could not be written (the writer made room, plugged the drive in). */
+  retrySave(): void {
+    void this.saver.flush({ respectPause: true })
   }
 
   /** The editor lost focus. Saves, unless a conflict with the file on disk is still open. */
@@ -669,6 +692,7 @@ class EditorStore {
       return
     }
     this.saver.discard() // also resumes autosave
+    this.saveFailure = null
     this.conflict = false
     this.overwriteNext = false
     this.base = { path, hash: contentHash(result.content) }

@@ -232,6 +232,8 @@
   "editor.keptInTrash": "Deine Version ist gespeichert. Die außerhalb der App geänderte liegt im Papierkorb als „{name}“.",
   "editor.keptBeside": "Deine Version ist gespeichert. Die außerhalb der App geänderte liegt daneben als „{name}“.",
   "editor.orphaned": "Die Datei wurde verschoben oder gelöscht. Dein Text bleibt hier sichtbar. Gespeichert wird er erst, wenn die Datei wieder da ist.",
+  "editor.saveFailed": "Dieses Blatt konnte nicht gespeichert werden. {reason} Was du schreibst, bleibt in diesem Fenster; das Speichern wird alle paar Sekunden neu versucht.",
+  "editor.saveRetry": "Erneut versuchen",
   "cmd.find": "Suchen",
   "cmd.findReplace": "Suchen und Ersetzen",
   "cmd.findNext": "Weitersuchen",
