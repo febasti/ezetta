@@ -204,6 +204,7 @@
   "confirm.delete": "Move to trash",
   "prompt.goalTitle": "Word goal",
   "prompt.goalLabel": "Words (leave empty for no goal)",
+  "prompt.goalInvalid": "That is not a number. Enter a number of words, or leave the field empty for no goal.",
   "menu.setProjectGoal": "Set Project Word Goal …",
   "prompt.goalTitle.group": "Word goal for “{name}”",
   "prompt.goalTitle.project": "Word goal of the project",

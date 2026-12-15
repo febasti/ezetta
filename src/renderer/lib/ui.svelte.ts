@@ -26,6 +26,11 @@ export interface PromptRequest {
   inputMode?: 'numeric' | 'text'
   /** A further button on the left (such as "Link entfernen"): it closes the dialog and runs. */
   action?: { label: string; run: () => void }
+  /**
+   * What is wrong with an answer, in words, or null for one that can be taken: the dialog then
+   * stays open and says it under the field, instead of closing on an answer that means nothing.
+   */
+  refuse?: (value: string) => string | null
   resolve: (value: string | null) => void
 }
 

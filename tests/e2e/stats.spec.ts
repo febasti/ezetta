@@ -50,6 +50,27 @@ async function answerGoal(page: Page, title: string | RegExp, words: string) {
   await expect(prompt).toHaveCount(0)
 }
 
+test('an answer that is no number is refused and the goal stays; an empty one takes it away', async () => {
+  const { app, page } = await open()
+  const manifest = () => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')
+  try {
+    await page.locator('[role=option][data-path="methoden/design.typ"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Wortziel festlegen …' }).click()
+    const prompt = page.getByRole('dialog', { name: 'Wortziel' })
+    await prompt.getByRole('textbox').fill('viel')
+    await prompt.getByRole('textbox').press('Enter')
+    await expect(prompt.getByRole('alert')).toContainText('keine Zahl')
+    await expect(prompt).toBeVisible()
+    expect(await manifest()).toContain('goal = 1200')
+    await prompt.getByRole('textbox').fill('')
+    await prompt.getByRole('textbox').press('Enter')
+    await expect(prompt).toHaveCount(0)
+    await expect.poll(manifest).not.toContain('goal = 1200')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a group and the project get a word goal from their menus, shown in the badge, the status bar and here', async () => {
   const { app, page } = await open()
   try {

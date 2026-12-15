@@ -10,10 +10,13 @@
 
   /** The small questions (a confirmation, a name to type), as the foundation's alerts. */
   let promptValue = $state('')
+  /** Why the answer typed last was not taken; gone with the next key. */
+  let refused = $state<string | null>(null)
 
   $effect(() => {
     if (ui.prompt) {
       promptValue = ui.prompt.initial
+      refused = null
       void tick().then(() =>
         (document.getElementById('prompt-field') as HTMLInputElement)?.select(),
       )
@@ -39,6 +42,13 @@
   }
   function answerPrompt(value: string | null): void {
     const request = ui.prompt
+    // An answer that means nothing is said to be so, and the dialog stays for another one.
+    const wrong = value === null ? null : (request?.refuse?.(value) ?? null)
+    if (wrong !== null) {
+      refused = wrong
+      ;(document.getElementById('prompt-field') as HTMLInputElement | null)?.select()
+      return
+    }
     ui.prompt = null
     request?.resolve(value)
   }
@@ -79,9 +89,14 @@
           <TextField
             id="prompt-field"
             value={promptValue}
-            onvalue={(v) => (promptValue = v)}
+            invalid={refused !== null}
+            onvalue={(v) => {
+              promptValue = v
+              refused = null
+            }}
             inputmode={ui.prompt.inputMode ?? 'text'}
           />
+          {#if refused !== null}<p class="refused" role="alert">{refused}</p>{/if}
         </FormRow>
       </Form>
     </form>
@@ -109,6 +124,11 @@
 {/if}
 
 <style>
+  .refused {
+    margin: var(--sp-4) 0 0;
+    color: var(--color-danger);
+    font: var(--type-caption);
+  }
   /* A further action stands apart, on the left. */
   .start {
     display: flex;

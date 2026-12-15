@@ -204,6 +204,7 @@
   "confirm.delete": "In den Papierkorb",
   "prompt.goalTitle": "Wortziel",
   "prompt.goalLabel": "Wörter (leer lassen für kein Ziel)",
+  "prompt.goalInvalid": "Das ist keine Zahl. Gib eine Zahl von Wörtern ein, oder lass das Feld leer für kein Ziel.",
   "menu.setProjectGoal": "Wortziel des Projekts festlegen …",
   "prompt.goalTitle.group": "Wortziel für „{name}“",
   "prompt.goalTitle.project": "Wortziel des Projekts",

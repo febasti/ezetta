@@ -810,6 +810,10 @@ class ProjectStore {
       label: i18n.t('prompt.goalLabel'),
       initial: current === null ? '' : String(current),
       inputMode: 'numeric',
+      // Empty takes the goal away; anything else must hold a number, or the goal would go on a
+      // word that was meant as one ("viel").
+      refuse: (value) =>
+        value.trim() === '' || /\d/.test(value) ? null : i18n.t('prompt.goalInvalid'),
     })
     if (answer === null) return
     const typed = Number.parseInt(answer.replaceAll(/[^\d]/g, ''), 10)
