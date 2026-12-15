@@ -2,6 +2,7 @@ import type { Tree } from '@lezer/common'
 import { DEFAULT_HEADING_NUMBERING, formatHeadingNumber } from '../export/numbering'
 import type { HeadingNumbering } from '../export/numbering'
 import type { SheetTarget } from '../project/tree'
+import { argumentContents } from './argumentContents'
 import { findCodeBlocks } from './code'
 import type { CodeBlock } from './code'
 import type { Figure, FigureGrid, TextEdit } from './figures'
@@ -9,6 +10,7 @@ import { scanFigureGrids, scanFigures } from './figures'
 import { plainText } from './footnotes'
 import { scanFormulas } from './math'
 import type { Formula } from './math'
+import { parseTypst } from './parser'
 import { scanTables } from './tables'
 import type { Table } from './tables'
 
@@ -240,6 +242,23 @@ export function scanCrossRefs(tree: Tree, doc: string): CrossRef[] {
     },
   })
   return out
+}
+
+/**
+ * Every reference of a sheet: those of its text, and those in the arguments of functions (a
+ * caption, a table's cell), which the syntax tree does not read into. For what rewrites the
+ * references of a whole sheet, as the export does; the editor draws a cell's references by itself.
+ */
+export function scanAllCrossRefs(tree: Tree, doc: string): CrossRef[] {
+  const out = scanCrossRefs(tree, doc)
+  if (!doc.includes('@') && !doc.includes('#ref(')) return out
+  for (const piece of argumentContents(doc, tree)) {
+    const inner = doc.slice(piece.from, piece.to)
+    if (!inner.includes('@') && !inner.includes('#ref(')) continue
+    for (const ref of scanCrossRefs(parseTypst(inner), inner))
+      out.push({ ...ref, from: ref.from + piece.from, to: ref.to + piece.from })
+  }
+  return out.sort((a, b) => a.from - b.from)
 }
 
 export const crossRefAt = (refs: readonly CrossRef[], pos: number): CrossRef | undefined =>

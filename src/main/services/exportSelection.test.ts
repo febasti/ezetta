@@ -64,7 +64,8 @@ const SHEETS: Record<string, string> = {
     '',
     '#figure(image("assets/bild.png", width: 20%), caption: [Drittes Bild])',
     '',
-    '#figure(table(columns: 2, [c], [d]), caption: [Mehr Werte])',
+    // References in a cell and in a caption lead into the sheets left out, as those of the text do.
+    '#figure(table(columns: 2, [c], [siehe @fig-zwei]), caption: [Mehr Werte, vgl. @tbl-werte])',
     '',
     '#figure(caption: [Noch ein Listing])[',
     '```',

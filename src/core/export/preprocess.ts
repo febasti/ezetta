@@ -10,7 +10,7 @@ import { layoutOf, placedMarker } from '../typst/figureLayout'
 import { scanFigureGrids, scanFigures } from '../typst/figures'
 import { originalOf, scanQuotes } from '../typst/quotes'
 import { parseTypst } from '../typst/parser'
-import { scanCrossRefs } from '../typst/targets'
+import { scanAllCrossRefs } from '../typst/targets'
 
 /**
  * Preprocessing of a sheet for the export. The sheet is changed in a few places
@@ -186,7 +186,9 @@ export function preprocessSheet(
     },
   })
 
-  for (const reference of scanCrossRefs(parsed, text)) {
+  // Also those in a caption or a table's cell: left as they are, one that leads into a sheet that
+  // is not printed, or to a heading without a number, would stop the compiler.
+  for (const reference of scanAllCrossRefs(parsed, text)) {
     if (options.unnumbered?.(reference.label)) {
       problems.push({ kind: 'reference', label: reference.label, line: lineOf(reference.from) })
       edits.push({ from: reference.from, to: reference.to, insert: unknown(reference.label) })

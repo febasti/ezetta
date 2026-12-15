@@ -117,6 +117,39 @@ describe('references to headings', () => {
     )
   })
 
+  it('are found in a caption and in the cells of a table too', () => {
+    const source = [
+      '#figure(',
+      '  table(',
+      '    columns: 2,',
+      '    table.header[Was][Wo],',
+      '    [Aufbau], [@sec-a],',
+      '    table.cell(colspan: 2)[siehe @fig-weg und @sec-fehlt],',
+      '  ),',
+      '  caption: [Wie in @sec-a[dort] und @fig-weg],',
+      ') <tbl-x>',
+      '',
+    ].join('\n')
+    const { text, problems } = run(source, {
+      elsewhere: (label) => (label === 'fig-weg' ? 'Abbildung 3' : null),
+    })
+    expect(text).toBe(
+      [
+        '#figure(',
+        '  table(',
+        '    columns: 2,',
+        '    table.header[Was][Wo],',
+        '    [Aufbau], [#link(<sec-a>)[Abschnitt 2.1]],',
+        '    table.cell(colspan: 2)[siehe Abbildung 3 und @sec-fehlt],',
+        '  ),',
+        '  caption: [Wie in #link(<sec-a>)[dort] und Abbildung 3],',
+        ') <tbl-x>',
+        '',
+      ].join('\n'),
+    )
+    expect(problems).toEqual([{ kind: 'reference', label: 'sec-fehlt', line: 6 }])
+  })
+
   it('are reported, and left as they are, when no heading has the label', () => {
     const { text, problems } = run('A\n\nSiehe @sec-fehlt.\n')
     expect(text).toContain('@sec-fehlt')
