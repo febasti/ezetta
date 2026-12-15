@@ -224,6 +224,7 @@
   "save.saving": "Saving …",
   "save.unsaved": "Not saved",
   "save.error": "Saving failed",
+  "sidebar.noRoom": "The window is too narrow for the sidebar.",
   "editor.empty": "Pick a sheet on the left or create a new one.",
   "editor.label": "Text of “{name}”",
   "editor.externalChange": "The file was changed outside the app.",

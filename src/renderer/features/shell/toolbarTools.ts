@@ -18,6 +18,7 @@ import {
   showRightTab,
   toggleRightSidebar,
   ui,
+  rightSidebarShown,
 } from '../../lib/ui.svelte'
 import type { IconName } from '../../ui/Icon.svelte'
 import { editorCommands, styleCommandId } from '../editor/editorCommands'
@@ -362,7 +363,7 @@ export function toolFor(id: ToolId): Tool {
         icon: 'panel-right',
         label: i18n.t('toolbar.sidebar'),
         title: i18n.t('cmd.sidebar'),
-        pressed: ui.rightSidebarVisible,
+        pressed: rightSidebarShown(),
         run: toggleRightSidebar,
       }
   }

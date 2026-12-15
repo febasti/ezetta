@@ -412,6 +412,41 @@ test('Tab in a paragraph stays in the text; Escape and then Tab leaves it', asyn
   }
 })
 
+test('in a narrow window the columns of the left give way for the right sidebar, and it for them', async () => {
+  const { app, page } = await open()
+  try {
+    await page.setViewportSize(LEAST_SIZE)
+    const right = page.getByRole('complementary', { name: 'Seitenleiste' })
+    const groups = page.getByRole('region', { name: 'Gruppen' })
+    await expect(groups).toBeVisible()
+    await expect(right).toHaveCount(0)
+    // Asked for, the sidebar is there: the columns it has no room beside are put away, and their
+    // tools say so. At the window's least width that is both of them.
+    await tool(page, 'Seitenleiste').click()
+    await expect(right).toBeVisible()
+    await expect(tool(page, 'Seitenleiste')).toHaveAttribute('aria-pressed', 'true')
+    await expect(groups).toHaveCount(0)
+    await expect(tool(page, 'Gruppen')).toHaveAttribute('aria-pressed', 'false')
+    await expect(tool(page, 'Blätter')).toHaveAttribute('aria-pressed', 'false')
+    // The groups alone have room beside it.
+    await tool(page, 'Gruppen').click()
+    await expect(groups).toBeVisible()
+    await expect(right).toBeVisible()
+    // The sheets as well have not: asked for, they take the sidebar's room, and its tool says that.
+    await tool(page, 'Blätter').click()
+    await expect(page.getByRole('region', { name: 'Blätter' })).toBeVisible()
+    await expect(right).toHaveCount(0)
+    await expect(tool(page, 'Seitenleiste')).toHaveAttribute('aria-pressed', 'false')
+    // In a wide window all of them stand side by side.
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await tool(page, 'Seitenleiste').click()
+    await expect(right).toBeVisible()
+    await expect(groups).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
 test('undo with the keyboard still works alongside the toolbar', async () => {
   const { app, page } = await open()
   try {

@@ -224,6 +224,7 @@
   "save.saving": "Speichert …",
   "save.unsaved": "Nicht gespeichert",
   "save.error": "Speichern fehlgeschlagen",
+  "sidebar.noRoom": "Für die Seitenleiste ist das Fenster zu schmal.",
   "editor.empty": "Wähle links ein Blatt oder lege ein neues an.",
   "editor.label": "Text von „{name}“",
   "editor.externalChange": "Die Datei wurde außerhalb der App geändert.",

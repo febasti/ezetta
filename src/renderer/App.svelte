@@ -10,7 +10,7 @@
   import { project } from './features/sidebar/project.svelte'
   import Sidebar from './features/sidebar/Sidebar.svelte'
   import { allCommands, matches } from './lib/commands'
-  import { fittedWidths, notify, ui } from './lib/ui.svelte'
+  import { notify, rightSidebarShown, ui } from './lib/ui.svelte'
   import { i18n } from './i18n/i18n.svelte'
   import RightSidebar from './features/shell/RightSidebar.svelte'
   import ExportDialog from './features/export/ExportDialog.svelte'
@@ -99,7 +99,7 @@
           <Guarded pane><Sidebar /></Guarded>
         {/if}
         <Guarded pane><EditorPane /></Guarded>
-        {#if ui.rightSidebarVisible && fittedWidths().right !== null}
+        {#if rightSidebarShown()}
           <Guarded pane><RightSidebar /></Guarded>
         {/if}
       </div>

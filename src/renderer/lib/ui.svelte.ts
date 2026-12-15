@@ -178,17 +178,58 @@ export function setGroupsVisible(visible: boolean): void {
   if (visible) setOutlineVisible(false)
   ui.groupsVisible = visible
   persist('groupsVisible', visible)
+  if (visible) rightGivesWay()
 }
 
 export function setSheetsVisible(visible: boolean): void {
   if (visible) setOutlineVisible(false)
   ui.sheetsVisible = visible
   persist('sheetsVisible', visible)
+  if (visible) rightGivesWay()
 }
 
 export function setOutlineVisible(visible: boolean): void {
   ui.outlineVisible = visible
   persist('outlineVisible', visible)
+  if (visible) rightGivesWay()
+}
+
+/**
+ * A column of the left was asked for: where the window then has no room left for the right
+ * sidebar, that one is closed, so that its button says what is on screen. What is asked for last
+ * is shown.
+ */
+function rightGivesWay(): void {
+  if (ui.rightSidebarVisible && fittedWidths().right === null) setRightSidebarVisible(false)
+}
+
+/** Whether the right sidebar is on screen: asked for, and the window has room for it. */
+export const rightSidebarShown = (): boolean =>
+  ui.rightSidebarVisible && fittedWidths().right !== null
+
+/**
+ * The right sidebar was asked for: where the window is too narrow for it beside the columns of the
+ * left, those give way, the groups first, then the sheets, then the outline. The toolbar shows
+ * which went, and brings them back. Where even the text alone leaves no room (two sheets side by
+ * side in a narrow window), the writer is told.
+ */
+function leftGivesWay(): void {
+  const fits = (): boolean => fittedWidths().right !== null
+  if (fits()) return
+  const hide = (key: 'groupsVisible' | 'sheetsVisible' | 'outlineVisible'): boolean => {
+    if (!ui[key]) return false
+    ui[key] = false
+    persist(key, false)
+    return fits()
+  }
+  if (!ui.outlineVisible && (hide('groupsVisible') || hide('sheetsVisible'))) return
+  if (ui.outlineVisible) {
+    // The columns behind the outline stay away too, or they would take its place.
+    hide('groupsVisible')
+    hide('sheetsVisible')
+    if (hide('outlineVisible')) return
+  }
+  if (!fits()) notify('info', i18n.t('sidebar.noRoom'))
 }
 
 export function setTypewriter(on: boolean): void {
@@ -214,11 +255,15 @@ export function setCommentMode(mode: CommentMode): void {
 export function setRightSidebarVisible(visible: boolean): void {
   ui.rightSidebarVisible = visible
   persist('rightSidebarVisible', visible)
+  if (visible) leftGivesWay()
 }
 
-/** The sidebar button: shows or hides the sidebar, on the tab it showed last. */
+/**
+ * The sidebar button: shows or hides the sidebar, on the tab it showed last. A sidebar that was
+ * asked for and has no room (the window became narrower) is shown by it, not switched off.
+ */
 export function toggleRightSidebar(): void {
-  setRightSidebarVisible(!ui.rightSidebarVisible)
+  setRightSidebarVisible(!rightSidebarShown())
 }
 
 export function setRightTab(tab: RightTab): void {
@@ -233,7 +278,7 @@ export function showRightTab(tab: RightTab): void {
 }
 
 /** The text is proofread only while the Prüfung tab is showing. */
-export const proofActive = (): boolean => ui.rightSidebarVisible && ui.rightTab === 'proof'
+export const proofActive = (): boolean => rightSidebarShown() && ui.rightTab === 'proof'
 
 export function setAnnotationScope(scope: Scope): void {
   ui.annotationScope = scope

@@ -9,7 +9,7 @@ import { split } from '../features/editor/split.svelte'
 import { allCommands } from './commands'
 import type { Command } from './commands'
 import { isMac, toAccelerator } from './shortcut'
-import { ui } from './ui.svelte'
+import { rightSidebarShown, ui } from './ui.svelte'
 
 /**
  * The menu bar on macOS: every command of the app in the places a Mac user looks for it (Ablage,
@@ -155,7 +155,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         'separator',
         { command: 'split', label: 'cmd.split', checked: () => split.other !== null },
         'separator',
-        { command: 'sidebar', label: 'menu.sidebar', checked: () => ui.rightSidebarVisible },
+        { command: 'sidebar', label: 'menu.sidebar', checked: () => rightSidebarShown() },
         { command: 'literatureShow' },
         { command: 'proofShow' },
         { command: 'statsShow' },
