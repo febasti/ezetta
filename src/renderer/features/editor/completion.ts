@@ -4,7 +4,7 @@ import { Prec } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
 import { icon } from '../../editor/icons'
-import { CITE_ICONS, citeSource } from './citeComplete'
+import { CITE_ICONS, citeSource, isWork } from './citeComplete'
 import { dismissSlash, isSlash, slashSource } from './slashMenu'
 
 /**
@@ -18,6 +18,7 @@ const completion = (sources: CompletionSource[]): Extension =>
     icons: false,
     // The slash menu has a look of its own (`editor/theme.ts`): wider, taller, its icons on tiles.
     tooltipClass: (state) => (isSlash(currentCompletions(state)[0]) ? 'cm-slash-menu' : ''),
+    optionClass: (option) => (isWork(option) ? 'cm-work-option' : ''),
     addToOptions: [
       {
         render: (option) => {
@@ -32,6 +33,20 @@ const completion = (sources: CompletionSource[]): Extension =>
         },
         // Before the label (CodeMirror's own icons sit at 20, the label at 50).
         position: 20,
+      },
+      {
+        // The title of a work, cut where the row ends: two works of one author and year differ in
+        // nothing else that can be read.
+        render: (option) => {
+          if (!isWork(option) || option.title === '') return null
+          const title = document.createElement('span')
+          title.className = 'cm-work-title'
+          title.textContent = option.title
+          title.title = option.title
+          return title
+        },
+        // Between the label (50) and the detail (80).
+        position: 60,
       },
     ],
     defaultKeymap: true,

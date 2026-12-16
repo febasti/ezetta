@@ -12,6 +12,14 @@ import type { IconName } from '../../editor/icons'
 import { refConfig, refField } from '../../editor/refState'
 import { labelFor } from './refEditor'
 
+/** A work of the bibliography in the menu, with the title its row shows between key and author. */
+export interface WorkOption extends Completion {
+  type: 'work'
+  title: string
+}
+
+export const isWork = (option: Completion): option is WorkOption => option.type === 'work'
+
 const MAX_OPTIONS = 60
 /** Most cross-references the menu offers at once, so they do not push the works out. */
 const MAX_TARGETS = 24
@@ -34,7 +42,7 @@ export function citeSource(context: CompletionContext): CompletionResult | null 
   if (insideOpaque(syntaxTree(context.state), match.from)) return null
   const config = context.state.facet(citeConfig)
   const query = match.text.slice(1)
-  const works: Completion[] = config
+  const works: WorkOption[] = config
     .all()
     .filter((entry) => isCitableKey(entry.key) && matchesQuery(entry, query))
     .sort((a, b) => {
@@ -45,8 +53,8 @@ export function citeSource(context: CompletionContext): CompletionResult | null 
     .slice(0, MAX_OPTIONS)
     .map((entry) => ({
       label: entry.key,
+      title: entry.title ?? '',
       detail: chipText(entry, { language: config.language }),
-      info: entry.title ?? undefined,
       type: 'work',
     }))
   const targets = targetOptions(context, query)

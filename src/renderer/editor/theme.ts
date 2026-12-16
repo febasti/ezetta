@@ -93,6 +93,18 @@ export const writingTheme = EditorView.theme({
     font: 'var(--type-caption)',
     fontStyle: 'normal',
   },
+  // A work in the `@` menu: its key and its author and year whole, and between them its title,
+  // which is cut where there is no more room.
+  '.cm-work-option .cm-completionLabel, .cm-work-option .cm-completionDetail': { flex: 'none' },
+  '.cm-work-title': {
+    flex: '1 1 auto',
+    minWidth: '0',
+    maxWidth: 'calc(var(--sp-32) * 10)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: 'var(--color-label-secondary)',
+  },
   // The slash menu: wider and taller than the `@` menu, its names in the text's weight with the
   // letters typed marked in the accent, each icon on a small tile (on the window's ground, the icon in
   // the accent, on the row the keys are on), and a hairline between its two groups.

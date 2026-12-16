@@ -146,6 +146,38 @@ test('@ offers the works of the library while typing', async () => {
   }
 })
 
+test('the @ menu shows the title of each work, so two of one author and year can be told apart', async () => {
+  await rm(sandbox.base, { recursive: true, force: true })
+  const long = 'Ein sehr langer Titel, der in keine Zeile eines Menüs passt, '.repeat(4).trim()
+  sandbox = await createSandbox({
+    [SHEET]: 'Text.\n',
+    'library.bib': `
+@book{weber1904a, author = {Weber, Max}, title = {Die Objektivität}, year = {1904}}
+@book{weber1904b, author = {Weber, Max}, title = {Die protestantische Ethik}, year = {1904}}
+@book{weber1904c, author = {Weber, Max}, title = {${long}}, year = {1904}}
+`,
+  })
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(`${MOD}+End`)
+    await page.keyboard.type('Wie @web')
+    const options = page.locator('.cm-tooltip-autocomplete').getByRole('option')
+    await expect(options).toHaveCount(3)
+    await expect(options.nth(0)).toContainText('Die Objektivität')
+    await expect(options.nth(1)).toContainText('Die protestantische Ethik')
+    // A title too long for the row is cut, and the author and the year stay in sight beside it.
+    const cut = options.nth(2).locator('.cm-work-title')
+    expect(await cut.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
+    const row = (await options.nth(2).boundingBox())!
+    const detail = (await options.nth(2).locator('.cm-completionDetail').boundingBox())!
+    expect(detail.x + detail.width).toBeLessThanOrEqual(row.x + row.width)
+    await expect(options.nth(2)).toContainText('Weber 1904')
+  } finally {
+    await app.close()
+  }
+})
+
 test('the @ menu searches again with every key, and marks the works with a book', async () => {
   const { app, page } = await open()
   try {
