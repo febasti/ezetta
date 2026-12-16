@@ -329,6 +329,9 @@ function createRefEditor(view: EditorView): TooltipView {
   dom.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault()
+      // The caret goes right behind the reference that was open, where the writing goes on.
+      const open = activeCrossRef(view.state)
+      if (open) view.dispatch({ selection: { anchor: open.to }, scrollIntoView: true })
       closeRef(view)
       view.focus()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

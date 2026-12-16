@@ -117,6 +117,23 @@ test('Tab goes round inside the picker and does not leave it', async () => {
   }
 })
 
+test('the picker closed with Escape leaves the caret right behind the reference', async () => {
+  const { app, page } = await open()
+  try {
+    await caretAtEnd(page)
+    await page.keyboard.type('Siehe @tbl-werte und mehr.')
+    await expect(chips(page)).toHaveText(['Tabelle 1'])
+    await page.locator('.cm-content').click({ position: { x: 4, y: 4 } })
+    await chips(page).first().click()
+    await expect(picker(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.keyboard.type(' (oben)')
+    await expect.poll(() => read(DESIGN)).toContain('Siehe @tbl-werte (oben) und mehr.')
+  } finally {
+    await app.close()
+  }
+})
+
 test('the label of a heading stays out of sight, and Enter at the end keeps it on the heading', async () => {
   const { app, page } = await open()
   try {

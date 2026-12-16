@@ -2,7 +2,7 @@ import type { EditorView } from '@codemirror/view'
 import { formulaFits, updateFormula } from '@core/typst/math'
 import type { Formula } from '@core/typst/math'
 import { classifyMathError, excerptAt } from '@core/typst/mathError'
-import { activeFormula, activeMathField, closeMath, mathConfig } from './mathState'
+import { activeFormula, activeMathField, closeMath, leaveMath, mathConfig } from './mathState'
 import type { MathOutcome } from './mathState'
 import { el } from './dom'
 import { historyKey, typedIn } from './fieldHistory'
@@ -149,8 +149,7 @@ export function createMathEditing(view: EditorView): MathEditing {
     const enter = event.key === 'Enter' && !event.shiftKey && !event.isComposing
     if (event.key === 'Escape' || enter) {
       event.preventDefault()
-      closeMath(view)
-      view.focus()
+      leaveMath(view)
     } else historyKey(event, view, field) // one undo history: the sheet's, not the field's own
   })
   dom.addEventListener('focusout', (event) => {

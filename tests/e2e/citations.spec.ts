@@ -178,6 +178,46 @@ test('the @ menu shows the title of each work, so two of one author and year can
   }
 })
 
+test('a citation window closed with a key leaves the caret right behind the chip', async () => {
+  const { app, page } = await openWith(
+    'Am Anfang.\n\nWie @smith2020[S. 4] zeigt.\n\n#quote(block: true, attribution: [@jones2019])[Ein Zitat.]\n',
+  )
+  try {
+    // The caret is somewhere else when the chip is clicked.
+    await page.locator('.cm-content').getByText('Am Anfang.').click()
+    await chips(page).first().click()
+    await expect(dialog(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    await page.keyboard.type(' (1)')
+    await expect.poll(read).toContain('Wie @smith2020[S. 4] (1) zeigt.')
+    // Enter in the empty field the same.
+    await chips(page).first().click()
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(',')
+    await expect.poll(read).toContain('Wie @smith2020[S. 4], (1) zeigt.')
+    // The source of a block quote stands in what the editor hides: the caret goes to where the
+    // chip is drawn, the end of the quoted text.
+    await page.locator('.cm-quote-source .cm-cite').click()
+    await expect(dialog(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.keyboard.type(' Mehr.')
+    await expect.poll(read).toContain('[@jones2019])[Ein Zitat. Mehr.]')
+    // A new citation: the writing goes on behind it.
+    await page.locator('.cm-content').getByText('Am Anfang.').click()
+    await page.keyboard.press('End')
+    await belegButton(page).click()
+    await search(page).fill('many')
+    await page.keyboard.press('Enter')
+    await expect(tokens(page)).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await page.keyboard.type(' Dann.')
+    await expect.poll(read).toMatch(/^Am Anfang\. @many2018 Dann\./)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the @ menu searches again with every key, and marks the works with a book', async () => {
   const { app, page } = await open()
   try {

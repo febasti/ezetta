@@ -350,7 +350,12 @@ function createCiteEditor(view: EditorView): TooltipView {
     if (row.kind === 'missing') {
       if (model.kind !== 'new') return
       const result = insertMissing(input(model.at))
-      if (result.changes.length > 0) view.dispatch({ changes: result.changes, userEvent: 'input' })
+      if (result.changes.length > 0)
+        view.dispatch({
+          changes: result.changes,
+          selection: { anchor: result.head },
+          userEvent: 'input',
+        })
       closeCite(view)
       view.focus()
       return
@@ -882,6 +887,31 @@ function createCiteEditor(view: EditorView): TooltipView {
     renderProblems()
   }
 
+  /**
+   * Done, by a key: what was typed is written, and the caret goes right behind the chip, where the
+   * writing goes on. It stood wherever it was before the chip was clicked, maybe out of view. The
+   * source of a block quote is drawn at the end of the quoted text, so it goes there.
+   */
+  function leave(): void {
+    saveWords()
+    const model = current()
+    let end: number | null = null
+    if (model.kind === 'marker') end = model.marker.to
+    else if (model.kind === 'group') {
+      const last = model.members.at(-1)!
+      const quote =
+        last.attributionOf === undefined
+          ? undefined
+          : view.state.field(quoteField).find((q) => q.from === last.attributionOf)
+      end = quote ? quote.closeFrom : Math.max(groupExtent(model.members).to, last.end)
+    }
+    view.dispatch({
+      effects: closeCiteEffect.of(null),
+      ...(end === null ? {} : { selection: { anchor: end }, scrollIntoView: true }),
+    })
+    view.focus()
+  }
+
   // --- events
   /** A key in a field of words: the list of works, taking one, and, at the end, the chips. */
   function typingKey(event: KeyboardEvent): void {
@@ -895,11 +925,7 @@ function createCiteEditor(view: EditorView): TooltipView {
     } else if (event.key === 'Enter') {
       // The work that is marked is taken. With none, what is typed stays words, and the editor is done.
       if (rows[active]) choose(rows[active])
-      else {
-        saveWords()
-        closeCite(view)
-        view.focus()
-      }
+      else leave()
     } else if (
       field_ === search &&
       event.key === 'Backspace' &&
@@ -983,9 +1009,7 @@ function createCiteEditor(view: EditorView): TooltipView {
   dom.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' || event.key === 'Enter') {
       event.preventDefault()
-      saveWords()
-      closeCite(view)
-      view.focus()
+      leave()
     } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault()
       if (event.shiftKey) redo(view)

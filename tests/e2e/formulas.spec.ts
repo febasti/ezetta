@@ -133,9 +133,11 @@ test('a formula that does not compile keeps its last drawing and says why', asyn
   }
 })
 
-test('Enter finishes a formula, and Shift+Enter is a new line', async () => {
+test('Enter finishes a formula with the caret right behind it, and Shift+Enter is a new line', async () => {
   const { app, page } = await open()
   try {
+    // The caret is somewhere else when the formula is clicked.
+    await page.locator('.cm-content').getByText('Danach folgt').click()
     await widgets(page).nth(0).locator('svg').click()
     await expect(dialog(page)).toContainText('schließt')
     await sourceField(page).fill('a')
@@ -144,14 +146,17 @@ test('Enter finishes a formula, and Shift+Enter is a new line', async () => {
     await expect(sourceField(page)).toHaveValue('a\n+ b')
     await page.keyboard.press('Enter')
     await expect(dialog(page)).toHaveCount(0)
-    await expect.poll(read).toContain('Die Größe $a\n+ b$ wächst')
+    await page.keyboard.type(' hier')
+    await expect.poll(read).toContain('Die Größe $a\n+ b$ hier wächst')
 
-    // A block formula the same, in its own field.
+    // A block formula: the caret goes behind it, and what is typed is a paragraph of its own.
     const block = widgets(page).nth(1)
     await block.locator('svg').click()
     await expect(block.getByLabel('Formel in Typst-Schreibweise')).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(block.locator('.cm-math-edit')).toHaveCount(0)
+    await page.keyboard.type('Neu.')
+    await expect.poll(read).toContain('$ E = m c^2 $ <eq-energie>\nNeu.\n\nDanach')
   } finally {
     await app.close()
   }

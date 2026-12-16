@@ -129,3 +129,16 @@ export function openMath(view: EditorView, pos: number, select = false): void {
 export function closeMath(view: EditorView): void {
   view.dispatch({ effects: closeMathEffect.of(null) })
 }
+
+/**
+ * Done with the formula that is open, by a key: the caret goes right behind it, where the writing
+ * goes on. It stood wherever it was before the formula was clicked, maybe out of view.
+ */
+export function leaveMath(view: EditorView): void {
+  const formula = activeFormula(view.state)
+  view.dispatch({
+    effects: closeMathEffect.of(null),
+    ...(formula ? { selection: { anchor: formula.end }, scrollIntoView: true } : {}),
+  })
+  view.focus()
+}
