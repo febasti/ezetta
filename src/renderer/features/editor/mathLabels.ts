@@ -1,4 +1,5 @@
 import { i18n } from '../../i18n/i18n.svelte'
+import { keysText } from '../../lib/shortcutText'
 import type { MathConfig } from '../../editor/mathState'
 
 /** The words of the formulas in the text and of their editor, in the language of the interface. */
@@ -8,7 +9,10 @@ export function mathLabels(): MathConfig['labels'] {
     empty: i18n.t('math.empty'),
     editor: i18n.t('math.editor'),
     source: i18n.t('math.source'),
-    hint: i18n.t('math.hint'),
+    hint: i18n.t('math.hint', {
+      done: keysText({ key: 'Enter' }),
+      line: keysText({ key: 'Enter', shift: true }),
+    }),
     held: { title: i18n.t('math.held.title'), hint: i18n.t('math.held.hint') },
     problem: {
       title: (problem) =>

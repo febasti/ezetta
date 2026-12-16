@@ -802,7 +802,7 @@
   "math.error.other.hint": "Prüfe die markierte Stelle. Die Meldung des Compilers steht darunter.",
   "math.error.place": "Zeile {line}, Zeichen {column}",
   "math.error.compiler": "Typst: {message}",
-  "math.hint": "Typst-Schreibweise, zum Beispiel x^2 oder sum_(i=1)^n a_i",
+  "math.hint": "Typst-Schreibweise, zum Beispiel x^2 oder sum_(i=1)^n a_i. {done} schließt, {line} beginnt eine neue Zeile.",
   "quote.inline": "Zitat im Text",
   "quote.block": "Blockzitat",
   "quote.epigraph": "Epigraph",

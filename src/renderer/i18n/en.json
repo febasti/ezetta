@@ -802,7 +802,7 @@
   "math.error.other.hint": "Check the marked place. The compiler’s own message is below.",
   "math.error.place": "Line {line}, character {column}",
   "math.error.compiler": "Typst: {message}",
-  "math.hint": "Typst notation, for example x^2 or sum_(i=1)^n a_i",
+  "math.hint": "Typst notation, for example x^2 or sum_(i=1)^n a_i. {done} closes, {line} starts a new line.",
   "quote.inline": "Quote in the text",
   "quote.block": "Block quote",
   "quote.epigraph": "Epigraph",

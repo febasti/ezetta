@@ -22,7 +22,8 @@ export interface MathEditing {
  * formula in the text is its preview. A block formula has this
  * field inside its own widget, so it opens in place; any other has it in a small popover. Every
  * change goes into the sheet at once as a normal transaction, so undo works, and the formula
- * follows along. The field closes when the focus leaves it, or with Escape or Cmd+Enter.
+ * follows along. The field closes when the focus leaves it, or with Enter or Escape; Shift+Enter
+ * is a new line of the source.
  */
 export function createMathEditing(view: EditorView): MathEditing {
   const { labels } = view.state.facet(mathConfig)
@@ -144,7 +145,9 @@ export function createMathEditing(view: EditorView): MathEditing {
   })
 
   dom.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' || ((event.metaKey || event.ctrlKey) && event.key === 'Enter')) {
+    // Enter finishes here as in every other small field. Not the one that ends a composition.
+    const enter = event.key === 'Enter' && !event.shiftKey && !event.isComposing
+    if (event.key === 'Escape' || enter) {
       event.preventDefault()
       closeMath(view)
       view.focus()

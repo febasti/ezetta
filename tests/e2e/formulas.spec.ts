@@ -123,6 +123,30 @@ test('a formula that does not compile keeps its last drawing and says why', asyn
   }
 })
 
+test('Enter finishes a formula, and Shift+Enter is a new line', async () => {
+  const { app, page } = await open()
+  try {
+    await widgets(page).nth(0).locator('svg').click()
+    await expect(dialog(page)).toContainText('schließt')
+    await sourceField(page).fill('a')
+    await page.keyboard.press('Shift+Enter')
+    await page.keyboard.type('+ b')
+    await expect(sourceField(page)).toHaveValue('a\n+ b')
+    await page.keyboard.press('Enter')
+    await expect(dialog(page)).toHaveCount(0)
+    await expect.poll(read).toContain('Die Größe $a\n+ b$ wächst')
+
+    // A block formula the same, in its own field.
+    const block = widgets(page).nth(1)
+    await block.locator('svg').click()
+    await expect(block.getByLabel('Formel in Typst-Schreibweise')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(block.locator('.cm-math-edit')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('a formula stays what it was made as: no switch between inline and block', async () => {
   const { app, page } = await open()
   try {
