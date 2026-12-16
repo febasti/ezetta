@@ -205,6 +205,22 @@
   border: 1px dashed var(--color-danger);
   color: var(--color-danger);
 }
+/* The work the next choice takes the place of: filled, where the ring only says whose row is shown
+ * below. */
+.cm-cite-token.replacing {
+  border-color: transparent;
+  background: var(--color-accent);
+  box-shadow: none;
+  color: var(--color-on-accent);
+}
+.cm-cite-token.replacing .cm-cite-token-place::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+.cm-cite-token.replacing .cm-cite-sub:not(.placed, .open) {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  color: inherit;
+}
 .cm-cite-token-remove {
   display: inline-flex;
   align-items: center;

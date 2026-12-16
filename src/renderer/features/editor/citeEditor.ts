@@ -705,6 +705,8 @@ function createCiteEditor(view: EditorView): TooltipView {
       chip.firstElementChild!.textContent = text
       chip.classList.toggle('missing', !entry)
       chip.classList.toggle('selected', selected === index)
+      // Clicked, the next work takes its place; just taken, the next one goes in beside it.
+      chip.classList.toggle('replacing', selected === index && replacing)
       chip.setAttribute('aria-pressed', String(selected === index))
       chip
         .querySelector('.cm-cite-token-remove')!

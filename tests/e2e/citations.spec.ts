@@ -624,10 +624,14 @@ test('a work is changed later without taking the citation out: select it, search
   try {
     await chips(page).first().click()
     await tokens(page).first().click()
-    // The field says the next choice replaces this work.
+    // The field says the next choice replaces this work, and the chip is filled.
     await expect(search(page)).toHaveAttribute('placeholder', /ersetzen/)
+    await expect(tokens(page).first()).toHaveClass(/replacing/)
     await search(page).fill('jones')
     await page.keyboard.press('Enter')
+    // Done: the work just put in has the ring of the row below, and the next one goes beside it.
+    await expect(tokens(page).first()).toHaveClass(/selected/)
+    await expect(tokens(page).first()).not.toHaveClass(/replacing/)
     // Page reference and check mark stay with the citation.
     await expect.poll(read).toContain('Wie @jones2019[S. 4]/*#check: prüfen*/ zeigt.')
     await expect(chips(page).first()).toHaveText('(Jones und Müller 2019, S. 4)')
