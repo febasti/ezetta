@@ -41,14 +41,15 @@ export function drawEmpty(dom: HTMLElement, label: string): void {
 }
 
 /**
- * Draws the outcome. A formula that does not compile keeps showing its last good drawing, marked
- * as invalid with the message as a tooltip, so typing does not make the formula flicker; with no
- * earlier drawing it shows its source instead.
+ * Draws the outcome. A formula that does not compile shows its source, marked as invalid with the
+ * message as a tooltip. While it is being typed in (`typing`) its last good drawing stays instead,
+ * so it does not flicker with every key; once it is left, a drawing of what it no longer says
+ * would hide that it is broken.
  */
 export function drawOutcome(
   dom: HTMLElement,
   outcome: MathOutcome,
-  options: { source: string; inline: boolean },
+  options: { source: string; inline: boolean; typing?: boolean },
 ): void {
   if (outcome.ok) {
     const svg = svgElement(outcome, options.inline)
@@ -60,7 +61,7 @@ export function drawOutcome(
     }
   }
   const message = outcome.ok ? '' : outcome.message
-  if (!dom.querySelector('svg')) drawSource(dom, options.source)
+  if (!options.typing || !dom.querySelector('svg')) drawSource(dom, options.source)
   dom.classList.add(!outcome.ok && outcome.reason === 'unavailable' ? 'unavailable' : 'invalid')
   if (message) dom.title = message
 }

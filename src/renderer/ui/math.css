@@ -83,6 +83,12 @@
   font-family: var(--font-mono);
   font-size: 0.88em;
 }
+/* A formula that does not compile and is not being typed in: its source, in the colour of what is
+ * wrong. */
+.cm-math-widget.invalid:not(.active) .cm-math-source,
+.cm-math-widget:not(.active) .cm-math-drawing.invalid .cm-math-source {
+  color: var(--color-danger);
+}
 .cm-math-empty {
   display: inline-block;
   padding: 0 var(--sp-4);

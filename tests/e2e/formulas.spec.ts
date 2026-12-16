@@ -116,8 +116,18 @@ test('a formula that does not compile keeps its last drawing and says why', asyn
     await expect(widgets(page).nth(0).locator('svg')).toHaveCount(1) // the last good drawing
     await expect.poll(read).toContain('$foo(x)$')
 
+    // Left as it is, it shows what it says, marked: the old drawing would hide that it is broken.
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(widgets(page).nth(0).locator('svg')).toHaveCount(0)
+    await expect(widgets(page).nth(0)).toHaveText('foo(x)')
+    await expect(widgets(page).nth(0)).toHaveClass(/invalid/)
+    await expect(widgets(page).nth(0)).toHaveAttribute('title', /unknown variable/)
+
+    await widgets(page).nth(0).click()
     await sourceField(page).fill('y^2')
     await expect(widgets(page).nth(0)).not.toHaveClass(/invalid/)
+    await expect(widgets(page).nth(0).locator('svg')).toHaveCount(1)
   } finally {
     await app.close()
   }

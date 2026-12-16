@@ -23,6 +23,7 @@ function refresh(
   formula: Formula,
   config: MathConfig,
   delay: number,
+  typing: boolean,
 ): void {
   const key = `${formula.display}\u0000${formula.source}`
   const inline = root.dataset['block'] !== 'true'
@@ -32,7 +33,7 @@ function refresh(
   if (formula.source === '') return drawEmpty(drawing, config.labels.empty)
   const { service } = config
   if (!service) return drawSource(drawing, formula.source)
-  const options = { source: formula.source, inline }
+  const options = { source: formula.source, inline, typing }
   const known = service.peek(formula.source, formula.display)
   if (known) {
     drawOutcome(drawing, known, options)
@@ -156,7 +157,7 @@ export class MathWidget extends WidgetType {
     // so ask where it is now.
     drawing.addEventListener('mousedown', (event) => event.preventDefault())
     drawing.addEventListener('click', () => openMath(view, view.posAtDOM(root)))
-    refresh(root, drawing, view, this.formula, this.config, 0)
+    refresh(root, drawing, view, this.formula, this.config, 0, this.active)
     this.syncEditing(root, view)
     return root
   }
@@ -174,7 +175,7 @@ export class MathWidget extends WidgetType {
       drawing.classList.toggle('unavailable', unavailable)
     } else dom.className += (invalid ? ' invalid' : '') + (unavailable ? ' unavailable' : '')
     if (this.block) this.syncNumber(dom)
-    refresh(dom, drawing, view, this.formula, this.config, TYPING_PAUSE_MS)
+    refresh(dom, drawing, view, this.formula, this.config, TYPING_PAUSE_MS, this.active)
     this.syncEditing(dom, view)
     return true
   }
