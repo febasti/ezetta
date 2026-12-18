@@ -164,7 +164,7 @@
   }
   .version {
     margin-right: auto;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
 </style>

@@ -137,7 +137,7 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -151,6 +151,6 @@
   }
   .loading {
     padding: var(--sp-4) var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
 </style>

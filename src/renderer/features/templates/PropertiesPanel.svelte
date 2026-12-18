@@ -1148,7 +1148,7 @@
     white-space: nowrap;
   }
   .tag.unset {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font-weight: 400;
   }
   /* The space between two parts in a picture: a span mark, the value, its name. */
@@ -1310,7 +1310,7 @@
   }
   .option-head {
     padding-top: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .offer {

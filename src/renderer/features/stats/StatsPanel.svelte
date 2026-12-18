@@ -185,7 +185,7 @@
   }
   .note {
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   h4 {
@@ -243,7 +243,7 @@
     color: var(--color-label-secondary);
   }
   .n {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font-variant-numeric: tabular-nums;
   }
 </style>

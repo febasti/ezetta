@@ -360,12 +360,12 @@
 .cm-cite-results kbd,
 .cm-ref-results .where {
   flex: none;
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
   font: var(--type-caption);
 }
 .cm-cite-results li.none,
 .cm-ref-results li.none {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
 }
 /* "Beleg fehlt" stays at the top while the list scrolls. */
 .cm-cite-results li.missing {
@@ -409,7 +409,7 @@
   font: var(--type-caption);
 }
 .cm-cite-hint {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
 }
 .cm-cite-member-row {
   display: flex;

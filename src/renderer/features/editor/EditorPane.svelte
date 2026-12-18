@@ -149,6 +149,6 @@
     flex: 1;
     align-items: center;
     justify-content: center;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
 </style>

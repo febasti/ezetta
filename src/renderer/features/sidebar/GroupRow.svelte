@@ -6,7 +6,6 @@
   import { i18n } from '../../i18n/i18n.svelte'
   import { clearDrag, drag, dropPosition, dropTarget } from '../../lib/dnd.svelte'
   import { openContextMenu } from '../../lib/menu.svelte'
-  import { rowNavigation } from '../../lib/rowNav'
   import { ui } from '../../lib/ui.svelte'
   import Icon from '../../ui/Icon.svelte'
   import FolderIcon from '../../ui/FolderIcon.svelte'
@@ -143,7 +142,6 @@
     openContextMenu(e, menuItems())
   }}
   onkeydown={(e) => {
-    rowNavigation(e)
     if (e.key === 'Enter') project.selectGroup(node.path)
     else if (e.key === 'F2' && !isRoot) project.renaming = node.path
     else if ((e.key === 'Delete' || e.key === 'Backspace') && !isRoot)

@@ -103,7 +103,7 @@ const flowTheme = EditorView.theme({
   '.cm-sheet-heading-title': { fontWeight: '600', marginRight: 'auto' },
   '.cm-sheet-heading-title:empty': { display: 'none' },
   '.cm-sheet-heading-meta': {
-    color: 'var(--color-label-tertiary)',
+    color: 'var(--color-label-secondary)',
     fontVariantNumeric: 'tabular-nums',
   },
   '.cm-content': { cursor: 'text' },

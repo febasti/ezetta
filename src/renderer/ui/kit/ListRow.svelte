@@ -119,7 +119,7 @@
     font: var(--type-emphasis);
   }
   .muted {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .row:focus-visible {
     outline: none;
@@ -153,7 +153,7 @@
     flex: none;
     align-items: center;
     gap: var(--sp-4);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
     font-variant-numeric: tabular-nums;
   }

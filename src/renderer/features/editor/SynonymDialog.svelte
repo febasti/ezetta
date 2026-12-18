@@ -104,7 +104,7 @@
   }
   .replaces {
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .results {
@@ -122,7 +122,7 @@
     gap: var(--sp-4);
   }
   .hint {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
 </style>

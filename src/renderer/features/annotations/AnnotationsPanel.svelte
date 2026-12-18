@@ -161,7 +161,7 @@
     min-width: 0;
     margin: 0;
     overflow: hidden;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -191,6 +191,6 @@
     white-space: nowrap;
   }
   .words.blank {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
 </style>

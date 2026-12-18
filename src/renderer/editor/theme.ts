@@ -76,7 +76,7 @@ export const writingTheme = EditorView.theme({
     padding: 'var(--sp-8) var(--sp-8) var(--sp-4)',
     border: '0',
     opacity: '1',
-    color: 'var(--color-label-tertiary)',
+    color: 'var(--color-label-secondary)',
     font: 'var(--type-caption)',
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > completion-section:first-child': {
@@ -89,7 +89,7 @@ export const writingTheme = EditorView.theme({
   '.cm-completionLabel': { font: 'var(--type-emphasis)' },
   '.cm-completionDetail': {
     marginLeft: 'auto',
-    color: 'var(--color-label-tertiary)',
+    color: 'var(--color-label-secondary)',
     font: 'var(--type-caption)',
     fontStyle: 'normal',
   },

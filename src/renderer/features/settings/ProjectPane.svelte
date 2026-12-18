@@ -227,7 +227,7 @@
     padding-top: var(--sp-16);
   }
   .none {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-body);
   }
   /* The files as a list under hairlines: each a row with what it holds and what can be done. */
@@ -296,7 +296,7 @@
     white-space: nowrap;
   }
   .path.none-yet {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .path.problem,
   .state.problem {

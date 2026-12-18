@@ -415,7 +415,7 @@
   h3 {
     margin: var(--sp-12) 0 var(--sp-4);
     padding: 0 var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .versions h3:first-child {
@@ -457,7 +457,7 @@
     list-style: none;
   }
   .time {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font-variant-numeric: tabular-nums;
   }
   .what {
@@ -477,7 +477,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .detail {
     display: flex;
@@ -499,7 +499,7 @@
   }
   .hint {
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .all {
@@ -559,6 +559,6 @@
     gap: var(--sp-12);
   }
   .material {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
 </style>

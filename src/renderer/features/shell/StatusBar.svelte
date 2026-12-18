@@ -265,7 +265,7 @@
   }
   .save {
     padding-left: var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .save.error {
     color: var(--color-danger);

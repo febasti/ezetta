@@ -178,7 +178,7 @@
     font-family: var(--font-mono);
   }
   .material {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .detail {
     display: flex;
@@ -207,7 +207,7 @@
   .hint {
     flex: none;
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .actions {

@@ -5,7 +5,9 @@
 //   - no colour is written as a value (hex, rgb, hsl, oklch): colours are the foundation's roles,
 //     and only ui/foundation.css spells them out;
 //   - padding, margin and gap in pixels are on the spacing scale (or 1 and 2 px for hairline
-//     corrections); anything else uses the scale's tokens.
+//     corrections); anything else uses the scale's tokens;
+//   - in every theme the colours of words to be read have a contrast of 4.5:1 on the grounds they
+//     stand on (the third label colour is not one of them: it is for placeholders and symbols).
 //
 // It reads the <style> of every Svelte file and every CSS file under src/renderer. Run by
 // `npm run check`.
@@ -61,6 +63,35 @@ for (const path of files(ROOT)) {
       if (!SPACING.has(value.replace(/^-/, '')))
         report(m.index, `${value} is not on the spacing scale (--sp-4 … --sp-32)`)
   }
+}
+
+/** The colours words are written in, and the grounds they must be readable on. */
+const READABLE = {
+  '--color-label': ['--color-window', '--color-sidebar', '--color-panel'],
+  '--color-label-secondary': ['--color-window', '--color-sidebar', '--color-panel'],
+  '--color-warning': ['--color-window', '--color-sidebar'],
+}
+const luminance = (hex) =>
+  [1, 3, 5]
+    .map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+const contrast = (a, b) => {
+  const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+  return (light + 0.05) / (dark + 0.05)
+}
+for (const theme of readFileSync(FOUNDATION, 'utf8').split(/(?=:root)/)) {
+  const colours = Object.fromEntries(
+    [...theme.matchAll(/(--color-[\w-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]),
+  )
+  if (!colours['--color-window']) continue
+  const name = theme.match(/data-theme='(\w+)'/)?.[1] ?? 'light'
+  for (const [text, grounds] of Object.entries(READABLE))
+    for (const ground of grounds) {
+      const ratio = contrast(colours[text], colours[ground])
+      if (ratio < 4.5)
+        problems.push(`${name}: ${text} on ${ground} is ${ratio.toFixed(2)}:1, less than 4.5:1`)
+    }
 }
 
 if (problems.length > 0) {

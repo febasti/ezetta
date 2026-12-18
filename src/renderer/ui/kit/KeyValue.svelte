@@ -28,7 +28,7 @@
   }
   .detail {
     margin-left: var(--sp-4);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
 </style>

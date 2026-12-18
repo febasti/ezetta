@@ -71,7 +71,7 @@
     flex: none;
     margin: 0 0 var(--sp-8);
     padding: 0 var(--sp-16);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .warn {

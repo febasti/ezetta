@@ -270,7 +270,7 @@
     overflow-y: auto;
   }
   .keys.none :global(.button) {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .keys {
     display: inline-flex;

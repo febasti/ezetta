@@ -342,7 +342,7 @@
   }
   .aside {
     flex: none;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .number {
@@ -370,7 +370,7 @@
   .more {
     margin: 0;
     padding: var(--sp-4) var(--sp-8) 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .status {

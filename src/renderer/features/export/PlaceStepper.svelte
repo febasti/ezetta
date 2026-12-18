@@ -29,7 +29,7 @@
       onclick={() => preview.step(element, -1)}
     />
     <!-- As wide as its longest words, so the arrows stay where they are from step to step. -->
-    <span class="count" class:none={total === 0}>
+    <span class="count">
       <span class="widest" aria-hidden="true">{position(total)}</span>
       <span
         class="shown"
@@ -64,9 +64,6 @@
     font: var(--type-caption);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-  .count.none {
-    color: var(--color-label-tertiary);
   }
   .count > span {
     grid-area: 1 / 1;

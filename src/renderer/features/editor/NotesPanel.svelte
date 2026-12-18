@@ -89,7 +89,7 @@
   h2 {
     margin: 0 0 var(--sp-4);
     padding: 0 var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .count {

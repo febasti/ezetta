@@ -79,7 +79,7 @@
 }
 .cm-math-source,
 .cm-math-checking {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
   font-family: var(--font-mono);
   font-size: 0.88em;
 }
@@ -128,7 +128,7 @@
   line-height: 1.5;
 }
 .cm-math-hint {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
   font: var(--type-caption);
 }
 
@@ -176,5 +176,5 @@
   content: '⎵';
 }
 .cm-math-problem-compiler {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
 }

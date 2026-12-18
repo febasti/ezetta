@@ -3,6 +3,7 @@
   import { i18n } from '../../i18n/i18n.svelte'
   import { openContextMenu, openDropdown } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
+  import { roving } from '../../lib/roving'
   import { toolbar } from '../../lib/toolbar.svelte'
   import { canBeNamed, isFixed, TOOLBAR_GROUPS } from '../../lib/toolbarLayout'
   import type { ToolbarGroup, ToolbarSide, ToolId } from '../../lib/toolbarLayout'
@@ -120,6 +121,7 @@
   tabindex="-1"
   aria-label={i18n.t('toolbar.label')}
   bind:this={bar}
+  use:roving={{ items: 'button', direction: 'horizontal' }}
   oncontextmenu={onContextmenu}
 >
   <div class="side left">{@render side('left')}</div>

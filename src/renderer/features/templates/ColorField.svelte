@@ -310,7 +310,7 @@
     border-color: var(--color-danger);
   }
   .chip.unset .name {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .name {
     overflow: hidden;

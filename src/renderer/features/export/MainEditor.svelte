@@ -5,6 +5,7 @@
   import type { DecorationSet } from '@codemirror/view'
   import { onMount } from 'svelte'
   import { overlayScrollbars } from '../../editor/overlayScrollbars'
+  import { cspNonceExtension } from '../../editor/theme'
   import { mainTokens } from './mainTokens'
 
   /**
@@ -97,6 +98,7 @@
           markedLines,
           coloured,
           overlayScrollbars,
+          ...cspNonceExtension(),
           theme,
           EditorView.updateListener.of((update) => {
             if (update.docChanged) onchange(update.state.doc.toString())

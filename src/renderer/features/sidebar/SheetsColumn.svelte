@@ -16,6 +16,7 @@
   import { project } from './project.svelte'
   import SheetRow from './SheetRow.svelte'
   import TiteleiList from './TiteleiList.svelte'
+  import { roving } from '../../lib/roving'
   import { scrollbar } from '../../ui/scrollbar'
 
   const group = $derived(project.currentGroup)
@@ -157,11 +158,15 @@
     <div
       class="rows"
       use:scrollbar
+      use:roving={{
+        items: '[data-row]',
+        direction: 'vertical',
+        chosen: ['[aria-current="true"]', '[aria-selected="true"]'],
+      }}
       role="listbox"
       tabindex="-1"
       aria-multiselectable="true"
       aria-label={i18n.t('sidebar.sheets')}
-      data-rows
       bind:this={rowsElement}
       ondragover={onDragOver}
       ondragleave={onDragLeave}
@@ -286,13 +291,13 @@
     padding: 0 var(--sp-4);
     border: 0;
     background: transparent;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
     text-align: left;
     cursor: default;
   }
   .heading:hover {
-    color: var(--color-label-secondary);
+    color: var(--color-label);
   }
   .heading:focus-visible {
     outline: none;

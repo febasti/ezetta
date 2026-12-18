@@ -162,7 +162,7 @@
   }
   .summary {
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .files {
@@ -171,7 +171,7 @@
     gap: var(--sp-4);
     min-width: 0;
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .files.problem {
@@ -234,7 +234,7 @@
     font: var(--type-emphasis);
   }
   .missing .unknown {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .count {

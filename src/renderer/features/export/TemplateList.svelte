@@ -2,6 +2,7 @@
   import { i18n } from '../../i18n/i18n.svelte'
   import { openContextMenu } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
+  import { roving } from '../../lib/roving'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import Section from '../../ui/kit/Section.svelte'
@@ -87,6 +88,7 @@
   <!-- The empty part of the list has a menu of its own: a template from a file. -->
   <div
     class="grid"
+    use:roving={{ items: '.card', direction: 'grid', chosen: ['[aria-current="true"]'] }}
     role="group"
     aria-label={i18n.t('templates.list')}
     oncontextmenu={(e) => e.target === e.currentTarget && openContextMenu(e, [loadItem()])}

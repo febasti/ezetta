@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, fileText, launchAt, TYPST } from './helpers'
+import { createSandbox, fileText, launch, launchAt, TYPST } from './helpers'
 import type { Sandbox } from './helpers'
 
 // A Typst template is compiled by the real Typst compiler (`brew install typst`).
@@ -251,6 +251,23 @@ test('the project is saved as a Typst folder, which a second saving renews witho
     expect(await readFile(join(target, 'main.typ'), 'utf8')).toBe(
       '#import "ezetta/project.typ": body\n#body\n',
     )
+  } finally {
+    await app.close()
+  }
+})
+
+test('the main file is drawn as a page of code also when no sheet was opened before', async () => {
+  const { app, page } = await launch(sandbox, { env: { EZETTA_TEST_TYPST_FOLDER: folder } })
+  try {
+    await expect(page.locator('.cm-editor')).toHaveCount(0)
+    await openDialog(page)
+    await addFolder(page)
+    await expect(mainField(page)).toContainText('#body')
+    // The numbers of the lines stand beside the text: without the editor's own styles above it.
+    const numbers = (await dialog(page).locator('.cm-gutters').boundingBox())!
+    const text = (await mainField(page).boundingBox())!
+    expect(numbers.x + numbers.width).toBeLessThanOrEqual(text.x + 1)
+    expect(Math.abs(numbers.y - text.y)).toBeLessThan(2)
   } finally {
     await app.close()
   }

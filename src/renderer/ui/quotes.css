@@ -78,7 +78,7 @@
 .cm-quote-source-add,
 .cm-quote-translation-add {
   background: none;
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
 }
 .cm-quote-source-add:hover,
 .cm-quote-translation-add:hover {

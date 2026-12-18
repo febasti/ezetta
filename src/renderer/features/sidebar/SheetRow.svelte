@@ -6,7 +6,6 @@
   import { formatNumber } from '../../lib/format'
   import { openContextMenu } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
-  import { rowNavigation } from '../../lib/rowNav'
   import { isMaterial, slotOf } from '@core/project/paths'
   import Icon from '../../ui/Icon.svelte'
   import { exporting } from '../export/export.svelte'
@@ -139,7 +138,6 @@
     openContextMenu(e, menuItems())
   }}
   onkeydown={(e) => {
-    rowNavigation(e)
     if (e.key === 'Enter') activate(e)
     else if ((e.key === 'Delete' || e.key === 'Backspace') && node.kind !== 'missing')
       void project.remove(targets)
@@ -222,14 +220,9 @@
   }
   /* The sheet that is in the editor stands on the selection's ground. The ring says which cards
      are chosen, and that need not be this one (a right click on another card, a sheet opened
-     from a list elsewhere). What is written small on it is one step darker, to be read there. */
+     from a list elsewhere). */
   .row.open {
     background: var(--color-selection);
-  }
-  .row.open .meta,
-  .row.open .role,
-  .row.open .empty {
-    color: var(--color-label-secondary);
   }
   .row.selected {
     border-color: var(--color-label-secondary);
@@ -295,7 +288,7 @@
     bottom: calc(-1 * var(--sp-4) - 1.5px);
   }
   .role {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .lines {
@@ -322,19 +315,19 @@
     font: var(--type-body);
   }
   .empty {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-body);
     font-style: italic;
   }
   .missing-name {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     text-decoration: line-through;
   }
   .meta {
     display: flex;
     align-items: center;
     gap: var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .status {

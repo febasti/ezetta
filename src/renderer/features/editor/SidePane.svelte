@@ -148,7 +148,7 @@
     white-space: nowrap;
   }
   .hint {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     white-space: nowrap;
   }
   .view {

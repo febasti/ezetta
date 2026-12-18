@@ -47,7 +47,7 @@
   }
   .where {
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   li.error .message {

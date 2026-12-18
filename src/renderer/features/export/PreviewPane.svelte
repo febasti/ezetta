@@ -626,13 +626,13 @@
     padding: 0 var(--sp-4);
   }
   .page-number {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
     font-variant-numeric: tabular-nums;
   }
   .none {
     margin: var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-body);
   }
   /* The pages lie on the panel's ground, as on a desk. A clear border as deep as the rounded corner
@@ -711,7 +711,7 @@
   }
   .empty {
     margin: var(--sp-24);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-body);
   }
   /* A preview that could not be made, and why: on the window's ground, to be read. */

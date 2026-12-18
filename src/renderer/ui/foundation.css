@@ -26,7 +26,8 @@
   --color-window: #ffffff; /* the writing area, dialogs, popovers */
   --color-sidebar: #faf9f6; /* the left sidebar */
   --color-panel: #f5f4ef; /* what stands apart: callouts, the preview's desk */
-  /* Text and icons */
+  /* Text and icons. The third label colour is too faint to be read (about 3:1): for placeholders,
+   * chevrons and symbols, and what is disabled. Text that says something takes the second. */
   --color-label: #1f1e1c;
   --color-label-secondary: #5f5d58;
   --color-label-tertiary: #908d86;
@@ -40,7 +41,7 @@
   --color-field-border: #d2cec4;
   --selection-strength: 16%; /* how much accent is in the selection's ground */
   --color-danger: #c9473b;
-  --color-warning: #b9821a;
+  --color-warning: #936510;
   --color-success: #3f9a56;
   --color-mark: #f8e9a8; /* the ground of what is marked to check later */
   --color-danger-ground: #f8dcd8; /* the ground of what must still be dealt with */
@@ -123,7 +124,7 @@
   --color-field-border: #cfc1a3;
   --selection-strength: 18%;
   --color-danger: #b04a38;
-  --color-warning: #a8731b;
+  --color-warning: #8f620f;
   --color-success: #55803f;
   --color-mark: #efd98f;
   --color-danger-ground: #efd2c6;
@@ -146,7 +147,7 @@
     var(--color-accent) var(--selection-strength),
     var(--color-window)
   );
-  --color-focus: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  --color-focus: color-mix(in srgb, var(--color-accent) 80%, transparent);
   /* The app's own scrollbar (ui/scrollbar.ts): the thumb, and the thumb under the pointer. */
   --color-scrollbar: color-mix(in srgb, var(--color-label) 32%, transparent);
   --color-scrollbar-active: color-mix(in srgb, var(--color-label) 50%, transparent);

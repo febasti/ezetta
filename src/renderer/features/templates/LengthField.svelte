@@ -166,7 +166,7 @@
     min-width: 0;
     padding-left: var(--sp-4);
     overflow: hidden;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-body);
     white-space: nowrap;
     pointer-events: none;

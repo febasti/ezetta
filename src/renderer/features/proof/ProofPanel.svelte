@@ -333,7 +333,7 @@
   .picky .hint {
     margin: 0;
     padding-left: calc(var(--sp-16) + var(--sp-4) + 2px);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   /* The count and the steps through the list: under a hairline, apart from the settings. */
@@ -347,7 +347,7 @@
   }
   .position {
     flex: 1;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
     font-variant-numeric: tabular-nums;
   }
@@ -405,7 +405,7 @@
     text-decoration-color: var(--color-label-tertiary);
   }
   .note {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .detail {

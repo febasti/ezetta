@@ -174,7 +174,7 @@
   border: 1px dashed var(--color-field-border);
   border-radius: var(--r-md);
   background: var(--color-panel);
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
   font: var(--type-caption);
   text-align: center;
   cursor: default;
@@ -290,7 +290,7 @@
   border: 1px dashed var(--color-field-border);
   border-radius: var(--r-md);
   background: var(--color-panel);
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
   font: var(--type-body);
   cursor: default;
 }
@@ -315,5 +315,5 @@
   color: var(--color-label-tertiary);
 }
 .cm-figure-source {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
 }

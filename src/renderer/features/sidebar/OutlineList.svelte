@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { OutlineEntry } from '@core/typst/outline'
   import { i18n } from '../../i18n/i18n.svelte'
+  import { roving } from '../../lib/roving'
   import Icon from '../../ui/Icon.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
 
@@ -33,7 +34,11 @@
       : i18n.t('outline.skipped', { from: entry.skippedFrom ?? 0, to: entry.level })
 </script>
 
-<ul class="outline">
+<!-- Tab comes to the first heading of the open sheet. -->
+<ul
+  class="outline"
+  use:roving={{ items: '[data-row]', direction: 'vertical', chosen: ['[data-current]'] }}
+>
   {#each entries as entry, i (`${entry.path}:${entry.at}:${i}`)}
     <!-- A sheet's label, where its headings begin; left out when it only repeats the first heading. -->
     {#if (i === 0 || entries[i - 1]!.path !== entry.path) && (sheetLabel(entry.path) !== entry.title || !entry.inExport)}
@@ -51,6 +56,8 @@
         role="button"
         tabindex={0}
         aria-selected={undefined}
+        data-row
+        data-current={entry.path === current ? '' : undefined}
         depth={Math.max(1, entry.level) - 1}
         strong={entry.level === 1}
         muted={!entry.inExport}
@@ -95,14 +102,14 @@
     gap: var(--sp-4);
     margin: var(--sp-12) 0 var(--sp-4);
     padding: 0 var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .sheet:first-child {
     margin-top: 0;
   }
   .sheet.current {
-    color: var(--color-label-secondary);
+    color: var(--color-label);
   }
   .name {
     overflow: hidden;
@@ -114,7 +121,7 @@
   }
   .number {
     flex: none;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font-variant-numeric: tabular-nums;
   }
   .title {

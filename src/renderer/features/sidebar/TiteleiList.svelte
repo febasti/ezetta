@@ -7,6 +7,7 @@
   import { groupMenuItems } from './groupMenu'
   import { project } from './project.svelte'
   import SheetRow from './SheetRow.svelte'
+  import { roving } from '../../lib/roving'
   import { scrollbar } from '../../ui/scrollbar'
 
   const titelei = $derived(project.titelei)
@@ -36,18 +37,28 @@
       </button>
     {/if}
   </header>
-  <div class="rows" use:scrollbar>
+  <div
+    class="rows"
+    use:scrollbar
+    use:roving={{
+      items: '[data-row]',
+      direction: 'vertical',
+      chosen: ['[aria-current="true"]', '[aria-selected="true"]'],
+    }}
+  >
     <!-- The title page fields: a card like a sheet's, with the title and the authors for its text. -->
     <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a card of the sidebar that opens the form of the title page fields -->
     <button
       class="card"
       class:selected={detailsOpen}
       aria-pressed={detailsOpen}
+      aria-current={detailsOpen ? 'true' : undefined}
+      data-row
       onclick={() => void project.showTitelei()}
     >
       <span class="label">{i18n.t('titelei.details')}</span>
       <span class="title">{project.snapshot?.title}</span>
-      <span class="authors" class:empty={names === ''}>{names || i18n.t('titelei.noAuthors')}</span>
+      <span class="authors">{names || i18n.t('titelei.noAuthors')}</span>
     </button>
     <h3 class="heading">{i18n.t('titelei.texts')}</h3>
     {#each TITELEI_SLOTS as slot (slot)}
@@ -58,6 +69,7 @@
         <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- an empty slot of the Titelei: a dashed row that makes its sheet -->
         <button
           class="slot"
+          data-row
           aria-label={i18n.t('titelei.addText', { name: i18n.t(`titelei.slot.${slot}`) })}
           onclick={() => void project.createSlot(slot)}
         >
@@ -157,7 +169,7 @@
       0 0 0 3px var(--color-focus);
   }
   .label {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .title {
@@ -169,13 +181,10 @@
     font: var(--type-caption);
     overflow-wrap: anywhere;
   }
-  .authors.empty {
-    color: var(--color-label-tertiary);
-  }
   .heading {
     margin: var(--sp-12) 0 var(--sp-4);
     padding: 0 var(--sp-4);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   /* A slot without a sheet yet: a dashed row, the way a scrapsheet is drawn dashed. */
@@ -190,11 +199,11 @@
     border: 1px dashed var(--color-field-border);
     border-radius: var(--r-md);
     background: transparent;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-body);
     cursor: default;
   }
   .slot:hover {
-    color: var(--color-label-secondary);
+    color: var(--color-label);
   }
 </style>

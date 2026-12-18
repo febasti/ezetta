@@ -41,7 +41,7 @@
   }
   .chip[aria-pressed='false'] {
     background: transparent;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     box-shadow: inset 0 0 0 1px var(--color-separator);
   }
   .chip[aria-pressed='false'] .dot {

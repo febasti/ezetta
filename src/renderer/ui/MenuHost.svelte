@@ -26,6 +26,8 @@
   )
   /** With a symbol on any item every label starts after the symbols' column. */
   const symbols = $derived(items.some((item) => item.icon !== undefined))
+  /** The menu is called what the control that opened it is called. */
+  const name = $derived(menuState.current?.opener?.getAttribute('aria-label') ?? undefined)
 
   $effect(() => {
     const current = menuState.current
@@ -108,7 +110,8 @@
           : (actionable[(at - 1 + actionable.length) % actionable.length] ?? active)
     else if (event.key === 'Enter' || event.key === ' ') choose(active)
     else if (event.key === 'ArrowRight' && items[active]?.sizes) choose(active)
-    else if (event.key === 'Escape') closeMenu()
+    // Tab leaves a menu, as it leaves the system's.
+    else if (event.key === 'Escape' || event.key === 'Tab') closeMenu()
     else return
     event.preventDefault()
     event.stopPropagation()
@@ -130,6 +133,8 @@
     class="menu"
     role="menu"
     tabindex="-1"
+    aria-label={name}
+    aria-activedescendant={active === -1 ? undefined : `app-menu-item-${active}`}
     style:left="{position.left}px"
     style:top="{position.top}px"
     onkeydown={onKeydown}
@@ -157,6 +162,8 @@
             class="item"
             class:active={active === i}
             class:danger={item.danger}
+            id="app-menu-item-{i}"
+            tabindex="-1"
             data-item={i}
             role={item.toggle ? 'menuitemcheckbox' : 'menuitem'}
             aria-label={item.label}
@@ -277,7 +284,7 @@
   .keys {
     flex: none;
     margin-left: var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-body);
     white-space: nowrap;
   }
@@ -349,7 +356,7 @@
   }
   .heading {
     padding: var(--sp-8) var(--sp-8) var(--sp-4);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   /* The head of a menu: what it is about, in a line or two, and how far it is. */

@@ -420,7 +420,7 @@
   h3 {
     margin: var(--sp-16) 0 var(--sp-4);
     padding: 0 var(--sp-8);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   /* The template at the top of the list: a small picture of it before its name. */

@@ -248,7 +248,7 @@
     opacity: 0.45;
   }
   .menu.unset .name {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
   }
   .name {
     overflow: hidden;
@@ -301,7 +301,7 @@
     white-space: nowrap;
   }
   .variants {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
 </style>

@@ -10,6 +10,7 @@
   import GroupRow from './GroupRow.svelte'
   import { project } from './project.svelte'
   import { projectMenuItems } from './projectMenu'
+  import { roving } from '../../lib/roving'
   import { scrollbar } from '../../ui/scrollbar'
 
   let overMaterial = $state(false)
@@ -58,7 +59,13 @@
       onclick={() => void project.createGroup()}
     />
   </header>
-  <div class="rows" use:scrollbar role="tree" aria-label={i18n.t('sidebar.groups')} data-rows>
+  <div
+    class="rows"
+    use:scrollbar
+    use:roving={{ items: '[data-row]', direction: 'vertical', chosen: ['[aria-selected="true"]'] }}
+    role="tree"
+    aria-label={i18n.t('sidebar.groups')}
+  >
     <!-- The Titelei: the title page fields and the texts before the document, a place of its own above the groups. Its icon and name stand where the root's folder and name do. -->
     <ListRow
       title={i18n.t('titelei.title')}
@@ -196,7 +203,7 @@
     padding: var(--sp-12) var(--sp-8);
     border: 1px dashed var(--color-field-border);
     border-radius: var(--r-md);
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
     text-align: center;
   }
@@ -217,7 +224,7 @@
   }
   .outside h3 {
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .rows {

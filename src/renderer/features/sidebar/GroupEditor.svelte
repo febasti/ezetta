@@ -212,7 +212,7 @@
     gap: var(--sp-4);
   }
   .heading {
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   /* Eight to a row, sharing the width beside the scrollbar. */
@@ -246,7 +246,7 @@
   }
   .none {
     margin: 0;
-    color: var(--color-label-tertiary);
+    color: var(--color-label-secondary);
     font: var(--type-caption);
   }
 </style>

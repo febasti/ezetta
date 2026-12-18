@@ -32,7 +32,7 @@
     ['panel', 'Callouts, preview desk'],
     ['label', 'Text, icons'],
     ['label-secondary', 'Secondary text'],
-    ['label-tertiary', 'Hints, counts'],
+    ['label-tertiary', 'Placeholders, symbols'],
     ['separator', 'Hairlines'],
     ['control', 'Button and track fill'],
     ['field-border', 'Field border'],

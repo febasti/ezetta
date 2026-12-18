@@ -132,7 +132,7 @@ export const markupTheme = EditorView.theme({
   '.cm-line.cm-heading-3': { fontSize: '1.12em', lineHeight: '1.4', paddingTop: '0.4em' },
   '.cm-line.cm-heading-4, .cm-line.cm-heading-5, .cm-line.cm-heading-6': { fontStyle: 'italic' },
   '.cm-highlight': { backgroundColor: 'var(--color-mark)', borderRadius: 'var(--r-sm)' },
-  '.cm-comment': { color: 'var(--color-label-tertiary)', fontStyle: 'italic' },
+  '.cm-comment': { color: 'var(--color-label-secondary)', fontStyle: 'italic' },
   // The ground of a `//` line is drawn by a box behind it, so it can reach past the line without
   // changing its height: half the paragraph gap above and below (the line's own gap above it is the
   // whole gap), and 20px beyond the text on both sides. Lines of comments one after another meet.
@@ -170,7 +170,7 @@ export const markupTheme = EditorView.theme({
   },
   '.cm-link': { color: 'var(--color-accent)', textDecoration: 'underline' },
   '.cm-func': { color: 'var(--color-accent)' },
-  '.cm-args': { color: 'var(--color-label-tertiary)' },
+  '.cm-args': { color: 'var(--color-label-secondary)' },
   '.cm-label, .cm-ref': { color: 'var(--color-accent)' },
   '.cm-math': { color: 'var(--color-label-secondary)' },
   '.cm-code': {
@@ -267,7 +267,7 @@ export const markupTheme = EditorView.theme({
     float: 'right',
     marginLeft: 'var(--sp-8)',
     font: 'var(--type-caption)',
-    color: 'var(--color-label-tertiary)',
+    color: 'var(--color-label-secondary)',
   },
   // An epigraph (motto): set apart, right-aligned and italic, with no rule beside it.
   '.cm-line.cm-epigraph': {

@@ -22,7 +22,7 @@
   box-shadow: 0 0 0 2px var(--color-accent);
 }
 .cm-footnote-source {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
 }
 
 /* The margin column: cards are absolutely placed inside the editor's scroller. A note is part of
@@ -159,7 +159,7 @@
   gap: var(--sp-4);
 }
 .cm-note-editor-title {
-  color: var(--color-label-tertiary);
+  color: var(--color-label-secondary);
   font: var(--type-caption);
 }
 
