@@ -32,7 +32,6 @@ export interface Built {
 
 /** Syntax that is only given a class, by the name of its node. */
 const STYLED = new Map([
-  ['HeadingMark', 'cm-marker'],
   ['EmphasisMark', 'cm-marker'],
   ['StrongMark', 'cm-marker'],
   ['Emphasis', 'cm-emphasis'],
@@ -89,6 +88,9 @@ export function build(state: EditorState): Built {
       switch (ref.name) {
         case 'Heading':
           text.heading(node)
+          break
+        case 'HeadingMark':
+          text.headingMark(node)
           break
         case 'Highlight':
           text.highlight(node)

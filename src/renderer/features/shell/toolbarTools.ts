@@ -36,6 +36,8 @@ export interface Tool {
   /** The tooltip. */
   title: string
   pressed?: boolean
+  /** It shows or hides a part of the window: its state is drawn without the accent. */
+  shows?: boolean
   disabled?: boolean
   shortcut?: Shortcut | undefined
   /** The entries of a tool that opens a menu. */
@@ -106,6 +108,7 @@ export function toolFor(id: ToolId): Tool {
         label: i18n.t('sidebar.groups'),
         title: i18n.t('toolbar.groupsTitle'),
         pressed: ui.groupsVisible && !ui.outlineVisible,
+        shows: true,
         run: () => setGroupsVisible(ui.outlineVisible || !ui.groupsVisible),
       }
     case 'sheets':
@@ -114,12 +117,14 @@ export function toolFor(id: ToolId): Tool {
         label: i18n.t('sidebar.sheets'),
         title: i18n.t('toolbar.sheetsTitle'),
         pressed: ui.sheetsVisible && !ui.outlineVisible,
+        shows: true,
         run: () => setSheetsVisible(ui.outlineVisible || !ui.sheetsVisible),
       }
     case 'outline':
       return {
         ...app('toggleOutline', 'list-tree', i18n.t('toolbar.outline')),
         pressed: ui.outlineVisible,
+        shows: true,
         run: () => setOutlineVisible(!ui.outlineVisible),
       }
     case 'undo':
@@ -336,12 +341,14 @@ export function toolFor(id: ToolId): Tool {
       return {
         ...app('proofShow', 'spellcheck', i18n.t('toolbar.proof')),
         pressed: proofActive(),
+        shows: true,
         run: () => (proofActive() ? setRightSidebarVisible(false) : showRightTab('proof')),
       }
     case 'search':
       return {
         ...app('findReplace', 'search', i18n.t('toolbar.search')),
         pressed: canEdit() && search.open,
+        shows: true,
         disabled: !canEdit(),
         run: () => (search.open ? search.close() : search.show(true)),
       }
@@ -364,6 +371,7 @@ export function toolFor(id: ToolId): Tool {
         label: i18n.t('toolbar.sidebar'),
         title: i18n.t('cmd.sidebar'),
         pressed: rightSidebarShown(),
+        shows: true,
         run: toggleRightSidebar,
       }
   }

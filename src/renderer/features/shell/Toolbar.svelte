@@ -100,6 +100,7 @@
             showLabel={toolbar.named(id) && !compact}
             menu={tool.menu !== undefined || tool.opens === true}
             disabled={tool.disabled === true}
+            shows={tool.shows === true}
             {...tool.pressed === undefined ? {} : { pressed: tool.pressed }}
             onclick={(event) => {
               const button = event.currentTarget as HTMLElement

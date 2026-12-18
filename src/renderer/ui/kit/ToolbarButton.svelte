@@ -4,7 +4,9 @@
 
   /**
    * A tool in a bar (the toolbar, the status bar): an icon, or a short text, or both; no fill until
-   * hovered, the selection's ground when a toggle is on, a small chevron when it opens a menu. It
+   * hovered, the selection's ground when a toggle is on, a small chevron when it opens a menu. A toggle
+   * that shows a part of the window (`shows`: a column, a sidebar, the search) has a quiet fill of its
+   * own while that part is there: the accent is for what is chosen and for the format at the caret. It
    * keeps the focus where it was (the text), so a tool acts on the selection. `md` is the toolbar's
    * size, `sm` the status bar's; `tone` colours a state that needs the writer's attention.
    */
@@ -17,6 +19,8 @@
     title?: string
     showLabel?: boolean
     pressed?: boolean
+    /** The toggle shows a part of the window: its state is drawn without the accent. */
+    shows?: boolean
     menu?: boolean
     disabled?: boolean
     size?: 'sm' | 'md'
@@ -29,6 +33,7 @@
     title,
     showLabel = false,
     pressed,
+    shows = false,
     menu = false,
     disabled = false,
     size = 'md',
@@ -42,6 +47,7 @@
 <button
   class="tool {size} {tone}"
   class:text
+  class:shows
   class:icon-only={!text}
   type="button"
   aria-label={label}
@@ -106,6 +112,13 @@
   .tool[aria-pressed='true'] {
     background: var(--color-selection);
     color: var(--color-accent);
+  }
+  .tool.shows[aria-pressed='true'] {
+    background: var(--color-control);
+    color: var(--color-label);
+  }
+  .tool.shows[aria-pressed='true']:hover {
+    background: var(--color-control-hover);
   }
   .tool:focus-visible {
     outline: none;

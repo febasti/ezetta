@@ -82,7 +82,8 @@
     flex: none;
     max-height: 30vh;
     overflow-y: auto;
-    padding: var(--sp-8) var(--inset-pane) var(--sp-12);
+    /* Its words start on the edge of the text above, which leaves room for the signs of a heading. */
+    padding: var(--sp-8) var(--sp-24) var(--sp-12);
     border-top: 1px solid var(--color-separator);
     background: var(--color-window);
   }

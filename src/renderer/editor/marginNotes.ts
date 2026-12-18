@@ -34,11 +34,14 @@ import { icon } from './icons'
 const EDGE = 12
 const CARD_WIDTH = 240
 const GAP = 24
-/** The widest the text column gets: the writer's `--measure-writing`. */
+/** The widest the text column gets: the writer's `--measure-writing`, and the room at its sides for
+ * the signs of a heading (`theme.ts`). */
 const DEFAULT_MAX_TEXT = 760
+const HANG = 16
 const maxText = (): number =>
-  parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--measure-writing')) ||
-  DEFAULT_MAX_TEXT
+  HANG +
+  (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--measure-writing')) ||
+    DEFAULT_MAX_TEXT)
 const MIN_TEXT = 440
 const MIN_ROOM = MIN_TEXT + GAP + CARD_WIDTH + 2 * EDGE
 /** Once the margin is shown it stays until the room is this much below the minimum, so a scrollbar

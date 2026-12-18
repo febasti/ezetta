@@ -22,6 +22,11 @@
   /** A sheet that is excluded from the export itself is a scrapsheet in its place: no status. */
   const scratch = $derived(node.kind === 'sheet' && !node.export)
   const isOpen = $derived(node.kind === 'sheet' && editor.path === node.path)
+  /**
+   * The ring of a chosen card. The sheet in the editor stands on the selection's ground already, so
+   * it has none while it is the only one chosen: the ring is for several, or for another one.
+   */
+  const ringed = $derived(selected && !(isOpen && project.selection.length === 1))
   const marked = $derived(dropTarget.path === node.path ? dropTarget.position : null)
   /** Being dragged: drawn paler while the drag lasts. */
   const dragged = $derived(drag.dimmed && drag.paths.includes(node.path))
@@ -117,7 +122,7 @@
 
 <div
   class="row"
-  class:selected
+  class:ringed
   class:open={isOpen}
   class:dragged
   class:missing={node.kind === 'missing'}
@@ -202,8 +207,9 @@
 
 <style>
   /* A sheet is a small card on the sidebar's ground: the first
-     lines on top, its status and word count under them. The chosen ones have a neutral ring, the
-     one in the editor the selection's ground. Made of the foundation's values only. */
+     lines on top, its status and word count under them. The one in the editor stands on the
+     selection's ground; chosen ones have a neutral ring, unless the one in the editor is the only
+     one chosen. Made of the foundation's values only. */
   .row {
     position: relative;
     display: flex;
@@ -218,13 +224,12 @@
     cursor: default;
     user-select: none;
   }
-  /* The sheet that is in the editor stands on the selection's ground. The ring says which cards
-     are chosen, and that need not be this one (a right click on another card, a sheet opened
-     from a list elsewhere). */
+  /* The sheet that is in the editor stands on the selection's ground. The ring says which other cards
+     are chosen (a right click on another card, several chosen at once). */
   .row.open {
     background: var(--color-selection);
   }
-  .row.selected {
+  .row.ringed {
     border-color: var(--color-label-secondary);
     box-shadow: inset 0 0 0 1px var(--color-label-secondary);
   }
@@ -232,7 +237,7 @@
     outline: none;
     box-shadow: 0 0 0 3px var(--color-focus);
   }
-  .row.selected:focus-visible {
+  .row.ringed:focus-visible {
     box-shadow:
       inset 0 0 0 1px var(--color-label-secondary),
       0 0 0 3px var(--color-focus);
@@ -259,9 +264,9 @@
     background: transparent;
   }
   /* The ring of a chosen or an inside row is a solid line: next to a dashed edge both would show. */
-  .row.scratch.selected,
+  .row.scratch.ringed,
   .row.scratch.inside,
-  .row.missing.selected,
+  .row.missing.ringed,
   .row.missing.inside {
     border-style: solid;
   }

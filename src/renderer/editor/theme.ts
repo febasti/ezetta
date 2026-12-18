@@ -12,13 +12,32 @@ export const writingTheme = EditorView.theme({
     overflow: 'auto',
   },
   '.cm-content': {
-    maxWidth: 'var(--measure-writing)',
+    maxWidth: 'calc(var(--measure-writing) + var(--sp-16))',
     boxSizing: 'border-box',
     margin: '0 auto',
-    padding: 'var(--sp-32) var(--sp-24) 30vh',
+    // At the left the signs of a heading hang; the right has the same room, so the text is centred.
+    padding: 'var(--sp-32) var(--sp-32) 30vh',
     caretColor: 'var(--color-label)',
   },
   '.cm-line': { padding: '0' },
+  // The signs of a heading (`=`, `==`), with the space behind them, take no room in the line: they
+  // hang in the margin, all at one small size, and end where the words begin. A level's width is
+  // what its signs need in the widest of the writing faces.
+  '.cm-heading-sign': {
+    display: 'inline-block',
+    boxSizing: 'border-box',
+    width: 'calc(var(--sign-width) + 2px)',
+    marginLeft: 'calc(-1 * var(--sign-width) - 2px)',
+    paddingRight: '2px',
+    fontSize: 'min(calc(var(--text-writing) * 0.74), 13px)',
+    verticalAlign: '0.12em',
+    textAlign: 'right',
+    whiteSpace: 'pre',
+  },
+  '.cm-heading-sign-1': { '--sign-width': '1.2em' },
+  '.cm-heading-sign-2': { '--sign-width': '1.8em' },
+  '.cm-heading-sign-3': { '--sign-width': '2.4em' },
+  '.cm-heading-sign-4': { '--sign-width': '3em' },
   // The writer's space at every line break: a blank line is that tall, and a line that follows
   // another directly is set off by it. The markup decides which lines these are, from the text
   // (`lineSpacing` in `markup/layout.ts`): a style that looks at the neighbouring lines in the DOM makes

@@ -75,7 +75,10 @@
       if (!card) return
       // Only this list moves (`scrollIntoView` would move every box around it as well).
       const [box, at] = [list.getBoundingClientRect(), card.getBoundingClientRect()]
-      if (at.top < box.top) list.scrollTop -= box.top - at.top + 8
+      // The name of its group stays at the top of the list, over the cards that scroll under it.
+      const name = card.closest('[role="group"]')?.querySelector('.heading')
+      const top = box.top + (name?.clientHeight ?? 0)
+      if (at.top < top) list.scrollTop -= top - at.top + 8
       else if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom + 8
     })
   })
@@ -174,7 +177,12 @@
     >
       {#if sections.length}
         {#each sections as section, index (`${index}:${section.folder}`)}
-          <div role="group" aria-label={section.heading ?? title}>
+          <div
+            class="group"
+            class:unnamed={section.heading === null}
+            role="group"
+            aria-label={section.heading ?? title}
+          >
             {#if section.heading !== null}
               <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a subgroup’s heading in the list, which opens the group -->
               <button
@@ -264,7 +272,13 @@
   .rows {
     flex: 1;
     overflow-y: auto;
-    padding: var(--sp-8) var(--sp-8) var(--sp-16);
+    padding: 0 var(--sp-8) var(--sp-16);
+    /* A card that gets the focus is not scrolled under the name of its group. */
+    scroll-padding-top: calc(var(--row-single) + var(--sp-8));
+  }
+  /* The group's own sheets at the top have no name over them. */
+  .group.unnamed {
+    padding-top: var(--sp-8);
   }
   /* The line of the drop under the last row, in the gap that row leaves; it takes no room. */
   .drop-end {
@@ -281,27 +295,30 @@
     border-radius: 2px;
     background: var(--color-accent);
   }
-  /* A subgroup's name above its sheets: quiet, in the caption role, with the folder's symbol. */
+  /* A subgroup's name above its sheets, with the folder's symbol: the structure of the list, so it
+     stays at the top while the sheets of the group scroll by, until the next group's takes its
+     place. Its ground reaches over the edges of the cards under it. */
   .heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: var(--sp-4);
-    width: 100%;
-    margin: var(--sp-12) 0 var(--sp-4);
-    padding: 0 var(--sp-4);
+    width: calc(100% + 2 * var(--sp-8));
+    height: var(--row-single);
+    margin: 0 calc(-1 * var(--sp-8)) var(--sp-4);
+    padding: 0 var(--sp-12);
     border: 0;
-    background: transparent;
-    color: var(--color-label-secondary);
-    font: var(--type-caption);
+    background: var(--color-sidebar);
+    color: var(--color-label);
+    font: var(--type-emphasis);
     text-align: left;
     cursor: default;
   }
-  .heading:hover {
-    color: var(--color-label);
-  }
   .heading:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px var(--color-focus);
+    box-shadow: inset 0 0 0 3px var(--color-focus);
     border-radius: var(--r-sm);
   }
   .heading span {

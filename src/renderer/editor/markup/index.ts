@@ -25,7 +25,8 @@ export type { MarkupLabels }
  * How simple Typst markup looks in the editor. Everything here is a decoration
  * over the plain source: nothing is stored in a hidden format, and the text is never changed.
  *
- * - Headings, emphasis, and strong keep their markers visible, dimmed. Only the text is styled.
+ * - Headings, emphasis, and strong keep their markers visible, dimmed. Only the text is styled. The
+ *   signs of a heading hang in the margin, so its words start where the paragraphs do.
  * - Subscript, superscript, and small caps hide their wrapper like the marks of an inline quote.
  * - Code in the text hides its backticks like a highlight its marks; a code block is a box of lines
  *   in the mono face whose fences are hidden for good (`code.ts`).

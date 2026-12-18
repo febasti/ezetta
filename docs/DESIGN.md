@@ -51,6 +51,10 @@ A list, a tree, a grid of pictures and the toolbar are one Tab stop each (`use:r
 
 ## The app's own conventions
 
+- **The accent's ground says what is chosen**, and the format at the caret. A toggle in a bar that shows a part of the window (a column, a sidebar, the search) has the control's quiet fill while it is on (`shows` of `ToolbarButton`).
+- **One mark for one thing.** The card of the sheet in the editor stands on the selection's ground. The ring of a chosen card is drawn when several are chosen or another one than that; the two are never drawn for the same single card.
+- The name of a group in the list of sheets is the list's structure: in the emphasis type, on the sidebar's ground, staying at the top while the group's sheets scroll under it.
+- The signs of a heading (`=`, `==`) hang in the margin left of the text, small and in the third label colour, so a heading's words start on the edge of the paragraphs. The text keeps `--sp-32` at its sides for them (levels 1 to 4; a deeper one stands in the line, and so does every one with Quelltext on).
 - On macOS the title bar is the toolbar: the traffic lights take `--chrome-inset` (90 px, none in full screen) at its left, its empty space moves the window (`-webkit-app-region: drag`), and buttons, fields and everything that floats are `no-drag`. A new control in the toolbar is a `button`, `select` or `input`, so it stays clickable.
 - A setting is set on a settings page, and what is looked at or done has its own place: the settings' "Projekt" page has whether versions are kept and where the project is backed up to, each with a link to the dialog where versions and backups are browsed and brought back. Where a feature is first met (the empty backup page) its setting stands there too, the same control on the same value.
 - The two sidebars lie on the sidebar's ground, and the text between them is the only white of the window: the left one with the groups and sheets, the right one with its tabs.

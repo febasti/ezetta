@@ -75,6 +75,9 @@ function headingLabelSpan(node: SyntaxNode, doc: Text): { from: number; to: numb
   return { from, to: node.to }
 }
 
+/** The margin has room for the signs of the levels the app offers; deeper ones stand in the line. */
+const HANGING_LEVELS = 4
+
 export class TextMarkup {
   private readonly labels: MarkupLabels
   private readonly lists: Map<number, ListInfo>
@@ -104,6 +107,19 @@ export class TextMarkup {
     const level =
       Math.min(node.getChild('HeadingMark')?.to ?? node.from + 1, node.from + 6) - node.from
     this.b.addLine(`cm-heading cm-heading-${level}`, node.from, node.from)
+  }
+
+  /**
+   * The signs of a heading hang in the margin, with the space behind them, so that its words start
+   * on the edge the paragraphs start on. With Quelltext on the line is as it is written.
+   */
+  headingMark(node: SyntaxNode): void {
+    const { b } = this
+    const level = node.to - node.from
+    const line = b.doc.lineAt(node.from)
+    const space = /^[ \t]*/.exec(line.text.slice(node.to - line.from))![0].length
+    if (b.showSource || level > HANGING_LEVELS || space !== 1) b.marker(node.from, node.to)
+    else b.add(mark(`cm-marker cm-heading-sign cm-heading-sign-${level}`), node.from, node.to + 1)
   }
 
   /** `::marked words::`: the caret anywhere in them shows both delimiters, so they are seen together. */
