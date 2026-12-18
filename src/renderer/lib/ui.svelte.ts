@@ -172,6 +172,8 @@ export const ui = $state({
   typewriter: stored('typewriter', false),
   /** The text in quotation marks has a colour of its own (`quotes.css`). */
   colorQuoted: stored('colorQuoted', false),
+  /** The welcome page shows the lines written last in the project left last. */
+  welcomeLines: stored('welcomeLines', true),
   /** Where footnotes show: in the margin, or in the text. */
   footnoteMode: footnoteModeFromStore(),
   /** Where comments show: in the text, or beside it. */
@@ -247,6 +249,11 @@ export function setTypewriter(on: boolean): void {
 export function setColorQuoted(on: boolean): void {
   ui.colorQuoted = on
   persist('colorQuoted', on)
+}
+
+export function setWelcomeLines(on: boolean): void {
+  ui.welcomeLines = on
+  persist('welcomeLines', on)
 }
 
 export function setShowSource(show: boolean): void {

@@ -65,7 +65,7 @@ test('the welcome screen has a strip at the top that moves the window', async ()
   const { app, page } = await launch(sandbox, { project: false })
   try {
     const strip = page.locator('.drag-strip')
-    await expect(page.getByRole('button', { name: 'Erstellen', exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Neues Projekt …' })).toBeVisible()
     await expect(strip).toBeVisible()
     expect(
       await strip.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region')),

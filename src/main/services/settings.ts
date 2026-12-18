@@ -8,7 +8,14 @@ import { renameRetrying, writeFileAtomic } from './rootedFs'
 export interface RecentProject {
   path: string
   title: string
+  /** When it was last open here, its words then, and the goal it had (null: none). */
+  at?: number
+  words?: number
+  goal?: number | null
 }
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
 
 /** Where and when a project was last backed up. Machine-specific, so it is not in the project file. */
 export interface BackupConfig {
@@ -150,6 +157,13 @@ export class SettingsStore {
             (e): e is RecentProject => typeof e?.path === 'string' && typeof e?.title === 'string',
           )
           .slice(0, MAX_RECENT)
+          // The file can be edited by hand: what is no number is as good as not known.
+          .map(({ at, words, goal, ...rest }) => ({
+            ...rest,
+            ...(isCount(at) ? { at } : {}),
+            ...(isCount(words) ? { words } : {}),
+            ...(isCount(goal) || goal === null ? { goal } : {}),
+          }))
       }
       const backups = (data as { backups?: unknown }).backups
       this.backups = {}
@@ -380,11 +394,13 @@ export class SettingsStore {
     await this.save()
   }
 
+  /** Puts a project at the top of the list. What is not said of it stays as it was known. */
   async addRecent(project: RecentProject): Promise<void> {
-    this.recent = [project, ...this.recent.filter((p) => p.path !== project.path)].slice(
-      0,
-      MAX_RECENT,
-    )
+    const known = this.recent.find((p) => p.path === project.path)
+    this.recent = [
+      { ...known, ...project },
+      ...this.recent.filter((p) => p.path !== project.path),
+    ].slice(0, MAX_RECENT)
     await this.save()
   }
 

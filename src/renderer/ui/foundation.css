@@ -159,6 +159,8 @@
    * theme, until the type says another colour (a sample of type). */
   --color-paper: #fff;
   --color-ink: #000;
+  /* The colour in the app's sign, for the sign alone. */
+  --color-brand: #ff7062;
   --shadow-paper: 0 1px 3px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.14);
 
   /* Spacing: the only distances between and inside things. */
@@ -181,6 +183,16 @@
   --type-emphasis: 600 13px / 18px var(--font-ui);
   --type-title: 600 15px / 20px var(--font-ui);
   --type-large-title: 700 22px / 28px var(--font-ui);
+
+  /* The welcome page is the one place of the interface set like a title page, in the writing face:
+   * the writer's work is its title. The app's name on the cover before the first project and beside
+   * the sign, a project's title (a long one smaller), the lines written last, a project in the list. */
+  --type-cover: 400 56px / 60px var(--font-writing);
+  --type-brand: 400 26px / 32px var(--font-writing);
+  --type-work: 400 32px / 36px var(--font-writing);
+  --type-work-long: 400 24px / 28px var(--font-writing);
+  --type-lines: 400 16px / 26px var(--font-writing);
+  --type-entry: 400 16px / 28px var(--font-writing);
 
   /* Sizes: controls (small for bars and dense lists, medium the default, large for the one main
    * action of a dialog), rows (one line, two lines), and the insets of panes and dialogs. */

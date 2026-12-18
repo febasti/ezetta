@@ -735,25 +735,29 @@
 
             <h3 id="welcome-screen">The welcome screen</h3>
             <p>
-              When no project is open, Ezetta shows the welcome screen. It offers four ways in, and
-              below them the projects you opened recently.
+              When no project is open, Ezetta shows the welcome screen. Before your first project it
+              is Ezetta's own page. After that it is yours: the project you left last, with the
+              lines you wrote last, how many words it has and when you had it open.
+              <span class="ui">Continue writing</span> opens it where you stopped. Under it are your
+              other projects, with their words and the day; a click opens one. At the left are the
+              other ways in:
             </p>
             <figure class="wide">
               <img
                 src="images/welcome.png"
-                alt="The welcome screen with four choices"
+                alt="The welcome screen with a project and the lines written last in it"
                 loading="lazy"
               />
               <figcaption>The welcome screen</figcaption>
             </figure>
             <dl>
-              <dt>Create a new project</dt>
+              <dt>New project …</dt>
               <dd>Asks for a place and a name, and makes a new project folder there.</dd>
-              <dt>Open a folder as a project</dt>
+              <dt>Open folder …</dt>
               <dd>Opens an existing project folder (one that has a <code>project.toml</code>).</dd>
-              <dt>Explore the example project</dt>
+              <dt>Example project</dt>
               <dd>Opens a tour of Ezetta, written in Ezetta.</dd>
-              <dt>Restore from a backup</dt>
+              <dt>Open backup …</dt>
               <dd>
                 Unpacks a backup file (a zip that Ezetta wrote) into a new folder and opens it. This
                 is the way back on a new computer; see <a href="#backup">Backup</a>.
@@ -761,7 +765,9 @@
             </dl>
             <p>
               In the settings (<span class="ui">General</span>) you can choose that Ezetta opens the
-              last project at the start instead of this screen.
+              last project at the start instead of this screen, and whether the screen shows the
+              lines you wrote last. They are read from your project each time and are kept nowhere
+              else.
             </p>
 
             <h3 id="example">The example project</h3>
@@ -2611,9 +2617,8 @@
             <p>
               <strong>Getting a backup back:</strong> <span class="ui">Open as project …</span> on a
               backup in the list unpacks it into a new folder and opens it; your current project
-              stays as it is. On a new computer, use
-              <span class="ui">Restore from a backup</span> on the welcome screen. A backup is a
-              plain zip file, so unpacking it by hand works too.
+              stays as it is. On a new computer, use <span class="ui">Open backup …</span> on the
+              welcome screen. A backup is a plain zip file, so unpacking it by hand works too.
             </p>
 
             <h3 id="synced">Several computers</h3>
@@ -3151,8 +3156,9 @@
             <dl>
               <dt>General</dt>
               <dd>
-                The language of the interface (English or German), and what happens at the start:
-                the welcome page or the last project.
+                The language of the interface (English or German), what happens at the start (the
+                welcome page or the last project), and whether the welcome page shows the lines you
+                wrote last.
               </dd>
               <dt>Appearance</dt>
               <dd>

@@ -4,7 +4,7 @@ The working reference for the look. The source of truth for values is `src/rende
 
 ## Character
 
-The interface is native macOS: its proportions, its type sizes, its controls, quiet and dense, one size for everyone (there is no density setting). The writing surface is editorial: its own faces, size, line spacing and measure. The two do not mix: no serif in the interface, no interface chrome in the text.
+The interface is native macOS: its proportions, its type sizes, its controls, quiet and dense, one size for everyone (there is no density setting). The writing surface is editorial: its own faces, size, line spacing and measure. The two do not mix: no serif in the interface, no interface chrome in the text. The one exception is the welcome page, which is set like a title page in the writing face, because the writer's own work is what it shows.
 
 ## Values
 
@@ -16,7 +16,7 @@ All in `src/renderer/ui/foundation.css`; nothing else defines a token.
 - **Shadows**: `--shadow-float` (what floats: popovers, dialogs, menus, toasts), `--shadow-raised` (a chosen segment, a switch's knob), `--shadow-paper` (a page on its desk).
 - **Spacing**: `--sp-4`, `--sp-8`, `--sp-12`, `--sp-16`, `--sp-24`, `--sp-32`. Nothing else (1 and 2 px only to correct a hairline).
 - **Radii**: `--r-sm` 4 (fields, tags), `--r-md` 6 (buttons, rows), `--r-lg` 10 (popovers, dialogs).
-- **Type roles**, each a whole `font`: `--type-large-title` 22/28 bold, `--type-title` 15/20 semibold, `--type-emphasis` 13/18 semibold, `--type-body` 13/18, `--type-caption` 11/14. A component picks a role, never a size or a weight.
+- **Type roles**, each a whole `font`: `--type-large-title` 22/28 bold, `--type-title` 15/20 semibold, `--type-emphasis` 13/18 semibold, `--type-body` 13/18, `--type-caption` 11/14. A component picks a role, never a size or a weight. The welcome page has roles of its own, in the writing face: `--type-cover` 56/60, `--type-brand` 26/32, `--type-work` 32/36 (`-long` 24/28 for a title of more than 34 characters), `--type-lines` 16/26, `--type-entry` 16/28.
 - **Sizes**: controls `--control-sm` 22 (bars, dense lists), `--control-md` 28 (default), `--control-lg` 32 (the main action of a dialog); rows `--row-single` 28, `--row-double` 44; insets `--inset-pane` 16, `--inset-dialog` 20; `--form-label-width` 120; bars `--bar-height` 44, `--titlebar-height` 48, `--statusbar-height` 28.
 - **Faces**: `--font-ui` (the system's: San Francisco on macOS, the bundled Inter where there is none); on the writing surface `--font-writing`, `--text-writing`, `--line-writing` (the writer's choice, set by `ui/typography.svelte.ts`) and `--measure-writing` (the writer's choice, 760 by default: about 74 characters); `--font-mono`. All fonts are bundled.
 - **Layers**: `--z-popover`, `--z-modal`, `--z-confirm` (an Alert over a dialog).
@@ -51,6 +51,7 @@ A list, a tree, a grid of pictures and the toolbar are one Tab stop each (`use:r
 
 ## The app's own conventions
 
+- **The welcome page** (`features/shell/Welcome.svelte`, a fixed window of 720 by 440 px) is the writer's title page: the project left last as its title, the lines written last under it (at most four, the upper ones fading out, the caret at their end), one main button, and the other projects as a table of contents (title, dots, words, day). What can be started stands at the left on the sidebar's ground, one plain button each, its name alone. Before the first project it is the app's cover: the sign, large and cut off at the edges (`ui/LogoCover.svelte`), its shadow in `--color-brand`, a colour for the sign alone.
 - **The accent's ground says what is chosen**, and the format at the caret. A toggle in a bar that shows a part of the window (a column, a sidebar, the search) has the control's quiet fill while it is on (`shows` of `ToolbarButton`).
 - **One mark for one thing.** The card of the sheet in the editor stands on the selection's ground. The ring of a chosen card is drawn when several are chosen or another one than that; the two are never drawn for the same single card.
 - The name of a group in the list of sheets is the list's structure: in the emphasis type, on the sidebar's ground, staying at the top while the group's sheets scroll under it.

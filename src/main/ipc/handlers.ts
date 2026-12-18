@@ -162,6 +162,7 @@ export function createHandlers({
       },
       openExample: ({ language, choice }) => host.openExample(language, choice),
       recent: () => ({ projects: [...settings.recentProjects()] }),
+      leftAt: async ({ path }) => ({ pieces: await host.leftAt(path) }),
       place: () => ({ place: host.root === null ? null : settings.projectPlace(host.root) }),
       setPlace: async (place) => {
         if (host.root !== null) await settings.setProjectPlace(host.root, place)

@@ -5,6 +5,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { MAX_ASSET_BYTES } from '@core/project/assets'
 import { SHEET_EXT, isSafeRelativePath, newSheetName } from '@core/project/paths'
 import type { FileSystem } from '@core/ports'
+import { readLeftAt } from '@core/project/leftAt'
+import type { ShownPiece } from '@core/project/leftAt'
 import { ProjectSession } from '@core/project/session'
 import type { OpError, Outcome, ProjectSnapshot } from '@core/project/session'
 import type { SearchEngine } from '@core/search/job'
@@ -321,6 +323,35 @@ export class ProjectHost {
     return { status: 'opened', snapshot: await this.openPath(outcome.path) }
   }
 
+  /**
+   * The last lines before the caret in a project that is not open, for the welcome screen; none
+   * when it was not left in a sheet, or its files cannot be read now (a drive that is not plugged
+   * in). Only for a project of the recent ones: the page cannot ask for any other folder.
+   */
+  async leftAt(path: string): Promise<ShownPiece[]> {
+    const { settings } = this.deps
+    const place = settings.projectPlace(path)
+    if (!place || !settings.recentProjects().some((recent) => recent.path === path)) return []
+    try {
+      return await readLeftAt(createRootedFs(path, this.deps.trashItem), place)
+    } catch {
+      return []
+    }
+  }
+
+  /** Keeps in the list of recent projects when the open one was last open, and how far it is. */
+  private async noteRecent(root: string, snapshot: ProjectSnapshot): Promise<void> {
+    await this.deps.settings
+      .addRecent({
+        path: root,
+        title: snapshot.title,
+        at: Date.now(),
+        words: snapshot.totalWords,
+        goal: snapshot.goalWords,
+      })
+      .catch((cause) => this.deps.log('could not save recent projects', cause))
+  }
+
   close(): Promise<void> {
     return this.inTurn(() => this.closeNow())
   }
@@ -343,6 +374,14 @@ export class ProjectHost {
       // What the editor sent to be written is on disk before anything lets go of the project: the
       // last version holds it, and quitting does not cut a save short.
       await current.session.idle()
+      // While its folder is away (a drive pulled out) the project counts no words: what was known
+      // of it stays.
+      const last = this.snapshot()
+      const isThere = await stat(join(current.root, 'project.toml')).then(
+        () => true,
+        () => false,
+      )
+      if (last && isThere) await this.noteRecent(current.root, last)
       // A backup that is running is not left to be cut off in the middle by the quit.
       const stopped = await this.settleBackup(current)
       // The last state of the project is kept as a version, before anything else lets go of it.
@@ -703,9 +742,7 @@ export class ProjectHost {
     this.startBackups(this.open_)
     this.syncExternalWatch()
     const snapshot = this.snapshot()!
-    await this.deps.settings
-      .addRecent({ path: root, title: snapshot.title })
-      .catch((cause) => this.deps.log('could not save recent projects', cause))
+    await this.noteRecent(root, snapshot)
     return snapshot
   }
 

@@ -36,15 +36,19 @@ async function originalState(): Promise<string> {
   return out.sort().join('\n')
 }
 
+/** The way to the example: a button of the first start, and a line at the left once there are projects. */
+const exampleButton = (page: Page) =>
+  page.getByRole('button', { name: /^Beispielprojekt( ansehen)?$/ })
+
 async function openExample(page: Page) {
-  await page.getByRole('button', { name: 'Ansehen' }).click()
+  await exampleButton(page).click()
   await expect(page.getByRole('button', { name: 'Projektmenü' })).toBeVisible()
 }
 
 async function closeProject(page: Page) {
   await page.getByRole('button', { name: 'Projektmenü' }).click()
   await page.getByRole('menuitem', { name: 'Projekt schließen' }).click()
-  await expect(page.getByRole('button', { name: 'Ansehen' })).toBeVisible()
+  await expect(exampleButton(page)).toBeVisible()
 }
 
 async function type(page: Page, text: string) {
@@ -60,7 +64,7 @@ test('the Welcome screen opens a copy of the example project, and what is tried 
   const before = await originalState()
   const { app, page } = await launch(sandbox, { project: false })
   try {
-    await expect(page.getByRole('heading', { name: 'Das Beispielprojekt ansehen.' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Beispielprojekt ansehen' })).toBeVisible()
     await openExample(page)
     // The project opens in the folder of the copy, not in the examples folder.
     await expect(page.locator('[role=treeitem][data-path=""]')).toContainText('Alle Blätter')
@@ -92,7 +96,7 @@ test('a copy that was changed is asked about: it can be kept, or made again from
     await closeProject(page)
 
     // Opened again: the writer's copy is asked about, and "Weiterarbeiten" keeps it.
-    await page.getByRole('button', { name: 'Ansehen' }).click()
+    await exampleButton(page).click()
     const alert = page.getByRole('alertdialog')
     await expect(alert).toContainText('Du hast das Beispielprojekt verändert')
     await alert.getByRole('button', { name: 'Weiterarbeiten' }).click()
@@ -101,7 +105,7 @@ test('a copy that was changed is asked about: it can be kept, or made again from
     await closeProject(page)
 
     // "Neu beginnen" makes the copy again from the original.
-    await page.getByRole('button', { name: 'Ansehen' }).click()
+    await exampleButton(page).click()
     await alert.getByRole('button', { name: 'Neu beginnen' }).click()
     await expect(page.getByRole('button', { name: 'Projektmenü' })).toBeVisible()
     expect(await readFile(copy(), 'utf8')).not.toContain('Meine Notiz.')
@@ -109,7 +113,7 @@ test('a copy that was changed is asked about: it can be kept, or made again from
     await closeProject(page)
 
     // A copy nobody changed is opened at once, without a question.
-    await page.getByRole('button', { name: 'Ansehen' }).click()
+    await exampleButton(page).click()
     await expect(page.getByRole('button', { name: 'Projektmenü' })).toBeVisible()
     await expect(page.getByRole('alertdialog')).toHaveCount(0)
   } finally {

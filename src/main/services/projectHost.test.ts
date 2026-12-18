@@ -259,6 +259,28 @@ describe('ProjectHost', () => {
     },
   )
 
+  it('keeps how far a project is when it closes, and gives the last lines of a recent one only', async () => {
+    const host = makeHost()
+    const snapshot = await host.openPath(projectDir)
+    await host.close()
+    const [recent] = settings.recentProjects()
+    expect(recent).toMatchObject({ path: projectDir, words: snapshot.totalWords })
+    expect(recent?.at).toBeGreaterThan(0)
+
+    await writeFile(join(projectDir, 'content', 'neu.typ'), 'Davor.\n\nHier höre ich auf')
+    const place = { group: '', sheet: 'neu.typ', caret: 25 }
+    await settings.setProjectPlace(projectDir, place)
+    expect(await host.leftAt(projectDir)).toEqual([{ kind: 'text', text: 'Hier höre ich auf' }])
+    // A folder that is no recent project is not read, whatever the page asks for.
+    const other = join(base, 'Fremd')
+    await cp(projectDir, other, { recursive: true })
+    await settings.setProjectPlace(other, place)
+    expect(await host.leftAt(other)).toEqual([])
+    // A sheet that is gone gives no lines, and no error.
+    await settings.setProjectPlace(projectDir, { ...place, sheet: 'weg.typ' })
+    expect(await host.leftAt(projectDir)).toEqual([])
+  })
+
   it('requires an open project for session access', () => {
     expect(() => makeHost().session()).toThrowError(expect.objectContaining({ code: 'no_project' }))
   })

@@ -481,7 +481,7 @@ test.describe('the way back on a new computer', () => {
       env: { EZETTA_TEST_RESTORE_ZIP: zip, EZETTA_TEST_RESTORE_TO: restoreDir },
     })
     try {
-      await page.getByRole('button', { name: 'Wiederherstellen' }).click()
+      await page.getByRole('button', { name: 'Sicherung öffnen …' }).click()
       await expect(page.getByText(/Wiederhergestellt in .*Neuer Ort/)).toBeVisible()
       await expect.poll(() => readdir(restoreDir)).toEqual(['Dissertation'])
       await openSheet(page, 'methoden/design.typ')

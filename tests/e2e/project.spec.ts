@@ -850,7 +850,7 @@ test('survives a broken project.toml without overwriting it', async () => {
   await writeFile(join(sandbox.projectDir, 'project.toml'), '[project\n')
   const { app, page } = await launch(sandbox)
   try {
-    await expect(page.getByRole('button', { name: 'Erstellen', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Neues Projekt …' })).toBeVisible()
     expect(await read('project.toml')).toBe('[project\n')
   } finally {
     await app.close()

@@ -69,8 +69,12 @@ test('the renderer reaches main only through the typed IPC contract, and the bas
 test('shows the welcome screen when no project is open', async () => {
   const { app, page } = await launch(sandbox, { project: false })
   try {
-    await expect(page.getByRole('button', { name: /^(Erstellen|Create)$/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^(Öffnen|Open)$/ })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /^(Neues Projekt|New project) …$/ }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /^(Ordner öffnen|Open folder) …$/ }),
+    ).toBeVisible()
     // Nothing asks for a project's state before one is open, so no error is shown.
     await quietFor(page, 1000)
     await expect(page.getByText(/Es ist kein Projekt geöffnet|No project is open/)).toHaveCount(0)

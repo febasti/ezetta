@@ -6,6 +6,7 @@
     setFootnoteMode,
     setColorQuoted,
     setTypewriter,
+    setWelcomeLines,
     ui,
   } from '../../lib/ui.svelte'
   import type { CommentMode, FootnoteMode } from '../../lib/ui.svelte'
@@ -89,6 +90,11 @@
               ]}
               onchange={(choice) => void settings.setReopenLast(choice === 'last')}
             />
+          </FormRow>
+          <FormRow label={i18n.t('settings.welcome')}>
+            <Checkbox checked={ui.welcomeLines} onchange={setWelcomeLines}>
+              {i18n.t('settings.welcome.lines')}
+            </Checkbox>
           </FormRow>
         </Form>
       {:else if settings.tab === 'appearance'}

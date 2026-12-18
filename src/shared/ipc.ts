@@ -420,7 +420,45 @@ export const ipc = {
     recent: defineInvoke(
       'project:recent',
       empty,
-      z.object({ projects: z.array(z.object({ path: z.string(), title: z.string() })) }).strict(),
+      z
+        .object({
+          projects: z.array(
+            z.object({
+              path: z.string(),
+              title: z.string(),
+              /** When it was last open here, its words then, and its goal, as far as they are known. */
+              at: z.number().optional(),
+              words: z.number().optional(),
+              goal: z.number().nullable().optional(),
+            }),
+          ),
+        })
+        .strict(),
+    ),
+    /**
+     * The last lines before the caret in one of the recent projects, as the editor shows them, for
+     * the welcome screen. Empty when there are none, or when they cannot be read now.
+     */
+    leftAt: defineInvoke(
+      'project:left-at',
+      z.object({ path: z.string().max(4000) }).strict(),
+      z
+        .object({
+          pieces: z.array(
+            z.discriminatedUnion('kind', [
+              z
+                .object({
+                  kind: z.literal('text'),
+                  text: z.string(),
+                  italic: z.boolean().optional(),
+                  bold: z.boolean().optional(),
+                })
+                .strict(),
+              z.object({ kind: z.enum(['cite', 'ref']), text: z.string() }).strict(),
+            ]),
+          ),
+        })
+        .strict(),
     ),
     createSheet: defineInvoke(
       'project:create-sheet',
