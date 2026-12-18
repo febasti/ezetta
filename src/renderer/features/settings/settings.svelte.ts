@@ -1,29 +1,38 @@
 import { call } from '../../lib/api'
+import type { IconName } from '../../ui/Icon.svelte'
 
-export type SettingsTab = 'general' | 'appearance' | 'toolbar' | 'project' | 'shortcuts' | 'about'
+/** The pages of the app's own settings, and those of the open project's. */
+export type AppPage = 'general' | 'appearance' | 'toolbar' | 'shortcuts' | 'about'
+export type ProjectPage = 'bibliography' | 'versions' | 'quotes'
+export type SettingsPage = AppPage | ProjectPage
 
-export const SETTINGS_TABS: readonly SettingsTab[] = [
-  'general',
-  'appearance',
-  'toolbar',
-  'project',
-  'shortcuts',
-  'about',
+export const APP_PAGES: readonly { id: AppPage; icon: IconName }[] = [
+  { id: 'general', icon: 'settings' },
+  { id: 'appearance', icon: 'typography' },
+  { id: 'toolbar', icon: 'toolbar' },
+  { id: 'shortcuts', icon: 'keyboard' },
+  { id: 'about', icon: 'info' },
+]
+
+export const PROJECT_PAGES: readonly { id: ProjectPage; icon: IconName }[] = [
+  { id: 'bibliography', icon: 'book' },
+  { id: 'versions', icon: 'history' },
+  { id: 'quotes', icon: 'quote' },
 ]
 
 /**
  * The settings window's state. It holds only whether the window is open and on which
- * tab; the values live where they always did (the theme in `appearance`, the language
+ * page; the values live where they always did (the theme in `appearance`, the language
  * in `i18n`, the editor's own switches in `ui`, the quotation marks in the project).
  */
 class SettingsStore {
   open = $state(false)
-  tab = $state<SettingsTab>('general')
+  page = $state<SettingsPage>('general')
   /** Whether the next start opens the last project; kept by the main process, which needs it first. */
   reopenLast = $state(false)
 
-  show(tab?: SettingsTab): void {
-    if (tab) this.tab = tab
+  show(page?: SettingsPage): void {
+    if (page) this.page = page
     this.open = true
     void this.loadLaunchBehavior()
   }

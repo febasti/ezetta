@@ -313,6 +313,7 @@ const GROUP_OF: Record<string, CommandGroup> = {
   'editor-footnote': 'insert',
   'editor-figure': 'insert',
   'editor-inline-image': 'insert',
+  'editor-figure-grid': 'insert',
   'editor-citation': 'insert',
   'editor-cross-reference': 'insert',
   'editor-table': 'insert',

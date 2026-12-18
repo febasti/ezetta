@@ -185,7 +185,7 @@ test('lists the works of a file in a list of sources under that list, as the PDF
     await expect(page.locator('.cm-content')).toBeVisible()
     await page.keyboard.press(`${MOD}+,`)
     const settings = page.getByRole('dialog', { name: 'Einstellungen' })
-    await settings.getByRole('tab', { name: 'Projekt' }).click()
+    await settings.getByRole('tab', { name: 'Bibliografie' }).click()
     const files = settings.getByRole('list', { name: 'Bibliografiedateien' }).getByRole('listitem')
     await settings.getByRole('button', { name: 'Datei hinzufügen …' }).click()
     await expect(files).toHaveCount(2)
@@ -210,7 +210,7 @@ test('lists the works of a file in a list of sources under that list, as the PDF
 
     // Back to the literature: one list again.
     await page.keyboard.press(`${MOD}+,`)
-    await settings.getByRole('tab', { name: 'Projekt' }).click()
+    await settings.getByRole('tab', { name: 'Bibliografie' }).click()
     await list.selectOption({ label: 'Literatur' })
     await settings.getByRole('button', { name: 'Schließen' }).click()
     await expect(sidebar(page).getByRole('list', { name: 'Zitierte Werke' })).toBeVisible()

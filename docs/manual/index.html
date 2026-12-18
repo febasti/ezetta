@@ -797,8 +797,7 @@
               </li>
               <li>
                 The <strong>literature file</strong>, if you already have one from Zotero or another
-                reference manager: settings, <span class="ui">Project</span>,
-                <span class="ui">Literature files</span>. See
+                reference manager: settings, <span class="ui">Bibliography</span>. See
                 <a href="#literature-files">Literature files</a>.
               </li>
             </ul>
@@ -1473,14 +1472,13 @@
               </li>
             </ul>
             <p>
-              The files are listed in the settings under <span class="ui">Project</span>,
-              <span class="ui">Literature files</span> (also reached from the line under the count
-              in the Literature tab). Each row shows the file, where it is, how many works it holds,
-              and how many of its keys a file above it has too; the upper file wins.
-              <span class="ui">Add a file …</span> adds one; a button shows a file in its folder,
-              another takes it out of the list (the file itself is never touched). A file that is
-              gone offers <span class="ui">Link again …</span>. A file may lie outside the project
-              folder: Ezetta reads it where it is and watches it there.
+              The files are listed in the settings under <span class="ui">Bibliography</span> (also
+              reached from the line under the count in the Literature tab). Each row shows the file,
+              where it is, how many works it holds, and how many of its keys a file above it has
+              too; the upper file wins. <span class="ui">Add a file …</span> adds one; a button
+              shows a file in its folder, another takes it out of the list (the file itself is never
+              touched). A file that is gone offers <span class="ui">Link again …</span>. A file may
+              lie outside the project folder: Ezetta reads it where it is and watches it there.
             </p>
             <div class="tip">
               <p>
@@ -1669,7 +1667,7 @@
             <p>
               Many theses keep the sources apart from the research literature in the list at the
               end. Ezetta does this by file: in
-              <a href="#literature-files">the settings under <span class="ui">Project</span></a
+              <a href="#literature-files">the settings under <span class="ui">Bibliography</span></a
               >, each literature file has a list its works go into:
               <span class="ui">Literature</span> (the default), <span class="ui">Sources</span>,
               <span class="ui">Unpublished sources</span> or
@@ -1781,17 +1779,17 @@
               >, <span class="ui">Footnotes</span>), with three choices:
             </p>
             <dl>
-              <dt>Margin notes (the default)</dt>
+              <dt>In the margin (the default)</dt>
               <dd>
                 A small number in the text and a card in the margin beside it. A click on the number
                 or the card turns the card into a small editor.
               </dd>
-              <dt>Footnote list</dt>
+              <dt>List below the text</dt>
               <dd>
                 All notes of the sheet in a list below the text; the open note is written in its
                 row.
               </dd>
-              <dt>Floating cards</dt>
+              <dt>Card on click</dt>
               <dd>
                 No margin and no list: a click on the number opens the note in a card over the text.
               </dd>
@@ -1873,10 +1871,9 @@
             </dl>
             <p>
               Which quotation marks are printed follows the language of the project. In the settings
-              under <span class="ui">Project</span>, <span class="ui">Quotation marks</span> you can
-              choose others (German, German guillemets, Swiss, French, English double or single,
-              Swedish, Polish, Japanese), and whether block quotations get marks too. A change there
-              changes every mark you typed.
+              under <span class="ui">Quotation marks</span> you can choose others (German, German
+              guillemets, Swiss, French, English double or single, Swedish, Polish, Japanese), and
+              whether block quotations get marks too. A change there changes every mark you typed.
             </p>
             <p>
               Whether a mark opens or closes is decided as the PDF is set: the editor shows each
@@ -1892,8 +1889,8 @@
             </p>
             <p>
               To tell dialogue and quotations from the rest of the text at a glance, switch on
-              <span class="ui">Show text in quotation marks in colour</span> in the settings under
-              <span class="ui">Appearance</span>. It colours everything from the opening to the
+              <span class="ui">Text in quotation marks in colour</span> in the settings under
+              <span class="ui">Text and view</span>. It colours everything from the opening to the
               closing mark, in the text, in notes and in tables; the PDF does not change.
             </p>
             <p>
@@ -2342,7 +2339,7 @@
             </div>
             <p>
               A comment stands either as a small pill in the text, or (settings,
-              <span class="ui">Appearance</span>, <span class="ui">Comments</span>,
+              <span class="ui">Text and view</span>, <span class="ui">Comments</span>,
               <span class="ui">In the margin</span>) as a symbol in the text with its words in a
               card in the margin, beside the footnotes. In the margin a comment is written in its
               card; one left empty is removed.
@@ -3120,8 +3117,8 @@
             <p>
               The settings (<kbd>Cmd</kbd><kbd>,</kbd>, or <span class="ui">Settings …</span> in the
               project menu) hold what belongs to you and the app, for every project on this
-              computer; the page <span class="ui">Project</span> holds what belongs to the open
-              project. Every change applies at once.
+              computer. Under the project's name stand the pages of the open project. Every change
+              applies at once.
             </p>
             <div class="trio">
               <figure>
@@ -3131,26 +3128,34 @@
               <figure>
                 <img
                   src="images/settings-appearance.png"
-                  alt="Settings, Appearance"
+                  alt="Settings, Text and view"
                   loading="lazy"
                 />
-                <figcaption>Appearance</figcaption>
+                <figcaption>Text and view</figcaption>
               </figure>
               <figure>
                 <img src="images/settings-toolbar.png" alt="Settings, Toolbar" loading="lazy" />
                 <figcaption>Toolbar</figcaption>
               </figure>
               <figure>
-                <img src="images/settings-project.png" alt="Settings, Project" loading="lazy" />
-                <figcaption>Project</figcaption>
-              </figure>
-              <figure>
                 <img src="images/settings-shortcuts.png" alt="Settings, Shortcuts" loading="lazy" />
                 <figcaption>Shortcuts</figcaption>
               </figure>
               <figure>
-                <img src="images/settings-about.png" alt="Settings, About" loading="lazy" />
-                <figcaption>About</figcaption>
+                <img
+                  src="images/settings-bibliography.png"
+                  alt="Settings, Bibliography"
+                  loading="lazy"
+                />
+                <figcaption>Bibliography</figcaption>
+              </figure>
+              <figure>
+                <img
+                  src="images/settings-versions.png"
+                  alt="Settings, Versions and backup"
+                  loading="lazy"
+                />
+                <figcaption>Versions and backup</figcaption>
               </figure>
             </div>
             <dl>
@@ -3160,25 +3165,20 @@
                 welcome page or the last project), and whether the welcome page shows the lines you
                 wrote last.
               </dd>
-              <dt>Appearance</dt>
+              <dt>Text and view</dt>
               <dd>
-                The theme (Light, Dark, or as the system); the editor's typeface (serif, sans-serif,
-                monospace), text size, line spacing, paragraph spacing and text width, with a
-                sample; the <span class="ui">Writing focus</span>, which keeps the line you write on
-                in the middle of the window, as on a typewriter; whether text in quotation marks has
-                a colour of its own; where footnotes are shown and written; where comments are
-                shown. None of this changes the PDF.
+                At the top stands a piece of text as the editor draws it; it shows what each setting
+                does. The theme (Light, Dark, or as the system); the editor's typeface (serif,
+                sans-serif, monospace), text size, line spacing, paragraph spacing and text width;
+                where footnotes and comments are shown and written; whether text in quotation marks
+                has a colour of its own; and whether the line you write on stays in the middle of
+                the window, as on a typewriter. None of this changes the PDF.
               </dd>
               <dt>Toolbar</dt>
               <dd>
-                Every tool with <span class="ui">Show</span> and <span class="ui">With name</span>,
-                and <span class="ui">Restore defaults</span>.
-              </dd>
-              <dt>Project</dt>
-              <dd>
-                For the open project only: the literature files; whether versions are saved
-                automatically and the backup folder; the quotation marks and whether block
-                quotations get them.
+                The toolbar as it is now, and under it every tool with
+                <span class="ui">Show</span> and <span class="ui">With name</span>, and
+                <span class="ui">Restore defaults</span>.
               </dd>
               <dt>Shortcuts</dt>
               <dd>Every command with its shortcut, which you can change (see below).</dd>
@@ -3188,6 +3188,12 @@
                   >Show Log File</span
                 >, to send along with a problem) and the licenses of everything Ezetta brings with
                 it.
+              </dd>
+              <dt>Bibliography, Versions and backup, Quotation marks</dt>
+              <dd>
+                For the open project only, under its name: the literature files; whether versions
+                are saved automatically and the backup folder; the quotation marks and whether block
+                quotations get them.
               </dd>
             </dl>
           </section>
@@ -3200,8 +3206,8 @@
               <span class="ui">Shortcuts</span>, click the shortcut and press the new keys; it must
               include <kbd>Cmd</kbd>. <kbd>Backspace</kbd> removes it, <kbd>Escape</kbd> cancels. If
               the keys belong to another command, you are asked first. Commands without a shortcut
-              can be given one there. The new key works at once everywhere: in the text, in the
-              tooltips and in the menus.
+              have a faint <span class="ui">Set</span> there instead. The new key works at once
+              everywhere: in the text, in the tooltips and in the menus.
             </p>
             <div class="pair">
               <table>
@@ -3659,7 +3665,7 @@ goal = 1200</code></pre>
               <dt>A citation shows its key in brackets with a question mark in the PDF.</dt>
               <dd>
                 The work is not in any of the literature files. Check the key in your reference
-                manager, or whether the file is in the list (settings, Project).
+                manager, or whether the file is in the list (settings, Bibliography).
               </dd>
               <dt>A font is greyed out or a warning says it lacks a weight.</dt>
               <dd>

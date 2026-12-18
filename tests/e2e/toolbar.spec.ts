@@ -73,6 +73,10 @@ test('switches buttons on and off in the settings, keeps that, and restores the 
     await box(page, 'Link anzeigen').uncheck()
     await box(page, 'Trenner anzeigen').check()
     await box(page, 'Trenner mit Name').check()
+    // The toolbar over the list is drawn as it is now.
+    const drawn = dialog(page).getByRole('img', { name: 'Symbolleiste' })
+    await expect(drawn.locator('[data-drawn="link"]')).toHaveCount(0)
+    await expect(drawn.locator('[data-drawn="divider"]')).toHaveText('Trenner')
     await close(page)
     await expect(tool(page, 'link')).toHaveCount(0)
     await expect(tool(page, 'divider').locator('.label')).toHaveText('Trenner')

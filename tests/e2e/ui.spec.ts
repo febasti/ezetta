@@ -240,7 +240,7 @@ test('the switches of the status bar have their icons, and the numbers of the wr
       )
     await page.keyboard.press(`${MOD}+,`)
     const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-    await dialog.getByRole('tab', { name: 'Darstellung' }).click()
+    await dialog.getByRole('tab', { name: 'Text und Ansicht' }).click()
     await expect(dialog.locator('.unit')).toHaveText(['px', '×', '×', 'px'])
   } finally {
     await app.close()

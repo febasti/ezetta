@@ -360,10 +360,11 @@ export const ipc = {
     ),
     /** Shows the app's log file in the file manager, to send it along with a report of a problem. */
     revealLog: defineInvoke('app:reveal-log', empty, empty),
-    /** The window is the small fixed launcher while no project is open, and the project's window otherwise. */
+    /** The window is the small fixed launcher while no project is open, and the project's window
+     * otherwise. The launcher is larger while a dialog needs the room (`roomy`: the settings). */
     setWindowMode: defineInvoke(
       'app:set-window-mode',
-      z.object({ launcher: z.boolean() }).strict(),
+      z.object({ launcher: z.boolean(), roomy: z.boolean() }).strict(),
       empty,
     ),
     /** How the window is framed: on macOS the title bar is merged with the toolbar (`inset`). */

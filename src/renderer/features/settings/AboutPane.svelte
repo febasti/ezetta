@@ -7,6 +7,7 @@
   import Link from '../../ui/kit/Link.svelte'
   import Section from '../../ui/kit/Section.svelte'
   import { scrollbar } from '../../ui/scrollbar'
+  import SettingsPage from './SettingsPage.svelte'
 
   /**
    * What the app is: its name and version, the license it is released under, and the notices of the
@@ -30,41 +31,43 @@
   })
 </script>
 
-<Section>
-  <div class="identity">
-    <h2 class="name">{i18n.t('app.title')}</h2>
-    {#if version}<p class="version">{i18n.t('about.version', { version })}</p>{/if}
-  </div>
-  <p class="free">{i18n.t('about.free')}</p>
-  <p class="source">
-    <span>{i18n.t('about.copyright')}</span>
-    <Link onclick={() => void call(window.api.app.openExternal({ url: SOURCE_URL }))}>
-      {i18n.t('about.source')}
-    </Link>
-  </p>
-</Section>
-<Section title={i18n.t('about.log')}>
-  <p class="hint">{i18n.t('about.log.hint')}</p>
-  <div class="action">
-    <Button size="sm" onclick={() => void call(window.api.app.revealLog({}))}>
-      {i18n.t('about.log.show')}
-    </Button>
-  </div>
-</Section>
-<Section title={i18n.t('about.licenses')}>
-  <p class="hint">{i18n.t('about.licenses.hint')}</p>
-  {#if notices === ''}
-    <p class="hint">{i18n.t('about.licenses.missing')}</p>
-  {:else if notices !== null}
-    <div class="notices" use:scrollbar role="document" aria-label={i18n.t('about.licenses')}>
-      {#each lines as line, index (index)}
-        <p class="line" class:ruler={line.ruler} style:padding-inline-start="{line.indent}ch">
-          {#if line.text}{line.text}{:else}<br />{/if}
-        </p>
-      {/each}
+<SettingsPage title={i18n.t('settings.page.about')}>
+  <Section>
+    <div class="identity">
+      <h2 class="name">{i18n.t('app.title')}</h2>
+      {#if version}<p class="version">{i18n.t('about.version', { version })}</p>{/if}
     </div>
-  {/if}
-</Section>
+    <p class="free">{i18n.t('about.free')}</p>
+    <p class="source">
+      <span>{i18n.t('about.copyright')}</span>
+      <Link onclick={() => void call(window.api.app.openExternal({ url: SOURCE_URL }))}>
+        {i18n.t('about.source')}
+      </Link>
+    </p>
+  </Section>
+  <Section title={i18n.t('about.log')}>
+    <p class="hint">{i18n.t('about.log.hint')}</p>
+    <div class="action">
+      <Button size="sm" onclick={() => void call(window.api.app.revealLog({}))}>
+        {i18n.t('about.log.show')}
+      </Button>
+    </div>
+  </Section>
+  <Section title={i18n.t('about.licenses')}>
+    <p class="hint">{i18n.t('about.licenses.hint')}</p>
+    {#if notices === ''}
+      <p class="hint">{i18n.t('about.licenses.missing')}</p>
+    {:else if notices !== null}
+      <div class="notices" use:scrollbar role="document" aria-label={i18n.t('about.licenses')}>
+        {#each lines as line, index (index)}
+          <p class="line" class:ruler={line.ruler} style:padding-inline-start="{line.indent}ch">
+            {#if line.text}{line.text}{:else}<br />{/if}
+          </p>
+        {/each}
+      </div>
+    {/if}
+  </Section>
+</SettingsPage>
 
 <style>
   /* A button as wide as its words, as everywhere else, not the column's width. */
@@ -75,7 +78,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-4) var(--sp-12);
-    margin: var(--sp-8) 0 0;
+    margin: 0;
     color: var(--color-label-secondary);
     font: var(--type-caption);
   }
@@ -95,16 +98,16 @@
     font-variant-numeric: tabular-nums;
   }
   .free {
-    margin: var(--sp-8) 0 0;
+    margin: 0;
     font: var(--type-body);
   }
   .hint {
-    margin: var(--sp-4) 0 var(--sp-8);
+    margin: 0;
     color: var(--color-label-secondary);
     font: var(--type-caption);
   }
   .notices {
-    max-height: 260px;
+    max-height: 212px;
     margin: 0;
     /* A clear border as deep as the rounded corner keeps the scrollbar's ends out of the corners;
        the frame is the outline. */

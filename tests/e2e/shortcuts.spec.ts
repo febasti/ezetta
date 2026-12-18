@@ -57,7 +57,9 @@ test('lists the commands by kind with the shortcuts they come with, and a search
   const { app, page } = await launchAt(sandbox)
   try {
     await openShortcuts(page)
-    await expect(dialog(page).getByRole('region', { name: 'Einfügen' })).toBeVisible()
+    const inserts = dialog(page).getByRole('region', { name: 'Einfügen' })
+    await expect(inserts).toContainText('Tabelle einfügen')
+    await expect(inserts).toContainText('Bildraster einfügen')
     await expect(shortcutOf(page, 'Wichtig (fett)')).toHaveText(keys('B'))
     await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText(keys('F', { alt: true }))
     await expect(shortcutOf(page, 'Einstellungen …')).toHaveText(keys(','))
@@ -72,7 +74,7 @@ test('lists the commands by kind with the shortcuts they come with, and a search
       WINDOWS ? keys('4', { shift: true }) : keys('M', { alt: true }),
     )
     // Commands without a shortcut can be given one.
-    await expect(shortcutOf(page, 'Tabelle einfügen')).toHaveText('Kein Kürzel')
+    await expect(shortcutOf(page, 'Tabelle einfügen')).toHaveText('Festlegen')
 
     // Actions nobody needs a key for are not actions at all any more.
     for (const name of [
@@ -154,7 +156,7 @@ test('a combination another command has is taken over only when asked', async ()
     await record(page, 'Suchen', `${MOD}+Alt+f`)
     await dialog(page).getByRole('button', { name: 'Neu zuweisen' }).click()
     await expect(shortcutOf(page, 'Suchen')).toHaveText(keys('F', { alt: true }))
-    await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText('Kein Kürzel')
+    await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText('Festlegen')
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)
 
@@ -173,7 +175,7 @@ test('a combination another command has is taken over only when asked', async ()
     await row(page, 'Fußnote einfügen')
       .getByRole('button', { name: /zurücksetzen/ })
       .click()
-    await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText('Kein Kürzel')
+    await expect(shortcutOf(page, 'Fußnote einfügen')).toHaveText('Festlegen')
     await expect(shortcutOf(page, 'Suchen')).toHaveText(keys('F', { alt: true }))
 
     // All of them: asked first, and Enter leaves them as they are.
@@ -202,7 +204,7 @@ test('the system’s own keys are refused, Backspace takes a shortcut off, and E
     // Still waiting for another combination.
     await expect(shortcutOf(page, 'Tabelle einfügen')).toHaveText('Tasten drücken …')
     await page.keyboard.press('Escape')
-    await expect(shortcutOf(page, 'Tabelle einfügen')).toHaveText('Kein Kürzel')
+    await expect(shortcutOf(page, 'Tabelle einfügen')).toHaveText('Festlegen')
     await expect(dialog(page)).toBeVisible()
 
     // Without ⌘ it is no shortcut.
@@ -214,7 +216,7 @@ test('the system’s own keys are refused, Backspace takes a shortcut off, and E
     // Backspace takes the shortcut off.
     await shortcutOf(page, 'Wichtig (fett)').click()
     await page.keyboard.press('Backspace')
-    await expect(shortcutOf(page, 'Wichtig (fett)')).toHaveText('Kein Kürzel')
+    await expect(shortcutOf(page, 'Wichtig (fett)')).toHaveText('Festlegen')
     await expect.poll(stored).toEqual({ 'editor-strong': null })
   } finally {
     await app.close()

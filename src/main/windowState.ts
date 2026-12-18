@@ -10,6 +10,9 @@ export interface Area {
 export const DEFAULT_SIZE = { width: 1280, height: 800 }
 /** The small window of the welcome page, while no project is open. */
 export const LAUNCHER_SIZE = { width: 720, height: 440 }
+/** The same window while the settings are open over it: their dialog (940 by 640 px), clear of the
+ * traffic lights. */
+export const ROOMY_LAUNCHER_SIZE = { width: 988, height: 712 }
 /**
  * Smaller than this the columns, the toolbar and the text no longer fit together. 900 wide leaves
  * room for a PDF beside the window on a laptop: the two left columns at their least and the
@@ -47,6 +50,24 @@ export function placeWindow(
       height,
     },
     maximized: saved.maximized,
+  }
+}
+
+/** A window of another size in the same middle, moved only as far as its screen asks. */
+export function resizedInPlace(
+  bounds: Area,
+  size: { width: number; height: number },
+  screen: Area,
+): Area {
+  const width = Math.min(size.width, screen.width)
+  const height = Math.min(size.height, screen.height)
+  const x = Math.round(bounds.x + (bounds.width - width) / 2)
+  const y = Math.round(bounds.y + (bounds.height - height) / 2)
+  return {
+    x: Math.min(Math.max(x, screen.x), screen.x + screen.width - width),
+    y: Math.min(Math.max(y, screen.y), screen.y + screen.height - height),
+    width,
+    height,
   }
 }
 

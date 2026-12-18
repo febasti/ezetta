@@ -11,9 +11,9 @@
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
-  import Section from '../../ui/kit/Section.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
   import { scrollbar } from '../../ui/scrollbar'
+  import SettingsPage from './SettingsPage.svelte'
 
   /**
    * The shortcuts of the app's commands: each command with the shortcut it has now. A
@@ -134,7 +134,7 @@
 
 <svelte:window onkeydowncapture={onKeydown} onmousedowncapture={onMousedown} />
 
-<div class="pane">
+<SettingsPage fill title={i18n.t('settings.page.shortcuts')}>
   <div class="top">
     <div class="search">
       <TextField
@@ -180,67 +180,64 @@
   {/if}
 
   <div class="list" use:scrollbar tabindex="-1">
-    {#each groups as { group, items } (group)}
-      <Section title={i18n.t(`shortcuts.group.${group}`)}>
-        <div role="list">
-          {#each items as command (command.id)}
-            <ListRow
-              role="listitem"
-              aria-selected={undefined}
-              tabindex={undefined}
-              title={command.label()}
-            >
-              {#snippet accessory()}
-                <span
-                  class="keys"
-                  class:none={!command.shortcut && recording !== command.id}
-                  data-recording={recording === command.id}
-                >
-                  {#if keybindings.isCustom(command.id)}
-                    <IconButton
-                      icon="undo"
-                      size="sm"
-                      label={i18n.t('shortcuts.reset', { name: command.label() })}
-                      onclick={() => keybindings.reset(command.id)}
-                    />
-                  {/if}
-                  <!-- A command without a shortcut has a quiet button: most have none, and a column
-                       of grey "Kein Kürzel" fields would hide the shortcuts there are. -->
-                  <Button
-                    size="sm"
-                    variant={recording === command.id
-                      ? 'primary'
-                      : command.shortcut
-                        ? 'secondary'
-                        : 'plain'}
-                    onclick={() => (recording === command.id ? stop() : start(command.id))}
+    <div class="groups">
+      {#each groups as { group, items } (group)}
+        <section class="group" aria-label={i18n.t(`shortcuts.group.${group}`)}>
+          <h4>{i18n.t(`shortcuts.group.${group}`)}</h4>
+          <div role="list">
+            {#each items as command (command.id)}
+              <ListRow
+                role="listitem"
+                aria-selected={undefined}
+                tabindex={undefined}
+                title={command.label()}
+              >
+                {#snippet accessory()}
+                  <span
+                    class="keys"
+                    class:none={!command.shortcut && recording !== command.id}
+                    data-recording={recording === command.id}
                   >
-                    {recording === command.id
-                      ? i18n.t('shortcuts.recording')
-                      : command.shortcut
-                        ? shortcutText(command.shortcut)
-                        : i18n.t('shortcuts.none')}
-                  </Button>
-                </span>
-              {/snippet}
-            </ListRow>
-          {/each}
-        </div>
-      </Section>
-    {:else}
+                    {#if keybindings.isCustom(command.id)}
+                      <IconButton
+                        icon="undo"
+                        size="sm"
+                        label={i18n.t('shortcuts.reset', { name: command.label() })}
+                        onclick={() => keybindings.reset(command.id)}
+                      />
+                    {/if}
+                    <!-- A command without a shortcut only offers one, as faint as a placeholder: many
+                       have none, and their words would hide the shortcuts there are. -->
+                    <Button
+                      size="sm"
+                      variant={recording === command.id
+                        ? 'primary'
+                        : command.shortcut
+                          ? 'secondary'
+                          : 'plain'}
+                      onclick={() => (recording === command.id ? stop() : start(command.id))}
+                    >
+                      {recording === command.id
+                        ? i18n.t('shortcuts.recording')
+                        : command.shortcut
+                          ? shortcutText(command.shortcut)
+                          : i18n.t('shortcuts.none')}
+                    </Button>
+                  </span>
+                {/snippet}
+              </ListRow>
+            {/each}
+          </div>
+        </section>
+      {/each}
+    </div>
+    {#if groups.length === 0}
       <EmptyState icon="search" title={i18n.t('shortcuts.empty')} />
-    {/each}
+    {/if}
   </div>
-</div>
+</SettingsPage>
 
 <style>
-  .pane {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: var(--sp-8);
-    min-height: 0;
-  }
   .top {
     display: flex;
     gap: var(--sp-8);
@@ -267,10 +264,26 @@
   .list {
     flex: 1;
     min-height: 0;
+    margin: 0 calc(-1 * var(--sp-8));
+    padding: var(--sp-8) 0 var(--sp-16);
     overflow-y: auto;
   }
-  .keys.none :global(.button) {
+  /* Two columns, so a name and its shortcut stand close together and more of them are in sight. */
+  .groups {
+    columns: 2;
+    column-gap: var(--sp-24);
+  }
+  .group {
+    margin-bottom: var(--sp-16);
+    break-inside: avoid;
+  }
+  h4 {
+    margin: 0 var(--sp-8) var(--sp-4);
     color: var(--color-label-secondary);
+    font: var(--type-caption);
+  }
+  .keys.none :global(.button:not(:hover, :focus-visible)) {
+    color: var(--color-label-tertiary);
   }
   .keys {
     display: inline-flex;

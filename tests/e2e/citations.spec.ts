@@ -1040,7 +1040,7 @@ test('a literature file can be CSL data: its works are cited like any other, and
     await expect(chips(page).nth(2)).toHaveClass(/missing/)
     await page.keyboard.press(`${MOD}+,`)
     const settings = page.getByRole('dialog', { name: 'Einstellungen' })
-    await settings.getByRole('tab', { name: 'Projekt' }).click()
+    await settings.getByRole('tab', { name: 'Bibliografie' }).click()
     const files = settings.getByRole('list', { name: 'Bibliografiedateien' }).getByRole('listitem')
     await settings.getByRole('button', { name: 'Datei hinzufügen …' }).click()
     await expect(files).toHaveCount(2)
@@ -1076,13 +1076,13 @@ test('the literature files are a list in the settings: one from outside the proj
     await openSheet(page, 'methoden/design.typ')
     await expect(chips(page).nth(2)).toHaveClass(/missing/)
 
-    // The citation editor does not show the files; their list is on the settings' "Projekt" page.
+    // The citation editor does not show the files; their list is on the settings' "Bibliografie" page.
     await belegButton(page).click()
     await expect(dialog(page)).not.toContainText('library.bib')
     await page.keyboard.press('Escape')
     await page.keyboard.press(`${MOD}+,`)
     const settings = page.getByRole('dialog', { name: 'Einstellungen' })
-    await settings.getByRole('tab', { name: 'Projekt' }).click()
+    await settings.getByRole('tab', { name: 'Bibliografie' }).click()
     const files = settings.getByRole('list', { name: 'Bibliografiedateien' }).getByRole('listitem')
     await expect(files).toHaveCount(1)
     await expect(files.first()).toContainText('library.bib')

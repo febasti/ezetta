@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SIZE, MIN_SIZE, placeWindow, reloadLimit } from './windowState'
+import { DEFAULT_SIZE, MIN_SIZE, placeWindow, reloadLimit, resizedInPlace } from './windowState'
 
 const main = { x: 0, y: 25, width: 1440, height: 875 }
 const right = { x: 1440, y: 0, width: 1920, height: 1080 }
@@ -46,5 +46,28 @@ describe('reloadLimit', () => {
     const limit = reloadLimit(3, 60_000)
     for (const at of [0, 1000, 2000]) limit.allowed(at)
     expect(limit.allowed(61_500)).toBe(true)
+  })
+})
+
+describe('resizedInPlace', () => {
+  const screen = { x: 0, y: 25, width: 1440, height: 875 }
+  it('keeps the middle of the window', () => {
+    expect(
+      resizedInPlace(
+        { x: 360, y: 230, width: 720, height: 440 },
+        { width: 988, height: 712 },
+        screen,
+      ),
+    ).toEqual({ x: 226, y: 94, width: 988, height: 712 })
+  })
+
+  it('keeps the window on its screen, and no larger than it', () => {
+    expect(
+      resizedInPlace(
+        { x: 0, y: 25, width: 720, height: 440 },
+        { width: 988, height: 712 },
+        { x: 0, y: 25, width: 1200, height: 700 },
+      ),
+    ).toEqual({ x: 0, y: 25, width: 988, height: 700 })
   })
 })

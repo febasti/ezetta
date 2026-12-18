@@ -1,6 +1,6 @@
 = Citations and literature <sec-citations>
 
-Citations refer to works from your bibliography file, here `library.json` in the project. You maintain the file outside Ezetta, with a reference manager for example; Ezetta reads it and notices when it changes. A bibliography file is a CSL-JSON file, as Zotero writes it, or a BibTeX file. Which files apply is set in the settings under “Project”: there you can add more and see what each holds.
+Citations refer to works from your bibliography file, here `library.json` in the project. You maintain the file outside Ezetta, with a reference manager for example; Ezetta reads it and notices when it changes. A bibliography file is a CSL-JSON file, as Zotero writes it, or a BibTeX file. Which files apply is set in the settings under “Bibliography”: there you can add more and see what each holds.
 
 You place a citation with the button "Citation" in the bar or by typing \@ and searching for the work. In the text it appears as a small mark that shows how it will print: Kant describes the Enlightenment as the exit from "self-incurred immaturity" @kant1784[p. 481]. The page number belongs to the citation and is a field in the editor, not text.
 
@@ -16,7 +16,7 @@ Some works are not cited by author and year but by a fixed short form and the pl
 
 == Sources and literature <sec-sources>
 
-Many works keep the sources apart from the literature in the list at the end. For that you give each bibliography file a list in the settings under "Project": Literature, Sources, Unpublished sources or Published sources. Here Kant's essay stands once more in `sources.json`, which belongs to the published sources. In the PDF it therefore stands under "Published Sources", although `library.json` holds it too; its details still come from the upper file. In Zotero you make a collection of its own for the sources and export it with Better BibTeX into a file of its own that is kept up to date. A citation style that numbers its works prints a single list, and the template can be set to do so otherwise too.
+Many works keep the sources apart from the literature in the list at the end. For that you give each bibliography file a list in the settings under "Bibliography": Literature, Sources, Unpublished sources or Published sources. Here Kant's essay stands once more in `sources.json`, which belongs to the published sources. In the PDF it therefore stands under "Published Sources", although `library.json` holds it too; its details still come from the upper file. In Zotero you make a collection of its own for the sources and export it with Better BibTeX into a file of its own that is kept up to date. A citation style that numbers its works prints a single list, and the template can be set to do so otherwise too.
 
 == Open citations and citations to check <sec-open>
 

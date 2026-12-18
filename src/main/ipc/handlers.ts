@@ -53,8 +53,8 @@ export interface HandlerDeps {
   revealLog: () => void
   /** The app's theme changed (or is told at the start). */
   setAppearance: (theme: 'light' | 'dark' | 'sepia' | 'system') => void
-  /** The window is the launcher (no project open) or a project's window. */
-  setWindowMode: (launcher: boolean) => void
+  /** The window is the launcher (no project open; larger while `roomy`) or a project's window. */
+  setWindowMode: (launcher: boolean, roomy: boolean) => void
 }
 
 /** Thin adapters: map validated requests onto core and services. No business rules here. */
@@ -116,8 +116,8 @@ export function createHandlers({
         setAppearance(theme)
         return {}
       },
-      setWindowMode: ({ launcher }) => {
-        setWindowMode(launcher)
+      setWindowMode: ({ launcher, roomy }) => {
+        setWindowMode(launcher, roomy)
         return {}
       },
       about: () => about(),

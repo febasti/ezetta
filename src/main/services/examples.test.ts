@@ -85,7 +85,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ],
   [
     'the settings: the theme, the writing face, the writing focus and the shortcuts',
-    /(„Darstellung“|"Appearance")[\s\S]*(Schreibfokus|writing focus)[\s\S]*(„Tastenkürzel“|"Shortcuts")/,
+    /(„Text und Ansicht“|"Text and view")[\s\S]*(Schreibfokus|writing focus)[\s\S]*(„Tastenkürzel“|"Shortcuts")/,
   ],
   [
     'the toolbar: which buttons it has, their names, and More',

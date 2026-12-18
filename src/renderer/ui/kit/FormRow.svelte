@@ -3,7 +3,8 @@
 
   /**
    * One row of a `Form`: its label (tied to the control by `for`), the control, and an optional hint
-   * under the control in the secondary label colour.
+   * under the control in the secondary label colour. The label stands on the line of what it names:
+   * a control, or the first of some checkboxes or radio buttons.
    */
   interface Props {
     label: string
@@ -33,6 +34,13 @@
     flex-direction: column;
     gap: var(--sp-4);
     min-width: 0;
+  }
+  /* A box or a radio button is lower than a control: its first line stands in the label's. */
+  .control > :global(.checkbox:first-child) {
+    min-height: var(--control-md);
+  }
+  .control > :global(.radios:first-child) {
+    padding-top: calc((var(--control-md) - 18px) / 2);
   }
   .hint {
     margin: 0;

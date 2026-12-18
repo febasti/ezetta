@@ -26,15 +26,15 @@ const field = (page: Page) => page.locator('.cm-comment-card.editing textarea')
 const tool = (page: Page, name: string) =>
   page.locator('.toolbar').getByRole('button', { name, exact: true })
 
-/** Where comments are shown is set in the settings window, on the page "Darstellung". */
+/** Where comments are shown is set in the settings window, on the page "Text und Ansicht". */
 async function showComments(page: Page, where: 'Im Text' | 'Am Rand'): Promise<void> {
   await page.keyboard.press(`${MOD}+,`)
   const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-  await dialog.getByRole('tab', { name: 'Darstellung' }).click()
+  await dialog.getByRole('tab', { name: 'Text und Ansicht' }).click()
   await dialog
-    .getByRole('group', { name: 'Kommentare anzeigen und schreiben' })
-    .getByRole('radio', { name: new RegExp(`^${where}`) })
-    .check()
+    .getByRole('radiogroup', { name: 'Kommentare' })
+    .getByRole('radio', { name: where })
+    .click()
   await dialog.getByRole('button', { name: 'Schließen' }).click()
   await expect(dialog).toHaveCount(0)
 }

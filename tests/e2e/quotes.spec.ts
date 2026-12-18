@@ -24,11 +24,11 @@ Davor steht #quote[${LONG}] und danach geht es weiter.
 #quote(block: true)[Ein Block.]
 `
 
-/** The setting lives in the settings window (Cmd+,, tab "Projekt"). */
+/** The setting lives in the settings window (Cmd+,, page "Anführungszeichen"). */
 async function toggleBlockMarks(page: Page): Promise<void> {
   await page.keyboard.press(`${MOD}+,`)
   const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-  await dialog.getByRole('tab', { name: 'Projekt' }).click()
+  await dialog.getByRole('tab', { name: 'Anführungszeichen' }).click()
   await dialog.getByRole('checkbox', { name: 'Blockzitate mit Anführungszeichen' }).click()
   await dialog.getByRole('button', { name: 'Schließen' }).click()
   await expect(dialog).toHaveCount(0)
@@ -934,7 +934,7 @@ test('text in quotation marks has a colour of its own where the writer wants it,
 
     await page.keyboard.press(`${MOD}+,`)
     const settings = page.getByRole('dialog', { name: 'Einstellungen' })
-    await settings.getByRole('tab', { name: 'Darstellung' }).click()
+    await settings.getByRole('tab', { name: 'Text und Ansicht' }).click()
     await settings.getByRole('checkbox', { name: /Anführungszeichen farbig/ }).click()
     await settings.getByRole('button', { name: 'Schließen' }).click()
     const coloured = await color(quoted)

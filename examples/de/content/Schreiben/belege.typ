@@ -1,6 +1,6 @@
 = Belege und Bibliografie <sec-belege>
 
-Belege verweisen auf Werke aus deiner Bibliografiedatei, hier `library.json` im Projekt. Die Datei pflegst du außerhalb von Ezetta, zum Beispiel mit einem Literaturprogramm; Ezetta liest sie und merkt, wenn sie sich ändert. Eine Bibliografiedatei ist eine CSL-JSON-Datei, wie Zotero sie schreibt, oder eine BibTeX-Datei. Welche Dateien gelten, legst du in den Einstellungen unter „Projekt“ fest: Dort kannst du weitere hinzufügen und siehst, was jede enthält.
+Belege verweisen auf Werke aus deiner Bibliografiedatei, hier `library.json` im Projekt. Die Datei pflegst du außerhalb von Ezetta, zum Beispiel mit einem Literaturprogramm; Ezetta liest sie und merkt, wenn sie sich ändert. Eine Bibliografiedatei ist eine CSL-JSON-Datei, wie Zotero sie schreibt, oder eine BibTeX-Datei. Welche Dateien gelten, legst du in den Einstellungen unter „Bibliografie“ fest: Dort kannst du weitere hinzufügen und siehst, was jede enthält.
 
 Einen Beleg setzt du mit der Taste „Beleg“ in der Leiste oder indem du \@ tippst und das Werk suchst. Im Text erscheint er als kleine Marke, die anzeigt, wie er gedruckt wird: Kant beschreibt die Aufklärung als Ausgang aus der „selbstverschuldeten Unmündigkeit“ @kant1784[S. 481]. Die Seitenzahl gehört zum Beleg und ist im Editor ein Feld, kein Text.
 
@@ -16,7 +16,7 @@ Manche Werke belegt man nicht mit Autor und Jahr, sondern mit einer festen Kurzf
 
 == Quellen und Literatur <sec-quellen>
 
-Viele Arbeiten trennen im Verzeichnis am Ende die Quellen von der Literatur. Dafür gibst du in den Einstellungen unter „Projekt“ jeder Bibliografiedatei ein Verzeichnis: Literatur, Quellen, Ungedruckte Quellen oder Gedruckte Quellen. Hier steht Kants Aufsatz noch einmal in `quellen.json`, die zu den gedruckten Quellen gehört. Im PDF steht er darum unter „Gedruckte Quellen“, obwohl `library.json` ihn auch enthält; seine Angaben kommen weiter aus der oberen Datei. In Zotero legst du für die Quellen eine eigene Sammlung an und exportierst sie mit Better BibTeX in eine eigene Datei, die aktuell bleibt. Ein Zitierstil, der seine Werke nummeriert, druckt ein einziges Verzeichnis, und in der Vorlage kannst du das auch sonst einstellen.
+Viele Arbeiten trennen im Verzeichnis am Ende die Quellen von der Literatur. Dafür gibst du in den Einstellungen unter „Bibliografie“ jeder Bibliografiedatei ein Verzeichnis: Literatur, Quellen, Ungedruckte Quellen oder Gedruckte Quellen. Hier steht Kants Aufsatz noch einmal in `quellen.json`, die zu den gedruckten Quellen gehört. Im PDF steht er darum unter „Gedruckte Quellen“, obwohl `library.json` ihn auch enthält; seine Angaben kommen weiter aus der oberen Datei. In Zotero legst du für die Quellen eine eigene Sammlung an und exportierst sie mit Better BibTeX in eine eigene Datei, die aktuell bleibt. Ein Zitierstil, der seine Werke nummeriert, druckt ein einziges Verzeichnis, und in der Vorlage kannst du das auch sonst einstellen.
 
 == Offene und zu prüfende Belege <sec-offen>
 

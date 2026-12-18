@@ -106,12 +106,18 @@
   import IconSeparator from '@tabler/icons-svelte/icons/separator'
   import IconCornerDownLeft from '@tabler/icons-svelte/icons/corner-down-left'
   import IconDots from '@tabler/icons-svelte/icons/dots'
+  import IconLayoutNavbar from '@tabler/icons-svelte/icons/layout-navbar'
+  import IconKeyboard from '@tabler/icons-svelte/icons/keyboard'
+  import IconInfoCircle from '@tabler/icons-svelte/icons/info-circle'
 
   /**
    * The one icon set: Tabler (MIT), outline style. App code names icons by meaning, here, and
    * nowhere else. To add an icon, import it above and add it to this list.
    */
   const ICONS = {
+    toolbar: IconLayoutNavbar,
+    keyboard: IconKeyboard,
+    info: IconInfoCircle,
     'chevron-right': IconChevronRight,
     'chevron-down': IconChevronDown,
     'chevron-left': IconChevronLeft,

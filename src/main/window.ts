@@ -2,7 +2,14 @@ import { join } from 'node:path'
 import { BrowserWindow, nativeTheme, screen } from 'electron'
 import { APP_INDEX_URL } from './protocols'
 import type { AppTheme, WindowState } from './services/settings'
-import { LAUNCHER_SIZE, MIN_SIZE, placeWindow } from './windowState'
+import {
+  LAUNCHER_SIZE,
+  MIN_SIZE,
+  placeWindow,
+  resizedInPlace,
+  ROOMY_LAUNCHER_SIZE,
+} from './windowState'
+import type { Area } from './windowState'
 
 /** Whether a window is the small launcher (no project open), by window. */
 const launchers = new WeakMap<BrowserWindow, boolean>()
@@ -19,6 +26,7 @@ export function setLauncherMode(
 ): void {
   if (window.isDestroyed() || launchers.get(window) === launcher) return
   launchers.set(window, launcher)
+  roomier.delete(window)
   if (launcher) {
     if (window.isFullScreen()) window.setFullScreen(false)
     if (window.isMaximized()) window.unmaximize()
@@ -42,6 +50,33 @@ export function setLauncherMode(
     if (place.bounds.x === undefined) window.center()
     if (place.maximized) window.maximize()
   }
+}
+
+/** Where a launcher that was made larger stood before, and where it was put. */
+const roomier = new WeakMap<BrowserWindow, { before: Area; after: Area }>()
+
+/**
+ * Makes the launcher larger while a dialog needs the room (the settings), around the same middle, and
+ * small again afterwards: where it was, unless the writer moved it meanwhile.
+ */
+export function setLauncherRoomy(window: BrowserWindow, roomy: boolean): void {
+  const grown = roomier.get(window)
+  if (window.isDestroyed() || !launchers.get(window) || (grown !== undefined) === roomy) return
+  const now = window.getContentBounds()
+  const unmoved = grown && now.x === grown.after.x && now.y === grown.after.y
+  const to = unmoved
+    ? grown.before
+    : resizedInPlace(
+        now,
+        roomy ? ROOMY_LAUNCHER_SIZE : LAUNCHER_SIZE,
+        screen.getDisplayMatching(window.getBounds()).workArea,
+      )
+  window.setResizable(true)
+  window.setMinimumSize(LAUNCHER_SIZE.width, LAUNCHER_SIZE.height)
+  window.setContentBounds(to)
+  window.setResizable(false)
+  if (roomy) roomier.set(window, { before: now, after: window.getContentBounds() })
+  else roomier.delete(window)
 }
 
 export interface WindowHooks {

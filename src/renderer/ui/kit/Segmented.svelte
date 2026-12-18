@@ -18,6 +18,8 @@
     sample?: string
     /** How the sample is set. */
     sampleStyle?: 'smallcaps'
+    /** The typeface the option stands for: its name is set in it. */
+    face?: string
     /** Shown but not to be chosen (small caps in a font without them). */
     disabled?: boolean
   }
@@ -105,7 +107,7 @@
         {:else if option.sample !== undefined}
           <span class:smallcaps={option.sampleStyle === 'smallcaps'}>{option.sample}</span>
         {:else}
-          {option.label}
+          <span style:font-family={option.face}>{option.label}</span>
         {/if}
       </button>
     {/each}

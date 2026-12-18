@@ -108,7 +108,7 @@ test('theme and language change at once and are stored', async () => {
   try {
     await page.keyboard.press(`${MOD}+,`)
     // The theme is with the rest of the look: light, dark, or as the system is (the default).
-    await dialog(page).getByRole('tab', { name: 'Darstellung' }).click()
+    await dialog(page).getByRole('tab', { name: 'Text und Ansicht' }).click()
     await expect(dialog(page).getByRole('radio', { name: 'Wie das System' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -252,19 +252,19 @@ test('settings an earlier version kept in the browser storage are carried over, 
   }
 })
 
-test('footnotes can be shown as floating cards, and the tabs are reachable with the arrow keys', async () => {
+test('footnotes can be shown as floating cards, and the pages are reachable with the arrow keys', async () => {
   const { app, page } = await open()
   try {
     await expect(page.locator('.cm-note-card').first()).toBeVisible()
     await page.keyboard.press(`${MOD}+,`)
     await dialog(page).getByRole('tab', { name: 'Allgemein' }).focus()
-    // The tabs are at the top, side by side: the arrow to the right goes on.
-    await page.keyboard.press('ArrowRight')
-    await expect(dialog(page).getByRole('tab', { name: 'Darstellung' })).toHaveAttribute(
+    // The pages stand under one another: the arrow down goes on.
+    await page.keyboard.press('ArrowDown')
+    await expect(dialog(page).getByRole('tab', { name: 'Text und Ansicht' })).toHaveAttribute(
       'aria-selected',
       'true',
     )
-    await dialog(page).getByRole('radio', { name: 'Schwebende Karten' }).check()
+    await dialog(page).getByRole('radio', { name: 'Karte beim Anklicken' }).click()
     await dialog(page).getByRole('button', { name: 'Schließen' }).click()
     await expect(page.locator('.cm-note-card')).toHaveCount(0)
   } finally {
@@ -276,10 +276,15 @@ test('the quotation marks of block quotes are a project setting kept in the proj
   const { app, page } = await open()
   try {
     await page.keyboard.press(`${MOD}+,`)
-    // What belongs to the project has a page of its own.
-    await dialog(page).getByRole('tab', { name: 'Projekt' }).click()
+    // What belongs to the project has pages of its own, under the project's title.
+    const own = dialog(page).getByRole('tablist', { name: 'Dissertation' })
+    await expect(own.getByRole('tab')).toHaveText([
+      'Bibliografie',
+      'Versionen und Sicherung',
+      'Anführungszeichen',
+    ])
+    await own.getByRole('tab', { name: 'Anführungszeichen' }).click()
     await expect(dialog(page).getByRole('heading', { name: 'Anführungszeichen' })).toBeVisible()
-    await expect(dialog(page)).toContainText('gelten nur für das geöffnete Projekt')
     await dialog(page).getByRole('checkbox', { name: 'Blockzitate mit Anführungszeichen' }).click()
     await expect
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
@@ -293,9 +298,9 @@ test('the kind of quotation marks is a project setting kept in the project file'
   const { app, page } = await open()
   try {
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Projekt' }).click()
+    await dialog(page).getByRole('tab', { name: 'Anführungszeichen' }).click()
     await dialog(page)
-      .getByRole('combobox', { name: 'Anführungszeichen', exact: true })
+      .getByRole('combobox', { name: 'Zeichen', exact: true })
       .selectOption('de-guillemets')
     await expect
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
@@ -309,7 +314,7 @@ test('typewriter scrolling keeps the line being written in the middle of the win
   const { app, page } = await open()
   try {
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Darstellung' }).click()
+    await dialog(page).getByRole('tab', { name: 'Text und Ansicht' }).click()
     await dialog(page)
       .getByRole('checkbox', { name: /in der Mitte/ })
       .click()
@@ -343,7 +348,7 @@ test('the font of the editor is chosen in the settings: serif, sans-serif or mon
     expect((await writing()).size).toBeCloseTo(18.4, 1)
 
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Darstellung' }).click()
+    await dialog(page).getByRole('tab', { name: 'Text und Ansicht' }).click()
     await expect
       .poll(() => page.evaluate(() => document.fonts.check('1em "Libertinus Serif"')))
       .toBe(true)
@@ -412,7 +417,7 @@ test('a new text width applies at once, also beside notes in the margin', async 
     await expect(page.locator('.cm-notes-margin .cm-note-card')).toHaveCount(1)
     const before = await column()
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Darstellung' }).click()
+    await dialog(page).getByRole('tab', { name: 'Text und Ansicht' }).click()
     const width = dialog(page).getByRole('textbox', { name: 'Textbreite' })
     await width.fill('560')
     await width.press('Enter')
@@ -460,7 +465,7 @@ test('what stands in the text (citations, footnotes, a quote’s source) follows
     await expect.poll(allLikeTheText).toBe(true)
 
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Darstellung' }).click()
+    await dialog(page).getByRole('tab', { name: 'Text und Ansicht' }).click()
     await dialog(page).getByRole('radio', { name: 'Serifenlos' }).check()
     await expect.poll(async () => (await families()).citation).toContain('Libertinus Sans')
     expect(await allLikeTheText()).toBe(true)
@@ -473,7 +478,7 @@ test('the monospace face is used for the writing, and for code and formulas too'
   const { app, page } = await open()
   try {
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Darstellung' }).click()
+    await dialog(page).getByRole('tab', { name: 'Text und Ansicht' }).click()
     await dialog(page).getByRole('radio', { name: 'Monospace' }).check()
     const vars = () =>
       page.evaluate(() => {
@@ -491,7 +496,7 @@ test('the monospace face is used for the writing, and for code and formulas too'
   }
 })
 
-test('the project page sets whether versions are kept and where the project is backed up to, and leads to both', async () => {
+test('the page of the versions sets whether versions are kept and where the project is backed up to, and leads to both', async () => {
   const backupDir = join(sandbox.base, 'Sicherungen')
   await mkdir(backupDir)
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
@@ -500,8 +505,8 @@ test('the project page sets whether versions are kept and where the project is b
   try {
     const toml = () => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Projekt' }).click()
-    const section = dialog(page).getByRole('region', { name: 'Versionen und Sicherung' })
+    await dialog(page).getByRole('tab', { name: 'Versionen und Sicherung' }).click()
+    const section = dialog(page).getByRole('tabpanel', { name: 'Versionen und Sicherung' })
 
     // Versions are kept unless the writer says otherwise; the choice is the project file's.
     const auto = section.getByRole('switch', { name: 'Automatisch Versionen speichern' })
@@ -533,6 +538,86 @@ test('the project page sets whether versions are kept and where the project is b
     await page.keyboard.press(`${MOD}+,`)
     await section.getByRole('button', { name: 'Ausschalten' }).click()
     await expect(section).toContainText('Keiner: Das Projekt wird nicht gesichert.')
+  } finally {
+    await app.close()
+  }
+})
+
+test('the sample over the settings shows what they do: the face, the notes, the comments and the colour', async () => {
+  const { app, page } = await open()
+  try {
+    await page.keyboard.press(`${MOD}+,`)
+    await dialog(page).getByRole('tab', { name: 'Text und Ansicht' }).click()
+    const sample = dialog(page).getByRole('img', { name: 'Textprobe' })
+    const choose = (group: string, name: string) =>
+      dialog(page)
+        .getByRole('radiogroup', { name: group })
+        .getByRole('radio', { name, exact: true })
+        .click()
+    const top = (selector: string) =>
+      sample.locator(selector).evaluate((node) => node.getBoundingClientRect().top)
+
+    // As they come: the note in a card beside its line, the comment in the text.
+    const note = sample.locator('.cm-note-card')
+    await expect(note).toHaveCount(1)
+    await expect(sample.locator('.pill')).toHaveText('Beleg suchen')
+    await expect
+      .poll(async () => Math.abs((await top('.cm-note-card')) - (await top('.cm-footnote-marker'))))
+      .toBeLessThan(24)
+
+    // Both at the margin: two cards, neither over the other.
+    await choose('Kommentare', 'Am Rand')
+    await expect(sample.locator('.pill')).toHaveCount(0)
+    await expect(note).toHaveCount(2)
+    await expect
+      .poll(() =>
+        note.evaluateAll(([one, two]) =>
+          Math.round(two!.getBoundingClientRect().top - one!.getBoundingClientRect().bottom),
+        ),
+      )
+      .toBeGreaterThanOrEqual(8)
+
+    await choose('Fußnoten', 'Liste unter dem Text')
+    await expect(sample.locator('.list')).toContainText('Das Wort steht im ersten Satz')
+    await expect(note).toHaveCount(1)
+
+    const quoted = sample.locator('.cm-quoted')
+    const color = () => quoted.evaluate((node) => getComputedStyle(node).color)
+    const plain = await color()
+    await dialog(page)
+      .getByRole('checkbox', { name: /Anführungszeichen farbig/ })
+      .check()
+    await expect.poll(color).not.toBe(plain)
+
+    await choose('Schriftgattung', 'Monospace')
+    await expect
+      .poll(() => quoted.evaluate((node) => getComputedStyle(node).fontFamily))
+      .toContain('IBM Plex Mono')
+  } finally {
+    await app.close()
+  }
+})
+
+test('without a project the settings have the app’s own pages, and the launcher is larger while they are open', async () => {
+  const { app, page } = await launch(sandbox, { project: false })
+  try {
+    const size = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const { width, height } = BrowserWindow.getAllWindows()[0]!.getContentBounds()
+        return { width, height }
+      })
+    await expect.poll(size).toEqual({ width: 720, height: 440 })
+    await page.getByRole('button', { name: 'Einstellungen …' }).click()
+    await expect(dialog(page).getByRole('tab')).toHaveText([
+      'Allgemein',
+      'Text und Ansicht',
+      'Symbolleiste',
+      'Tastenkürzel',
+      'Info',
+    ])
+    await expect.poll(async () => (await size()).width).toBeGreaterThan(900)
+    await page.keyboard.press('Escape')
+    await expect.poll(size).toEqual({ width: 720, height: 440 })
   } finally {
     await app.close()
   }

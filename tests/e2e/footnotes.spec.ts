@@ -35,15 +35,20 @@ async function editorSettings(
 ): Promise<void> {
   await page.keyboard.press(`${MOD}+,`)
   const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-  await dialog.getByRole('tab', { name: 'Darstellung' }).click()
+  await dialog.getByRole('tab', { name: 'Text und Ansicht' }).click()
   await change(dialog)
   await dialog.getByRole('button', { name: 'Schließen' }).click()
   await expect(dialog).toHaveCount(0)
 }
 
 /** The three ways to show and write footnotes: margin notes (the default), a list, floating cards. */
-async function setMode(page: Page, name: 'Randnotizen' | 'Fußnotenliste' | 'Schwebende Karten') {
-  await editorSettings(page, (dialog) => dialog.getByRole('radio', { name }).check())
+async function setMode(
+  page: Page,
+  name: 'Am Rand' | 'Liste unter dem Text' | 'Karte beim Anklicken',
+) {
+  await editorSettings(page, (dialog) =>
+    dialog.getByRole('radiogroup', { name: 'Fußnoten' }).getByRole('radio', { name }).click(),
+  )
 }
 /** The margin card of the note that is open: it holds the small editor. */
 const editing = (page: Page) => page.locator('.cm-note-card.editing')
@@ -470,7 +475,7 @@ test('a note closed and opened again before the next frame takes what is typed',
 test('as floating cards a click on a marker opens the note in a card over the text', async () => {
   const { app, page } = await open()
   try {
-    await setMode(page, 'Schwebende Karten')
+    await setMode(page, 'Karte beim Anklicken')
     await expect(cards(page)).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Fußnoten' })).toHaveCount(0)
     await markers(page).nth(2).click()
@@ -495,7 +500,7 @@ test('clicking elsewhere closes the open note, in a card and over the text', asy
     await page.locator('.cm-content').getByText('Ein zweiter Absatz').click()
     await expect(editing(page)).toHaveCount(0)
 
-    await setMode(page, 'Schwebende Karten')
+    await setMode(page, 'Karte beim Anklicken')
     await markers(page).first().click()
     await expect(page.locator('.cm-note-editor')).toBeVisible()
     // The card covers the lines under its marker: click in the empty space beside the text.
@@ -563,12 +568,12 @@ test('footnotes are shown and written in one of three places, and only one can b
   try {
     await page.keyboard.press(`${MOD}+,`)
     const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-    await dialog.getByRole('tab', { name: 'Darstellung' }).click()
-    const group = dialog.getByRole('group', { name: 'Fußnoten anzeigen und schreiben' })
+    await dialog.getByRole('tab', { name: 'Text und Ansicht' }).click()
+    const group = dialog.getByRole('radiogroup', { name: 'Fußnoten' })
     await expect(group.getByRole('radio')).toHaveCount(3)
-    await expect(group.getByRole('radio', { name: 'Randnotizen' })).toBeChecked()
-    await group.getByRole('radio', { name: 'Fußnotenliste' }).check()
-    await expect(group.getByRole('radio', { name: 'Randnotizen' })).not.toBeChecked()
+    await expect(group.getByRole('radio', { name: 'Am Rand' })).toBeChecked()
+    await group.getByRole('radio', { name: 'Liste unter dem Text' }).click()
+    await expect(group.getByRole('radio', { name: 'Am Rand' })).not.toBeChecked()
     await dialog.getByRole('button', { name: 'Schließen' }).click()
 
     // The list: no margin cards, no floating card, every note in the list.
@@ -579,11 +584,11 @@ test('footnotes are shown and written in one of three places, and only one can b
     await expect(page.locator('.cm-note-editor')).toHaveCount(0)
     await expect(panel.locator('li').nth(2).locator('.cm-content')).toHaveText('Kurz.')
 
-    await setMode(page, 'Randnotizen')
+    await setMode(page, 'Am Rand')
     await expect(page.getByRole('region', { name: 'Fußnoten' })).toHaveCount(0)
     await expect(cards(page)).toHaveCount(3)
 
-    await setMode(page, 'Schwebende Karten')
+    await setMode(page, 'Karte beim Anklicken')
     await expect(cards(page)).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Fußnoten' })).toHaveCount(0)
     // The text column is back to its normal width and place.
@@ -597,7 +602,7 @@ test('the footnote list lists all notes in order and writes them in place, and r
   const { app, page } = await open()
   try {
     await expect(page.locator('.panel')).toHaveCount(0)
-    await setMode(page, 'Fußnotenliste')
+    await setMode(page, 'Liste unter dem Text')
     const panel = page.getByRole('region', { name: 'Fußnoten' })
     await expect(panel.locator('li')).toHaveCount(3)
     await expect(panel.locator('li').nth(2)).toContainText('Kurz.')
@@ -613,7 +618,7 @@ test('the footnote list lists all notes in order and writes them in place, and r
     await expect(panel.locator('.cm-content')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
-    await setMode(page, 'Randnotizen')
+    await setMode(page, 'Am Rand')
     await expect(page.getByRole('region', { name: 'Fußnoten' })).toHaveCount(0)
 
     // With too little room the margin gives way to the list on its own.
@@ -719,13 +724,13 @@ test('a selection in a note shows in the margin card, in the list and in the flo
     await selected(editing(page).locator('.cm-editor'))
     await page.keyboard.press('Escape')
 
-    await setMode(page, 'Fußnotenliste')
+    await setMode(page, 'Liste unter dem Text')
     await markers(page).nth(2).click()
     const row = page.getByRole('region', { name: 'Fußnoten' }).locator('li').nth(2)
     await selected(row.locator('.cm-editor'))
     await page.keyboard.press('Escape')
 
-    await setMode(page, 'Schwebende Karten')
+    await setMode(page, 'Karte beim Anklicken')
     await markers(page).nth(2).click()
     await selected(page.locator('.cm-note-editor .cm-editor'))
   } finally {
@@ -760,7 +765,7 @@ test('a note shows its words like the text: highlights, emphasis and citations',
     await expect(words).not.toContainText('@smith2020')
     // The same in the list below the text.
     await editorSettings(page, (dialog) =>
-      dialog.getByRole('radio', { name: 'Fußnotenliste' }).check(),
+      dialog.getByRole('radio', { name: 'Liste unter dem Text' }).click(),
     )
     const row = page.getByRole('region', { name: 'Fußnoten' }).locator('.note-words')
     await expect(row.locator('.cm-cite')).toHaveText('(Smith 2020, S. 4)')

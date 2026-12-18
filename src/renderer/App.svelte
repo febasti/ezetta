@@ -70,9 +70,11 @@
   })
 
   // Without a project the window is the small fixed launcher of the welcome page; main starts it so
-  // when nothing is open, and this follows a project opening and closing.
+  // when nothing is open, and this follows a project opening and closing. The settings need more room
+  // than it has: it is larger while they are open.
   $effect(() => {
-    if (project.ready) void window.api.app.setWindowMode({ launcher: !hasProject })
+    if (project.ready)
+      void window.api.app.setWindowMode({ launcher: !hasProject, roomy: settings.open })
   })
 
   function onKeydown(event: KeyboardEvent): void {

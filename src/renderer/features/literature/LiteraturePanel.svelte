@@ -103,7 +103,7 @@
          line leads to the list of them in the settings. -->
     <p class="files" class:problem={lost > 0 || files.length === 0}>
       {#if lost > 0}<Icon name="warning" size={12} />{/if}
-      <Link onclick={() => settings.show('project')}>{filesLabel}</Link>
+      <Link onclick={() => settings.show('bibliography')}>{filesLabel}</Link>
     </p>
   </header>
 

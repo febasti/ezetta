@@ -3,6 +3,7 @@
   import Callout from '../kit/Callout.svelte'
   import Checkbox from '../kit/Checkbox.svelte'
   import Dialog from '../kit/Dialog.svelte'
+  import PageList from '../kit/PageList.svelte'
   import EmptyState from '../kit/EmptyState.svelte'
   import Form from '../kit/Form.svelte'
   import FormRow from '../kit/FormRow.svelte'
@@ -63,6 +64,7 @@
   let theme = $state<'light' | 'dark' | 'sepia'>('light')
   let scope = $state<'sheet' | 'group' | 'project'>('sheet')
   let tab = $state<'literature' | 'proof' | 'stats'>('proof')
+  let page = $state<'general' | 'appearance' | 'bibliography'>('general')
   let marks = $state(true)
   let autosave = $state(true)
   let strict = $state(false)
@@ -335,42 +337,65 @@
   </div>
 
   <div class="screens dialogs">
-    <!-- The settings, as a dialog of the foundation. -->
+    <!-- The settings: a dialog with the list of its pages at the side. -->
     <Dialog title="Einstellungen" closeLabel="Schließen" onclose={noop} inline>
-      <Section title="Allgemein">
-        <Form>
-          <FormRow
-            label="Sprache"
-            for="f-language"
-            hint="Die Sprache der Oberfläche. Die Sprache des Textes gehört zum Projekt."
-          >
-            <Select
-              id="f-language"
-              bind:value={language}
-              options={[
-                { value: 'de', label: 'Deutsch' },
-                { value: 'en', label: 'English' },
-              ]}
-            />
-          </FormRow>
-          <FormRow label="Design" for="f-theme">
-            <Segmented
-              label="Design"
-              value={theme}
-              onchange={(v) => (theme = v)}
-              options={[
-                { value: 'light', label: 'Hell' },
-                { value: 'dark', label: 'Dunkel' },
-                { value: 'sepia', label: 'Sepia' },
-              ]}
-            />
-          </FormRow>
-        </Form>
-      </Section>
-      <Section title="Prüfung">
-        <Switch bind:checked={strict}>Strenge Prüfung (mehr Stilhinweise)</Switch>
-        <Switch bind:checked={autosave}>Automatisch Versionen speichern</Switch>
-      </Section>
+      {#snippet side()}
+        <PageList
+          label="Einstellungen"
+          idPrefix="f-page"
+          panelId="f-page-panel"
+          value={page}
+          onchange={(p) => (page = p)}
+          groups={[
+            {
+              pages: [
+                { id: 'general', label: 'Allgemein', icon: 'settings' },
+                { id: 'appearance', label: 'Text und Ansicht', icon: 'typography' },
+              ],
+            },
+            {
+              title: 'Das Kaffeehaus als Argument',
+              pages: [{ id: 'bibliography', label: 'Bibliografie', icon: 'book' }],
+            },
+          ]}
+        />
+      {/snippet}
+      <div id="f-page-panel" class="page" role="tabpanel">
+        <Section title="Allgemein">
+          <Form>
+            <FormRow
+              label="Sprache"
+              for="f-language"
+              hint="Die Sprache der Oberfläche. Die Sprache des Textes gehört zum Projekt."
+            >
+              <Select
+                id="f-language"
+                bind:value={language}
+                options={[
+                  { value: 'de', label: 'Deutsch' },
+                  { value: 'en', label: 'English' },
+                ]}
+              />
+            </FormRow>
+            <FormRow label="Design" for="f-theme">
+              <Segmented
+                label="Design"
+                value={theme}
+                onchange={(v) => (theme = v)}
+                options={[
+                  { value: 'light', label: 'Hell' },
+                  { value: 'dark', label: 'Dunkel' },
+                  { value: 'sepia', label: 'Sepia' },
+                ]}
+              />
+            </FormRow>
+          </Form>
+        </Section>
+        <Section title="Prüfung">
+          <Switch bind:checked={strict}>Strenge Prüfung (mehr Stilhinweise)</Switch>
+          <Switch bind:checked={autosave}>Automatisch Versionen speichern</Switch>
+        </Section>
+      </div>
     </Dialog>
 
     <div class="stack">
@@ -405,6 +430,9 @@
 </section>
 
 <style>
+  .page {
+    padding: var(--sp-16) var(--sp-32);
+  }
   /* The gallery page itself, drawn with the foundation too. */
   .foundation {
     display: flex;

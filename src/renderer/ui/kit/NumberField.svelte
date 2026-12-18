@@ -18,9 +18,11 @@
     label?: string
     /** What the number counts, after the number: "px", "×". */
     unit?: string
+    /** As wide as its place, in a row of fields. */
+    stretch?: boolean
     onchange: (value: number) => void
   }
-  let { value, min, max, step, id, label, unit, onchange }: Props = $props()
+  let { value, min, max, step, id, label, unit, stretch = false, onchange }: Props = $props()
 
   const decimals = $derived(String(step).split('.')[1]?.length ?? 0)
   const format = (n: number): string =>
@@ -64,7 +66,7 @@
   }
 </script>
 
-<span class="number">
+<span class="number" class:stretch>
   <input
     {id}
     type="text"
@@ -109,6 +111,9 @@
     border-radius: var(--r-sm);
     background: var(--color-field);
     box-sizing: border-box;
+  }
+  .stretch {
+    width: 100%;
   }
   .number:focus-within {
     box-shadow: 0 0 0 3px var(--color-focus);

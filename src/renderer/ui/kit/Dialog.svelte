@@ -9,7 +9,9 @@
    * One header everywhere (the title, an optional action, the × at the far right), the body, and an
    * optional footer with its buttons at the right (the main one last). Escape and the × close it
    * (`onescape` when Escape means something else, such as discarding a change). It opens near the
-   * top of the window, or in the middle (`position="center"`). While it is open the keyboard focus
+   * top of the window, or in the middle (`position="center"`). With `side` it has two parts, as the
+   * system's settings have them: a list of pages under the title, on the sidebar's ground, and the
+   * chosen page beside it, which reaches the dialog's edges and scrolls on its own. While it is open the keyboard focus
    * stays in it, and it goes back to where it was when the dialog closes (`lib/modal.ts`). `inline`
    * draws it in place, without the scrim (the gallery).
    */
@@ -27,6 +29,8 @@
     inline?: boolean
     headerAction?: Snippet
     footer?: Snippet
+    /** The list at the left; the dialog then has one size for all its pages. */
+    side?: Snippet
     children: Snippet
   }
   let {
@@ -40,6 +44,7 @@
     inline = false,
     headerAction,
     footer,
+    side,
     children,
   }: Props = $props()
 
@@ -72,6 +77,7 @@
   <div
     class="dialog {width} {height === 'workspace' ? 'height-workspace' : height}"
     class:inline
+    class:pages={side !== undefined}
     role="dialog"
     aria-modal={!inline}
     aria-labelledby={titleId}
@@ -79,13 +85,24 @@
     bind:this={panelElement}
     use:open
   >
-    <header>
-      <h2 id={titleId}>{title}</h2>
-      {#if headerAction}<span class="action">{@render headerAction()}</span>{/if}
-      <IconButton icon="x" label={closeLabel} onclick={onclose} />
-    </header>
-    <div class="body" use:scrollbar>{@render children()}</div>
-    {#if footer}<footer>{@render footer()}</footer>{/if}
+    {#if side}
+      <div class="side" use:scrollbar>
+        <h2 id={titleId}>{title}</h2>
+        {@render side()}
+      </div>
+      <div class="page">
+        <span class="close"><IconButton icon="x" label={closeLabel} onclick={onclose} /></span>
+        {@render children()}
+      </div>
+    {:else}
+      <header>
+        <h2 id={titleId}>{title}</h2>
+        {#if headerAction}<span class="action">{@render headerAction()}</span>{/if}
+        <IconButton icon="x" label={closeLabel} onclick={onclose} />
+      </header>
+      <div class="body" use:scrollbar>{@render children()}</div>
+      {#if footer}<footer>{@render footer()}</footer>{/if}
+    {/if}
   </div>
 {/snippet}
 
@@ -147,6 +164,39 @@
   }
   .height-workspace {
     height: 900px;
+  }
+  /* Two parts: the list of pages, and the page. */
+  .dialog.pages {
+    flex-direction: row;
+    width: 940px;
+    height: 640px;
+  }
+  .side {
+    flex: none;
+    width: 212px;
+    padding: var(--sp-16) var(--sp-8);
+    overflow-y: auto;
+    border-right: 1px solid var(--color-separator);
+    border-radius: var(--r-lg) 0 0 var(--r-lg);
+    background: var(--color-sidebar);
+  }
+  .side h2 {
+    margin: 0 var(--sp-8) var(--sp-16);
+  }
+  .page {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 0 var(--r-lg) var(--r-lg) 0;
+  }
+  .close {
+    position: absolute;
+    top: var(--sp-12);
+    right: var(--sp-12);
+    z-index: 1;
   }
   header {
     display: flex;

@@ -44,7 +44,13 @@ import { installGuards } from './security/guards'
 import { originOf } from './security/origin'
 import { ProjectHost } from './services/projectHost'
 import { SettingsStore } from './services/settings'
-import { createMainWindow, insetTitleBar, setLauncherMode, themeSource } from './window'
+import {
+  createMainWindow,
+  insetTitleBar,
+  setLauncherMode,
+  setLauncherRoomy,
+  themeSource,
+} from './window'
 import { reloadLimit } from './windowState'
 import type { FontFamily } from '@core/export/fonts'
 
@@ -473,8 +479,10 @@ void app.whenReady().then(async () => {
         inset: insetTitleBar(process.platform),
         fullscreen: !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen(),
       }),
-      setWindowMode: (launcher) => {
-        if (mainWindow) setLauncherMode(mainWindow, launcher, settings.windowState())
+      setWindowMode: (launcher, roomy) => {
+        if (!mainWindow) return
+        setLauncherMode(mainWindow, launcher, settings.windowState())
+        if (launcher) setLauncherRoomy(mainWindow, roomy)
       },
       setAppearance: (theme) => {
         // The window's own parts (the traffic lights, the native menus) follow the app's theme.
