@@ -2,6 +2,7 @@
   import { i18n } from '../../i18n/i18n.svelte'
   import Dialog from '../../ui/kit/Dialog.svelte'
   import PageList from '../../ui/kit/PageList.svelte'
+  import { scrollbar } from '../../ui/scrollbar'
   import { project } from '../sidebar/project.svelte'
   import AboutPane from './AboutPane.svelte'
   import AppearancePane from './AppearancePane.svelte'
@@ -42,14 +43,16 @@
     onclose={() => settings.close()}
   >
     {#snippet side()}
-      <PageList
-        {groups}
-        label={i18n.t('settings.title')}
-        value={page}
-        idPrefix="settings-tab"
-        panelId="settings-panel"
-        onchange={(id) => (settings.page = id)}
-      />
+      <div class="list" use:scrollbar>
+        <PageList
+          {groups}
+          label={i18n.t('settings.title')}
+          value={page}
+          idPrefix="settings-tab"
+          panelId="settings-panel"
+          onchange={(id) => (settings.page = id)}
+        />
+      </div>
     {/snippet}
     <div id="settings-panel" class="panel" role="tabpanel" aria-labelledby="settings-tab-{page}">
       {#if page === 'general'}
@@ -74,6 +77,11 @@
 {/if}
 
 <style>
+  .list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
   .panel {
     display: flex;
     flex: 1;

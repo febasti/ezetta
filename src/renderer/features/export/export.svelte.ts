@@ -16,7 +16,8 @@ import type { templateDetailSchema, templateEntrySchema } from '@shared/template
 import { call } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
 import type { Locale } from '../../i18n/translate'
-import { confirmDialog, notify, promptDialog } from '../../lib/ui.svelte'
+import { confirmDialog, notify, promptDialog, setExportHalf, ui } from '../../lib/ui.svelte'
+import type { ExportHalf } from '../../lib/ui.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import { preview } from './preview.svelte'
 import { project } from '../sidebar/project.svelte'
@@ -37,7 +38,7 @@ export const EXPORT = '__export'
 /** The id of the panel with the templates: choosing one, copying, renaming, saving and deleting it. */
 export const TEMPLATES = '__templates'
 
-/** The id of the panel for the options of the template, which the "Dokument einrichten" panel offers. */
+/** The id of the panel for the options of the template, which the document's half offers. */
 export const OPTIONS = '__options'
 
 /** The id of the panel with the main file of a Typst template, which stands for all its elements. */
@@ -47,13 +48,18 @@ export const STARTER = '__starter'
 /** The id of the panel that saves the project as a Typst folder: a way of exporting, for a Typst template. */
 export const FOLDER = '__folder'
 
+/** The colours of a template, which its elements name: an entry of their own after the elements. */
+export const PALETTE = 'palette'
+/** What the design shows before an element was chosen. */
+const FIRST_ELEMENT = 'body'
+
 /** Pause after the last change before the pages are made again. */
 const REFRESH_PAUSE_MS = 600
 
 /**
- * The one dialog for templates and export: the templates on the left, of which the
- * chosen one is the export's template; the elements of that template with their properties; the
- * export's own settings in a panel of their own; and the pages, made by the compiler, beside them.
+ * The one dialog for templates and export, in two halves over the same pages: the document (its
+ * template, its settings, what is still open, the export) and the design of the template (its
+ * elements with their values). The templates to choose from take the place of the pages meanwhile.
  * A change of the template is written at once. The profile (template, options, citation style, …)
  * is remembered when the dialog closes or an export is made.
  */
@@ -68,8 +74,12 @@ class ExportStore {
 
   list = $state.raw<TemplateEntry[]>([])
   detail = $state.raw<TemplateDetail | null>(null)
-  /** The panel shown: an element's id, or one of `EXPORT`, `TEMPLATES`, `OPTIONS`. */
-  elementId = $state(EXPORT)
+  /** The half shown: the document with what its export needs, or the design of its template. */
+  half = $state<ExportHalf>('document')
+  /** The templates are shown to choose from, in the place of the pages. */
+  choosingTemplate = $state(false)
+  /** The panel of the design: an element's id, or one of `OPTIONS`, `MAIN`, `STARTER`, `FOLDER`. */
+  private panel = $state(FIRST_ELEMENT)
   /** The id of a property whose last value was refused, to mark it. */
   refused = $state<string | null>(null)
   /** The first page of each template as a picture (a data URL), by template id. */
@@ -134,10 +144,32 @@ class ExportStore {
 
   /** The panel that stands for `panel` with the template shown: a Typst template has no elements, any other no main file. */
   private panelFor(panel: string): string {
-    const general = panel === EXPORT || panel === TEMPLATES
     const typst = panel === MAIN || panel === STARTER || panel === FOLDER
-    if (this.isTypst) return general || typst ? panel : MAIN
-    return typst ? EXPORT : panel
+    if (this.isTypst) return typst ? panel : MAIN
+    return typst ? FIRST_ELEMENT : panel
+  }
+
+  /** What is shown, as one name: `EXPORT` for the document, `TEMPLATES`, or a panel of the design. */
+  get elementId(): string {
+    if (this.choosingTemplate) return TEMPLATES
+    return this.half === 'document' ? EXPORT : this.panel
+  }
+
+  /** Leads to what is named: every way from one part of the dialog to another goes through here. */
+  set elementId(id: string) {
+    if (id === TEMPLATES) {
+      this.choosingTemplate = true
+      return
+    }
+    if (id !== EXPORT) this.panel = this.panelFor(id)
+    this.showHalf(id === EXPORT ? 'document' : 'design')
+  }
+
+  /** Shows one of the halves, and the pages again where the templates were. It is remembered. */
+  showHalf(half: ExportHalf): void {
+    this.choosingTemplate = false
+    this.half = half
+    if (ui.exportHalf !== half) setExportHalf(half)
   }
 
   /** Opens the dialog on a panel: unsaved text is written first, so the export has what is on the screen. */
@@ -163,7 +195,11 @@ class ExportStore {
     this.detail = detail
     this.main = detail.typst?.main ?? ''
     this.mainOnFile = this.main
-    this.elementId = this.panelFor(panel)
+    this.panel = this.panelFor(this.panel)
+    this.choosingTemplate = false
+    // It opens as it was left; sheets that were chosen to be exported are the document's business.
+    this.half = this.selection ? 'document' : ui.exportHalf
+    if (panel !== EXPORT) this.elementId = panel
     this.refused = null
     this.open = true
     void this.loadThumbnails()
@@ -295,7 +331,7 @@ class ExportStore {
     this.main = detail.typst?.main ?? ''
     this.mainOnFile = this.main
     this.folder = null
-    this.elementId = this.panelFor(this.elementId)
+    this.panel = this.panelFor(this.panel)
     this.refused = null
   }
 
@@ -563,7 +599,7 @@ class ExportStore {
     notify('info', i18n.t('templates.file.added', { name: this.detail?.name ?? '' }))
   }
 
-  /** Changes the default of an option of the template shown, or whether the "Dokument einrichten" panel offers it; null takes a field back to the base's. */
+  /** Changes the default of an option of the template shown, or whether the document's half offers it; null takes a field back to the base's. */
   async setOption(
     option: string,
     patch: { default?: PropValue | null; hidden?: boolean | null },

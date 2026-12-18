@@ -34,6 +34,9 @@ async function open(extra: Record<string, string> = {}) {
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Export und Vorlagen' })
 
+/** What is still open in the text, over the export's button. */
+const openItems = (page: Page) => dialog(page).getByRole('region', { name: 'Noch offen' })
+
 async function openDialog(page: Page) {
   await page.getByRole('button', { name: 'Projektmenü' }).click()
   await page.getByRole('menuitem', { name: 'Als PDF exportieren …' }).click()
@@ -80,10 +83,13 @@ test('exports a PDF to the place asked for, from the dialog, and remembers the c
     await binding.press('Tab')
     await expect(dialog(page).getByRole('alert')).toHaveCount(0)
     // What is still open in the sheets is said before the export.
-    await expect(dialog(page)).toContainText('Offene Kommentare: 1')
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await expect(openItems(page).getByRole('listitem')).toHaveText([
+      /Keine Autoren für die Titelseite/,
+      /Kommentar\s*Design, Zeile 3/,
+    ])
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
-    await expect(dialog(page)).toContainText(/\d+ Seiten?/)
+    await expect(dialog(page)).toContainText(/Seite 1 von \d+/)
     const pdf = await readFile(target())
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
     const manifest = await readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')
@@ -114,12 +120,9 @@ test('what the export did stands beside its button, with the ways to the file', 
     await openDialog(page)
     const outcome = dialog(page).locator('[data-outcome="saved"]')
     await expect(outcome).toHaveCount(0)
-    // On another panel than the export's: the result is in view all the same.
-    await dialog(page)
-      .getByRole('button', { name: /Monographie/ })
-      .first()
-      .click()
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    // With the templates where the pages were: the result is in view all the same.
+    await dialog(page).getByRole('button', { name: 'Andere Vorlage' }).click()
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(outcome).toContainText('PDF gespeichert', { timeout: 60_000 })
     await outcome.getByRole('button', { name: 'Öffnen' }).click()
     await outcome.getByRole('button', { name: 'Im Ordner zeigen' }).click()
@@ -136,29 +139,33 @@ test('the counts of what is open lead to their places, and a reference that noth
   sandbox = await createSandbox({
     [SHEET]:
       '= Design <sec-design>\n\nEin /* offen */ Kommentar.\n\nSiehe @fig-nirgends und/*#cite-needed*/ mehr.\n',
-    'content/methoden/auswertung.typ': '= Auswertung\n\nNoch /* einer */ hier.\n',
+    'content/methoden/auswertung.typ':
+      '= Auswertung\n\nNoch /* einer */ hier /* und */ da /* und dort */.\n',
   })
   const { app, page } = await open()
   try {
     await openDialog(page)
-    await expect(dialog(page)).toContainText('Offene Kommentare: 2')
     await expect(dialog(page)).toContainText(
       'Querverweis, dessen Ziel nicht im Export ist: fig-nirgends',
     )
-    // A count opens the list of its places.
-    const comments = dialog(page).getByRole('button', { name: /Offene Kommentare: 2/ })
+    // A few of a kind are listed with their places, many behind their count, which opens them.
+    const comments = openItems(page).getByRole('button', { name: /Offene Kommentare: 4/ })
+    const places = openItems(page).locator('.place').getByRole('button')
+    await expect(places).toHaveText(['Design, Zeile 5'])
+    await expect(openItems(page)).toContainText('Beleg fehlt')
     await expect(comments).toHaveAttribute('aria-expanded', 'false')
     await comments.click()
     await expect(comments).toHaveAttribute('aria-expanded', 'true')
-    const places = dialog(page).locator('.places').getByRole('button')
-    await expect(places).toHaveText([/Design · Zeile 3/, /Auswertung · Zeile 3/])
-    await dialog(page)
-      .getByRole('button', { name: /Fehlende Belege: 1/ })
-      .click()
-    await expect(dialog(page).locator('.places').getByRole('button')).toHaveCount(3)
+    await expect(places).toHaveText([
+      'Design, Zeile 5',
+      'Design, Zeile 3',
+      'Auswertung, Zeile 3',
+      'Auswertung, Zeile 3',
+      'Auswertung, Zeile 3',
+    ])
 
     // A place is a way to its line.
-    await places.nth(1).click()
+    await places.nth(2).click()
     await expect(dialog(page)).toHaveCount(0)
     await expect(page.locator('.cm-content')).toContainText('Noch')
     await expect(
@@ -189,7 +196,7 @@ test('takes a citation style from a CSL file into the project, and exports with 
       'Albert-Ludwigs-Universität Freiburg - Geschichte (Deutsch)',
     )
     expect(existsSync(join(sandbox.projectDir, style))).toBe(true)
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
     expect(await readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')).toContain(
       `citation_style = "${style}"`,
@@ -227,7 +234,7 @@ test('says which sheet and line an error is in, and a click goes there', async (
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type('Ein #unbekannt(1) Fehler.')
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(dialog(page)).toContainText('Der Export ist fehlgeschlagen', { timeout: 60_000 })
     const error = dialog(page).locator('.diagnostics li.error').first()
     await expect(error).toContainText('unknown variable')
@@ -235,10 +242,9 @@ test('says which sheet and line an error is in, and a click goes there', async (
     // Typed on the sheet's last, empty line, the text is a paragraph of its own, behind an empty line.
     await expect(error).toContainText('Zeile 5')
     expect(existsSync(target())).toBe(false)
-    // Beside the button that started it, the footer says so too, on every panel.
-    await expect(dialog(page).locator('[data-outcome="failed"]')).toContainText(
-      'Export fehlgeschlagen',
-    )
+    // It stands over the button that started it, where what is open stood.
+    await expect(dialog(page).locator('[data-outcome="failed"]')).toContainText('unknown variable')
+    await expect(openItems(page)).toHaveCount(0)
     await error.getByRole('button').click()
     await expect(dialog(page)).toHaveCount(0)
     await expect(page.locator('.cm-content')).toContainText('#unbekannt(1)')
@@ -290,7 +296,7 @@ test('code, a code block and a listing with a reference to it are exported', asy
   const { app, page } = await open()
   try {
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
     const pdf = await readFile(target())
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
@@ -322,7 +328,7 @@ test('a project whose template is not on this computer says so and keeps it unti
 
     // Choosing a template here is the writer's word: it is the project's from then on.
     await openDialog(page)
-    await dialog(page).getByText('gibt es auf diesem Computer nicht').click()
+    await openItems(page).getByRole('button', { name: 'Vorlage wählen' }).click()
     await dialog(page).getByRole('button', { name: 'Essay', exact: true }).click()
     await expect(dialog(page).getByText('gibt es auf diesem Computer nicht')).toHaveCount(0)
     await dialog(page).getByRole('button', { name: 'Schließen' }).click()

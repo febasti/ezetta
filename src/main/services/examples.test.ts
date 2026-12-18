@@ -142,7 +142,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['the import of Markdown, LaTeX and Word', /„Dokument importieren …“|"Import document …"/],
   [
     "the document's own settings, also on the element pages",
-    /„Dokument einrichten“[\s\S]*„Für dieses Dokument“|"Document Setup"[\s\S]*"For this document"/,
+    /unter „Dokument“[\s\S]*„Für dieses Dokument“|under "Document"[\s\S]*"For this document"/,
   ],
 ]
 

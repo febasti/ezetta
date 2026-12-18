@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { headingAt, pageAt, scaleOf, stepPlace, stepZoom } from './previewZoom'
+import { headingAt, openWith, pageAt, scaleOf, spreadsOf, stepPlace, stepZoom } from './previewZoom'
 
 const A4 = { width: 595.28, height: 841.89 }
 
@@ -98,5 +98,31 @@ describe('stepPlace', () => {
     expect(stepPlace(places, 7, 1, { page: 3, y: 0 })).toBe(2)
     expect(stepPlace([], null, 1, top)).toBe(-1)
     expect(stepPlace([], 0, -1, top)).toBe(-1)
+  })
+})
+
+describe('spreadsOf', () => {
+  it('lays the first page alone on the right, and then always two', () => {
+    expect(spreadsOf(5)).toEqual([
+      [null, 0],
+      [1, 2],
+      [3, 4],
+    ])
+  })
+
+  it('leaves the right side of the last empty when the pages run out', () => {
+    expect(spreadsOf(4)).toEqual([
+      [null, 0],
+      [1, 2],
+      [3, null],
+    ])
+    expect(spreadsOf(0)).toEqual([])
+  })
+
+  it('knows which pages lie open together', () => {
+    expect(openWith(0, 4)).toEqual([0])
+    expect(openWith(1, 4)).toEqual([1, 2])
+    expect(openWith(2, 4)).toEqual([1, 2])
+    expect(openWith(3, 4)).toEqual([3])
   })
 })

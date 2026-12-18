@@ -28,22 +28,25 @@ async function open(env: Record<string, string> = {}) {
 const editor = (page: Page) => page.getByRole('dialog', { name: 'Export und Vorlagen' })
 /** The cards of the template list, and one of them by its name. */
 const cards = (page: Page) =>
-  editor(page).getByRole('group', { name: 'Vorlagen' }).getByRole('button')
+  editor(page).getByRole('group', { name: 'Vorlagen', exact: true }).getByRole('button')
 const card = (page: Page, name: string) => editor(page).getByRole('button', { name, exact: true })
-/** Shows the "Dokument einrichten" panel: the options, the colours, the citation style, what is open. */
-const showExport = (page: Page) =>
-  editor(page)
-    .getByRole('navigation', { name: 'Elemente' })
-    .getByRole('button', { name: /^Dokument einrichten( \d+)?$/ })
-    .click()
-/** Shows the panel of the templates: the template at the top of the list leads to it. */
-const showTemplates = (page: Page) =>
-  editor(page)
+/** Shows one of the two halves of the dialog. */
+const half = (page: Page, name: 'Dokument' | 'Gestaltung') =>
+  editor(page).getByRole('radio', { name, exact: true }).click()
+/** Shows the document's half: its settings, the citation style, what is open, the export. */
+const showExport = (page: Page) => half(page, 'Dokument')
+/** Shows the templates to choose from: the template at the top of the design's list leads to them. */
+async function showTemplates(page: Page) {
+  if (await editor(page).getByRole('group', { name: 'Vorlagen', exact: true }).isVisible()) return
+  await half(page, 'Gestaltung')
+  await editor(page)
     .getByRole('navigation', { name: 'Elemente' })
     .getByRole('button', { name: /^Vorlage: / })
     .click()
+}
 /** Chooses an element in the list, opening the groups first when it is not to be seen. */
 async function choose(page: Page, name: string) {
+  await half(page, 'Gestaltung')
   const nav = editor(page).getByRole('navigation', { name: 'Elemente' })
   const entry = nav.getByRole('button', { name, exact: true })
   // One group is open at a time: open them one after the other until the entry is there.
@@ -56,8 +59,7 @@ async function choose(page: Page, name: string) {
 /** The button of a built-in template's note; the menu of a template offers the same. */
 const copyButton = (page: Page) => editor(page).getByRole('button', { name: 'Kopie anlegen …' })
 /** The note of a built-in template: gone when a template of the writer's own is chosen. */
-const readOnlyNote = (page: Page) =>
-  editor(page).getByText('Mitgelieferte Vorlagen lassen sich nicht ändern')
+const readOnlyNote = (page: Page) => editor(page).getByText('Mitgeliefert: nur zum Ansehen')
 /**
  * Starts the app with the system's menus, caught. The menu of a template opens in the export
  * dialog, which is modal: the app's own menu, which the tests use elsewhere, cannot be clicked
@@ -120,7 +122,7 @@ async function openEditor(page: Page) {
   await page.getByRole('button', { name: 'Projektmenü' }).click()
   await page.getByRole('menuitem', { name: 'Als PDF exportieren …' }).click()
   await expect(editor(page)).toBeVisible()
-  // The dialog opens on the "Dokument einrichten" panel; the properties of the text come first here.
+  // The dialog opens on the document; the properties of the text come first here.
   await choose(page, 'Fließtext')
 }
 
@@ -146,19 +148,16 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
   const { app, page } = await openWithMenus()
   try {
     await openEditor(page)
-    await expect(
-      editor(page).getByText('Mitgelieferte Vorlagen lassen sich nicht ändern'),
-    ).toBeVisible()
+    await expect(editor(page).getByText('Mitgeliefert: nur zum Ansehen')).toBeVisible()
     // The template at the top of the list leads to all of them.
     await showTemplates(page)
     await expect(cards(page)).toHaveText([
       'Aldus',
       'Almanach',
+      'Art déco',
       'Baskerville',
       'Bauhaus',
-      'Technischer Bericht',
       'Bodoni',
-      'Art déco',
       'Essay',
       'Gazette',
       'Gill',
@@ -173,6 +172,7 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
       'Raster',
       'Roman',
       'Salon',
+      'Technischer Bericht',
       'Terminal',
       'Tschichold',
       'Tufte',
@@ -192,6 +192,8 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
       'Löschen …': false,
     })
 
+    await editor(page).getByRole('button', { name: 'Seiten zeigen' }).click()
+
     // The pages of the preview come from the compiler.
     const pages = editor(page).locator('img.page')
     await expect(pages.first()).toBeVisible({ timeout: 30_000 })
@@ -207,6 +209,7 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
     await expect(prompt(page)).toBeVisible()
     await prompt(page).getByLabel('Name der Vorlage').fill('Meine Arbeit')
     await prompt(page).getByRole('button', { name: 'OK' }).click()
+    await showTemplates(page)
     await expect(card(page, 'Meine Arbeit')).toHaveAttribute('aria-current', 'true')
     await expect(readOnlyNote(page)).toHaveCount(0)
     // Its menu has all of it, as the buttons under the pictures have.
@@ -308,8 +311,8 @@ test("the document's own settings are on the element pages too, also with a bund
     await spacing.fill('1,5')
     await spacing.press('Tab')
     await expect(own.getByLabel('Silbentrennung', { exact: true })).toBeChecked()
-    // The same value in "Dokument einrichten", which links back from the page.
-    await own.getByRole('button', { name: 'Dokument einrichten' }).click()
+    // The same value in the document's half, which the page leads to.
+    await own.getByRole('button', { name: 'Dokument', exact: true }).click()
     await expect(editor(page).getByLabel('Zeilenabstand', { exact: true })).toHaveValue('1,5')
     // A part the template prints is switched on its own page as well.
     await choose(page, 'Inhaltsverzeichnis')
@@ -413,7 +416,7 @@ test('any font of the system can be chosen, and what it lacks is greyed out and 
     await expect(editor(page).locator('#prop-body-italic')).toBeDisabled()
     await expect(editor(page).getByText('hat keine Kursive: Betontes im Text')).toBeVisible()
 
-    // A font this machine does not have is said too, here and in "Dokument einrichten".
+    // A font this machine does not have is said too, here and among what is open.
     await font.click()
     await search.fill('Nirgends Sans')
     await search.press('Enter')
@@ -421,7 +424,9 @@ test('any font of the system can be chosen, and what it lacks is greyed out and 
     await expect(editor(page).getByText('ist auf diesem Rechner nicht installiert')).toBeVisible()
     await showExport(page)
     await expect(
-      editor(page).getByRole('button', { name: /Fließtext: „Nirgends Sans“/ }),
+      editor(page).locator('.open li', { hasText: '„Nirgends Sans“' }).getByRole('button', {
+        name: 'Fließtext',
+      }),
     ).toBeVisible()
   } finally {
     await app.close()
@@ -618,7 +623,8 @@ test('headings are numbered in the format and to the depth of the template, and 
 
     // The template shown is the export's: the export saves the profile with it; then the chips follow.
     const dialog = editor(page)
-    await dialog.getByRole('button', { name: 'Exportieren …' }).click()
+    await showExport(page)
+    await dialog.getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(dialog).toContainText('PDF gespeichert', { timeout: 60_000 })
     await dialog.getByRole('button', { name: 'Schließen' }).click()
     await expect(chips).toHaveText(['Abschnitt II', '„Stichprobe“'])
@@ -1302,7 +1308,8 @@ test('captions have a position and a mark, and references can use other words th
 
     // The export saves the profile; then the chips use the word.
     const dialog = editor(page)
-    await dialog.getByRole('button', { name: 'Exportieren …' }).click()
+    await showExport(page)
+    await dialog.getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(dialog).toContainText('PDF gespeichert', { timeout: 60_000 })
     await dialog.getByRole('button', { name: 'Schließen' }).click()
     await expect(chips).toHaveText(['Kap. 2'])
@@ -1486,9 +1493,9 @@ test('a colour can name a colour of the palette, and follows it when the palette
     await makeCopy(page, 'Palette')
     const toml = () => readFile(style('palette'), 'utf8').catch(() => '')
 
-    // The colours are set in the "Dokument einrichten" panel, not in the list of elements.
-    await showExport(page)
-    await expect(editor(page).getByRole('heading', { name: 'Farben', level: 4 })).toBeVisible()
+    // The colours have an entry of their own under the elements.
+    await choose(page, 'Farben')
+    await expect(editor(page).getByRole('heading', { name: 'Farben' })).toBeVisible()
     await expect(editor(page).locator('#prop-palette-accent')).toHaveAttribute(
       'data-value',
       '#7a1f2b',
@@ -1525,7 +1532,7 @@ test('a colour can name a colour of the palette, and follows it when the palette
   }
 })
 
-test('the templates are a panel with a picture each; choosing one makes it the export’s', async () => {
+test('the templates are shown together with a picture each; choosing one makes it the export’s', async () => {
   const { app, page } = await open()
   try {
     await openEditor(page)
@@ -1533,26 +1540,33 @@ test('the templates are a panel with a picture each; choosing one makes it the e
     const nav = editor(page).getByRole('navigation', { name: 'Elemente' })
     await expect(nav.getByRole('button', { name: 'Vorlage: Monographie' })).toBeVisible()
     await showTemplates(page)
-    // Pictures made by the compiler from a sample text, three in a line.
-    const list = editor(page).getByRole('group', { name: 'Vorlagen' })
+    // Pictures made by the compiler from a sample text, as many in a line as there is room for.
+    const list = editor(page).getByRole('group', { name: 'Vorlagen', exact: true })
     await expect(list.locator('img')).toHaveCount(25, { timeout: 120_000 })
     const boxes = await cards(page).evaluateAll((els) =>
       els.map((el) => el.getBoundingClientRect()),
     )
-    expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(3)
+    const columns = new Set(boxes.map((b) => Math.round(b.x))).size
+    expect(columns).toBeGreaterThan(3)
     expect(boxes[1]!.y).toBe(boxes[0]!.y)
-    expect(boxes[3]!.y).toBeGreaterThan(boxes[0]!.y)
+    expect(boxes[columns]!.y).toBeGreaterThan(boxes[0]!.y)
     const src = (name: string) => card(page, name).locator('img').getAttribute('src')
     expect(await src('Monographie')).toMatch(/^data:image\/png;base64,/)
     expect(await src('Essay')).not.toBe(await src('Monographie'))
 
-    // The pages beside it show the template chosen, and closing remembers it for the project.
+    // The templates stand in the place of the pages; Escape leads back to them, and the dialog stays.
     const pages = editor(page).locator('img.page')
+    await expect(pages).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await expect(pages.first()).toBeVisible({ timeout: 30_000 })
     const stamp = () => pages.first().getAttribute('src')
     const before = await stamp()
+
+    // The pages show the template chosen, and closing remembers it for the project.
+    await showTemplates(page)
     await card(page, 'Essay').click()
     await expect(card(page, 'Essay')).toHaveAttribute('aria-current', 'true')
+    await editor(page).getByRole('button', { name: 'Seiten zeigen' }).click()
     await expect(nav.getByRole('button', { name: 'Vorlage: Essay' })).toBeVisible()
     await expect.poll(stamp, { timeout: 30_000 }).not.toBe(before)
     await editor(page).getByRole('button', { name: 'Schließen' }).click()
@@ -1836,14 +1850,17 @@ test('the elements are in groups that open and close: the headings under one ent
     await page.getByRole('button', { name: 'Projektmenü' }).click()
     await page.getByRole('menuitem', { name: 'Als PDF exportieren …' }).click()
     await expect(editor(page)).toBeVisible()
+    await half(page, 'Gestaltung')
     const nav = editor(page).getByRole('navigation', { name: 'Elemente' })
     const group = (name: string) => nav.getByRole('button', { name, exact: true })
     const inside = (name: string) => nav.getByRole('group', { name, exact: true })
 
     // One flat list: the groups fold out on the same level, and a group of one is just its entry.
+    const text = nav.getByRole('button', { name: 'Fließtext', exact: true })
+    await expect(text).toHaveAttribute('aria-current', 'true')
+    await group('Text').click()
     await expect(nav.getByRole('button')).toHaveText([
-      /Monographie\s*Vorlage/,
-      /^\s*Dokument einrichten/,
+      /Monographie\s*Mitgeliefert/,
       'Seite',
       'Titel',
       'Text',
@@ -1856,10 +1873,11 @@ test('the elements are in groups that open and close: the headings under one ent
       'Abbildung',
       'Formeln',
       'Code',
+      'Farben',
       'Optionen',
     ])
     const indent = (name: string) => group(name).evaluate((el) => el.getBoundingClientRect().left)
-    // The dialog opens on the "Dokument einrichten" panel: every group is closed, and says so.
+    // A group that is closed says so.
     await expect(group('Überschriften')).toHaveAttribute('aria-expanded', 'false')
     await expect(nav.getByRole('button', { name: 'Überschrift 1 (Kapitel)' })).toHaveCount(0)
 
@@ -1902,7 +1920,7 @@ test('the elements are in groups that open and close: the headings under one ent
       await inside('Zitate').getByRole('button', { name: 'Blockzitat' }).evaluate(left),
     ).toBeGreaterThan(await group('Zitate').evaluate(left))
     await expect(inside('Zitate').locator('svg')).toHaveCount(0)
-    for (const name of ['Dokument einrichten', 'Seite', 'Titel', 'Text', 'Überschriften', 'Listen'])
+    for (const name of ['Seite', 'Titel', 'Text', 'Überschriften', 'Listen'])
       await expect(
         nav
           .getByRole('button', { name: new RegExp(`^${name}`) })
@@ -1980,7 +1998,7 @@ test("the size of the text is set in the body text, and the paper in the documen
     await makeCopy(page, 'Masse')
     const toml = () => readFile(style('masse'), 'utf8').catch(() => '')
 
-    // The "Dokument einrichten" panel has no size of the text: it is the template's.
+    // The document has no size of the text: it is the template's.
     await showExport(page)
     await expect(editor(page).getByLabel('Schriftgröße')).toHaveCount(0)
 
@@ -2034,20 +2052,16 @@ test("the size of the text is set in the body text, and the paper in the documen
     await expect(editor(page).getByRole('alert')).toHaveCount(0)
     await expect(width).toHaveValue('17cm')
     // Facing pages or single pages is the document's too.
-    const layout = editor(page).getByLabel('Seitenanordnung', { exact: true })
-    await expect(layout.locator('option')).toHaveText([
-      'Wie die Vorlage: Doppelseiten (Buchsatz)',
-      'Einzelseiten',
-      'Doppelseiten (Buchsatz)',
-    ])
-    await layout.selectOption({ label: 'Einzelseiten' })
+    const layout = editor(page).getByRole('radiogroup', { name: 'Seitenanordnung' })
+    await expect(layout.getByRole('radio', { name: 'Doppelseiten' })).toBeChecked()
+    await layout.getByRole('radio', { name: 'Einzelseiten' }).click()
 
     // The template's page has the same fields for the document, and none of its own for the paper.
     await choose(page, 'Papier und Ränder')
     await expect(editor(page).getByRole('heading', { name: 'Für dieses Dokument' })).toBeVisible()
     await expect(editor(page).getByLabel('Papierformat', { exact: true })).toHaveValue('custom')
-    await expect(editor(page).getByLabel('Seitenanordnung', { exact: true })).toHaveValue('single')
-    await expect(editor(page).getByRole('radiogroup', { name: 'Seitenanordnung' })).toHaveCount(0)
+    await expect(layout).toHaveCount(1)
+    await expect(layout.getByRole('radio', { name: 'Einzelseiten' })).toBeChecked()
     // With single pages the side margins are the left and the right one.
     await expect(editor(page).getByText('Rand links', { exact: true })).toBeVisible()
 

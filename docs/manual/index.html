@@ -570,7 +570,7 @@
             <a href="#export">Exporting as PDF</a>
             <ol>
               <li><a href="#export-dialog">The dialog</a></li>
-              <li><a href="#document-setup">Document Setup</a></li>
+              <li><a href="#document-setup">The document</a></li>
               <li><a href="#templates">The templates</a></li>
               <li><a href="#template-editor">Your own templates</a></li>
               <li><a href="#preview">The preview</a></li>
@@ -1658,9 +1658,9 @@
               Such a work appears in the list of works when its entry names an edition (an editor, a
               translator, a publisher, or the archive). The template can print a
               <strong>list of short forms</strong> (switch it on in
-              <a href="#document-setup">Document Setup</a> under <span class="ui">Parts</span>); the
-              works then stand there and not in the list of works. A passage is never shortened to
-              “ibid.”.
+              <a href="#document-setup">Document</a> under
+              <span class="ui">Lists and setting</span>); the works then stand there and not in the
+              list of works. A passage is never shortened to “ibid.”.
             </p>
 
             <h3 id="sources">Sources and literature</h3>
@@ -1725,10 +1725,9 @@
             <h3 id="citation-style">Citation styles</h3>
             <p>
               The citation style is chosen in the export dialog, under
-              <a href="#document-setup">Document Setup</a>; the status bar shows it too. Ezetta
-              formats citations and the list of works itself, with the citation processor
-              citeproc-js, in the same way for the PDF and for Word, HTML and EPUB. Nine styles come
-              with the app:
+              <a href="#document-setup">Document</a>; the status bar shows it too. Ezetta formats
+              citations and the list of works itself, with the citation processor citeproc-js, in
+              the same way for the PDF and for Word, HTML and EPUB. Nine styles come with the app:
             </p>
             <ul>
               <li>APA 7th edition</li>
@@ -2655,60 +2654,61 @@
             </p>
 
             <h3 id="export-dialog">The dialog</h3>
-            <p>The dialog <span class="ui">Export and templates</span> has three parts:</p>
-            <ol>
-              <li>
-                On the left, a list: the template at its top (which leads to all templates),
-                <span class="ui">Document Setup</span>, and the <strong>elements</strong> of the
-                template in groups: Page, Title, Text, Headings, Lists, Quotes, References, Contents
-                and indexes, Table, Figure, Equations, Code, and the template's Options.
-              </li>
-              <li>In the middle, the values of what is chosen in the list.</li>
-              <li>
-                On the right, the <strong>preview</strong> of the pages, made again a moment after
-                every change.
-              </li>
-            </ol>
             <p>
-              At the bottom, the number of open items and pages, and
-              <span class="ui">Export …</span>, which asks where to save the PDF. What you chose
-              (the template, the document's settings) is kept in the project.
+              The dialog <span class="ui">Export and templates</span> has two halves, and a switch
+              at the top left between them. It opens on the one you left.
+            </p>
+            <dl>
+              <dt>Document</dt>
+              <dd>
+                Everything this export needs in one column: the template, the settings of the
+                document, what is <a href="#open-items">still open</a>, and
+                <span class="ui">Export PDF …</span>, which asks where to save the file.
+              </dd>
+              <dt>Design</dt>
+              <dd>
+                The elements of the template in a list (Page, Title, Text, Headings, Lists, Quotes,
+                References, Contents and indexes, Table, Figure, Equations, Code, its Colours and
+                its Options), and beside it the values of the one you choose.
+              </dd>
+            </dl>
+            <p>
+              Both show the pages at the right, made again a moment after every change. A document
+              with facing pages lies open like a book; the book button over the pages shows them one
+              by one. What you chose (the template, the document's settings) is kept in the project.
             </p>
 
-            <h3 id="document-setup">Document Setup</h3>
+            <h3 id="document-setup">The document</h3>
             <figure class="wide">
               <img
                 src="images/document-setup.png"
-                alt="Document Setup in the export dialog"
+                alt="The document in the export dialog"
                 loading="lazy"
               />
               <figcaption>
-                Document Setup: the settings of this document, whatever the template
+                Document: the template, the settings of this document, and what is still open
               </figcaption>
             </figure>
             <p>
-              Some things belong to the document rather than the template. Each is first “As the
-              template” until you choose:
+              Some things belong to the document rather than the template. The paper and the layout
+              of the pages are the template's until you choose others.
             </p>
             <dl>
-              <dt>Page and text</dt>
+              <dt>Page and title</dt>
               <dd>
                 <span class="ui">Paper size</span> (A3, A4, A5, B5, US Letter, US Legal or a size of
                 your own, upright or across), <span class="ui">Page layout</span> (single or facing
                 pages), <span class="ui">Binding offset</span>,
                 <span class="ui">Line spacing</span>, <span class="ui">Title</span> (on a page of
-                its own, above the text, or not at all) and <span class="ui">Hyphenation</span>. All
-                templates are drawn for A4; their margins are shares of the page, so the text keeps
-                its place on other paper. The type keeps its size: on larger paper the lines get
-                longer.
+                its own, above the text, or not at all). All templates are drawn for A4; their
+                margins are shares of the page, so the text keeps its place on other paper. The type
+                keeps its size: on larger paper the lines get longer.
               </dd>
-              <dt>Parts</dt>
+              <dt>Lists and setting</dt>
               <dd>
                 Table of contents, list of figures, list of tables, list of listings, list of short
-                forms, and chapters on a new page.
+                forms, hyphenation, and chapters on a new page.
               </dd>
-              <dt>Colours</dt>
-              <dd>The two colours of the template's palette (in a template of your own).</dd>
               <dt>Citations, highlights and comments</dt>
               <dd>
                 The <a href="#citation-style">citation style</a>; highlights hidden or shown;
@@ -2734,7 +2734,9 @@
             </figure>
             <p>
               Twenty-five templates come with Ezetta, with their typefaces, so a document looks the
-              same on every computer. A click chooses one; the preview shows it at once.
+              same on every computer. <span class="ui">Other template</span> shows all of them in
+              the place of the pages. A click chooses one, and
+              <span class="ui">Show pages</span> (or a double click) shows your document in it.
             </p>
             <div class="templates">
               <div>
@@ -2901,8 +2903,8 @@
             </p>
             <p>
               <strong>Places of an element.</strong> Beside an element's name, a counter says how
-              often it occurs in the document; the arrows lead the preview from place to place, and
-              a thin line marks where it stands.
+              often it occurs in the document. Choosing it shows the first place; the arrows lead
+              the preview from place to place, and a thin line marks where it stands.
             </p>
             <p>
               <strong>Layouts of the title page.</strong> At the top of the
@@ -2955,14 +2957,12 @@
               citations and citations to check, citations of works not in the literature files,
               references to nowhere or to sheets that are not exported, pictures that are missing, a
               title page without an author, fonts that lack what is asked of them, and passages that
-              would print nothing. Each line leads to the place. The number stands at the bottom of
-              the dialog and beside Document Setup.
+              would print nothing. They stand over the export button, and each leads to its place.
             </p>
 
             <h3 id="title-page">Title page and title block</h3>
             <p>
-              The <span class="ui">Title</span> setting of Document Setup says where the title
-              stands:
+              The <span class="ui">Title</span> setting of the document says where the title stands:
             </p>
             <ul>
               <li>

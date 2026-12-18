@@ -107,6 +107,8 @@
   import IconCornerDownLeft from '@tabler/icons-svelte/icons/corner-down-left'
   import IconDots from '@tabler/icons-svelte/icons/dots'
   import IconLayoutNavbar from '@tabler/icons-svelte/icons/layout-navbar'
+  import IconPalette from '@tabler/icons-svelte/icons/palette'
+  import IconBook2 from '@tabler/icons-svelte/icons/book-2'
   import IconKeyboard from '@tabler/icons-svelte/icons/keyboard'
   import IconInfoCircle from '@tabler/icons-svelte/icons/info-circle'
 
@@ -117,6 +119,8 @@
   const ICONS = {
     toolbar: IconLayoutNavbar,
     keyboard: IconKeyboard,
+    palette: IconPalette,
+    spreads: IconBook2,
     info: IconInfoCircle,
     'chevron-right': IconChevronRight,
     'chevron-down': IconChevronDown,

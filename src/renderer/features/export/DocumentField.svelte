@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
   import Checkbox from '../../ui/kit/Checkbox.svelte'
+  import Segmented from '../../ui/kit/Segmented.svelte'
   import Select from '../../ui/kit/Select.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
   import { PROPS } from '@core/export/elements'
@@ -17,7 +18,7 @@
    * offset, hyphenation, the citation style, or an option of the template (the line spacing, the
    * parts it prints). They belong to the export, not to
    * the template, so they can be changed with a template that comes with the app as well. The
-   * "Dokument einrichten" panel shows them all; an element's page shows the ones about it, the same
+   * document's half of the dialog shows them all; an element's page shows the ones about it, the same
    * control on the same value.
    */
   interface Props {
@@ -175,18 +176,19 @@
   {:else if field === 'page_height'}
     {@render size('pageHeight')}
   {:else if field === 'facing'}
-    <Select
-      {id}
-      {label}
-      value={profile.facing ?? ''}
+    <!-- What the template has itself is not kept as a choice: the document goes on following it. -->
+    <Segmented
+      stretch
+      label={PROPS['facing']![lang]}
+      value={exporting.resolved['page']?.['facing'] === 'facing' ? 'facing' : 'single'}
       options={[
-        { value: '', label: asTemplate(named_('facing', own['facing'])) },
-        ...['single', 'facing'].map((value) => ({ value, label: named_('facing', value) })),
+        { value: 'facing', label: i18n.t('export.facing.facing') },
+        { value: 'single', label: i18n.t('export.facing.single') },
       ]}
       disabled={exporting.busy}
       onchange={(v) => {
-        if (v === 'single' || v === 'facing') profile.facing = v
-        else delete profile.facing
+        if (v === own['facing']) delete profile.facing
+        else profile.facing = v
       }}
     />
   {:else if field === 'binding'}

@@ -33,6 +33,19 @@ export function scaleOf(zoom: PreviewZoom, pages: readonly Size[], room: Size): 
   return Math.max(0.05, Math.min(across, room.height > 0 ? room.height / tallest : across))
 }
 
+/** The pages of a book as they lie open: the first alone on the right, then always two. */
+export function spreadsOf(count: number): (readonly [number | null, number | null])[] {
+  const rows: [number | null, number | null][] = count > 0 ? [[null, 0]] : []
+  for (let left = 1; left < count; left += 2) rows.push([left, left + 1 < count ? left + 1 : null])
+  return rows
+}
+
+/** The two pages that lie open with a page (from 0), or the page alone at either end of the book. */
+export const openWith = (page: number, count: number): number[] =>
+  spreadsOf(count)
+    .find((row) => row.includes(page))
+    ?.filter((p) => p !== null) ?? [page]
+
 /** The next step up (1) or down (-1) from a factor, which need not be a step itself. */
 export function stepZoom(factor: number, direction: 1 | -1): number {
   const near = 0.005

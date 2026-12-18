@@ -154,6 +154,8 @@ test('the pages zoom, and a sidebar shows them small or the headings, which lead
   try {
     await openDialog(page)
     await expect(pages(page).first()).toBeVisible({ timeout: 30_000 })
+    // One page after the other, not as the open book.
+    await pane(page).getByRole('button', { name: 'Doppelseiten' }).click()
     const count = await pages(page).count()
     expect(count).toBeGreaterThan(3)
     // Each page has its size before it is loaded: the last one is as tall as the first.
@@ -293,6 +295,7 @@ test('an element of the template says how often it stands in the document, and i
   const { app, page } = await open()
   try {
     await openDialog(page)
+    await dialog(page).getByRole('radio', { name: 'Gestaltung' }).click()
     await expect(pages(page).first()).toBeVisible({ timeout: 30_000 })
     const nav = dialog(page).getByRole('navigation', { name: 'Elemente' })
     const choose = async (group: string, name: string) => {
@@ -315,15 +318,14 @@ test('an element of the template says how often it stands in the document, and i
     await choose('Überschriften', 'Überschrift 2')
     const stepper = dialog(page).getByRole('group', { name: 'Überschrift 2 im Dokument' })
     const count = stepper.locator('.shown')
-    await expect(count).toHaveText('4')
+    // The pages show the first of them at once.
+    await expect(count).toHaveText('1 von 4')
     await expect(count).toHaveAttribute('title', '4 Stellen im Dokument')
     const next = stepper.getByRole('button', { name: 'Nächste Stelle zeigen' })
     const previous = stepper.getByRole('button', { name: 'Vorherige Stelle zeigen' })
     const total = await pages(page).count()
 
-    // The arrow leads to the first of them from the top, and on: the pages show the place and mark it.
-    await next.click()
-    await expect(count).toHaveText('1 von 4')
+    // The pages show the place and mark it.
     await expect(pane(page)).toContainText(`Seite ${await pageOf(0)} von ${total}`)
     // The mark is a line across the place's page, in the upper part of the view, with a dot on it.
     await expect(pane(page).locator('.here')).toBeVisible()
@@ -352,7 +354,7 @@ test('an element of the template says how often it stands in the document, and i
     // The dot is where the heading begins: at the left of the text, not at the paper's edge.
     expect(mark.dot).toBeGreaterThan(0.05)
     expect(mark.dot).toBeLessThan(0.4)
-    // The arrows stay where they are when the number grows to "1 von 4".
+    // The arrows lead on, and stay where they are from step to step.
     const at = (await next.boundingBox())!.x
     await next.click()
     await next.click()
@@ -370,14 +372,13 @@ test('an element of the template says how often it stands in the document, and i
     // The mark goes by itself.
     await expect(pane(page).locator('.here')).toHaveCount(0)
 
-    // Another element counts for itself (the sandbox's first sheet has a footnote too), and starts
-    // from where the pages are: back from the last section's heading is the footnote of the
-    // section before, the fourth of the document.
+    // Another element counts for itself (the sandbox's first sheet has a footnote too), and is
+    // shown where it first stands.
     await choose('Verweise', 'Fußnote')
     const notes = dialog(page).getByRole('group', { name: 'Fußnote im Dokument' })
-    await expect(notes.locator('.shown')).toHaveText('5')
+    await expect(notes.locator('.shown')).toHaveText('1 von 5')
     await notes.getByRole('button', { name: 'Vorherige Stelle zeigen' }).click()
-    await expect(notes.locator('.shown')).toHaveText('4 von 5')
+    await expect(notes.locator('.shown')).toHaveText('5 von 5')
 
     // An element the document does not have says so, and its arrows lead nowhere.
     await choose('Tabellen', 'Tabelle')
@@ -405,6 +406,87 @@ test('an element of the template says how often it stands in the document, and i
       await settled()
       await page.screenshot({ path: `${process.env['EZETTA_SHOTS']}/places-zoomed.png` })
     }
+  } finally {
+    await app.close()
+  }
+})
+
+test('a document with facing pages is shown as the open book, and the pages can stand one by one', async () => {
+  const paragraph =
+    'Ein Absatz, der lang genug ist, um eine Zeile zu füllen und weiter zu laufen. '.repeat(8)
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    ['= Design', '', ...Array(30).fill(paragraph + '\n')].join('\n'),
+  )
+  const { app, page } = await open()
+  try {
+    await openDialog(page)
+    await expect(pages(page).first()).toBeVisible({ timeout: 30_000 })
+    const boxes = () =>
+      pages(page).evaluateAll((all) =>
+        all.map((one) => {
+          const { left, top, width } = one.getBoundingClientRect()
+          return { left: Math.round(left), top: Math.round(top), width: Math.round(width) }
+        }),
+      )
+    // The first page is a right one, alone; after it two pages lie beside each other.
+    const [first, second, third] = await boxes()
+    expect(second!.top).toBeGreaterThan(first!.top)
+    expect(third!.top).toBe(second!.top)
+    expect(first!.left).toBe(third!.left)
+    expect(Math.abs(second!.left + second!.width - third!.left)).toBeLessThanOrEqual(1)
+    // The bar names both pages that are open.
+    await pages(page)
+      .nth(1)
+      .evaluate((img) => img.scrollIntoView({ block: 'start' }))
+    await expect(pane(page)).toContainText(/Seite 2 und 3 von \d+/)
+
+    // One by one: the same page stays in view. The choice is this half's, and is kept.
+    const spreads = pane(page).getByRole('button', { name: 'Doppelseiten' })
+    await expect(spreads).toHaveAttribute('aria-pressed', 'true')
+    await spreads.click()
+    await expect(pane(page)).toContainText(/Seite 2 von \d+/)
+    const single = await boxes()
+    expect(single[2]!.top).toBeGreaterThan(single[1]!.top)
+    await page.keyboard.press('Escape')
+    await openDialog(page)
+    await expect(spreads).toHaveAttribute('aria-pressed', 'false')
+
+    // A document with single pages is never shown as a book.
+    await dialog(page)
+      .getByRole('radiogroup', { name: 'Seitenanordnung' })
+      .getByRole('radio', { name: 'Einzelseiten' })
+      .click()
+    await expect(spreads).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the dialog opens on the half it was left on, and a built-in template is there to be read', async () => {
+  const { app, page } = await open()
+  try {
+    await openDialog(page)
+    await expect(dialog(page).getByRole('button', { name: 'PDF exportieren …' })).toBeVisible()
+    await dialog(page).getByRole('radio', { name: 'Gestaltung' }).click()
+    await expect(dialog(page).getByRole('heading', { name: 'Fließtext' })).toBeVisible()
+    await expect(dialog(page)).toContainText('Mitgeliefert: nur zum Ansehen')
+    // Its values stand there as text, as dark as any: none can be changed, and no copy is made.
+    const size = dialog(page).getByLabel('Größe', { exact: true })
+    await expect(size).toHaveAttribute('data-value', '11pt')
+    await expect(size).toBeDisabled()
+    const colour = (target: typeof size) =>
+      target.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return `${style.color} ${style.opacity}`
+      })
+    expect(await colour(size)).toBe(
+      await colour(dialog(page).getByRole('heading', { name: 'Fließtext' })),
+    )
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    await openDialog(page)
+    await expect(dialog(page).getByRole('radio', { name: 'Gestaltung' })).toBeChecked()
   } finally {
     await app.close()
   }

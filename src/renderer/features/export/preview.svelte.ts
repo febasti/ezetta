@@ -16,6 +16,11 @@ type Selection = z.infer<typeof exportSelectionSchema>
 export type PageSize = z.infer<typeof pageSizeSchema>
 export type OutlineEntry = z.infer<typeof outlineEntrySchema>
 export type Place = z.infer<typeof placeSchema>
+/** Elements that are on the first page. */
+const FIRST_PAGE: ReadonlySet<string> = new Set(['title_page', 'title_head'])
+/** Elements every page of the text shows. */
+const ON_TEXT: ReadonlySet<string> = new Set(['body', 'page', 'header', 'footer', 'page_number'])
+
 /**
  * The pages of the export dialog's preview: the project as the profile being edited sets
  * it, as images that the main process makes with the compiler. Asking again while one is being made
@@ -33,7 +38,7 @@ class PreviewStore {
   /** The place the template editor went to last: of which element, and which of its places (from 0). */
   stop = $state.raw<{ element: string; index: number } | null>(null)
   /** The place the pages are to show; `serial` changes with every wish, so the same place can be asked for again. */
-  target = $state.raw<(Place & { serial: number }) | null>(null)
+  target = $state.raw<(Place & { serial: number; marked: boolean }) | null>(null)
   /** The top of what the pages show (page from 1, points down it), as the pane says it: where a first step starts from. */
   view = { page: 1, y: 0 }
   /** Changes with every refresh, so an image is not taken from the cache. */
@@ -106,9 +111,34 @@ class PreviewStore {
     const index = stepPlace(places, from, direction, this.view)
     const place = places[index]
     if (!place) return
+    this.lead(element, index, place)
+  }
+
+  /**
+   * Shows an element that was chosen: the first place it stands at. What has no place of its own
+   * (the text, a header, the margins) is shown on the first page of the text, the title page on the
+   * first of all; nothing is marked there. The pages stay where they are for an element the
+   * document does not have.
+   */
+  showElement(element: string): void {
+    const first = this.places[element]?.[0]
+    if (first) return this.lead(element, 0, first)
+    if (this.places[element] !== undefined) return
+    const page = FIRST_PAGE.has(element)
+      ? 1
+      : ON_TEXT.has(element)
+        ? ((this.outline.find((entry) => entry.number) ?? this.outline[0])?.page ?? null)
+        : null
+    if (page === null) return
+    this.stop = null
+    this.wishes += 1
+    this.target = { page, x: 0, y: 0, inline: false, serial: this.wishes, marked: false }
+  }
+
+  private lead(element: string, index: number, place: Place): void {
     this.stop = { element, index }
     this.wishes += 1
-    this.target = { ...place, serial: this.wishes }
+    this.target = { ...place, serial: this.wishes, marked: true }
   }
 
   private forgetPlaces(): void {

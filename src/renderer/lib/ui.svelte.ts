@@ -90,6 +90,8 @@ function persist(key: string, value: unknown): void {
 }
 
 export type PreviewZoom = 'width' | 'page' | number
+/** The two halves of the export dialog. */
+export type ExportHalf = 'document' | 'design'
 
 function previewZoomFromStore(): PreviewZoom {
   const zoom = kept('ui.previewZoom')
@@ -148,6 +150,16 @@ export const ui = $state({
   ),
   /** The zoom of the export preview: the page's width or the whole page in view, or a factor of its real size. */
   previewZoom: previewZoomFromStore(),
+  /**
+   * Whether the preview lays the pages of a book side by side, as it lies open: beside the document's
+   * settings, where there is room for both, and beside a template's values, where one page is larger.
+   */
+  previewSpreads: {
+    document: stored('previewSpreadsDocument', true),
+    design: stored('previewSpreadsDesign', false),
+  },
+  /** The half of the export dialog that was shown last: the document, or the template's design. */
+  exportHalf: storedOf<ExportHalf>('exportHalf', ['document', 'design'], 'document'),
   confirm: null as ConfirmRequest | null,
   prompt: null as PromptRequest | null,
   /**
@@ -404,4 +416,14 @@ export function setPreviewSidebar(visible: boolean, tab = ui.previewSidebarTab):
 export function setPreviewZoom(zoom: PreviewZoom): void {
   ui.previewZoom = zoom
   persist('previewZoom', zoom)
+}
+
+export function setPreviewSpreads(half: ExportHalf, on: boolean): void {
+  ui.previewSpreads[half] = on
+  persist(half === 'document' ? 'previewSpreadsDocument' : 'previewSpreadsDesign', on)
+}
+
+export function setExportHalf(half: ExportHalf): void {
+  ui.exportHalf = half
+  persist('exportHalf', half)
 }

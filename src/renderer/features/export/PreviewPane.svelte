@@ -6,10 +6,11 @@
   import Segmented from '../../ui/kit/Segmented.svelte'
   import Select from '../../ui/kit/Select.svelte'
   import { scrollbar } from '../../ui/scrollbar'
-  import { setPreviewSidebar, setPreviewZoom, ui } from '../../lib/ui.svelte'
+  import { setPreviewSidebar, setPreviewSpreads, setPreviewZoom, ui } from '../../lib/ui.svelte'
   import type { PreviewZoom } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
   import Diagnostics from './Diagnostics.svelte'
+  import { exporting } from './export.svelte'
   import { pageSrc, preview } from './preview.svelte'
   import {
     MAX_ZOOM,
@@ -18,8 +19,10 @@
     ZOOM_STEPS,
     clampZoom,
     headingAt,
+    openWith,
     pageAt,
     scaleOf,
+    spreadsOf,
     stepZoom,
   } from './previewZoom'
 
@@ -27,7 +30,7 @@
    * The pages of the export dialog's preview on their desk, with a bar above them: a sidebar beside
    * them that shows the pages small or the headings of the contents (a click goes there), and the
    * zoom (the buttons, the menu, Cmd with + − 0, and a pinch or Cmd with the wheel at the pointer).
-   * The pages are SVG, so they are sharp at every size; each has its size before it is loaded, so
+   * A document whose pages face each other can be shown as the open book. The pages are SVG, so they are sharp at every size; each has its size before it is loaded, so
    * the column keeps its length and a zoom keeps the place in view.
    */
 
@@ -59,7 +62,21 @@
   const ready = $derived(preview.status === 'ready' && preview.sizes.length > 0)
   /** What stopped the pages from being made; a warning alone stops nothing. */
   const failures = $derived(preview.diagnostics.filter((d) => d.severity === 'error').slice(0, 12))
-  const scale = $derived(scaleOf(ui.previewZoom, preview.sizes, room))
+  /** The pages of this document face each other, so they can be shown two by two. */
+  const facing = $derived(
+    !exporting.isTypst && exporting.resolved['page']?.['facing'] === 'facing' && preview.pages > 1,
+  )
+  const spreads = $derived(facing && ui.previewSpreads[exporting.half])
+  const rows = $derived(spreadsOf(spreads ? preview.sizes.length : 0))
+  const scale = $derived(
+    scaleOf(
+      ui.previewZoom,
+      spreads
+        ? preview.sizes.map((p) => ({ width: 2 * p.width, height: p.height }))
+        : preview.sizes,
+      room,
+    ),
+  )
   const drawn = $derived(
     preview.sizes.map((p) => ({
       width: Math.round(p.width * PX_PER_PT * scale),
@@ -81,13 +98,26 @@
     factors.sort((a, b) => a - b)
     return [
       { value: 'page', label: i18n.t('preview.fitPage') },
-      { value: 'width', label: i18n.t('preview.fitWidth') },
+      { value: 'width', label: i18n.t(spreads ? 'preview.fitSpread' : 'preview.fitWidth') },
       ...factors.map((f) => ({ value: String(f), label: percent(f) })),
     ]
   })
   const zoomValue = $derived(String(ui.previewZoom))
   /** A page is wider than the desk: the pages scroll across, and can be dragged about by hand. */
-  const wide = $derived(ready && drawn.some((d) => d.width > room.width + 1))
+  const wide = $derived(
+    ready && drawn.some((d) => (spreads ? 2 * d.width : d.width) > room.width + 1),
+  )
+  /** Where the pages are, in words: the two that lie open, or the one in view. */
+  const position = $derived.by(() => {
+    const open = spreads ? openWith(current, preview.pages) : [current]
+    return open.length === 2
+      ? i18n.t('preview.positions', {
+          left: open[0]! + 1,
+          right: open[1]! + 1,
+          count: preview.pages,
+        })
+      : i18n.t('preview.position', { page: current + 1, count: preview.pages })
+  })
 
   /** A press on the pages of a zoomed preview drags them about, as the hand of a viewer does. */
   let pan = $state<{ id: number; x: number; y: number; left: number; top: number } | null>(null)
@@ -117,10 +147,12 @@
   /** The room on the desk: its inner size less the space around the pages. */
   function measure(): void {
     if (!desk) return
-    const pad = padding()
+    const sheets = desk.firstElementChild
+    const css = sheets ? getComputedStyle(sheets) : null
+    const of = (side: string | undefined): number => parseFloat(side ?? '') || 0
     room = {
-      width: Math.max(0, desk.clientWidth - 2 * pad),
-      height: Math.max(0, desk.clientHeight - 2 * pad),
+      width: Math.max(0, desk.clientWidth - of(css?.paddingLeft) - of(css?.paddingRight)),
+      height: Math.max(0, desk.clientHeight - of(css?.paddingTop) - of(css?.paddingBottom)),
     }
   }
   $effect(() => {
@@ -165,7 +197,9 @@
           pages.map((p) => p.offsetTop),
           probe,
         )
-    current = i
+    // Of two pages that lie open the left one is in view, whichever the view's top is on.
+    const lies = i > 0 && pages[i - 1]!.offsetTop === pages[i]!.offsetTop
+    current = lies && !end ? i - 1 : i
     currentY = end ? Number.POSITIVE_INFINITY : Math.max(0, probe - pages[i]!.offsetTop)
     said()
   }
@@ -197,9 +231,13 @@
       pages.map((p) => p.offsetTop),
       at.y,
     )
-    const p = pages[i]!
+    // Two pages that lie open start at the same height: the left one, if the place is on it.
+    const left = pages[i - 1]
+    const page =
+      left && left.offsetTop === pages[i]!.offsetTop && at.x < pages[i]!.offsetLeft ? i - 1 : i
+    const p = pages[page]!
     return {
-      page: i,
+      page,
       fx: (at.x - p.offsetLeft) / p.offsetWidth,
       fy: (at.y - p.offsetTop) / p.offsetHeight,
     }
@@ -293,7 +331,13 @@
    * is not well in view, to bring it into the upper part, and a line across the page with a dot at
    * the place's start marks it for a moment.
    */
-  function show(place: { page: number; x: number; y: number; inline: boolean }): void {
+  function show(place: {
+    page: number
+    x: number
+    y: number
+    inline: boolean
+    marked: boolean
+  }): void {
     const p = pageElements()[place.page - 1]
     if (!desk || !p) return
     const px = PX_PER_PT * scale
@@ -309,6 +353,7 @@
     // The place's page is the one in view, though the view's top may still be on the page before.
     jumped = { top: desk.scrollTop, page: place.page - 1, y: place.y * px + 1 }
     track()
+    if (!place.marked) return
     marks += 1
     const mine = marks
     here = { left: p.offsetLeft, top, width: p.offsetWidth, dot, serial: mine }
@@ -323,6 +368,26 @@
     if (!target || target.serial === shown || !ready) return
     shown = target.serial
     untrack(() => show(target))
+  })
+  // Back from choosing a template, laid out otherwise, or beside the other half of the dialog: the
+  // pages are where they were, or at the element that was chosen with it.
+  let laid = ''
+  $effect(() => {
+    if (!ready) return
+    const now = `${exporting.half} ${spreads}`
+    if (laid === now) return
+    const at = { ...preview.view }
+    const before = shown
+    const first = laid === ''
+    laid = now
+    if (first && at.page === 1 && at.y === 0) return
+    void tick().then(() => {
+      measure()
+      void tick().then(() => {
+        if (shown !== before && preview.target) show(preview.target)
+        else goTo(at.page - 1, Math.max(0, at.y))
+      })
+    })
   })
   // The mark is in pixels of the pages as they were: at another size it is gone.
   $effect(() => {
@@ -351,6 +416,25 @@
 
 <svelte:window onkeydown={onKeydown} />
 
+<!-- A page as a picture; null is the empty side of an open book, as wide as the page beside it. -->
+{#snippet sheet(page: number | null, beside: number)}
+  {@const size = drawn[page ?? beside]!}
+  {#if page === null}
+    <span class="nothing" style:width="{size.width}px"></span>
+  {:else}
+    <img
+      class="page"
+      src={pageSrc(page + 1)}
+      alt={i18n.t('preview.pageLabel', { page: page + 1 })}
+      style:width="{size.width}px"
+      style:height="{size.height}px"
+      loading="lazy"
+      decoding="async"
+      draggable="false"
+    />
+  {/if}
+{/snippet}
+
 <section class="preview" aria-label={i18n.t('preview.title')}>
   <div class="bar">
     <IconButton
@@ -362,8 +446,19 @@
     />
     {#if ready}
       <span class="where">
-        {i18n.t('preview.position', { page: current + 1, count: preview.pages })}
+        {position}
       </span>
+    {/if}
+    {#if facing}
+      <span class="two"
+        ><IconButton
+          icon="spreads"
+          size="sm"
+          label={i18n.t('preview.spreads')}
+          pressed={spreads}
+          onclick={() => setPreviewSpreads(exporting.half, !spreads)}
+        /></span
+      >
     {/if}
     <span class="zoom">
       <IconButton
@@ -497,18 +592,19 @@
         </div>
       {:else if ready}
         <div class="sheets" class:dim={preview.busy}>
-          {#each drawn as size, i (i)}
-            <img
-              class="page"
-              src={pageSrc(i + 1)}
-              alt={i18n.t('preview.pageLabel', { page: i + 1 })}
-              style:width="{size.width}px"
-              style:height="{size.height}px"
-              loading="lazy"
-              decoding="async"
-              draggable="false"
-            />
-          {/each}
+          {#if spreads}
+            {#each rows as [left, right], i (i)}
+              <div class="spread">
+                {@render sheet(left, (right ?? left)!)}
+                {#if left !== null && right !== null}
+                  <span class="fold" aria-hidden="true"><span class="shade"></span></span>
+                {/if}
+                {@render sheet(right, (left ?? right)!)}
+              </div>
+            {/each}
+          {:else}
+            {#each drawn as _, i (i)}{@render sheet(i, i)}{/each}
+          {/if}
         </div>
         {#if here}
           {#key here.serial}
@@ -534,16 +630,28 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--sp-8);
     min-width: 0;
     min-height: 0;
+    background: var(--color-panel);
+    container-type: inline-size;
   }
+  /* Beside a template's values in the smallest window there is room for the zoom alone. */
+  @container (max-width: 300px) {
+    .two,
+    .where {
+      display: none;
+    }
+  }
+  /* The bar over the pages ends before the dialog's close button. */
   .bar {
     display: flex;
     flex: none;
     align-items: center;
     gap: var(--sp-8);
+    box-sizing: border-box;
+    height: 52px;
     min-width: 0;
+    padding: 0 calc(var(--sp-32) + var(--sp-16)) 0 var(--sp-12);
   }
   .where {
     flex: 1;
@@ -565,7 +673,6 @@
   .body {
     display: flex;
     flex: 1;
-    gap: var(--sp-8);
     min-height: 0;
   }
   /* The sidebar: the pages small, or the headings, on the window's ground beside the desk. */
@@ -576,6 +683,7 @@
     gap: var(--sp-8);
     width: 168px;
     min-height: 0;
+    padding-left: var(--sp-8);
   }
   .switch {
     flex: none;
@@ -635,17 +743,14 @@
     color: var(--color-label-secondary);
     font: var(--type-body);
   }
-  /* The pages lie on the panel's ground, as on a desk. A clear border as deep as the rounded corner
-     keeps the ends of the scrollbars out of the corners; the panel's ground runs under it, and the
-     pages' padding is less by as much. */
+  /* The pages lie on the panel's ground, as on a desk. A clear border at the bottom as deep as the
+     dialog's rounded corner keeps the ends of the scrollbars out of it. */
   .desk {
     position: relative;
     flex: 1;
     min-width: 0;
     overflow: auto;
-    border: var(--r-lg) solid transparent;
-    border-radius: var(--r-lg);
-    background: var(--color-panel);
+    border-bottom: var(--r-lg) solid transparent;
   }
   /* The desk takes the focus on a click or with Tab, so the arrow and page keys scroll it. */
   .desk:focus {
@@ -671,7 +776,7 @@
     box-sizing: border-box;
     width: max-content;
     min-width: 100%;
-    padding: calc(var(--sp-24) - var(--r-lg));
+    padding: var(--sp-4) var(--sp-24) var(--sp-16);
   }
   .sheets.dim {
     opacity: 0.6;
@@ -681,6 +786,31 @@
     flex: none;
     background: var(--color-paper);
     box-shadow: var(--shadow-paper);
+  }
+  /* An open book: its two pages touch, and the fold lies in a light shade between them. */
+  .spread {
+    display: flex;
+    flex: none;
+  }
+  .fold {
+    z-index: 1;
+    width: 0;
+    pointer-events: none;
+  }
+  .shade {
+    display: block;
+    width: var(--sp-32);
+    height: 100%;
+    margin-left: calc(-1 * var(--sp-16));
+    background: linear-gradient(
+      to right,
+      transparent,
+      color-mix(in srgb, var(--color-ink) 9%, transparent) 50%,
+      transparent
+    );
+  }
+  .nothing {
+    flex: none;
   }
   /* The mark on a place the template editor led to: a hairline across its page at the place's
      height and a dot where the place begins. It stands for a second, then fades. */

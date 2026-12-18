@@ -844,7 +844,7 @@ export const propLabel = (element: string, def: PropDef, lang: 'de' | 'en'): str
 export const isShown = (prop: string, values: Readonly<Record<string, unknown>>): boolean =>
   SHOWN_WHEN[prop]?.(values) ?? true
 
-/** The elements set in the "Dokument einrichten" panel of the editor, not in its list: the colours. */
+/** The elements that have an entry of their own after the groups of the editor's list: the colours. */
 export const SETUP_ELEMENTS: readonly string[] = ['palette']
 
 const SUB_IDS = new Set(Object.values(SUB_ELEMENTS).flat())

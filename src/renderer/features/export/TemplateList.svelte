@@ -5,13 +5,20 @@
   import { roving } from '../../lib/roving'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
-  import Section from '../../ui/kit/Section.svelte'
+  import { scrollbar } from '../../ui/scrollbar'
   import { exporting } from './export.svelte'
-  import { TEMPLATES_ICON, TYPST_ICON } from './groupIcons'
+  import { TYPST_ICON } from './groupIcons'
 
   const lang = $derived(i18n.locale)
 
   type Entry = (typeof exporting.list)[number]
+  /** The writer's own templates first, then those that come with the app; each by its name. */
+  const sorted = $derived(
+    [...exporting.list].sort(
+      (a, b) =>
+        Number(a.builtin) - Number(b.builtin) || a.name[lang].localeCompare(b.name[lang], lang),
+    ),
+  )
   /** The template that is chosen: what the buttons under the pictures are about. */
   const current = $derived(exporting.list.find((t) => t.id === exporting.selectedId))
   const own = $derived(current !== undefined && !current.builtin && !exporting.busy)
@@ -77,23 +84,23 @@
   }
 </script>
 
-<!-- The templates as a panel of the dialog: a picture of each, the chosen one marked, and under
-     them what can be done with the chosen one, as buttons (a right click on a picture offers the
-     same). -->
+<!-- All templates in the place of the pages: a picture of each, the chosen one marked, and under them
+     what can be done with the chosen one, as buttons (a right click on a picture offers the same),
+     and the ways to more. A double click, or the button, leads back to the pages. -->
 <section class="templates" aria-label={i18n.t('templates.title')}>
   <header class="head">
-    <Icon name={TEMPLATES_ICON} size={16} />
-    <h3 class="title">{i18n.t('templates.title')}</h3>
+    <h3>{i18n.t('templates.pick')}</h3>
   </header>
   <!-- The empty part of the list has a menu of its own: a template from a file. -->
   <div
     class="grid"
+    use:scrollbar
     use:roving={{ items: '.card', direction: 'grid', chosen: ['[aria-current="true"]'] }}
     role="group"
     aria-label={i18n.t('templates.list')}
     oncontextmenu={(e) => e.target === e.currentTarget && openContextMenu(e, [loadItem()])}
   >
-    {#each exporting.list as t (t.id)}
+    {#each sorted as t (t.id)}
       {@const selected = t.id === exporting.selectedId}
       <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a template is a taster of its page, a control of its own -->
       <button
@@ -108,6 +115,7 @@
             : t.name[lang]}
         disabled={exporting.busy}
         onclick={() => void exporting.select(t.id)}
+        ondblclick={() => (exporting.choosingTemplate = false)}
         oncontextmenu={(e) => openContextMenu(e, menuOf(t))}
         onkeydown={(e) => onKey(e, t)}
       >
@@ -118,25 +126,18 @@
         </span>
         <span class="name">
           <span class="text">{t.name[lang]}</span>
-          {#if t.builtin}<span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span
-            >{:else if t.typst}<span class="lock" aria-hidden="true"
-              ><Icon name={TYPST_ICON} size={12} /></span
+          {#if !t.builtin}<span class="own" aria-hidden="true"
+              ><Icon name={t.typst ? TYPST_ICON : 'pencil'} size={12} /></span
             >{/if}
         </span>
       </button>
     {/each}
   </div>
 
-  {#if current}
-    <Section title={current.name[lang]} level={4}>
-      <p class="about">
-        {current.builtin
-          ? i18n.t('templates.about.builtin')
-          : current.typst
-            ? i18n.t('templates.about.typst')
-            : i18n.t('templates.about.own')}
-      </p>
-      <div class="actions">
+  <footer class="foot">
+    {#if current}
+      <div class="actions" role="group" aria-label={current.name[lang]}>
+        <span class="chosen">{current.name[lang]}</span>
         <Button size="sm" disabled={exporting.busy} onclick={() => void exporting.duplicate()}>
           {i18n.t('templates.duplicate')}
         </Button>
@@ -154,70 +155,76 @@
           </Button>
         {/if}
       </div>
-    </Section>
-  {/if}
-  <Section title={i18n.t('templates.more')} level={4}>
-    <div class="actions">
-      <Button size="sm" disabled={exporting.busy} onclick={() => void exporting.importFile()}>
+    {/if}
+    <!-- More templates: from a file, or one that is not made for the app (from Typst Universe, or a
+         folder with one). -->
+    <div class="actions" role="group" aria-label={i18n.t('templates.more')}>
+      <Button
+        size="sm"
+        variant="plain"
+        disabled={exporting.busy}
+        onclick={() => void exporting.importFile()}
+      >
         {i18n.t('templates.file.load')}
       </Button>
-    </div>
-  </Section>
-  <!-- A template that is not made for the app: from Typst Universe, or a folder with one. -->
-  <Section title={i18n.t('templates.typst.title')} level={4}>
-    <p class="about">{i18n.t('templates.typst.about')}</p>
-    <div class="actions">
-      <Button size="sm" disabled={!idle} onclick={() => void exporting.addTypst()}>
+      <Button size="sm" variant="plain" disabled={!idle} onclick={() => void exporting.addTypst()}>
         {i18n.t('templates.typst.add')}
       </Button>
-      <Button size="sm" disabled={!idle} onclick={() => void exporting.addTypstFolder()}>
+      <Button
+        size="sm"
+        variant="plain"
+        disabled={!idle}
+        onclick={() => void exporting.addTypstFolder()}
+      >
         {i18n.t('templates.typst.folder')}
       </Button>
     </div>
-  </Section>
+    <Button variant="primary" onclick={() => (exporting.choosingTemplate = false)}>
+      {i18n.t('templates.pick.done')}
+    </Button>
+  </footer>
 </section>
 
 <style>
   .templates {
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-width: 0;
-    padding-right: var(--sp-24);
+    min-height: 0;
+    background: var(--color-panel);
   }
-  /* The head of every panel of the dialog: its name stays in sight, a hairline below it. */
   .head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
     display: flex;
+    flex: none;
     align-items: center;
-    gap: var(--sp-8);
-    padding-bottom: var(--sp-12);
-    border-bottom: 1px solid var(--color-separator);
-    background: var(--color-window);
-    color: var(--color-label-secondary);
+    height: 52px;
+    padding: 0 var(--sp-16);
   }
-  .title {
+  h3 {
     margin: 0;
-    color: var(--color-label);
-    font: var(--type-title);
+    font: var(--type-emphasis);
   }
-  /* Three pictures in a line, so the templates are seen together. */
+  /* As many pictures in a line as there is room for, so the templates are seen together. */
   .grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--sp-8);
-    padding: var(--sp-16) 0;
+    flex: 1;
+    grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+    gap: var(--sp-4) var(--sp-8);
+    align-content: start;
+    min-height: 0;
+    padding: 0 var(--sp-16) var(--sp-16);
+    overflow-y: auto;
   }
   /* A template is a small picture of its first page and its name under it; the chosen one lies on
    * the selection's ground. */
   .card {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: var(--sp-8);
+    align-items: center;
+    gap: var(--sp-4);
     min-width: 0;
-    padding: var(--sp-8);
+    padding: var(--sp-8) var(--sp-4) var(--sp-4);
     border: 0;
     border-radius: var(--r-md);
     background: transparent;
@@ -236,6 +243,8 @@
    * (`core/export/miniature.ts`); until it is drawn, a blank one of the same shape. */
   .page {
     display: block;
+    width: 148px;
+    max-width: 100%;
     overflow: hidden;
     border-radius: var(--r-sm);
     background: var(--color-paper);
@@ -266,19 +275,31 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .lock {
+  .own {
     display: inline-flex;
     flex: none;
     color: var(--color-label-tertiary);
   }
-  .about {
-    margin: 0;
-    color: var(--color-label-secondary);
-    font: var(--type-body);
+  .foot {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--sp-8) var(--sp-16);
+    align-items: center;
+    justify-content: flex-end;
+    padding: var(--sp-12) var(--sp-16);
+    border-top: 1px solid var(--color-separator);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-8);
+    align-items: center;
+  }
+  .actions:first-child {
+    flex: 1 0 auto;
+  }
+  .chosen {
+    font: var(--type-emphasis);
   }
 </style>

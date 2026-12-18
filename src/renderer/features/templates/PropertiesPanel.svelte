@@ -19,7 +19,7 @@
   import { INHERIT } from '@core/export/custom'
   import { headingNumberingOf } from '@core/export/numbering'
   import { exporting as editor, EXPORT, OPTIONS } from '../export/export.svelte'
-  import { GROUP_ICONS, OPTIONS_ICON } from '../export/groupIcons'
+  import { GROUP_ICONS, OPTIONS_ICON, PALETTE_ICON } from '../export/groupIcons'
   import DocumentField from '../export/DocumentField.svelte'
   import PlaceStepper from '../export/PlaceStepper.svelte'
   import { pageFields } from '../export/pageFields'
@@ -67,19 +67,11 @@
   import Select from '../../ui/kit/Select.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
 
-  /**
-   * `only` draws the properties of that one element without the panel around them (no title, no
-   * other panel), for a panel that holds them among its own (the colours in "Dokument einrichten").
-   */
-  let { only }: { only?: string } = $props()
-
   const lang = $derived(i18n.locale)
   const detail = $derived(editor.detail)
   const readOnly = $derived(detail?.builtin ?? true)
   /** The entry chosen, and the elements shown below it (the source of an epigraph, the captions, the parts of the title page). */
-  const element = $derived(
-    ELEMENTS.find((e) => e.id === (only ?? editor.elementId)) ?? ELEMENTS[0]!,
-  )
+  const element = $derived(ELEMENTS.find((e) => e.id === editor.elementId) ?? ELEMENTS[0]!)
   const members = $derived<ElementDef[]>([
     element,
     ...(SUB_ELEMENTS[element.id] ?? [])
@@ -141,7 +133,7 @@
   const facing = (_el: ElementDef): boolean => editor.resolved['page']?.['facing'] === 'facing'
   /** The size of the body text's type in centimetres, which an `em` of a heading is counted from. */
   const bodyCm = (): number => lengthCm(editor.resolved['body']?.['size'], 0.39) ?? 0.39
-  const showOptions = $derived(!only && editor.elementId === OPTIONS)
+  const showOptions = $derived(editor.elementId === OPTIONS)
   const own = (el: ElementDef, prop: string): boolean =>
     detail?.overrides[el.id]?.[prop] !== undefined
   const explicit = (el: ElementDef, prop: string): boolean =>
@@ -281,7 +273,7 @@
   /**
    * The document's own settings that are about an element (they belong to the export, not to the
    * template, and can be changed with a template that comes with the app too): shown on the
-   * element's page as well as in "Dokument einrichten", the same control on the same value.
+   * element's page as well as in the document's half of the dialog, the same control on the same value.
    */
   const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     page: ['paper', 'orientation', 'page_width', 'page_height', 'facing', 'binding'],
@@ -900,22 +892,17 @@
   {/each}
 {/snippet}
 
-{#if detail && only}
-  <div class="properties only">
-    {#each members as member (member.id)}
-      {@render sections(member)}
-    {/each}
-  </div>
-{:else if detail}
+{#if detail}
   {#if showOptions}
-    <section class="properties" aria-label={i18n.t('templates.options')}>
+    <section class="properties" class:readonly={readOnly} aria-label={i18n.t('templates.options')}>
       <header class="head">
-        <Icon name={OPTIONS_ICON} size={16} />
-        <h3 class="title">{i18n.t('templates.options')}</h3>
+        <div class="name-line">
+          <Icon name={OPTIONS_ICON} size={16} />
+          <h3 class="title">{i18n.t('templates.options')}</h3>
+        </div>
+        {#if readOnly}<ReadonlyNote />{/if}
       </header>
-      {#if readOnly}
-        <ReadonlyNote />
-      {:else}
+      {#if !readOnly}
         <Callout>{i18n.t('templates.options.help')}</Callout>
       {/if}
       <div class="options">
@@ -945,7 +932,7 @@
                   onchange={(v) => void editor.setOption(option.id, { default: v })}
                 />
               {:else}
-                <!-- A number in the language's decimal mark, as "Dokument einrichten" shows it. -->
+                <!-- A number in the language's decimal mark, as the document's half shows it. -->
                 <TextField
                   id={control}
                   value={option.type === 'number'
@@ -981,15 +968,21 @@
       </div>
     </section>
   {:else}
-    <section class="properties" aria-label={element[lang]}>
+    <section class="properties" class:readonly={readOnly} aria-label={element[lang]}>
       <header class="head">
-        <Icon name={GROUP_ICONS[element.group] ?? 'file'} size={16} />
-        <h3 class="title">{element[lang]}</h3>
-        <PlaceStepper element={element.id} name={element[lang]} />
+        <div class="name-line">
+          <Icon
+            name={element.id === 'palette' ? PALETTE_ICON : (GROUP_ICONS[element.group] ?? 'file')}
+            size={16}
+          />
+          <h3 class="title">{element[lang]}</h3>
+          <PlaceStepper element={element.id} name={element[lang]} />
+        </div>
+        {#if readOnly}<ReadonlyNote />{/if}
       </header>
       {#if documentFields.length > 0}
         <!-- What this document sets about the element, whichever template it uses: a section of
-             its own above the template's, as "Dokument einrichten" has them. -->
+             its own above the template's, as the document's half has them. -->
         <Section title={i18n.t('templates.document.title')} level={4}>
           {#snippet action()}
             <Link onclick={() => (editor.elementId = EXPORT)}>{i18n.t('export.panel')}</Link>
@@ -1015,9 +1008,6 @@
             {/each}
           </div>
         </Section>
-      {/if}
-      {#if readOnly}
-        <ReadonlyNote />
       {/if}
       {#if element.id === 'title_page'}
         <!-- Layouts to start from, before the values they set. -->
@@ -1057,17 +1047,13 @@
 
 <style>
   /* The panel keeps a margin at its right, where the buttons stand that take a value from above
-     again: the fields, the pictures and the lines between the sections end on one edge, left of it.
-     Alone among another panel's sections (`only`), that panel keeps the margin. */
+     again: the fields, the pictures and the lines between the sections end on one edge, left of it. */
   .properties {
-    --names: calc(var(--form-label-width) + var(--sp-32) + var(--sp-8));
+    --names: calc(var(--form-label-width) + var(--sp-12));
     display: flex;
     flex-direction: column;
     min-width: 0;
     padding-right: var(--sp-24);
-  }
-  .properties.only {
-    padding-right: 0;
   }
   /* The name of the panel stays in sight while its values scroll under it, a hairline below it. It
      reaches over the margin at the right, so nothing shows beside it. */
@@ -1075,13 +1061,21 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-8);
     margin-right: calc(-1 * var(--sp-24));
     padding: 0 var(--sp-24) var(--sp-12) 0;
     background: var(--color-window);
     color: var(--color-label-secondary);
+  }
+  /* On the line of the bar over the pages. */
+  .name-line {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-8);
+    height: 52px;
+    margin-bottom: calc(-1 * var(--sp-12));
+  }
+  .name-line + :global(.note) {
+    margin-top: var(--sp-4);
   }
   .head::after {
     content: '';
@@ -1101,6 +1095,45 @@
   }
   .properties > :global(.callout) {
     margin-bottom: var(--sp-16);
+  }
+  /* The values of a template that comes with the app are read, not set: they keep the colour of text
+     and their places, and nothing about them looks like a field to type in or a button to press.
+     What belongs to the document (`.document`) is set here as ever. */
+  .readonly
+    .control:not(.document)
+    :global(:is(input, select, .menu, .chip, .segmented button, .icon-button):disabled) {
+    color: var(--color-label);
+    opacity: 1;
+  }
+  .readonly .control:not(.document) :global(:is(.text-field, select, .menu, .chip, .length)) {
+    border-color: transparent;
+    background: transparent;
+  }
+  .readonly .control:not(.document) :global(:is(.text-field, select, .menu, .chip, .length input)) {
+    padding-left: 0;
+  }
+  .readonly .control:not(.document) :global(:is(.steppers, .chevrons)) {
+    visibility: hidden;
+  }
+  .readonly .control:not(.document) :global(.segmented) {
+    background: transparent;
+  }
+  .readonly
+    .control:not(.document)
+    :global(
+      :is(.segmented button:not([aria-checked='true']), .icon-button:not([aria-pressed='true']))
+    ) {
+    color: var(--color-label-tertiary);
+  }
+  .readonly .control:not(.document) :global(.segmented button[aria-checked='true']) {
+    background: var(--color-control);
+    box-shadow: none;
+  }
+  .readonly .control:not(.document) :global(.icon-button:not([aria-pressed='true'])) {
+    background: transparent;
+  }
+  .readonly :global(.checkbox.disabled) {
+    color: var(--color-label);
   }
   /* The space above the element itself, before its sections. */
   .rows.lead {

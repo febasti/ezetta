@@ -14,6 +14,8 @@
     size?: 'sm' | 'md' | 'lg'
     icon?: IconName
     disabled?: boolean
+    /** For a button that shows something and takes it away again: whether it shows now. */
+    pressed?: boolean
     type?: 'button' | 'submit'
     onclick?: (event: MouseEvent) => void
     children: Snippet
@@ -23,13 +25,14 @@
     size = 'md',
     icon,
     disabled = false,
+    pressed,
     type = 'button',
     onclick,
     children,
   }: Props = $props()
 </script>
 
-<button class="button {variant} {size}" {type} {disabled} {onclick}>
+<button class="button {variant} {size}" {type} aria-pressed={pressed} {disabled} {onclick}>
   {#if icon}<Icon name={icon} size={size === 'sm' ? 14 : 16} />{/if}
   {@render children()}
 </button>
@@ -88,6 +91,10 @@
   }
   .plain:active:not(:disabled) {
     background: var(--color-control-pressed);
+  }
+  .button[aria-pressed='true'] {
+    background: var(--color-selection);
+    color: var(--color-accent);
   }
   .danger {
     background: var(--color-control);

@@ -31,6 +31,8 @@
     footer?: Snippet
     /** The list at the left; the dialog then has one size for all its pages. */
     side?: Snippet
+    /** `medium` for a list with a switch over it, `wide` for a side that holds the settings themselves. */
+    sideWidth?: 'narrow' | 'medium' | 'wide'
     children: Snippet
   }
   let {
@@ -45,6 +47,7 @@
     headerAction,
     footer,
     side,
+    sideWidth = 'narrow',
     children,
   }: Props = $props()
 
@@ -86,7 +89,7 @@
     use:open
   >
     {#if side}
-      <div class="side" use:scrollbar>
+      <div class="side {sideWidth}-side">
         <h2 id={titleId}>{title}</h2>
         {@render side()}
       </div>
@@ -168,19 +171,30 @@
   /* Two parts: the list of pages, and the page. */
   .dialog.pages {
     flex-direction: row;
+  }
+  .pages.medium {
     width: 940px;
     height: 640px;
   }
   .side {
+    display: flex;
     flex: none;
+    flex-direction: column;
     width: 212px;
+    min-height: 0;
     padding: var(--sp-16) var(--sp-8);
-    overflow-y: auto;
     border-right: 1px solid var(--color-separator);
     border-radius: var(--r-lg) 0 0 var(--r-lg);
     background: var(--color-sidebar);
   }
+  .medium-side {
+    width: 228px;
+  }
+  .wide-side {
+    width: 368px;
+  }
   .side h2 {
+    flex: none;
     margin: 0 var(--sp-8) var(--sp-16);
   }
   .page {

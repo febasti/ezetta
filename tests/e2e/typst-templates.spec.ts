@@ -62,11 +62,13 @@ async function openDialog(page: Page) {
   await expect(dialog(page)).toBeVisible()
 }
 
-/** Adds the folder as a Typst template, through the panel of the templates. */
+const half = (page: Page, name: 'Dokument' | 'Gestaltung') =>
+  dialog(page).getByRole('radio', { name, exact: true }).click()
+
+/** Adds the folder as a Typst template, from where the templates are chosen. */
 async function addFolder(page: Page) {
-  await nav(page)
-    .getByRole('button', { name: /^Vorlage: / })
-    .click()
+  await half(page, 'Dokument')
+  await dialog(page).getByRole('button', { name: 'Andere Vorlage' }).click()
   await dialog(page).getByRole('button', { name: 'Aus Ordner …' }).click()
   const sure = page.getByRole('alertdialog')
   await expect(sure).toContainText('Eine Typst-Vorlage ist ein Programm')
@@ -129,16 +131,14 @@ test('a Typst template is added from a folder, set up in its main file, and expo
     await expect.poll(fileText(mainFile())).toContain('Nachwort.')
 
     // The document's settings keep what a template of any kind has, and leave the page to it.
-    await nav(page)
-      .getByRole('button', { name: /^Dokument einrichten( \d+)?$/ })
-      .click()
+    await half(page, 'Dokument')
     await expect(
       dialog(page).getByText('Papier, Schrift und Aufbau legt diese Vorlage'),
     ).toBeVisible()
     await expect(dialog(page).locator('#export-paper')).toHaveCount(0)
     await expect(dialog(page).locator('#export-style')).toHaveValue('template')
 
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect.poll(() => existsSync(target)).toBe(true)
     expect((await readFile(target)).subarray(0, 5).toString()).toBe('%PDF-')
     // Nothing of the Typst project is in the project folder.
@@ -180,9 +180,7 @@ test('the template stays the project’s after a restart, and a template of the 
       .click()
     await dialog(page).getByRole('button', { name: 'Monographie', exact: true }).click()
     await expect(nav(page).getByRole('button', { name: /^Vorlage einrichten/ })).toHaveCount(0)
-    await nav(page)
-      .getByRole('button', { name: /^Dokument einrichten( \d+)?$/ })
-      .click()
+    await half(page, 'Dokument')
     await expect(dialog(page).locator('#export-style')).not.toHaveValue('template')
     await expect(dialog(page).locator('#export-paper')).toBeVisible()
   } finally {
@@ -228,7 +226,7 @@ test('the project is saved as a Typst folder, which a second saving renews witho
     await openDialog(page)
     await addFolder(page)
     await expect(mainField(page)).toContainText('#body')
-    // Saving the project as a folder is a way of exporting it: its panel stands with the export's.
+    // Saving the project as a folder is a way of exporting it: the document leads to it too.
     await nav(page).getByRole('button', { name: 'Typst-Ordner', exact: true }).click()
     const save = dialog(page).getByRole('button', { name: 'Als Typst-Ordner speichern …' })
     await save.click()

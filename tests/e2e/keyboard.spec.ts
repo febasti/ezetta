@@ -145,10 +145,7 @@ test('the pictures of the templates are one Tab stop, and the arrow keys go by l
     await page.getByRole('button', { name: 'Projektmenü' }).click()
     await page.getByRole('menuitem', { name: 'Als PDF exportieren …' }).click()
     const dialog = page.getByRole('dialog', { name: 'Export und Vorlagen' })
-    await dialog
-      .getByRole('navigation', { name: 'Elemente' })
-      .getByRole('button', { name: /^Vorlage: / })
-      .click()
+    await dialog.getByRole('button', { name: 'Andere Vorlage' }).click()
     const cards = dialog.locator('.templates .card')
     await expect.poll(() => stops(page, '.templates .card')).toBe(1)
     // Tab comes to the one that is chosen.
@@ -157,9 +154,14 @@ test('the pictures of the templates are one Tab stop, and the arrow keys go by l
     await page.keyboard.press('ArrowRight')
     await expect(cards.nth(1)).toBeFocused()
     await page.keyboard.press('ArrowDown')
-    await expect(cards.nth(4)).toBeFocused()
+    const columns = await cards.evaluateAll(
+      (all) =>
+        all.filter((card) => (card as HTMLElement).offsetTop === (all[0] as HTMLElement).offsetTop)
+          .length,
+    )
+    await expect(cards.nth(1 + columns)).toBeFocused()
     await page.keyboard.press('ArrowLeft')
-    await expect(cards.nth(3)).toBeFocused()
+    await expect(cards.nth(columns)).toBeFocused()
     await page.keyboard.press('ArrowUp')
     await expect(cards.first()).toBeFocused()
     await page.keyboard.press('End')

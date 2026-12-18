@@ -134,7 +134,10 @@ test.describe('with the compiler', () => {
       await openExport(page)
       await expect(dialog).toContainText('Keine Autoren für die Titelseite')
       // The warning leads to the page where the authors are entered.
-      await dialog.getByRole('button', { name: /Keine Autoren/ }).click()
+      await dialog
+        .locator('li', { hasText: 'Keine Autoren' })
+        .getByRole('button', { name: 'Titelei' })
+        .click()
       await expect(dialog).toHaveCount(0)
       await expect(page.getByRole('heading', { name: 'Angaben', level: 1 })).toBeVisible()
 

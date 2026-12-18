@@ -40,7 +40,7 @@ test('exports the sheets chosen in the sidebar, with the numbers of the whole do
     await expect(front).not.toBeChecked()
     await expect(dialog(page).locator('#export-option-title_place')).toHaveCount(0)
 
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
     await expect(dialog(page)).toContainText('PDF gespeichert', { timeout: 60_000 })
     const pdf = await readFile(target())
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
@@ -61,7 +61,7 @@ test('exports the sheets chosen in the sidebar, with the numbers of the whole do
     // And back to the whole project: the comment in the other sheet counts again.
     await dialog(page).getByRole('button', { name: 'Ganzes Projekt exportieren' }).click()
     await expect(dialog(page)).not.toContainText('ausgewähltes Blatt')
-    await expect(dialog(page)).toContainText('Offene Kommentare: 1')
+    await expect(dialog(page)).toContainText(/Kommentar\s*Design, Zeile 3/)
     await dialog(page).getByRole('button', { name: 'Schließen' }).click()
 
     // Several sheets chosen with Cmd (the right click chose the second one): the menu offers the selection.
@@ -69,7 +69,7 @@ test('exports the sheets chosen in the sidebar, with the numbers of the whole do
     await row(page, 'methoden/auswertung.typ').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Auswahl exportieren …' }).click()
     await expect(dialog(page)).toContainText('2 ausgewählte Blätter')
-    await expect(dialog(page)).toContainText('Offene Kommentare: 1')
+    await expect(dialog(page)).toContainText(/Kommentar\s*Design, Zeile 3/)
     // The project menu exports the whole project, whatever was chosen before.
     await dialog(page).getByRole('button', { name: 'Schließen' }).click()
     await page.getByRole('button', { name: 'Projektmenü' }).click()

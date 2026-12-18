@@ -1,27 +1,25 @@
 <script lang="ts">
   import { ELEMENTS, GROUPS, isListed } from '@core/export/elements'
-  import { tick } from 'svelte'
+  import { untrack } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
   import type { IconName } from '../../ui/Icon.svelte'
-  import Button from '../../ui/kit/Button.svelte'
   import Dialog from '../../ui/kit/Dialog.svelte'
-  import Link from '../../ui/kit/Link.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
+  import Segmented from '../../ui/kit/Segmented.svelte'
   import { preview } from './preview.svelte'
   import PropertiesPanel from '../templates/PropertiesPanel.svelte'
   import ExportPanel from './ExportPanel.svelte'
   import PreviewPane from './PreviewPane.svelte'
-  import { EXPORT, FOLDER, MAIN, OPTIONS, STARTER, TEMPLATES, exporting } from './export.svelte'
+  import { FOLDER, MAIN, OPTIONS, PALETTE, STARTER, TEMPLATES, exporting } from './export.svelte'
   import FolderPanel from './FolderPanel.svelte'
   import {
-    EXPORT_ICON,
     FOLDER_ICON,
     GROUP_ICONS,
     MAIN_ICON,
     OPTIONS_ICON,
+    PALETTE_ICON,
     STARTER_ICON,
-    TYPST_ICON,
   } from './groupIcons'
   import StarterPanel from './StarterPanel.svelte'
   import MainPanel from './MainPanel.svelte'
@@ -37,7 +35,7 @@
   /** The group that is open in the list: one at a time, or none. The group of the chosen element opens. */
   let expanded = $state<string | null>(null)
   $effect(() => {
-    const group = ELEMENTS.find((e) => e.id === exporting.elementId)?.group
+    const group = ELEMENTS.find((e) => e.id === exporting.elementId && isListed(e.id))?.group
     if (group) expanded = group
   })
 
@@ -46,6 +44,19 @@
     if (!exporting.open) return
     void JSON.stringify(exporting.profile)
     exporting.refreshPreview()
+  })
+
+  // The pages follow the element that is chosen, once for each choice: where it first stands.
+  let followed = ''
+  $effect(() => {
+    const element = exporting.open && exporting.half === 'design' ? panel : ''
+    if (element === '' || element === TEMPLATES) {
+      if (!exporting.open) followed = ''
+      return
+    }
+    if (preview.status !== 'ready' || followed === element) return
+    followed = element
+    untrack(() => preview.showElement(element))
   })
 
   // Another panel is read from its top, wherever the one before was left.
@@ -68,6 +79,7 @@
   const isField = (node: unknown): node is Field =>
     (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) &&
     !node.closest('.cm-editor')
+  /** Something in the dialog, to find it by. */
   let columns = $state<HTMLDivElement>()
   /** The field that has the focus, with the text it had when it got it. */
   let entered: { field: Field; text: string } | null = null
@@ -106,7 +118,8 @@
 
   /**
    * Escape in a field that was typed in gives the field back what it had, and the dialog stays:
-   * a half-typed value is not written by the closing. Escape again, or anywhere else, closes.
+   * a half-typed value is not written by the closing. From the templates Escape leads back to the
+   * pages. Escape again, or anywhere else, closes.
    */
   function onEscape(): void {
     const active = document.activeElement
@@ -116,32 +129,50 @@
       typedIn.delete(active)
       return
     }
+    if (exporting.choosingTemplate) {
+      exporting.choosingTemplate = false
+      return
+    }
     void exporting.close()
   }
 
-  /** What the last export did, while no other one is running. */
-  const outcome = $derived(exporting.busy ? null : exporting.result)
-
-  /** The footer's word on a failed export leads to what the compiler said, at the panel's top. */
-  function showResult(): void {
-    exporting.elementId = EXPORT
-    if (properties) properties.scrollTop = 0
-  }
-  // An export that failed is read at once: its panel shows from the top, where the reasons are.
+  // What is typed in the fields of both parts is followed on the dialog around them.
   $effect(() => {
-    const result = exporting.result
-    if (result && !result.ok && result.reason !== 'cancelled' && properties)
-      properties.scrollTop = 0
+    const dialog = columns?.closest<HTMLElement>('[role="dialog"]')
+    if (!dialog) return
+    const onFocusin = (event: Event): void => {
+      if (!isField(event.target)) return
+      entered = { field: event.target, text: event.target.value }
+      typedIn.delete(event.target)
+    }
+    const onInput = (event: Event): void => {
+      if (isField(event.target) && event.isTrusted) typedIn.add(event.target)
+    }
+    const onChange = (event: Event): void => {
+      if (!isField(event.target)) return
+      typedIn.delete(event.target)
+      if (entered?.field === event.target)
+        entered = { field: event.target, text: event.target.value }
+    }
+    dialog.addEventListener('focusin', onFocusin)
+    dialog.addEventListener('input', onInput)
+    dialog.addEventListener('change', onChange)
+    return () => {
+      dialog.removeEventListener('focusin', onFocusin)
+      dialog.removeEventListener('input', onInput)
+      dialog.removeEventListener('change', onChange)
+    }
   })
 
-  /** The summary in the footer leads to the list of what is open, in the panel of the export. */
-  async function showOpen(): Promise<void> {
-    exporting.elementId = EXPORT
-    await tick()
-    document
-      .querySelector(`.properties section[aria-label="${i18n.t('export.warnings')}"]`)
-      ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-  }
+  /** What kind a template is, under its name. */
+  const kindOf = (t: { builtin: boolean; typst: boolean }): string =>
+    i18n.t(
+      t.builtin
+        ? 'templates.kind.builtin'
+        : t.typst
+          ? 'templates.typst.kind'
+          : 'templates.kind.own',
+    )
 </script>
 
 {#snippet row(
@@ -178,255 +209,201 @@
     closeLabel={i18n.t('export.close')}
     width="workspace"
     height="workspace"
+    sideWidth={exporting.half === 'document' ? 'wide' : 'medium'}
     position="center"
     onclose={() => void exporting.close()}
     onescape={onEscape}
   >
-    {#snippet footer()}
-      <!-- What the writer needs to know before pressing the button, in view on every panel. -->
-      <div class="status">
-        {#if exporting.info?.warnings}
-          {#if exporting.openCount > 0}
-            <span class="mark open"><Icon name="warning" size={16} /></span>
-            <Link onclick={() => void showOpen()}>
-              {i18n.t('export.open', { count: exporting.openCount })}
-            </Link>
-          {:else}
-            <span class="mark"><Icon name="circle-check" size={16} /></span>
-            <span>{i18n.t('export.none')}</span>
-          {/if}
-        {/if}
-        {#if preview.busy}
-          <span class="quiet">· {i18n.t('preview.loading')}</span>
-        {:else if preview.status === 'ready'}
-          <span class="quiet">· {i18n.t('export.pages', { count: preview.pages })}</span>
-        {/if}
+    {#snippet side()}
+      <div class="halves">
+        <Segmented
+          stretch
+          label={i18n.t('export.title')}
+          value={exporting.half}
+          options={[
+            { value: 'document', label: i18n.t('export.panel') },
+            { value: 'design', label: i18n.t('export.design') },
+          ]}
+          onchange={(half) => exporting.showHalf(half)}
+        />
       </div>
-      <!-- What the last export did stands beside the button that started it: the panel that says
-           more may be another one, or scrolled away. -->
-      {#if outcome?.ok}
-        <div class="outcome" data-outcome="saved">
-          <span class="mark"><Icon name="circle-check" size={16} /></span>
-          <span class="saved" title={outcome.path}>{i18n.t('export.result.saved')}</span>
-          <Button size="sm" onclick={() => void exporting.showFile('open')}>
-            {i18n.t('export.result.open')}
-          </Button>
-          <Button size="sm" onclick={() => void exporting.showFile('reveal')}>
-            {i18n.t('export.result.reveal')}
-          </Button>
-        </div>
-      {:else if outcome && outcome.reason !== 'cancelled'}
-        <div class="outcome" data-outcome="failed">
-          <span class="mark failed"><Icon name="warning" size={16} /></span>
-          <Link onclick={showResult}>{i18n.t('export.result.failed')}</Link>
-        </div>
+      {#if exporting.half === 'document'}
+        <ExportPanel />
+      {:else}
+        <!-- The parts of the template: its elements in groups, its colours and its options. -->
+        <nav class="sidebar" use:scrollbar aria-label={i18n.t('templates.elements')}>
+          {#if template}
+            {@const chosen = panel === TEMPLATES}
+            {@const show = () => (exporting.choosingTemplate = !exporting.choosingTemplate)}
+            <ListRow
+              title={template.name[lang]}
+              subtitle={kindOf(template)}
+              selected={chosen}
+              role="button"
+              tabindex={0}
+              aria-selected={undefined}
+              aria-current={chosen ? 'true' : undefined}
+              aria-label={i18n.t('templates.choose', { name: template.name[lang] })}
+              onclick={show}
+              onkeydown={press(show)}
+            >
+              {#snippet leading()}
+                <span class="taster" class:waiting={!exporting.thumbnails[template.id]}>
+                  {#if exporting.thumbnails[template.id]}
+                    <img src={exporting.thumbnails[template.id]} alt="" draggable="false" />
+                  {/if}
+                </span>
+              {/snippet}
+              {#snippet accessory()}
+                <span class="chevron"><Icon name="selector" size={14} /></span>
+              {/snippet}
+            </ListRow>
+          {/if}
+          <div class="parts">
+            {#if exporting.isTypst}
+              <!-- A Typst template has no elements to set: its own main file stands for all of them. -->
+              {@render row(
+                MAIN_ICON,
+                i18n.t('templates.typst.main'),
+                panel === MAIN,
+                exporting.mainProblems.some((p) => p.severity === 'error')
+                  ? exporting.mainProblems.filter((p) => p.severity === 'error').length
+                  : null,
+                () => (exporting.elementId = MAIN),
+              )}
+              {@render row(
+                STARTER_ICON,
+                i18n.t('templates.typst.starter.short'),
+                panel === STARTER,
+                null,
+                () => (exporting.elementId = STARTER),
+              )}
+              <!-- With a Typst template the project can also be saved as a Typst folder. -->
+              {@render row(
+                FOLDER_ICON,
+                i18n.t('templates.typst.save.short'),
+                panel === FOLDER,
+                null,
+                () => (exporting.elementId = FOLDER),
+              )}
+            {:else}
+              {#each GROUPS as group (group.id)}
+                {@const entries = ELEMENTS.filter((e) => e.group === group.id && isListed(e.id))}
+                {@const open = expanded === group.id}
+                {@const icon = GROUP_ICONS[group.id] ?? 'file'}
+                {#if entries.length === 1}
+                  {@const e = entries[0]!}
+                  {@render row(
+                    icon,
+                    e[lang],
+                    e.id === panel,
+                    null,
+                    () => (exporting.elementId = e.id),
+                  )}
+                {:else}
+                  {@const toggle = () => (expanded = open ? null : group.id)}
+                  <ListRow
+                    {icon}
+                    title={group[lang]}
+                    role="button"
+                    tabindex={0}
+                    aria-selected={undefined}
+                    aria-expanded={open}
+                    onclick={toggle}
+                    onkeydown={press(toggle)}
+                  >
+                    {#snippet accessory()}
+                      <span class="chevron"
+                        ><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></span
+                      >
+                    {/snippet}
+                  </ListRow>
+                  {#if open}
+                    <div class="entries" role="group" aria-label={group[lang]}>
+                      {#each entries as e (e.id)}
+                        <ListRow
+                          title={e[lang]}
+                          depth={1}
+                          selected={e.id === panel}
+                          role="button"
+                          tabindex={0}
+                          aria-selected={undefined}
+                          aria-current={e.id === panel ? 'true' : undefined}
+                          onclick={() => (exporting.elementId = e.id)}
+                          onkeydown={press(() => (exporting.elementId = e.id))}
+                        />
+                      {/each}
+                    </div>
+                  {/if}
+                {/if}
+              {/each}
+              {@render row(
+                PALETTE_ICON,
+                i18n.t('export.colours'),
+                panel === PALETTE,
+                null,
+                () => (exporting.elementId = PALETTE),
+              )}
+              {@render row(
+                OPTIONS_ICON,
+                i18n.t('templates.options'),
+                panel === OPTIONS,
+                null,
+                () => (exporting.elementId = OPTIONS),
+              )}
+            {/if}
+          </div>
+        </nav>
       {/if}
-      <Button
-        variant="primary"
-        size="lg"
-        disabled={exporting.busy || !exporting.info?.compiler}
-        onclick={() => void exporting.run()}
-      >
-        {exporting.busy ? i18n.t('export.running') : i18n.t('export.run')}
-      </Button>
     {/snippet}
 
-    <div
-      class="columns"
-      bind:this={columns}
-      onfocusin={(event) => {
-        if (!isField(event.target)) return
-        entered = { field: event.target, text: event.target.value }
-        typedIn.delete(event.target)
-      }}
-      oninput={(event) => {
-        if (isField(event.target) && event.isTrusted) typedIn.add(event.target)
-      }}
-      onchange={(event) => {
-        if (!isField(event.target)) return
-        typedIn.delete(event.target)
-        if (entered?.field === event.target)
-          entered = { field: event.target, text: event.target.value }
-      }}
-    >
-      <!-- One list leads to everything: the template at its top, the document's settings, then the
-           elements of the template in groups. -->
-      <nav class="sidebar" use:scrollbar aria-label={i18n.t('templates.elements')}>
-        {#if template}
-          {@const chosen = panel === TEMPLATES}
-          {@const show = () => (exporting.elementId = TEMPLATES)}
-          <ListRow
-            title={template.name[lang]}
-            subtitle={i18n.t('templates.current')}
-            selected={chosen}
-            role="button"
-            tabindex={0}
-            aria-selected={undefined}
-            aria-current={chosen ? 'true' : undefined}
-            aria-label={i18n.t('templates.choose', { name: template.name[lang] })}
-            onclick={show}
-            onkeydown={press(show)}
-          >
-            {#snippet leading()}
-              <span class="taster" class:waiting={!exporting.thumbnails[template.id]}>
-                {#if exporting.thumbnails[template.id]}
-                  <img src={exporting.thumbnails[template.id]} alt="" draggable="false" />
-                {/if}
-              </span>
-            {/snippet}
-            {#snippet accessory()}
-              <span class="chevron">
-                {#if template.builtin}<Icon name="lock" size={12} />{:else if template.typst}<Icon
-                    name={TYPST_ICON}
-                    size={12}
-                  />{/if}
-                <Icon name="chevron-right" size={14} />
-              </span>
-            {/snippet}
-          </ListRow>
-        {/if}
-        <h3>{i18n.t('export.group')}</h3>
-        {@render row(
-          EXPORT_ICON,
-          i18n.t('export.panel'),
-          panel === EXPORT,
-          exporting.openCount > 0 ? exporting.openCount : null,
-          () => (exporting.elementId = EXPORT),
-        )}
-        {#if exporting.isTypst}
-          <!-- With a Typst template the project can also be saved as a Typst folder. -->
-          {@render row(
-            FOLDER_ICON,
-            i18n.t('templates.typst.save.short'),
-            panel === FOLDER,
-            null,
-            () => (exporting.elementId = FOLDER),
-          )}
-          <!-- A Typst template has no elements to set: its own main file stands for all of them. -->
-          <h3>{i18n.t('templates.typst.group')}</h3>
-          {@render row(
-            MAIN_ICON,
-            i18n.t('templates.typst.main'),
-            panel === MAIN,
-            exporting.mainProblems.some((p) => p.severity === 'error')
-              ? exporting.mainProblems.filter((p) => p.severity === 'error').length
-              : null,
-            () => (exporting.elementId = MAIN),
-          )}
-          {@render row(
-            STARTER_ICON,
-            i18n.t('templates.typst.starter.short'),
-            panel === STARTER,
-            null,
-            () => (exporting.elementId = STARTER),
-          )}
-        {:else}
-          <h3>{i18n.t('templates.elements')}</h3>
-          {#each GROUPS as group (group.id)}
-            {@const entries = ELEMENTS.filter((e) => e.group === group.id && isListed(e.id))}
-            {@const open = expanded === group.id}
-            {@const icon = GROUP_ICONS[group.id] ?? 'file'}
-            {#if entries.length === 1}
-              {@const e = entries[0]!}
-              {@render row(icon, e[lang], e.id === panel, null, () => (exporting.elementId = e.id))}
+    <div class="columns" bind:this={columns}>
+      {#if panel === TEMPLATES}
+        <TemplateList />
+      {:else}
+        {#if exporting.half === 'design'}
+          <div class="properties" use:scrollbar bind:this={properties}>
+            {#if panel === MAIN}
+              <MainPanel />
+            {:else if panel === STARTER}
+              <StarterPanel />
+            {:else if panel === FOLDER}
+              <FolderPanel />
             {:else}
-              {@const toggle = () => (expanded = open ? null : group.id)}
-              <ListRow
-                {icon}
-                title={group[lang]}
-                role="button"
-                tabindex={0}
-                aria-selected={undefined}
-                aria-expanded={open}
-                onclick={toggle}
-                onkeydown={press(toggle)}
-              >
-                {#snippet accessory()}
-                  <span class="chevron"
-                    ><Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} /></span
-                  >
-                {/snippet}
-              </ListRow>
-              {#if open}
-                <div class="entries" role="group" aria-label={group[lang]}>
-                  {#each entries as e (e.id)}
-                    <ListRow
-                      title={e[lang]}
-                      depth={1}
-                      selected={e.id === panel}
-                      role="button"
-                      tabindex={0}
-                      aria-selected={undefined}
-                      aria-current={e.id === panel ? 'true' : undefined}
-                      onclick={() => (exporting.elementId = e.id)}
-                      onkeydown={press(() => (exporting.elementId = e.id))}
-                    />
-                  {/each}
-                </div>
-              {/if}
+              <PropertiesPanel />
             {/if}
-          {/each}
-          <h3>{i18n.t('templates.options.group')}</h3>
-          {@render row(
-            OPTIONS_ICON,
-            i18n.t('templates.options'),
-            panel === OPTIONS,
-            null,
-            () => (exporting.elementId = OPTIONS),
-          )}
+          </div>
         {/if}
-      </nav>
-
-      <div class="properties" use:scrollbar bind:this={properties}>
-        {#if panel === TEMPLATES}
-          <TemplateList />
-        {:else if panel === EXPORT}
-          <ExportPanel />
-        {:else if panel === MAIN}
-          <MainPanel />
-        {:else if panel === STARTER}
-          <StarterPanel />
-        {:else if panel === FOLDER}
-          <FolderPanel />
-        {:else}
-          <PropertiesPanel />
-        {/if}
-      </div>
-
-      <PreviewPane />
+        <PreviewPane />
+      {/if}
     </div>
   </Dialog>
 {/if}
 
 <style>
-  /* Three parts: the list of what can be set, the values of the one chosen, and the pages, which
-     have the most room. */
+  /* Which half is shown: the same switch at the same place in both. */
+  .halves {
+    flex: none;
+    width: 196px;
+    margin: 0 var(--sp-8) var(--sp-16);
+  }
   .columns {
     display: flex;
-    gap: var(--sp-16);
-    height: 100%;
+    flex: 1;
     min-height: 0;
   }
-  /* The list lies on the sidebar's ground, as the list of a window does. */
   .sidebar {
-    flex: none;
-    width: 224px;
+    flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--sp-8);
-    border-radius: var(--r-lg);
-    background: var(--color-sidebar);
   }
-  h3 {
-    margin: var(--sp-16) 0 var(--sp-4);
-    padding: 0 var(--sp-8);
-    color: var(--color-label-secondary);
-    font: var(--type-caption);
+  .parts {
+    margin-top: var(--sp-8);
   }
   /* The template at the top of the list: a small picture of it before its name. */
   .taster {
     display: block;
-    width: var(--control-lg);
+    width: var(--sp-32);
     overflow: hidden;
     border-radius: 2px;
     background: var(--color-paper);
@@ -444,46 +421,12 @@
     object-position: top;
     pointer-events: none;
   }
-  .status {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: var(--sp-8);
-    min-width: 0;
-    color: var(--color-label);
-    font: var(--type-body);
-  }
-  .mark {
-    display: inline-flex;
-    color: var(--color-success);
-  }
-  .mark.open {
-    color: var(--color-warning);
-  }
-  .mark.failed {
-    color: var(--color-danger);
-  }
-  .outcome {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--sp-8);
-    color: var(--color-label);
-    font: var(--type-body);
-  }
-  .saved {
-    margin-right: var(--sp-4);
-  }
-  .quiet {
-    color: var(--color-label-secondary);
-  }
   .chevron {
     display: inline-flex;
     align-items: center;
-    gap: var(--sp-4);
     color: var(--color-label-tertiary);
   }
-  /* What is still open in the export: a number the eye is drawn to, not one among the others. */
+  /* The errors of a main file: a number the eye is drawn to. */
   .count {
     display: inline-flex;
     color: var(--color-warning);
@@ -492,10 +435,11 @@
   /* The values take as much as their names and fields need; the pages keep the rest. */
   .properties {
     flex: none;
-    width: clamp(416px, 32vw, 480px);
+    box-sizing: border-box;
+    width: clamp(376px, 31vw, 460px);
     min-height: 0;
     overflow-y: auto;
-    /* Room for the scrollbar, clear of the buttons in the panels' right margin. */
-    padding-right: var(--sp-8);
+    padding: 0 var(--sp-8) var(--sp-16) var(--sp-16);
+    border-right: 1px solid var(--color-separator);
   }
 </style>

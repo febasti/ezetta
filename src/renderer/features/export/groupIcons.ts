@@ -15,8 +15,8 @@ export const GROUP_ICONS: Readonly<Record<string, IconName>> = {
   equations: 'formula',
   code: 'code',
 }
-/** The symbols of the two panels that are not an element's. */
-export const EXPORT_ICON: IconName = 'file-export'
+/** The symbols of the two panels of the design that are not an element's. */
+export const PALETTE_ICON: IconName = 'palette'
 export const OPTIONS_ICON: IconName = 'adjustments'
 
 /** The panel with the main file of a Typst template. */
@@ -28,6 +28,3 @@ export const FOLDER_ICON: IconName = 'folder'
 
 /** The mark of a Typst template beside its name, where a bundled one has its lock. */
 export const TYPST_ICON: IconName = 'square-letter-t'
-
-/** The panel with the templates. */
-export const TEMPLATES_ICON: IconName = 'pages'
