@@ -471,7 +471,7 @@
     <div class="layout">
       <nav class="toc" aria-label="Contents">
         <a class="brand" href="#top"><img src="images/logo.png" alt="" /><span>Ezetta</span></a>
-        <p class="sub">Manual for version 0.14</p>
+        <p class="sub">Manual for version 0.16</p>
         <ol>
           <li>
             <a href="#introduction">Introduction</a>
@@ -607,7 +607,7 @@
             <h1>The Ezetta Manual</h1>
             <p>Everything Ezetta does, from the first sheet to the finished PDF.</p>
             <p class="meta">
-              For Ezetta 0.14 on macOS, Linux and Windows. The pictures show the English interface;
+              For Ezetta 0.16 on macOS, Linux and Windows. The pictures show the English interface;
               the German one has the same places.
             </p>
           </header>
@@ -859,9 +859,9 @@
               <tr>
                 <td>Insert</td>
                 <td>
-                  Table ▾, Image ▾ (figure, image in the text), Formula ▾ (in the text, on a line of
-                  its own), Code ▾ (in the text, code block); Divider and Line break when switched
-                  on
+                  Table ▾, Image ▾ (figure, image in the text, image grid), Formula ▾ (in the text,
+                  on a line of its own), Code ▾ (in the text, code block); Divider and Line break
+                  when switched on
                 </td>
               </tr>
               <tr>
@@ -1236,6 +1236,11 @@
               <a href="#title-page">Title page and title block</a>. If no author is given, the
               export tells you.
             </p>
+            <p>
+              The footnotes, figures, tables, listings and formulas of these texts are counted on
+              their own: the numbers of the text start at one after them, in the editor as in the
+              PDF.
+            </p>
           </section>
 
           <!-- ============================================================ -->
@@ -1405,9 +1410,9 @@
               <strong>Paragraph</strong>: Body text, Line break (joins the line to the paragraph
               above), Heading 1 to 4, Bulleted list, Numbered list, Term list, Block quote,
               Epigraph.<br />
-              <strong>Insert</strong>: Footnote, Citation, Cross-reference, Quote in the text, Image
-              with caption, Image in the text, Table, Formula in the text, Block formula, Code
-              block, Divider, Link, Comment.
+              <strong>Insert</strong>: Footnote, Citation, Cross-reference, Image with caption,
+              Image in the text, Image grid, Table, Formula in the text, Block formula, Code block,
+              Divider, Link, Comment.
             </p>
 
             <h3 id="dividers">Dividers</h3>
@@ -1790,6 +1795,12 @@
               <kbd>Escape</kbd> or a click elsewhere closes a note.
             </p>
             <p>
+              A note is part of the text around it, so a few characters typed on their own could end
+              it early or never: a lone bracket, or a backslash at the end. While the note holds
+              such a text, it is not written into the sheet, and a line under the card says so in
+              red; as soon as the text is complete again, all of it is written.
+            </p>
+            <p>
               <strong>Numbering.</strong> Footnotes are numbered through the whole project, across
               sheets, as the PDF numbers them.
               <span class="ui">Restart footnote numbers at each chapter</span> in the project menu
@@ -1872,6 +1883,12 @@
               mark), or <span class="ui">Straight mark</span>. <kbd>Cmd</kbd><kbd>Z</kbd> right
               after typing a mark such as » keeps it as you typed it. Search finds a mark however it
               is written: „Haus“ finds "Haus".
+            </p>
+            <p>
+              To tell dialogue and quotations from the rest of the text at a glance, switch on
+              <span class="ui">Show text in quotation marks in colour</span> in the settings under
+              <span class="ui">Appearance</span>. It colours everything from the opening to the
+              closing mark, in the text, in notes and in tables; the PDF does not change.
             </p>
             <p>
               When a quotation in marks is long, the editor suggests making it a block quotation
@@ -1969,8 +1986,8 @@
               <tr>
                 <td>Full page</td>
                 <td>
-                  Over the whole page, with no header or footer. The editor shows the picture in the
-                  shape of the page; drag it to choose the part that stays.
+                  Over the whole page, with no header or footer. The editor shows the picture as
+                  wide as the text, in the shape of the page; drag it to choose the part that stays.
                 </td>
               </tr>
             </table>
@@ -1991,6 +2008,28 @@
               the last of its tools. Every picture has its own caption and its own number. A click
               on a picture or a frame chooses the whole grid and shows its tools:
             </p>
+            <figure class="medium">
+              <img
+                src="images/image-grid-menu.png"
+                alt="The Image menu with the small grid for the size of an image grid"
+                loading="lazy"
+              />
+              <figcaption>
+                <span class="ui">Image grid</span> in the Image menu, with the rows and columns
+                beside it
+              </figcaption>
+            </figure>
+            <figure>
+              <img
+                src="images/image-grid.png"
+                alt="Two pictures side by side as parts of one figure, with the grid's tools"
+                loading="lazy"
+              />
+              <figcaption>
+                Two pictures as the parts (a) and (b) of one figure; the grid's tools stand at its
+                top right
+              </figcaption>
+            </figure>
             <ul>
               <li>
                 <strong>Placement:</strong> standard, text width, text and margin, page width or a
@@ -2090,6 +2129,13 @@
               without a caption has no number.
             </p>
             <p>
+              A cell is part of the table's text in the file, so a few characters typed on their own
+              could make the whole table read wrongly: a lone bracket, backtick or dollar sign, or a
+              backslash at the end. While a cell or a caption holds such a text, it is not written
+              into the sheet, and a note under the field says so; as soon as the text is complete
+              again, it is written. Nothing of the other cells can be lost this way.
+            </p>
+            <p>
               Which lines a table has, the header's look and the shading of rows are the template's.
               In the PDF a table longer than a page goes on over the pages, with its header at the
               top and its footer at the foot of each.
@@ -2117,8 +2163,11 @@
               </figcaption>
             </figure>
             <p>
-              A click opens the field with the source; the drawing follows as you type. Some
-              examples of the notation:
+              A click opens the field with the source; the drawing follows as you type. A source
+              that would run past the formula's end (a backslash at the end, an open quotation mark)
+              is held back until it is complete, and the field says so: Typst writes its commands
+              without a backslash, <code>alpha</code> and not <code>\alpha</code>. A formula reads
+              no files, so code in it that would is refused. Some examples of the notation:
             </p>
             <table>
               <tr>
@@ -2226,7 +2275,12 @@
               <li>
                 A target gets a label the first time it is referred to
                 (<code>&lt;fig-logo&gt;</code>, <code>&lt;sec-tables&gt;</code>). The label of a
-                heading is hidden in the editor.
+                heading is hidden in the editor. When a line stops being a heading, its label goes
+                with the heading's mark, and the references to it show as missing.
+              </li>
+              <li>
+                A reference to a heading the template does not number prints the heading's title in
+                quotation marks.
               </li>
               <li>
                 A reference whose target is gone is a dashed chip; one whose target is in a sheet
@@ -2377,7 +2431,7 @@
             </p>
             <figure class="medium">
               <img src="images/synonyms.png" alt="The synonyms dialog" loading="lazy" />
-              <figcaption>Synonyms of “results”, as noun and as verb</figcaption>
+              <figcaption>Synonyms of “replaces”, in the form the sentence needs</figcaption>
             </figure>
             <p>
               The thesaurus is OpenThesaurus for German and WordNet for English, both read from
@@ -3012,6 +3066,14 @@
               sheet), then for the file. The file itself is never changed, and a version of the
               project is kept just before.
             </p>
+            <figure class="medium">
+              <img
+                src="images/import.png"
+                alt="The dialog for importing a document"
+                loading="lazy"
+              />
+              <figcaption>Import document: where a new sheet begins, then the file</figcaption>
+            </figure>
             <ul>
               <li>
                 <strong>What comes along</strong>: headings, paragraphs, emphasis, lists, term
@@ -3097,8 +3159,9 @@
                 The theme (Light, Dark, or as the system); the editor's typeface (serif, sans-serif,
                 monospace), text size, line spacing, paragraph spacing and text width, with a
                 sample; the <span class="ui">Writing focus</span>, which keeps the line you write on
-                in the middle of the window, as on a typewriter; where footnotes are shown and
-                written; where comments are shown. None of this changes the PDF.
+                in the middle of the window, as on a typewriter; whether text in quotation marks has
+                a colour of its own; where footnotes are shown and written; where comments are
+                shown. None of this changes the PDF.
               </dd>
               <dt>Toolbar</dt>
               <dd>
@@ -3299,7 +3362,7 @@
                   </td>
                 </tr>
                 <tr>
-                  <td>Quote in the text</td>
+                  <td>Quotation marks around the selection, or off</td>
                   <td><kbd>Option</kbd><kbd>Cmd</kbd><kbd>G</kbd></td>
                 </tr>
                 <tr>
@@ -3549,6 +3612,18 @@ goal = 1200</code></pre>
                 decide; a file that appears is added.
               </li>
               <li>
+                <strong>A file keeps its permissions.</strong> A file only you may read stays so
+                after it is saved, and a file that is read-only is never written over: Ezetta tells
+                you that it cannot be written.
+              </li>
+              <li>
+                <strong>A project reads only itself.</strong> A link inside the project folder that
+                leads elsewhere on the computer is refused by the preview and the export, which name
+                it. Formulas read no files, an import copies only the pictures in the document's own
+                folder, and a template file brings nothing but its values. So a project, a document
+                or a template from someone else cannot read your files.
+              </li>
+              <li>
                 <strong>Versions</strong> are kept automatically, and a restore or a project-wide
                 replace saves the state before first.
               </li>
@@ -3593,7 +3668,11 @@ goal = 1200</code></pre>
               <dt>I changed a sheet in another program.</dt>
               <dd>
                 Ezetta watches the folder and shows the change; the undo history of that sheet
-                starts again if the text no longer matches.
+                starts again. If you had changed the open sheet too, a bar over the text says
+                <span class="ui">The file was changed outside the app</span> and lets you choose:
+                <span class="ui">Reload</span> takes the other version,
+                <span class="ui">Keep my version</span> keeps yours and puts the other one in the
+                trash or beside it. Nothing is decided for you while the bar is open.
               </dd>
               <dt>Something went wrong.</dt>
               <dd>
