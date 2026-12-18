@@ -70,6 +70,7 @@ const READABLE = {
   '--color-label': ['--color-window', '--color-sidebar', '--color-panel'],
   '--color-label-secondary': ['--color-window', '--color-sidebar', '--color-panel'],
   '--color-warning': ['--color-window', '--color-sidebar'],
+  '--color-quoted': ['--color-window'],
 }
 const luminance = (hex) =>
   [1, 3, 5]

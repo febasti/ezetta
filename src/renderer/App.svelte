@@ -63,6 +63,12 @@
     proof.projectChanged()
   })
 
+  // Everywhere the text is drawn (the sheet, a note, a cell) its passages in quotation marks are
+  // marked; whether they have a colour is one switch at the top of the page.
+  $effect(() => {
+    document.documentElement.toggleAttribute('data-color-quoted', ui.colorQuoted)
+  })
+
   // Without a project the window is the small fixed launcher of the welcome page; main starts it so
   // when nothing is open, and this follows a project opening and closing.
   $effect(() => {

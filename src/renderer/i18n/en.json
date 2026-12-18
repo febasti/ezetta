@@ -1329,6 +1329,8 @@
   "settings.commentsShort": "Comments",
   "settings.focus": "Writing focus",
   "settings.focus.typewriter": "Keep the line you write on in the middle",
+  "settings.quoted": "Quotation marks",
+  "settings.quoted.color": "Show text in quotation marks in colour",
   "settings.sample.label": "Type sample",
   "settings.sample.first": "This is how the text looks while you write, over two lines.",
   "settings.sample.second": "A second paragraph shows the paragraph spacing.",

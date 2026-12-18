@@ -899,3 +899,50 @@ test('a line never breaks between a quotation mark, a footnote marker, or hidden
     await app.close()
   }
 })
+
+test('text in quotation marks has a colour of its own where the writer wants it, in the text, a note and a cell', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    [
+      'Er sagte "Komm _bitte_ her", und ging. Sie rief „Nein“.#footnote[Siehe "Werk" dort.]',
+      '',
+      '#table(',
+      '  columns: 2,',
+      '  [Ein "Wort" hier], [b],',
+      ')',
+      '',
+    ].join('\n'),
+  )
+  const { app, page } = await open()
+  try {
+    const quoted = page.locator('.cm-content .cm-line .cm-quoted')
+    // What stays on one line cuts a passage into pieces; together they are the passages, marks
+    // included.
+    await expect
+      .poll(async () => (await quoted.allTextContents()).join('').replaceAll('_', ''))
+      .toBe('„Komm bitte her“„Nein“')
+    await expect(page.locator('.cm-table .cm-quoted')).toHaveText(['„Wort“'])
+    const note = page.locator('.cm-note-card .cm-quoted')
+    await expect(note).toHaveText(['„Werk“'])
+    const color = (target: typeof quoted) =>
+      target.first().evaluate((node) => getComputedStyle(node).color)
+    const plain = await page
+      .locator('.cm-content .cm-line')
+      .first()
+      .evaluate((node) => getComputedStyle(node).color)
+    expect(await color(quoted)).toBe(plain)
+
+    await page.keyboard.press(`${MOD}+,`)
+    const settings = page.getByRole('dialog', { name: 'Einstellungen' })
+    await settings.getByRole('tab', { name: 'Darstellung' }).click()
+    await settings.getByRole('checkbox', { name: /Anführungszeichen farbig/ }).click()
+    await settings.getByRole('button', { name: 'Schließen' }).click()
+    const coloured = await color(quoted)
+    expect(coloured).not.toBe(plain)
+    expect(await color(note)).toBe(coloured)
+    expect(await color(page.locator('.cm-table .cm-quoted'))).toBe(coloured)
+    if (process.env['QUOTED_SHOT']) await page.screenshot({ path: process.env['QUOTED_SHOT'] })
+  } finally {
+    await app.close()
+  }
+})

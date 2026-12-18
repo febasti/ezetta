@@ -1,8 +1,10 @@
 import { unclosedComment } from '@core/typst/comments'
+import { quotedText } from '@core/typst/quotedText'
 import { RangeSet } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
 import { Decoration } from '@codemirror/view'
 import type { DecorationSet } from '@codemirror/view'
+import type { Tree } from '@lezer/common'
 import { Builder, mark, readCall } from './builder'
 import type { Call } from './builder'
 import { ChipMarkup } from './chips'
@@ -14,12 +16,15 @@ import { keepTogether, lineSpacing, splitGrounds } from './layout'
 import { QuoteMarkup } from './quotes'
 import { SmartQuoteMarkup } from './smartQuotes'
 import { TextMarkup } from './text'
-import { fullTree } from '../source'
+import { quoteField, smartQuoteField } from '../quoteState'
+import { fullTree, sourceText } from '../source'
 
 export interface Built {
   decorations: DecorationSet
   /** The grounds of code in the text and of highlights, in a set below the others (`splitGrounds`). */
   grounds: DecorationSet
+  /** The text in quotation marks, in a set below the grounds, so it wraps the widgets in it. */
+  quoted: DecorationSet
   /** Kept apart from `decorations`: a mark wraps a widget only from a set of its own (`keepTogether`). */
   together: DecorationSet
   atomic: RangeSet<Decoration>
@@ -34,6 +39,22 @@ const STYLED = new Map([
   ['Strong', 'cm-strong'],
   ['Url', 'cm-link'],
 ])
+
+/** Inclusive, so that it starts before the widget of its opening mark and ends behind the closing one's. */
+const QUOTED = Decoration.mark({ class: 'cm-quoted', inclusive: true })
+
+/**
+ * The passages in quotation marks. They are always drawn as such, without a look of their own: the
+ * writer's setting gives them their colour (`quotes.css`). With Quelltext on there are none.
+ */
+function quotedPassages(state: EditorState, tree: Tree, showSource: boolean): DecorationSet {
+  const smart = state.field(smartQuoteField, false)
+  if (showSource || !smart) return Decoration.none
+  const old = (state.field(quoteField, false) ?? []).filter((quote) => !quote.block)
+  return Decoration.set(
+    quotedText(tree, sourceText(state), smart, old).map(({ from, to }) => QUOTED.range(from, to)),
+  )
+}
 
 /**
  * All the decorations of the text, in one walk over its syntax tree. Each node goes to the part that
@@ -148,6 +169,7 @@ export function build(state: EditorState): Built {
   return {
     decorations: Decoration.set(rest, true),
     grounds: Decoration.set(grounds, true),
+    quoted: quotedPassages(state, tree, b.showSource),
     together: Decoration.set(together, true),
     atomic: RangeSet.of(b.atomic, true),
   }

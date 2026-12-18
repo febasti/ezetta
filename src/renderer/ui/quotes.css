@@ -48,6 +48,12 @@
   color: var(--color-accent);
 }
 
+/* The text in quotation marks, dialogue and quotations alike, in a colour of its own where the
+ * writer wants it (settings, "Darstellung"). What has a colour itself (a chip, a link) keeps it. */
+:root[data-color-quoted] .cm-quoted {
+  color: var(--color-quoted);
+}
+
 /* Small buttons in the line of text, in the interface's face: the hint for a long quote (on the
  * selection's ground in the accent, as it offers something), and the offers of a source and of a
  * translation (quiet until hovered). */

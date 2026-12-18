@@ -170,6 +170,8 @@ export const ui = $state({
   showSource: stored('showSource', false),
   /** Typewriter scrolling (`editor/focus.ts`). */
   typewriter: stored('typewriter', false),
+  /** The text in quotation marks has a colour of its own (`quotes.css`). */
+  colorQuoted: stored('colorQuoted', false),
   /** Where footnotes show: in the margin, or in the text. */
   footnoteMode: footnoteModeFromStore(),
   /** Where comments show: in the text, or beside it. */
@@ -240,6 +242,11 @@ function leftGivesWay(): void {
 export function setTypewriter(on: boolean): void {
   ui.typewriter = on
   persist('typewriter', on)
+}
+
+export function setColorQuoted(on: boolean): void {
+  ui.colorQuoted = on
+  persist('colorQuoted', on)
 }
 
 export function setShowSource(show: boolean): void {

@@ -109,6 +109,8 @@ const decorations = StateField.define<Built>({
     // Lower precedence than the marks of the search and the spelling check, which are then drawn
     // inside a ground and do not cut it (`splitGrounds`).
     Prec.low(EditorView.decorations.from(field, (built) => built.grounds)),
+    // Outside the grounds, which keep their shape, and inside what stays on one line.
+    Prec.low(EditorView.decorations.from(field, (built) => built.quoted)),
     // Lower precedence, so the marks wrap the widgets (and the images beside them).
     Prec.low(EditorView.decorations.from(field, (built) => built.together)),
     EditorView.atomicRanges.of((view) => view.state.field(field).atomic),

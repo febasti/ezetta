@@ -7,6 +7,7 @@ import { parseTypst } from '@core/typst/parser'
 import { chipElement, chipSides, groupChipFor } from '../../editor/citeWidget'
 import { citeConfig } from '../../editor/citeState'
 import { quoteConfig } from '../../editor/quoteState'
+import { cutAtQuoted, quotedText } from '@core/typst/quotedText'
 import { smartGlyph, smartQuotes } from '@core/typst/smartQuotes'
 
 /** A note's words as the card or the row shows them: set like the text, not as plain characters. */
@@ -49,11 +50,20 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
     groups.find((group) => groupExtent(group).from <= pos && pos < groupExtent(group).to)
 
   // Quotation marks typed as `"` and `'` are drawn as the PDF prints them.
-  const glyphs = new Map(smartQuotes(tree, source).map((m) => [m.at, smartGlyph(m, marks)]))
+  const smart = smartQuotes(tree, source)
+  const glyphs = new Map(smart.map((m) => [m.at, smartGlyph(m, marks)]))
+  const quoted = quotedText(tree, source, smart)
   const printed = (from: number, to: number): string => {
     let out = ''
     for (let i = from; i < to; i += 1) out += glyphs.get(i) ?? source[i]
     return out
+  }
+
+  const wrap = (spec: { tag: string; className?: string }, parent: Node): HTMLElement => {
+    const element = document.createElement(spec.tag)
+    if (spec.className) element.className = spec.className
+    parent.appendChild(element)
+    return element
   }
 
   /**
@@ -61,12 +71,15 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
    * marks are drawn.
    */
   const text = (parent: Node, from: number, to: number, prose = false): void => {
-    if (to <= from) return
-    const words = (prose && glyphs.size > 0 ? printed(from, to) : source.slice(from, to)).replace(
-      /\s+/g,
-      ' ',
-    )
-    parent.appendChild(document.createTextNode(prose ? words.replaceAll('...', '…') : words))
+    for (const piece of cutAtQuoted(quoted, from, to)) {
+      const words = (
+        prose && glyphs.size > 0
+          ? printed(piece.from, piece.to)
+          : source.slice(piece.from, piece.to)
+      ).replace(/\s+/g, ' ')
+      const host = piece.quoted ? wrap({ tag: 'span', className: 'cm-quoted' }, parent) : parent
+      host.appendChild(document.createTextNode(prose ? words.replaceAll('...', '…') : words))
+    }
   }
 
   /** The words between `from` and `to`, with what is inside drawn, into `parent`. */
@@ -125,13 +138,6 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
     range(node, open ? open.to : node.from, close ? close.from : node.to, parent, depth)
   }
 
-  const wrap = (spec: { tag: string; className?: string }, parent: Node): HTMLElement => {
-    const element = document.createElement(spec.tag)
-    if (spec.className) element.className = spec.className
-    parent.appendChild(element)
-    return element
-  }
-
   const node_ = (node: SyntaxNode, parent: Node, depth: number): void => {
     switch (node.name) {
       case 'Emphasis':
@@ -163,9 +169,10 @@ export function drawNote(host: HTMLElement, source: string, view: EditorView): v
         if (name === 'quote' && content) {
           const open = marks.open[Math.min(depth, 1)]!
           const close = marks.close[Math.min(depth, 1)]!
-          parent.appendChild(document.createTextNode(open))
-          inner(content, 'ContentMark', parent, depth + 1)
-          parent.appendChild(document.createTextNode(close))
+          const host = wrap({ tag: 'span', className: 'cm-quoted' }, parent)
+          host.appendChild(document.createTextNode(open))
+          inner(content, 'ContentMark', host, depth + 1)
+          host.appendChild(document.createTextNode(close))
           return
         }
         const spec = WRAPPERS[name]

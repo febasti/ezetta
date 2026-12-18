@@ -9,7 +9,7 @@ What belongs to the program and not to the project is set in the settings: with 
 
 Under "General" you choose the language of the interface and what happens at the start: the welcome page or the last project. The language of the text, on the other hand, belongs to the project, since proofing, hyphenation and quotation marks follow it.
 
-"Appearance" decides how the text looks while you write (@fig-settings): the theme (Light, Dark or as the system), the typeface, its size, the spacing of lines and paragraphs and the width of the text. A sample shows the choice at once. Here you also decide where footnotes and comments stand. The *writing focus* keeps the line you are writing in the middle of the window, as in a typewriter. None of this changes the PDF; that is the template's job.
+"Appearance" decides how the text looks while you write (@fig-settings): the theme (Light, Dark or as the system), the typeface, its size, the spacing of lines and paragraphs and the width of the text. A sample shows the choice at once. Here you also decide where footnotes and comments stand. The *writing focus* keeps the line you are writing in the middle of the window, as in a typewriter. If you like, text in quotation marks has a colour of its own, so quotations and dialogue stand out at once. None of this changes the PDF; that is the template's job.
 
 Under "Toolbar" you decide which buttons stand at the top of the window, and which of them carry their name beside the symbol. Some are switched off to begin with, such as Outline, Divider, Line break or Export. The button "More" gathers everything that is not in the bar. A right click on a button hides it, too.
 

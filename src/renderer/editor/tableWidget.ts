@@ -45,6 +45,8 @@ import { mathConfig, openMath } from './mathState'
 import { codeField } from './codeState'
 import { highlightCode } from './codeHighlight'
 import { quoteConfig } from './quoteState'
+import { cutAtQuoted, quotedIn } from '@core/typst/quotedText'
+import type { QuotedText } from '@core/typst/quotedText'
 import { smartGlyph } from '@core/typst/smartQuotes'
 import { chipText as refChipText, refConfig, refField, resolve } from './refState'
 import { el } from './dom'
@@ -310,7 +312,13 @@ function withQuotes(segment: Extract<CellSegment, { kind: 'text' }>, view: Edito
   return text
 }
 
-function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Drawing): void {
+/** `quoted`: the passages of the cell in quotation marks. */
+function drawSegments(
+  parent: HTMLElement,
+  segments: CellSegment[],
+  drawing: Drawing,
+  quoted: readonly QuotedText[],
+): void {
   const { view } = drawing
   for (const [index, segment] of segments.entries()) {
     if (segment.kind === 'text') {
@@ -321,7 +329,12 @@ function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Dra
       const lead = before ? (/^\s*\n/.exec(segment.text)?.[0].length ?? 0) : 0
       const text = withQuotes(segment, view).slice(lead)
       const kept = after ? text.replace(/\n\s*$/, '') : text
-      if (kept !== '') drawText(parent, kept, segment.from + lead, drawing)
+      const start = segment.from + lead
+      for (const piece of cutAtQuoted(quoted, start, start + kept.length)) {
+        const host = piece.quoted ? el('span', 'cm-quoted') : parent
+        drawText(host, kept.slice(piece.from - start, piece.to - start), piece.from, drawing)
+        if (host !== parent) parent.append(host)
+      }
     } else if (segment.kind === 'cite') {
       const config = view.state.facet(citeConfig)
       const entry = config.lookup(segment.key)
@@ -353,9 +366,9 @@ function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Dra
       // them; the sheet holds none.
       const { marks } = view.state.facet(quoteConfig)
       const depth = parent.closest('.cm-table-quote') ? 1 : 0
-      const quote = el('span', 'cm-table-quote')
+      const quote = el('span', 'cm-table-quote cm-quoted')
       quote.append(document.createTextNode(marks.open[depth]!))
-      drawSegments(quote, segment.children, drawing)
+      drawSegments(quote, segment.children, drawing, [])
       quote.append(document.createTextNode(marks.close[depth]!))
       parent.append(quote)
     } else {
@@ -363,7 +376,7 @@ function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Dra
         segment.kind === 'highlight'
           ? el('span', 'cm-highlight')
           : el(segment.kind === 'emphasis' ? 'em' : 'strong')
-      drawSegments(node, segment.children, drawing)
+      drawSegments(node, segment.children, drawing, quoted)
       parent.append(node)
     }
   }
@@ -372,7 +385,7 @@ function drawSegments(parent: HTMLElement, segments: CellSegment[], drawing: Dra
 /** The cell as it is read: its source with the markup drawn. */
 function drawCell(shown: HTMLElement, text: string, drawing: Drawing): void {
   shown.replaceChildren()
-  drawSegments(shown, cellSegments(text), drawing)
+  drawSegments(shown, cellSegments(text), drawing, quotedIn(text))
   shown.classList.toggle('empty', text.trim() === '')
 }
 

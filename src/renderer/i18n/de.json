@@ -1329,6 +1329,8 @@
   "settings.commentsShort": "Kommentare",
   "settings.focus": "Schreibfokus",
   "settings.focus.typewriter": "Die Schreibzeile in der Mitte halten",
+  "settings.quoted": "Anführungszeichen",
+  "settings.quoted.color": "Text in Anführungszeichen farbig zeigen",
   "settings.sample.label": "Schriftprobe",
   "settings.sample.first": "So sieht der Text beim Schreiben aus, über zwei Zeilen hinweg.",
   "settings.sample.second": "Ein zweiter Absatz zeigt den Absatzabstand.",

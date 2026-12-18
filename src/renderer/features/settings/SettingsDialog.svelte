@@ -1,7 +1,13 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
   import { LOCALES } from '../../i18n/translate'
-  import { setCommentMode, setFootnoteMode, setTypewriter, ui } from '../../lib/ui.svelte'
+  import {
+    setCommentMode,
+    setFootnoteMode,
+    setColorQuoted,
+    setTypewriter,
+    ui,
+  } from '../../lib/ui.svelte'
   import type { CommentMode, FootnoteMode } from '../../lib/ui.svelte'
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import NumberField from '../../ui/kit/NumberField.svelte'
@@ -165,6 +171,11 @@
             <FormRow label={i18n.t('settings.focus')}>
               <Checkbox checked={ui.typewriter} onchange={setTypewriter}>
                 {i18n.t('settings.focus.typewriter')}
+              </Checkbox>
+            </FormRow>
+            <FormRow label={i18n.t('settings.quoted')}>
+              <Checkbox checked={ui.colorQuoted} onchange={setColorQuoted}>
+                {i18n.t('settings.quoted.color')}
               </Checkbox>
             </FormRow>
           </Form>

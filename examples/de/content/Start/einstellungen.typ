@@ -9,7 +9,7 @@ Was zum Programm gehört und nicht zum Projekt, stellst du in den Einstellungen 
 
 Unter „Allgemein“ wählst du die Sprache der Oberfläche und was beim Start geschieht: die Willkommensseite oder das letzte Projekt. Die Sprache des Textes gehört dagegen zum Projekt, denn nach ihr richten sich Prüfung, Silbentrennung und Anführungszeichen.
 
-„Darstellung“ bestimmt, wie der Text beim Schreiben aussieht (@fig-einstellungen): das Design (Hell, Dunkel oder wie das System), die Schrift, ihre Größe, den Zeilen- und Absatzabstand und die Breite des Textes. Eine Schriftprobe zeigt die Wahl sofort. Hier legst du auch fest, wo Fußnoten und Kommentare stehen. Der *Schreibfokus* hält die Zeile, in der du schreibst, in der Mitte des Fensters, wie in einer Schreibmaschine. Nichts davon ändert das PDF; das macht die Vorlage.
+„Darstellung“ bestimmt, wie der Text beim Schreiben aussieht (@fig-einstellungen): das Design (Hell, Dunkel oder wie das System), die Schrift, ihre Größe, den Zeilen- und Absatzabstand und die Breite des Textes. Eine Schriftprobe zeigt die Wahl sofort. Hier legst du auch fest, wo Fußnoten und Kommentare stehen. Der *Schreibfokus* hält die Zeile, in der du schreibst, in der Mitte des Fensters, wie in einer Schreibmaschine. Auf Wunsch hat der Text in Anführungszeichen eine eigene Farbe, sodass Zitate und wörtliche Rede sofort auffallen. Nichts davon ändert das PDF; das macht die Vorlage.
 
 Unter „Symbolleiste“ bestimmst du, welche Knöpfe oben im Fenster stehen und welche davon ihren Namen neben dem Symbol tragen. Manche sind erst einmal ausgeschaltet, etwa Gliederung, Trenner, Zeilenumbruch oder Exportieren. Der Knopf „Mehr“ sammelt alles, was nicht in der Leiste steht. Ein Rechtsklick auf einen Knopf blendet ihn auch aus.
 
