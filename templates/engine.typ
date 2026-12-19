@@ -548,10 +548,15 @@
   let hd = style.header
   let ft = style.footer
   let pn = style.page_number
+  // The front matter and the text each count their pages from one. The first page of each has this
+  // mark, and the numbers are counted from it: a header stands before the content that sets the
+  // counter, and would still have the number of the pages before it.
+  let count-pages = [#counter(page).update(1)#metadata(none) <ezetta-first-page>]
   let page-label() = {
     let format = here().page-numbering()
     if format == none { return none }
-    let n = counter(page).display(format)
+    let first = query(<ezetta-first-page>).map(m => m.location().page()).filter(p => p <= here().page())
+    let n = if first.len() == 0 { counter(page).display(format) } else { numbering(format, here().page() - first.last() + 1) }
     if pn.page_style == "dashes" { [– #n –] }
     else if pn.page_style == "prefix" { [#if meta.lang == "de" [Seite] else [Page] #n] }
     else { n }
@@ -585,6 +590,9 @@
   let bar(c, divider-side) = context {
     // A page that a picture covers has no head and no foot.
     if query(<ezetta-full-page>).any(m => m.location().page() == here().page()) { return none }
+    // Nor has the empty left page before a part that starts on the right (`turn`).
+    let on(mark, page) = query(mark).any(m => m.location().page() == page)
+    if on(<ezetta-turn>, here().page() - 1) and on(<ezetta-first-page>, here().page() + 1) { return none }
     // The page that starts with the title block has no running head.
     if divider-side == "below" and query(<ezetta-title-head>).any(m => m.location().page() == here().page()) { return none }
     let on-chapter-page = query(heading.where(level: 1)).any(h => h.location().page() == here().page())
@@ -606,6 +614,9 @@
     else if divider-side == "below" { stack(dir: ttb, spacing: c.divider_gap, row, rule) }
     else { stack(dir: ttb, spacing: c.divider_gap, rule, row) }
   }
+  // In a book the front matter and the text start on a right page, so that the odd numbers stand on
+  // the right: with an empty page before them where the pages before end on the right.
+  let turn = [#metadata(none) <ezetta-turn>#pagebreak(to: if facing { "odd" } else { none })]
   let used(c) = c.divider or c.slot_left != "none" or c.slot_center != "none" or c.slot_right != "none"
   let header-bar = if used(hd) { bar(hd, "below") } else { none }
   let footer-bar = if used(ft) { bar(ft, "above") } else { none }
@@ -1686,9 +1697,7 @@
         }))
       })
     })
-    // The next page counts from the page before it, so a header on the first text page shows 1.
-    counter(page).update(0)
-    pagebreak()
+    turn
   }
   // The contents and the lists of figures, of tables and of listings.
   let lists = meta.at("list_of_figures", default: false) or meta.at("list_of_tables", default: false) or meta.at("list_of_listings", default: false)
@@ -1720,7 +1729,7 @@
   let front = not title-head and (parts.len() > 0 or contents or lists)
   if front {
     set page(numbering: page-numbering.front, header: none, footer: footer-bar)
-    counter(page).update(1)
+    count-pages
     let started = false
     for slot in ("dedication", "abstract", "preface", "acknowledgements") {
       if slot in parts {
@@ -1737,8 +1746,7 @@
     }
     if started and (contents or lists) { pagebreak() }
     indexes
-    counter(page).update(0)
-    pagebreak()
+    turn
   }
   // The title block: the title, the subtitle, the authors and the date at the head of the first
   // page of the text, the dedication and the abstract under them; then the contents and the lists
@@ -1823,11 +1831,11 @@
   if cols > 1 and style.figure.span_columns {
     set figure(placement: auto, scope: "parent")
     set page(numbering: page-numbering.body, columns: cols, header: header-bar, footer: footer-bar)
-    counter(page).update(1)
+    count-pages
     notes-layout(set-text)
   } else {
     set page(numbering: page-numbering.body, columns: cols, header: header-bar, footer: footer-bar)
-    counter(page).update(1)
+    count-pages
     notes-layout(set-text)
   }
 }

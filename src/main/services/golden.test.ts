@@ -2375,9 +2375,11 @@ describe.skipIf(!installed || !pinned)('the margin notes and the front matter', 
         .hashes
     const margin = await read('monographie-randnoten')
     const foot = await read('monographie-randnoten-unten')
-    // Page 1 is the title page, page 2 the contents (its numbers differ: the text is longer), page 3 the text.
+    // Page 1 is the title page, page 3 the contents (its numbers differ: the text is longer), page 5
+    // the text; the left pages between them are empty.
     expect(margin[0]).toBe(foot[0])
-    expect(margin[2]).not.toBe(foot[2])
+    expect(margin[1]).toBe(foot[1])
+    expect(margin[4]).not.toBe(foot[4])
   })
 
   it('give the contents the full width of the page, as without notes in the margin', async () => {
@@ -2385,12 +2387,12 @@ describe.skipIf(!installed || !pinned)('the margin notes and the front matter', 
     const foot = await exportPages(VARIANTS.find((v) => v.name === 'monographie-randnoten-unten')!)
     // The narrower text never takes fewer pages (with the chapters' openings it takes as many here).
     expect(margin.length).toBeGreaterThanOrEqual(foot.length)
-    const contentsOf = (name: string) => svgPages.get(name)![1]!
+    const contentsOf = (name: string) => svgPages.get(name)![2]!
     const wide = rightEdge(contentsOf('monographie-randnoten-unten'))
     const mine = rightEdge(contentsOf('monographie-randnoten'))
     expect(Math.abs(wide - mine)).toBeLessThan(3)
-    // The text on page 3 stops where the notes' column begins, well short of that.
-    const text = rightEdge(svgPages.get('monographie-randnoten')![2]!)
+    // The text on page 5 stops where the notes' column begins, well short of that.
+    const text = rightEdge(svgPages.get('monographie-randnoten')![4]!)
     expect(text).toBeLessThan(wide - 100)
   })
 })

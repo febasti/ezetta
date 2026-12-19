@@ -36,6 +36,10 @@ interface Asked {
   titles: { kind: string; date: string; page: number }[]
   /** The page of each chapter's heading. */
   chapters: number[]
+  /** The number each of those pages has, as the contents and the references print it. */
+  numbers: number[]
+  /** The pages the front matter and the text start on. */
+  starts: number[]
   /** The mark of the title page's box: how much of its spaces there is, and whether it grew. */
   box: { share: number; grown: boolean }[]
 }
@@ -61,6 +65,8 @@ async function set(given: {
   date?: string
   /** The title page with every part it can have, and this title. */
   everyPart?: string
+  /** Texts of the Titelei, by their slot. */
+  texts?: Record<string, string>
 }): Promise<Asked> {
   dir = await mkdtemp(join(tmpdir(), 'ez-title-'))
   const root = join(dir, 'Arbeit')
@@ -76,6 +82,10 @@ async function set(given: {
   await writeFile(join(root, 'content', 'text.typ'), SHEET)
   await mkdir(join(root, 'assets'), { recursive: true })
   await writeFile(join(root, 'assets', 'siegel.svg'), SEAL)
+  for (const [slot, text] of Object.entries(given.texts ?? {})) {
+    await mkdir(join(root, 'titelei'), { recursive: true })
+    await writeFile(join(root, 'titelei', `${slot}.typ`), text)
+  }
   const session = await ProjectSession.open(fs)
   if (!session.ok) throw new Error('not opened')
   const fields = await session.value.setTitelei({
@@ -116,6 +126,10 @@ async function set(given: {
       'query(<ezetta-title>).map(m => (kind: m.value.kind, date: m.value.date, page: m.location().page()))',
     ),
     chapters: await ask('query(heading.where(level: 1)).map(h => h.location().page())'),
+    numbers: await ask(
+      'query(heading.where(level: 1)).map(h => counter(page).at(h.location()).first())',
+    ),
+    starts: await ask('query(<ezetta-first-page>).map(m => m.location().page())'),
     box: await ask('query(<ezetta-title-box>).map(m => m.value)'),
   }
 }
@@ -127,8 +141,9 @@ describe.skipIf(!installed)('the title of a document, with the real Typst compil
     async () => {
       const page = await set({ template: 'monographie' })
       expect(page.titles.map((t) => t.kind)).toEqual(['page'])
-      // The chapters of a book start a page: after the title page, the first is on the second.
-      expect(page.chapters).toEqual([2, 3])
+      // The chapters of a book start a page: after the title page and its empty back, the first is
+      // on the third.
+      expect(page.chapters).toEqual([3, 4])
 
       const head = await set({ template: 'monographie', options: { title_place: 'head' } })
       expect(head.titles).toMatchObject([{ kind: 'head', page: 1 }])
@@ -215,5 +230,40 @@ describe.skipIf(!installed)('the layouts of the title page, with the real Typst 
     expect(own.box[0]!.grown).toBe(false)
     const plain = await set({ template: 'bauhaus' })
     expect(plain.box[0]).toEqual({ share: 1, grown: false })
+  })
+
+  it(
+    'starts the front matter and the text of a book on a right page, however many pages come before',
+    { timeout: 60_000 },
+    async () => {
+      // The title page has an empty back; the contents alone are one page, with an empty back too.
+      const one = await set({ template: 'monographie', options: { contents: true } })
+      expect(one.starts).toEqual([3, 5])
+      expect(one.chapters).toEqual([3, 5, 6])
+      expect(one.numbers).toEqual([1, 1, 2])
+
+      // With a dedication before them they are two, and the text follows at once.
+      const two = await set({
+        template: 'monographie',
+        options: { contents: true },
+        texts: { dedication: 'Für Anna.' },
+      })
+      expect(two.starts).toEqual([3, 5])
+      expect(two.numbers.slice(-2)).toEqual([1, 2])
+
+      const three = await set({
+        template: 'monographie',
+        options: { contents: true },
+        texts: { dedication: 'Für Anna.', abstract: 'Kurz.' },
+      })
+      expect(three.starts).toEqual([3, 7])
+      expect(three.numbers.slice(-2)).toEqual([1, 2])
+    },
+  )
+
+  it('leaves no page empty where the pages are single', { timeout: 60_000 }, async () => {
+    const single = await set({ template: 'klartext', options: { contents: true } })
+    expect(single.starts).toEqual([2, 3])
+    expect(single.numbers.slice(-2)[0]).toBe(1)
   })
 })
