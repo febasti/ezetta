@@ -157,7 +157,10 @@ export function parseMathSvg(raw: string, display: boolean): RenderedMath | null
   const height = Number(head[2])
   if (!(width > 0) || !(height > 0)) return null
 
-  let svg = raw.split(`fill="${INK}"`).join('fill="currentColor"')
+  // Signs are filled; the bar of a fraction, a root and an overline are strokes.
+  let svg = raw
+    .replaceAll(`fill="${INK}"`, 'fill="currentColor"')
+    .replaceAll(`stroke="${INK}"`, 'stroke="currentColor"')
   let baseline: number | null = null
   if (!display) {
     baseline = markerBottom(svg)

@@ -215,6 +215,13 @@ describe('parseMathSvg', () => {
     expect(result.svg).not.toContain('#fe00fe')
   })
 
+  it('draws the bar of a fraction in the text colour too', () => {
+    const bar = '<path fill="none" stroke="#010203" stroke-width="0.5" d="M 0 0h 6"/></svg>'
+    const { svg } = parseMathSvg(INLINE_SVG.replace('</svg>', bar), false)!
+    expect(svg).toContain('stroke="currentColor"')
+    expect(svg).not.toContain('#010203')
+  })
+
   it('reads the baseline from the older structure too', () => {
     expect(parseMathSvg(INLINE_SVG_013, false)!.baseline).toBeCloseTo(0.7)
   })
