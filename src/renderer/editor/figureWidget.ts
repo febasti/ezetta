@@ -43,14 +43,22 @@ function current(root: HTMLElement): FigureView | null {
   return ctx.view.state.field(figureField).find((f) => f.from <= at && f.end >= at) ?? ctx.figure
 }
 
-/** A box where an image cannot be drawn, with the way out: choose an image. */
-function emptyBox(root: HTMLElement, text: string, button: string | null): HTMLElement {
-  const box = el('div', 'cm-figure-empty')
+/**
+ * A box where no image can be drawn, with the way out: choose an image. What is wrong is said in
+ * words; that there is no image yet only where there is no button to say so.
+ */
+function emptyBox(
+  root: HTMLElement,
+  text: string,
+  button: string | null,
+  wrong = false,
+): HTMLElement {
+  const box = el('div', 'cm-figure-empty' + (wrong ? ' missing' : ''))
   box.setAttribute('role', 'img')
   box.setAttribute('aria-label', text)
-  box.append(icon('photo', 28, 'cm-figure-empty-icon'), el('span', 'cm-figure-empty-text', text))
+  if (wrong || button === null) box.append(el('span', 'cm-figure-empty-text', text))
   if (button !== null) {
-    const choose = el('button', 'k-button cm-figure-choose')
+    const choose = el('button', 'k-button k-button-plain cm-figure-choose')
     choose.type = 'button'
     choose.append(icon('photo', 16), document.createTextNode(button))
     choose.addEventListener('click', () => pick(root))
@@ -365,7 +373,7 @@ export class FigureWidget extends WidgetType {
       const url = assetUrl(figure.path)
       if (!url)
         holder.append(
-          emptyBox(root, labels.invalid(figure.path), readOnly ? null : labels.replaceImage),
+          emptyBox(root, labels.invalid(figure.path), readOnly ? null : labels.replaceImage, true),
         )
       else {
         const img = document.createElement('img')
@@ -378,15 +386,24 @@ export class FigureWidget extends WidgetType {
         img.addEventListener('load', () => view.requestMeasure())
         // A file that is not there is an empty frame too, with the way to choose another one.
         img.addEventListener('error', () =>
-          show(emptyBox(root, labels.missing(figure.path), readOnly ? null : labels.replaceImage)),
+          show(
+            emptyBox(
+              root,
+              labels.missing(figure.path),
+              readOnly ? null : labels.replaceImage,
+              true,
+            ),
+          ),
         )
         holder.append(img)
       }
     }
-    // Over a picture the tools set the width and replace it, while it is chosen. A frame without
+    // The tools over a picture set the width and replace it, while it is chosen. A frame without
     // one has its own button to choose a file. Removing is Backspace on the chosen figure.
     if (!readOnly && holder.querySelector('img')) {
-      holder.append(this.tools(root))
+      const rail = el('div', 'cm-block-rail')
+      rail.append(this.tools(root))
+      holder.append(rail)
       this.cut(root, holder)
     }
     holder.append(tag)
@@ -450,10 +467,10 @@ export class FigureWidget extends WidgetType {
     holder.addEventListener('pointercancel', (event) => end(event, false))
   }
 
-  /** The tools over the image: its width, where it stands on the page, and another image. */
+  /** The tools in the space over the image: its width, where it stands on the page, and another image. */
   private tools(root: HTMLElement): HTMLElement {
     const { labels } = this.config
-    const bar = el('div', 'cm-figure-tools k-popover k-bar')
+    const bar = el('div', 'cm-figure-tools k-popover k-bar k-bar-flat')
     bar.setAttribute('role', 'toolbar')
     bar.setAttribute('aria-label', labels.tools)
     // Pressing a tool does not take the focus or the selection from the text.

@@ -44,8 +44,6 @@ export interface FigureConfig {
       aria: (count: number) => string
       tools: string
       level: string
-      moveBack: string
-      moveOn: string
       captionPlaceholder: string
     }
   }
@@ -103,8 +101,6 @@ const DEFAULT_CONFIG: FigureConfig = {
       aria: (count) => String(count),
       tools: '',
       level: '',
-      moveBack: '',
-      moveOn: '',
       captionPlaceholder: '',
     },
   },

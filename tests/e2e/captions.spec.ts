@@ -25,12 +25,12 @@ test.beforeEach(async () => {
 test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 const read = () => readFile(join(sandbox.projectDir, SHEET), 'utf8')
 
-test('the captions of figures, tables and code blocks look the same, with a label that is always there', async () => {
+test('the captions of figures, tables and code blocks look the same, with a label once there are words', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
   try {
     const rows = page.locator('.cm-content .cm-caption')
-    // The label is always there: with its number for what has a caption, the word alone for what
-    // has none (which the export does not number).
+    // The label has its number for what has a caption; what has none (which the export does not
+    // number) shows only the place of the words.
     await expect(rows.locator('.cm-caption-label')).toHaveText([
       'Abbildung 1:',
       'Abbildung',
@@ -59,23 +59,23 @@ test('the captions of figures, tables and code blocks look the same, with a labe
             label.fontWeight,
             input.fontSize,
           ].join('|'),
-          label: label.color,
+          label: label.display === 'none' ? null : label.color,
           empty: el.hasAttribute('data-empty'),
         }
       }),
     )
     expect(new Set(looks.map((l) => l.look)).size).toBe(1)
     expect(looks.map((l) => l.empty)).toEqual([false, true, false, true, false, true])
-    // The label is quieter than the caption, and without a caption as faint as the placeholder.
+    // One colour for the labels, and none drawn without a caption.
     expect(new Set(looks.filter((l) => !l.empty).map((l) => l.label)).size).toBe(1)
-    expect(new Set(looks.filter((l) => l.empty).map((l) => l.label)).size).toBe(1)
-    expect(looks[0]!.label).not.toBe(looks[1]!.label)
+    expect(looks.map((l) => l.label === null)).toEqual(looks.map((l) => l.empty))
     // The line is centred under what it belongs to: the label and the caption as one.
     const centres = await rows.evaluateAll((els) =>
       els.map((el) => {
         const row = el.getBoundingClientRect()
-        const first = el.querySelector('.cm-caption-label')!.getBoundingClientRect()
         const last = el.querySelector('.cm-caption-input')!.getBoundingClientRect()
+        const label = el.querySelector('.cm-caption-label')!
+        const first = el.hasAttribute('data-empty') ? last : label.getBoundingClientRect()
         return Math.abs((first.left + last.right) / 2 - (row.left + row.right) / 2)
       }),
     )

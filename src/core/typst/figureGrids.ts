@@ -138,15 +138,6 @@ export function besideFigure(
   }
 }
 
-/** The model with the cell at `from` moved to stand at `to`. */
-export function withCellMoved(model: GridModel, from: number, to: number): GridModel {
-  if (from === to || from < 0 || from >= model.cells.length) return model
-  const cells = [...model.cells]
-  const [moved] = cells.splice(from, 1)
-  cells.splice(Math.min(cells.length, Math.max(0, to)), 0, moved!)
-  return { ...model, cells }
-}
-
 /**
  * The model with the pictures of every row equally high (each as wide as its shape asks, the row
  * as wide as the grid), or with columns equally wide again.

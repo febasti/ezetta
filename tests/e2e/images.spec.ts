@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { createSandbox, launch, makePng, launchAt, MOD, pastMenuGuard, POINTER } from './helpers'
 import type { Sandbox } from './helpers'
 
@@ -71,7 +71,7 @@ test('inserting a figure places an empty frame with its own id, and the caption 
     // No dialog: an empty frame with a button, and the caret in its caption.
     await expect(figures(page)).toHaveCount(3)
     const empty = figures(page).nth(2)
-    await expect(empty.locator('.cm-figure-empty')).toContainText('Noch kein Bild')
+    await expect(empty.locator('.cm-figure-empty')).toHaveAccessibleName('Noch kein Bild')
     await expect(empty.getByRole('button', { name: 'Bild auswählen …' })).toBeVisible()
     await expect(caption(page, 2)).toBeFocused()
     await page.keyboard.type('Kommt noch')
@@ -172,6 +172,35 @@ test('the tools over a picture show only while it is chosen, and set its width a
     expect(await readdir(join(sandbox.projectDir, 'assets'))).toContain('a.png')
     await page.keyboard.press(`${MOD}+z`)
     await expect(figures(page)).toHaveCount(2)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the tools stand over the picture, not on it, and stay in view where its top is not', async () => {
+  // A picture higher than the window.
+  await writeFile(join(sandbox.projectDir, 'assets/a.png'), makePng(40, 160))
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    SAMPLE.replace('width: 50%', 'width: 100%') + '\n\nText.'.repeat(30) + '\n',
+  )
+  const { app, page } = await open()
+  try {
+    const bar = await tools(page, 0)
+    const box = async (at: Locator) => (await at.boundingBox())!
+    const picture = figures(page).nth(0).locator('img')
+    const gap = async () => {
+      const [tool, image] = [await box(bar), await box(picture)]
+      return image.y - (tool.y + tool.height)
+    }
+    await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = 0))
+    expect(await gap()).toBeGreaterThanOrEqual(0)
+    // Beside a chosen picture there is no caret as high as the picture.
+    await expect(page.locator('.cm-cursor-primary')).toHaveCount(0)
+
+    await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = 600))
+    const view = await box(page.locator('.cm-scroller'))
+    await expect.poll(async () => (await box(bar)).y - view.y).toBeCloseTo(8, 0)
   } finally {
     await app.close()
   }

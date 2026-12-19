@@ -10,14 +10,14 @@
 }
 .cm-divider-mark {
   display: inline-block;
-  padding: 0 var(--sp-8);
+  padding: var(--sp-8) var(--sp-12) 0;
+  line-height: 1;
   border-radius: var(--r-sm);
   color: var(--color-label-tertiary);
   user-select: none;
 }
-/* Chosen (a click, or Backspace next to it): marked as a chosen formula is, and Backspace removes it. */
+/* Chosen (a click, or Backspace next to it): on the selection's ground, and Backspace removes it. */
 .cm-divider.selected .cm-divider-mark {
+  color: var(--color-label-secondary);
   background: var(--color-selection);
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }

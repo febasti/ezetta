@@ -1519,3 +1519,37 @@ test('a table in a figure takes two roles from its toolbar: the role is written 
     await app.close()
   }
 })
+
+test('the toolbar stands between the line before and the table, stays in view over a long table, and never hides the cell typed in', async () => {
+  const rows = Array.from({ length: 60 }, (_, n) => `    [Zeile ${n}], [${n}], [x],\n`).join('')
+  const long = TABLE.replace(/ {4}\[A\][\s\S]*60 %\],\n/, rows)
+  const { app, page } = await open(`Vor der Tabelle.\n\n${long}\n\nNach der Tabelle.\n`)
+  const box = async (at: Locator) => (await at.boundingBox())!
+  const scrolled = (to: 'start' | 'center') =>
+    page.evaluate((block) => {
+      document.querySelector('.cm-table .editing')!.scrollIntoView({ block })
+    }, to)
+  try {
+    await cell(page, 1, 0).click()
+    await expect(toolbar(page)).toBeVisible()
+    const line = await box(page.locator('.cm-line', { hasText: 'Vor der Tabelle.' }))
+    const bar = await box(toolbar(page))
+    expect(bar.y).toBeGreaterThanOrEqual(line.y + line.height - 1)
+    expect(bar.y + bar.height).toBeLessThanOrEqual((await box(block(page).locator('table'))).y)
+
+    // In the middle of the table its top is out of view, and the toolbar at the top of the view.
+    await cell(page, 40, 0).click()
+    await scrolled('center')
+    const view = await box(page.locator('main.pane .cm-scroller').first())
+    await expect.poll(async () => (await box(toolbar(page))).y - view.y).toBeCloseTo(8, 0)
+
+    // With the cell at the top of the view the toolbar makes way.
+    await scrolled('start')
+    await expect
+      .poll(async () => (await box(toolbar(page))).y - (await box(cell(page, 40, 0))).y)
+      .toBeGreaterThan(100)
+    await expect(toolbar(page)).toBeInViewport({ ratio: 1 })
+  } finally {
+    await app.close()
+  }
+})

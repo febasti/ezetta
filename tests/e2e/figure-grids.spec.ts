@@ -256,28 +256,28 @@ test('a picture put beside a figure makes a grid of two; its tools order the pic
     await expect(grids(page)).toHaveClass(/selected/)
     const bar = grids(page).getByRole('toolbar')
     await expect(bar.getByRole('button', { name: 'Platzierung' })).toHaveText('Textbreite')
-    // A grid keeps the pictures and the columns it was made with: its tools are its place, the
-    // height of its rows, and the order of its pictures.
-    await expect(bar.locator('button')).toHaveCount(4)
+    // A grid keeps the pictures it was made with, and their order: its tools are its place and the
+    // height of its rows. They stand over the pictures, not on them.
+    await expect(bar.locator('button')).toHaveCount(2)
+    const [tools, first] = [
+      (await bar.boundingBox())!,
+      (await cells(page, 0).nth(0).boundingBox())!,
+    ]
+    expect(tools.y + tools.height).toBeLessThanOrEqual(first.y)
 
-    // The order is that of the picture pressed last.
     const order = async () =>
       [...(await read()).matchAll(/image\("assets\/([^"]+)"/g)].map((m) => m[1])
     expect(await order()).toEqual(['a.png', 'Mein-Foto.png'])
-    await expect(bar.getByRole('button', { name: 'Bild nach vorn rücken' })).toBeHidden()
+
+    // The picture pressed last shows its button for another image, and only that picture changes.
+    const replace = page.locator('.cm-grid-replace')
     await cells(page, 0).nth(1).locator('img').click()
     await expect(cells(page, 0).nth(1)).toHaveClass(/active/)
-    await bar.getByRole('button', { name: 'Bild nach vorn rücken' }).click()
-    await expect.poll(order).toEqual(['Mein-Foto.png', 'a.png'])
-    await expect(cells(page, 0).nth(0)).toHaveClass(/active/)
-
-    // Every picture has its own button for another image, and only that picture changes.
-    const replace = grids(page).getByRole('button', { name: 'Bild ersetzen' })
-    await expect(replace).toHaveCount(2)
-    await expect(replace.nth(0)).toBeVisible()
+    await expect(replace.nth(1)).toBeVisible()
+    await expect(replace.nth(0)).toBeHidden()
     await page.screenshot({ path: process.env['GRID_SHOT_TOOLS'] ?? join(sandbox.base, 't.png') })
     await cells(page, 0).nth(1).getByRole('button', { name: 'Bild ersetzen' }).click()
-    await expect.poll(order).toEqual(['Mein-Foto.png', 'Mein-Foto-2.png'])
+    await expect.poll(order).toEqual(['a.png', 'Mein-Foto-2.png'])
     expect(await read()).toContain('caption: [Allein],\n) <fig-a>],')
     await expect(cells(page, 0)).toHaveCount(2)
     // At rest the pictures have no buttons.

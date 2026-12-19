@@ -178,7 +178,7 @@ function countField(text: string, onchange: (value: number, from: 'keys' | 'butt
 function createToolbar(view: EditorView): TooltipView {
   const labels = view.state.facet(tableLabelsFacet)!
   const dom = document.createElement('div')
-  dom.className = 'cm-table-toolbar k-popover k-bar'
+  dom.className = 'cm-table-toolbar k-popover k-bar k-bar-flat'
   dom.setAttribute('role', 'toolbar')
   dom.setAttribute('aria-label', labels.toolbar)
   // A press anywhere on the toolbar, also on a button that is off, leaves the focus in the cell;
@@ -485,8 +485,35 @@ function createToolbar(view: EditorView): TooltipView {
     showRole(place, role, roleName(table.layout?.role ?? null))
   }
   sync()
-  // Tables are centered in the text, and so is their toolbar above them.
-  return centered(view, { dom, update: sync }, 'text')
+  // Tables are centered in the text, and so is their toolbar over them.
+  return overTable(view, centered(view, { dom, update: sync }, 'text'))
+}
+
+/** Between the toolbar and the table, in pixels; twice that to the top of the view. */
+const GAP = 4
+
+/**
+ * Puts the toolbar into the space over the table, not over the line before it. Where the top of a
+ * long table is out of view, the toolbar stays at the top of the view while the table is in sight,
+ * and goes under the table or to the end of the view where it would hide the cell being typed in.
+ */
+function overTable(view: EditorView, tooltip: TooltipView): TooltipView {
+  const middle = tooltip.getCoords!
+  tooltip.getCoords = (pos) => {
+    const at = middle(pos)
+    const editing = view.contentDOM.querySelector('.cm-table-block .editing')
+    const table = editing?.closest('.cm-table')?.getBoundingClientRect()
+    if (!editing || !table) return at
+    const cell = editing.getBoundingClientRect()
+    const { top, bottom } = view.scrollDOM.getBoundingClientRect()
+    const height = tooltip.dom.getBoundingClientRect().height
+    const lowest = top + height + 2 * GAP
+    const over = Math.max(table.top - GAP, Math.min(lowest, table.bottom))
+    const hides = cell.top < over && cell.bottom > over - height
+    const y = hides ? Math.min(table.bottom + height + GAP, bottom - GAP) : over
+    return { left: at.left, right: at.right, top: y, bottom: y }
+  }
+  return tooltip
 }
 
 /** The toolbar, shown while a cell of a table is being edited. */

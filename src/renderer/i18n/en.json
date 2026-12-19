@@ -767,8 +767,6 @@
   "figureGrid.aria": "{count, plural, one {Image grid of # picture} other {Image grid of # pictures}}",
   "figureGrid.tools": "Tools of the image grid",
   "figureGrid.level": "Pictures of a row equally high",
-  "figureGrid.moveBack": "Move the picture back",
-  "figureGrid.moveOn": "Move the picture on",
   "figureGrid.caption": "Caption for all of them",
   "figureGrid.pickerTitle": "Size of the image grid",
   "figureGrid.pickerGrid": "Rows and columns",

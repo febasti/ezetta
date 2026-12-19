@@ -43,6 +43,32 @@
   padding-right: 0;
   border-right: 0;
 }
+/* The tools of a block in the text (a picture, a table): a flat strip on the panel's ground, which
+ * stands in the space over the block and belongs to it, so it does not float. What is on is raised,
+ * as the chosen part of a segmented control is, and a count has no edge of its own. */
+.k-popover.k-bar.k-bar-flat,
+.cm-editor .cm-tooltip.k-popover.k-bar.k-bar-flat {
+  padding: 2px;
+  background: var(--color-panel);
+  box-shadow: none;
+}
+.k-bar-flat .k-icon-button[aria-pressed='true'],
+.k-bar-flat .k-icon-button[aria-checked='true'] {
+  background: var(--color-control-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-label);
+}
+.k-bar-flat .k-icon-button:focus-visible {
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+.k-bar-flat .k-number:not(:focus-within) {
+  border-color: transparent;
+  background: transparent;
+}
+.k-bar-flat .k-number-steppers {
+  border-left-color: transparent;
+  background: transparent;
+}
 
 /* Button (kit/Button.svelte): secondary unless a variant is named; `k-button-sm` in dense places. */
 .k-button {

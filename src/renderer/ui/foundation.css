@@ -239,6 +239,10 @@
   --line-writing: 1.65;
   --paragraph-gap-writing: calc(var(--text-writing) * 0.9);
   --measure-writing: 760px;
+  /* The space over a picture and a table in the text, where their tools stand while one is worked
+   * on, and how far that bar reaches over the block: its height and a small gap. */
+  --space-above-block: var(--sp-32);
+  --tools-above-block: calc(var(--control-lg) + var(--sp-4));
   /* The space under a block in the text (a figure, a table, a formula). The empty line behind it is
    * a whole line, which the writer can type into, and not the smaller gap between two paragraphs:
    * the difference is taken off here, so a block has as much space below as above. */

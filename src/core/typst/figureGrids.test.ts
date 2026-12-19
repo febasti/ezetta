@@ -12,7 +12,6 @@ import {
   removeGridCaption,
   rewriteGrid,
   setGridCaption,
-  withCellMoved,
   withLevel,
 } from './figureGrids'
 import type { TextEdit } from './figures'
@@ -229,13 +228,6 @@ describe('writing a grid of figures', () => {
       role: 'own-page',
       focus: [50, 50],
     })
-  })
-
-  it('moves a cell', () => {
-    const model = { shares: [3, 2], level: false, cells: ['a', 'b', 'c'] }
-    expect(withCellMoved(model, 0, 2).cells).toEqual(['b', 'c', 'a'])
-    expect(withCellMoved(model, 2, 0).cells).toEqual(['c', 'a', 'b'])
-    expect(withCellMoved(model, 1, 1)).toBe(model)
   })
 
   it('turns rows of equal height on and off, with as many pictures in a row as before', () => {

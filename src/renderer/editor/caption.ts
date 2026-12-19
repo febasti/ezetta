@@ -1,10 +1,9 @@
 /**
  * The caption under a figure, a table and a code block: one look for the three (`ui/captions.css`).
  * A row with the label ("Abbildung 3:") and the caption, which is a field typed in directly, or
- * plain text where nothing can be typed. The label is always there. With a caption it is the quiet
- * start of the line; without one the whole row is as faint as a placeholder, so it reads as the
- * place of a caption and not as one that lost its words. What has no number (a table or a code
- * block that is not a figure yet) shows the word alone.
+ * plain text where nothing can be typed. With a caption the label is the quiet start of the line;
+ * without one it is not drawn, and the field's placeholder alone marks the place. What has no number
+ * (a table or a code block that is not a figure yet) has the word alone as its label.
  */
 
 /** The classes of the parts, beside the ones each widget has of its own. */

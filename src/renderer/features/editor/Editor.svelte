@@ -543,7 +543,9 @@
   onMount(() => {
     const extensions: Extension[] = [
       undoHistory.of(history()),
-      drawSelection(),
+      // No caret beside a selection, as in the system's own fields: next to a chosen picture it was as
+      // high as the picture.
+      drawSelection({ drawRangeCursor: false }),
       EditorView.lineWrapping,
       // Our shortcuts win over CodeMirror's defaults (for example Mod-i selects the parent syntax node).
       // The keys follow the writer's choices, also while the editor is open.

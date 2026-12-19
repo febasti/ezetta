@@ -11,7 +11,6 @@ import {
   removeGridCaption,
   rewriteGrid,
   setGridCaption,
-  withCellMoved,
   withLevel,
 } from '@core/typst/figureGrids'
 import type { GridModel } from '@core/typst/figureGrids'
@@ -34,7 +33,7 @@ interface Context {
   config: FigureConfig
   view: EditorView
   readOnly: boolean
-  /** The cell whose picture was pressed last, while the grid is chosen: the tools of a cell act on it. */
+  /** The cell whose picture was pressed last, while the grid is chosen: it shows its button. */
   active: number | null
 }
 const contexts = new WeakMap<HTMLElement, Context>()
@@ -282,10 +281,6 @@ export class FigureGridWidget extends WidgetType {
       b.setAttribute('aria-pressed', String(grid.level))
       b.disabled = grid.cells.length < 2
     })
-    set('back', (b) => (b.disabled = active === null || active === 0))
-    set('on', (b) => (b.disabled = active === null || active === grid.cells.length - 1))
-    const ofCell = root.querySelector<HTMLElement>('.cm-grid-cell-tools')
-    if (ofCell) ofCell.hidden = active === null
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -371,7 +366,11 @@ export class FigureGridWidget extends WidgetType {
     const tag = el('span', 'cm-role-tag cm-figure-role')
     tag.hidden = true
     box.append(cells)
-    if (!readOnly) box.append(this.tools(root))
+    if (!readOnly) {
+      const rail = el('div', 'cm-block-rail')
+      rail.append(this.tools(root))
+      box.append(rail)
+    }
     box.append(tag)
     const caption = el('figcaption', `${CAPTION.row} cm-grid-caption`)
     caption.append(el('span', CAPTION.label))
@@ -393,13 +392,14 @@ export class FigureGridWidget extends WidgetType {
     const picture = el('div', 'cm-grid-picture')
     // A cell without a picture is a frame with the way to choose one. In a narrow cell only the
     // button's symbol is left of it (`ui/figures.css`).
-    const frame = (text: string, button: string): HTMLElement => {
-      const box = el('div', 'cm-grid-empty')
+    // What is wrong with a picture is said in words.
+    const frame = (text: string, button: string, wrong = true): HTMLElement => {
+      const box = el('div', 'cm-grid-empty' + (wrong ? ' missing' : ''))
       box.setAttribute('role', 'img')
       box.setAttribute('aria-label', text)
-      box.append(el('span', 'cm-grid-empty-text', text))
+      if (wrong || this.readOnly) box.append(el('span', 'cm-grid-empty-text', text))
       if (!this.readOnly) {
-        const choose = el('button', 'k-button k-button-sm cm-grid-choose')
+        const choose = el('button', 'k-button k-button-sm k-button-plain cm-grid-choose')
         choose.type = 'button'
         choose.title = button
         choose.setAttribute('aria-label', button)
@@ -414,7 +414,7 @@ export class FigureGridWidget extends WidgetType {
       return box
     }
     const url = figure.empty ? null : assetUrl(figure.path)
-    if (figure.empty) picture.append(frame(labels.empty, labels.chooseImage))
+    if (figure.empty) picture.append(frame(labels.empty, labels.chooseImage, false))
     else if (!url) picture.append(frame(labels.invalid(figure.path), labels.replaceImage))
     else {
       const img = document.createElement('img')
@@ -447,7 +447,7 @@ export class FigureGridWidget extends WidgetType {
   /** The button in a picture's corner that chooses another image for it, while the grid is chosen. */
   private replaceTool(root: HTMLElement, index: number): HTMLElement {
     const { labels } = this.config
-    const bar = el('div', 'cm-grid-cell-bar k-popover k-bar')
+    const bar = el('div', 'cm-grid-cell-bar k-popover k-bar k-bar-flat')
     // Pressing it does not take the focus or the selection from the text.
     bar.addEventListener('mousedown', (event) => event.preventDefault())
     const button = el('button', 'k-icon-button k-icon-button-sm cm-grid-replace')
@@ -647,10 +647,10 @@ export class FigureGridWidget extends WidgetType {
     })
   }
 
-  /** The tools in the grid's corner: those of the grid, and the place of the picture pressed last. */
+  /** The tools in the space over the grid: where it stands on the page, and the height of its rows. */
   private tools(root: HTMLElement): HTMLElement {
     const { labels } = this.config
-    const bar = el('div', 'cm-grid-tools k-popover k-bar')
+    const bar = el('div', 'cm-grid-tools k-popover k-bar k-bar-flat')
     bar.setAttribute('role', 'toolbar')
     bar.setAttribute('aria-label', labels.grid.tools)
     // Pressing a tool does not take the focus or the selection from the text.
@@ -665,15 +665,6 @@ export class FigureGridWidget extends WidgetType {
       button.addEventListener('click', run)
       return button
     }
-    const activeOf = (): number | null => contexts.get(root)?.active ?? null
-    const move = (by: 1 | -1): void => {
-      const ctx = contexts.get(root)
-      const from = activeOf()
-      if (!ctx || from === null) return
-      ctx.active = from + by
-      rewrite(root, (model) => withCellMoved(model, from, from + by))
-    }
-
     const place = roleButton('cm-grid-place', true)
     place.addEventListener('click', () => {
       const ctx = contexts.get(root)
@@ -681,19 +672,12 @@ export class FigureGridWidget extends WidgetType {
       if (ctx && grid)
         ctx.config.pickGridRole(ctx.view, grid.from, grid.layout?.role ?? null, place)
     })
-    const ofGrid = el('div', 'k-bar-group')
-    ofGrid.append(
+    bar.append(
       place,
       tool('level', 'layout-distribute-horizontal', labels.grid.level, () =>
         rewrite(root, (model) => withLevel(model, !model.level)),
       ),
     )
-    const ofCell = el('div', 'k-bar-group cm-grid-cell-tools')
-    ofCell.append(
-      tool('back', 'arrow-left', labels.grid.moveBack, () => move(-1)),
-      tool('on', 'arrow-right', labels.grid.moveOn, () => move(1)),
-    )
-    bar.append(ofGrid, ofCell)
     return bar
   }
 

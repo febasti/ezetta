@@ -24,8 +24,6 @@ export function figureLabels(): FigureConfig['labels'] {
       aria: (count) => i18n.t('figureGrid.aria', { count }),
       tools: i18n.t('figureGrid.tools'),
       level: i18n.t('figureGrid.level'),
-      moveBack: i18n.t('figureGrid.moveBack'),
-      moveOn: i18n.t('figureGrid.moveOn'),
       captionPlaceholder: i18n.t('figureGrid.caption'),
     },
   }

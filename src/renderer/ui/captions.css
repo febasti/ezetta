@@ -23,14 +23,15 @@
   color: var(--color-label-secondary);
   white-space: nowrap;
 }
-/* The caption is typed in place: a plain line as wide as its words, which shows its field on hover. */
+/* The caption is typed in place: a plain line as wide as its words, which has a ground on hover and
+ * the selection's ground while it is typed in, as a margin note and a table's cell have. */
 .cm-caption-input {
   field-sizing: content;
   min-width: 2em;
   max-width: 100%;
-  padding: 0 2px;
+  padding: 1px 4px 1px 2px;
   border: 0;
-  border-bottom: 1px solid transparent;
+  border-radius: var(--r-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -39,21 +40,21 @@
   color: var(--color-label-tertiary);
 }
 .cm-caption-input:hover {
-  border-bottom-color: var(--color-separator);
+  background: var(--color-panel);
 }
 .cm-caption-input:focus {
   outline: none;
-  border-bottom-color: var(--color-accent);
+  background: var(--color-selection);
 }
 .cm-caption-input[aria-invalid='true'] {
-  border-bottom-color: var(--color-danger);
+  background: var(--color-danger-ground);
 }
 .cm-caption-text {
   padding: 0 2px;
 }
-/* Without a caption the whole row is as faint as the placeholder: the place of a caption. */
+/* Without a caption there is nothing to label: the placeholder alone marks the place. */
 .cm-caption[data-empty] .cm-caption-label {
-  color: var(--color-label-tertiary);
+  display: none;
 }
 /* Where nothing can be typed, a caption without words is not shown. */
 .cm-caption[data-empty]:not(:has(.cm-caption-input)) {

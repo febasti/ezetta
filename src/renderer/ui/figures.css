@@ -5,7 +5,7 @@
 .cm-figure {
   display: block;
   margin: 0; /* a <figure> has a browser margin, which CodeMirror cannot measure */
-  padding: var(--sp-24) 0 var(--space-below-block);
+  padding: var(--space-above-block) 0 var(--space-below-block);
   text-align: center;
 }
 .cm-figure.inline {
@@ -43,12 +43,22 @@
   vertical-align: baseline;
   border-radius: var(--r-sm);
 }
-/* A chosen picture has the accent ring, a little apart from it. */
+/* A chosen picture has the accent ring, on its edge. A picture is the one thing in the text that
+ * is marked by a ring: it would hide the selection's ground, which marks everything else. */
 .cm-figure.selected .cm-inline-image,
-.cm-figure.selected .cm-figure-holder {
-  border-radius: var(--r-sm);
+.cm-figure.selected .cm-figure-image,
+.cm-figure.selected .cm-figure-holder.cover {
   outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+}
+.cm-figure.selected .cm-figure-holder.cover {
+  border-radius: var(--r-sm);
+}
+.cm-figure.selected .cm-figure-holder.cover .cm-figure-image {
+  outline: 0;
+}
+.cm-figure.selected .cm-figure-empty,
+.cm-figure.selected .cm-figure-missing {
+  background: var(--color-selection);
 }
 
 /* Where a figure, a table or a listing stands on the page, if not as a standard one: the role's
@@ -64,7 +74,7 @@
   white-space: nowrap;
   cursor: default;
 }
-/* Over a picture the word stands in the corner where the tools are while the figure is chosen. */
+/* Over a picture the word stands in its corner, until the tools name the role. */
 .cm-figure-role {
   position: absolute;
   z-index: 1;
@@ -72,7 +82,7 @@
   right: var(--sp-8);
   pointer-events: none;
 }
-.cm-figure.selected .cm-figure-tools ~ .cm-figure-role {
+.cm-figure.selected .cm-block-rail ~ .cm-figure-role {
   visibility: hidden;
 }
 /* The role's name as a tool: a plain button with a small chevron that says it opens a menu. */
@@ -96,20 +106,36 @@
   cursor: grabbing;
 }
 
-/* The tools over the picture, while it is chosen: a small bar in its corner (`k-popover k-bar`)
- * with the widths as a segmented control, the role's name and the button to replace the image. */
-.cm-figure-tools {
+/* The tools of a picture and of a grid, while it is chosen (`k-bar-flat`): in the space over it,
+ * never on it. The rail they are in reaches from that space to the end of the picture, so where
+ * the picture's top is out of view they stay at the top of the view, over what is in sight. Only
+ * the bar takes the pointer. */
+.cm-block-rail {
   position: absolute;
   z-index: 2;
+  top: calc(-1 * var(--tools-above-block));
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  pointer-events: none;
+}
+/* As wide as its tools, also over a picture that is narrower: it reaches out to both sides. */
+.cm-block-rail > .k-bar.k-bar-flat {
+  position: sticky;
   top: var(--sp-8);
-  right: var(--sp-8);
-  /* As wide as its tools, also over a picture that is narrower: it reaches out to the left. */
+  flex: none;
+  flex-wrap: nowrap;
   width: max-content;
   white-space: nowrap;
   visibility: hidden;
 }
-.cm-figure.selected .cm-figure-tools {
+.cm-figure.selected .cm-block-rail > .k-bar,
+.cm-figure-grid.selected .cm-block-rail > .k-bar {
   visibility: visible;
+  pointer-events: auto;
 }
 .cm-figure-widths[hidden] {
   display: none;
@@ -123,7 +149,7 @@
 .cm-figure-grid {
   display: block;
   margin: 0;
-  padding: var(--sp-24) 0 var(--space-below-block);
+  padding: var(--space-above-block) 0 var(--space-below-block);
 }
 .cm-grid-box {
   position: relative;
@@ -156,9 +182,8 @@
 .cm-grid-picture .cm-figure-image {
   width: 100%;
 }
-/* A cell without a picture yet: a frame in a picture's shape, on the panel's ground with a dashed
- * edge, with the button that chooses one. In a narrow cell the words go and the button is its
- * symbol alone. */
+/* A cell without a picture yet: a frame in a picture's shape, on the panel's ground, with the
+ * button that chooses one. In a narrow cell the words go and the button is its symbol alone. */
 .cm-grid-picture {
   container-type: inline-size;
 }
@@ -171,8 +196,7 @@
   box-sizing: border-box;
   aspect-ratio: 4 / 3;
   padding: var(--sp-8);
-  border: 1px dashed var(--color-field-border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--color-panel);
   color: var(--color-label-secondary);
   font: var(--type-caption);
@@ -236,20 +260,17 @@
   resize: none;
   overflow: hidden;
 }
-/* A chosen grid has the accent ring around its pictures, and the picture pressed last one of its
- * own: the tools of a picture act on that one. */
-.cm-figure-grid.selected .cm-grid-cells {
+/* Every picture of a chosen grid has a thin ring (Backspace takes the whole grid), and the picture
+ * pressed last the ring of a chosen picture. */
+.cm-figure-grid.selected .cm-grid-picture {
   border-radius: var(--r-sm);
-  outline: 2px solid var(--color-accent);
-  outline-offset: var(--sp-4);
+  outline: 1px solid var(--color-accent);
 }
 .cm-figure-grid.selected .cm-grid-cell.active .cm-grid-picture {
-  border-radius: var(--r-sm);
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-width: 2px;
 }
-/* While the grid is chosen every picture has the button that chooses another image for it, in
- * its lower corner (the grid's own tools stand in the upper one). */
+/* The button that chooses another image, in the lower corner of the picture pressed last and of the
+ * one the pointer is on, while the grid is chosen. */
 .cm-grid-cell-bar {
   position: absolute;
   z-index: 1;
@@ -257,38 +278,25 @@
   bottom: var(--sp-4);
   visibility: hidden;
 }
-.cm-figure-grid.selected .cm-grid-cell-bar {
+.cm-figure-grid.selected .cm-grid-cell.active .cm-grid-cell-bar,
+.cm-figure-grid.selected .cm-grid-cell:hover .cm-grid-cell-bar {
   visibility: visible;
 }
-/* The tools in the grid's corner while it is chosen, where the role's name stands at rest. */
-.cm-grid-tools {
-  position: absolute;
-  z-index: 2;
-  top: var(--sp-8);
-  right: var(--sp-8);
-  width: max-content;
-  white-space: nowrap;
-  visibility: hidden;
-}
-.cm-figure-grid.selected .cm-grid-tools {
-  visibility: visible;
-}
-.cm-figure-grid.selected .cm-grid-tools ~ .cm-figure-role {
+.cm-figure-grid.selected .cm-block-rail ~ .cm-figure-role {
   visibility: hidden;
 }
 
-/* A figure without an image, or with one that is not there: an empty frame on the panel's ground
- * with a dashed edge, and the way to choose one. */
+/* A figure without an image: a frame on the panel's ground with the button that chooses one. A file
+ * that is not there is something to see to, and says so in the danger colour. */
 .cm-figure-empty,
 .cm-figure-missing {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-12);
+  gap: var(--sp-4);
   box-sizing: border-box;
-  border: 1px dashed var(--color-field-border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: var(--color-panel);
   color: var(--color-label-secondary);
   font: var(--type-body);
@@ -297,8 +305,20 @@
 .cm-figure-empty {
   width: 520px;
   max-width: 100%;
-  min-height: 200px;
+  min-height: 180px;
   padding: var(--sp-24);
+}
+.cm-figure-empty.missing {
+  min-height: 120px;
+}
+.cm-figure-empty.missing,
+.cm-figure-missing,
+.cm-grid-empty.missing {
+  color: var(--color-danger);
+}
+.cm-figure-empty .k-button,
+.cm-grid-empty .k-button {
+  color: var(--color-label-secondary);
 }
 .cm-figure-missing {
   min-height: 96px;
@@ -310,9 +330,6 @@
   padding: 0 var(--sp-4);
   font: var(--type-caption);
   vertical-align: baseline;
-}
-.cm-figure-empty-icon {
-  color: var(--color-label-tertiary);
 }
 .cm-figure-source {
   color: var(--color-label-secondary);

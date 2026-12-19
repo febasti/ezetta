@@ -153,7 +153,7 @@
         </div>
       </div>
 
-      <div class="k-popover k-bar">
+      <div class="k-popover k-bar k-bar-flat">
         <div class="k-segmented k-segmented-sm" role="radiogroup" aria-label="Breite">
           <button type="button" role="radio" aria-checked="false">25</button>
           <button type="button" role="radio" aria-checked="true">50</button>
@@ -165,7 +165,7 @@
         >
       </div>
 
-      <div class="k-popover k-bar" role="toolbar" aria-label="Tabelle">
+      <div class="k-popover k-bar k-bar-flat" role="toolbar" aria-label="Tabelle">
         <div class="k-bar-group">
           <button type="button" class="k-icon-button" aria-label="Zeile"
             ><Icon name="plus" size={16} /></button

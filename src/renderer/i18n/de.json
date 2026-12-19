@@ -767,8 +767,6 @@
   "figureGrid.aria": "{count, plural, one {Bildraster mit # Bild} other {Bildraster mit # Bildern}}",
   "figureGrid.tools": "Werkzeuge des Bildrasters",
   "figureGrid.level": "Bilder einer Zeile gleich hoch",
-  "figureGrid.moveBack": "Bild nach vorn rücken",
-  "figureGrid.moveOn": "Bild nach hinten rücken",
   "figureGrid.caption": "Gemeinsame Beschriftung",
   "figureGrid.pickerTitle": "Größe des Bildrasters",
   "figureGrid.pickerGrid": "Zeilen und Spalten",
