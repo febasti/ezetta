@@ -18,7 +18,7 @@ import { findTypst } from './mathRenderer'
 import { createRootedFs } from './rootedFs'
 import type { ProjectHost } from './projectHost'
 import { defaultProfile } from '@core/export/profile'
-import { PLACED_ELEMENTS } from '@core/export/previewPages'
+import { spotsOf } from '@core/export/spots'
 import { parseStyle } from '@core/export/style'
 
 const binary = findTypst({ override: process.env['EZETTA_TYPST'] })
@@ -239,7 +239,7 @@ describe('the preview', () => {
       await new Promise((resolve) => setTimeout(resolve, options.ms ?? 0))
       if (o?.signal?.aborted) return { code: null, output: '' }
       for (let i = 1; i <= (options.pages ?? 3); i += 1)
-        await writeFile(join(cwd, '_build', 'preview', `p-${i}.svg`), SVG())
+        await writeFile(o!.out!.replace('{p}', String(i)), SVG())
       return { code: options.code ?? 0, output: options.output ?? '' }
     }
     return { compiler, calls }
@@ -265,18 +265,19 @@ describe('the preview', () => {
     const { compiler } = fakeCompiler({ pages: 4 })
     const result = await withCompiler(session, root, compiler).preview()
     expect(result).toMatchObject({ ok: true, pages: 4, diagnostics: [] })
-    expect(result.ok && result.stamp).toMatch(/^\d+$/)
+    // Pages that are alike have the same mark, so a page that did not change is not loaded again.
+    expect(result.ok && new Set(result.sizes.map((page) => page.hash)).size).toBe(1)
     // The sheets were prepared for it, like for an export.
     expect(await readFile(join(root, '_build', 'main.typ'), 'utf8')).toContain('project')
   })
 
   it('gives the size of each page and the headings on them', async () => {
     const { root, session } = await project()
-    const compiler: Compiler = async (cwd) => {
-      await writeFile(join(cwd, '_build', 'preview', 'p-1.svg'), SVG())
-      await writeFile(join(cwd, '_build', 'preview', 'p-2.svg'), SVG(595.28, 419.53))
+    const compiler: Compiler = async (_cwd, o) => {
+      await writeFile(o!.out!.replace('{p}', '1'), SVG())
+      await writeFile(o!.out!.replace('{p}', '2'), SVG(595.28, 419.53))
       // Something that is not a page is no page.
-      await writeFile(join(cwd, '_build', 'preview', 'notes.txt'), 'x')
+      await writeFile(join(dirname(o!.out!), 'notes.txt'), 'x')
       return { code: 0, output: '' }
     }
     const asked: string[] = []
@@ -289,12 +290,18 @@ describe('the preview', () => {
             { level: 1, number: '1', text: 'Einleitung', page: 1, y: 72 },
             { level: 2, number: '1.1', text: 'Später', page: 5, y: 10 },
           ],
-          places: {
-            footnote: [
-              [2, 100, 200, true],
-              [5, 100, 200, true],
+          spots: {
+            marks: [
+              { id: 'heading_1', s: 'a', em: 20, page: 1, px: 60, py: 72 },
+              { id: 'heading_1', s: 'z', page: 1, px: 360, py: 96 },
             ],
-            table: [],
+            page: [
+              {
+                ...{ w: 419.53, h: 595.28, facing: false, em: 10, leading: 4 },
+                ...{ top: 60, bottom: 60, inside: 60, outside: 60 },
+                ...{ 'has-notes': false, notes: 0, 'notes-gap': 0, cols: 1, 'col-gap': 0 },
+              },
+            ],
           },
         }),
       })
@@ -309,18 +316,24 @@ describe('the preview', () => {
       ],
       // A heading on a page the preview does not have is left out.
       outline: [{ level: 1, number: '1', text: 'Einleitung', page: 1, y: 72 }],
-      // So with a place; an element the document does not have is counted, with none.
-      places: { footnote: [{ page: 2, x: 100, y: 200, inline: true }], table: [] },
+      // Where an element stands, as the engine's marks say.
+      spots: { page: { width: 419.53, em: 10 } },
     })
     expect(asked[0]).toContain('query(heading)')
-    expect(asked[0]).toContain('query(footnote)')
+    expect(asked[0]).toContain('query(<ezetta-spot>)')
+    expect(result.ok && result.spots?.list[0]).toMatchObject({
+      element: 'heading_1',
+      page: 1,
+      y0: 72,
+      y1: 96,
+    })
   })
 
   it('still shows the pages when the headings cannot be listed', async () => {
     const { root, session } = await project()
     const evaluate: Evaluator = () => Promise.resolve({ code: 1, stdout: '' })
     const result = await withCompiler(session, root, fakeCompiler().compiler, evaluate).preview()
-    expect(result).toMatchObject({ ok: true, pages: 3, outline: [], places: {} })
+    expect(result).toMatchObject({ ok: true, pages: 3, outline: [], spots: null })
   })
 
   it('removes the pages of an earlier preview, so a shorter document keeps none of them', async () => {
@@ -351,7 +364,7 @@ describe('the preview', () => {
       const mine = calls
       await new Promise((resolve) => setTimeout(resolve, mine === 1 ? 150 : 5))
       if (o?.signal?.aborted) return { code: null, output: '' }
-      await writeFile(join(cwd, '_build', 'preview', 'p-1.svg'), SVG())
+      await writeFile(o!.out!.replace('{p}', '1'), SVG())
       return { code: 0, output: '' }
     }
     const run = withCompiler(session, root, compiler)
@@ -379,9 +392,9 @@ describe('the preview with a profile', () => {
   it('uses the profile it is given and not the saved one', async () => {
     const { root, session } = await project()
     let seen = ''
-    const compiler: Compiler = async (cwd) => {
+    const compiler: Compiler = async (cwd, o) => {
       seen = await readFile(join(cwd, '_build', 'main.typ'), 'utf8')
-      await writeFile(join(cwd, '_build', 'preview', 'p-1.svg'), SVG())
+      await writeFile(o!.out!.replace('{p}', '1'), SVG())
       return { code: 0, output: '' }
     }
     const run = createExporter({
@@ -543,7 +556,7 @@ describe.skipIf(!installed)('the preview with the real Typst compiler', () => {
   })
 })
 
-/** A sheet with every element whose places the preview lists, and with what must not be counted among them. */
+/** A sheet with the elements the preview says the places of, and with what must not be counted among them. */
 const PLACED: Record<string, string> = {
   'alles/alles.typ': [
     '= Kapitel <sec-a>',
@@ -589,20 +602,31 @@ const PLACED: Record<string, string> = {
   ].join('\n'),
 }
 
-describe.skipIf(!installed)('the places of the elements with the real Typst compiler', () => {
+describe.skipIf(!installed)('where the elements stand with the real Typst compiler', () => {
   it('lists where each element of the template stands', async () => {
     const { root, session } = await project(PLACED)
     const run = exporter(session, root, null)
     const result = await run.preview()
     expect(result).toMatchObject({ ok: true })
     if (!result.ok) return
-    const count = Object.fromEntries(Object.entries(result.places).map(([id, p]) => [id, p.length]))
-    // Every element that is listed was counted.
-    expect(Object.keys(count).sort()).toEqual([...PLACED_ELEMENTS].sort())
-    expect(count).toMatchObject({
+    const spots = result.spots!
+    const count = (key: string): number => spotsOf(spots, key).length
+    expect(
+      Object.fromEntries(
+        [
+          ...['heading', 'heading_1', 'heading_2', 'heading_3', 'heading_4', 'initial', 'list'],
+          ...['terms', 'quote_inline', 'quote', 'translation', 'epigraph', 'divider', 'figure'],
+          ...['table', 'references', 'citations', 'footnote', 'contents', 'bibliography', 'code'],
+          ...['code_inline', 'equation', 'link', 'highlight'],
+        ].map((key) => [key, count(key)]),
+      ),
+    ).toEqual({
+      // The chapter, the contents' and the bibliography's titles; all headings are those of every
+      // level, and one below the fourth is set as the fourth.
+      heading: 5,
+      heading_1: 3,
       heading_2: 1,
       heading_3: 0,
-      // A heading below the fourth level is set as the fourth.
       heading_4: 1,
       // The template begins no chapter with an initial.
       initial: 0,
@@ -627,26 +651,13 @@ describe.skipIf(!installed)('the places of the elements with the real Typst comp
       bibliography: 1,
       code: 1,
       code_inline: 1,
-      equation: 2,
+      // On a line of its own; one in a line of the text has nothing a template sets in place.
+      equation: 1,
       link: 1,
       highlight: 0,
     })
-    // The chapter, the contents' and the bibliography's titles; all headings are those of every level.
-    expect(count['heading_1']).toBe(3)
-    expect(count['heading']).toBe(5)
-    const places = result.places
-    for (const list of Object.values(places))
-      for (const place of list) {
-        expect(place.page).toBeGreaterThanOrEqual(1)
-        expect(place.page).toBeLessThanOrEqual(result.pages)
-      }
-    // A translation is shown where its original stands; what is in a line is told from a block.
-    expect(places['translation']![0]).toEqual(places['quote']![0])
-    expect(places['footnote']![0]!.inline).toBe(true)
-    expect(places['equation']!.map((p) => p.inline)).toEqual([true, false])
-    expect(places['table']![0]!.inline).toBe(false)
     // In the order of the text.
-    const order = places['heading']!.map((p) => p.page * 10000 + p.y)
+    const order = spotsOf(spots, 'heading').map((s) => s.page * 10000 + s.y0)
     expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 
@@ -656,14 +667,14 @@ describe.skipIf(!installed)('the places of the elements with the real Typst comp
     const result = await exporter(session, root, null).preview(profile)
     expect(result).toMatchObject({ ok: true })
     if (!result.ok) return
-    expect(result.places['initial']).toHaveLength(1)
+    const [initial] = spotsOf(result.spots!, 'initial')
     // It stands under the chapter's heading, on its page.
     const chapter = result.outline.find((h) => h.text === 'Kapitel')!
-    expect(result.places['initial']![0]!.page).toBe(chapter.page)
-    expect(result.places['initial']![0]!.y).toBeGreaterThan(chapter.y)
+    expect(initial!.page).toBe(chapter.page)
+    expect(initial!.y0).toBeGreaterThan(chapter.y)
     // Looking for the first paragraph leaves a table whole that stands in no figure: its cells are
     // not text to read through.
-    expect(result.places['table']).toHaveLength(2)
+    expect(spotsOf(result.spots!, 'table')).toHaveLength(2)
   })
 
   it('sets no initial in a chapter that begins with a table, and leaves the table whole', async () => {
@@ -682,8 +693,8 @@ describe.skipIf(!installed)('the places of the elements with the real Typst comp
     const result = await exporter(session, root, null).preview(profile)
     expect(result).toMatchObject({ ok: true })
     if (!result.ok) return
-    expect(result.places['table']).toHaveLength(1)
-    expect(result.places['initial']).toEqual([])
+    expect(spotsOf(result.spots!, 'table')).toHaveLength(1)
+    expect(spotsOf(result.spots!, 'initial')).toEqual([])
   })
 })
 

@@ -19,6 +19,8 @@
     factor?: boolean
     /** The unit of a number typed without one into a field that has no value yet. */
     unit?: string
+    /** What an unset value comes to (1.3em): a step goes on from there, not from nothing. */
+    start?: string | null
     /** What an empty field says. */
     placeholder?: string
     /** A length typed or stepped to, as text (2.5cm), or '' to take it from above. */
@@ -30,6 +32,7 @@
     label,
     factor = false,
     unit = 'pt',
+    start = null,
     placeholder = '—',
     invalid = false,
     disabled = false,
@@ -72,7 +75,7 @@
   }
   function nudge(direction: 1 | -1): void {
     draft = null
-    const p = parsed ?? (factor ? { n: 1, unit: '' } : { n: 0, unit })
+    const p = parsed ?? parts(start) ?? (factor ? { n: 1, unit: '' } : { n: 0, unit })
     const step = factor ? 0.05 : (STEP[p.unit] ?? 1)
     const n = Math.max(0, Math.round((p.n + direction * step) / step) * step)
     oncommit(`${Number(n.toFixed(3))}${p.unit}`)

@@ -1,24 +1,9 @@
 /**
- * Values that belong together share a line of the template editor's properties: the size of the
- * type and its line spacing, the weight with italic and underline. A line takes the name of what it
- * holds; each value keeps its own name for screen readers and its tooltip, and a switch is an icon
- * (italic, underline). The letter case has a line of its own: its four samples need the room.
+ * Values that share a row of the template editor's column: the weight with italic and underline, as
+ * in a text editor's toolbar. The row has the name of the first; each value keeps its own name for
+ * screen readers and its tooltip.
  */
-export interface SharedLine {
-  props: readonly string[]
-  /** Not shared while one of these is there, which has a line of its own with the same values. */
-  unless?: readonly string[]
-  de: string
-  en: string
-}
-
-export const SHARED_LINES: readonly SharedLine[] = [
-  { props: ['paper', 'orientation'], de: 'Papierformat', en: 'Paper size' },
-  { props: ['size', 'line_height'], de: 'Größe', en: 'Size' },
-  { props: ['weight', 'italic', 'underline'], de: 'Schnitt', en: 'Weight' },
-  { props: ['label_weight', 'label_style'], de: 'Schnitt', en: 'Weight' },
-  { props: ['color', 'align'], de: 'Farbe', en: 'Colour' },
-]
+const TOGETHER: readonly (readonly string[])[] = [['weight', 'italic', 'underline']]
 
 /** A switch drawn as an icon, by the property it sets. */
 export const TOGGLE_ICONS: Readonly<Record<string, 'italic' | 'underline'>> = {
@@ -26,35 +11,19 @@ export const TOGGLE_ICONS: Readonly<Record<string, 'italic' | 'underline'>> = {
   underline: 'underline',
 }
 
-/** A field with an icon in front of it, standing for its name. */
-export const FIELD_ICONS: Readonly<Record<string, 'line-height'>> = {
-  line_height: 'line-height',
-}
-
-/** One line of the panel: one value with its name, or several that share it. */
-export interface PanelLine {
-  props: string[]
-  shared?: SharedLine
-}
-
 /**
- * The lines of a group, in the order of its values: a value that shares a line with another the
- * group shows too stands in that line, where the first of them would stand.
+ * The rows of a section, in the order of its values: a value that shares a row with another the
+ * section shows too stands in that row, where the first of them would stand.
  */
-export function panelLines(ids: readonly string[]): PanelLine[] {
-  const lines: PanelLine[] = []
+export function panelLines(ids: readonly string[]): string[][] {
+  const lines: string[][] = []
   const done = new Set<string>()
   for (const id of ids) {
     if (done.has(id)) continue
-    const shared = SHARED_LINES.find(
-      (l) =>
-        l.props.includes(id) &&
-        !l.unless?.some((p) => ids.includes(p)) &&
-        l.props.filter((p) => ids.includes(p)).length > 1,
-    )
-    const props = shared ? shared.props.filter((p) => ids.includes(p)) : [id]
-    props.forEach((p) => done.add(p))
-    lines.push(shared ? { props, shared } : { props })
+    const shared = TOGETHER.find((line) => line.includes(id))
+    const props = shared ? shared.filter((prop) => ids.includes(prop)) : [id]
+    props.forEach((prop) => done.add(prop))
+    lines.push(props)
   }
   return lines
 }

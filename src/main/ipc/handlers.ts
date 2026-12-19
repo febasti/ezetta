@@ -289,7 +289,7 @@ export function createHandlers({
         }
       },
       // The project as it is when a PDF is made is kept as a version.
-      preview: ({ profile, selection }) => exporter.preview(profile, selection),
+      preview: ({ profile, selection, sample }) => exporter.preview(profile, selection, sample),
       saveProfile: async ({ profile }) => {
         await exporter.saveProfile(profile)
         return {}

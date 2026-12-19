@@ -1,5 +1,9 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { bandLength } from '@core/export/measures'
+  import type { Band } from '@core/export/measures'
+  import { spotAt } from '@core/export/spots'
+  import type { Spot } from '@core/export/spots'
   import { i18n } from '../../i18n/i18n.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
@@ -10,7 +14,9 @@
   import type { PreviewZoom } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
   import Diagnostics from './Diagnostics.svelte'
+  import PageOverlay from './PageOverlay.svelte'
   import { exporting } from './export.svelte'
+  import { inspector } from './inspector.svelte'
   import { pageSrc, preview } from './preview.svelte'
   import {
     MAX_ZOOM,
@@ -32,6 +38,10 @@
    * zoom (the buttons, the menu, Cmd with + − 0, and a pinch or Cmd with the wheel at the pointer).
    * A document whose pages face each other can be shown as the open book. The pages are SVG, so they are sharp at every size; each has its size before it is loaded, so
    * the column keeps its length and a zoom keeps the place in view.
+   *
+   * Beside the design of a template the pages are where an element is chosen: what the pointer is
+   * on is named beside the paper and a click opens its values, and the distances of what is chosen
+   * are measured at their place and can be dragged (`PageOverlay.svelte`).
    */
 
   /** The width of a page in the sidebar, in pixels. */
@@ -46,19 +56,6 @@
   let currentY = $state(0)
   /** Where a click in the sidebar went: it stays the page in view until the desk is scrolled away (at the end of the column a page cannot come up to the top). */
   let jumped: { top: number; page: number; y: number } | null = null
-  /**
-   * The mark on the place the template editor led to, in pixels of the desk: a line across its page
-   * at the place's height (`left`, `top`, `width`) with a dot where the place begins (`dot`, from
-   * the line's left end). There for a moment.
-   */
-  let here = $state<{
-    left: number
-    top: number
-    width: number
-    dot: number
-    serial: number
-  } | null>(null)
-
   const ready = $derived(preview.status === 'ready' && preview.sizes.length > 0)
   /** What stopped the pages from being made; a warning alone stops nothing. */
   const failures = $derived(preview.diagnostics.filter((d) => d.severity === 'error').slice(0, 12))
@@ -68,13 +65,22 @@
   )
   const spreads = $derived(facing && ui.previewSpreads[exporting.half])
   const rows = $derived(spreadsOf(spreads ? preview.sizes.length : 0))
+  /** The pages are there to choose from: the design of a template whose elements are known. */
+  const designing = $derived(exporting.half === 'design' && preview.spots !== null)
+  /**
+   * The room kept at both sides of the paper for the lengths and the names beside it, where there
+   * is enough: a page that is fitted to the desk leaves it free.
+   */
+  const BESIDE = 148
+  const beside = $derived(designing && room.width >= 760 ? BESIDE : 0)
+  const fitted = $derived({ width: room.width - 2 * beside, height: room.height })
   const scale = $derived(
     scaleOf(
       ui.previewZoom,
       spreads
         ? preview.sizes.map((p) => ({ width: 2 * p.width, height: p.height }))
         : preview.sizes,
-      room,
+      fitted,
     ),
   )
   const drawn = $derived(
@@ -119,10 +125,13 @@
       : i18n.t('preview.position', { page: current + 1, count: preview.pages })
   })
 
+  /** The hand moved the pages, or a distance on them: the click at its end chooses nothing. */
+  let moved = false
   /** A press on the pages of a zoomed preview drags them about, as the hand of a viewer does. */
   let pan = $state<{ id: number; x: number; y: number; left: number; top: number } | null>(null)
   function onPanStart(event: PointerEvent): void {
-    if (!desk || !wide || event.button !== 0 || event.pointerType === 'touch') return
+    moved = false
+    if (grabbed || !desk || !wide || event.button !== 0 || event.pointerType === 'touch') return
     if (!(event.target instanceof Element) || !event.target.closest('.sheets')) return
     pan = {
       id: event.pointerId,
@@ -135,6 +144,7 @@
   }
   function onPanMove(event: PointerEvent): void {
     if (!desk || !pan || event.pointerId !== pan.id) return
+    moved = true
     desk.scrollLeft = pan.left - (event.clientX - pan.x)
     desk.scrollTop = pan.top - (event.clientY - pan.y)
   }
@@ -143,6 +153,113 @@
     if (desk.hasPointerCapture(event.pointerId)) desk.releasePointerCapture(event.pointerId)
     pan = null
   }
+
+  // ---- Choosing and measuring on the pages
+
+  /** What stands under the pointer, as a point on its page. */
+  function under(event: MouseEvent): Spot | null {
+    const paper = event.target instanceof Element ? event.target.closest('[data-paper]') : null
+    if (!(paper instanceof HTMLElement) || !preview.spots) return null
+    const at = paper.getBoundingClientRect()
+    const px = PX_PER_PT * scale
+    const x = (event.clientX - at.left) / px
+    const y = (event.clientY - at.top) / px
+    return spotAt(preview.spots, Number(paper.dataset['paper']), x, y)
+  }
+  const onMeasure = (event: Event): boolean =>
+    event.target instanceof Element && event.target.closest('[data-measure]') !== null
+  function onPoint(event: PointerEvent): void {
+    if (!designing || pan || grabbed) return
+    if (onMeasure(event)) return
+    const spot = under(event)
+    if (inspector.hot) inspector.point(null)
+    const same =
+      spot !== null &&
+      inspector.spot?.order === spot.order &&
+      inspector.spot.page === spot.page &&
+      inspector.spot.key === spot.key
+    const next = same ? null : spot
+    if (inspector.hover !== next) inspector.hover = next
+  }
+  function onPointerAway(): void {
+    if (grabbed) return
+    inspector.hover = null
+    inspector.point(null)
+  }
+  function onChoose(event: MouseEvent): void {
+    if (!designing || onMeasure(event)) return
+    if (moved) {
+      moved = false
+      return
+    }
+    const spot = under(event)
+    if (spot) inspector.choose(spot.key, spot)
+  }
+
+  /** A distance in hand: where it was taken, how long it was, and which way makes it longer. */
+  let grabbed = $state.raw<{
+    element: string
+    prop: string
+    axis: 'x' | 'y'
+    sign: number
+    from: number
+    x: number
+    y: number
+  } | null>(null)
+  function onGrab(event: PointerEvent, element: string, prop: string, band: Band): void {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    inspector.point({ element, prop, key: element })
+    inspector.dragging = true
+    moved = true
+    grabbed = {
+      ...{ element, prop, axis: band.axis, sign: band.sign },
+      ...{ from: bandLength(band), x: event.clientX, y: event.clientY },
+    }
+  }
+  function onDrag(event: PointerEvent): void {
+    if (!grabbed) return
+    const by = grabbed.axis === 'y' ? event.clientY - grabbed.y : event.clientX - grabbed.x
+    const points = (by / (PX_PER_PT * scale)) * grabbed.sign
+    const value = inspector.draggedTo(grabbed.element, grabbed.prop, grabbed.from, points)
+    if (value) exporting.drag(grabbed.element, grabbed.prop, value)
+  }
+  function onDrop(): void {
+    if (!grabbed) return
+    grabbed = null
+    inspector.dragging = false
+    exporting.drop()
+  }
+
+  /** Where the chosen thing stands on the desk, to keep it there while the pages change around it. */
+  function standsAt(): number | null {
+    const spot = inspector.spot
+    const p = spot ? pageElements()[spot.page - 1] : undefined
+    return spot && p && desk ? p.offsetTop + spot.y0 * PX_PER_PT * scale - desk.scrollTop : null
+  }
+  let stood: number | null = null
+  let ofPages: unknown = null
+  $effect.pre(() => {
+    if (preview.spots === ofPages) return
+    ofPages = preview.spots
+    untrack(() => {
+      if (!designing) return
+      // A distance in hand moves what it is about: the page stays, and the thing follows the hand.
+      const before = grabbed ? null : stood
+      void tick().then(() => {
+        const now = standsAt()
+        // Moved by a change above it, but not to another part of the document.
+        if (before !== null && now !== null && desk && Math.abs(now - before) < 900)
+          if (Math.abs(now - before) > 1) desk.scrollTop += now - before
+        inspector.arrived()
+      })
+    })
+  })
+  $effect(() => {
+    void [inspector.spot, scale]
+    untrack(() => (stood = standsAt()))
+  })
 
   /** The room on the desk: its inner size less the space around the pages. */
   function measure(): void {
@@ -157,7 +274,16 @@
   }
   $effect(() => {
     if (!desk) return
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(() => {
+      // Pages that fit the desk change their size with it: what was looked at stays in view.
+      const at = { ...preview.view }
+      const was = scale
+      measure()
+      void tick().then(() => {
+        if (ready && was !== scale && at.page + at.y > 1 && Number.isFinite(at.y))
+          goTo(at.page - 1, at.y)
+      })
+    })
     observer.observe(desk)
     measure()
     return () => observer.disconnect()
@@ -174,10 +300,11 @@
   }
 
   const pageElements = (): HTMLElement[] =>
-    desk ? Array.from(desk.querySelectorAll<HTMLElement>('img.page')) : []
+    desk ? Array.from(desk.querySelectorAll<HTMLElement>('.paper')) : []
 
   /** Which page the view's top is on, for the bar, the sidebar and the outline. */
   function track(): void {
+    stood = standsAt()
     const pages = pageElements()
     if (!desk || pages.length === 0) return
     if (jumped && Math.abs(desk.scrollTop - jumped.top) <= 2) {
@@ -315,51 +442,29 @@
     track()
   }
 
-  /** How long the mark on a place stays before it fades, and how long it fades, in milliseconds (as in the style). */
-  const MARK_MS = 1000
-  const MARK_FADE_MS = 300
-  /** The marks made so far: each has its number, so one's end does not take the next away. */
-  let marks = 0
   /**
-   * How far the line is from a place's point, in points down the page: under the baseline of what
-   * stands in a line, and just over the top of a block (how high a block is, the pages do not say).
+   * Brings a thing into view: the pages move only when it is not well in view already, to bring it
+   * into the upper part.
    */
-  const LINE_AT = { inline: 2.5, block: -1.5 }
-
-  /**
-   * Shows a place of an element (the template editor's arrows): the pages move only when the place
-   * is not well in view, to bring it into the upper part, and a line across the page with a dot at
-   * the place's start marks it for a moment.
-   */
-  function show(place: {
-    page: number
-    x: number
-    y: number
-    inline: boolean
-    marked: boolean
-  }): void {
-    const p = pageElements()[place.page - 1]
+  function show(spot: Spot): void {
+    const p = pageElements()[spot.page - 1]
     if (!desk || !p) return
     const px = PX_PER_PT * scale
-    const dot = Math.min(p.offsetWidth, Math.max(0, place.x * px))
-    const top = p.offsetTop + (place.y + (place.inline ? LINE_AT.inline : LINE_AT.block)) * px
+    const top = p.offsetTop + spot.y0 * px
     const down = top - desk.scrollTop
-    if (down < desk.clientHeight * 0.1 || down > desk.clientHeight * 0.7)
+    const end = down + Math.min((spot.y1 - spot.y0) * px, desk.clientHeight * 0.4)
+    if (spot.element === 'page') {
+      if (Math.abs(down) > p.offsetHeight * 0.5)
+        desk.scrollTop = Math.max(0, p.offsetTop - padding())
+    } else if (down < 60 || end > desk.clientHeight - 40)
       desk.scrollTop = Math.max(0, top - desk.clientHeight * 0.3)
-    // On a page wider than the desk, the place's start is brought into view.
-    const along = p.offsetLeft + dot - desk.scrollLeft
-    if (along < 24 || along > desk.clientWidth - 24)
-      desk.scrollLeft = Math.max(0, p.offsetLeft + dot - desk.clientWidth / 2)
-    // The place's page is the one in view, though the view's top may still be on the page before.
-    jumped = { top: desk.scrollTop, page: place.page - 1, y: place.y * px + 1 }
+    // On a page wider than the desk, the thing's start is brought into view.
+    const along = p.offsetLeft + spot.x0 * px - desk.scrollLeft
+    if (wide && (along < 24 || along > desk.clientWidth - 24))
+      desk.scrollLeft = Math.max(0, p.offsetLeft + spot.x0 * px - desk.clientWidth / 2)
+    // Its page is the one in view, though the view's top may still be on the page before.
+    jumped = { top: desk.scrollTop, page: spot.page - 1, y: spot.y0 * px + 1 }
     track()
-    if (!place.marked) return
-    marks += 1
-    const mine = marks
-    here = { left: p.offsetLeft, top, width: p.offsetWidth, dot, serial: mine }
-    window.setTimeout(() => {
-      if (here?.serial === mine) here = null
-    }, MARK_MS + MARK_FADE_MS)
   }
   // A wish of the template editor's: `serial` tells one from the next, and nothing else is watched.
   let shown = 0
@@ -367,7 +472,7 @@
     const target = preview.target
     if (!target || target.serial === shown || !ready) return
     shown = target.serial
-    untrack(() => show(target))
+    untrack(() => show(target.spot))
   })
   // Back from choosing a template, laid out otherwise, or beside the other half of the dialog: the
   // pages are where they were, or at the element that was chosen with it.
@@ -384,17 +489,11 @@
     void tick().then(() => {
       measure()
       void tick().then(() => {
-        if (shown !== before && preview.target) show(preview.target)
+        if (shown !== before && preview.target) show(preview.target.spot)
         else goTo(at.page - 1, Math.max(0, at.y))
       })
     })
   })
-  // The mark is in pixels of the pages as they were: at another size it is gone.
-  $effect(() => {
-    void scale
-    untrack(() => (here = null))
-  })
-
   /** In the sidebar's pages the arrow keys go to the page before or after. */
   function onThumbKey(event: KeyboardEvent, page: number): void {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
@@ -414,24 +513,45 @@
     }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window
+  onkeydown={onKeydown}
+  onpointermove={onDrag}
+  onpointerup={onDrop}
+  onpointercancel={onDrop}
+/>
 
 <!-- A page as a picture; null is the empty side of an open book, as wide as the page beside it. -->
-{#snippet sheet(page: number | null, beside: number)}
-  {@const size = drawn[page ?? beside]!}
+{#snippet sheet(page: number | null, other: number)}
+  {@const size = drawn[page ?? other]!}
   {#if page === null}
     <span class="nothing" style:width="{size.width}px"></span>
   {:else}
-    <img
-      class="page"
-      src={pageSrc(page + 1)}
-      alt={i18n.t('preview.pageLabel', { page: page + 1 })}
+    <div
+      class="paper"
+      data-paper={page + 1}
       style:width="{size.width}px"
       style:height="{size.height}px"
-      loading="lazy"
-      decoding="async"
-      draggable="false"
-    />
+    >
+      <img
+        class="page"
+        src={pageSrc(page + 1)}
+        alt={i18n.t('preview.pageLabel', { page: page + 1 })}
+        loading="lazy"
+        decoding="async"
+        draggable="false"
+      />
+      {#if designing}
+        <!-- Two pages that lie open have the room beside them at their outer edges. -->
+        {@const free = (room.width - (spreads ? 2 : 1) * size.width) / 2}
+        <PageOverlay
+          page={page + 1}
+          scale={PX_PER_PT * scale}
+          before={spreads && page % 2 === 0 ? 0 : free}
+          after={spreads && page % 2 === 1 ? 0 : free}
+          ongrab={onGrab}
+        />
+      {/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -448,6 +568,37 @@
       <span class="where">
         {position}
       </span>
+    {/if}
+    {#if exporting.half === 'design' && !exporting.isTypst}
+      <!-- The writer's own pages, or the sample that has one of everything. -->
+      <span class="which"
+        ><Segmented
+          size="sm"
+          label={i18n.t('templates.pages.label')}
+          value={preview.sample === null ? 'text' : 'sample'}
+          options={[
+            { value: 'text', label: i18n.t('templates.pages.text') },
+            { value: 'sample', label: i18n.t('templates.pages.sample') },
+          ]}
+          onchange={(value) => inspector.showSample(value === 'sample')}
+        /></span
+      >
+      {#if exporting.detail && !exporting.detail.builtin}
+        <IconButton
+          icon="undo"
+          size="sm"
+          label={i18n.t('templates.undo')}
+          disabled={!exporting.canUndo}
+          onclick={() => void exporting.undoValues()}
+        />
+        <IconButton
+          icon="redo"
+          size="sm"
+          label={i18n.t('templates.redo')}
+          disabled={!exporting.canRedo}
+          onclick={() => void exporting.redoValues()}
+        />
+      {/if}
     {/if}
     {#if facing}
       <span class="two"
@@ -564,18 +715,27 @@
     {/if}
 
     <!-- A region that scrolls is reached with Tab and scrolled with the keys; the pointer drags its pages. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <!-- Everything a click on the pages chooses is in the list of elements too, for the keys. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
     <div
       class="desk"
       class:wide
       class:panning={pan !== null}
+      class:designing
+      class:grabbed-y={grabbed?.axis === 'y'}
+      class:grabbed-x={grabbed?.axis === 'x'}
       use:scrollbar={{ horizontal: true }}
       bind:this={desk}
       onscroll={onScroll}
       onpointerdown={onPanStart}
-      onpointermove={onPanMove}
+      onpointermove={(event) => {
+        onPanMove(event)
+        onPoint(event)
+      }}
       onpointerup={onPanEnd}
       onpointercancel={onPanEnd}
+      onpointerleave={onPointerAway}
+      onclick={onChoose}
       role="region"
       aria-label={i18n.t('preview.thumbnails')}
       tabindex="0"
@@ -606,18 +766,6 @@
             {#each drawn as _, i (i)}{@render sheet(i, i)}{/each}
           {/if}
         </div>
-        {#if here}
-          {#key here.serial}
-            <span
-              class="here"
-              style:left="{here.left}px"
-              style:top="{here.top}px"
-              style:width="{here.width}px"
-            >
-              <span class="dot" style:left="{here.dot}px"></span>
-            </span>
-          {/key}
-        {/if}
       {:else}
         <p class="empty">{project.snapshot ? i18n.t('preview.loading') : ''}</p>
       {/if}
@@ -636,6 +784,11 @@
     container-type: inline-size;
   }
   /* Beside a template's values in the smallest window there is room for the zoom alone. */
+  @container (max-width: 560px) {
+    .where:has(~ .which) {
+      display: none;
+    }
+  }
   @container (max-width: 300px) {
     .two,
     .where {
@@ -653,8 +806,11 @@
     min-width: 0;
     padding: 0 calc(var(--sp-32) + var(--sp-16)) 0 var(--sp-12);
   }
+  .which {
+    flex: none;
+  }
   .where {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     color: var(--color-label-secondary);
@@ -778,14 +934,32 @@
     min-width: 100%;
     padding: var(--sp-4) var(--sp-24) var(--sp-16);
   }
+  /* Pages that take a while to be made again say so; ones made in a moment just change. */
   .sheets.dim {
     opacity: 0.6;
+    transition: opacity 200ms 900ms;
   }
-  .page {
-    display: block;
+  .paper {
+    position: relative;
     flex: none;
     background: var(--color-paper);
     box-shadow: var(--shadow-paper);
+  }
+  .page {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .desk.designing .paper {
+    cursor: default;
+  }
+  .desk.grabbed-y,
+  .desk.grabbed-y :global(*) {
+    cursor: ns-resize;
+  }
+  .desk.grabbed-x,
+  .desk.grabbed-x :global(*) {
+    cursor: ew-resize;
   }
   /* An open book: its two pages touch, and the fold lies in a light shade between them. */
   .spread {
@@ -811,33 +985,6 @@
   }
   .nothing {
     flex: none;
-  }
-  /* The mark on a place the template editor led to: a hairline across its page at the place's
-     height and a dot where the place begins. It stands for a second, then fades. */
-  .here {
-    position: absolute;
-    height: 1px;
-    background: var(--color-accent);
-    pointer-events: none;
-    animation: here 1.3s linear forwards;
-  }
-  .dot {
-    position: absolute;
-    top: 50%;
-    width: var(--sp-8);
-    height: var(--sp-8);
-    margin: calc(var(--sp-8) / -2) 0 0 calc(var(--sp-8) / -2);
-    border-radius: 50%;
-    background: var(--color-accent);
-  }
-  @keyframes here {
-    0%,
-    77% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-    }
   }
   .empty {
     margin: var(--sp-24);

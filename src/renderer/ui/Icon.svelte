@@ -1,4 +1,13 @@
 <script lang="ts" module>
+  import IconBooks from '@tabler/icons-svelte/icons/books'
+  import IconBoxMargin from '@tabler/icons-svelte/icons/box-margin'
+  import IconLayoutBottombar from '@tabler/icons-svelte/icons/layout-bottombar'
+  import IconArticle from '@tabler/icons-svelte/icons/article'
+  import IconLetterA from '@tabler/icons-svelte/icons/letter-a'
+  import IconLanguage from '@tabler/icons-svelte/icons/language'
+  import IconVocabulary from '@tabler/icons-svelte/icons/vocabulary'
+  import IconArrowUpRight from '@tabler/icons-svelte/icons/arrow-up-right'
+  import IconPointer from '@tabler/icons-svelte/icons/pointer'
   import IconAlignCenter from '@tabler/icons-svelte/icons/align-center'
   import IconAlignLeft from '@tabler/icons-svelte/icons/align-left'
   import IconAlignRight from '@tabler/icons-svelte/icons/align-right'
@@ -117,6 +126,16 @@
    * nowhere else. To add an icon, import it above and add it to this list.
    */
   const ICONS = {
+    books: IconBooks,
+    'box-margin': IconBoxMargin,
+    'layout-navbar': IconLayoutNavbar,
+    'layout-bottombar': IconLayoutBottombar,
+    article: IconArticle,
+    'letter-a': IconLetterA,
+    language: IconLanguage,
+    vocabulary: IconVocabulary,
+    'arrow-up-right': IconArrowUpRight,
+    pointer: IconPointer,
     toolbar: IconLayoutNavbar,
     keyboard: IconKeyboard,
     palette: IconPalette,

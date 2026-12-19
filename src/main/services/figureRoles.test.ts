@@ -4,9 +4,9 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { pageGeometry, withPage } from '@core/export/page'
 import type { PageGeometry } from '@core/export/page'
-import { PLACES_QUERY } from '@core/export/previewPages'
 import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
+import { SPOTS_INPUT } from '@core/export/spots'
 import { parseStyle } from '@core/export/style'
 import { ProjectSession } from '@core/project/session'
 import { createExporter, loadTemplates, spawnCompiler, spawnEvaluator } from './exporter'
@@ -137,7 +137,7 @@ async function project() {
 async function set(
   template: string,
   facing?: 'facing' | 'single',
-): Promise<{ marks: Mark[]; page: PageGeometry; fullPages: number[]; places: number }> {
+): Promise<{ marks: Mark[]; page: PageGeometry; fullPages: number[]; figures: number }> {
   const { root, session } = await project()
   const host = { session: () => session, root } as unknown as ProjectHost
   const exporter = createExporter({
@@ -157,7 +157,10 @@ async function set(
   // No warning: above all, the document settled.
   expect(await exporter.preview(profile)).toMatchObject({ ok: true, diagnostics: [] })
   const evaluate = async <T>(code: string): Promise<T> => {
-    const run = await spawnEvaluator(binary)(root, code, { fontPaths: [join(TEMPLATES, 'fonts')] })
+    const run = await spawnEvaluator(binary)(root, code, {
+      fontPaths: [join(TEMPLATES, 'fonts')],
+      inputs: [SPOTS_INPUT],
+    })
     expect(run.code).toBe(0)
     return JSON.parse(run.stdout) as T
   }
@@ -173,7 +176,11 @@ async function set(
     marks: await evaluate<Mark[]>(MARKS),
     page,
     fullPages: await evaluate<number[]>('query(<ezetta-full-page>).map(m => m.location().page())'),
-    places: (await evaluate<{ figure: unknown[] }>(PLACES_QUERY)).figure.length,
+    figures: (
+      await evaluate<string[]>(
+        'query(<ezetta-spot>).map(m => m.value).filter(m => m.s == "a").map(m => m.id)',
+      )
+    ).filter((id) => id === 'figure').length,
   }
 }
 
@@ -185,7 +192,7 @@ describe.skipIf(!installed)('figures with a role, with the real Typst compiler',
     'stand where the page’s sums put them in a book with notes in the margin, on both sides',
     { timeout: 60_000 },
     async () => {
-      const { marks, page, fullPages, places } = await set('tufte', 'facing')
+      const { marks, page, fullPages, figures } = await set('tufte', 'facing')
       const left = (m: Mark): boolean => m.page % 2 === 0
       const textLeft = (m: Mark): number => (left(m) ? page.outside + page.notes : page.inside)
       const sides = (found: Mark[]): boolean[] => [...new Set(found.map(left))].sort()
@@ -232,7 +239,7 @@ describe.skipIf(!installed)('figures with a role, with the real Typst compiler',
       expect(of(marks, 'text-width', 'standard')).toHaveLength(1)
       // The template editor counts every picture once, whatever its role: those with a mark (the
       // table and the listing are none) and the figure without a role.
-      expect(places).toBe(marks.length - 2 + 1)
+      expect(figures).toBe(marks.length - 2 + 1)
       // A figure without a role is not touched.
       expect(marks).toHaveLength(text.length + wide.length + edge.length + margin.length + 4)
     },

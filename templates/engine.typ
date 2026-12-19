@@ -33,6 +33,24 @@
   body
 }
 
+// Where the elements stand, for the template editor. Typst says where an element starts and nothing
+// more; a mark before it and one after it say where it ends as well, and how large its type is.
+// The marks are invisible and take no room (`main/services/spots.test.ts` holds the pages with and
+// without them against each other), and they are there only when the pages are made for the editor
+// (`--input ezetta-spots=on`). `core/export/spots.ts` reads them.
+// A start mark stands in the flow, never placed at the top: what is placed there can be counted as
+// standing on the page before.
+#let spots-on = sys.inputs.at("ezetta-spots", default: "") == "on"
+// No space stands before the label of a mark: it would be one in the line.
+#let spot(id, side, ..more) = if spots-on {
+  if side == "a" { context [#metadata((id: id, s: side, em: text.size.pt()) + more.named())<ezetta-spot>] }
+  else [#metadata((id: id, s: side) + more.named())<ezetta-spot>]
+}
+// Something that stands in a line, or a block between others: a mark before it and one after it.
+#let spot-run(id, body) = if spots-on { spot(id, "a"); body; spot(id, "z") } else { body }
+// What fills a block: its first corner and its last.
+#let spot-block(id, body) = if spots-on { spot(id, "a"); body; place(bottom + right, spot(id, "z")) } else { body }
+
 #let align-of(a) = if a == "center" { center } else if a == "right" { right } else { left }
 
 // A heading and the title page are not set as the text is: their lines are never stretched to the
@@ -125,7 +143,7 @@
       box(width: 100%, baseline: line - rise, grid(
         columns: (initial-width, 1fr),
         column-gutter: space,
-        pad(top: rise - cap-height, initial),
+        pad(top: rise - cap-height, { spot("initial", "a", w: initial-width.pt(), h: target.pt()); initial; spot("initial", "z") }),
         { head.join(); if tail.len() > 0 { linebreak(justify: par.justify) } },
       ))
       tail.join()
@@ -324,6 +342,7 @@
   )
   // The line spacing of the whole document: the template's option, which "Dokument einrichten" shows.
   show: spaced.with(meta.at("line_height", default: none))
+  show: it => if spots-on { show par: p => spot-run("body", p); it } else { it }
   // The initial of a chapter: the first paragraph after a chapter's heading begins with it (see
   // `initials` above). The width of the text is counted here, since a paragraph does not know it:
   // one column of the text, or the whole page in the front matter. A paragraph with a note in the
@@ -388,21 +407,24 @@
   if ls.marker_font != none { marker-args.insert("font", ls.marker_font) }
   if ls.marker_weight != none { marker-args.insert("weight", ls.marker_weight) }
   if ls.marker_color != none { marker-args.insert("fill", ls.marker_color) }
-  let marked(m) = if marker-args.len() == 0 { m } else { text(..marker-args, m) }
+  let marked(m) = {
+    let m = if marker-args.len() == 0 { m } else { text(..marker-args, m) }
+    if spots-on { context spot("marker", "a", w: measure(m).width.pt()); m; spot("marker", "z") } else { m }
+  }
   let enum-pattern = enum-patterns.at(ls.enum_format)
   set list(indent: level-indent, marker: if type(markers) == array { markers.map(marked) } else { marked(markers) }, body-indent: marker-gap, spacing: item-gap)
-  set enum(indent: level-indent, numbering: if marker-args.len() == 0 { enum-pattern } else { (..n) => marked(numbering(enum-pattern, ..n)) }, body-indent: marker-gap, spacing: item-gap)
+  set enum(indent: level-indent, numbering: if marker-args.len() == 0 and not spots-on { enum-pattern } else { (..n) => marked(numbering(enum-pattern, ..n)) }, body-indent: marker-gap, spacing: item-gap)
   show list: set text(fill: ls.color) if ls.color != none
   show enum: set text(fill: ls.color) if ls.color != none
   // The space before and after a list and its indent, for the outermost list only: a list inside a
   // list is part of it. A side that is not set keeps the paragraph spacing.
   let list-depth = state("ezetta-list-depth", 0)
-  let list-around(it) = if ls.above == none and ls.below == none and list-indent == level-indent { it } else {
+  let list-around(it) = if ls.above == none and ls.below == none and list-indent == level-indent { spot-run("list", it) } else {
     context if list-depth.get() > 0 { it } else {
       block(
         above: if ls.above != none { ls.above } else { par.spacing },
         below: if ls.below != none { ls.below } else { par.spacing },
-        pad(left: list-indent - level-indent, { list-depth.update(1); it; list-depth.update(0) }),
+        pad(left: list-indent - level-indent, { list-depth.update(1); spot-run("list", it); list-depth.update(0) }),
       )
     }
   }
@@ -423,9 +445,9 @@
   let terms-line(on) = if on { (paint: ts.border_color, thickness: ts.border_thickness) } else { none }
   let terms-inset(on) = if on { ts.border_gap } else { ts.padding }
   let terms-boxed = ts.border_top or ts.border_bottom or ts.border_left or ts.border_right or ts.fill != none or ts.padding != 0pt
-  show terms: it => if ts.above == none and ts.below == none and terms-indent == 0pt and not terms-boxed { it } else {
+  show terms: it => if ts.above == none and ts.below == none and terms-indent == 0pt and not terms-boxed { spot-run("terms", it) } else {
     context if list-depth.get() > 0 { it } else {
-      let items = { list-depth.update(1); it; list-depth.update(0) }
+      let items = { list-depth.update(1); spot-run("terms", it); list-depth.update(0) }
       block(
         above: if ts.above != none { ts.above } else { par.spacing },
         below: if ts.below != none { ts.below } else { par.spacing },
@@ -461,7 +483,7 @@
     if first == none or (first.term.has("children") and first.term.children.at(0, default: none) == term-mark) { it } else {
       let args = it.fields()
       let children = args.remove("children")
-      terms(..args, ..children.map(c => terms.item(term-mark + strong(delta: -300, text(..text-args(tn), c.term)), c.description)))
+      terms(..args, ..children.map(c => terms.item(term-mark + strong(delta: -300, text(..text-args(tn), spot-run("terms_term", c.term))), c.description)))
     }
   }
 
@@ -499,6 +521,9 @@
         set par(spacing: 0pt)
         show: unjustified
         set block(spacing: 0pt)
+        spot("heading_" + str(level), "a")
+        // Without a gap there is nothing to mark, and a mark would part the number from the title.
+        let number-gap = if c.number_gap == 0pt { h(c.number_gap) } else { spot-run("number_gap", h(c.number_gap)) }
         if c.line_above {
           rule("above")
           v(c.line_above_distance)
@@ -511,20 +536,20 @@
         let words = if numbered and it.level == 1 and hs.number_line {
           // A chapter's number on a line of its own over the title, in a look of its own.
           let n = style.heading_1_number
-          block(text(..text-args(n), cased(n.text_case, [#prefix#counter(heading).display(it.numbering)#suffix])))
+          block(text(..text-args(n), spot-run("heading_1_number", cased(n.text_case, [#prefix#counter(heading).display(it.numbering)#suffix]))))
           v(n.below)
           block(title)
         } else if numbered and c.number_style == "hanging" {
           // Lines after the first start under the title, not under the number.
           let num = [#prefix#counter(heading).display(it.numbering)#suffix]
-          context par(hanging-indent: measure(num).width + c.number_gap)[#num#h(c.number_gap)#title]
+          context par(hanging-indent: measure(num).width + c.number_gap)[#num#number-gap#title]
         } else {
           [
             #if numbered {
               prefix
               counter(heading).display(it.numbering)
               suffix
-              h(c.number_gap)
+              number-gap
             }
             #title
           ]
@@ -535,6 +560,7 @@
           v(c.line_below_distance)
           rule("below")
         }
+        place(bottom + right, spot("heading_" + str(level), "z"))
       }))
     }
     // Under a title block the first chapter follows it on its page, whatever starts a page after it.
@@ -561,6 +587,7 @@
     else if pn.page_style == "prefix" { [#if meta.lang == "de" [Seite] else [Page] #n] }
     else { n }
   }
+  let marked-label() = { let l = page-label(); if l != none { spot-run("page_number", l) } }
   // The last heading of a level that starts on this page or before it.
   let heading-before(level) = {
     let found = query(heading.where(level: level)).filter(h => h.location().page() <= here().page())
@@ -578,7 +605,7 @@
     if number == none { h.body } else { [#number #h.body] }
   }
   let slot(kind, c) = {
-    if kind == "page" { page-label() }
+    if kind == "page" { marked-label() }
     else if kind == "title" { meta.title }
     else if kind == "author" { meta.at("author", default: "") }
     else if kind in ("chapter", "chapter_number") { heading-label(heading-before(1), kind == "chapter_number") }
@@ -601,13 +628,14 @@
     if facing and c.mirror and calc.even(here().page()) { (l, r) = (r, l) }
     let cased = cased.with(c.text_case)
     set text(..text-args(c))
+    let name = if divider-side == "below" { "header" } else { "footer" }
     let row = grid(
       columns: (1fr, auto, 1fr),
       column-gutter: 1em,
       align: (left, center, right),
-      cased(slot(l, c)),
-      cased(slot(m, c)),
-      cased(slot(r, c)),
+      spot-run(name + "_left", cased(slot(l, c))),
+      spot-run(name + "_center", cased(slot(m, c))),
+      spot-run(name + "_right", cased(slot(r, c))),
     )
     let rule = ruled(100%, c.divider_color, c.divider_thickness, c.divider_style)
     if not c.divider { row }
@@ -633,13 +661,17 @@
   show math.equation: set text(fill: eq.color) if eq.color != none
   show math.equation.where(block: true): set block(above: eq.above) if eq.above != none
   show math.equation.where(block: true): set block(below: eq.below) if eq.below != none
+  show: it => if spots-on {
+    show math.equation.where(block: true): e => { context spot("equation", "a", h: measure(e).height.pt()); e; spot("equation", "z") }
+    it
+  } else { it }
   let code = style.code
   show raw: set text(..text-args(code))
   // Code in the text has the code block's font and size, and may have a colour and a ground of its
   // own: the ground follows the words over a line break, a little wider than they are.
   let inline-code = style.code_inline
   show raw.where(block: false): set text(fill: inline-code.color) if inline-code.color != none
-  show raw.where(block: false): it => if inline-code.fill == none { it } else { highlight(fill: inline-code.fill, extent: 0.12em, radius: 0.15em, it) }
+  show raw.where(block: false): it => spot-run("code_inline", if inline-code.fill == none { it } else { highlight(fill: inline-code.fill, extent: 0.12em, radius: 0.15em, it) })
   // A code block can be a box with a background and a border (all around, or a line above and one
   // below, which have no corners), and can have its lines numbered: the numbers in a column wide
   // enough for the last of them, in a lighter shade of the code's colour.
@@ -647,7 +679,14 @@
   let code-stroke = if code.box_border == "around" { code-line } else if code.box_border == "ends" { (top: code-line, bottom: code-line) } else { none }
   let code-radius = if code.box_border == "ends" { 0pt } else { code.radius }
   show raw.where(block: true): it => {
-    let numbered = if not code.line_numbers { it } else {
+    let numbered = if not code.line_numbers and not spots-on { it } else if not code.line_numbers {
+      show raw.line: line => {
+        spot("code_line", "a", n: line.number, of: line.count)
+        line.body
+        spot("code_line", "z", n: line.number)
+      }
+      it
+    } else {
       let width = calc.max(2, str(it.lines.len()).len()) * 0.62em
       show raw.line: line => {
         box(width: width, align(right, context {
@@ -655,7 +694,9 @@
           text(fill: if type(shade) == color { shade.transparentize(50%) } else { shade }, str(line.number))
         }))
         h(1em)
+        spot("code_line", "a", n: line.number, of: line.count)
         line.body
+        spot("code_line", "z", n: line.number)
       }
       it
     }
@@ -668,6 +709,7 @@
   // attribution) follows its last word or stands on a line of its own at the right. An epigraph is a
   // block quote with the label <epigraph>: set apart at the right, its source under it. A translation
   // (the label <translation>) is set with the block quote right before it: under it, or beside it.
+  show quote.where(block: false): it => spot-run("quote_inline", it)
   show quote.where(block: false): set text(..text-args(style.quote_inline))
   show quote.where(block: true): it => {
     let source = if type(it.attribution) == label { cite(it.attribution) } else { it.attribution }
@@ -684,13 +726,15 @@
           set align(left)
           set par(justify: false)
           set text(..text-args(e, italic: false))
+          spot("epigraph", "a")
           text(style: if e.italic { "italic" } else { "normal" }, it.body)
           if source != none {
             align(right, block(above: s.above, {
               set text(..text-args(s))
-              [— #source]
+              spot-run("epigraph_source", [— #source])
             }))
           }
+          place(bottom + right, spot("epigraph", "z"))
         }),
       ))
     } else {
@@ -723,10 +767,10 @@
         if translation == none {
           quoted(it, q)
         } else if tr.translation_position == "side" {
-          grid(columns: (1fr, 1fr), column-gutter: tr.column_gap, quoted(it, q), quoted(translation, tr))
+          grid(columns: (1fr, 1fr), column-gutter: tr.column_gap, quoted(it, q), spot-block("translation", quoted(translation, tr)))
         } else {
           quoted(it, q)
-          block(above: tr.above, quoted(translation, tr))
+          block(above: tr.above, spot-block("translation", quoted(translation, tr)))
         }
       }
       // Lines on any side, a background, and padding make the quote a box of its own. A side with a
@@ -753,7 +797,7 @@
               left: side-inset(q.border_left),
               right: side-inset(q.border_right),
             ),
-            content,
+            spot-block("quote", content),
           ),
         )
       } else {
@@ -761,7 +805,7 @@
           inset: (left: q.indent_left, right: q.indent_right),
           above: q.above,
           below: q.below,
-          content,
+          spot-block("quote", content),
         )
       }
     }
@@ -770,7 +814,7 @@
   // between two passages, set apart by space above and below, drawn as three asterisks, an asterism,
   // a short rule, a mark of the template's own, or nothing (space only).
   let dv = style.divider
-  show <divider>: _ => block(width: 100%, above: dv.above, below: dv.below, align(align-of(dv.align), mark-of(dv)))
+  show <divider>: _ => block(width: 100%, above: dv.above, below: dv.below, spot-block("divider", align(align-of(dv.align), mark-of(dv))))
   // Captions: above or below, with a mark after the number, aligned as the template says.
   let caption-mark(c) = if c.caption_separator == "period" { [. ] } else if c.caption_separator == "dash" { [ – ] } else if c.caption_separator == "space" { [ ] } else { [: ] }
   let caption-side(c) = if c.caption_position == "above" { top } else { bottom }
@@ -808,6 +852,7 @@
       text(..label-args(c), context it.counter.display(it.numbering))
       if it.body != [] { [ ]; it.body }
     } else if it.kind == image or it.kind == table or it.kind == raw { with-label(it, c) } else { it }
+    let caption = spot-run(if it.kind == table { "table_caption" } else if it.kind == raw { "code_caption" } else { "figure_caption" }, caption)
     spaced(c.line_height, if c.align != none { set align(align-of(c.align)); caption } else { caption })
   }
   // A caption may be limited to the width of what it belongs to. A width in percent is of the space there is.
@@ -869,7 +914,7 @@
   show box: not-apart
   show table: not-apart
   show image: it => context if in-line.get() { it } else {
-    align(image-align, if not framed { it } else {
+    align(image-align, spot-block("figure", if not framed { it } else {
       layout(area => {
         // A width in percent is of the space there is: the picture is measured in that, and the
         // frame made to fit it, for inside the frame the percentage would be of the frame.
@@ -886,7 +931,7 @@
           place(top + left, dx: distance, dy: distance, block(width: inner, { set align(left); it })),
         )
       })
-    })
+    }))
   }
   // The role of a figure: where it stands on the page. The export puts a figure whose sheet names a
   // role into a marker labelled <ezetta-placed> (the role, the part of a picture that stays where it
@@ -939,12 +984,12 @@
     let natural = measure(image(img.source))
     let shape = natural.width / natural.height
     let (w, h) = if shape > width / height { (height * shape, height) } else { (width, width / shape) }
-    block(width: width, height: height, clip: true, place(
+    block(width: width, height: height, clip: true, spot-block("figure", place(
       top + left,
       dx: -(w - width) * focus.at(0),
       dy: -(h - height) * focus.at(1),
       box(image(img.source, width: w, height: h)),
-    ))
+    )))
   }
   // A grid of figures. The export puts every one into the marker, with the role "standard" where
   // its sheet names none. Without a caption of the whole its cells are figures side by side, each
@@ -1111,13 +1156,13 @@
       })
     } else if role == "page-width" {
       // Without the border a template gives its pictures: along the paper's edges it is none.
-      let wide = to-paper-edges(block(spacing: 0pt, { role-mark(asked, role); not-apart(sized(img, width: 100%)) }))
+      let wide = to-paper-edges(block(spacing: 0pt, { role-mark(asked, role); spot-block("figure", not-apart(sized(img, width: 100%))) }))
       remade(fig, if notes-in-margin { marginalia.wideblock(wide) } else { wide }, ..kind, ..over-columns)
     } else if role == "margin" {
       let fields = fig.fields()
       for key in ("body", "placement", "scope", "gap") { let _ = fields.remove(key, default: none) }
       let name = fields.remove("label", default: none)
-      let note = marginalia.notefigure(picture(img, asked, role, width: 100%), alignment: "top", text-style: text-args(fn), ..fields, ..kind)
+      let note = marginalia.notefigure(spot-block("figure", picture(img, asked, role, width: 100%)), alignment: "top", text-style: text-args(fn), ..fields, ..kind)
       // Placed, so that it takes no line of its own: it stands beside the paragraph that follows.
       place([#note#name])
     } else if role == "own-page" {
@@ -1208,7 +1253,20 @@
   let instance-styles = border == "booktabs" or tb.header_bold or tb.header_fill != none or tb.stripe_fill != none
   show table: it => {
     let parted = it.children.any(c => c.func() == table.footer or subheading(c))
-    if not (instance-styles or parted) or it.at("label", default: none) == <wm-table> { return it }
+    if not (instance-styles or parted) or it.at("label", default: none) == <wm-table> {
+      if not spots-on { return it }
+      // Every cell says where it stands and which part of the table it is of.
+      let (head, subs, feet) = table-parts(it)
+      return {
+        show table.cell: c => {
+          let part = if c.y < head { "head" } else if c.y in subs { "sub" } else if c.y in feet { "foot" } else { "row" }
+          spot("cell", "a", p: part, x: c.x, y: c.y)
+          c
+          place(bottom + right, spot("cell", "z"))
+        }
+        spot-run("table", it)
+      }
+    }
     let (head, subs, feet) = table-parts(it)
     let fields = it.fields()
     let children = fields.remove("children")
@@ -1319,11 +1377,13 @@
   set footnote.entry(clearance: 0pt, gap: 0pt) if notes-in-margin
   show footnote.entry: it => if notes-in-margin { none } else if own-entry {
     let loc = it.note.location()
+    spot("footnote", "a")
     h(it.indent)
     link(loc, fn-entry(numbering(fn-format, ..counter(footnote).at(loc))))
     if not runs-in [ ]
     it.note.body
-  } else { it }
+    spot("footnote", "z")
+  } else { spot-run("footnote", it) }
   show footnote: it => if notes-in-margin {
     if own-entry {
       marginalia.note(
@@ -1331,10 +1391,10 @@
         numbering: (..i) => [#fn-entry(numbering(fn-format, ..i))#if not runs-in { h(0.3em) }],
         anchor-numbering: (..i) => fn-marker(numbering(fn-format, ..i)),
         text-style: text-args(fn),
-        in-note(it.body),
+        spot-run("footnote", in-note(it.body)),
       )
     } else {
-      marginalia.note(numbering: (..i) => super(numbering(fn-format, ..i)), text-style: text-args(fn), in-note(it.body))
+      marginalia.note(numbering: (..i) => super(numbering(fn-format, ..i)), text-style: text-args(fn), spot-run("footnote", in-note(it.body)))
     }
   } else if own-marker {
     // The marker links to its note, as Typst's own does.
@@ -1362,6 +1422,7 @@
     it
   }
   // A review PDF can show highlights: this is what they look like.
+  show highlight: it => spot-run("highlight", it)
   show highlight: set highlight(fill: style.highlight.fill)
   // A link to a place in the text (a cross-reference to a heading) is set as the references are,
   // a link to the web as the links are.
@@ -1371,7 +1432,7 @@
     let l = if type(it.dest) == label { style.references } else { style.link }
     set text(..text-args(l))
     let shown = if l.at("fill", default: none) != none { highlight(fill: l.fill, it) } else { it }
-    if l.at("underline", default: false) { underline(shown) } else { shown }
+    spot-run(if type(it.dest) == label { "references" } else if type(it.dest) == str { "link" } else { "other" }, if l.at("underline", default: false) { underline(shown) } else { shown })
   }
   // The citations as the app formatted them (see below), or none when the compiler cites. With
   // them the document has no bibliography of the compiler's, and a citation of a work that is
@@ -1425,10 +1486,10 @@
       if work.len() == 0 { cite-pieces(one.runs) } else [#link(work.first().location(), cite-pieces(one.runs))<ezetta-cite-link>]
     }
     // In a sentence, the author's name stands before it ("Kant" and the note, "Kant [1]").
-    cite-look({
+    spot-run("citations", cite-look({
       cite-pieces(one.lead)
       if one.note [#footnote(body)#label("ezetta-fn-" + str(one.unit))] else { body }
-    })
+    }))
   }
   // The list of works: its heading is one of the chapters', its entries have the template's type,
   // indent and space; a style that numbers its works has the numbers in a column of their own.
@@ -1447,7 +1508,7 @@
     let gap = bib.entry_spacing
     let hanging = if not w.hanging { 0pt } else if bib.hanging_indent != none { bib.hanging_indent } else { 1.5em }
     let entry(e, part: none) = [#cite-pieces(e.runs.filter(r => r.at("part", default: none) == part))]
-    let marked(e, body) = [#block(width: 100%, body)#label("ezetta-work-" + e.key)]
+    let marked(e, body) = [#block(width: 100%, spot-block("work", body))#label("ezetta-work-" + e.key)]
     let listed(entries) = {
       set text(..text-args(bib))
       set par(first-line-indent: 0pt)
@@ -1466,11 +1527,11 @@
     // the next level, without a number, in the order the app gives them.
     let sections = cited.at("sections", default: none)
     if sections == none or "parts" not in it.value {
-      listed(w.entries)
+      spot-run("bibliography", listed(w.entries))
     } else {
       for section in sections {
         [#heading(level: 2, numbering: none, it.value.parts.at(section.list))<ezetta-works-part>]
-        listed(section.entries)
+        spot-run("bibliography", listed(section.entries))
       }
     }
   }
@@ -1489,8 +1550,8 @@
     let gap = s.entry_spacing
     spaced(s.line_height, context {
       let space = if gap != none { gap } else { par.spacing }
-      grid(columns: (auto, 1fr), column-gutter: 1.5em, row-gutter: space,
-        ..cited.shortForms.map(e => ([#e.short], [#block(width: 100%, cite-pieces(e.runs))#label("ezetta-work-" + e.key)])).flatten())
+      spot-run("list_of_short_forms", grid(columns: (auto, 1fr), column-gutter: 1.5em, row-gutter: space,
+        ..cited.shortForms.map(e => ([#e.short], [#block(width: 100%, cite-pieces(e.runs))#label("ezetta-work-" + e.key)])).flatten()))
     })
   }
   // A reference to a figure, a table or a formula is set as the references are; a citation is not.
@@ -1509,7 +1570,7 @@
           numbering("a", ..counter(figure.where(kind: "ezetta-part")).at(part.location()))
         })
         let shown = if r.fill != none { highlight(fill: r.fill, shown) } else { shown }
-        if r.underline { underline(shown) } else { shown }
+        spot-run("references", if r.underline { underline(shown) } else { shown })
       }
     }
     if it.element == none {
@@ -1518,7 +1579,7 @@
     let r = style.references
     set text(..text-args(r))
     let shown = if r.fill != none { highlight(fill: r.fill, it) } else { it }
-    if r.underline { underline(shown) } else { shown }
+    spot-run("references", if r.underline { underline(shown) } else { shown })
   }
 
   // Title page, contents, lists: the front matter has roman page numbers, the text starts at 1.
@@ -1528,7 +1589,7 @@
   // The authors one to a line, the affiliation under each name; or the names in one line and the
   // affiliations, each once, in a line under it. None where the document names no author.
   let authors-of(layout) = {
-    let place(name) = text(..text-args(style.title_page_affiliation, italic: false), name)
+    let place(name) = spot-run("title_page_affiliation", text(..text-args(style.title_page_affiliation, italic: false), name))
     if authors.len() == 0 { if author != "" { author } else { none } }
     else if layout == "row" {
       author
@@ -1578,24 +1639,24 @@
     // The parts in the order they are printed, each with where it stands (the top, the middle or
     // the bottom of the box) and the space above it, which is the distance to the part before it
     // in the same place: the first there has none.
-    let entry(c, body, plain, gap: none) = (zone: c.zone, gap: gap, body: align(align-of(c.align), body), plain: plain)
-    let words(c, content, gap: none) = {
-      let set-words = spaced(c.at("line_height", default: none), plain(c, content))
-      entry(c, set-words, set-words, gap: gap)
+    let entry(id, c, body, plain, gap: none) = (id: id, zone: c.zone, gap: gap, body: align(align-of(c.align), if id == "title_page_image" or id == "title_page_mark" { spot-run(id, body) } else { body }), plain: plain)
+    let words(id, c, content, gap: none) = {
+      let set-words = spaced(c.at("line_height", default: none), spot-run(id, plain(c, content)))
+      entry(id, c, set-words, set-words, gap: gap)
     }
     let entries = ()
     // A picture (a seal, a logo): as wide as the template says, a share of the text's width.
     if meta.at("image", default: none) != none {
       let c = style.title_page_image
       // In a box: the rule that centres and frames the figures' pictures does not reach it.
-      entries.push(entry(c, box(image(meta.image, width: c.width)), none, gap: c.above))
+      entries.push(entry("title_page_image", c, box(image(meta.image, width: c.width)), none, gap: c.above))
     }
     if meta.at("head", default: ()).len() > 0 {
-      entries.push(words(style.title_page_head, meta.head.join(linebreak()), gap: style.title_page_head.above))
+      entries.push(words("title_page_head", style.title_page_head, meta.head.join(linebreak()), gap: style.title_page_head.above))
     }
     // The title, with a rule above or below it where the template has one.
     let tt = style.title_page_title
-    let title = words(tt, meta.title, gap: tt.above)
+    let title = words("title_page_title", tt, meta.title, gap: tt.above)
     if tt.line_above or tt.line_below {
       let rule(side) = block(ruled(tt.at("line_" + side + "_width"), tt.at("line_" + side + "_color"), tt.at("line_" + side + "_thickness"), tt.at("line_" + side + "_style")))
       title.body = align(align-of(tt.align), {
@@ -1607,28 +1668,28 @@
     }
     entries.push(title)
     if meta.at("subtitle", default: "") != "" {
-      entries.push(words(style.title_page_subtitle, meta.at("subtitle"), gap: style.title_page_subtitle.above))
+      entries.push(words("title_page_subtitle", style.title_page_subtitle, meta.at("subtitle"), gap: style.title_page_subtitle.above))
     }
     let mark = style.title_page_mark
     if mark.divider_mark != "space" {
-      entries.push(entry(mark, mark-of(mark), mark-of(mark), gap: mark.above))
+      entries.push(entry("title_page_mark", mark, mark-of(mark), mark-of(mark), gap: mark.above))
     }
     let names = authors-of(style.title_page_author.author_layout)
     if names != none {
-      entries.push(words(style.title_page_author, names, gap: style.title_page_author.above))
+      entries.push(words("title_page_author", style.title_page_author, names, gap: style.title_page_author.above))
     }
     let td = style.title_page_date
     // The mark says what kind of title the document has and the day as it is printed: it is not drawn.
     [#metadata((kind: "page", date: date-in(day, td.date_format, meta.lang))) <ezetta-title>]
-    entries.push(words(td, date-in(day, td.date_format, meta.lang), gap: td.above))
+    entries.push(words("title_page_date", td, date-in(day, td.date_format, meta.lang), gap: td.above))
     if meta.at("version", default: "") != "" {
       // The version under the date, in the date's look unless it has its own.
       let look = text-args(td) + text-args(style.title_page_version, italic: false)
       let version = text(..look, cased(td.text_case, [Version #meta.version]))
-      entries.push(entry(td, version, version))
+      entries.push(entry("title_page_version", td, spot-run("title_page_version", version), version))
     }
     if meta.at("foot", default: ()).len() > 0 {
-      entries.push(words(style.title_page_foot, meta.foot.join(linebreak()), gap: style.title_page_foot.above))
+      entries.push(words("title_page_foot", style.title_page_foot, meta.foot.join(linebreak()), gap: style.title_page_foot.above))
     }
     // The lines of the box are drawn inside its edge, and the text keeps the padding from them.
     let weight = calc.max(0pt, fixed(tp.border_thickness, 0pt))
@@ -1657,6 +1718,7 @@
             if lead != 0pt { v(lead * share) }
             for (i, p) in mine.enumerate() {
               if i > 0 and p.gap != none { v(down(p.gap) * share) }
+              if spots-on { spot(p.id, "h", h: measure(width: width, p.body).height.pt()) }
               p.body
             }
           })
@@ -1686,6 +1748,8 @@
         calc.max(bottom-start - high(middle-part), top-end),
       )
       block(width: 100%, height: height + inset-top + inset-bottom, fill: tp.fill, breakable: false, {
+        spot("title_page", "a")
+        place(bottom + right, spot("title_page", "z"))
         // The mark says how much of the spaces there is, and whether the box had to grow: it is not drawn.
         [#metadata((share: share, grown: height > room.height + 0.5pt)) <ezetta-title-box>]
         if lined {
@@ -1716,17 +1780,17 @@
       // Chapters may be set in another weight than the rest of the entries.
       set outline.entry(fill: if toc.leader == "none" { none } else { repeat(gap: 0.15em)[.] })
       show outline.entry.where(level: 1): set text(weight: if toc.chapter_weight == none { toc.weight } else { toc.chapter_weight })
-      outline(..args)
+      spot-run("contents", outline(..args))
     }
     // A list of figures, of tables or of listings: its own text and title, and the leader of the contents unless it says another.
-    let list-of(c, title, kind) = {
+    let list-of(id, c, title, kind) = {
       set text(..text-args(c))
       set outline.entry(fill: if c.leader == "none" { none } else { repeat(gap: 0.15em)[.] })
-      outline(title: if c.list_title != none { c.list_title } else { title }, target: figure.where(kind: kind))
+      spot-run(id, outline(title: if c.list_title != none { c.list_title } else { title }, target: figure.where(kind: kind)))
     }
-    if meta.at("list_of_figures", default: false) { list-of(style.list_of_figures, if meta.lang == "de" { "Abbildungsverzeichnis" } else { "List of figures" }, image) }
-    if meta.at("list_of_tables", default: false) { list-of(style.list_of_tables, if meta.lang == "de" { "Tabellenverzeichnis" } else { "List of tables" }, table) }
-    if meta.at("list_of_listings", default: false) { list-of(style.list_of_listings, if meta.lang == "de" { "Listingverzeichnis" } else { "List of listings" }, raw) }
+    if meta.at("list_of_figures", default: false) { list-of("list_of_figures", style.list_of_figures, if meta.lang == "de" { "Abbildungsverzeichnis" } else { "List of figures" }, image) }
+    if meta.at("list_of_tables", default: false) { list-of("list_of_tables", style.list_of_tables, if meta.lang == "de" { "Tabellenverzeichnis" } else { "List of tables" }, table) }
+    if meta.at("list_of_listings", default: false) { list-of("list_of_listings", style.list_of_listings, if meta.lang == "de" { "Listingverzeichnis" } else { "List of listings" }, raw) }
   }
   // The Titelei's texts (dedication, abstract, preface, acknowledgements) come after the title page,
   // before the contents, and are counted with the front matter. Under a title block there is no
@@ -1763,20 +1827,20 @@
       [#metadata(none) <ezetta-title-head>]
       [#metadata((kind: "head", date: date-in(day, style.title_head_date.date_format, meta.lang))) <ezetta-title>]
       let lines = ()
-      lines.push((gap: none, body: align(align-of(style.title_head_title.align), plain(style.title_head_title, meta.title))))
+      lines.push((gap: none, body: align(align-of(style.title_head_title.align), spot-run("title_head_title", plain(style.title_head_title, meta.title)))))
       if meta.at("subtitle", default: "") != "" {
         let c = style.title_head_subtitle
-        lines.push((gap: c.above, body: align(align-of(c.align), plain(c, meta.at("subtitle")))))
+        lines.push((gap: c.above, body: align(align-of(c.align), spot-run("title_head_subtitle", plain(c, meta.at("subtitle"))))))
       }
       let ha = style.title_head_author
       let names = authors-of(ha.author_layout)
-      if names != none { lines.push((gap: ha.above, body: align(align-of(ha.align), plain(ha, names)))) }
+      if names != none { lines.push((gap: ha.above, body: align(align-of(ha.align), spot-run("title_head_author", plain(ha, names))))) }
       let hd = style.title_head_date
       let dated = {
         date-in(day, hd.date_format, meta.lang)
         if meta.at("version", default: "") != "" [ · Version #meta.version]
       }
-      lines.push((gap: hd.above, body: align(align-of(hd.align), plain(hd, dated))))
+      lines.push((gap: hd.above, body: align(align-of(hd.align), spot-run("title_head_date", plain(hd, dated)))))
       if "dedication" in parts {
         lines.push((gap: ha.above, body: align(align-of(ha.align), emph(parts.dedication))))
       }
@@ -1795,7 +1859,7 @@
         let label-args = (weight: ab.label_weight)
         if ab.label_style != "inherit" { label-args.insert("style", ab.label_style) }
         v(ab.above)
-        pad(left: ab.indent_left, right: ab.indent_right, {
+        pad(left: ab.indent_left, right: ab.indent_right, { spot("title_head_abstract", "a")
           set text(..text-args(ab))
           spaced(ab.line_height, if ab.label_line {
             block(below: 0.6em, text(..label-args, word))
@@ -1806,11 +1870,12 @@
             h(0.5em)
             parts.abstract
           })
+          place(bottom + right, spot("title_head_abstract", "z"))
         })
       }
     }
     // As wide as the text (all its columns where it reaches across them): a part's lines stand in that width.
-    let head = block(width: 100%, pad(top: th.above, block-of))
+    let head = block(width: 100%, pad(top: th.above, { spot("title_head", "a"); block-of; place(bottom + right, spot("title_head", "z")) }))
     if cols > 1 and th.span_columns { place(top, scope: "parent", float: true, clearance: th.below, head) } else {
       head
       v(th.below)
@@ -1829,6 +1894,16 @@
       parts.acknowledgements
     }
   } else { none }
+  // The page as it was counted out above, in points, which the distances on it are measured by.
+  let body = if not spots-on { body } else {
+    context [#metadata((
+      leading: par.leading.to-absolute().pt(), w: page-width.pt(), h: page-height.pt(), facing: facing, em: em-size.pt(),
+      top: margin-top.pt(), bottom: margin-bottom.pt(), inside: inside.pt(), outside: margin-outside.pt(),
+      has-notes: notes-in-margin, notes: notes-width.pt(), notes-gap: notes-gap.pt(),
+      cols: cols, col-gap: column-gap.pt(),
+    ))<ezetta-geometry>]
+    body
+  }
   let set-text = if title-head { opening + apart + with-initials(body, text-width) + closing } else { apart + with-initials(body, text-width) }
   // The text is set in columns (the front matter above stays in one).
   set columns(gutter: if cols > 1 { column-gap } else { style.page.column_gap })

@@ -51,6 +51,8 @@ export const OUTPUT_FILE = `${BUILD_DIR}/out.pdf`
  * in a folder of their own): temporary, made again on every refresh.
  */
 export const PREVIEW_DIR = `${BUILD_DIR}/preview`
+/** Where the next pages are made, before they take the place of those. */
+export const PREVIEW_NEXT_DIR = `${BUILD_DIR}/preview-next`
 export const previewPagePattern = (format: 'png' | 'svg'): string =>
   `${PREVIEW_DIR}/p-{p}.${format}`
 

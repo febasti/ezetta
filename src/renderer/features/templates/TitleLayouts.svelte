@@ -9,7 +9,7 @@
   import { i18n } from '../../i18n/i18n.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import Section from '../../ui/kit/Section.svelte'
-  import { pageBox, thicknessPx } from './schematics'
+  import { pageBox, thicknessPx } from './pageBox'
 
   /**
    * The layouts of the title page to start from, at the top of its panel: a small page for each,

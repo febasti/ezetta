@@ -1,25 +1,21 @@
 import type { z } from 'zod'
+import type { Spot, Spots } from '@core/export/spots'
 import type {
   diagnosticSchema,
   exportSelectionSchema,
   outlineEntrySchema,
   pageSizeSchema,
-  placeSchema,
   profileSchema,
 } from '@shared/export'
 import { call } from '../../lib/api'
-import { stepPlace } from './previewZoom'
 
 export type Diagnostic = z.infer<typeof diagnosticSchema>
 type Profile = z.infer<typeof profileSchema>
 type Selection = z.infer<typeof exportSelectionSchema>
 export type PageSize = z.infer<typeof pageSizeSchema>
 export type OutlineEntry = z.infer<typeof outlineEntrySchema>
-export type Place = z.infer<typeof placeSchema>
-/** Elements that are on the first page. */
-const FIRST_PAGE: ReadonlySet<string> = new Set(['title_page', 'title_head'])
-/** Elements every page of the text shows. */
-const ON_TEXT: ReadonlySet<string> = new Set(['body', 'page', 'header', 'footer', 'page_number'])
+/** The sample with every element in place of the text: its title on a page of its own, or above the text. */
+export type Sample = 'page' | 'head'
 
 /**
  * The pages of the export dialog's preview: the project as the profile being edited sets
@@ -33,16 +29,18 @@ class PreviewStore {
   sizes = $state.raw<PageSize[]>([])
   /** The headings the contents list, with the page they are on. */
   outline = $state.raw<OutlineEntry[]>([])
-  /** Where each element of the template stands on the pages; an element that was not counted has no entry. */
-  places = $state.raw<Record<string, Place[]>>({})
-  /** The place the template editor went to last: of which element, and which of its places (from 0). */
-  stop = $state.raw<{ element: string; index: number } | null>(null)
-  /** The place the pages are to show; `serial` changes with every wish, so the same place can be asked for again. */
-  target = $state.raw<(Place & { serial: number; marked: boolean }) | null>(null)
-  /** The top of what the pages show (page from 1, points down it), as the pane says it: where a first step starts from. */
+  /** Where every element of the template stands on the pages shown; null when that is not known. */
+  spots = $state.raw<Spots | null>(null)
+  /** The same of the text alone, as it was last shown: what the document has of each element. */
+  textSpots = $state.raw<Spots | null>(null)
+  /** What the pages show: the text (null), or the sample. */
+  sample = $state<Sample | null>(null)
+  /** What the pages that are there show, which follows `sample` when they are made. */
+  made = $state<Sample | null>(null)
+  /** The thing the pages are to bring into view; `serial` changes with every wish, so the same one can be asked for again. */
+  target = $state.raw<{ spot: Spot; serial: number } | null>(null)
+  /** The top of what the pages show (page from 1, points down it), as the pane says it. */
   view = { page: 1, y: 0 }
-  /** Changes with every refresh, so an image is not taken from the cache. */
-  stamp = $state('')
   diagnostics = $state.raw<Diagnostic[]>([])
   noCompiler = $state(false)
   /** A refresh is running (the pages shown may be of the text before). */
@@ -51,6 +49,8 @@ class PreviewStore {
   profile = $state.raw<Profile | null>(null)
   /** Only these sheets, when the dialog exports a selection. */
   selection = $state.raw<Selection | null>(null)
+  /** How long the pages took the last time, in milliseconds: a document that is set in a moment is set again at once. */
+  took = 0
 
   private running = 0
   /** The places asked for so far: the number of each wish, which no later one has again. */
@@ -60,10 +60,13 @@ class PreviewStore {
     const mine = ++this.running
     this.busy = true
     if (this.status === 'idle') this.status = 'loading'
+    const sample = this.sample
+    const started = performance.now()
     const result = await call(
       window.api.export.preview({
         ...(this.profile ? { profile: this.profile } : {}),
         ...(this.selection ? { selection: this.selection } : {}),
+        ...(sample ? { sample } : {}),
       }),
     )
     if (mine !== this.running) return // a newer refresh is on its way
@@ -73,14 +76,13 @@ class PreviewStore {
       return
     }
     if (result.ok) {
+      this.took = performance.now() - started
       this.pages = result.pages
       this.sizes = result.sizes
       this.outline = result.outline
-      this.places = result.places
-      // A place that is gone with the new pages is no place to go on from.
-      if (this.stop && this.stop.index >= (result.places[this.stop.element]?.length ?? 0))
-        this.stop = null
-      this.stamp = result.stamp
+      this.spots = result.spots
+      this.made = sample
+      if (sample === null) this.textSpots = result.spots
       this.diagnostics = result.diagnostics
       this.noCompiler = false
       this.status = 'ready'
@@ -101,49 +103,14 @@ class PreviewStore {
     this.status = 'error'
   }
 
-  /**
-   * Shows the next place of an element (1) or the one before (-1): from the place shown last of
-   * that element, else from where the pages are.
-   */
-  step(element: string, direction: 1 | -1): void {
-    const places = this.places[element] ?? []
-    const from = this.stop?.element === element ? this.stop.index : null
-    const index = stepPlace(places, from, direction, this.view)
-    const place = places[index]
-    if (!place) return
-    this.lead(element, index, place)
-  }
-
-  /**
-   * Shows an element that was chosen: the first place it stands at. What has no place of its own
-   * (the text, a header, the margins) is shown on the first page of the text, the title page on the
-   * first of all; nothing is marked there. The pages stay where they are for an element the
-   * document does not have.
-   */
-  showElement(element: string): void {
-    const first = this.places[element]?.[0]
-    if (first) return this.lead(element, 0, first)
-    if (this.places[element] !== undefined) return
-    const page = FIRST_PAGE.has(element)
-      ? 1
-      : ON_TEXT.has(element)
-        ? ((this.outline.find((entry) => entry.number) ?? this.outline[0])?.page ?? null)
-        : null
-    if (page === null) return
-    this.stop = null
+  /** Brings a thing on the pages into view. */
+  show(spot: Spot): void {
     this.wishes += 1
-    this.target = { page, x: 0, y: 0, inline: false, serial: this.wishes, marked: false }
-  }
-
-  private lead(element: string, index: number, place: Place): void {
-    this.stop = { element, index }
-    this.wishes += 1
-    this.target = { ...place, serial: this.wishes, marked: true }
+    this.target = { spot, serial: this.wishes }
   }
 
   private forgetPlaces(): void {
-    this.places = {}
-    this.stop = null
+    this.spots = null
     this.target = null
     this.view = { page: 1, y: 0 }
   }
@@ -157,12 +124,18 @@ class PreviewStore {
     this.sizes = []
     this.outline = []
     this.forgetPlaces()
+    this.textSpots = null
+    this.sample = null
+    this.made = null
     this.diagnostics = []
   }
 }
 
 export const preview = new PreviewStore()
 
-/** The picture of a page, counted from 1, as the project's image protocol serves it. */
+/**
+ * The picture of a page, counted from 1, as the project's image protocol serves it. Its address
+ * changes with the picture, so one that did not change is not loaded again.
+ */
 export const pageSrc = (n: number): string =>
-  `project-asset://project/_build/preview/p-${n}.svg?v=${preview.stamp}`
+  `project-asset://project/_build/preview/p-${n}.svg?v=${preview.sizes[n - 1]?.hash ?? ''}`

@@ -19,6 +19,7 @@ import {
   OUTPUT_FILE,
   MAIN_FILE,
   PREVIEW_DIR,
+  PREVIEW_NEXT_DIR,
   buildExport,
   previewPagePattern,
 } from '@core/export/build'
@@ -29,9 +30,13 @@ import {
   parsePages,
   svgPageSize,
 } from '@core/export/previewPages'
-import type { PageSize } from '@core/export/previewPages'
+import type { PageSize } from '@core/export/lengths'
 import { miniature } from '@core/export/miniature'
 import type { SampleLanguage } from '@core/export/miniature'
+import { sampleProfile, sampleProject } from '@core/export/sample'
+import type { SampleTitle } from '@core/export/sample'
+import { SPOTS_INPUT } from '@core/export/spots'
+import { ProjectSession } from '@core/project/session'
 import type { PreparedExport } from '@core/project/session'
 import { parseDiagnostics } from '@core/export/diagnostics'
 import type { Diagnostic } from '@core/export/diagnostics'
@@ -52,7 +57,7 @@ import { EMBEDDED_SMALL_CAPS, smallCapsOf } from '@core/export/fontFeatures'
 import type { SmallCaps } from '@core/export/fontFeatures'
 import type { FontFamily } from '@core/export/fonts'
 import { referenceStyleOf } from '@core/export/numbering'
-import { paperCm, withPage } from '@core/export/page'
+import { documentStyle, paperCm, withPage } from '@core/export/page'
 import {
   PLAIN_MAIN,
   TYPST_MAIN_FILE,
@@ -95,7 +100,7 @@ import type {
 } from '@shared/export'
 import { unwrap } from './projectHost'
 import type { ProjectHost } from './projectHost'
-import { writeFileAtomic } from './rootedFs'
+import { createRootedFs, renameRetrying, writeFileAtomic } from './rootedFs'
 
 /**
  * The export: the project's files are prepared by the core, the bundled Typst compiles
@@ -312,7 +317,10 @@ export interface EvalRun {
 export type Evaluator = (
   cwd: string,
   code: string,
-  options?: Pick<CompileOptions, 'signal' | 'fontPaths' | 'main'>,
+  options?: Pick<CompileOptions, 'signal' | 'fontPaths' | 'main'> & {
+    /** What the document reads as `sys.inputs`, each `key=value`. */
+    inputs?: readonly string[]
+  },
 ) => Promise<EvalRun>
 
 /** The resolution of PNG pages that do not ask for one of their own. */
@@ -496,6 +504,7 @@ export function spawnEvaluator(binary: string): Evaluator {
         '--root',
         cwd,
         ...fontArgs(options.fontPaths),
+        ...(options.inputs ?? []).flatMap((input) => ['--input', input]),
         '--diagnostic-format',
         'short',
         '--in',
@@ -607,7 +616,12 @@ export function createExporter(deps: ExporterDeps): {
   /** How the template of the saved profile numbers headings. */
   numbering(): Promise<ReferenceStyle & { page: { width: number; height: number } }>
   /** `profile` previews with the profile as it is being edited; without, the saved one. */
-  preview(profile?: ExportProfile, selection?: ExportSelection): Promise<ExportPreview>
+  preview(
+    profile?: ExportProfile,
+    selection?: ExportSelection,
+    /** The sample with every element, in place of the project: where its title stands. */
+    sample?: SampleTitle,
+  ): Promise<ExportPreview>
   /** Remembers the profile as the project's. */
   saveProfile(profile: ExportProfile): Promise<void>
   /**
@@ -624,7 +638,7 @@ export function createExporter(deps: ExporterDeps): {
     dialogTitle: string
     name: string
   }): Promise<TypstFolderResult>
-  /** Takes away the folders Typst templates were compiled in. */
+  /** Takes away the folders Typst templates and the sample were compiled in. */
   dispose(): Promise<void>
   run(request: {
     profile: ExportProfile
@@ -765,10 +779,29 @@ export function createExporter(deps: ExporterDeps): {
   let previewJob: AbortController | null = null
   let buildQueue: Promise<unknown> = Promise.resolve()
 
+  /** The folder the sample of the template editor is set in, by its language. */
+  const samples = new Map<SampleLanguage, string>()
+  async function sampleSession(
+    language: SampleLanguage,
+  ): Promise<{ session: ProjectSession; root: string }> {
+    let root = samples.get(language)
+    if (!root) {
+      root = await mkdtemp(join(tmpdir(), 'ezetta-sample-'))
+      for (const [path, content] of Object.entries(sampleProject(language))) {
+        await mkdir(dirname(join(root, path)), { recursive: true })
+        await writeFile(join(root, path), content)
+      }
+      samples.set(language, root)
+    }
+    const fs = createRootedFs(root, () => Promise.reject(new Error('nothing is deleted here')))
+    return { session: unwrap(await ProjectSession.open(fs)), root }
+  }
+
   async function makePreview(
     controller: AbortController,
     given: ExportProfile | undefined,
     selection: ExportSelection | undefined,
+    sample: SampleTitle | undefined,
   ): Promise<ExportPreview> {
     const superseded = (): ExportPreview => ({ ok: false, reason: 'superseded', diagnostics: [] })
     if (controller.signal.aborted) return superseded()
@@ -790,24 +823,40 @@ export function createExporter(deps: ExporterDeps): {
     const typst = isTypst(template)
       ? await prepareTypst(template, profile, session, root, selection)
       : null
+    // The sample of the template editor is a project of its own, in the language of this one.
+    const example =
+      sample && !typst
+        ? await sampleSession(session.snapshot().language.startsWith('de') ? 'de' : 'en')
+        : null
     if (!typst)
       unwrap(
-        await session.prepareExport(profile, template, prelude, {
-          write: true,
-          ...chosen,
-          ...(await citeprocFor(profile, session)),
-        }),
+        await (example?.session ?? session).prepareExport(
+          example
+            ? sampleProfile(
+                profile,
+                sample!,
+                template.info.options.map((o) => o.id),
+              )
+            : profile,
+          template,
+          prelude,
+          { write: true, ...(example ? {} : chosen), ...(await citeprocFor(profile, session)) },
+        ),
       )
     if (controller.signal.aborted) return superseded()
-    // The old pages go, so a document that got shorter does not keep its last pages.
-    await rm(join(root, PREVIEW_DIR), { recursive: true, force: true })
-    await mkdir(join(root, PREVIEW_DIR), { recursive: true })
+    // The new pages are made beside the old ones and take their place when they are all there, so a
+    // page that is being looked at is never gone meanwhile.
+    const made = join(root, PREVIEW_NEXT_DIR)
+    await rm(made, { recursive: true, force: true })
+    await mkdir(made, { recursive: true })
     const fontPaths = typst?.fontPaths ?? fontPathsOf(template)
-    // A Typst project is compiled in its own folder, and its pages go where the preview's always are.
-    const cwd = typst?.folder ?? root
+    // A Typst project and the sample are compiled in their own folder, and the pages go where the
+    // preview's always are.
+    const cwd = typst?.folder ?? example?.root ?? root
     const main = typst ? { main: TYPST_MAIN_FILE } : {}
     // The outline is asked for at the same time: it lays the document out again, on other cores.
-    // With it the places of the template's elements, which a Typst template does not have.
+    // With it where the template's elements stand, which a Typst template does not say: the
+    // engine's marks are for this question only, and not in the pages.
     const query = typst ? OUTLINE_QUERY : PAGES_QUERY
     const [run, listed] = await Promise.all([
       deps.compiler(cwd, {
@@ -816,13 +865,18 @@ export function createExporter(deps: ExporterDeps): {
         signal: controller.signal,
         fontPaths,
         ...main,
-        ...(typst ? { out: join(root, previewPagePattern('svg')) } : {}),
+        out: join(made, 'p-{p}.svg'),
       }),
-      deps.evaluate?.(cwd, query, { signal: controller.signal, fontPaths, ...main }),
+      deps.evaluate?.(cwd, query, {
+        signal: controller.signal,
+        fontPaths,
+        ...main,
+        ...(typst ? {} : { inputs: [SPOTS_INPUT] }),
+      }),
     ])
     if (controller.signal.aborted) return superseded()
     const diagnostics = typst ? wireTypst(run.output) : parseDiagnostics(run.output).map(wire)
-    const pages = (await readdir(join(root, PREVIEW_DIR)))
+    const pages = (await readdir(made))
       .map((f) => /^p-(\d+)\.svg$/.exec(f))
       .flatMap((m) => (m ? [Number(m[1])] : []))
       .sort((a, b) => a - b)
@@ -836,34 +890,31 @@ export function createExporter(deps: ExporterDeps): {
         })
       return { ok: false, reason: 'failed', diagnostics }
     }
-    const sizes = await Promise.all(
-      pages.map((n) => pageSize(join(root, PREVIEW_DIR, `p-${n}.svg`))),
-    )
+    const sizes = await Promise.all(pages.map((n) => pageOf(join(made, `p-${n}.svg`))))
+    await rm(join(root, PREVIEW_DIR), { recursive: true, force: true })
+    await renameRetrying(made, join(root, PREVIEW_DIR))
     const answer = listed && listed.code === 0 ? listed.stdout : ''
-    const { outline, places } = typst
-      ? { outline: parseOutline(answer, pages.length), places: {} }
-      : parsePages(answer, sizes)
-    return {
-      ok: true,
-      pages: pages.length,
-      sizes,
-      outline,
-      places,
-      stamp: String(Date.now()),
-      diagnostics,
-    }
+    const { outline, spots } = typst
+      ? { outline: parseOutline(answer, pages.length), spots: null }
+      : parsePages(
+          answer,
+          sizes,
+          documentStyle(
+            parseStyle(template.files.find((f) => f.path === 'style.toml')?.content ?? '').style,
+            profile,
+          ),
+        )
+    return { ok: true, pages: pages.length, sizes, outline, spots, diagnostics }
   }
 
-  /** A page's size from the start of its file; A4 when it cannot be read, so the column still has a length. */
-  async function pageSize(path: string): Promise<PageSize> {
-    const file = await open(path, 'r')
-    try {
-      const head = Buffer.alloc(1024)
-      const { bytesRead } = await file.read(head, 0, head.length, 0)
-      return svgPageSize(head.subarray(0, bytesRead).toString('utf8')) ?? A4
-    } finally {
-      await file.close()
-    }
+  /**
+   * A page's size from the start of its file (A4 when it cannot be read, so the column still has a
+   * length), and what tells its picture from another: a page that did not change is not loaded again.
+   */
+  async function pageOf(path: string): Promise<PageSize & { hash: string }> {
+    const file = await readFile(path)
+    const size = svgPageSize(file.subarray(0, 1024).toString('utf8')) ?? A4
+    return { ...size, hash: createHash('sha1').update(file).digest('hex').slice(0, 16) }
   }
 
   /** Thumbnails made so far, by what they were made from: a template that did not change is not compiled again. */
@@ -1053,11 +1104,11 @@ export function createExporter(deps: ExporterDeps): {
   }
 
   return {
-    preview(profile, selection) {
+    preview(profile, selection, sample) {
       previewJob?.abort()
       const controller = new AbortController()
       previewJob = controller
-      const result = buildQueue.then(() => makePreview(controller, profile, selection))
+      const result = buildQueue.then(() => makePreview(controller, profile, selection, sample))
       buildQueue = result.catch(() => undefined)
       return result
     },
@@ -1100,8 +1151,9 @@ export function createExporter(deps: ExporterDeps): {
     },
 
     async dispose() {
-      const folders = [...typstFolders.values()]
+      const folders = [...typstFolders.values(), ...samples.values()]
       typstFolders.clear()
+      samples.clear()
       for (const folder of folders)
         await rm(folder, { recursive: true, force: true }).catch(() => undefined)
     },

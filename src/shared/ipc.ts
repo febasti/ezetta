@@ -780,13 +780,18 @@ export const ipc = {
     /** Compiles the project with the saved profile into page images for the preview pane. A newer call supersedes one that is still running. */
     /** How the template of the saved profile numbers headings, for the cross-reference chips in the text. */
     numbering: defineInvoke('export:numbering', empty, headingNumberingSchema),
-    /** `profile` previews with the profile as it is being edited, not the saved one; `selection` only those sheets. */
+    /**
+     * `profile` previews with the profile as it is being edited, not the saved one; `selection`
+     * only those sheets; `sample` the sample with every element in place of the project, its title
+     * on a page of its own or above the text.
+     */
     preview: defineInvoke(
       'export:preview',
       z
         .object({
           profile: profileSchema.optional(),
           selection: exportSelectionSchema.optional(),
+          sample: z.enum(['page', 'head']).optional(),
         })
         .strict(),
       exportPreviewSchema,

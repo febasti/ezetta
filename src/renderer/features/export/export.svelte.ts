@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import { applyChanges, changesBetween, mergeSets, setValueForAll } from '@core/export/custom'
 import type { Sets, ValueChange } from '@core/export/custom'
-import { withPage } from '@core/export/page'
+import { documentStyle, withPage } from '@core/export/page'
 import { resolveStyle } from '@core/export/style'
 import { fontProblems } from '@core/export/fonts'
 import { TEMPLATE_STYLE } from '@core/export/styles'
@@ -20,6 +20,7 @@ import { confirmDialog, notify, promptDialog, setExportHalf, ui } from '../../li
 import type { ExportHalf } from '../../lib/ui.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import { preview } from './preview.svelte'
+import type { Sample } from './preview.svelte'
 import { project } from '../sidebar/project.svelte'
 import { headingNumbering } from './numbering.svelte'
 
@@ -50,11 +51,14 @@ export const FOLDER = '__folder'
 
 /** The colours of a template, which its elements name: an entry of their own after the elements. */
 export const PALETTE = 'palette'
-/** What the design shows before an element was chosen. */
-const FIRST_ELEMENT = 'body'
+/** The list of a template's elements, which the design opens with. */
+export const ALL = '__all'
 
 /** Pause after the last change before the pages are made again. */
 const REFRESH_PAUSE_MS = 600
+/** The same after a value of the template, for a document whose pages are made in a moment: a change is seen as it is made. */
+const QUICK_PAUSE_MS = 40
+const QUICK_MS = 1200
 
 /**
  * The one dialog for templates and export, in two halves over the same pages: the document (its
@@ -78,8 +82,8 @@ class ExportStore {
   half = $state<ExportHalf>('document')
   /** The templates are shown to choose from, in the place of the pages. */
   choosingTemplate = $state(false)
-  /** The panel of the design: an element's id, or one of `OPTIONS`, `MAIN`, `STARTER`, `FOLDER`. */
-  private panel = $state(FIRST_ELEMENT)
+  /** The panel of the design: an element's id, or one of `ALL`, `OPTIONS`, `MAIN`, `STARTER`, `FOLDER`. */
+  private panel = $state(ALL)
   /** The id of a property whose last value was refused, to mark it. */
   refused = $state<string | null>(null)
   /** The first page of each template as a picture (a data URL), by template id. */
@@ -133,6 +137,10 @@ class ExportStore {
   resolved = $derived(
     this.profile ? withPage(this.templateStyle, this.profile) : this.templateStyle,
   )
+  /** The style the pages are set in: that, with the document's own hyphenation. */
+  printed = $derived(
+    this.profile ? documentStyle(this.templateStyle, this.profile) : this.templateStyle,
+  )
   /** The template shown is a Typst template: it has a main file and no values. */
   isTypst = $derived(this.detail?.typst != null)
   /** What the template asks of its fonts that this machine's fonts do not have. */
@@ -146,7 +154,7 @@ class ExportStore {
   private panelFor(panel: string): string {
     const typst = panel === MAIN || panel === STARTER || panel === FOLDER
     if (this.isTypst) return typst ? panel : MAIN
-    return typst ? FIRST_ELEMENT : panel
+    return typst ? ALL : panel
   }
 
   /** What is shown, as one name: `EXPORT` for the document, `TEMPLATES`, or a panel of the design. */
@@ -170,6 +178,8 @@ class ExportStore {
     this.choosingTemplate = false
     this.half = half
     if (ui.exportHalf !== half) setExportHalf(half)
+    // The document's half shows the document.
+    if (half === 'document') this.showSample(null)
   }
 
   /** Opens the dialog on a panel: unsaved text is written first, so the export has what is on the screen. */
@@ -492,6 +502,64 @@ class ExportStore {
     }, pause)
   }
 
+  /** Shows the sample with every element in place of the text, or the text again (null). */
+  showSample(sample: Sample | null): void {
+    const next = this.isTypst ? null : sample
+    if (preview.sample === next) return
+    preview.sample = next
+    this.refreshPreview(0)
+  }
+
+  /** The values of the template as they were when a drag of one began. */
+  private dragged: { id: string; sets: Sets } | null = null
+  private following: Promise<void> | null = null
+
+  /**
+   * A value while it is dragged: shown at once, and written and set on the pages as fast as those
+   * are made. One change for the way back, however long the drag was.
+   */
+  drag(element: string, prop: string, value: string): void {
+    const detail = this.detail
+    if (!detail || detail.builtin) return
+    this.dragged ??= { id: detail.id, sets: detail.overrides }
+    const next = setValueForAll(detail.baseSets, detail.overrides, element, prop, value)
+    if (!next.ok) return
+    this.detail = { ...detail, overrides: next.sets }
+    this.following ??= this.follow()
+  }
+
+  /** Ends a drag: what it came to is one change, which can be taken back at once. */
+  drop(): void {
+    const before = this.dragged
+    this.dragged = null
+    const detail = this.detail
+    if (!before || detail?.id !== before.id) return
+    if (changesBetween(before.sets, detail.overrides).length === 0) return
+    this.remember({ id: before.id, overrides: before.sets })
+    clearTimeout(this.thumbTimer)
+    this.thumbTimer = setTimeout(() => void this.loadThumbnails(detail.id), REFRESH_PAUSE_MS)
+  }
+
+  /** Writes what a drag has come to and makes the pages of it, until it has come to rest. */
+  private async follow(): Promise<void> {
+    const id = this.detail!.id
+    let written = this.dragged?.sets ?? this.detail!.overrides
+    this.writes += 1
+    for (;;) {
+      const now = this.detail
+      if (now?.id !== id) break
+      const changes = changesBetween(written, now.overrides)
+      if (changes.length === 0) break
+      written = now.overrides
+      if (!(await call(window.api.templates.setMany({ id, changes })))) break
+      preview.profile = $state.snapshot(this.profile) as Profile
+      clearTimeout(this.timer)
+      await preview.refresh()
+    }
+    this.writes -= 1
+    this.following = null
+  }
+
   /** The pictures of the templates: all of them when the dialog opens, one again when its template changed. */
   async loadThumbnails(only?: string): Promise<void> {
     const language = i18n.locale
@@ -735,7 +803,8 @@ class ExportStore {
   /** What was written: taken once no other change is still on its way; the pages and the template's picture follow. */
   private written(id: string, overrides: Sets): void {
     if (this.writes === 0 && this.detail?.id === id) this.detail = { ...this.detail, overrides }
-    this.refreshPreview()
+    const quick = preview.took > 0 && preview.took < QUICK_MS
+    this.refreshPreview(quick ? QUICK_PAUSE_MS : REFRESH_PAUSE_MS)
     // The template's picture follows, after the same pause.
     clearTimeout(this.thumbTimer)
     this.thumbTimer = setTimeout(() => void this.loadThumbnails(id), REFRESH_PAUSE_MS)

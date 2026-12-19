@@ -97,8 +97,11 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['the zoom and the sidebar of the preview', /(Vorschau|preview)[^\n]*(vergrößerst|zoom)/],
   [
     'the places of an element in the preview',
-    /(wie oft es im Dokument vorkommt|how often it occurs in the document)[^\n]*(Pfeile|arrows)/,
+    /(Pfeile von Stelle zu Stelle|arrows lead from place to place)/,
   ],
+  ['choosing an element on the page', /(Klicke auf der Seite an|Click what you want to change)/],
+  ['distances dragged on the page', /(an ihnen ziehen|you can drag them)/],
+  ['the sample page of a template', /(Musterseite|Sample page)/],
   ['a template saved to a file and loaded', /„Als Datei speichern …“|"Save as file …"/],
   ['the layouts of the title page', /(unter „Aufbau“ zehn|ten ready layouts under "Layout")/],
   [

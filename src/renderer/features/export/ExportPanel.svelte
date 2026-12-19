@@ -18,6 +18,7 @@
   import DocumentField from './DocumentField.svelte'
   import Diagnostics from './Diagnostics.svelte'
   import { FOLDER, MAIN, exporting, TEMPLATES } from './export.svelte'
+  import { inspector } from './inspector.svelte'
   import { pageFields } from './pageFields'
 
   /**
@@ -367,7 +368,7 @@
                 {#each exporting.fontIssues as problem, index (index)}
                   {@render notice(
                     fontProblemText(problem),
-                    () => (exporting.elementId = problem.element),
+                    () => inspector.choose(problem.element),
                     elementById(problem.element)?.[lang] ?? problem.element,
                   )}
                 {/each}

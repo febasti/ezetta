@@ -7,10 +7,10 @@ import { cslLibrary } from '@core/bib/csl'
 import { citeDocument } from '@core/cite/document'
 import type { CiteRequest, Run } from '@core/cite/format'
 import { formatCitations } from '@core/cite/format'
-import { PLACES_QUERY } from '@core/export/previewPages'
 import { defaultProfile } from '@core/export/profile'
 import type { ExportProfile } from '@core/export/profile'
 import type { ExportSelection } from '@core/export/selection'
+import { SPOTS_INPUT } from '@core/export/spots'
 import { ProjectSession } from '@core/project/session'
 import { createExporter, loadTemplates, spawnCompiler, spawnEvaluator } from './exporter'
 import { findTypst } from './mathRenderer'
@@ -602,7 +602,7 @@ async function exported(
   profile: ExportProfile,
   style?: string,
   also?: { sheets: Record<string, string>; selection: ExportSelection },
-): Promise<{ diagnostics: unknown; evaluate: <T>(code: string) => Promise<T> }> {
+): Promise<{ diagnostics: unknown; evaluate: <T>(code: string, inputs?: string[]) => Promise<T> }> {
   dir = await mkdtemp(join(tmpdir(), 'ez-citeproc-'))
   const root = join(dir, 'Arbeit')
   await mkdir(join(root, 'content'), { recursive: true })
@@ -638,9 +638,10 @@ async function exported(
   expect(done).toMatchObject({ ok: true })
   return {
     diagnostics: done.diagnostics,
-    evaluate: async <T>(code: string): Promise<T> => {
+    evaluate: async <T>(code: string, inputs: string[] = []): Promise<T> => {
       const run = await spawnEvaluator(binary)(root, code, {
         fontPaths: [join(TEMPLATES, 'fonts')],
+        inputs,
       })
       expect(run.code).toBe(0)
       return JSON.parse(run.stdout) as T
@@ -722,8 +723,10 @@ describe.skipIf(!installed)('citations formatted by the app, with the real Typst
     expect(diagnostics).toEqual([])
     expect(await evaluate('query(footnote).len()')).toBe(1)
     // The template editor finds the citations and the list of works, as it finds the compiler's own.
-    const places = await evaluate<{ citations: unknown[]; bibliography: unknown[] }>(PLACES_QUERY)
-    expect([places.citations.length, places.bibliography.length]).toEqual([7, 1])
+    const marks = 'query(<ezetta-spot>).map(m => m.value).filter(m => m.s == "a").map(m => m.id)'
+    const spots = await evaluate<string[]>(marks, [SPOTS_INPUT])
+    const count = (id: string): number => spots.filter((spot) => spot === id).length
+    expect([count('citations'), count('bibliography')]).toEqual([7, 1])
   })
 
   it(

@@ -53,7 +53,7 @@ describe('exports and previews', () => {
       atWork += 1
       most = Math.max(most, atWork)
       await wait(options?.preview ? 5 : 120)
-      if (options?.preview) await writeFile(join(cwd, '_build', 'preview', 'p-1.svg'), SVG)
+      if (options?.preview) await writeFile(options.out!.replace('{p}', '1'), SVG)
       else await writeFile(join(cwd, OUTPUT_FILE), '%PDF-1.7\n1 0 obj << /Type /Page >> endobj\n')
       atWork -= 1
       order.push(`${kind} ends`)

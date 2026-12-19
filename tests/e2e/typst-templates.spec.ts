@@ -86,7 +86,7 @@ test('a Typst template is added from a folder, set up in its main file, and expo
 
     // It is the export's template now, and its main file is shown where a template of the app
     // has its elements: the template's own start, with the project's values and the text.
-    await expect(nav(page).getByRole('button', { name: 'Vorlage: Uni Vorlage' })).toBeVisible()
+    await expect(dialog(page).getByRole('button', { name: 'Vorlage: Uni Vorlage' })).toBeVisible()
     await expect(nav(page).getByRole('button', { name: /^Vorlage einrichten/ })).toHaveAttribute(
       'aria-current',
       'true',
@@ -168,14 +168,14 @@ test('the template stays the project’s after a restart, and a template of the 
   const { app, page } = await launchAt(sandbox)
   try {
     await openDialog(page)
-    await expect(nav(page).getByRole('button', { name: 'Vorlage: Uni Vorlage' })).toBeVisible()
+    await expect(dialog(page).getByRole('button', { name: 'Vorlage: Uni Vorlage' })).toBeVisible()
     await nav(page)
       .getByRole('button', { name: /^Vorlage einrichten/ })
       .click()
     await expect(mainField(page)).toContainText('title: meta.title,')
 
     // Another template: its elements are back, and the citation style is one of the app's again.
-    await nav(page)
+    await dialog(page)
       .getByRole('button', { name: /^Vorlage: / })
       .click()
     await dialog(page).getByRole('button', { name: 'Monographie', exact: true }).click()

@@ -164,8 +164,10 @@ export const exportRequestSchema = z
   })
   .strict()
 
-/** A page of the preview: its size in points. */
-export const pageSizeSchema = z.object({ width: z.number(), height: z.number() }).strict()
+/** A page of the preview: its size in points, and what its picture is told from another by. */
+export const pageSizeSchema = z
+  .object({ width: z.number(), height: z.number(), hash: z.string() })
+  .strict()
 
 /** A heading of the preview's pages, for its outline: where it stands, in points from the top of its page. */
 export const outlineEntrySchema = z
@@ -178,17 +180,61 @@ export const outlineEntrySchema = z
   })
   .strict()
 
-/** Where an element of the template stands on the preview's pages: the page and the point on it, in points. */
-export const placeSchema = z
-  .object({ page: z.number().int(), x: z.number(), y: z.number(), inline: z.boolean() })
+const boxShape = { x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() }
+const yes = z.literal(true).exactOptional()
+
+/** Where an element of the template stands on the preview's pages (`core/export/spots.ts`), in points. */
+export const spotSchema = z
+  .object({
+    element: z.string().max(40),
+    key: z.string().max(60),
+    page: z.number().int(),
+    ...boxShape,
+    em: z.number(),
+    order: z.number(),
+    more: yes,
+    inline: yes,
+    inner: yes,
+    row: yes,
+    slot: z.enum(['left', 'center', 'right']).exactOptional(),
+    empty: yes,
+    follows: yes,
+    led: yes,
+    cell: z.object(boxShape).strict().exactOptional(),
+  })
+  .strict()
+
+/** Every element where it stands, with the page as the engine counted it out. */
+export const spotsSchema = z
+  .object({
+    page: z
+      .object({
+        width: z.number(),
+        height: z.number(),
+        facing: z.boolean(),
+        em: z.number(),
+        top: z.number(),
+        bottom: z.number(),
+        inside: z.number(),
+        outside: z.number(),
+        hasNotes: z.boolean(),
+        notes: z.number(),
+        notesGap: z.number(),
+        columns: z.number(),
+        columnGap: z.number(),
+        leading: z.number(),
+        textFrom: z.number(),
+      })
+      .strict(),
+    list: z.array(spotSchema),
+  })
   .strict()
 
 /**
  * The preview: the pages of the project made as SVG images in the project's `_build/preview`
  * folder, served like the project's other images, with the size of each, the headings on them and
- * the places of the template's elements.
- * `stamp` changes with every refresh, so a page is not taken from the cache. `superseded`: a newer
- * refresh was asked for while this one ran.
+ * where the template's elements stand. `superseded`: a newer refresh was asked for while this one
+ * ran.
  */
 export const exportPreviewSchema = z.discriminatedUnion('ok', [
   z
@@ -197,9 +243,8 @@ export const exportPreviewSchema = z.discriminatedUnion('ok', [
       pages: z.number(),
       sizes: z.array(pageSizeSchema),
       outline: z.array(outlineEntrySchema),
-      /** By element of the template; an element that was not counted has no entry. */
-      places: z.record(z.string().max(40), z.array(placeSchema)),
-      stamp: z.string(),
+      /** None with a Typst template, which does not say where its elements are. */
+      spots: spotsSchema.nullable(),
       diagnostics: z.array(diagnosticSchema),
     })
     .strict(),
