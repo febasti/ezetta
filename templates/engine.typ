@@ -1146,8 +1146,6 @@
   }
   show <ezetta-placed>: it => placed(it.value)
   let tb = style.table
-  show table: set text(..text-args(tb))
-  show table: it => spaced(tb.line_height, it)
   // The rules of a table: between the rows (the usual), three (above, under the header, under the
   // last row), a grid, or none.
   let border = tb.border_style
@@ -1251,6 +1249,13 @@
     show table.cell.where(y: -1).or(..bold.map(y => table.cell.where(y: y))): set text(weight: "bold")
     show table.cell.where(y: -1).or(..italic.map(y => table.cell.where(y: y))): set text(style: "italic")
     [#table(..fields, stroke: strokes(calc.max(head, 1)), fill: fills, ..rows, ..closing, ..footers) <wm-table>]
+  }
+  // The type of a table. It comes after the rule above, so it is around a table and around the one
+  // made again in its place, which stands in that type already: a size in em set once more would
+  // count twice.
+  show table: it => if it.at("label", default: none) == <wm-table> { it } else {
+    set text(..text-args(tb))
+    spaced(tb.line_height, it)
   }
   // The number of a footnote: its format, how the marker in the text is set, the number in the
   // note, and its colour. Typst's own marker and entry stay where nothing differs from them.
