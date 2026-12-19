@@ -26,7 +26,13 @@ export interface WorkRow {
   /** How often it is cited. */
   count: number
   uses: Use[]
+  /** Its place among the works in the order the text first names them, from 0. */
+  first: number
 }
+
+/** The order of the works: by name, as the text first cites them, or the most cited first. */
+export const WORK_ORDERS = ['name', 'text', 'often'] as const
+export type WorkOrder = (typeof WORK_ORDERS)[number]
 
 export interface Literature {
   works: WorkRow[]
@@ -66,11 +72,12 @@ export function summarizeLiterature(
     for (const at of sheet.missing) missing.push({ path: sheet.path, at })
     for (const at of sheet.checks) checks.push({ path: sheet.path, at })
   }
-  const rows: WorkRow[] = [...byKey].map(([key, uses]) => ({
+  const rows: WorkRow[] = [...byKey].map(([key, uses], first) => ({
     key,
     entry: lookup(key) ?? null,
     count: uses.length,
     uses,
+    first,
   }))
   rows.sort((a, b) => {
     if (a.entry && !b.entry) return -1
@@ -82,16 +89,28 @@ export function summarizeLiterature(
   return { works: rows, missing, checks, total: rows.reduce((sum, row) => sum + row.count, 0) }
 }
 
+/** The works in another order than by name; those cited equally often stay by name. */
+export function orderWorks(works: readonly WorkRow[], order: WorkOrder): WorkRow[] {
+  if (order === 'text') return [...works].sort((a, b) => a.first - b.first)
+  if (order === 'often') return [...works].sort((a, b) => b.count - a.count)
+  return [...works]
+}
+
+/** Works by name, as `summarizeLiterature` has them: for those of the library that are not cited. */
+export const byName = (entries: readonly BibEntry[]): BibEntry[] =>
+  [...entries].sort((a, b) => collator.compare(sortKey(a), sortKey(b)))
+
 /**
  * The text around a place, in one line, for the list of uses: the surroundings of `at` in the
- * line it is in, cut to `width` characters on each side and with white space made single.
+ * line it is in, cut to `width` characters before and `after` behind it, and with white space made
+ * single.
  */
-export function contextAround(text: string, at: number, width = 48): string {
+export function contextAround(text: string, at: number, width = 48, after = width): string {
   const lineStart = text.lastIndexOf('\n', at - 1) + 1
   const newline = text.indexOf('\n', at)
   const lineEnd = newline < 0 ? text.length : newline
   const from = Math.max(lineStart, at - width)
-  const to = Math.min(lineEnd, at + width)
+  const to = Math.min(lineEnd, at + after)
   const window = text.slice(from, to).replace(/\s+/g, ' ').trim()
   return `${from > lineStart ? '…' : ''}${window}${to < lineEnd ? '…' : ''}`
 }

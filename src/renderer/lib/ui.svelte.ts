@@ -1,3 +1,5 @@
+import { WORK_ORDERS } from '@core/bib/literature'
+import type { WorkOrder } from '@core/bib/literature'
 import { i18n } from '../i18n/i18n.svelte'
 import type { MessageKey } from '../i18n/translate'
 import { EDITOR_MIN, fitColumns, SPLIT_PANE_MIN } from './layout'
@@ -127,7 +129,8 @@ export const ui = $state({
   rightSidebarWidth: clampWidth(stored('rightWidth', 300), 'right'),
   /** What the Literatur tab covers. */
   literatureScope: storedOf<Scope>('literatureScope', SCOPES, 'sheet'),
-  /** The tab of the right sidebar: the cited works, or the spelling and grammar issues. */
+  /** The order of the works in it. */
+  literatureOrder: storedOf<WorkOrder>('literatureOrder', WORK_ORDERS, 'name'),
   /** The scope of the Notizen tab: the open sheet, the selected group, or the project. */
   annotationScope: storedOf<Scope>('annotationScope', SCOPES, 'sheet'),
   /** What find and replace looks at: the open sheet, the selected group, or the project. */
@@ -329,6 +332,11 @@ export function setSearchList(listed: boolean): void {
 export function setAnnotationFilter(filter: AnnotationFilter): void {
   ui.annotationFilter = filter
   persist('annotationFilter', filter)
+}
+
+export function setLiteratureOrder(order: WorkOrder): void {
+  ui.literatureOrder = order
+  persist('literatureOrder', order)
 }
 
 export function setLiteratureScope(scope: 'sheet' | 'group' | 'project'): void {

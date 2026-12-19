@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BibEntry } from './bibtex'
-import { contextAround, lineOf, summarizeLiterature } from './literature'
+import { byName, contextAround, lineOf, orderWorks, summarizeLiterature } from './literature'
 
 const entry = (key: string, family: string, year: string, title = 'T'): BibEntry => ({
   key,
@@ -45,6 +45,21 @@ describe('summarizeLiterature', () => {
     },
   ]
   const result = summarizeLiterature(sheets, lookup)
+
+  it('orders the works as the text first cites them, or by how often it does', () => {
+    const keys = (order: 'name' | 'text' | 'often') =>
+      orderWorks(result.works, order).map((work) => work.key)
+    expect(keys('text')).toEqual(['smith2020', 'müller2019', 'adler2021', 'smith2018', 'unbekannt'])
+    expect(keys('often')[0]).toBe('smith2020')
+    expect(keys('often').slice(1, 4)).toEqual(['adler2021', 'müller2019', 'smith2018'])
+    expect(keys('name')).toEqual(result.works.map((work) => work.key))
+    expect(byName([...library.values()]).map((work) => work.key)).toEqual([
+      'adler2021',
+      'müller2019',
+      'smith2018',
+      'smith2020',
+    ])
+  })
 
   it('counts every work and sorts alphabetically: author, then year', () => {
     expect(result.works.map((w) => [w.key, w.count])).toEqual([
@@ -115,6 +130,10 @@ describe('summarizeLiterature', () => {
 })
 
 describe('contextAround', () => {
+  it('can show more before the place than behind it', () => {
+    expect(contextAround('Die Zahl der Arbeiten steigt und fällt.', 28, 8, 0)).toBe('…n steigt…')
+  })
+
   it('shows the line around a place, cut with dots', () => {
     const text = `Erste Zeile.\nDas zeigen mehrere Studien @smith2020[S. 14] und noch mehr Text danach.\nDritte.`
     const at = text.indexOf('@smith')

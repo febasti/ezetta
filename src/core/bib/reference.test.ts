@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readLibrary } from './library'
-import { referencePieces, referenceText } from './reference'
+import { referenceParts, referencePieces, referenceText } from './reference'
 
 const BIB = `
 @article{smith2020,
@@ -125,5 +125,48 @@ describe('a work that is cited by a short form', () => {
       'Plat. Rep. = Platon. (o. J.). Politeia.',
     ])
     expect(entries.map((entry) => entry.noEdition)).toEqual([true, true, true, undefined])
+  })
+})
+
+describe('referenceParts', () => {
+  const parts = (key: string, lib = library) => {
+    const { name, year, rest } = referenceParts(
+      lib.entries.find((e) => e.key === key)!,
+      'de',
+    )
+    return [name, year, rest.map((piece) => piece.text).join('')]
+  }
+
+  it('gives who and when apart from the rest', () => {
+    expect(parts('doe2019')).toEqual([
+      'Doe, J.',
+      '2019',
+      'Qualitative Methoden (2. Aufl.). Beispiel Verlag.',
+    ])
+    expect(parts('edited')).toEqual(['Weber, K. (Hrsg.)', '2017', 'Sammelband. Verlag.'])
+    expect(parts('who')).toEqual([
+      'World Health Organization',
+      'o. J.',
+      'Report on Health. https://who.int/report',
+    ])
+  })
+
+  it('has the title for a work that names no one, and does not say it twice', () => {
+    const lib = readLibrary(
+      '@book{anon, title = {Ohne Namen}, publisher = {Verlag}, year = {1900}}',
+    )
+    expect(parts('anon', lib)).toEqual(['Ohne Namen', '1900', 'Verlag.'])
+  })
+
+  it('has the short form for a work cited by one, and whose it is after it', () => {
+    const lib = readLibrary(
+      '@book{hdt, author = {Herodot}, shorthand = {Hdt.}}\n@book{en, author = {Aristoteles}, title = {Ethica Nicomachea}, shorthand = {Arist. EN}, publisher = {Clarendon Press}, year = {1894}}',
+    )
+    expect(parts('hdt', lib)).toEqual(['Hdt.', '', 'Herodot.'])
+    expect(parts('en', lib)).toEqual([
+      'Arist. EN',
+      '',
+      'Aristoteles. (1894). Ethica Nicomachea. Clarendon Press.',
+    ])
   })
 })

@@ -1,8 +1,8 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, openSheet } from './helpers'
+import { createSandbox, launch, launchAt, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -175,6 +175,26 @@ test('the Notizen tab says when there is nothing, and its tabs fit the narrowest
     }))
     expect(fits.rows).toBe(1)
     expect(fits.needed).toBeLessThanOrEqual(Math.ceil(fits.width))
+  } finally {
+    await app.close()
+  }
+})
+
+test('a comment of the open sheet is gone to exactly, in a file with Windows line endings too', async () => {
+  const file = join(sandbox.projectDir, 'content/methoden/design.typ')
+  await writeFile(file, '= Design\r\n\r\nEins.\r\n\r\nZwei.\r\n\r\nDrei /* hier */ Schluss.\r\n')
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    await page.getByRole('button', { name: 'Seitenleiste', exact: true }).click()
+    await page.getByRole('tab', { name: 'Notizen' }).click()
+    await page.getByRole('tabpanel').getByText('hier', { exact: true }).click()
+    await page.keyboard.type('X')
+    const at = /Drei (X\/\* hier|\/\* ?X ?hier)/
+    await expect.poll(() => readFile(file, 'utf8')).toMatch(at)
+    // And once something was typed, which counts the places anew.
+    await page.getByRole('tabpanel').getByText(/hier/).click()
+    await page.keyboard.type('Y')
+    await expect.poll(() => readFile(file, 'utf8')).toMatch(/Drei [X/* ]*Y[X/* ]*hier/)
   } finally {
     await app.close()
   }

@@ -1,4 +1,5 @@
 import type { ProofIssue } from '@core/proof/issues'
+import { citeHere } from './citations'
 import { applyIssue, recheck, showIssue } from './proofing'
 import { insertGridCommand } from './images'
 import { insertTableCommand } from './tables'
@@ -15,7 +16,7 @@ import type { SaveState } from '../../editor/autosave'
 import { call, errorText } from '../../lib/api'
 import { notify } from '../../lib/ui.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
-import { shownOffset } from '@core/lineEndings'
+import { shownOffset, shownText } from '@core/lineEndings'
 import { contentHash } from '@core/project/contentHash'
 import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
@@ -346,7 +347,7 @@ class EditorStore {
       if (this.saver.hasPending) return false
       const result = await window.api.project.readSheet({ path })
       if (!result.ok || this.path !== path || this.handle !== handle) return false
-      if (result.value.content.replace(/\r\n?/g, '\n') !== handle.getContent()) return false
+      if (shownText(result.value.content) !== handle.getContent()) return false
       at = shownOffset(result.value.content, cursor)
     }
     const view = handle.view
@@ -398,7 +399,8 @@ class EditorStore {
     this.orphaned = false
     this.saveFailure = null
     this.stopStats()
-    this.liveStats = analyzeSheet(content)
+    // Of the text as the editor has it, as after every keystroke: its places are counted in that.
+    this.liveStats = analyzeSheet(shownText(content))
   }
 
   /** A count of the sheet that is still due goes: it would count the text that was left. */
@@ -521,6 +523,18 @@ class EditorStore {
     // opens a popover moves the focus there itself, after this.
     this.handle.focus()
     runEditorCommand(this.handle.view, id)
+  }
+
+  /** Cites a work where the writer is writing: at the caret, also that of an open note or a cell. */
+  cite(key: string): void {
+    if (!this.handle) return
+    const view = this.handle.view
+    const note = noteEditorOf(view)
+    const cell = note ? null : editedCell(view)
+    const at = note ?? cell?.editor.view ?? view
+    if (cell) cell.editor.focus()
+    else at.focus()
+    if (!citeHere(at, key)) notify('info', i18n.t('literature.noPlace'))
   }
 
   /**
@@ -698,7 +712,7 @@ class EditorStore {
     this.base = { path, hash: contentHash(result.content) }
     this.initial = result.content
     this.handle?.setContent(result.content)
-    this.liveStats = analyzeSheet(result.content)
+    this.liveStats = analyzeSheet(shownText(result.content))
   }
 
   /** Keeps the text in the editor and writes it over the file on disk. */

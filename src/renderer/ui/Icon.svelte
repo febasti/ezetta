@@ -71,6 +71,7 @@
   import IconZoomIn from '@tabler/icons-svelte/icons/zoom-in'
   import IconZoomOut from '@tabler/icons-svelte/icons/zoom-out'
   import IconSearch from '@tabler/icons-svelte/icons/search'
+  import IconSort from '@tabler/icons-svelte/icons/sort-descending'
   import IconTypography from '@tabler/icons-svelte/icons/typography'
   import IconNotebook from '@tabler/icons-svelte/icons/notebook'
   import IconPencil from '@tabler/icons-svelte/icons/pencil'
@@ -153,6 +154,7 @@
     warning: IconAlertTriangle,
     'panel-left': IconLayoutSidebar,
     search: IconSearch,
+    sort: IconSort,
     check: IconCheck,
     archive: IconArchive,
     history: IconHistory,

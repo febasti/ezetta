@@ -12,3 +12,6 @@ export function shownOffset(text: string, at: number): number {
   for (let i = text.indexOf('\r\n'); i >= 0 && i < at; i = text.indexOf('\r\n', i + 2)) pairs += 1
   return Math.max(0, at - pairs)
 }
+
+/** A file's text as an editor shows it: every line ending is one character. */
+export const shownText = (text: string): string => text.replace(/\r\n?/g, '\n')

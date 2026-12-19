@@ -50,7 +50,9 @@
   /** Looking at one sheet with none open: there is nothing to look at yet. */
   const noSheet = $derived(ui.annotationScope === 'sheet' && editor.path === null)
 
-  const open = (path: string, at: number): void => void project.openSheet(path, at)
+  /** The open sheet's are counted in the editor's text, every other sheet's in its file. */
+  const open = (path: string, at: number): void =>
+    void project.openSheet(path, at, { shown: path === editor.path })
 </script>
 
 <div class="notes" role="tabpanel" aria-label={i18n.t('annotations.title')}>

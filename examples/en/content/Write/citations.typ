@@ -22,4 +22,4 @@ Many works keep the sources apart from the literature in the list at the end. Fo
 
 Two marks help when a citation is still missing or still has to be checked. Here one is missing: the number of theses per year is rising/*#cite-needed*/. And here a page number is not yet secured: @knuth1984[p. 97]/*#check: check page number*/. Both are intentional; the export counts them before saving and tells you what is still open.
 
-The literature tab in the right sidebar lists the works that occur in the sheet, the group or the project as full references with the number of citations, and the open marks with their places.
+The literature tab in the right sidebar lists the works that occur in the sheet, the group or the project, with the number of citations. A click on a work shows in which sheets and with which pages it is cited, and a page leads to its place. “Cite here” puts the work at the cursor. Coloured marks at the top show what is still open, and at the end of the project view stand the works you have not cited yet.

@@ -22,4 +22,4 @@ Viele Arbeiten trennen im Verzeichnis am Ende die Quellen von der Literatur. Daf
 
 Zwei Marken helfen, wenn der Beleg noch fehlt oder noch geprüft werden muss. Hier fehlt ein Beleg: Die Zahl der Abschlussarbeiten pro Jahr steigt/*#cite-needed*/. Und hier ist eine Seitenzahl noch nicht gesichert: @knuth1984[S. 97]/*#check: Seitenzahl prüfen*/. Beide sind Absicht; der Export zählt sie vor dem Speichern und sagt dir, was noch offen ist.
 
-Die Karte „Literatur“ in der rechten Seitenleiste listet die Werke, die im Blatt, in der Gruppe oder im Projekt vorkommen, als vollständige Angaben mit der Zahl der Belege, und die offenen Marken mit ihren Stellen.
+Die Karte „Literatur“ in der rechten Seitenleiste listet die Werke, die im Blatt, in der Gruppe oder im Projekt vorkommen, mit der Zahl der Belege. Ein Klick auf ein Werk zeigt, in welchen Blättern und mit welchen Seiten es belegt ist, und eine Seite führt zu ihrer Stelle. „Hier zitieren“ setzt das Werk an den Cursor. Farbige Marken zeigen oben, was noch offen ist, und am Ende der Projektansicht stehen die Werke, die du noch nicht zitiert hast.

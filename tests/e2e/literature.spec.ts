@@ -27,12 +27,18 @@ test.beforeEach(async () => {
 })
 test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
+/** A project of its own for a test, with the same library, in place of the one made before it. */
+async function again(files: Record<string, string>): Promise<Sandbox> {
+  await rm(sandbox.base, { recursive: true, force: true })
+  return createSandbox({ 'library.bib': BIB, ...files })
+}
+
 const toggle = (page: Page) =>
   page.locator('.toolbar').getByRole('button', { name: 'Seitenleiste', exact: true })
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Seitenleiste' })
 const scope = (page: Page, name: string) =>
   sidebar(page).getByRole('radiogroup', { name: 'Bereich' }).getByRole('radio', { name })
-/** The cited works, each a full reference with its count. */
+/** The cited works: who and when, how often, and the rest of the reference. */
 const works = (page: Page) => sidebar(page).locator('.works .work')
 
 async function open(path = 'einleitung/einleitung.typ') {
@@ -51,11 +57,11 @@ test('is hidden until asked for, and lists the works of the open sheet with coun
     await toggle(page).click()
     await expect(sidebar(page)).toBeVisible()
     await expect(scope(page, 'Blatt')).toBeChecked()
-    await expect(sidebar(page)).toContainText('Werke: 2 · Belege: 3')
+    await expect(sidebar(page)).toContainText('2 Werke, 3 Belege')
     // Alphabetical by author, each a full reference; the count is the number of citations.
     await expect(works(page)).toHaveText([
-      /Jones, M\., & Müller, J\. \(2019\)\. Ein Buch\.\s*1×/,
-      /Smith, J\. \(2020\)\. Eine Studie\.\s*2×/,
+      /Jones, M\., & Müller, J\.\s*2019\s*1\s*Ein Buch\./,
+      /Smith, J\.\s*2020\s*2\s*Eine Studie\./,
     ])
     await expect(works(page).last().locator('.count')).toHaveAttribute('title', '2-mal zitiert')
     // A book's title is in italics.
@@ -92,43 +98,150 @@ test('shows the group or the whole project, leaves out sheets that are not expor
     await scope(page, 'Projekt').check()
     // notizen is not exported: its two citations of adler2021 do not count, only the one in the caption.
     await expect(works(page)).toHaveText([
-      /A, B\., C, D\., & E, F\. \(2018\)\. Viele\.\s*1×/,
-      /Adler, A\. \(2021\)\. Zuerst\.\s*1×/,
-      /Jones, M\., & Müller, J\. \(2019\)\. Ein Buch\.\s*3×/,
-      /Smith, J\. \(2020\)\. Eine Studie\.\s*3×/,
-      /unbekannt.*1×/,
+      /A, B\., C, D\., & E, F\.\s*2018\s*1\s*Viele\./,
+      /Adler, A\.\s*2021\s*1\s*Zuerst\./,
+      /Jones, M\., & Müller, J\.\s*2019\s*3\s*Ein Buch\./,
+      /Smith, J\.\s*2020\s*3\s*Eine Studie\./,
     ])
-    await expect(sidebar(page)).toContainText('Werke: 5 · Belege: 9')
-    // The work that is not in the bibliography is marked, and comes last.
-    await expect(works(page).last().locator('.reference')).toHaveClass(/missing/)
-    await expect(works(page).last()).toContainText('Nicht in der Bibliografie')
+    await expect(sidebar(page)).toContainText('4 Werke, 8 Belege')
+    // A key the bibliography does not have is no work: it is something open, and leads to its place.
+    const unknown = sidebar(page).getByRole('button', { name: /Nicht in der Bibliografie/ })
+    await expect(unknown).toHaveAttribute('title', 'unbekannt')
     // Only the works of the open sheet carry the dot.
     await expect(sidebar(page).locator('.dot.here')).toHaveCount(2)
 
     // The group "methoden" has the sheets design and auswertung.
     await page.locator('[role=treeitem][data-path="methoden"]').click()
     await scope(page, 'Gruppe').check()
-    await expect(sidebar(page)).toContainText('Werke: 5 · Belege: 6')
-    await expect(works(page).nth(1)).toContainText('Adler, A. (2021)')
+    await expect(sidebar(page)).toContainText('4 Werke, 5 Belege')
+    await expect(works(page).nth(1)).toContainText('Adler, A.')
+    await unknown.click()
+    await expect(page.locator('.cm-content')).toContainText('Noch eine Note.')
   } finally {
     await app.close()
   }
 })
 
-test('a work is its reference only: nothing opens on a click, and the text can be selected', async () => {
+test('a work opens to the places it is cited at: by sheet, with the pages named there', async () => {
+  sandbox = await again({
+    'content/einleitung/einleitung.typ':
+      '= Einleitung\n\nErst @smith2020[S. 4], dann @smith2020[S. 12--14] und @smith2020[Kap. 3].\n\nOhne @smith2020 und @smith2020.\n',
+    'content/methoden/design.typ': '= Design\r\n\r\nHier\r\n\r\nauch @smith2020[S. 99].\r\n',
+  })
   const { app, page } = await open()
   try {
     await toggle(page).click()
     await scope(page, 'Projekt').check()
-    const jones = works(page).filter({ hasText: 'Jones, M.' })
-    await jones.click()
-    // No list of the places it is cited at, and nothing in the row is a button.
-    await expect(sidebar(page).locator('.works [aria-expanded]')).toHaveCount(0)
-    await expect(sidebar(page).locator('.works .uses')).toHaveCount(0)
-    await expect(sidebar(page).locator('.works').getByRole('button')).toHaveCount(0)
+    const smith = works(page).filter({ hasText: 'Smith, J.' })
+    // The reference itself is text that can be selected.
     expect(
-      await jones.locator('.reference').evaluate((el) => getComputedStyle(el).userSelect),
+      await smith.locator('.reference').evaluate((el) => getComputedStyle(el).userSelect),
     ).toBe('text')
+    await smith.getByRole('button', { name: /6-mal zitiert/ }).click()
+    // As in the index of a book: the word of the pages stands once; those without a page are one.
+    await expect(smith.locator('.places li')).toHaveText([
+      /Einleitung\s*S\. 4, 12–14, Kap\. 3, 2× ohne Stelle/,
+      /Design\s*S\. 99/,
+    ])
+    // A page leads to its place, also in a file with Windows line endings.
+    await smith.getByRole('button', { name: 'S. 99' }).click()
+    await expect(page.locator('.cm-content')).toContainText('auch')
+    await expect(smith.getByRole('button', { name: 'S. 99' })).toHaveClass(/last/)
+    await page.keyboard.type('X')
+    await expect
+      .poll(() => readFile(join(sandbox.projectDir, 'content/methoden/design.typ'), 'utf8'))
+      .toContain('auch X@smith2020[S. 99]')
+    // The places without a page are gone through one by one.
+    const bare = smith.getByRole('button', { name: '2× ohne Stelle' })
+    await bare.click()
+    await expect(page.locator('.cm-content')).toContainText('Ohne')
+    await bare.click()
+    await page.keyboard.type('Y')
+    await expect
+      .poll(() => readFile(join(sandbox.projectDir, 'content/einleitung/einleitung.typ'), 'utf8'))
+      .toContain('Ohne @smith2020 und Y@smith2020.')
+    // In the sheet's own list its name is not said.
+    await scope(page, 'Blatt').check()
+    await expect(smith.locator('.places li')).toHaveText([/^\s*S\. 4, 12–14, Kap\. 3/])
+    // One entry is open at a time, and a second press closes it.
+    await smith.locator('.head').click()
+    await expect(smith.locator('.places')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('cites a work where the writer is writing: in the text and in a note', async () => {
+  const { app, page } = await open()
+  const file = () => readFile(join(sandbox.projectDir, 'content/einleitung/einleitung.typ'), 'utf8')
+  try {
+    await toggle(page).click()
+    await works(page).filter({ hasText: 'Jones' }).locator('.head').click()
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(`${MOD}+End`)
+    await page.keyboard.type('Schluss')
+    await sidebar(page).getByRole('button', { name: 'Hier zitieren' }).click()
+    // The caret is behind the citation, and the writing goes on.
+    await page.keyboard.type('.')
+    await expect.poll(file).toContain('Schluss @jones2019.')
+
+    await page.locator('.toolbar').getByRole('button', { name: 'Fußnote' }).click()
+    // With the sidebar there is no room for the margin: the note is written in the list.
+    const note = page.getByRole('region', { name: 'Fußnoten' }).locator('.cm-content')
+    await expect(note).toBeFocused()
+    await page.keyboard.type('Vgl.')
+    await sidebar(page).getByRole('button', { name: 'Hier zitieren' }).click()
+    await expect.poll(file).toContain('#footnote[Vgl. @jones2019]')
+  } finally {
+    await app.close()
+  }
+})
+
+test('finds works, also those not cited yet, and puts them in another order', async () => {
+  const { app, page } = await open('methoden/design.typ')
+  try {
+    await toggle(page).click()
+    await scope(page, 'Projekt').check()
+    const names = () => works(page).locator('strong').allInnerTexts()
+    const order = async (name: string) => {
+      await sidebar(page).getByRole('button', { name: 'Reihenfolge' }).click()
+      await page.getByRole('menuitem', { name }).click()
+    }
+    await order('Wie im Text')
+    await expect
+      .poll(names)
+      .toEqual(['Smith, J.', 'Jones, M., & Müller, J.', 'A, B., C, D., & E, F.', 'Adler, A.'])
+    await order('Nach Häufigkeit')
+    expect((await names()).slice(0, 2)).toEqual(['Jones, M., & Müller, J.', 'Smith, J.'])
+    await order('Nach Namen')
+
+    await sidebar(page).getByRole('button', { name: 'Werk suchen' }).click()
+    const field = sidebar(page).getByRole('textbox', { name: 'Werk suchen' })
+    await expect(field).toBeFocused()
+    await page.keyboard.type('studie')
+    await expect.poll(names).toEqual(['Smith, J.'])
+    await field.fill('2021')
+    await expect.poll(names).toEqual(['Adler, A.'])
+    await field.fill('gibt es nicht')
+    await expect(sidebar(page)).toContainText('Kein Werk passt dazu.')
+    await page.keyboard.press('Escape')
+    await expect(field).toHaveCount(0)
+    await expect(works(page)).toHaveCount(4)
+
+    // A work that comes into the library and is cited nowhere stands at the end, folded.
+    await writeFile(
+      join(sandbox.projectDir, 'library.bib'),
+      `${BIB}@book{neu2024, author = {Neumann, Ida}, title = {Ungelesen}, year = {2024}}\n`,
+    )
+    const fold = sidebar(page).getByRole('button', { name: /Noch nicht zitiert/ })
+    await expect(fold).toContainText('1 Werk')
+    await expect(works(page)).toHaveCount(4)
+    await fold.click()
+    await expect(works(page).last()).toContainText('Neumann, I.')
+    await fold.click()
+    await sidebar(page).getByRole('button', { name: 'Werk suchen' }).click()
+    await page.keyboard.type('ungel')
+    await expect.poll(names).toEqual(['Neumann, I.'])
   } finally {
     await app.close()
   }
@@ -141,9 +254,22 @@ test('lists places that need a citation and citations to check, and follows what
     const openSection = sidebar(page).getByRole('region', { name: 'Offen' })
     await expect(openSection).toContainText('Beleg fehlt')
     await expect(openSection).toContainText('Zu prüfen')
-    await expect(openSection.locator('.count')).toHaveText(['1×', '1×'])
-    await openSection.getByRole('button', { name: /Beleg fehlt/ }).click()
+    // The only place of its kind is gone to at once.
+    await openSection.getByRole('button', { name: 'Beleg fehlt 1' }).click()
+    await expect(openSection.locator('.uses')).toHaveCount(0)
+    await page.keyboard.type(' sehr')
+    await expect
+      .poll(() => readFile(join(sandbox.projectDir, 'content/methoden/auswertung.typ'), 'utf8'))
+      .toContain('Die Zahl stimmt sehr/*#cite-needed*/')
+    // Two are listed, with the words before them.
+    await page.keyboard.press(`${MOD}+End`)
+    await page.keyboard.type(' Auch hier/*#cite-needed*/')
+    const missing = openSection.getByRole('button', { name: 'Beleg fehlt 2' })
+    await missing.click()
     await expect(openSection.locator('.uses [role=button]').first()).toContainText('Zeile 1')
+    await expect(openSection.locator('.uses [role=button]').last()).toContainText('Auch hier')
+    await missing.click()
+    await expect(openSection.locator('.uses')).toHaveCount(0)
 
     // Typing a citation changes the list after a moment.
     await expect(works(page)).toHaveCount(1)
@@ -152,7 +278,7 @@ test('lists places that need a citation and citations to check, and follows what
     await page.keyboard.type(' Ein @smith2020')
     await page.keyboard.type(' Ende')
     await expect(works(page)).toHaveCount(2)
-    await expect(sidebar(page)).toContainText('Werke: 2 · Belege: 2')
+    await expect(sidebar(page)).toContainText('2 Werke, 2 Belege')
   } finally {
     await app.close()
   }
@@ -163,10 +289,10 @@ test('an excluded sheet is listed when it is what is being looked at, and the bu
   try {
     await toggle(page).click()
     // The sheet itself, and the group it is in, are not exported: all of it is shown.
-    await expect(sidebar(page)).toContainText('Werke: 1 · Belege: 2')
+    await expect(sidebar(page)).toContainText('1 Werk, 2 Belege')
     await scope(page, 'Gruppe').check()
-    await expect(sidebar(page)).toContainText('Werke: 1 · Belege: 2')
-    await expect(works(page)).toHaveText([/Adler, A\. \(2021\)\. Zuerst\.\s*2×/])
+    await expect(sidebar(page)).toContainText('1 Werk, 2 Belege')
+    await expect(works(page)).toHaveText([/Adler, A\.\s*2021\s*2\s*Zuerst\./])
     await toggle(page).click()
     await expect(sidebar(page)).toHaveCount(0)
   } finally {
@@ -204,9 +330,9 @@ test('lists the works of a file in a list of sources under that list, as the PDF
     await expect(parts).toHaveCount(2)
     await expect(parts.first()).toHaveAccessibleName('Gedruckte Quellen')
     // The data is still the library's, the upper file's.
-    await expect(parts.first().locator('.work')).toHaveText([/Jones, M\., & Müller, J\. \(2019\)/])
+    await expect(parts.first().locator('.work')).toHaveText([/Jones, M\., & Müller, J\.\s*2019/])
     await expect(parts.last()).toHaveAccessibleName('Literatur')
-    await expect(parts.last().locator('.work')).toHaveText([/Smith, J\. \(2020\)/])
+    await expect(parts.last().locator('.work')).toHaveText([/Smith, J\.\s*2020/])
 
     // Back to the literature: one list again.
     await page.keyboard.press(`${MOD}+,`)

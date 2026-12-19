@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shownOffset } from './lineEndings'
+import { shownOffset, shownText } from './lineEndings'
 
 describe('shownOffset', () => {
   const file = 'Eins.\r\n\r\nZwei.\r\nDrei.'
@@ -23,5 +23,13 @@ describe('shownOffset', () => {
     // A carriage return alone is one character in the file and in the editor.
     expect(shownOffset('Eins.\rZwei.', 6)).toBe(6)
     expect(shownOffset('', 0)).toBe(0)
+  })
+})
+
+describe('shownText', () => {
+  it('has one character for every line ending, and agrees with the positions', () => {
+    const file = 'Eins.\r\n\r\nZwei.\r\nDrei.\n'
+    expect(shownText(file)).toBe('Eins.\n\nZwei.\nDrei.\n')
+    expect(shownText(file).indexOf('Drei')).toBe(shownOffset(file, file.indexOf('Drei')))
   })
 })

@@ -102,8 +102,50 @@ function edition(value: string, language: 'de' | 'en'): string {
   return `${n}${suffix} ${WORDS.en.edition}`
 }
 
+/**
+ * A reference in its parts, for a list whose entries begin with who and when: the names (or the
+ * short form the work is cited by, or the title of a work that names no one), the year (empty
+ * where there is none to say), and everything after them.
+ */
+export interface ReferenceParts {
+  name: string
+  year: string
+  rest: Piece[]
+}
+
+/** Plain pieces that meet are one, and no space stands at either end. */
+function tidy(pieces: readonly Piece[]): Piece[] {
+  const joined: Piece[] = []
+  for (const piece of pieces) {
+    const last = joined.at(-1)
+    if (last && !last.italic && !last.link && !piece.italic && !piece.link) last.text += piece.text
+    else joined.push({ ...piece })
+  }
+  const end = joined.at(-1)
+  if (end) end.text = end.text.replace(/\s+$/, '')
+  const start = joined[0]
+  if (start) start.text = start.text.replace(/^\s+/, '')
+  return joined.filter((piece) => piece.text !== '')
+}
+
+export function referenceParts(entry: BibEntry, languageTag: string): ReferenceParts {
+  const { lead, name, year, pieces } = compose(entry, languageTag)
+  // A work that is cited by a short form is found by it; whose it is belongs to what follows.
+  if (lead !== '') return { name: lead, year: '', rest: tidy(pieces.all) }
+  return { name, year, rest: tidy(pieces.after) }
+}
+
 /** The full reference of a work, in pieces (see `Piece`), in the language of the project. */
 export function referencePieces(entry: BibEntry, languageTag: string): Piece[] {
+  const { lead, pieces } = compose(entry, languageTag)
+  return tidy(lead === '' ? pieces.all : [{ text: `${lead} = ` }, ...pieces.all])
+}
+
+/** What both are made of: `after` is `all` without the name and the year it begins with. */
+function compose(
+  entry: BibEntry,
+  languageTag: string,
+): { lead: string; name: string; year: string; pieces: { all: Piece[]; after: Piece[] } } {
   const language: 'de' | 'en' = languageTag.startsWith('de') ? 'de' : 'en'
   const words = WORDS[language]
   const d = entry.details ?? {}
@@ -111,8 +153,7 @@ export function referencePieces(entry: BibEntry, languageTag: string): Piece[] {
   const plain = (text: string): void => void out.push({ text })
   const italic = (text: string): void => void out.push({ text, italic: true })
   // A work that is cited by a short form is found by it: "Hdt. = Herodot …".
-  const short = entry.shortForm === undefined ? '' : passageText(entry.shortForm, null)
-  if (short !== '') plain(`${short} = `)
+  const lead = entry.shortForm === undefined ? '' : passageText(entry.shortForm, null)
 
   const type = entry.type
   const isArticle = type === 'article' || (!!d.journal && !d.booktitle)
@@ -129,24 +170,31 @@ export function referencePieces(entry: BibEntry, languageTag: string): Piece[] {
   const year = entry.year ?? words.noYear
   const title = entry.title ?? entry.key
   let titleDone = false
+  let name = title
   if (entry.noEdition) {
     // A work that is cited by its short form alone, with no edition: whose it is and what it is
     // called. It has no year and no place of publication, and none is said to be missing.
-    if (entry.authors.length > 0)
-      plain(`${stop(names(entry.authors, inverted, entry.etAl, words.and))} `)
+    if (entry.authors.length > 0) {
+      name = names(entry.authors, inverted, entry.etAl, words.and)
+      plain(`${stop(name)} `)
+    }
     if (entry.title !== null || entry.authors.length === 0) italic(stop(title))
     titleDone = true
   } else if (entry.authors.length > 0) {
-    plain(`${stop(names(entry.authors, inverted, entry.etAl, words.and))} (${year}). `)
+    name = names(entry.authors, inverted, entry.etAl, words.and)
+    plain(`${stop(name)} (${year}). `)
   } else if (entry.editors.length > 0 && !isChapter) {
     const label = entry.editors.length > 1 ? words.eds : words.ed
-    plain(`${names(entry.editors, inverted, entry.etAl, words.and)} (${label}). (${year}). `)
+    name = `${names(entry.editors, inverted, entry.etAl, words.and)} (${label})`
+    plain(`${name}. (${year}). `)
   } else {
     if (titleItalic) italic(stop(title))
     else plain(stop(title))
     plain(` (${year}). `)
     titleDone = true
   }
+  // Up to here it is who and when; of a work without an edition the title is in it too.
+  const head = entry.noEdition && entry.authors.length > 0 ? 1 : out.length
 
   // What: the title, and for a book its edition, for a thesis what kind and where.
   if (!titleDone) {
@@ -207,16 +255,12 @@ export function referencePieces(entry: BibEntry, languageTag: string): Piece[] {
   const link = doi ?? d.url
   if (link) out.push({ text: link, link: true })
 
-  // Tidy: no space at the end, and adjacent plain pieces joined.
-  const joined: Piece[] = []
-  for (const piece of out) {
-    const last = joined.at(-1)
-    if (last && !last.italic && !last.link && !piece.italic && !piece.link) last.text += piece.text
-    else joined.push({ ...piece })
+  return {
+    lead,
+    name,
+    year: entry.noEdition ? '' : year,
+    pieces: { all: out, after: out.slice(head) },
   }
-  const end = joined.at(-1)
-  if (end) end.text = end.text.replace(/\s+$/, '')
-  return joined.filter((piece) => piece.text !== '')
 }
 
 /** The full reference as plain text (for copying, and for screen readers). */
