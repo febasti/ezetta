@@ -448,6 +448,7 @@ function buildTable(root: HTMLElement, table: TableView): HTMLTableElement {
       if (ruled.has(r + (span?.rowspan ?? 1))) cell.classList.add('rule-under')
       cell.dataset['row'] = String(r)
       cell.dataset['column'] = String(c)
+      if (c + (span?.colspan ?? 1) === row.length) cell.classList.add('last-column')
       const shown = el('div', 'cm-table-shown')
       cell.append(shown)
       if (!ctx.readOnly) {

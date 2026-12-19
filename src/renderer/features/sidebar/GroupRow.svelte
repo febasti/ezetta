@@ -173,7 +173,9 @@
     >
       <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
     </button>
-    <span class="folder"><FolderIcon icon={node.icon} color={node.color} size={16} /></span>
+    <span class="folder" class:selected
+      ><FolderIcon icon={node.icon} color={node.color} size={16} /></span
+    >
   {/snippet}
   {#snippet content()}
     {#if project.renaming === node.path}
@@ -218,9 +220,15 @@
   .chevron.invisible {
     visibility: hidden;
   }
+  /* The symbol stands back behind the name; the chosen group's is in the accent. One with a colour
+     of its own keeps it. */
   .folder {
     display: inline-flex;
     flex: none;
+    color: var(--color-label-tertiary);
+  }
+  .folder.selected {
+    color: var(--color-accent);
   }
   .name {
     flex: 1;

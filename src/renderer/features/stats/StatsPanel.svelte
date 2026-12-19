@@ -6,6 +6,7 @@
   import KeyValues from '../../ui/kit/KeyValues.svelte'
   import Meter from '../../ui/kit/Meter.svelte'
   import Section from '../../ui/kit/Section.svelte'
+  import StatusDot from '../../ui/kit/StatusDot.svelte'
   import { project } from '../sidebar/project.svelte'
   import { stats, WORDS_PER_MINUTE, WORDS_PER_PAGE } from './stats.svelte'
   import { scrollbar } from '../../ui/scrollbar'
@@ -31,6 +32,18 @@
   const STATUSES = ['draft', 'revised', 'final'] as const
 </script>
 
+<!-- The main fact of a section: the number large, its noun quiet beside it. -->
+{#snippet total(words: number)}
+  {@const text = i18n.t('stats.words', { count: num(words) })}
+  {@const at = text.indexOf(num(words)) + num(words).length}
+  <p class="big"><strong>{text.slice(0, at)}</strong>{text.slice(at)}</p>
+{/snippet}
+
+<!-- A count of something the text may not have at all: what is not there has no row. -->
+{#snippet some(label: string, count: number, detail?: string)}
+  {#if count > 0}<KeyValue {label} value={num(count)} {detail} />{/if}
+{/snippet}
+
 {#snippet extent(words: number, chars: number, spaces: number)}
   <KeyValue label={i18n.t('stats.reading')} value={minutes(words)} />
   <KeyValue label={i18n.t('stats.pagesLabel')} value={pages(words)} />
@@ -42,9 +55,13 @@
   <div class="body" use:scrollbar>
     <Section title={i18n.t('stats.sheet')}>
       {#if sheet}
-        <p class="big">{i18n.t('stats.words', { count: num(sheet.counts.words) })}</p>
+        {@render total(sheet.counts.words)}
         {#if sheet.node.goal}
-          <Meter value={share(sheet.counts.words, sheet.node.goal)} label={i18n.t('stats.goal')} />
+          <Meter
+            size="sm"
+            value={share(sheet.counts.words, sheet.node.goal)}
+            label={i18n.t('stats.goal')}
+          />
           <p class="note">
             {i18n.t('stats.ofGoal', {
               percent: num(Math.round((sheet.counts.words / sheet.node.goal) * 100)),
@@ -58,17 +75,17 @@
             sheet.counts.chars + sheet.counts.footnoteChars,
             sheet.counts.spaces,
           )}
-          <KeyValue label={i18n.t('stats.footnoteWords')} value={num(sheet.counts.footnoteWords)} />
-          <KeyValue label={i18n.t('stats.footnotes')} value={num(sheet.counts.footnotes)} />
-          <KeyValue label={i18n.t('stats.figures')} value={num(sheet.counts.figures)} />
-          <KeyValue label={i18n.t('stats.tables')} value={num(sheet.counts.tables)} />
-          <KeyValue
-            label={i18n.t('stats.citations')}
-            value={num(sheet.counts.citations)}
-            detail={sheet.counts.works > 0
+          {@render some(i18n.t('stats.footnoteWords'), sheet.counts.footnoteWords)}
+          {@render some(i18n.t('stats.footnotes'), sheet.counts.footnotes)}
+          {@render some(i18n.t('stats.figures'), sheet.counts.figures)}
+          {@render some(i18n.t('stats.tables'), sheet.counts.tables)}
+          {@render some(
+            i18n.t('stats.citations'),
+            sheet.counts.citations,
+            sheet.counts.works > 0
               ? i18n.t('stats.works', { count: num(sheet.counts.works) })
-              : undefined}
-          />
+              : undefined,
+          )}
         </KeyValues>
       {:else}
         <EmptyState icon="file" title={i18n.t('stats.noSheet')} />
@@ -78,11 +95,10 @@
     {#if group && project.selectedGroup !== ''}
       <!-- Its writing sheets count, as in the project: scrapsheets are no part of the text. -->
       {@const words = project.writingWords(group)}
-      {@const chars = project.writingSheets(group).reduce((sum, sheet) => sum + sheet.chars, 0)}
       <Section title={i18n.t('stats.group')}>
-        <p class="big">{i18n.t('stats.words', { count: num(words) })}</p>
+        {@render total(words)}
         {#if group.goal}
-          <Meter value={words / group.goal} label={i18n.t('stats.goal')} />
+          <Meter size="sm" value={words / group.goal} label={i18n.t('stats.goal')} />
           <p class="note">
             {i18n.t('stats.ofGoal', {
               percent: num(Math.round((words / group.goal) * 100)),
@@ -90,19 +106,19 @@
             })}
           </p>
         {/if}
-        <p class="note">
-          {i18n.t('sidebar.sheetCount', { count: project.writingSheets(group).length })} ·
-          {minutes(words)} ·
-          {pages(words)} ·
-          {i18n.t('stats.charCount', { count: num(chars) })}
+        <p class="facts">
+          <span>{i18n.t('sidebar.sheetCount', { count: project.writingSheets(group).length })}</span
+          >
+          <span>{minutes(words)}</span>
+          <span>{pages(words)}</span>
         </p>
       </Section>
     {/if}
 
     <Section title={i18n.t('stats.project')}>
-      <p class="big">{i18n.t('stats.words', { count: num(whole.counts.words) })}</p>
+      {@render total(whole.counts.words)}
       {#if goal}
-        <Meter value={share(whole.counts.words, goal)} label={i18n.t('stats.goal')} />
+        <Meter size="sm" value={share(whole.counts.words, goal)} label={i18n.t('stats.goal')} />
         <p class="note">
           {i18n.t('stats.ofGoal', {
             percent: num(Math.round((whole.counts.words / goal) * 100)),
@@ -125,7 +141,7 @@
       <ul class="legend">
         {#each STATUSES as status (status)}
           <li>
-            <span class="dot {status}"></span>
+            <StatusDot {status} />
             <span class="what">{i18n.t(`status.${status}`)}</span>
             <span class="n">
               {i18n.t('stats.sheets', { count: num(whole.byStatus[status].sheets) })} ·
@@ -141,16 +157,16 @@
           whole.counts.chars + whole.counts.footnoteChars,
           whole.counts.spaces,
         )}
-        <KeyValue label={i18n.t('stats.footnotes')} value={num(whole.counts.footnotes)} />
-        <KeyValue label={i18n.t('stats.figures')} value={num(whole.counts.figures)} />
-        <KeyValue label={i18n.t('stats.tables')} value={num(whole.counts.tables)} />
-        <KeyValue
-          label={i18n.t('stats.citations')}
-          value={num(whole.counts.citations)}
-          detail={whole.counts.works > 0
+        {@render some(i18n.t('stats.footnotes'), whole.counts.footnotes)}
+        {@render some(i18n.t('stats.figures'), whole.counts.figures)}
+        {@render some(i18n.t('stats.tables'), whole.counts.tables)}
+        {@render some(
+          i18n.t('stats.citations'),
+          whole.counts.citations,
+          whole.counts.works > 0
             ? i18n.t('stats.works', { count: num(whole.counts.works) })
-            : undefined}
-        />
+            : undefined,
+        )}
         {#if whole.excludedSheets > 0}
           <KeyValue
             label={i18n.t('stats.excluded')}
@@ -176,12 +192,39 @@
     padding: var(--sp-16) var(--inset-pane);
     overflow-y: auto;
   }
-  /* The count of words is the section's main fact. */
+  .body :global(.section) {
+    gap: var(--sp-8);
+    padding: var(--sp-12) 0;
+  }
+  .body :global(.section:first-child) {
+    padding-top: 0;
+  }
+  /* What is counted is said quietly; how much there is is the section's main fact. */
+  .body :global(.section > header) {
+    min-height: 0;
+  }
+  .body :global(.section > header > .heading) {
+    color: var(--color-label-secondary);
+    font: var(--type-body);
+  }
   .big {
-    margin: 0;
+    margin: calc(-1 * var(--sp-8)) 0 0;
+    color: var(--color-label-secondary);
+    font: var(--type-body);
+  }
+  .big strong {
     color: var(--color-label);
-    font: var(--type-title);
-    font-variant-numeric: tabular-nums;
+    font: var(--type-large-title);
+  }
+  /* What a group amounts to, over the width of the pane. */
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--sp-12);
+    margin: 0;
+    color: var(--color-label-secondary);
+    font: var(--type-caption);
   }
   .note {
     margin: 0;
@@ -193,30 +236,25 @@
     color: var(--color-label-secondary);
     font: var(--type-caption);
   }
-  /* The project's words by status, as one bar in three parts. */
+  /* The project's words by status, as one bar in three parts of the one ink its circles have: the
+     further a text is, the darker. */
   .split {
     display: flex;
-    gap: 1px;
-    height: 6px;
-    border-radius: 3px;
+    gap: 2px;
+    height: var(--sp-4);
+    border-radius: 2px;
     overflow: hidden;
-    background: var(--color-control);
   }
   .part {
     flex-basis: 0;
     min-width: 0;
+    background: var(--color-label-secondary);
   }
-  .part.draft,
-  .dot.draft {
-    background: var(--color-label-tertiary);
+  .part.draft {
+    background: color-mix(in srgb, var(--color-label-secondary) 22%, transparent);
   }
-  .part.revised,
-  .dot.revised {
-    background: var(--color-warning);
-  }
-  .part.final,
-  .dot.final {
-    background: var(--color-success);
+  .part.revised {
+    background: color-mix(in srgb, var(--color-label-secondary) 55%, transparent);
   }
   .legend {
     display: flex;
@@ -231,12 +269,6 @@
     display: flex;
     align-items: center;
     gap: var(--sp-8);
-  }
-  .dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
   }
   .what {
     flex: 1;

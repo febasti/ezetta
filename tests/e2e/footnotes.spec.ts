@@ -592,7 +592,7 @@ test('footnotes are shown and written in one of three places, and only one can b
     await expect(cards(page)).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Fußnoten' })).toHaveCount(0)
     // The text column is back to its normal width and place.
-    await expect(page.locator('.badge')).toBeVisible()
+    await expect(page.locator('.cm-content')).toBeVisible()
   } finally {
     await app.close()
   }

@@ -7,15 +7,19 @@
 /* A citation is a pill in the writing face at the size and weight of the text around it, in the
  * accent on a pale ground: about half the selection's, so it is seen without standing out. A hover
  * gives it the selection's full ground. */
+/* Its letters stand where they would stand as plain text: the ground reaches a little over them into
+ * the spaces beside it (padding and a margin that takes it back), so a citation at the start of a
+ * line stands on the edge of the text, and the spaces around it are the text's own. */
 /* Its baseline is the text's; the ground hugs the letters evenly above and below (a tight line
  * height, a hair more room on top), so the pill does not look lifted or sunk in the line. */
 .cm-cite {
   display: inline-block;
-  padding: 1px var(--sp-4) 0;
+  margin: 0 -0.17em;
+  padding: 1px 0.17em 0;
   border-radius: var(--r-sm);
   background: color-mix(
     in oklch,
-    var(--color-accent) calc(var(--selection-strength) * 0.55),
+    var(--color-accent) calc(var(--selection-strength) * 0.5),
     var(--color-window)
   );
   color: var(--color-accent);
@@ -31,14 +35,17 @@
 }
 /* A bracket typed right beside the chip hugs it, as it hugs a word: no inner space on that side. */
 .cm-cite.bracket-before {
+  margin-left: 0;
   padding-left: 0;
 }
 .cm-cite.bracket-after {
+  margin-right: 0;
   padding-right: 0;
 }
 /* A punctuation mark right after it keeps only a hair of space, as after a word: "(Kant 1784)." */
 .cm-cite.punct-after {
-  padding-right: 2px;
+  margin-right: 0;
+  padding-right: 1px;
 }
 .cm-cite.active,
 .cm-cite.selected,
@@ -61,6 +68,8 @@
  * size of the others. */
 .cm-cite.missing,
 .cm-cite.unprinted {
+  /* An outline has an edge, which needs the space beside it that a ground can do without. */
+  margin: 0;
   background: none;
   outline: 1px dashed var(--color-danger);
   outline-offset: -1px;
@@ -71,16 +80,17 @@
   color: var(--color-accent);
 }
 /* A citation that is part of the sentence ("Meier (2015) zeigt", or the author alone) reads as
- * text: the text's own colour, marked by a strong underline in the accent instead
+ * text: the text's own colour, marked by a solid underline in the accent instead
  * of a pill, so it is told apart from the citations in brackets at a glance. Its states keep their
  * signs: the mark's ground to check later, a dashed underline in the danger colour when the work is
  * not in the bibliography, and the accent ring while it is open or selected. */
 .cm-cite.prose {
+  margin: 0;
   padding: 0;
   background: none;
   color: inherit;
   line-height: inherit;
-  text-decoration: underline 2px var(--color-accent);
+  text-decoration: underline 1px var(--color-accent);
   text-underline-offset: 0.2em;
   text-decoration-skip-ink: none;
 }
@@ -93,7 +103,7 @@
 .cm-cite.prose.missing {
   outline: none;
   color: var(--color-danger);
-  text-decoration: underline 2px dashed var(--color-danger);
+  text-decoration: underline 1px dashed var(--color-danger);
 }
 
 /* A place that still needs a citation ("Beleg fehlt"): on the danger ground, as it must be dealt

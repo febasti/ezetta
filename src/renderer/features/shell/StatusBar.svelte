@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { basename, slotOf } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber, relativeTime } from '../../lib/format'
   import { openDropdown } from '../../lib/menu.svelte'
@@ -6,6 +7,7 @@
   import { proof, proofWaiting } from '../proof/proof.svelte'
   import Icon from '../../ui/Icon.svelte'
   import Spinner from '../../ui/Spinner.svelte'
+  import StatusDot from '../../ui/kit/StatusDot.svelte'
   import ToolbarButton from '../../ui/kit/ToolbarButton.svelte'
   import { paragraphLabel } from '../editor/editorCommands'
   import { editor } from '../editor/editorSession.svelte'
@@ -19,6 +21,17 @@
 
   const sheet = $derived(editor.path ? project.node(editor.path) : null)
   const goal = $derived(sheet?.kind === 'sheet' ? sheet.goal : null)
+  const STATUSES = ['draft', 'revised', 'final'] as const
+  /** The sheet that is being written in, whose status is set here. */
+  const written = $derived(project.mode === 'editor' && sheet?.kind === 'sheet' ? sheet : null)
+  /** A text of the Titelei has no heading to say what it is: its slot is named here. */
+  const slot = $derived(written ? slotOf(written.path) : null)
+  /** The group of the continuous view: the text shows its sheets, so this says which group it is. */
+  const flowName = $derived(
+    project.selectedGroup === ''
+      ? (project.snapshot?.title ?? '')
+      : basename(project.selectedGroup),
+  )
   const sheetWords = $derived(editor.liveStats.words)
   const progress = $derived(goal ? Math.min(1, sheetWords / goal) : null)
   const flowSheets = $derived(project.mode === 'flow' ? project.flowPaths : [])
@@ -80,11 +93,46 @@
   })
 </script>
 
-<!-- The few things worth seeing at all times: the words of the sheet and the project, and the
-     switches and states of the text. Everything else is in the Statistik tab and the export. -->
+<!-- The few things worth seeing at all times: the status and the words of the sheet, the words of
+     the project, and the switches and states of the text. Everything else is in the Statistik tab and the export. -->
 <footer>
-  <div class="group">
+  <div class="group" role="group" aria-label={i18n.t('statusbar.sheet')}>
+    {#if slot}
+      <span class="item fixed">{i18n.t(`titelei.slot.${slot}`)}</span>
+    {/if}
+    {#if written && !written.export}
+      <!-- A scrapsheet has no status. -->
+      <span class="item fixed sign" title={i18n.t('statusbar.scrapsheetHint')}>
+        <Icon name="note" size={14} />{i18n.t('sidebar.scrapsheet')}
+      </span>
+    {:else if written}
+      <span class="status">
+        <ToolbarButton
+          size="sm"
+          menu
+          label={i18n.t(`status.${written.status}`)}
+          title={i18n.t('statusbar.status')}
+          onclick={(event) =>
+            openDropdown(
+              event.currentTarget as HTMLElement,
+              STATUSES.map((status) => ({
+                label: i18n.t(`status.${status}`),
+                checked: written.status === status,
+                onselect: () => void project.setStatus([written.path], status),
+              })),
+            )}
+        >
+          {#snippet leading()}<StatusDot status={written.status} />{/snippet}
+        </ToolbarButton>
+      </span>
+      {#if !written.inExport}
+        <span class="item fixed sign"
+          ><Icon name="eye-off" size={14} />{i18n.t('sidebar.notInExport')}</span
+        >
+      {/if}
+    {/if}
     {#if project.mode === 'flow'}
+      <span class="item fixed" title={i18n.t('flow.hint')}>{flowName}</span>
       <span class="item">
         {#if project.flowGoal && flowWords >= project.flowGoal}
           <span class="reached" title={i18n.t('goal.reached')}><Icon name="check" size={13} /></span
@@ -220,10 +268,24 @@
     flex: 0 1 auto;
     overflow: hidden;
   }
-  .group:first-child .item {
+  .group:first-child .item:not(.fixed) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* What the sheet is stays whole; its button starts on the edge the words start on. */
+  .fixed,
+  .status {
+    flex: none;
+  }
+  .status {
+    margin-left: calc(-1 * var(--sp-8));
+  }
+  .sign {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-4);
+    color: var(--color-label-secondary);
   }
   .group + .group {
     flex: none;

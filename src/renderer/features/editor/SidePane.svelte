@@ -118,8 +118,8 @@
     min-width: 0;
     min-height: 0;
   }
-  /* What the pane shows, and that a click makes it the one written in: floating in its corner, as
-   * the badge does beside it, so the two texts start level. */
+  /* What the pane shows, and that a click makes it the one written in: floating in its corner,
+   * so the two texts start level. */
   .side {
     position: relative;
   }

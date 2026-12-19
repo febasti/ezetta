@@ -205,6 +205,10 @@ export class QuoteMarkup {
         : {}),
     })
     b.addLine(epigraph ? 'cm-epigraph' : 'cm-quote', node.from, endPos)
+    if (!epigraph) {
+      b.addLine('cm-quote-first', node.from, node.from)
+      b.addLine('cm-quote-last', endPos, endPos)
+    }
     // A translation: the block quote under its original, named at the right of its first line.
     if (this.translations.has(node.from)) {
       b.addLine('cm-quote-translation', node.from, endPos)

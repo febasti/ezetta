@@ -37,10 +37,16 @@ export interface ProofIssue {
   ruleDescription: string
   categoryId: string
   category: ProofCategory
-  /** The text the issue covers. */
+  /** The text the issue covers, as it is in the source. */
   text: string
-  /** The sentence or line around it, for the list of issues. */
+  /**
+   * The words around it in its paragraph, for the list of issues, as they are read: without the
+   * signs of the markup, a citation or a formula as what it stands for.
+   */
   context: string
+  /** Where the covered words start in `context`, and the words as they are read. */
+  at: number
+  words: string
   footnote: boolean
 }
 
@@ -50,12 +56,10 @@ export interface ProofIssue {
  * word and gets an ellipsis.
  */
 export function contextParts(
-  issue: Pick<ProofIssue, 'context' | 'text'>,
+  issue: Pick<ProofIssue, 'context' | 'at' | 'words'>,
 ): [string, string, string] {
-  const at = issue.context.indexOf(issue.text)
-  if (at < 0) return ['', issue.text, '']
-  let before = issue.context.slice(0, at)
-  let after = issue.context.slice(at + issue.text.length)
+  let before = issue.context.slice(0, issue.at)
+  let after = issue.context.slice(issue.at + issue.words.length)
   if (before.length >= CONTEXT_CHARS) {
     const space = before.search(/\s/)
     before = space < 0 ? '… ' : `… ${before.slice(space).trimStart()}`
@@ -64,7 +68,7 @@ export function contextParts(
     const space = after.search(/\s\S*$/)
     after = space < 0 ? ' …' : `${after.slice(0, space).trimEnd()} …`
   }
-  return [before, issue.text, after]
+  return [before, issue.words, after]
 }
 
 const STYLE_TYPES = new Set(['style', 'register', 'locale-violation', 'hint'])
@@ -98,7 +102,22 @@ function markupRanges(unit: ProofUnit): [number, number][] {
   return out
 }
 
-/** The issues of one unit, with positions in the source. */
+/**
+ * A stretch of a unit as it is read: its text, what its citations and formulas stand for, and
+ * nothing for the signs of its markup. The offsets are from the start of the unit.
+ */
+function asRead(unit: ProofUnit, from: number, to: number): string {
+  let out = ''
+  let at = 0
+  for (const part of unit.annotation) {
+    const length = 'text' in part ? part.text.length : part.markup.length
+    const [a, b] = [Math.max(from, at), Math.min(to, at + length)]
+    if (a < b) out += 'text' in part ? part.text.slice(a - at, b - at) : (part.interpretAs ?? '')
+    at += length
+  }
+  return out.replace(/\s+/g, ' ')
+}
+
 /**
  * What the checker says about the start and the end of a sentence. A cell of a table is often a
  * word or two and no sentence, so these do not count there.
@@ -109,6 +128,7 @@ const SENTENCE_RULES: ReadonlySet<string> = new Set([
   'PUNCTUATION_PARAGRAPH_END2',
 ])
 
+/** The issues of one unit, with positions in the source. */
 export function issuesOf(
   unit: ProofUnit,
   matches: readonly CheckerMatch[],
@@ -125,13 +145,11 @@ export function issuesOf(
     if (markup.some(([a, b]) => a <= start && end <= b)) continue
     const from = unit.from + start
     const to = unit.from + end
-    // What is around the words in the list of issues: their line, or for a cell of a table and a
-    // caption only its own words, not the calls and brackets beside them.
-    const lineStart = Math.max(doc.lastIndexOf('\n', from - 1) + 1, unit.fragment ? unit.from : 0)
-    const lineBreak = doc.indexOf('\n', to)
-    const lineEndAt = unit.fragment
-      ? Math.min(lineBreak < 0 ? doc.length : lineBreak, unit.to)
-      : lineBreak
+    const words = asRead(unit, start, end)
+    const before = asRead(unit, 0, start).trimStart().slice(-CONTEXT_CHARS)
+    const after = asRead(unit, end, unit.to - unit.from)
+      .trimEnd()
+      .slice(0, CONTEXT_CHARS)
     out.push({
       from,
       to,
@@ -149,10 +167,9 @@ export function issuesOf(
       categoryId: match.rule.category.id,
       category: categoryOf(match),
       text: doc.slice(from, to),
-      context: doc.slice(
-        Math.max(lineStart, from - CONTEXT_CHARS),
-        Math.min(lineEndAt < 0 ? doc.length : lineEndAt, to + CONTEXT_CHARS),
-      ),
+      context: before + words + after,
+      at: before.length,
+      words,
       footnote: unit.footnote,
     })
   }

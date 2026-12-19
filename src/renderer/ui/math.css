@@ -27,11 +27,13 @@
   grid-row: 1;
   grid-column: 3;
   justify-self: end;
+  /* As high as the drawing's box, so it stays level with the drawing. */
+  padding: var(--sp-24) 0 var(--space-below-block);
   color: var(--color-label-secondary);
   font-variant-numeric: tabular-nums;
 }
 .cm-math-drawing {
-  padding: var(--sp-24) 0;
+  padding: var(--sp-24) 0 var(--space-below-block);
   overflow-x: auto;
 }
 .cm-math-widget:not(.block) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import Icon from '../Icon.svelte'
   import type { IconName } from '../Icon.svelte'
 
@@ -12,6 +13,8 @@
    */
   interface Props {
     icon?: IconName
+    /** A small sign of its own before the name, in the icon's place (a sheet's status). */
+    leading?: Snippet
     /** The name: the tooltip and screen readers; shown beside the icon with `showLabel`, and always
      *  shown when there is no icon. */
     label: string
@@ -29,6 +32,7 @@
   }
   let {
     icon,
+    leading,
     label,
     title,
     showLabel = false,
@@ -59,6 +63,7 @@
   {onclick}
 >
   {#if icon}<Icon name={icon} size={size === 'sm' ? 14 : 16} />{/if}
+  {#if leading}{@render leading()}{/if}
   {#if text}<span class="label">{label}</span>{/if}
   {#if menu}<span class="chevron"><Icon name="chevron-down" size={10} /></span>{/if}
 </button>

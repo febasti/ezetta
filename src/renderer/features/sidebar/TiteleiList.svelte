@@ -46,8 +46,8 @@
       chosen: ['[aria-current="true"]', '[aria-selected="true"]'],
     }}
   >
-    <!-- The title page fields: a card like a sheet's, with the title and the authors for its text. -->
-    <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a card of the sidebar that opens the form of the title page fields -->
+    <!-- The title page fields: an entry like a sheet's, with the title and the authors for its text. -->
+    <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- an entry of the list that opens the form of the title page fields -->
     <button
       class="card"
       class:selected={detailsOpen}
@@ -66,7 +66,7 @@
       {#if sheet}
         <SheetRow node={sheet} />
       {:else}
-        <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- an empty slot of the Titelei: a dashed row that makes its sheet -->
+        <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- an empty slot of the Titelei: a row that makes its sheet -->
         <button
           class="slot"
           data-row
@@ -138,35 +138,31 @@
     overflow-y: auto;
     padding: var(--sp-8) var(--sp-8) var(--sp-16);
   }
-  /* Like a sheet's card (SheetRow): a small card on the sidebar's ground. */
+  /* Like a sheet's entry (SheetRow): white while its form is in the editor's place. */
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-4);
+    gap: 2px;
     width: 100%;
-    margin-bottom: var(--sp-8);
-    padding: var(--sp-8) var(--sp-12);
-    border: 1px solid var(--color-separator);
+    padding: var(--sp-8);
+    border: 0;
     border-radius: var(--r-md);
-    background: var(--color-window);
+    background: transparent;
     color: var(--color-label);
     font: var(--type-body);
     text-align: left;
     cursor: default;
   }
   .card.selected {
-    border-color: var(--color-label-secondary);
-    box-shadow: inset 0 0 0 1px var(--color-label-secondary);
+    background: var(--color-open-sheet);
+    box-shadow:
+      0 0 0 1px var(--color-separator),
+      var(--shadow-raised);
   }
   .card:focus-visible,
   .slot:focus-visible {
     outline: none;
     box-shadow: 0 0 0 3px var(--color-focus);
-  }
-  .card.selected:focus-visible {
-    box-shadow:
-      inset 0 0 0 1px var(--color-label-secondary),
-      0 0 0 3px var(--color-focus);
   }
   .label {
     color: var(--color-label-secondary);
@@ -183,27 +179,30 @@
   }
   .heading {
     margin: var(--sp-12) 0 var(--sp-4);
-    padding: 0 var(--sp-4);
+    padding: 0 var(--sp-8);
     color: var(--color-label-secondary);
     font: var(--type-caption);
   }
-  /* A slot without a sheet yet: a dashed row, the way a scrapsheet is drawn dashed. */
+  /* A slot without a sheet yet: its name, as faint as a place to fill, and the sign that fills it. */
   .slot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    margin-bottom: var(--sp-8);
-    padding: var(--sp-4) var(--sp-12);
-    min-height: var(--control-md);
-    border: 1px dashed var(--color-field-border);
+    margin-bottom: var(--sp-4);
+    padding: 0 var(--sp-8);
+    min-height: var(--row-single);
+    border: 0;
     border-radius: var(--r-md);
     background: transparent;
     color: var(--color-label-secondary);
     font: var(--type-body);
+    text-align: left;
     cursor: default;
+    transition: background var(--duration);
   }
   .slot:hover {
+    background: var(--color-control);
     color: var(--color-label);
   }
 </style>

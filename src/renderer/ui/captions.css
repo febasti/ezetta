@@ -8,7 +8,8 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
-  gap: var(--sp-4);
+  /* A space as between two words: the field adds 2 px of its own. */
+  gap: 0.1em;
   padding-top: var(--sp-8);
   color: var(--color-label);
   font-family: var(--font-writing);
@@ -27,7 +28,7 @@
   field-sizing: content;
   min-width: 2em;
   max-width: 100%;
-  padding: 0 var(--sp-4);
+  padding: 0 2px;
   border: 0;
   border-bottom: 1px solid transparent;
   background: none;
@@ -48,7 +49,7 @@
   border-bottom-color: var(--color-danger);
 }
 .cm-caption-text {
-  padding: 0 var(--sp-4);
+  padding: 0 2px;
 }
 /* Without a caption the whole row is as faint as the placeholder: the place of a caption. */
 .cm-caption[data-empty] .cm-caption-label {

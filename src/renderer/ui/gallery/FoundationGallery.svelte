@@ -17,6 +17,7 @@
   import Segmented from '../kit/Segmented.svelte'
   import Select from '../kit/Select.svelte'
   import Switch from '../kit/Switch.svelte'
+  import StatusDot from '../kit/StatusDot.svelte'
   import Tabs from '../kit/Tabs.svelte'
   import TextField from '../kit/TextField.svelte'
 
@@ -283,7 +284,9 @@
           {#snippet accessory()}4{/snippet}
         </ListRow>
         <ListRow title="Dokumente wurden gesammelt." subtitle="Entwurf">
-          {#snippet accessory()}3{/snippet}
+          {#snippet accessory()}3 <StatusDot status="draft" />
+            <StatusDot status="revised" />
+            <StatusDot status="final" />{/snippet}
         </ListRow>
       </div>
     </aside>

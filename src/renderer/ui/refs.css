@@ -6,11 +6,10 @@
  * writing face with a dotted accent underline. Citations are filled pills, so the two are never
  * mistaken for each other. */
 .cm-xref {
-  padding: 0 1px;
   border-radius: var(--r-sm);
   color: var(--color-accent);
   text-decoration: underline dotted;
-  text-decoration-thickness: 1.5px;
+  text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
   cursor: default;
 }

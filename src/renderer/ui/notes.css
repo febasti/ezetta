@@ -26,7 +26,9 @@
 }
 
 /* The margin column: cards are absolutely placed inside the editor's scroller. A note is part of
- * the text, so it is set in the writing face, smaller; the open one is on the selection's ground. */
+ * the text, so it is set in the writing face, smaller, and stands in the margin as a marginal note
+ * does, without a box; the one under the pointer shows its ground, and the open one is on the
+ * selection's, as its number in the text is. */
 .cm-notes-margin {
   position: absolute;
   top: 0;
@@ -40,7 +42,6 @@
   gap: var(--sp-8);
   padding: var(--sp-8) var(--sp-12);
   border-radius: var(--r-md);
-  background: var(--color-panel);
   color: var(--color-label-secondary);
   font-family: var(--font-writing);
   font-size: 0.75em;
@@ -49,7 +50,7 @@
   transition: background var(--duration);
 }
 .cm-note-card:hover {
-  background: var(--color-control);
+  background: var(--color-panel);
 }
 .cm-note-card.active {
   background: var(--color-selection);
@@ -64,9 +65,12 @@
   color: var(--color-accent);
   font-weight: 600;
 }
+/* A little wider than its words at both sides, for the ground of a citation at the edge of a line. */
 .cm-note-text {
   display: -webkit-box;
   min-width: 0;
+  margin-inline: -0.17em;
+  padding-inline: 0.17em;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -91,6 +95,14 @@
 .cm-note-edit .cm-editor,
 .cm-note-editor .cm-editor {
   height: auto;
+}
+/* Written in its card, a note keeps its size, its lines and its place: nothing moves as it opens. */
+.cm-note-card .cm-note-edit .cm-editor .cm-scroller {
+  font-size: inherit;
+  line-height: inherit;
+}
+.cm-note-card .cm-note-edit .cm-editor .cm-content {
+  padding: 0;
 }
 /* A text the note's editor holds back, since it does not fit the note (as in a table's cell). */
 .cm-note-edit[aria-invalid='true'] .cm-content,

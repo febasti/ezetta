@@ -67,8 +67,14 @@ for (const path of files(ROOT)) {
 
 /** The colours words are written in, and the grounds they must be readable on. */
 const READABLE = {
-  '--color-label': ['--color-window', '--color-sidebar', '--color-panel'],
-  '--color-label-secondary': ['--color-window', '--color-sidebar', '--color-panel'],
+  '--color-label': ['--color-window', '--color-sidebar', '--color-groups', '--color-panel'],
+  '--color-label-secondary': [
+    '--color-window',
+    '--color-sidebar',
+    '--color-groups',
+    '--color-panel',
+    '--color-open-sheet',
+  ],
   '--color-warning': ['--color-window', '--color-sidebar'],
   '--color-quoted': ['--color-window'],
 }

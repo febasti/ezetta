@@ -71,7 +71,7 @@ test('an answer that is no number is refused and the goal stays; an empty one ta
   }
 })
 
-test('a group and the project get a word goal from their menus, shown in the badge, the status bar and here', async () => {
+test('a group and the project get a word goal from their menus, shown in the status bar and here', async () => {
   const { app, page } = await open()
   try {
     // A group's goal: its menu (the app's own in the tests), then its continuous view.
@@ -83,9 +83,8 @@ test('a group and the project get a word goal from their menus, shown in the bad
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
       .toMatch(/\[items\.methoden\]\s+goal = 20/)
     await methoden.click()
-    await expect(page.locator('.badge')).toContainText('24 von 20 Wörtern')
-    await expect(page.locator('.badge .reached')).toHaveCount(1)
     await expect(page.locator('footer')).toContainText('24 von 20 Wörtern')
+    await expect(page.locator('footer .reached')).toHaveCount(1)
     await expect(panel(page).getByRole('region', { name: 'Gruppe' })).toContainText('von 20')
 
     // The project's goal: the project menu, and "Alle Blätter" shows it.
@@ -105,13 +104,13 @@ test('a group and the project get a word goal from their menus, shown in the bad
     await expect(page.getByRole('menuitem', { name: 'Wortziel …' })).toContainText('50.000')
     await page.keyboard.press('Escape')
     await page.locator('[role=treeitem][data-path=""]').click()
-    await expect(page.locator('.badge')).toContainText('36 von 50.000 Wörtern')
+    await expect(page.locator('footer')).toContainText('36 von 50.000 Wörtern')
     // An empty answer takes the goal away.
     await page.locator('[role=treeitem][data-path=""]').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Wortziel des Projekts festlegen …' }).click()
     await answerGoal(page, 'Wortziel des Projekts', '')
-    await expect(page.locator('.badge')).toContainText('36 Wörter')
-    await expect(page.locator('.badge')).not.toContainText('von')
+    await expect(page.locator('footer')).toContainText('36 Wörter')
+    await expect(page.locator('footer')).not.toContainText(' von ')
   } finally {
     await app.close()
   }
@@ -134,8 +133,8 @@ test('the sheet count follows what is typed', async () => {
 test('another sheet opened right after a keystroke shows its own count, not the one left', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
   try {
-    const badge = page.getByRole('group', { name: 'Status und Wörter' })
-    await expect(badge).toContainText('13 von 1.200')
+    const status = page.getByRole('group', { name: 'Status und Wörter' })
+    await expect(status).toContainText('13 von 1.200')
     await page.locator('.cm-content').getByText('qualitativ').click()
     await page.keyboard.press('End')
     // A word, and at once the other sheet: the count of the first is still due.
@@ -145,7 +144,7 @@ test('another sheet opened right after a keystroke shows its own count, not the 
     await quietFor(page, 800)
     // Four words, not the fourteen of the sheet that was left ("14 Wörter" holds "4 Wörter").
     const four = /(?<!\d)4 Wörter/
-    await expect(badge).toContainText(four)
+    await expect(status).toContainText(four)
     await page.getByRole('button', { name: 'Seitenleiste', exact: true }).click()
     await page.getByRole('tab', { name: 'Statistik' }).click()
     await expect(panel(page).getByRole('region', { name: 'Dieses Blatt' })).toContainText(four)

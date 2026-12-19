@@ -71,8 +71,4 @@
     min-width: 0;
     height: 100%;
   }
-  /* One hairline between two columns; the sidebar's own edge is the last. */
-  .col ~ .col {
-    border-left: 1px solid var(--color-separator);
-  }
 </style>

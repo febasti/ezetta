@@ -935,8 +935,13 @@ test('a click in a cell moves nothing, and shows where the columns end', async (
     // While a cell is being edited a hairline stands between the columns.
     expect(await line(cell(page, 1, 1))).not.toBe('rgba(0, 0, 0, 0)')
     expect(await line(cell(page, 2, 2))).toBe(await line(cell(page, 1, 1)))
-    // The first column has the table's own side.
-    expect(await line(block(page).locator('table'))).toBe(await line(cell(page, 1, 1)))
+    // At the sides of the table there is none: its words stand on the edges of the text.
+    expect(
+      await cell(page, 1, 0).evaluate((e) => [
+        getComputedStyle(e).borderLeftWidth,
+        getComputedStyle(e).paddingLeft,
+      ]),
+    ).toEqual(['0px', '0px'])
     // The column grows with what is typed, and only then.
     await page.keyboard.type('zwölf Teilnehmende')
     await expect.poll(async () => (await widths())[4]! > before[4]!).toBe(true)
@@ -1004,7 +1009,7 @@ test('a stretched column takes the room the others leave, and the table is as wi
   try {
     const width = (at: Locator) => at.evaluate((e) => e.getBoundingClientRect().width)
     const table = block(page).locator('table')
-    const room = () => width(block(page).locator('.cm-table-scroll'))
+    const room = () => width(block(page))
     await cell(page, 1, 0).click()
     const narrow = [await width(cell(page, 1, 1)), await width(cell(page, 1, 2))]
     expect(await width(table)).toBeLessThan((await room()) - 50)
@@ -1050,7 +1055,7 @@ test('widths that are written in the sheet are drawn: shares, and a width of its
   try {
     const width = (at: Locator) => at.evaluate((e) => e.getBoundingClientRect().width)
     const all = await width(block(page).locator('table'))
-    expect(Math.abs(all - (await width(block(page).locator('.cm-table-scroll'))))).toBeLessThan(1.5)
+    expect(Math.abs(all - (await width(block(page))))).toBeLessThan(1.5)
     const [a, b, c] = [
       await width(cell(page, 0, 0)),
       await width(cell(page, 0, 1)),

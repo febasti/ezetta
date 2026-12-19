@@ -163,9 +163,9 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-4);
-    padding: 0 var(--sp-4);
-    border: 1px dashed var(--color-field-border);
+    padding: 1px var(--sp-4);
     border-radius: var(--r-sm);
+    background: var(--color-panel);
     color: var(--color-label-secondary);
     font-family: var(--font-ui);
     font-size: 0.72em;

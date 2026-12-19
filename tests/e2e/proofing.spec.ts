@@ -52,7 +52,7 @@ async function open(options: { ownServer?: boolean } = {}) {
 const spelling = (page: Page) => page.locator('.cm-content .cm-proof-spelling')
 const grammar = (page: Page) => page.locator('.cm-content .cm-proof-grammar')
 const tooltip = (page: Page) => page.locator('.cm-proof-tip')
-const badge = (page: Page) => page.getByRole('group', { name: 'Status und Wörter' })
+const statusBar = (page: Page) => page.locator('footer')
 const panel = (page: Page) => page.getByRole('tabpanel', { name: /Prüfung|Literatur/ })
 
 test('the text is proofread only while the Prüfung tab is showing', async () => {
@@ -67,10 +67,10 @@ test('the text is proofread only while the Prüfung tab is showing', async () =>
     )
     await openProof(page)
     // Until the first answer, the text and the tab say that it is being checked, not that all is well.
-    await expect(badge(page).getByText('Wird geprüft …')).toBeVisible()
+    await expect(statusBar(page).getByText('Prüfung läuft …')).toBeVisible()
     await expect(panel(page).getByText('Keine Hinweise.')).toHaveCount(0)
     await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
-    await expect(badge(page).getByText('Wird geprüft …')).toHaveCount(0)
+    await expect(statusBar(page).getByText('Prüfung läuft …')).toHaveCount(0)
     // Leaving the tab takes the underlines away; coming back brings them back at once.
     await page.getByRole('tab', { name: 'Literatur' }).click()
     await expect(page.locator('.cm-content .cm-proof')).toHaveCount(0)
@@ -92,6 +92,8 @@ test('underlines a spelling and a grammar error, and leaves citations and formul
     await expect(page.getByRole('button', { name: /Prüfung: \d+ Hinweise/ })).toBeVisible()
     await expect(panel(page).locator('[aria-expanded]')).not.toHaveCount(0)
     await expect(panel(page).locator('mark.spelling')).toHaveText(['Tesst', 'Notitz'])
+    // A misspelled word is the heading of its entry.
+    await expect(panel(page).locator('.message', { hasText: 'Notitz' })).toHaveCount(1)
   } finally {
     await app.close()
   }
@@ -107,7 +109,7 @@ test('a very long paragraph is checked in pieces, and marks it finds in each of 
   try {
     await openProof(page)
     await expect(spelling(page)).toHaveText(['Tesst', 'Fehlerr', 'Tesst'], { timeout: 60_000 })
-    await expect(badge(page).getByText('Wird geprüft …')).toHaveCount(0)
+    await expect(statusBar(page).getByText('Prüfung läuft …')).toHaveCount(0)
   } finally {
     await app.close()
   }
@@ -324,7 +326,11 @@ test('the language, the kinds and the meticulous mode are chosen in the Prüfung
     await page.keyboard.press('Escape')
 
     await openProof(page)
+    // What is checked stands behind a button, so the list of what was found has the room.
     const language = panel(page).getByRole('combobox', { name: 'Sprache' })
+    await expect(language).toHaveCount(0)
+    const settings = panel(page).getByRole('button', { name: 'Was geprüft wird' })
+    await settings.click()
     await expect(language).toBeVisible()
     await expect(language.locator('option')).toHaveCount(3) // de-DE, de-AT, de-CH
     await expect(language).toHaveValue('de-DE')
@@ -338,6 +344,8 @@ test('the language, the kinds and the meticulous mode are chosen in the Prüfung
     await expect(kinds.getByRole('checkbox', { name: 'Typografie' })).toBeChecked()
     await kinds.getByRole('checkbox', { name: 'Typografie' }).uncheck()
     await expect.poll(() => read('project.toml')).toContain('typography')
+    // The button shows that a kind is left out, also with the settings put away.
+    await expect(settings).toHaveAttribute('aria-pressed', 'true')
 
     // The meticulous mode is a box like the kinds above it, off at first, and kept in the project too.
     const picky = panel(page).getByRole('checkbox', { name: 'Akribischer Modus' })

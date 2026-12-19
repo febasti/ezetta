@@ -912,11 +912,11 @@ test('a sheet that is left out of the export is a scrapsheet in its place, witho
     await expect(page.getByRole('menuitem', { name: 'Als Schreibblatt markieren' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Als Notizblatt markieren' })).toHaveCount(0)
     await page.keyboard.press('Escape')
-    // The badge in the text says so, too, instead of a status.
+    // The status bar says so, too, instead of a status.
     await sheet.click()
-    const badge = page.getByRole('group', { name: 'Status und Wörter' })
-    await expect(badge).toContainText('Notizblatt')
-    await expect(badge.getByText('Entwurf')).toHaveCount(0)
+    const status = page.getByRole('group', { name: 'Status und Wörter' })
+    await expect(status).toContainText('Notizblatt')
+    await expect(status.getByText('Entwurf')).toHaveCount(0)
     // And back into the export, as a writing sheet.
     await sheet.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Als Schreibblatt markieren' }).click()

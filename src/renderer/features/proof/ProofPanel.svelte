@@ -44,6 +44,11 @@
     editor.applyIssue(issue, value)
   }
 
+  /** What is checked for is set once and then left: it stands behind a button, over the list. */
+  let settingsOpen = $state(false)
+  /** Whether a kind is left out: the button shows it, so a short list is not taken for all there is. */
+  const limited = $derived(disabledCategories.length > 0)
+
   const position = $derived(open ? issues.indexOf(open) + 1 : 0)
 
   /** Until the first answer for the sheet, the list says it is coming rather than that all is well. */
@@ -83,38 +88,48 @@
         disabled={!editor.path}
         onclick={() => editor.recheck()}
       />
+      <IconButton
+        icon="adjustments"
+        size="sm"
+        label={i18n.t('proof.settings')}
+        pressed={limited}
+        expanded={settingsOpen}
+        onclick={() => (settingsOpen = !settingsOpen)}
+      />
     </div>
     <!-- What is checked: the language, the kinds of issue, and how strictly. -->
-    <div class="settings">
-      {#if proof.variants.length > 1}
-        <Select
-          label={i18n.t('proof.language')}
-          value={proof.settings.language}
-          options={proof.variants.map((variant) => ({
-            value: variant,
-            label: languageName(variant),
-          }))}
-          onchange={(value) => void proof.setLanguage(value)}
-        />
-      {/if}
-      <fieldset class="kinds">
-        <legend>{i18n.t('proof.checkFor')}</legend>
-        {#each CATEGORIES as category (category)}
-          <Checkbox
-            checked={!disabledCategories.includes(category)}
-            onchange={() => void proof.toggleCategory(category)}
-          >
-            {i18n.t(`proof.category.${category}`)}
+    {#if settingsOpen}
+      <div class="settings">
+        {#if proof.variants.length > 1}
+          <Select
+            label={i18n.t('proof.language')}
+            value={proof.settings.language}
+            options={proof.variants.map((variant) => ({
+              value: variant,
+              label: languageName(variant),
+            }))}
+            onchange={(value) => void proof.setLanguage(value)}
+          />
+        {/if}
+        <fieldset class="kinds">
+          <legend>{i18n.t('proof.checkFor')}</legend>
+          {#each CATEGORIES as category (category)}
+            <Checkbox
+              checked={!disabledCategories.includes(category)}
+              onchange={() => void proof.toggleCategory(category)}
+            >
+              {i18n.t(`proof.category.${category}`)}
+            </Checkbox>
+          {/each}
+        </fieldset>
+        <div class="picky">
+          <Checkbox checked={picky} onchange={(on) => void proof.setPicky(on)}>
+            {i18n.t('proof.picky')}
           </Checkbox>
-        {/each}
-      </fieldset>
-      <div class="picky">
-        <Checkbox checked={picky} onchange={(on) => void proof.setPicky(on)}>
-          {i18n.t('proof.picky')}
-        </Checkbox>
-        <p class="hint">{i18n.t('proof.pickyHint')}</p>
+          <p class="hint">{i18n.t('proof.pickyHint')}</p>
+        </div>
       </div>
-    </div>
+    {/if}
     {#if issues.length > 0}
       <div class="nav">
         <span class="position" aria-live="polite">
@@ -174,7 +189,13 @@
               {/snippet}
               {#snippet content()}
                 <span class="text">
-                  <span class="message">{issue.shortMessage}</span>
+                  <!-- A misspelled word is its own heading: that it is misspelled is what the dot and
+                       the underline say. Of the other kinds it is what is wrong. -->
+                  <span class="message"
+                    >{#if issue.category === 'spelling'}<span class="sr-only"
+                        >{i18n.t('proof.misspelled')}
+                      </span>{issue.text}{:else}{issue.shortMessage}{/if}</span
+                  >
                   <span class="context"
                     >{before}<mark class={issue.category}>{covered}</mark>{after}</span
                   >

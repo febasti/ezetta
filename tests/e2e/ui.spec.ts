@@ -210,11 +210,11 @@ test('the toolbar keeps the sidebar and history tools left, the right sidebar ri
   }
 })
 
-test('a reached word goal is marked: a check in the badge and the status bar, a green bar', async () => {
+test('a reached word goal is marked: a check in the status bar, a green bar', async () => {
   const { app, page } = await open()
   try {
-    const reached = page.locator('.badge .reached')
-    await expect(page.locator('.badge')).toContainText('von 1.200 Wörtern')
+    const reached = page.locator('footer .reached')
+    await expect(page.locator('footer')).toContainText('von 1.200 Wörtern')
     await expect(reached).toHaveCount(0)
     // The sheet's menu (the app's own in the tests) sets a goal it has already passed.
     await page.locator('[role=option][data-path="methoden/design.typ"]').click({ button: 'right' })
@@ -222,9 +222,8 @@ test('a reached word goal is marked: a check in the badge and the status bar, a 
     const prompt = page.getByRole('dialog', { name: 'Wortziel' })
     await prompt.getByRole('textbox').fill('3')
     await prompt.getByRole('textbox').press('Enter')
-    await expect(page.locator('.badge')).toContainText('von 3 Wörtern')
+    await expect(page.locator('footer')).toContainText('von 3 Wörtern')
     await expect(reached).toHaveCount(1)
-    await expect(page.locator('footer .reached')).toHaveCount(1)
     await expect(page.locator('footer .fill')).toHaveClass(/done/)
   } finally {
     await app.close()
@@ -247,62 +246,57 @@ test('the switches of the status bar have their icons, and the numbers of the wr
   }
 })
 
-test('the status and word count float in the corner of the text, with no title, path, or file name', async () => {
-  const { app, page } = await open()
-  try {
-    const badge = page.locator('.badge')
-    await expect(badge).toContainText('Überarbeitet')
-    await expect(badge).toContainText('von 1.200 Wörtern')
-    await expect(badge).not.toContainText('design')
-    await expect(page.locator('main.pane').locator('.header, .crumbs, .crumb, .title')).toHaveCount(
-      0,
-    )
-    // The text has the whole height: it starts under the top of the pane, and the badge is at the right.
-    const pane = (await page.locator('main.pane').boundingBox())!
-    const text = (await page.locator('.cm-scroller').boundingBox())!
-    expect(text.y - pane.y).toBeLessThan(2)
-    const box = (await badge.boundingBox())!
-    expect(box.x + box.width).toBeGreaterThan(pane.x + pane.width - 40)
-  } finally {
-    await app.close()
-  }
-})
-
-test('the badge stays in its corner while the text is scrolled under it', async () => {
+test('the status and word count stand in the status bar, and nothing stands over the text', async () => {
   const long = Array.from({ length: 40 }, (_, i) => `Absatz ${i + 1} mit etwas Text.`).join('\n\n')
   await rm(sandbox.base, { recursive: true, force: true })
   sandbox = await createSandbox({ [SHEET]: `= Methoden\n\n${long}\n` })
   const { app, page } = await open()
   try {
-    // At the window's least size the badge lies over the text column; it stays visible there.
+    const status = page.getByRole('group', { name: 'Status und Wörter' })
+    await expect(status).toContainText('Überarbeitet')
+    await expect(status).toContainText('von 1.200 Wörtern')
+    await expect(status).not.toContainText('design')
+    await expect(page.locator('main.pane').locator('.header, .crumbs, .crumb, .title')).toHaveCount(
+      0,
+    )
+    // The text has the whole height: it starts under the top of the pane.
+    const pane = (await page.locator('main.pane').boundingBox())!
+    const text = (await page.locator('.cm-scroller').boundingBox())!
+    expect(text.y - pane.y).toBeLessThan(2)
+    // At the window's least size the status stays whole; the words beside it give way.
     await page.setViewportSize(LEAST_SIZE)
-    const badge = page.locator('.badge')
     await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = 300))
-    await expect(badge).toBeVisible()
-    await expect(badge).toHaveCSS('opacity', '1')
-    await expect(badge).toContainText('Wörter')
+    const button = status.getByRole('button', { name: /Überarbeitet/ })
+    await expect(button).toBeVisible()
+    expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    // What is at the corner of the text, where the badge was, is the text.
+    const corner = (await page.locator('.cm-scroller').boundingBox())!
+    expect(
+      await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x!, y!)?.closest('.cm-editor') !== null,
+        [corner.x + corner.width - 60, corner.y + 24],
+      ),
+    ).toBe(true)
   } finally {
     await app.close()
   }
 })
 
-test('the status chip changes the status, and the continuous view names its group in the badge', async () => {
+test('the status bar changes the status, and names the group of the continuous view', async () => {
   const { app, page } = await open()
   try {
-    await page
-      .locator('.badge')
-      .getByRole('button', { name: /Überarbeitet/ })
-      .click()
+    const status = page.getByRole('group', { name: 'Status und Wörter' })
+    await status.getByRole('button', { name: /Überarbeitet/ }).click()
     await page.getByRole('menuitem', { name: 'Final' }).click()
-    await expect(page.locator('.badge')).toContainText('Final')
+    await expect(status).toContainText('Final')
     await expect
       .poll(() => read('project.toml'))
       .toMatch(/\[items\."methoden\/design\.typ"\]\s+status = "final"/)
 
     await page.locator('[role=treeitem][data-path="methoden"]').click()
     await expect(page.locator('[data-testid=flow]')).toBeVisible()
-    await expect(page.locator('.badge')).toContainText('methoden')
-    await expect(page.locator('.badge')).toContainText('4 Blätter')
+    await expect(status).toContainText('methoden')
+    await expect(status).toContainText('4 Blätter')
   } finally {
     await app.close()
   }

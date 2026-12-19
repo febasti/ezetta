@@ -65,8 +65,18 @@ test('a chip right before a punctuation mark keeps only a hair of space on that 
   try {
     const before = chips(page).filter({ hasText: 'Jones' })
     await expect(before).toHaveClass(/punct-after/)
-    expect(await before.evaluate((el) => getComputedStyle(el).paddingRight)).toBe('2px')
-    await expect(chips(page).filter({ hasText: 'Smith' })).not.toHaveClass(/punct-after/)
+    const side = (el: Element) => {
+      const style = getComputedStyle(el)
+      return [style.marginRight, style.paddingRight]
+    }
+    expect(await before.evaluate(side)).toEqual(['0px', '1px'])
+    const free = chips(page).filter({ hasText: 'Smith' })
+    await expect(free).not.toHaveClass(/punct-after/)
+    // Elsewhere the ground reaches into the spaces beside it and takes no room in the line: what
+    // the padding adds, the margin takes back.
+    const [margin, padding] = await free.evaluate(side)
+    expect(parseFloat(padding!)).toBeGreaterThan(0)
+    expect(parseFloat(margin!)).toBeCloseTo(-parseFloat(padding!), 3)
   } finally {
     await app.close()
   }

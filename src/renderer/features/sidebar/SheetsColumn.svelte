@@ -288,7 +288,7 @@
   .drop-end::before {
     content: '';
     position: absolute;
-    top: calc(-1 * var(--sp-4) - 1.5px);
+    top: -3.5px;
     right: 0;
     left: 0;
     height: 3px;
@@ -304,11 +304,11 @@
     z-index: 1;
     display: flex;
     align-items: center;
-    gap: var(--sp-4);
+    gap: var(--sp-8);
     width: calc(100% + 2 * var(--sp-8));
     height: var(--row-single);
     margin: 0 calc(-1 * var(--sp-8)) var(--sp-4);
-    padding: 0 var(--sp-12);
+    padding: 0 var(--sp-16);
     border: 0;
     background: var(--color-sidebar);
     color: var(--color-label);
@@ -321,7 +321,11 @@
     box-shadow: inset 0 0 0 3px var(--color-focus);
     border-radius: var(--r-sm);
   }
-  .heading span {
+  /* Its symbol stands back (one with a colour of its own keeps it). */
+  .heading :global(.folder-icon) {
+    color: var(--color-label-tertiary);
+  }
+  .heading > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

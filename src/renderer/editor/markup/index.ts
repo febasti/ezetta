@@ -161,9 +161,11 @@ export const markupTheme = EditorView.theme({
     display: 'inline-flex',
     alignItems: 'center',
     gap: 'var(--sp-4)',
-    padding: '0 var(--sp-4)',
-    border: '1px dashed var(--color-field-border)',
+    // It stands right behind the text, with no space: the gap is its margin.
+    marginLeft: 'var(--sp-4)',
+    padding: '1px var(--sp-4)',
     borderRadius: 'var(--r-sm)',
+    backgroundColor: 'var(--color-panel)',
     color: 'var(--color-label-secondary)',
     fontFamily: 'var(--font-ui)',
     fontSize: '0.72em',
@@ -181,13 +183,14 @@ export const markupTheme = EditorView.theme({
     fontSize: '0.88em',
     color: 'var(--color-label-secondary)',
   },
-  // Code in the text: the mono face on a faint ground.
+  // Code in the text: the mono face on the faint ground of a code block, as high as the letters
+  // around it.
   '.cm-raw': {
-    padding: '1px var(--sp-4)',
+    padding: '1px 0.2em',
     borderRadius: 'var(--r-sm)',
-    backgroundColor: 'var(--color-control)',
+    backgroundColor: 'var(--color-panel)',
     fontFamily: 'var(--font-mono)',
-    fontSize: '0.88em',
+    fontSize: '0.84em',
   },
   // A ground cut into pieces where a letter is kept with the mark after it (`splitGrounds`): the
   // pieces are one box, without rounding or space where the ground goes on.
@@ -252,24 +255,35 @@ export const markupTheme = EditorView.theme({
   },
   // Chosen whole by Backspace or Delete next to its edge: on the selection's ground.
   '.cm-line.cm-code-selected': { backgroundColor: 'var(--color-selection)' },
-  // A block quote has the faint ground of a quote in the text, so the two read as the same element,
-  // and its rule.
+  // A block quote: a fine rule, the faint ground of a quote, and the ink of the text, of which it is
+  // a part. The room inside is on its first and last line, as a code block's is.
   '.cm-line.cm-quote': {
     paddingLeft: 'var(--sp-16)',
-    borderLeft: '3px solid var(--color-field-border)',
+    paddingRight: 'var(--sp-12)',
+    borderLeft: '2px solid var(--color-field-border)',
     backgroundColor: 'var(--color-quote)',
-    color: 'var(--color-label-secondary)',
+  },
+  '.cm-line.cm-quote-first': {
+    paddingTop: 'var(--sp-4)',
+    borderTopRightRadius: 'var(--r-md)',
+  },
+  '.cm-line.cm-quote-last': {
+    paddingBottom: 'var(--sp-4)',
+    borderBottomRightRadius: 'var(--r-md)',
   },
   // The block quote the caret is in has its rule in the accent; one marked for removal (a press next
   // to its edge, see `atomicKeys.ts`) is on the selection's ground until the next press.
   '.cm-line.cm-quote.cm-quote-current': { borderLeftColor: 'var(--color-accent)' },
   '.cm-line.cm-quote-armed': { backgroundColor: 'var(--color-selection)' },
   // A translation: a block quote like its original, its name at the right of its first line.
-  '.cm-line.cm-quote-translation-first::after': {
+  // (It stands before the words, so it floats beside the first of them and not behind the last.)
+  '.cm-line.cm-quote-translation-first::before': {
     content: 'attr(data-label)',
     float: 'right',
     marginLeft: 'var(--sp-8)',
     font: 'var(--type-caption)',
+    // As high as a line of the text, so it stands in the middle of the first one.
+    lineHeight: 'calc(var(--text-writing) * var(--line-writing))',
     color: 'var(--color-label-secondary)',
   },
   // An epigraph (motto): set apart, right-aligned and italic, with no rule beside it.

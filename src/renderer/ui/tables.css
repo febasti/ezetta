@@ -5,7 +5,7 @@
 .cm-table-block {
   display: block;
   margin: 0;
-  padding: var(--sp-24) 0;
+  padding: var(--sp-24) 0 var(--space-below-block);
   font-family: var(--font-writing);
   font-size: 0.94em;
   line-height: 1.45;
@@ -13,9 +13,13 @@
 .cm-table-block.selected .cm-table-scroll {
   border-radius: var(--r-sm);
   outline: 2px solid var(--color-accent);
-  outline-offset: 4px;
+  outline-offset: 0;
 }
+/* A little wider than the text at both sides: the ground of a cell that is chosen or typed in
+ * reaches over the words of the first and the last column, which stand on the edges of the text. */
 .cm-table-scroll {
+  margin-inline: calc(-1 * var(--sp-8));
+  padding-inline: var(--sp-8);
   overflow-x: auto;
 }
 /* Where the table stands on the page, if not as a standard one: the role's name over its corner
@@ -35,21 +39,46 @@
 .cm-table-block.ranging .cm-table-role .cm-role-tag {
   visibility: hidden;
 }
-/* The rules of a table as the PDF draws them: strong above and below, a hairline under the header
- * and between the rows. */
+/* The rules of a table as the PDF draws them, in the ink of the text: strong above and below, a
+ * finer one under the header, a hairline between the rows. */
 .cm-table {
   margin: 0 auto;
   border-collapse: collapse;
-  border-top: 2px solid var(--color-label-tertiary);
-  border-bottom: 2px solid var(--color-label-tertiary);
+  border-top: 1.5px solid var(--color-label);
+  border-bottom: 1.5px solid var(--color-label);
 }
 .cm-table th,
 .cm-table td {
+  /* The ground of its state is drawn behind its words (see below). */
+  position: relative;
+  z-index: 0;
   min-width: 4em;
-  padding: var(--sp-8) var(--sp-16);
+  padding: 0.35em var(--sp-16);
   border-bottom: 1px solid var(--color-separator);
   text-align: left;
   vertical-align: top;
+}
+/* The words of the first and the last column stand on the edges of the table, and so on those of the
+ * text where it is as wide. */
+.cm-table tr > [data-column='0'] {
+  padding-left: 0;
+}
+.cm-table tr > .last-column {
+  padding-right: 0;
+}
+.cm-table th::before,
+.cm-table td::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+.cm-table tr > [data-column='0']::before {
+  left: calc(-1 * var(--sp-8));
+}
+.cm-table tr > .last-column::before {
+  right: calc(-1 * var(--sp-8));
 }
 /* A code block in a cell at rest: the box of a code block in the text, smaller. */
 .cm-table-code {
@@ -72,23 +101,17 @@
 .cm-table.fills .fit .cm-table-shown {
   white-space: pre;
 }
-/* Where the columns end is shown while a cell of the table is being edited: a hairline between
- * the columns and at the table's sides, which the PDF of most templates does not print. The lines
- * have their room at all times, so nothing moves when they show. */
-.cm-table {
-  border-right: 1px solid transparent;
-  border-left: 1px solid transparent;
-}
+/* Where the columns end is shown while a cell of the table is being edited: a hairline between the
+ * columns, which the PDF of most templates does not print. The lines have their room at all times,
+ * so nothing moves when they show. */
 .cm-table [data-column]:not([data-column='0']) {
   border-left: 1px solid transparent;
 }
-.cm-table-block:has(.editing) .cm-table,
 .cm-table-block:has(.editing) .cm-table [data-column]:not([data-column='0']) {
-  border-right-color: var(--color-separator);
   border-left-color: var(--color-separator);
 }
 .cm-table th {
-  border-bottom: 1px solid var(--color-label-tertiary);
+  border-bottom: 1px solid var(--color-label);
   font-weight: 600;
 }
 .cm-table > :last-child > tr:last-child > td {
@@ -98,7 +121,7 @@
  * header's rule again, under the cells that end at it (where two cells meet, the upper one's
  * border shows). Under the last row the table's own strong rule stands. */
 .cm-table tr > .rule-under {
-  border-bottom: 1px solid var(--color-label-tertiary);
+  border-bottom: 1px solid var(--color-label);
 }
 /* A subheading names the rows after it. */
 .cm-table tr.subhead > td {
@@ -117,18 +140,21 @@
 }
 .cm-table td:hover,
 .cm-table th:hover {
-  background: var(--color-panel);
   cursor: text;
 }
+.cm-table td:hover::before,
+.cm-table th:hover::before {
+  background: var(--color-panel);
+}
 /* The cell being edited: the selection's ground and the accent ring. */
-.cm-table td.editing,
-.cm-table th.editing {
+.cm-table td.editing::before,
+.cm-table th.editing::before {
   background: var(--color-selection);
   box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 /* Several cells chosen: the selection's ground on each. The field of the cell being edited keeps
  * the focus for the keys, but shows no caret and no selection of its own. */
-.cm-table .in-range {
+.cm-table .in-range::before {
   background: var(--color-selection);
 }
 .cm-table-block.ranging .cm-table-field .cm-cursorLayer,

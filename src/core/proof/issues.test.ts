@@ -36,7 +36,7 @@ describe('issuesOf', () => {
     const [issue] = issuesOf(unit, [match(4, 5)], doc)
     expect(doc.slice(issue!.from, issue!.to)).toBe('Tesst')
     expect(issue).toMatchObject({ text: 'Tesst', category: 'spelling', footnote: false })
-    expect(issue!.context).toBe('Ein Tesst und @smith2020 hier.')
+    expect(issue!.context).toBe('Ein Tesst und Smith 2020 hier.')
   })
 
   it('does not say of a cell of a table that it is no sentence', () => {
@@ -55,6 +55,13 @@ describe('issuesOf', () => {
     const text = 'mittelwert der Tesst.\n'
     const [paragraph] = proofUnits(parseTypst(text), text, stand)
     expect(issuesOf(paragraph!, [match(0, 10, 'UPPERCASE_SENTENCE_START')], text)).toHaveLength(1)
+  })
+
+  it('shows the words around an issue as they are read, not as they are in the source', () => {
+    const doc = 'Text.#footnote[Das nannte _Knuth_ ein Tesst @knuth1984. Und $x$.]\n'
+    const unit = proofUnits(parseTypst(doc), doc, stand).find((u) => u.footnote)!
+    const [issue] = issuesOf(unit, [match(doc.indexOf('Tesst') - unit.from, 5)], doc)
+    expect(contextParts(issue!)).toEqual(['Das nannte Knuth ein ', 'Tesst', ' Smith 2020. Und x.'])
   })
 
   it('drops a match that lies wholly in a stand-in', () => {
@@ -153,12 +160,15 @@ describe('suggestions', () => {
 
 describe('contextParts', () => {
   it('splits the context around the covered words', () => {
-    expect(contextParts({ context: 'Das ist ein Tesst mit Text.', text: 'Tesst' })).toEqual([
-      'Das ist ein ',
+    expect(
+      contextParts({ context: 'Das ist ein Tesst mit Text.', at: 12, words: 'Tesst' }),
+    ).toEqual(['Das ist ein ', 'Tesst', ' mit Text.'])
+    // The same word twice: the one that is meant.
+    expect(contextParts({ context: 'Tesst und Tesst', at: 10, words: 'Tesst' })).toEqual([
+      'Tesst und ',
       'Tesst',
-      ' mit Text.',
+      '',
     ])
-    expect(contextParts({ context: 'anderes', text: 'Tesst' })).toEqual(['', 'Tesst', ''])
   })
 
   it('drops the partial word at a cut end and marks it with an ellipsis', () => {
@@ -168,7 +178,8 @@ describe('contextParts', () => {
     expect(after).toHaveLength(CONTEXT_CHARS)
     const [b, covered, a] = contextParts({
       context: `${before}sehr sehr${after}`,
-      text: 'sehr sehr',
+      at: before.length,
+      words: 'sehr sehr',
     })
     expect(covered).toBe('sehr sehr')
     expect(b).toBe('… Er gehen nach Hause. Das ist ein ')

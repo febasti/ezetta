@@ -73,8 +73,8 @@
     color: var(--color-label);
   }
   button[aria-selected='true'] {
+    /* Not heavier: the names beside it would move with every choice. */
     color: var(--color-label);
-    font-weight: 500;
   }
   button[aria-selected='true']::after {
     content: '';

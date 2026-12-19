@@ -8,6 +8,7 @@
   import type { MenuItem } from '../../lib/menu.svelte'
   import { isMaterial, slotOf } from '@core/project/paths'
   import Icon from '../../ui/Icon.svelte'
+  import StatusDot from '../../ui/kit/StatusDot.svelte'
   import { exporting } from '../export/export.svelte'
   import { project } from './project.svelte'
 
@@ -31,11 +32,12 @@
   /** Being dragged: drawn paler while the drag lasts. */
   const dragged = $derived(drag.dimmed && drag.paths.includes(node.path))
   /** The first lines of the sheet, as the row draws them: a heading is one bold line, a paragraph
-   * gets what is left of three lines. */
+   * gets what is left of three lines (two without a heading, and for a scrapsheet). */
   const shown = $derived.by(() => {
     if (node.kind !== 'sheet') return []
-    const entries = node.preview.slice(0, 2)
-    let budget = 3
+    const heading = (node.preview[0]?.[0] ?? 0) > 0
+    const entries = node.preview.slice(0, heading ? 2 : 1)
+    let budget = heading ? 3 : 2
     return entries.map(([level, text], index) => {
       if (level > 0) {
         budget -= 1
@@ -159,79 +161,104 @@
   }}
   ondragend={clearDrag}
 >
-  {#if node.kind === 'missing'}
-    <span class="sheet-heading missing-name">{node.name}</span>
-    <span class="sheet-text">{i18n.t('sidebar.missingHint')}</span>
-  {:else}
-    {#if slot !== null}<span class="role">{i18n.t(`titelei.slot.${slot}`)}</span>{/if}
-    <span class="lines">
-      {#each shown as entry, index (index)}
-        {#if entry.level > 0}
-          <span class="sheet-heading">{entry.text}</span>
-        {:else}
-          <span class="sheet-text" style:--clamp={entry.clamp}>{entry.text}</span>
-        {/if}
-      {:else}
-        <span class="empty">{i18n.t('sidebar.emptySheet')}</span>
-      {/each}
-    </span>
-  {/if}
+  <!-- What the sheet is, in one place at the end of its first line: how long, and its status as a
+       circle that fills. Both have their words for the tooltip and for screen readers. -->
   <div class="meta">
-    {#if node.kind === 'sheet' && scratch}
-      <span class="status scrapsheet">
-        <Icon name="note" size={13} />
-        {i18n.t('sidebar.scrapsheet')}
-      </span>
-    {:else if node.kind === 'sheet'}
-      <span class="status">
-        <span class="dot {node.status}"></span>
-        {i18n.t(`status.${node.status}`)}
-      </span>
-    {:else}
-      <span class="status warn">
-        <Icon name="warning" size={13} />
-        {i18n.t('sidebar.missing')}
-      </span>
-    {/if}
     {#if node.kind !== 'missing' && !node.inExport && !scratch && !isMaterial(node.path)}
-      <span class="icon" title={i18n.t('sidebar.notInExport')}
+      <span class="sign" title={i18n.t('sidebar.notInExport')}
         ><Icon name="eye-off" size={13} /></span
       >
       <span class="sr-only">{i18n.t('sidebar.notInExport')}</span>
     {/if}
     {#if node.kind === 'sheet'}
       <span class="count">{formatNumber(node.words, i18n.locale)}</span>
+      {#if scratch}
+        <span class="sign" title={i18n.t('sidebar.scrapsheet')}><Icon name="note" size={13} /></span
+        >
+        <span class="sr-only">{i18n.t('sidebar.scrapsheet')}</span>
+      {:else}
+        <span class="sign" title={i18n.t(`status.${node.status}`)}
+          ><StatusDot status={node.status} /></span
+        >
+        <span class="sr-only">{i18n.t(`status.${node.status}`)}</span>
+      {/if}
+    {:else}
+      <span class="warn"><Icon name="warning" size={13} />{i18n.t('sidebar.missing')}</span>
     {/if}
   </div>
+  {#if node.kind === 'missing'}
+    <span class="sheet-heading missing-name">{node.name}</span>
+    <span class="sheet-text">{i18n.t('sidebar.missingHint')}</span>
+  {:else}
+    {#if slot !== null}<span class="role">{i18n.t(`titelei.slot.${slot}`)}</span>{/if}
+    {#each shown as entry, index (index)}
+      {#if entry.level > 0}
+        <span class="sheet-heading">{entry.text}</span>
+      {:else}
+        <span class="sheet-text" style:--clamp={entry.clamp}>{entry.text}</span>
+      {/if}
+    {:else}
+      <span class="sheet-text empty">{i18n.t('sidebar.emptySheet')}</span>
+    {/each}
+  {/if}
 </div>
 
 <style>
-  /* A sheet is a small card on the sidebar's ground: the first
-     lines on top, its status and word count under them. The one in the editor stands on the
-     selection's ground; chosen ones have a neutral ring, unless the one in the editor is the only
-     one chosen. Made of the foundation's values only. */
+  /* A sheet is an entry of the list, on the sidebar's ground: its first line with its length and
+     status at the end, the text after it below, and a hairline to the next. The one in the editor is
+     the only white one, as the page beside it; a chosen one has a neutral ring, unless the one in the
+     editor is the only one chosen. */
   .row {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-8);
-    margin-bottom: var(--sp-8);
-    padding: var(--sp-8) var(--sp-12);
-    border: 1px solid var(--color-separator);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--sp-8);
+    margin-bottom: var(--sp-4);
+    padding: var(--sp-8);
     border-radius: var(--r-md);
-    background: var(--color-window);
     color: var(--color-label);
     cursor: default;
     user-select: none;
   }
-  /* The sheet that is in the editor stands on the selection's ground. The ring says which other cards
-     are chosen (a right click on another card, several chosen at once). */
+  /* The first line shares its row with the length and the status; what follows has the whole width. */
+  .row > :not(.meta) {
+    grid-column: 1 / -1;
+  }
+  .row > .meta + * {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .meta {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  /* The hairline to the next entry, in the middle of the gap; none beside the open sheet or a chosen
+     one, whose own edge is the line, and none under the last. */
+  .row::after {
+    content: '';
+    position: absolute;
+    right: var(--sp-8);
+    bottom: -2px;
+    left: var(--sp-8);
+    height: 1px;
+    background: var(--color-separator);
+    pointer-events: none;
+  }
+  .row:last-child::after,
+  .row.open::after,
+  .row.ringed::after,
+  .row:has(+ :global(.open))::after,
+  .row:has(+ :global(.ringed))::after {
+    background: none;
+  }
   .row.open {
-    background: var(--color-selection);
+    background: var(--color-open-sheet);
+    box-shadow:
+      0 0 0 1px var(--color-separator),
+      var(--shadow-raised);
   }
   .row.ringed {
-    border-color: var(--color-label-secondary);
-    box-shadow: inset 0 0 0 1px var(--color-label-secondary);
+    box-shadow: inset 0 0 0 2px var(--color-label-secondary);
   }
   .row:focus-visible {
     outline: none;
@@ -239,36 +266,16 @@
   }
   .row.ringed:focus-visible {
     box-shadow:
-      inset 0 0 0 1px var(--color-label-secondary),
+      inset 0 0 0 2px var(--color-label-secondary),
       0 0 0 3px var(--color-focus);
   }
   .row.inside {
-    border-color: var(--color-accent);
-    box-shadow: inset 0 0 0 1px var(--color-accent);
+    box-shadow: inset 0 0 0 2px var(--color-accent);
   }
-  /* A scrapsheet: a sheet that is not in the export, drawn as a note on the side, dashed, without a status. */
-  .row.scratch:not(.open) {
-    background: transparent;
-  }
-  .row.scratch {
-    border-style: dashed;
-  }
-  .status.scrapsheet {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-4);
-    color: var(--color-label-secondary);
-  }
-  .row.missing {
-    border-style: dashed;
-    background: transparent;
-  }
-  /* The ring of a chosen or an inside row is a solid line: next to a dashed edge both would show. */
-  .row.scratch.ringed,
-  .row.scratch.inside,
-  .row.missing.ringed,
-  .row.missing.inside {
-    border-style: solid;
+  /* A scrapsheet: a sheet that is not in the export. Its words are a note's, and the sign of a note
+     stands where the others have their status. */
+  .row.scratch .sheet-text {
+    font-style: italic;
   }
   .row.dragged {
     opacity: 0.45;
@@ -287,19 +294,14 @@
     pointer-events: none;
   }
   .row.before::before {
-    top: calc(-1 * var(--sp-4) - 1.5px);
+    top: -3.5px;
   }
   .row.after::after {
-    bottom: calc(-1 * var(--sp-4) - 1.5px);
+    bottom: -3.5px;
   }
   .role {
     color: var(--color-label-secondary);
     font: var(--type-caption);
-  }
-  .lines {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
   }
   .sheet-heading,
   .sheet-text {
@@ -319,11 +321,6 @@
     color: var(--color-label-secondary);
     font: var(--type-body);
   }
-  .empty {
-    color: var(--color-label-secondary);
-    font: var(--type-body);
-    font-style: italic;
-  }
   .missing-name {
     color: var(--color-label-secondary);
     text-decoration: line-through;
@@ -332,40 +329,23 @@
     display: flex;
     align-items: center;
     gap: var(--sp-8);
+    height: 18px;
     color: var(--color-label-secondary);
     font: var(--type-caption);
   }
-  .status {
-    display: inline-flex;
-    flex: 1;
-    align-items: center;
-    gap: var(--sp-4);
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .status.warn {
-    color: var(--color-warning);
-  }
   .count {
-    flex: none;
     font-variant-numeric: tabular-nums;
   }
-  .dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--color-label-tertiary);
-  }
-  .dot.revised {
-    background: var(--color-warning);
-  }
-  .dot.final {
-    background: var(--color-success);
-  }
-  .icon {
+  /* The signs stand in a column of their own down the list, whatever each is. */
+  .sign {
     display: inline-flex;
-    flex: none;
+    justify-content: center;
+    width: 10px;
+  }
+  .warn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-4);
+    color: var(--color-warning);
   }
 </style>

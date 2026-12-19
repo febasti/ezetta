@@ -10,7 +10,6 @@
   import NotesPanel from './NotesPanel.svelte'
   import SearchBar from './SearchBar.svelte'
   import TiteleiForm from '../titelei/TiteleiForm.svelte'
-  import SheetBadge from './SheetBadge.svelte'
   import SidePane from './SidePane.svelte'
   import { editor } from './editorSession.svelte'
   import { split } from './split.svelte'
@@ -61,9 +60,6 @@
       style:--col-left={ui.column ? `${ui.column.left}px` : undefined}
       style:--col-width={ui.column ? `${ui.column.width}px` : undefined}
     >
-      {#if project.mode === 'flow' || editor.path}
-        <SheetBadge />
-      {/if}
       {#if project.mode === 'editor' && editor.path}
         <SearchBar />
       {/if}
@@ -120,7 +116,7 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
-    /* The badge and the search bar float in the corner of the editor's column. */
+    /* The search bar floats in the corner of the editor's column. */
     position: relative;
   }
   /* A hairline between the two, on whichever side the read-only pane stands. */

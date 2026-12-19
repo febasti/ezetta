@@ -34,7 +34,7 @@
   }
 </script>
 
-<section class="column" aria-label={i18n.t('sidebar.groups')}>
+<section class="column" data-ground="groups" aria-label={i18n.t('sidebar.groups')}>
   <header>
     <!-- The project and its settings: the project menu opens from here. -->
     <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the project’s name and menu at the top of the sidebar, a title that opens a menu -->
@@ -139,6 +139,7 @@
     flex-direction: column;
     min-width: 0;
     height: 100%;
+    background: var(--color-groups);
   }
   header {
     display: flex;
@@ -154,7 +155,7 @@
     display: flex;
     flex: 1;
     align-items: center;
-    gap: var(--sp-8);
+    gap: var(--sp-4);
     min-width: 0;
     min-height: var(--control-lg);
     padding: var(--sp-4) var(--sp-8);
@@ -173,8 +174,12 @@
     outline: none;
     box-shadow: 0 0 0 3px var(--color-focus);
   }
+  /* The chevron stands right behind the name: the two are one thing. */
+  .project > :global(svg) {
+    flex: none;
+    color: var(--color-label-tertiary);
+  }
   .project-name {
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     /* A word too long for the line is hyphenated in the project's language ("Beispiel-projekt"),

@@ -5,7 +5,7 @@
 .cm-figure {
   display: block;
   margin: 0; /* a <figure> has a browser margin, which CodeMirror cannot measure */
-  padding: var(--sp-24) 0;
+  padding: var(--sp-24) 0 var(--space-below-block);
   text-align: center;
 }
 .cm-figure.inline {
@@ -123,7 +123,7 @@
 .cm-figure-grid {
   display: block;
   margin: 0;
-  padding: var(--sp-24) 0;
+  padding: var(--sp-24) 0 var(--space-below-block);
 }
 .cm-grid-box {
   position: relative;

@@ -923,17 +923,18 @@
             <p>
               The <strong>sheets</strong> column lists the sheets of the chosen group and of all
               groups below it, in the order of the document, with a small heading for each subgroup.
-              Each sheet is a card with its first lines, its status and its words. If you hide the
-              groups column, the head of the sheets column becomes a switcher with the group tree.
+              Each sheet shows its first lines, its words and its status; the one you are writing in
+              is the white one. If you hide the groups column, the head of the sheets column becomes
+              a switcher with the group tree.
             </p>
 
             <h3 id="editor-area">The writing area</h3>
             <p>
               The open sheet fills the middle of the window: one scrolling text without pages. There
-              is no title above it. A small badge in the top right corner shows the sheet's status
-              (a menu) and its words. Footnotes and, if you wish, comments stand in a margin to the
-              right of the text. How the text looks while you write (typeface, size, spacing, width)
-              is set in the settings and never changes the PDF.
+              is no title above it, and nothing stands over it: the status bar below shows the
+              sheet's status (a menu) and its words. Footnotes and, if you wish, comments stand in a
+              margin to the right of the text. How the text looks while you write (typeface, size,
+              spacing, width) is set in the settings and never changes the PDF.
             </p>
 
             <h3 id="right-sidebar">The right sidebar</h3>
@@ -1044,7 +1045,7 @@
             <h3 id="sheets">Sheets</h3>
             <p>
               A sheet is one piece of text in one file. It has no title and no visible file name:
-              you know it by its first lines, which its card shows (a heading among them in bold).
+              you know it by its first lines, which the list shows (a heading among them in bold).
               An empty sheet reads “Empty sheet”. The file gets a generated name such as
               <code>s-k4x9tm.typ</code>, which never changes.
             </p>
@@ -1053,10 +1054,10 @@
                 <strong>New sheet:</strong> the <span class="ui">+</span> of the sheets column, or
                 <kbd>Cmd</kbd><kbd>N</kbd>. It is made in the chosen group, after the chosen sheet.
               </li>
-              <li><strong>Open:</strong> a click on a card.</li>
+              <li><strong>Open:</strong> a click on it in the list.</li>
               <li>
-                <strong>Move:</strong> drag a card to another place in the list, or onto a group in
-                the groups column. Several chosen cards move together.
+                <strong>Move:</strong> drag it to another place in the list, or onto a group in the
+                groups column. Several chosen sheets move together.
               </li>
               <li>
                 <strong>Choose several:</strong> <kbd>Cmd</kbd>-click or <kbd>Shift</kbd>-click.
@@ -1082,7 +1083,7 @@
             <div class="note">
               <p>
                 <b>A file that went missing.</b> If a sheet's file disappears from the disk (moved
-                or deleted outside Ezetta), its card stays as a dashed card marked
+                or deleted outside Ezetta), it stays in the list, marked
                 <span class="ui">Missing</span>, with <span class="ui">Remove entry</span> and,
                 where Ezetta finds a file that looks like it, <span class="ui">Relink</span>. Ezetta
                 never drops an entry silently. A file that appears in the folder is added at the end
@@ -1092,10 +1093,11 @@
 
             <h3 id="status">Status and word goals</h3>
             <p>
-              Every sheet has a status: <span class="ui">Draft</span> (grey),
-              <span class="ui">Revised</span> (amber) or <span class="ui">Final</span> (green). Set
-              it in the context menu of the card, for several chosen cards at once, or in the badge
-              at the top right of the text.
+              Every sheet has a status: <span class="ui">Draft</span>,
+              <span class="ui">Revised</span> or <span class="ui">Final</span>. The list shows it as
+              a circle that is empty, half full or full. Set it in the context menu of the sheet,
+              for several chosen sheets at once, or in the status bar, at the left, for the open
+              one.
             </p>
             <p>
               A <strong>word goal</strong> can be set for a sheet and a group (<span class="ui"
@@ -1115,8 +1117,8 @@
             <ul>
               <li>
                 A <strong>scrapsheet</strong> is a sheet that stays where it is but is not exported:
-                <span class="ui">Mark as scrapsheet</span> in its context menu. Its card is dashed
-                with a note symbol instead of a status.
+                <span class="ui">Mark as scrapsheet</span> in its context menu. Its words are in
+                italics, and a note symbol stands in the place of the status.
                 <span class="ui">Mark as writing sheet</span> takes it back. Good for ideas,
                 leftovers and cut passages.
               </li>
@@ -1130,12 +1132,12 @@
             <figure class="medium">
               <img
                 src="images/scrapsheet.png"
-                alt="A scrapsheet, dashed, at the end of the sheets"
+                alt="A scrapsheet at the end of the sheets"
                 loading="lazy"
               />
               <figcaption>
-                A scrapsheet (dashed, at the bottom) among the sheets of a group, and the material
-                under the groups
+                A scrapsheet (in italics, at the bottom) among the sheets of a group, and the
+                material under the groups
               </figcaption>
             </figure>
 
@@ -1194,7 +1196,7 @@
             <p>
               What stands before the text (the title page, the abstract, the dedication) is not
               written in a sheet of the text but in the <strong>front matter</strong>, the row above
-              “All sheets”. Choose it, and the sheets column shows the card
+              “All sheets”. Choose it, and the sheets column shows
               <span class="ui">Details</span> and the four texts.
             </p>
             <figure class="wide">
@@ -1230,7 +1232,7 @@
             <p>
               The <strong>four texts</strong> are <span class="ui">Abstract</span>,
               <span class="ui">Dedication</span>, <span class="ui">Preface</span> and
-              <span class="ui">Acknowledgements</span>. Each is a dashed row with a
+              <span class="ui">Acknowledgements</span>. Each is a name with a
               <span class="ui">+</span> until you add it; then it is a sheet like any other. To
               remove one, move it to the trash.
             </p>
@@ -2386,13 +2388,12 @@
             <ul>
               <li>
                 The top of the tab shows the state of the checker (a light and its words), a button
-                to check the sheet again, the variant of the language (British or American English,
-                German from Germany, Austria or Switzerland), and <span class="ui">Check for</span>:
-                spelling, grammar, style and typography.
-              </li>
-              <li>
-                <span class="ui">Meticulous mode</span> gives more hints on style, wording and
-                punctuation.
+                to check the sheet again, and a button for
+                <span class="ui">What is checked</span>: the variant of the language (British or
+                American English, German from Germany, Austria or Switzerland), the kinds (spelling,
+                grammar, style and typography), and <span class="ui">Meticulous mode</span>, which
+                gives more hints on style, wording and punctuation. The button is lit while a kind
+                is left out.
               </li>
               <li>
                 An entry opens with its explanation and the suggestions as buttons; a click on one
@@ -2451,7 +2452,7 @@
                 for the <strong>sheet</strong>: its words against its goal, reading time (200 words
                 a minute), pages as an estimate, characters with and without spaces, words in
                 footnotes, and the numbers of footnotes, figures, tables and citations (with the
-                number of works);
+                number of works); what a text has none of is not listed;
               </li>
               <li>for the <strong>group</strong>: its words, sheets, reading time and pages;</li>
               <li>
