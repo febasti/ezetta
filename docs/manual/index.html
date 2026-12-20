@@ -752,7 +752,10 @@
             </figure>
             <dl>
               <dt>New project …</dt>
-              <dd>Asks for a place and a name, and makes a new project folder there.</dd>
+              <dd>
+                Asks for a place and a name, makes a new project folder there, and opens it on its
+                first sheet, ready to be written on.
+              </dd>
               <dt>Open folder …</dt>
               <dd>Opens an existing project folder (one that has a <code>project.toml</code>).</dd>
               <dt>Example project</dt>
@@ -988,7 +991,8 @@
             <p>
               A click on the project's name at the top of the groups column opens the project menu.
               Its head shows the project's words and its goal as a bar. Then:
-              <span class="ui">Export as PDF …</span>, <span class="ui">Export with Pandoc …</span>,
+              <span class="ui">Export as PDF …</span>,
+              <span class="ui">Export as Word, LaTeX, HTML …</span>,
               <span class="ui">Import document …</span>,
               <span class="ui">Versions and backup …</span> (with a word when no backup is set up),
               <span class="ui">Word goal …</span>, the switch
@@ -1348,8 +1352,10 @@
             <h3 id="links">Links</h3>
             <p>
               <span class="ui">Link</span> in the toolbar or <kbd>Shift</kbd><kbd>Cmd</kbd
-              ><kbd>K</kbd> asks for an address and makes the selected words a link. In the editor a
-              link is its words, underlined; the address is changed with the same tool.
+              ><kbd>K</kbd> opens a small field at the selected words. Type the address;
+              <kbd>Enter</kbd> or a click elsewhere makes the words a link, and <kbd>Esc</kbd>
+              leaves them as they were. In the editor a link is its words, underlined. With the
+              caret in it the same tool changes the address, or takes the link off.
               <kbd>Backspace</kbd> at the start of its words takes the link off and keeps the words.
             </p>
 
@@ -1496,7 +1502,8 @@
             <ul>
               <li>
                 Type <kbd>@</kbd> and a few letters of the author, the year, the title or the key. A
-                list of matching works opens; <kbd>Enter</kbd> takes one.
+                list of matching works opens, each with who and when, its title and its key;
+                <kbd>Enter</kbd> takes one.
               </li>
               <li>
                 Click <span class="ui">Citation</span> in the toolbar (<kbd>Option</kbd
@@ -2409,7 +2416,7 @@
             </figure>
             <ul>
               <li>
-                The top of the tab shows the state of the checker (a light and its words), a button
+                The line at the top counts the issues, with arrows that lead through them, a button
                 to check the sheet again, and a button for
                 <span class="ui">What is checked</span>: the variant of the language (British or
                 American English, German from Germany, Austria or Switzerland), the kinds (spelling,
@@ -2522,8 +2529,9 @@
                 back.
               </li>
               <li>
-                The search reads the source, so it also finds what is inside a citation, a footnote
-                or hidden markup, and shows it while it is the current match.
+                The search also finds what is inside a citation, a footnote or hidden markup, and
+                shows it while it is the current match. Hidden labels are searched only while
+                <span class="ui">Source</span> is on.
               </li>
             </ul>
             <h3>The whole group or project</h3>
@@ -2670,9 +2678,10 @@
               service puts a second copy beside it. Ezetta recognises such conflict copies (from
               Syncthing, Dropbox and Nextcloud), leaves them out of the project, and the status bar
               shows <span class="ui">1 conflict</span>. A click opens
-              <span class="ui">Two versions</span>: the two texts compared word by word, with
-              <span class="ui">Keep the project's version</span>,
-              <span class="ui">Take the other version</span>, and, for a sheet,
+              <span class="ui">Two versions</span>: the two texts as one, with what is only in the
+              project struck through, what is only in the other marked, and the paragraphs that are
+              the same folded away. Choose <span class="ui">Keep the one in the project</span>,
+              <span class="ui">Take the other</span> or, for a sheet,
               <span class="ui">Keep both</span>. What does not stay goes to the trash, and the state
               before is kept as a version. Ezetta decides nothing by itself.
             </p>
@@ -3088,7 +3097,7 @@
             <h2><span class="num">20</span>Word, LaTeX and other formats</h2>
             <p>
               For everything that is not a PDF there is a second export: project menu,
-              <span class="ui">Export with Pandoc …</span>. It writes the project as
+              <span class="ui">Export as Word, LaTeX, HTML …</span>. It writes the project as
               <strong>Word</strong>, <strong>LaTeX</strong>, <strong>Markdown</strong>,
               <strong>HTML</strong> or <strong>EPUB</strong>. The work is done by
               <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, a free program you install
@@ -3096,7 +3105,7 @@
             </p>
             <figure class="medium">
               <img src="images/pandoc.png" alt="The Pandoc export dialog" loading="lazy" />
-              <figcaption>Export with Pandoc, the Word tab</figcaption>
+              <figcaption>Export as Word, LaTeX, HTML …, the Word tab</figcaption>
             </figure>
             <p>
               This export takes the text and its structure, not the look of the template: headings,
@@ -3716,7 +3725,7 @@ goal = 1200</code></pre>
                 needs <code>npm run fetch:dev-data</code> and a Java on the computer. The first
                 check after a start takes a few seconds.
               </dd>
-              <dt>“Export with Pandoc” or “Import document” says Pandoc is missing.</dt>
+              <dt>“Export as Word, LaTeX, HTML …” or “Import document” says Pandoc is missing.</dt>
               <dd>
                 Install Pandoc 3.6.4 or newer from <a href="https://pandoc.org">pandoc.org</a> (on a
                 Mac also with <code>brew install pandoc</code>) and open the dialog again.
