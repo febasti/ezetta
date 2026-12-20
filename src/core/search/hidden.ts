@@ -49,6 +49,67 @@ function hide(text: string, tree: Tree, base: number, paint: Uint8Array): void {
   })
 }
 
+/** Signs that shape the text and are not read: the marks of emphasis and of a highlight. */
+const SIGNS = new Set(['EmphasisMark', 'StrongMark', 'HighlightMark'])
+
+/**
+ * A text as it is read, for a line of it in a list: without the names and arguments of functions,
+ * labels, the signs of headings and emphasis, backticks and the backslash of an escape. The key of
+ * a citation stays, since nothing else there says which work it is. `at` leads from a place in the
+ * source to the same place in it, or to null for one that is not read.
+ */
+export function readText(text: string): { text: string; at: (pos: number) => number | null } {
+  const quiet: Range[] = hiddenRanges(text).filter((r) => text[r.from] !== '@')
+  const add = (from: number, to: number): void => {
+    if (to > from) quiet.push({ from, to })
+  }
+  parseTypst(text).iterate({
+    enter: (ref) => {
+      if (SIGNS.has(ref.name)) add(ref.from, ref.to)
+      else if (ref.name === 'HeadingMark' || ref.name === 'Label') {
+        // A heading's sign with the spaces after it, a label with those before it.
+        let { from, to } = ref
+        if (ref.name === 'HeadingMark') while (text[to] === ' ' || text[to] === '\t') to += 1
+        else while (text[from - 1] === ' ' || text[from - 1] === '\t') from -= 1
+        add(from, to)
+      } else if (ref.name === 'Escape') add(ref.from, ref.from + 1)
+      else if (ref.name === 'Raw') {
+        const run = /^`+/.exec(text.slice(ref.from, ref.to))?.[0].length ?? 0
+        add(ref.from, ref.from + run)
+        add(Math.max(ref.from + run, ref.to - run), ref.to)
+      }
+    },
+  })
+  quiet.sort((a, b) => a.from - b.from || b.to - a.to)
+  const ranges: Range[] = []
+  for (const range of quiet) {
+    const last = ranges[ranges.length - 1]
+    if (last && range.from <= last.to) last.to = Math.max(last.to, range.to)
+    else ranges.push({ ...range })
+  }
+  // A note's words follow the sentence they are in, not its last word.
+  const gap = (range: Range): string => (text.startsWith('#footnote', range.from) ? ' ' : '')
+  let out = ''
+  let from = 0
+  for (const range of ranges) {
+    out += text.slice(from, range.from) + gap(range)
+    from = range.to
+  }
+  out += text.slice(from)
+  return {
+    text: out,
+    at: (pos) => {
+      let gone = 0
+      for (const range of ranges) {
+        if (range.from >= pos) break
+        if (range.to > pos) return null
+        gone += range.to - range.from - gap(range).length
+      }
+      return pos - gone
+    },
+  }
+}
+
 /** What of `text` is not its words, as ranges in the order of the text. */
 export function hiddenRanges(text: string): Range[] {
   if (!/[#@<]|:\/\//.test(text)) return []

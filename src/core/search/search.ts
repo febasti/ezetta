@@ -3,6 +3,8 @@
  * editor and, later, a search across sheets use the same rules.
  */
 
+import { parseTypst } from '../typst/parser'
+
 export interface SearchOptions {
   query: string
   caseSensitive: boolean
@@ -10,6 +12,12 @@ export interface SearchOptions {
   wholeWord: boolean
   /** The query is a regular expression (JavaScript syntax), and a replacement may use `$1`. */
   regexp: boolean
+  /**
+   * The text is looked at as it is read, not as its source: a match inside a label (`<sec-…>`),
+   * which the editor never shows, is none, and a list shows its lines without the signs of the
+   * markup.
+   */
+  asRead?: boolean
 }
 
 export interface TextMatch {
@@ -55,6 +63,31 @@ export function compileSearch(options: SearchOptions): RegExp | null {
   }
 }
 
+/**
+ * Tells whether a stretch of the text lies inside one label. What looks like one is looked up in
+ * the tree only when a match is in it: `<div>` in code is no label.
+ */
+function labels(text: string): (from: number, to: number) => boolean {
+  const places: TextMatch[] = []
+  for (const m of text.matchAll(/<[\p{L}_][\p{L}\p{N}_:.-]*>/gu))
+    places.push({ from: m.index, to: m.index + m[0].length })
+  let real: Set<number> | null = null
+  return (from, to) => {
+    const place = places.find((p) => p.from <= from && to <= p.to)
+    if (!place) return false
+    if (real === null) {
+      const found = new Set<number>()
+      parseTypst(text).iterate({
+        enter: (node) => {
+          if (node.name === 'Label') found.add(node.from)
+        },
+      })
+      real = found
+    }
+    return real.has(place.from)
+  }
+}
+
 /** All matches in `text`, in order. A match that is empty (`a*` between letters) is skipped. */
 export function findMatches(
   text: string,
@@ -64,6 +97,7 @@ export function findMatches(
   const regex = compileSearch(options)
   if (!regex) return { matches: [], invalid: options.query !== '', truncated: false }
   const matches: TextMatch[] = []
+  const inLabel = options.asRead ? labels(text) : null
   for (let m = regex.exec(text); m; m = regex.exec(text)) {
     if (m[0] === '') {
       // On behind the character here, the whole of it: from the middle of a character of two
@@ -71,6 +105,7 @@ export function findMatches(
       regex.lastIndex += (text.codePointAt(regex.lastIndex) ?? 0) > 0xffff ? 2 : 1
       continue
     }
+    if (inLabel?.(m.index, m.index + m[0].length)) continue
     if (matches.length >= limit) return { matches, invalid: false, truncated: true }
     matches.push({ from: m.index, to: m.index + m[0].length })
   }

@@ -187,6 +187,7 @@ const searchOptionsSchema = z
     caseSensitive: z.boolean(),
     wholeWord: z.boolean(),
     regexp: z.boolean(),
+    asRead: z.boolean().optional(),
   })
   .strict()
 /** A restored backup: the project that was opened and the folder it was unpacked to, or nulls if cancelled. */

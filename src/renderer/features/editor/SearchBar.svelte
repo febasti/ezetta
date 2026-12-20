@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { slotOf } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
   import type { IconName } from '../../ui/Icon.svelte'
@@ -9,6 +9,7 @@
   import TextField from '../../ui/kit/TextField.svelte'
   import { openDropdown } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
+  import { ui } from '../../lib/ui.svelte'
   import type { Scope } from '../../lib/ui.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import { project } from '../sidebar/project.svelte'
@@ -47,6 +48,14 @@
   const listed = $derived(
     search.wide && search.listed && search.query !== '' && !search.invalid && !search.slow,
   )
+
+  // With Quelltext turned on or off other matches count, and their lines read differently.
+  $effect(() => {
+    void ui.showSource
+    untrack(() => {
+      if (search.open) search.apply()
+    })
+  })
 
   // The other sheets are read again when the project changed (a sheet was saved, moved, added) or
   // another group was chosen.

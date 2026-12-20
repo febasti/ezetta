@@ -181,6 +181,8 @@ class SearchStore {
       caseSensitive: this.caseSensitive,
       wholeWord: this.wholeWord,
       regexp: this.regexp,
+      // With Quelltext on the text is its source.
+      asRead: !ui.showSource,
     }
   }
 
@@ -193,7 +195,7 @@ class SearchStore {
     this.awaiting = state.awaiting !== false
     this.slowHere = state.slow
     const text = this.wide && state.matches.length > 0 ? editor.currentText() : null
-    this.localHits = text === null ? [] : hitsOf(text, state.matches)
+    this.localHits = text === null ? [] : hitsOf(text, state.matches, undefined, !ui.showSource)
     const path = editor.path
     this.told =
       path !== null && this.count > 0

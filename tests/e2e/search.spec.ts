@@ -38,7 +38,8 @@ test('"Alle ersetzen" leaves what is no word of the text, says how many, and rep
     await page.keyboard.press(`${MOD}+Shift+r`)
     await find(page).fill('kant')
     await replaceField(page).fill('Hegel')
-    await expect(bar(page)).toContainText('/ 6')
+    // The one in the heading's label is none while labels are hidden.
+    await expect(bar(page)).toContainText('/ 5')
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
     // The label, the reference's key and the link's address are as they were.
     await expect
@@ -46,7 +47,7 @@ test('"Alle ersetzen" leaves what is no word of the text, says how many, and rep
       .toBe(
         '= Hegel <sec-kant>\n\nWie Hegel sagt, siehe @sec-kant und #link("https://kant.example")[Hegel online].\n',
       )
-    await expect(page.getByText(/Ersetzt: 3 Unverändert: 3 in Verweisen, Adressen/)).toBeVisible()
+    await expect(page.getByText(/Ersetzt: 3 Unverändert: 2 in Verweisen, Adressen/)).toBeVisible()
 
     // With the source shown the writer sees all of them, and all are replaced.
     await page.locator('footer').getByRole('button', { name: 'Quelltext' }).click()

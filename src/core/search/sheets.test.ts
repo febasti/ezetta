@@ -122,3 +122,55 @@ describe('neighbour', () => {
     expect(neighbour(order, [], 'a', true)).toBeNull()
   })
 })
+
+describe('the text as it is read', () => {
+  const options = { query: 'Beleg', caseSensitive: false, wholeWord: false, regexp: false }
+  const sheet = [
+    '= Belege und mehr <sec-belege>',
+    '',
+    'Ein *Beleg* mit \\@ und `Beleg.json`, siehe @beleg2020.',
+    '',
+    '#figure(image("assets/beleg.png", width: 50%), caption: [Der Beleg hier]) <fig-beleg>',
+  ].join('\n')
+  const lines = (asRead: boolean) =>
+    searchSheet('a.typ', sheet, { ...options, asRead })!.hits.map(
+      (h) => `${h.before}|${h.match}|${h.after}`,
+    )
+
+  it('lists the lines without the signs of the markup, and no match inside a label', () => {
+    expect(lines(true)).toEqual([
+      '|Beleg|e und mehr',
+      'Ein |Beleg| mit @ und Beleg.json, siehe @beleg2020.',
+      'Ein Beleg mit @ und |Beleg|.json, siehe @beleg2020.',
+      '…@ und Beleg.json, siehe @|beleg|2020.',
+      // What is not read at all has its line as it is written.
+      '#figure(image("assets/|beleg|.png", width: 50%), caption: [Der Beleg hier]) <fig-beleg>',
+      'Der |Beleg| hier',
+    ])
+  })
+
+  it('parts the words of a note from the sentence they are in', () => {
+    const { hits } = searchSheet('a.typ', 'Ein Satz.#footnote[Der Beleg dazu.] Weiter.', {
+      ...options,
+      asRead: true,
+    })!
+    const [hit] = hits
+    expect(`${hit!.before}${hit!.match}${hit!.after}`).toBe('Ein Satz. Der Beleg dazu. Weiter.')
+    expect(hit!.match).toBe('Beleg')
+  })
+
+  it('finds and lists the source while that is shown', () => {
+    expect(lines(false)).toHaveLength(8)
+    expect(lines(false)[0]).toBe('= |Beleg|e und mehr <sec-belege>')
+  })
+
+  it('leaves the places of the matches those of the source', () => {
+    const { hits } = searchSheet('a.typ', sheet, { ...options, asRead: true })!
+    for (const hit of hits) expect(sheet.slice(hit.from, hit.to).toLowerCase()).toBe('beleg')
+  })
+
+  it('takes a tag in code for what it is', () => {
+    const found = searchSheet('a.typ', 'Ein `<beleg>` im Code.', { ...options, asRead: true })
+    expect(found!.count).toBe(1)
+  })
+})

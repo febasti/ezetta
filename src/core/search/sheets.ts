@@ -3,7 +3,7 @@
  * each match for a list, and a sheet's text with every match replaced. Pure functions over the
  * rules of `search.ts`, so a sheet that is not open is searched exactly as the open one.
  */
-import { inWords } from './hidden'
+import { inWords, readText } from './hidden'
 import { findMatches, MATCH_LIMIT, replacementsFor } from './search'
 import type { SearchOptions, TextMatch } from './search'
 
@@ -76,13 +76,24 @@ export function excerpt(text: string, match: TextMatch): Hit {
   }
 }
 
-/** The first matches of a list of matches, as rows. */
+/**
+ * The first matches of a list of matches, as rows. With `asRead` a row has its line as it is read;
+ * a match in what is not read (a function's name, a path) has its line as it is written.
+ */
 export function hitsOf(
   text: string,
   matches: readonly TextMatch[],
   listed = HITS_PER_SHEET,
+  asRead = false,
 ): Hit[] {
-  return matches.slice(0, Math.max(0, listed)).map((match) => excerpt(text, match))
+  const shown = matches.slice(0, Math.max(0, listed))
+  if (!asRead || shown.length === 0) return shown.map((match) => excerpt(text, match))
+  const read = readText(text)
+  return shown.map((match) => {
+    const [from, last] = [read.at(match.from), read.at(match.to - 1)]
+    if (from === null || last === null || last < from) return excerpt(text, match)
+    return { ...excerpt(read.text, { from, to: last + 1 }), from: match.from, to: match.to }
+  })
 }
 
 /** What a sheet's text holds of the query. Null for a query that is empty or not valid. */
@@ -98,7 +109,7 @@ export function searchSheet(
     path,
     count: found.matches.length,
     truncated: found.truncated,
-    hits: hitsOf(text, found.matches, listed),
+    hits: hitsOf(text, found.matches, listed, options.asRead),
   }
 }
 
