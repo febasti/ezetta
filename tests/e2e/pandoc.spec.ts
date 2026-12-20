@@ -45,11 +45,12 @@ test.beforeEach(async () => {
 test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
 const target = (ending = 'docx') => join(sandbox.base, `Arbeit.${ending}`)
-const dialog = (page: Page) => page.getByRole('dialog', { name: 'Mit Pandoc exportieren' })
+const dialog = (page: Page) =>
+  page.getByRole('dialog', { name: 'Als Word, LaTeX, HTML … exportieren' })
 
 async function openDialog(page: Page) {
   await page.getByRole('button', { name: 'Projektmenü' }).click()
-  await page.getByRole('menuitem', { name: 'Mit Pandoc exportieren …' }).click()
+  await page.getByRole('menuitem', { name: 'Als Word, LaTeX, HTML … exportieren' }).click()
   await expect(dialog(page)).toBeVisible()
 }
 

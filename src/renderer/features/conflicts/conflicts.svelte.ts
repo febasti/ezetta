@@ -1,5 +1,6 @@
-import { diffCounts, diffWords } from '@core/history/diff'
-import type { DiffPiece } from '@core/history/diff'
+import { diffCounts } from '@core/history/diff'
+import { changedPlaces, compareParagraphs } from '@core/history/paragraphs'
+import type { ComparedParagraph } from '@core/history/paragraphs'
 import type { ConflictChoice, ConflictCopyDto } from '@shared/conflicts'
 import { call } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -25,7 +26,9 @@ class ConflictsStore {
     binary: boolean
     originalSize: number | null
     copySize: number | null
-    pieces: DiffPiece[]
+    by: 'paragraph' | 'line'
+    paragraphs: ComparedParagraph[]
+    places: number[]
     lost: number
     back: number
   } | null>(null)
@@ -71,10 +74,22 @@ class ConflictsStore {
     const result = await call(window.api.conflicts.compare({ path }))
     if (!result || this.selectedPath !== path) return
     // A sheet is compared as the editor shows it, not as its source.
+    const sheet = path.endsWith('.typ')
     const shown = (text: string | null): string =>
-      text !== null && path.endsWith('.typ') ? readableForComparison(text) : (text ?? '')
-    const pieces = result.binary ? [] : diffWords(shown(result.original), shown(result.copy))
-    this.comparison = { ...result, pieces, ...diffCounts(pieces) }
+      text !== null && sheet ? readableForComparison(text, true) : (text ?? '')
+    const by = sheet ? 'paragraph' : 'line'
+    const paragraphs = result.binary
+      ? []
+      : compareParagraphs(shown(result.original), shown(result.copy), by)
+    const counts = paragraphs.map((p) => diffCounts(p.pieces))
+    this.comparison = {
+      ...result,
+      by,
+      paragraphs,
+      places: changedPlaces(paragraphs),
+      lost: counts.reduce((sum, c) => sum + c.lost, 0),
+      back: counts.reduce((sum, c) => sum + c.back, 0),
+    }
   }
 
   /** Keeps the file's text, the copy's, or both. */

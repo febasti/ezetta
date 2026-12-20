@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import EditorPane from './features/editor/EditorPane.svelte'
   import SizePicker from './features/shell/SizePicker.svelte'
+  import LinkField from './features/editor/LinkField.svelte'
   import GroupEditor from './features/sidebar/GroupEditor.svelte'
   import StatusBar from './features/shell/StatusBar.svelte'
   import Toolbar from './features/shell/Toolbar.svelte'
@@ -133,6 +134,7 @@
 <Guarded onfail={() => settings.close()}><SettingsDialog /></Guarded>
 <Toast />
 <SizePicker />
+<LinkField />
 <GroupEditor />
 
 <style>

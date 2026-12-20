@@ -446,6 +446,7 @@ class ExportStore {
       title: i18n.t('templates.typst.add.title'),
       label: i18n.t('templates.typst.add.label'),
       initial: '',
+      confirm: i18n.t('prompt.add'),
     })
     if (source === null || source.trim() === '' || !(await this.trusted())) return
     this.adding = true
@@ -600,6 +601,7 @@ class ExportStore {
       title: i18n.t('templates.duplicate.title'),
       label: i18n.t('templates.duplicate.label'),
       initial: i18n.t('templates.duplicate.initial', { name: source.name[this.lang] }),
+      confirm: i18n.t('prompt.create'),
     })
     if (name === null) return
     const made = await call(window.api.templates.create({ baseId: source.id, name }))
@@ -613,6 +615,7 @@ class ExportStore {
       title: i18n.t('templates.rename.title'),
       label: i18n.t('templates.duplicate.label'),
       initial: entry.name[this.lang],
+      confirm: i18n.t('prompt.rename'),
     })
     if (name === null) return
     const done = await call(window.api.templates.rename({ id: entry.id, name }))

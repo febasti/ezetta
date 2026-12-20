@@ -266,7 +266,9 @@
   /* The facts on the left give way (and are cut with an ellipsis) before the switches on the right. */
   .group:first-child {
     flex: 0 1 auto;
-    overflow: hidden;
+    /* With room for the focus ring of a button at its edge. */
+    overflow: clip;
+    overflow-clip-margin: var(--sp-4);
   }
   .group:first-child .item:not(.fixed) {
     min-width: 0;

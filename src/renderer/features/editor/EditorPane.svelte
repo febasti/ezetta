@@ -78,7 +78,13 @@
           />
         {/key}
       {:else}
-        <div class="empty"><p>{i18n.t('editor.empty')}</p></div>
+        <div class="empty">
+          <p>{i18n.t(project.isEmpty ? 'editor.emptyProject' : 'editor.empty')}</p>
+          <!-- With sheets in the list, the list is the way on. -->
+          {#if project.isEmpty}
+            <Button onclick={() => void project.createSheet()}>{i18n.t('sidebar.newSheet')}</Button>
+          {/if}
+        </div>
       {/if}
 
       {#if project.mode === 'editor' && editor.path && editor.notes.length > 0 && (ui.footnoteMode === 'list' || editor.notesLayout === 'panel')}
@@ -143,6 +149,8 @@
   .empty {
     display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: var(--sp-12);
     align-items: center;
     justify-content: center;
     color: var(--color-label-secondary);

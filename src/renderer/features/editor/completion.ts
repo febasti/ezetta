@@ -16,18 +16,13 @@ const completion = (sources: CompletionSource[]): Extension =>
   autocompletion({
     override: sources,
     icons: false,
-    // The slash menu has a look of its own (`editor/theme.ts`): wider, taller, its icons on tiles.
+    // The slash menu has a look of its own (`editor/theme.ts`): wider and taller.
     tooltipClass: (state) => (isSlash(currentCompletions(state)[0]) ? 'cm-slash-menu' : ''),
     optionClass: (option) => (isWork(option) ? 'cm-work-option' : ''),
     addToOptions: [
       {
         render: (option) => {
-          if (isSlash(option)) {
-            const tile = document.createElement('span')
-            tile.className = 'cm-slash-icon'
-            tile.append(icon(option.icon, 16, 'cm-completionKind'))
-            return tile
-          }
+          if (isSlash(option)) return icon(option.icon, 16, 'cm-completionKind')
           const name = option.type ? CITE_ICONS[option.type] : undefined
           return name ? icon(name, 16, 'cm-completionKind') : null
         },

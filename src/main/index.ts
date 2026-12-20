@@ -244,7 +244,10 @@ void app.whenReady().then(async () => {
     trashItem: (absPath) => shell.trashItem(absPath),
     pickFolderToOpen: (title) => openPath(folder(title)),
     pickNewProjectPath: (title) =>
-      savePath({ title, properties: ['createDirectory', 'showOverwriteConfirmation'] }),
+      savePath(
+        { title, properties: ['createDirectory', 'showOverwriteConfirmation'] },
+        'EZETTA_TEST_NEW_PROJECT',
+      ),
     pickImageFile: (title, filterName) =>
       openPath(
         file(title, filterName, ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']),

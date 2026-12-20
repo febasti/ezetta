@@ -12,7 +12,7 @@ import type { IconName } from '../../editor/icons'
 import { refConfig, refField } from '../../editor/refState'
 import { labelFor } from './refEditor'
 
-/** A work of the bibliography in the menu, with the title its row shows between key and author. */
+/** A work of the bibliography in the menu, with the title its row shows between author and key. */
 export interface WorkOption extends Completion {
   type: 'work'
   title: string
@@ -52,9 +52,11 @@ export function citeSource(context: CompletionContext): CompletionResult | null 
     })
     .slice(0, MAX_OPTIONS)
     .map((entry) => ({
+      // The key is what is written; the work is read by who and when, as its chip says it.
       label: entry.key,
+      displayLabel: chipText(entry, { language: config.language }),
       title: entry.title ?? '',
-      detail: chipText(entry, { language: config.language }),
+      detail: entry.key,
       type: 'work',
     }))
   const targets = targetOptions(context, query)

@@ -108,9 +108,8 @@ test('Escape closes the slash menu and takes the slash and what was typed after 
   try {
     const menu = page.locator('.cm-tooltip-autocomplete')
     await page.keyboard.type('/')
-    // The slash menu has a look of its own: its icons on tiles.
     await expect(menu).toHaveClass(/cm-slash-menu/)
-    await expect(menu.locator('.cm-slash-icon').first()).toBeVisible()
+    await expect(menu.locator('.cm-completionKind').first()).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
     await expect.poll(read).not.toContain('/')

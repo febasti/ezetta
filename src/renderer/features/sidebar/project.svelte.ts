@@ -354,6 +354,9 @@ class ProjectStore {
       }),
     )
     await this.adopt(result?.snapshot)
+    // A new project opens on its first sheet, ready to be written on. One made in a folder that
+    // holds sheets already has its own.
+    if (result?.snapshot && this.isEmpty) await this.createSheet('')
   }
 
   async openProject(): Promise<void> {
@@ -570,6 +573,16 @@ class ProjectStore {
     await this.openSheet(result.path)
   }
 
+  /** The project has no sheet at all. */
+  get isEmpty(): boolean {
+    return this.snapshot !== null && flattenSheets(this.snapshot.tree).length === 0
+  }
+
+  /** The project has one sheet: its first. */
+  get hasOneSheet(): boolean {
+    return this.snapshot !== null && flattenSheets(this.snapshot.tree).length === 1
+  }
+
   /**
    * The sheet of the list the writer is at, for what is made next to it: the one in the editor, or
    * the one chosen last. None in the Titelei (its sheets are fixed) and none that the list does
@@ -635,6 +648,7 @@ class ProjectStore {
       title: i18n.t('prompt.projectTitle'),
       label: i18n.t('prompt.projectTitleLabel'),
       initial: this.snapshot?.title ?? '',
+      confirm: i18n.t('prompt.rename'),
     })
     if (answer !== null) await this.renameProject(answer)
   }
@@ -811,6 +825,7 @@ class ProjectStore {
       ),
       label: i18n.t('prompt.goalLabel'),
       initial: current === null ? '' : String(current),
+      confirm: i18n.t('prompt.set'),
       inputMode: 'numeric',
       // Empty takes the goal away; anything else must hold a number, or the goal would go on a
       // word that was meant as one ("viel").

@@ -108,23 +108,9 @@
       </Form>
     </form>
     {#snippet actions()}
-      {#if ui.prompt?.action}
-        {@const action = ui.prompt.action}
-        <span class="start">
-          <Button
-            variant="plain"
-            onclick={() => {
-              // Read before closing: the dialog's state is gone after it.
-              const run = action.run
-              answerPrompt(null)
-              run()
-            }}>{action.label}</Button
-          >
-        </span>
-      {/if}
       <Button onclick={() => answerPrompt(null)}>{i18n.t('confirm.cancel')}</Button>
       <Button variant="primary" onclick={() => answerPrompt(promptValue)}>
-        {i18n.t('prompt.ok')}
+        {ui.prompt?.confirm}
       </Button>
     {/snippet}
   </Alert>
@@ -137,8 +123,4 @@
     font: var(--type-caption);
   }
   /* A further action stands apart, on the left. */
-  .start {
-    display: flex;
-    margin-right: auto;
-  }
 </style>

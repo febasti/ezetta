@@ -267,8 +267,10 @@ function createRefEditor(view: EditorView): TooltipView {
       item.append(icon(TARGET_ICONS[target.kind], 16, 'kind-icon'))
       item.append(el('span', 'label', referenceText(target, supplements)))
       item.append(el('span', 'detail', target.title))
-      if (target.path !== config().livePath)
-        item.append(el('span', 'where', config().sheetName(target.path)))
+      // The sheet it is in, unless that is called what the target is (a sheet has its name from its
+      // first heading).
+      const where = target.path === config().livePath ? '' : config().sheetName(target.path)
+      if (where !== '' && where !== target.title) item.append(el('span', 'where', where))
       item.addEventListener('mousedown', (event) => event.preventDefault())
       item.addEventListener('click', () => void choose(target))
       item.addEventListener('mousemove', () => {

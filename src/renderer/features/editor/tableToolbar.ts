@@ -499,6 +499,16 @@ const GAP = 4
  */
 function overTable(view: EditorView, tooltip: TooltipView): TooltipView {
   const middle = tooltip.getCoords!
+  // No wider than the pane the text is in (two sheets side by side): its tools then take two lines.
+  const fit = (): void => {
+    tooltip.dom.style.maxWidth = `${Math.min(720, view.scrollDOM.clientWidth - 2 * GAP)}px`
+  }
+  fit()
+  const update = tooltip.update?.bind(tooltip)
+  tooltip.update = (change) => {
+    if (change.geometryChanged) fit()
+    update?.(change)
+  }
   tooltip.getCoords = (pos) => {
     const at = middle(pos)
     const editing = view.contentDOM.querySelector('.cm-table-block .editing')

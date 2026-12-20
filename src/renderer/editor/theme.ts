@@ -14,6 +14,9 @@ export const writingTheme = EditorView.theme({
   '.cm-content': {
     maxWidth: 'calc(var(--measure-writing) + var(--sp-16))',
     boxSizing: 'border-box',
+    // As wide as its pane at most: a table wider than that scrolls in itself, and would otherwise
+    // widen all of the text with it, whose lines were cut off at the pane's edge.
+    minWidth: '0',
     margin: '0 auto',
     // At the left the signs of a heading hang; the right has the same room, so the text is centred.
     padding: 'var(--sp-32) var(--sp-32) 30vh',
@@ -112,8 +115,8 @@ export const writingTheme = EditorView.theme({
     font: 'var(--type-caption)',
     fontStyle: 'normal',
   },
-  // A work in the `@` menu: its key and its author and year whole, and between them its title,
-  // which is cut where there is no more room.
+  // A work in the `@` menu: its author and year and its key whole, and between them its title, which
+  // is cut where there is no more room.
   '.cm-work-option .cm-completionLabel, .cm-work-option .cm-completionDetail': { flex: 'none' },
   '.cm-work-title': {
     flex: '1 1 auto',
@@ -125,36 +128,17 @@ export const writingTheme = EditorView.theme({
     color: 'var(--color-label-secondary)',
   },
   // The slash menu: wider and taller than the `@` menu, its names in the text's weight with the
-  // letters typed marked in the accent, each icon on a small tile (on the window's ground, the icon in
-  // the accent, on the row the keys are on), and a hairline between its two groups.
+  // letters typed marked in the accent, and a hairline between its two groups.
   '.cm-tooltip.cm-tooltip-autocomplete.cm-slash-menu > ul': {
     minWidth: 'calc(var(--sp-32) * 9)',
     maxHeight: 'calc(var(--row-single) * 12)',
-  },
-  '.cm-tooltip.cm-tooltip-autocomplete.cm-slash-menu > ul > li': {
-    paddingLeft: 'var(--sp-4)',
   },
   '.cm-slash-menu .cm-completionLabel': { font: 'var(--type-body)' },
   '.cm-slash-menu .cm-completionMatchedText': {
     textDecoration: 'none',
     color: 'var(--color-accent)',
   },
-  '.cm-slash-icon': {
-    display: 'flex',
-    flex: 'none',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 'var(--control-sm)',
-    height: 'var(--control-sm)',
-    borderRadius: 'var(--r-sm)',
-    background: 'var(--color-control)',
-    color: 'var(--color-label-secondary)',
-  },
-  '.cm-slash-icon .cm-completionKind': { color: 'inherit' },
-  '.cm-tooltip.cm-tooltip-autocomplete.cm-slash-menu > ul > li[aria-selected] .cm-slash-icon': {
-    background: 'var(--color-window)',
-    color: 'var(--color-accent)',
-  },
+  '.cm-placeholder': { color: 'var(--color-label-tertiary)' },
   '.cm-tooltip.cm-tooltip-autocomplete.cm-slash-menu > ul > completion-section:not(:first-child)': {
     marginTop: 'var(--sp-4)',
     borderTop: '1px solid var(--color-separator)',

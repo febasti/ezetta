@@ -16,7 +16,6 @@ import {
   insertDivider,
   insertFootnote,
   linkAt,
-  normalizeUrl,
   removeLink,
   setLink,
   setParagraphStyle,
@@ -53,13 +52,14 @@ import { showSourceFacet } from '../../editor/markup'
 import { chooseCitation } from './citations'
 import { chooseCrossReference } from './crossRefCommand'
 import { insertTableCommand } from './tables'
+import { linkField } from './linkAddress.svelte'
+import type { LinkPlace } from './linkAddress.svelte'
 import { insertFormulaCommand } from './formulas'
 import { chooseAndInsert, insertGridCommand, insertPlaceholder } from './images'
 import { i18n } from '../../i18n/i18n.svelte'
 import type { MessageKey } from '../../i18n/translate'
 import type { IconName } from '../../ui/Icon.svelte'
 import type { MenuItem } from '../../lib/menu.svelte'
-import { promptDialog } from '../../lib/ui.svelte'
 import type { Shortcut } from '../../lib/shortcut'
 import { keybindings } from '../../lib/keybindings.svelte'
 import { exceptOnWindows, toCodeMirrorKey } from '../../lib/shortcut'
@@ -424,32 +424,46 @@ export function runEditorCommand(view: EditorView, id: EditorCommandId): void {
 
 /**
  * Asks for the address of the link at the caret of `view`, or of a new one around what is chosen
- * there, and writes it. The text and the place are taken before the question: the question takes
- * the focus, and a small editor (a note that is being written) closes when it loses it. `write`
- * then puts the result where that editor's text stands in the sheet; without it the result goes
- * into `view`.
+ * there, in a field at the words, and writes it. The text and the place are taken before the
+ * question: the question takes the focus, and a small editor (a note that is being written) closes
+ * when it loses it. `write` then puts the result where that editor's text stands in the sheet (or
+ * goes back there, for a result without a change); without it the result goes into `view`. `left`
+ * says that the writer has gone on somewhere else, where the caret and the focus are to stay.
  */
 export async function promptLink(
   view: EditorView,
-  write: (result: EditResult) => void = (result) => {
+  write: (result: EditResult, left: boolean) => void = (result, left) => {
+    if (left) {
+      view.dispatch({ changes: result.changes, userEvent: 'input.format' })
+      return
+    }
     view.focus()
     apply(view, result)
   },
 ): Promise<void> {
-  const input = inputOf(view)
-  const existing = linkAt(input)
-  const answer = await promptDialog({
-    title: i18n.t('prompt.linkTitle'),
-    label: i18n.t('prompt.linkLabel'),
-    initial: existing?.url ?? 'https://',
-    // On a link, it can also be taken off: the words stay.
-    ...(existing
-      ? { action: { label: i18n.t('prompt.linkRemove'), run: () => write(removeLink(input)) } }
-      : {}),
+  const asked = inputOf(view)
+  const { doc } = view.state
+  const existing = linkAt(asked)
+  const rect = (): ReturnType<LinkPlace> => {
+    const { main } = view.state.selection
+    return view.dom.isConnected ? view.coordsAtPos(main.from, main.empty ? -1 : 1) : null
+  }
+  // A note's editor is gone once the field has the focus: the place it had is kept.
+  const start = rect() ?? view.dom.getBoundingClientRect()
+  const answer = await linkField.ask({
+    place: () => rect() ?? start,
+    initial: existing?.url ?? '',
+    existing: existing !== null,
   })
-  const url = answer === null ? null : normalizeUrl(answer)
-  if (url) write(setLink(input, url))
-  else if (answer === null && view.dom.isConnected) view.focus()
+  // The sheet is not behind a dialog meanwhile: where its text changed (it was read anew from the
+  // disk), the place is where the caret is in it now.
+  const changed = view.dom.isConnected && view.state.doc !== doc
+  const left = 'left' in answer && answer.left
+  if (changed && left) return
+  const input = changed ? inputOf(view) : asked
+  if (answer.kind === 'remove') write(removeLink(input), false)
+  else if (answer.kind === 'take') write(setLink(input, answer.url), left)
+  else if (!left) write({ changes: [], anchor: input.from, head: input.to }, false)
 }
 
 /**

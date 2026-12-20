@@ -140,7 +140,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
   ['the export of a selection of sheets', /„Auswahl exportieren …“|"Export selection …"/],
   [
     'the export in other formats, with Pandoc',
-    /„Mit Pandoc exportieren …“[\s\S]*LaTeX|"Export with Pandoc …"[\s\S]*LaTeX/,
+    /„Als Word, LaTeX, HTML … exportieren“[\s\S]*LaTeX|"Export as Word, LaTeX, HTML …"[\s\S]*LaTeX/,
   ],
   ['the import of Markdown, LaTeX and Word', /„Dokument importieren …“|"Import document …"/],
   [

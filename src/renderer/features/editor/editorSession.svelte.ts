@@ -540,7 +540,7 @@ class EditorStore {
   /**
    * A tool while a note is open for writing: what its small editor can show is done there, undo and
    * redo are the sheet's, and a tool that has no place in a note does nothing (`IN_A_NOTE`). A link
-   * asks for its address in a window, which takes the focus and closes the note: it is written
+   * asks for its address in a field of its own, which takes the focus and closes the note: it is written
    * into the sheet where the note's text stands, and the note is opened again.
    */
   private runInNote(view: EditorView, note: EditorView, id: EditorCommandId): void {
@@ -550,7 +550,7 @@ class EditorStore {
       const open = activeNote(view.state)
       if (!open) return
       const { from, contentFrom } = open
-      void promptLink(note, (result) => {
+      void promptLink(note, (result, left) => {
         if (result.changes.length > 0)
           view.dispatch({
             changes: result.changes.map((change) => ({
@@ -560,7 +560,7 @@ class EditorStore {
             })),
             userEvent: 'input.format',
           })
-        openNote(view, from)
+        if (!left) openNote(view, from)
       })
       return
     }

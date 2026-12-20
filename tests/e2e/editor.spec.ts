@@ -476,10 +476,11 @@ test('Hyperlink asks for an address and writes #link, and opening is limited to 
     await page.keyboard.press('Backspace')
     await expect.poll(read).toContain('\nEin Wort und noch ein Satz.')
 
-    // The dialog can take a link off too: "Link entfernen" shows only on a link.
+    // The field can take a link off too: "Link entfernen" shows only on a link.
     await page.keyboard.press(`${MOD}+Shift+k`)
     await expect(dialog.getByRole('button', { name: 'Link entfernen' })).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'Abbrechen' }).click()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
     await content.locator('.cm-link', { hasText: 'diese Seite' }).click()
     await page.keyboard.press(`${MOD}+Shift+k`)
     await dialog.getByRole('button', { name: 'Link entfernen' }).click()

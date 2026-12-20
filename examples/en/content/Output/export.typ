@@ -31,7 +31,7 @@ Sometimes only a part should go out, such as a chapter for your supervisor. Sele
 
 == Word, LaTeX and other formats <sec-formats>
 
-For everything that is not a PDF there is a second export: project menu, "Export with Pandoc …". It writes the project as a Word file, as LaTeX, Markdown, HTML or EPUB. The work is done by Pandoc, a free program that converts texts into other formats and that you install yourself. If it is missing, the dialog tells you where to get it.
+For everything that is not a PDF there is a second export: project menu, "Export as Word, LaTeX, HTML …". It writes the project as a Word file, as LaTeX, Markdown, HTML or EPUB. The work is done by Pandoc, a free program that converts texts into other formats and that you install yourself. If it is missing, the dialog tells you where to get it.
 
 The other way round goes "Import document …" in the project menu: a Markdown, LaTeX or Word file comes into the project as a new group, divided into sheets at its headings, down to the level you choose. Pictures, formulas, footnotes, comments and citations come along, and the literature file it names is one of the project's afterwards: Ezetta reads it where it is. What could not be taken over as it was, the dialog lists afterwards with its place. Pandoc does this too, and the file itself stays as it is.
 

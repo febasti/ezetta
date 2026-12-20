@@ -31,7 +31,7 @@ Manchmal soll nur ein Teil hinaus, etwa ein Kapitel für die Betreuung. Wähle d
 
 == Word, LaTeX und andere Formate <sec-formate>
 
-Für alles, was kein PDF ist, gibt es einen zweiten Export: Projektmenü, „Mit Pandoc exportieren …“. Er schreibt das Projekt als Word-Datei, als LaTeX, Markdown, HTML oder EPUB. Die Arbeit macht Pandoc, ein freies Programm, das Texte in andere Formate umwandelt und das du selbst installierst. Fehlt es, sagt dir der Dialog, wo du es bekommst.
+Für alles, was kein PDF ist, gibt es einen zweiten Export: Projektmenü, „Als Word, LaTeX, HTML … exportieren“. Er schreibt das Projekt als Word-Datei, als LaTeX, Markdown, HTML oder EPUB. Die Arbeit macht Pandoc, ein freies Programm, das Texte in andere Formate umwandelt und das du selbst installierst. Fehlt es, sagt dir der Dialog, wo du es bekommst.
 
 Den umgekehrten Weg geht „Dokument importieren …“ im Projektmenü: Eine Markdown-, LaTeX- oder Word-Datei kommt als neue Gruppe ins Projekt, an ihren Überschriften in Blätter geteilt, bis zu der Ebene, die du wählst. Bilder, Formeln, Fußnoten, Kommentare und Belege kommen mit, und die Bibliografiedatei, die sie nennt, gilt danach auch für das Projekt: Ezetta liest sie dort, wo sie liegt. Was sich nicht übernehmen ließ, wie es war, zählt der Dialog danach mit seiner Stelle auf. Auch das macht Pandoc, und die Datei selbst bleibt, wie sie ist.
 

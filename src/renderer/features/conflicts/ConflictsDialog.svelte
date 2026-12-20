@@ -1,220 +1,219 @@
 <script lang="ts">
   import type { ConflictCopyDto } from '@shared/conflicts'
-  import { isMaterial } from '@core/project/paths'
+  import { placeOf } from '../history/place'
   import { i18n } from '../../i18n/i18n.svelte'
+  import { roving } from '../../lib/roving'
   import Button from '../../ui/kit/Button.svelte'
   import Dialog from '../../ui/kit/Dialog.svelte'
-  import ListRow from '../../ui/kit/ListRow.svelte'
-  import DiffText from '../history/DiffText.svelte'
+  import ComparedText from '../history/ComparedText.svelte'
+  import PickRow from '../history/PickRow.svelte'
+  import { size } from '../history/signed'
   import { scrollbar } from '../../ui/scrollbar'
   import { conflicts } from './conflicts.svelte'
 
-  const when = (time: number | null): string =>
-    time === null
-      ? i18n.t('conflicts.noFile')
-      : new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-          time,
-        )
-  const size = (bytes: number | null): string =>
-    bytes === null
-      ? i18n.t('conflicts.noFile')
-      : bytes < 1024 * 1024
-        ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-        : `${Math.round(bytes / (1024 * 1024))} MB`
+  /**
+   * The files that two computers changed, laid out as the versions are: the files at the left, the
+   * two texts of the chosen one as one text beside them, and under it what can be done.
+   */
+
+  const when = (time: number): string =>
+    new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(time)
+  const sizeOf = (bytes: number | null): string =>
+    bytes === null ? i18n.t('conflicts.noFile') : size(bytes)
   const nameOf = (conflict: ConflictCopyDto): string =>
     conflict.sheet === null ? conflict.original : conflict.title || i18n.t('history.noText')
 
   const chosen = $derived(conflicts.selected)
   const comparison = $derived(conflicts.comparison)
+  const times = $derived(
+    !chosen
+      ? ''
+      : chosen.originalTime === null
+        ? i18n.t('conflicts.timeOther', { other: when(chosen.copyTime) })
+        : i18n.t('conflicts.times', {
+            original: when(chosen.originalTime),
+            other: when(chosen.copyTime),
+          }),
+  )
+  const compared = $derived(
+    chosen?.originalExists === true &&
+      comparison !== null &&
+      !comparison.binary &&
+      comparison.original !== comparison.copy,
+  )
 </script>
 
 {#if conflicts.open}
   <Dialog
     title={i18n.t('conflicts.title')}
     closeLabel={i18n.t('history.close')}
-    width="wide"
-    height="tall"
+    width="large"
+    position="center"
+    sideWidth="roomy"
     onclose={() => conflicts.close()}
   >
-    <div class="layout">
-      <p class="intro">{i18n.t('conflicts.intro')}</p>
-      <div class="body">
-        <nav class="list" use:scrollbar aria-label={i18n.t('conflicts.title')}>
-          <ul>
-            {#each conflicts.conflicts as conflict (conflict.path)}
-              <li>
-                <ListRow
-                  role="button"
-                  tabindex={0}
-                  aria-selected={undefined}
-                  aria-current={conflict.path === conflicts.selectedPath}
-                  selected={conflict.path === conflicts.selectedPath}
-                  onclick={() => void conflicts.select(conflict.path)}
-                  onkeydown={(e) => {
-                    if (e.key === 'Enter') void conflicts.select(conflict.path)
-                  }}
-                >
-                  {#snippet content()}
-                    <span class="name" class:path={conflict.sheet === null}
-                      >{#if conflict.sheet !== null && isMaterial(conflict.sheet)}<span
-                          class="material"
-                          >{i18n.t('sidebar.material')} ·
-                        </span>{/if}{nameOf(conflict)}</span
-                    >
-                  {/snippet}
-                </ListRow>
-              </li>
-            {/each}
-          </ul>
-        </nav>
-
-        <section class="detail" aria-live="polite">
-          {#if chosen && comparison}
-            <dl class="times">
-              <dt>{i18n.t('conflicts.inProject')}</dt>
-              <dd>{when(chosen.originalTime)}</dd>
-              <dt>{i18n.t('conflicts.other')}</dt>
-              <dd>{when(chosen.copyTime)}</dd>
-            </dl>
-            {#if !chosen.originalExists}
-              <p class="summary">{i18n.t('conflicts.onlyCopy')}</p>
-            {:else if comparison.binary}
-              <p class="summary">
-                {i18n.t('conflicts.binary', {
-                  original: size(comparison.originalSize),
-                  copy: size(comparison.copySize),
-                })}
-              </p>
-            {:else if comparison.original === comparison.copy}
-              <p class="summary">{i18n.t('conflicts.identical')}</p>
+    {#snippet side()}
+      <div
+        class="list"
+        use:scrollbar
+        use:roving={{
+          items: '[data-row]',
+          direction: 'vertical',
+          chosen: ['[aria-current="true"]'],
+        }}
+        role="group"
+        aria-label={i18n.t('conflicts.title')}
+      >
+        {#each conflicts.conflicts as conflict (conflict.path)}
+          <PickRow
+            current={conflict.path === conflicts.selectedPath}
+            onpick={() => void conflicts.select(conflict.path)}
+          >
+            <span class="name">{nameOf(conflict)}</span>
+            {#if conflict.sheet !== null && placeOf(conflict.sheet)}
+              <span class="place">{placeOf(conflict.sheet)}</span>
             {/if}
-            {#if !comparison.binary && comparison.pieces.length > 0 && comparison.original !== comparison.copy}
-              <DiffText
-                pieces={comparison.pieces}
-                label={i18n.t('conflicts.diff')}
-                lost={i18n.t('conflicts.legendOriginal')}
-                back={i18n.t('conflicts.legendCopy')}
-              />
-            {:else}
-              <div class="rest"></div>
-            {/if}
-            <p class="hint">{i18n.t('conflicts.hint')}</p>
-            <div class="actions">
-              {#if chosen.originalExists}
-                <Button
-                  disabled={conflicts.busy}
-                  onclick={() => void conflicts.resolve('original')}
-                >
-                  {i18n.t('conflicts.keepOriginal')}
-                </Button>
-                <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('copy')}>
-                  {i18n.t('conflicts.keepCopy')}
-                </Button>
-                {#if chosen.canKeepBoth}
-                  <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('both')}>
-                    {i18n.t('conflicts.keepBoth')}
-                  </Button>
-                {/if}
-              {:else}
-                <Button
-                  disabled={conflicts.busy}
-                  onclick={() => void conflicts.resolve('original')}
-                >
-                  {i18n.t('conflicts.discardCopy')}
-                </Button>
-                <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('copy')}>
-                  {i18n.t('conflicts.bringBack')}
-                </Button>
-              {/if}
-            </div>
-          {/if}
-        </section>
+          </PickRow>
+        {/each}
       </div>
-    </div>
+      <p class="intro">{i18n.t('conflicts.intro')}</p>
+    {/snippet}
+    <section class="main" aria-live="polite">
+      {#if chosen && comparison}
+        <ComparedText
+          name={nameOf(chosen)}
+          about={times}
+          label={i18n.t('conflicts.diff')}
+          comparison={compared ? comparison : null}
+        >
+          <p class="note">
+            {#if !chosen.originalExists}
+              {i18n.t('conflicts.onlyCopy')}
+            {:else if comparison.binary}
+              {i18n.t('conflicts.binary', {
+                original: sizeOf(comparison.originalSize),
+                copy: sizeOf(comparison.copySize),
+              })}
+            {:else}
+              {i18n.t('conflicts.identical')}
+            {/if}
+          </p>
+        </ComparedText>
+        <footer>
+          <div class="says">
+            {#if compared}
+              {#if comparison.lost > 0}
+                <span class="lost">{i18n.t('conflicts.legendOriginal')}</span>
+              {/if}
+              {#if comparison.back > 0}
+                <span class="back">{i18n.t('conflicts.legendCopy')}</span>
+              {/if}
+              {#if comparison.lost + comparison.back === 0}
+                <span class="quiet">{i18n.t('history.onlyMarkup')}</span>
+              {/if}
+            {/if}
+            <small>{i18n.t('conflicts.hint')}</small>
+          </div>
+          {#if chosen.originalExists}
+            {#if chosen.canKeepBoth}
+              <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('both')}>
+                {i18n.t('conflicts.keepBoth')}
+              </Button>
+            {/if}
+            <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('copy')}>
+              {i18n.t('conflicts.keepCopy')}
+            </Button>
+            <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('original')}>
+              {i18n.t('conflicts.keepOriginal')}
+            </Button>
+          {:else}
+            <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('original')}>
+              {i18n.t('conflicts.discardCopy')}
+            </Button>
+            <Button disabled={conflicts.busy} onclick={() => void conflicts.resolve('copy')}>
+              {i18n.t('conflicts.bringBack')}
+            </Button>
+          {/if}
+        </footer>
+      {/if}
+    </section>
   </Dialog>
 {/if}
 
 <style>
-  .layout {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-12);
-    height: 100%;
-    min-height: 0;
-  }
-  .intro,
-  .summary {
-    flex: none;
-    margin: 0;
-    color: var(--color-label-secondary);
-  }
-  .body {
-    display: grid;
-    flex: 1;
-    grid-template-columns: 260px 1fr;
-    gap: var(--sp-16);
-    min-height: 0;
-  }
   .list {
-    min-height: 0;
-    padding-right: var(--sp-8);
-    overflow-y: auto;
-    border-right: 1px solid var(--color-separator);
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .name {
     flex: 1;
-    min-width: 0;
+    min-height: 0;
+    /* With room for the focus ring of a row. */
+    padding: var(--sp-4) var(--sp-8);
+    overflow-y: auto;
+  }
+  .name,
+  .place {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .name.path {
-    font: var(--type-caption);
-    font-family: var(--font-mono);
+  .name {
+    font: var(--type-emphasis);
   }
-  .material {
+  .place {
     color: var(--color-label-secondary);
+    font: var(--type-caption);
   }
-  .detail {
+  .intro {
+    flex: none;
+    margin: 0;
+    padding: var(--sp-12) var(--sp-16) var(--sp-16);
+    color: var(--color-label-secondary);
+    font: var(--type-caption);
+  }
+  .main {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: var(--sp-8);
+    min-width: 0;
     min-height: 0;
   }
-  /* When each of the two texts was last changed. */
-  .times {
-    display: grid;
-    flex: none;
-    grid-template-columns: max-content 1fr;
-    gap: var(--sp-4) var(--sp-12);
+  .note {
     margin: 0;
-  }
-  .times dt {
+    padding: var(--sp-8) var(--sp-32);
     color: var(--color-label-secondary);
+    font: var(--type-body);
   }
-  .times dd {
-    margin: 0;
-    font-variant-numeric: tabular-nums;
+  .lost {
+    background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+    color: var(--color-danger);
+    text-decoration: line-through;
   }
-  .rest {
-    flex: 1;
+  .back {
+    background: color-mix(in srgb, var(--color-success) 22%, transparent);
   }
-  .hint {
-    flex: none;
-    margin: 0;
-    color: var(--color-label-secondary);
-    font: var(--type-caption);
-  }
-  .actions {
+  footer {
     display: flex;
     flex: none;
-    flex-wrap: wrap;
-    justify-content: flex-end;
     gap: var(--sp-8);
+    align-items: center;
+    margin-top: auto;
+    padding: var(--sp-12) var(--sp-16) var(--sp-16) var(--sp-32);
+    border-top: 1px solid var(--color-separator);
+  }
+  .says {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 2px var(--sp-12);
+    min-width: 0;
+    color: var(--color-label);
+    font: var(--type-body);
+  }
+  .quiet {
+    color: var(--color-label-secondary);
+  }
+  small {
+    flex-basis: 100%;
+    color: var(--color-label-secondary);
+    font: var(--type-caption);
   }
 </style>

@@ -7,10 +7,8 @@
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
-  import ListRow from '../../ui/kit/ListRow.svelte'
   import Section from '../../ui/kit/Section.svelte'
   import Select from '../../ui/kit/Select.svelte'
-  import Spinner from '../../ui/Spinner.svelte'
   import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
   import { CATEGORIES, proof, proofWaiting } from './proof.svelte'
@@ -58,13 +56,17 @@
       ? i18n.t('proof.checking')
       : i18n.t(`proof.state.${proof.state}`),
   )
-  /** The colour of each kind of issue (its dot, its underline). */
-  const KIND_COLOR: Record<(typeof CATEGORIES)[number], string> = {
-    spelling: 'var(--color-danger)',
-    grammar: 'var(--color-warning)',
-    style: 'var(--color-accent)',
-    typography: 'var(--color-label-tertiary)',
-  }
+  /** That the checker is ready goes without saying; the line speaks of it when it is not. */
+  const trouble = $derived(proof.state !== 'ready')
+  const summary = $derived(
+    waiting || trouble
+      ? stateText
+      : issues.length === 0
+        ? i18n.t('proof.none')
+        : position > 0
+          ? i18n.t('proof.position', { n: position, total: issues.length })
+          : i18n.t('proof.total', { count: issues.length }),
+  )
   const languageNames = $derived(new Intl.DisplayNames([i18n.locale], { type: 'language' }))
   const languageName = (variant: string): string => languageNames.of(variant) ?? variant
 
@@ -74,13 +76,29 @@
 
 <div class="proof" role="tabpanel" aria-labelledby="right-tab-proof">
   <header>
-    <div class="status">
-      {#if waiting}
-        <Spinner size={12} />
-      {:else}
+    <!-- One line: how many there are (or what is wrong with the checker), the steps through them,
+         and the two buttons. With an empty list the words stand in its middle instead. -->
+    <div class="line">
+      {#if trouble && issues.length > 0}
         <span class="light {proof.state}" aria-hidden="true"></span>
       {/if}
-      <p class="state" role="status">{stateText}</p>
+      <p class="summary" role="status">
+        <span class:sr-only={issues.length === 0}>{summary}</span>
+      </p>
+      {#if issues.length > 0}
+        <IconButton
+          icon="chevron-up"
+          size="sm"
+          label={i18n.t('proof.previous')}
+          onclick={() => step(-1)}
+        />
+        <IconButton
+          icon="chevron-down"
+          size="sm"
+          label={i18n.t('proof.next')}
+          onclick={() => step(1)}
+        />
+      {/if}
       <IconButton
         icon="refresh"
         size="sm"
@@ -130,27 +148,6 @@
         </div>
       </div>
     {/if}
-    {#if issues.length > 0}
-      <div class="nav">
-        <span class="position" aria-live="polite">
-          {position > 0
-            ? i18n.t('proof.position', { n: position, total: issues.length })
-            : i18n.t('proof.total', { count: issues.length })}
-        </span>
-        <IconButton
-          icon="chevron-up"
-          size="sm"
-          label={i18n.t('proof.previous')}
-          onclick={() => step(-1)}
-        />
-        <IconButton
-          icon="chevron-down"
-          size="sm"
-          label={i18n.t('proof.next')}
-          onclick={() => step(1)}
-        />
-      </div>
-    {/if}
   </header>
 
   <div class="body" use:scrollbar>
@@ -169,13 +166,11 @@
           {@const [before, covered, after] = contextParts(issue)}
           {@const isOpen = open === issue}
           <li class:open={isOpen}>
-            <ListRow
+            <div
+              class="entry"
               role="button"
-              tabindex={0}
-              aria-selected={undefined}
+              tabindex="0"
               aria-expanded={isOpen}
-              selected={isOpen}
-              align="top"
               onclick={() => toggle(issue)}
               onkeydown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -184,25 +179,18 @@
                 }
               }}
             >
-              {#snippet leading()}
-                <span class="dot" style:background={KIND_COLOR[issue.category]}></span>
-              {/snippet}
-              {#snippet content()}
-                <span class="text">
-                  <!-- A misspelled word is its own heading: that it is misspelled is what the dot and
-                       the underline say. Of the other kinds it is what is wrong. -->
-                  <span class="message"
-                    >{#if issue.category === 'spelling'}<span class="sr-only"
-                        >{i18n.t('proof.misspelled')}
-                      </span>{issue.text}{:else}{issue.shortMessage}{/if}</span
-                  >
-                  <span class="context"
-                    >{before}<mark class={issue.category}>{covered}</mark>{after}</span
-                  >
-                  {#if issue.footnote}<span class="note">{i18n.t('proof.inFootnote')}</span>{/if}
-                </span>
-              {/snippet}
-            </ListRow>
+              <!-- A misspelled word is its own heading: that it is misspelled is what the underline
+                   says. Of the other kinds it is what is wrong. -->
+              <span class="message"
+                >{#if issue.category === 'spelling'}<span class="sr-only"
+                    >{i18n.t('proof.misspelled')}
+                  </span>{issue.text}{:else}{issue.shortMessage}{/if}</span
+              >
+              <span class="context"
+                >{before}<mark class={issue.category}>{covered}</mark>{after}</span
+              >
+              {#if issue.footnote}<span class="note">{i18n.t('proof.inFootnote')}</span>{/if}
+            </div>
             {#if isOpen}
               <div class="detail">
                 <p class="explain">{issue.message}</p>
@@ -300,18 +288,18 @@
     padding: var(--sp-12) var(--inset-pane) var(--sp-8);
     border-bottom: 1px solid var(--color-separator);
   }
-  /* The state of the checker: a light, its words, and the button that checks the sheet again. */
-  .status {
+  .line {
     display: flex;
+    gap: var(--sp-4);
     align-items: center;
-    gap: var(--sp-8);
   }
-  .state {
+  .summary {
     flex: 1;
     min-width: 0;
     margin: 0;
     color: var(--color-label-secondary);
     font: var(--type-caption);
+    font-variant-numeric: tabular-nums;
   }
   .light {
     flex: none;
@@ -319,9 +307,6 @@
     height: 8px;
     border-radius: 50%;
     background: var(--color-warning);
-  }
-  .light.ready {
-    background: var(--color-success);
   }
   .light.missing,
   .light.failed {
@@ -357,21 +342,6 @@
     color: var(--color-label-secondary);
     font: var(--type-caption);
   }
-  /* The count and the steps through the list: under a hairline, apart from the settings. */
-  .nav {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    margin: var(--sp-4) calc(-1 * var(--inset-pane)) 0;
-    padding: var(--sp-8) var(--inset-pane) 0;
-    border-top: 1px solid var(--color-separator);
-  }
-  .position {
-    flex: 1;
-    color: var(--color-label-secondary);
-    font: var(--type-caption);
-    font-variant-numeric: tabular-nums;
-  }
   .body {
     flex: 1;
     min-height: 0;
@@ -383,20 +353,45 @@
     padding: 0;
     list-style: none;
   }
-  /* An entry and, while it is open, its explanation, suggestions and actions belong together. */
-  .issues li + li {
-    margin-top: var(--sp-4);
+  /* An entry as a sheet has in its list: a hairline to the next, and the open one, with its
+     explanation, suggestions and actions, the white one. */
+  .issues li {
+    position: relative;
+    margin-bottom: var(--sp-4);
+    border-radius: var(--r-md);
   }
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
+  .issues li::after {
+    content: '';
+    position: absolute;
+    right: var(--sp-8);
+    bottom: -2px;
+    left: var(--sp-8);
+    height: 1px;
+    background: var(--color-separator);
+    pointer-events: none;
   }
-  .text {
+  .issues li:last-child::after,
+  .issues li.open::after,
+  .issues li:has(+ .open)::after {
+    background: none;
+  }
+  .issues li.open {
+    background: var(--color-open-sheet);
+    box-shadow:
+      0 0 0 1px var(--color-separator),
+      var(--shadow-raised);
+  }
+  .entry {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    min-width: 0;
+    padding: var(--sp-8);
+    border-radius: var(--r-md);
+    font: var(--type-body);
+    cursor: default;
+  }
+  .entry:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--color-focus);
   }
   .message {
     font: var(--type-emphasis);
@@ -433,7 +428,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-8);
-    padding: var(--sp-4) var(--sp-8) var(--sp-12) var(--sp-24);
+    padding: 0 var(--sp-8) var(--sp-12);
+  }
+  /* Its buttons have no ground: their words stand under the others. */
+  .detail .proof-more {
+    margin-inline: calc(-1 * var(--sp-8));
   }
   .explain {
     margin: 0;

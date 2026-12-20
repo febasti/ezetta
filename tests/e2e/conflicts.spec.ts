@@ -11,8 +11,9 @@ import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
 const COPY = 'content/methoden/design.sync-conflict-20261128-130501-ABCDEFG.typ'
-const MINE = '= Design\n\nDas Design der Studie ist qualitativ.\n'
-const THEIRS = '= Design\n\nDas Design der Studie ist quantitativ und groß.\n'
+const SAME = ['Eins.', 'Zwei.', 'Drei.', 'Vier.', 'Fünf.'].join('\n\n')
+const MINE = '= Design\n\nDas Design der Studie ist qualitativ.\n\n' + SAME + '\n'
+const THEIRS = '= Design\n\nDas Design der Studie ist quantitativ und groß.\n\n' + SAME + '\n'
 
 let sandbox: Sandbox
 test.beforeEach(async () => {
@@ -33,9 +34,15 @@ test('a conflict copy is no sheet: the status bar says so, and the dialog shows 
     await expect(dialog(page)).toBeVisible()
     await expect(dialog(page).locator('.text .lost')).toContainText('qualitativ.')
     await expect(dialog(page).locator('.text .back')).toContainText('quantitativ und groß.')
+    // The paragraphs that are the same are folded into a line, which shows them.
+    const fold = dialog(page).getByRole('button', { name: /unverändert/ })
+    await expect(fold).toHaveCount(1)
+    await expect(dialog(page).locator('.text')).not.toContainText('Vier.')
+    await fold.click()
+    await expect(dialog(page).locator('.text')).toContainText('Vier.')
 
     // The other text is taken: it is the sheet's now, the copy is gone, and the editor shows it.
-    await dialog(page).getByRole('button', { name: 'Andere Fassung übernehmen' }).click()
+    await dialog(page).getByRole('button', { name: 'Die andere nehmen' }).click()
     await expect.poll(() => read(SHEET)).toBe(THEIRS)
     await expect.poll(() => existsSync(join(sandbox.projectDir, COPY))).toBe(false)
     await expect(dialog(page)).toHaveCount(0)

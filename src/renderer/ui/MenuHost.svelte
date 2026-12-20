@@ -39,9 +39,18 @@
       if (!element) return
       // Keep the menu inside the window.
       const rect = element.getBoundingClientRect()
+      const lowest = window.innerHeight - rect.height - 4
+      // A menu that hangs under a button and has no room there stands on top of it: over the
+      // button it would hide what it belongs to (the status bar's menus).
+      const button = current.opener?.getBoundingClientRect()
+      const hangs = button !== undefined && Math.abs(button.bottom + 2 - current.y) < 1
+      const top =
+        hangs && current.y > lowest && button.top - 2 - rect.height >= 4
+          ? button.top - 2 - rect.height
+          : Math.min(current.y, lowest)
       position = {
         left: Math.max(4, Math.min(current.x, window.innerWidth - rect.width - 4)),
-        top: Math.max(4, Math.min(current.y, window.innerHeight - rect.height - 4)),
+        top: Math.max(4, top),
       }
       element.focus()
     })

@@ -176,13 +176,15 @@ test('the @ menu shows the title of each work, so two of one author and year can
     await expect(options).toHaveCount(3)
     await expect(options.nth(0)).toContainText('Die Objektivität')
     await expect(options.nth(1)).toContainText('Die protestantische Ethik')
-    // A title too long for the row is cut, and the author and the year stay in sight beside it.
+    // A title too long for the row is cut, and the key stays in sight beside it.
     const cut = options.nth(2).locator('.cm-work-title')
     expect(await cut.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
     const row = (await options.nth(2).boundingBox())!
     const detail = (await options.nth(2).locator('.cm-completionDetail').boundingBox())!
     expect(detail.x + detail.width).toBeLessThanOrEqual(row.x + row.width)
-    await expect(options.nth(2)).toContainText('Weber 1904')
+    // Who and when comes first, the key at the end, as in the citation window.
+    await expect(options.nth(2).locator('.cm-completionLabel')).toHaveText('Weber 1904')
+    await expect(options.nth(2).locator('.cm-completionDetail')).toHaveText('weber1904c')
   } finally {
     await app.close()
   }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isMaterial, isTitelei } from '@core/project/paths'
+  import { isMaterial } from '@core/project/paths'
   import type { VersionFileDto } from '@shared/history'
   import { i18n } from '../../i18n/i18n.svelte'
   import { roving } from '../../lib/roving'
@@ -7,6 +7,7 @@
   import { scrollbar } from '../../ui/scrollbar'
   import { history } from './history.svelte'
   import PickRow from './PickRow.svelte'
+  import { placeOf as placeOfSheet } from './place'
   import { signed } from './signed'
 
   /**
@@ -16,13 +17,7 @@
   const sheets = $derived(history.files.filter((file) => file.sheet !== null))
   const others = $derived(history.files.filter((file) => file.sheet === null))
 
-  /** Where a sheet stands: its group, by its path. */
-  function placeOf(file: VersionFileDto): string {
-    const sheet = file.sheet ?? ''
-    if (isTitelei(sheet)) return i18n.t('titelei.title')
-    const groups = sheet.split('/').slice(isMaterial(sheet) ? 1 : 0, -1)
-    return [...(isMaterial(sheet) ? [i18n.t('sidebar.material')] : []), ...groups].join(' / ')
-  }
+  const placeOf = (file: VersionFileDto): string => placeOfSheet(file.sheet ?? '')
   const numbers = (file: VersionFileDto): string => {
     const of = history.measured.get(file.path)
     return of ? [signed(of.back), signed(-of.lost)].filter(Boolean).join(' ') : ''

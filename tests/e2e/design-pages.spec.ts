@@ -50,7 +50,7 @@ async function design(page: Page, name: string) {
   await dialog(page).getByRole('button', { name: 'Kopie anlegen …' }).click()
   const prompt = page.getByRole('dialog', { name: 'Kopie anlegen' })
   await prompt.getByLabel('Name der Vorlage').fill(name)
-  await prompt.getByRole('button', { name: 'OK' }).click()
+  await prompt.getByRole('button', { name: /^(Anlegen|Umbenennen|Hinzufügen)$/ }).click()
   await expect(dialog(page).getByText('Zeig auf die Seite')).toBeVisible()
   await expect(dialog(page).locator('img.page').first()).toBeVisible({ timeout: 30_000 })
 }
