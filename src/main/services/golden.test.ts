@@ -1542,6 +1542,22 @@ const VARIANTS: {
     sets: { divider: { divider_mark: mark, color: '#b00020' } },
     extraSheets: { 'zusatz/trenner.typ': TRENNER },
   })),
+  // Headings beside the text: in another template, on single pages, and with notes in the margin.
+  {
+    name: 'klartext-ueberschriften-daneben',
+    template: 'klartext',
+    options: {},
+    sets: { heading_2: { heading_place: 'beside' }, heading_3: { heading_place: 'beside' } },
+  },
+  {
+    name: 'tufte-ueberschriften-daneben',
+    template: 'tufte',
+    options: {},
+    sets: {
+      heading: { heading_column: '15%', heading_column_gap: '2.5%' },
+      heading_2: { heading_place: 'beside' },
+    },
+  },
   // The templates in the typefaces the app brings (`templates/fonts`), each with its title page
   // and, where it has them by default, its contents.
   ...(
@@ -1555,6 +1571,7 @@ const VARIANTS: {
       'manifest',
       'raster',
       'roman',
+      'sachbuch',
       'salon',
       'terminal',
       // After typographers: these rest on initials, a chapter's number on a line of its own, a

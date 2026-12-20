@@ -2,6 +2,8 @@ import { checkPageSize, PAPERS } from './paper'
 import type { ExportProfile } from './profile'
 import type { ResolvedStyle, StyleValue } from './style'
 
+const HEADING_LEVELS = ['heading_1', 'heading_2', 'heading_3', 'heading_4'] as const
+
 /**
  * The page of a document: its paper, and where the text stands on it.
  *
@@ -102,6 +104,10 @@ export interface PageGeometry {
   binding: number
   /** The column of notes beside the text with its gap; 0 with the notes at the foot. */
   notes: number
+  /** The column of headings beside the text with its gap; 0 with every heading above it. */
+  headings: number
+  /** That column is at the outer edge: on facing pages, unless the notes stand there. */
+  headingsOutside: boolean
   columns: number
   /** The space between two columns. */
   gap: number
@@ -116,6 +122,10 @@ export function bodyEmCm(style: ResolvedStyle): number {
   return absolute(style['body']?.['size']) ?? 11 * CM_PER_PT
 }
 
+/** Whether a level of heading stands beside the text, for which there is a column of its own. */
+export const headingsBeside = (style: ResolvedStyle): boolean =>
+  HEADING_LEVELS.some((level) => style[level]?.['heading_place'] === 'beside')
+
 /** The share of the page the text keeps in each direction, whatever the margins say. */
 const LEAST_TEXT = 0.1
 
@@ -124,9 +134,9 @@ const kept = (taken: number, most: number): number => (taken > most ? most / tak
 
 /**
  * Where the text stands on the page of a style, as the engine sets it: the margins a share of the
- * page or a length, and the column of notes beside the text. The text keeps a tenth of the page in
+ * page or a length, and the columns of notes and of headings beside the text. The text keeps a tenth of the page in
  * each direction: margins that would leave it less (two halves of the page leave none) give way in
- * proportion, at the sides with the column of notes; the binding is the document's and stays. And
+ * proportion, at the sides with these columns; the binding is the document's and stays. And
  * the columns keep half of the text's width: a gap that would take more is that half.
  */
 export function pageGeometry(style: ResolvedStyle, binding: string | null = null): PageGeometry {
@@ -143,15 +153,22 @@ export function pageGeometry(style: ResolvedStyle, binding: string | null = null
       ? (lengthIn(note['margin_width'], width, em) ?? 0) +
         (lengthIn(note['margin_gap'], width, em) ?? 0)
       : 0
+  const heading = style['heading'] ?? {}
+  const beside =
+    columns === 1 && headingsBeside(style)
+      ? (lengthIn(heading['heading_column'], width, em) ?? 0) +
+        (lengthIn(heading['heading_column_gap'], width, em) ?? 0)
+      : 0
   const high = kept(margin('top', height) + margin('bottom', height), height * (1 - LEAST_TEXT))
   const wide = kept(
-    margin('inside', width) + margin('outside', width) + column,
+    margin('inside', width) + margin('outside', width) + column + beside,
     Math.max(0, width * (1 - LEAST_TEXT) - bind),
   )
   const inside = margin('inside', width) * wide
   const outside = margin('outside', width) * wide
   const notes = column * wide
-  const text = width - inside - outside - bind - notes
+  const headings = beside * wide
+  const text = width - inside - outside - bind - notes - headings
   // The gaps between the columns take half of the text's width at most, so each column has a width.
   const gap =
     columns > 1
@@ -166,6 +183,8 @@ export function pageGeometry(style: ResolvedStyle, binding: string | null = null
     outside,
     binding: bind,
     notes,
+    headings,
+    headingsOutside: page['facing'] === 'facing' && notes === 0,
     columns,
     gap,
     text,
@@ -196,5 +215,17 @@ export function titleBoxGeometry(
   if (inside + page.binding + outside > page.width * 0.8)
     [inside, outside] = [page.inside, page.outside]
   const text = page.width - inside - outside - page.binding
-  return { ...page, top, bottom, inside, outside, notes: 0, columns: 1, gap: 0, text, line: text }
+  return {
+    ...page,
+    top,
+    bottom,
+    inside,
+    outside,
+    notes: 0,
+    headings: 0,
+    columns: 1,
+    gap: 0,
+    text,
+    line: text,
+  }
 }

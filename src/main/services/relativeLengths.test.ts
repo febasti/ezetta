@@ -194,10 +194,11 @@ const SETTINGS: {
     citationStyle: 'ieee',
   },
   {
-    name: 'notes in the margin, the title page’s text narrow',
+    name: 'notes in the margin, headings beside the text, the title page’s text narrow',
     options: LISTS,
     sets: {
       footnote: { placement: 'margin', marker_style: 'brackets' },
+      heading_2: { heading_place: 'beside' },
       title_page: { text_block: 'center' },
       table: { border_style: 'grid' },
     },

@@ -97,6 +97,8 @@ function pageOf(value: unknown): SpotPage | null {
   const keys = ['w', 'h', 'em', 'top', 'bottom', 'inside', 'outside', 'notes', 'notes-gap', 'cols']
   if (![...keys, 'col-gap', 'leading'].every((key) => number(g[key]))) return null
   const of = (key: string): number => g[key] as number
+  const heads = g['heads']
+  const headsGap = g['heads-gap']
   return {
     width: of('w'),
     height: of('h'),
@@ -109,6 +111,9 @@ function pageOf(value: unknown): SpotPage | null {
     hasNotes: g['has-notes'] === true,
     notes: of('notes'),
     notesGap: of('notes-gap'),
+    headings: number(heads) ? heads : 0,
+    headingsGap: number(headsGap) ? headsGap : 0,
+    headingsOutside: g['heads-outer'] === true,
     columns: of('cols'),
     columnGap: of('col-gap'),
     leading: of('leading'),

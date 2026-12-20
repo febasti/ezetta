@@ -150,9 +150,24 @@ export function bandsOf(
     return []
   }
 
+  if (prop === 'heading_column' || prop === 'heading_column_gap') {
+    if (g.headings === 0 || at.page < g.textFrom) return []
+    // The column is at the left of the text, or at its right, where the outer edge is there.
+    const atLeft = left === g.headingsOutside
+    const y: [number, number] = [g.top, g.height - g.bottom]
+    const text = linesAt(g, at.page)
+    const edge = atLeft ? text.x0 - g.headingsGap : text.x1 + g.headingsGap
+    if (prop === 'heading_column_gap')
+      return [atLeft ? across(edge, text.x0, ...y) : across(text.x1, edge, ...y, -1)]
+    return [
+      atLeft ? across(edge - g.headings, edge, ...y) : across(edge, edge + g.headings, ...y, -1),
+    ]
+  }
   const box = boxSides(style, g, element, at.em)
   if (element === 'translation' && prop === 'column_gap')
     return [across(at.x0 - v, at.x0, at.y0, at.y1, -1)]
+  // Nothing stands under a heading beside the text.
+  if (prop === 'below' && values['heading_place'] === 'beside') return []
   if (prop === 'above' || prop === 'below') {
     // A caption belongs to its figure: the space is above what stands first, below what stands last.
     const name = CAPTION_OF[element]

@@ -184,6 +184,25 @@ describe('where the text stands on the page', () => {
     expect(pageGeometry(page(`${sides}\ncolumn_gap = "0.8cm"`)).gap).toBeCloseTo(0.8)
   })
 
+  it('gives headings beside the text a column, outside in a book unless the notes stand there', () => {
+    const sides = 'margin_inside = "10%"\nmargin_outside = "10%"'
+    const beside =
+      '\n[element.heading]\nheading_column = "20%"\nheading_column_gap = "1cm"\n[element.heading_2]\nheading_place = "beside"'
+    const notes =
+      '\n[element.footnote]\nplacement = "margin"\nmargin_width = "4cm"\nmargin_gap = "0"'
+    const single = pageGeometry(page(`facing = "single"\n${sides}${beside}`))
+    expect(single.headings).toBeCloseTo(5.2)
+    expect(single.text).toBeCloseTo(21 * 0.8 - 5.2)
+    expect(single.headingsOutside).toBe(false)
+    expect(pageGeometry(page(`facing = "facing"\n${sides}${beside}`)).headingsOutside).toBe(true)
+    const both = pageGeometry(page(`facing = "facing"\n${sides}${beside}${notes}`))
+    expect(both.headingsOutside).toBe(false)
+    expect(both.text).toBeCloseTo(21 * 0.8 - 5.2 - 4)
+    // Columns of text have no room beside them, and headings above the text need none.
+    expect(pageGeometry(page(`columns = "2"\n${sides}${beside}`)).headings).toBe(0)
+    expect(pageGeometry(page(sides)).headings).toBe(0)
+  })
+
   it('counts the notes beside the text with the margins that give way, and keeps the binding', () => {
     const g = pageGeometry(
       page(

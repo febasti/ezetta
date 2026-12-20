@@ -85,6 +85,15 @@ describe('the taster of a template', () => {
     expect(size(two.sets['heading_1']!['size'])).toBeLessThan(size(one.sets['heading_1']!['size']))
   })
 
+  it('shows headings beside the text early and in their own size', () => {
+    const beside = style({ heading_2: { heading_place: 'beside' } })
+    const { sheet, sets } = miniature(beside, 'Sachbuch', 'de')
+    expect(sheet.startsWith('= Sachbuch\n')).toBe(true)
+    expect(sheet).toContain('\n== Abschnitt\n')
+    expect(sets['heading_2']).not.toHaveProperty('size')
+    expect(sets['heading']).toHaveProperty('heading_column')
+  })
+
   it('takes a name with markup characters as text', () => {
     const { sheet } = miniature(style(), 'A*B [x] #1', 'de')
     expect(sheet).toContain('[A\\*B \\[x\\] \\#1]')

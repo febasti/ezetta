@@ -213,6 +213,39 @@
   (out.join(), due)
 }
 
+// The text with room for the headings that stand beside it: `beside` says of a heading whether it
+// does, and `make` is given such a heading, what stands under it (its pieces, up to the next heading
+// or to what reaches out of the text's column) and the heading that follows, or none. What it
+// returns stands at the end of that section. The text is read as it was written, as `initials` does.
+#let out-of-column(c) = c.func() == metadata and c.at("label", default: none) == <ezetta-placed> and c.value.role == "page-width"
+#let make-room(body, beside, make) = {
+  let walk(c, open) = {
+    if c.has("child") and c.has("styles") {
+      let (child, still) = walk(c.child, open)
+      return ((c.func())(child, c.styles), still)
+    }
+    if c.func() == sequence-element {
+      let out = ()
+      for child in c.children {
+        let (one, still) = walk(child, open)
+        out.push(one)
+        open = still
+      }
+      return (out.join(), open)
+    }
+    if c.func() == heading {
+      let room = if open == none { none } else { make(open.heading, open.under, c) }
+      return ([#room#c], if beside(c) { (heading: c, under: ()) } else { none })
+    }
+    if open == none { return (c, none) }
+    if out-of-column(c) { return ([#make(open.heading, open.under, none)#c], none) }
+    open.under.push(c)
+    (c, open)
+  }
+  let (out, open) = walk(body, none)
+  if open == none { out } else { [#out#make(open.heading, open.under, none)] }
+}
+
 // The mark of a divider or of the title page: three asterisks, an asterism, a rule, a mark of the
 // template's own, or nothing (space only).
 #let mark-of(c) = {
@@ -284,6 +317,14 @@
   let notes-width = fixed(fn.margin_width, page-width)
   let notes-gap = fixed(fn.margin_gap, page-width)
   let notes = if notes-in-margin { notes-width + notes-gap } else { 0pt }
+  // Headings beside the text stand in a column of their own: at the left, on facing pages at the
+  // outer edge, and where the notes stand there at the inner one. Not with columns, as the notes.
+  let head-style(level) = style.at("heading_" + str(calc.min(level, 4)))
+  let heads-beside = cols == 1 and range(1, 5).any(level => head-style(level).heading_place == "beside")
+  let heads-outside = facing and not notes-in-margin
+  let heads-width = if heads-beside { fixed(style.heading.heading_column, page-width) } else { 0pt }
+  let heads-gap = if heads-beside { fixed(style.heading.heading_column_gap, page-width) } else { 0pt }
+  let heads = heads-width + heads-gap
   // The binding offset of the document: added to the inside margin, for what the binding takes.
   let binding = meta.at("binding", default: 0pt)
   let margin-top = fixed(style.page.margin_top, page-height)
@@ -291,7 +332,7 @@
   let margin-inside = fixed(style.page.margin_inside, page-width)
   let margin-outside = fixed(style.page.margin_outside, page-width)
   // The text keeps a tenth of the page in each direction. Margins that would leave it less give way
-  // in proportion, at the sides with the notes' column: two halves of the page leave no text area at
+  // in proportion, at the sides with the columns of the notes and the headings: two halves of the page leave no text area at
   // all, and the compiler does not finish the contents of such a page.
   let most-high = page-height * 90%
   if margin-top + margin-bottom > most-high {
@@ -299,17 +340,21 @@
     (margin-top, margin-bottom) = (margin-top * share, margin-bottom * share)
   }
   let most-wide = calc.max(0pt, page-width * 90% - binding)
-  if margin-inside + margin-outside + notes > most-wide {
-    let share = most-wide / (margin-inside + margin-outside + notes)
+  if margin-inside + margin-outside + notes + heads > most-wide {
+    let share = most-wide / (margin-inside + margin-outside + notes + heads)
     (margin-inside, margin-outside) = (margin-inside * share, margin-outside * share)
     (notes-width, notes-gap, notes) = (notes-width * share, notes-gap * share, notes * share)
+    (heads-width, heads-gap, heads) = (heads-width * share, heads-gap * share, heads * share)
   }
-  let room = page-width - margin-inside - margin-outside - binding - notes
+  let room = page-width - margin-inside - margin-outside - binding - notes - heads
   // The gaps between the columns take half of the text's width at most, so each column has a width.
   let column-gap = if cols > 1 {
     calc.min(fixed(style.page.column_gap, room), room / (2 * (cols - 1)))
   } else { 0pt }
   let inside = margin-inside + binding
+  // From the edges of the page to the text, without the column of the notes.
+  let before-text = inside + (if heads-outside { 0pt } else { heads })
+  let after-text = margin-outside + (if heads-outside { heads } else { 0pt })
   // Where the title stands: on a page of its own, above the text, or nowhere.
   let title-place = meta.at("title_place", default: "page")
   let title-page = title-place == "page"
@@ -349,7 +394,7 @@
   // margin keeps its plain beginning: such a note is placed on the page and cannot be measured.
   let ini = style.initial
   let initial-lines = if ini.initial_lines == "none" { 0 } else { int(ini.initial_lines) }
-  let text-width = (page-width - inside - margin-outside - notes - (cols - 1) * column-gap) / cols
+  let text-width = (page-width - before-text - after-text - notes - (cols - 1) * column-gap) / cols
   let front-width = page-width - inside - margin-outside
   let with-initials(content, width, due: false) = if initial-lines == 0 { content } else {
     initials(content, due, run => {
@@ -382,7 +427,7 @@
     context {
       let abs(l) = if type(l) == length { l.to-absolute() } else { l }
       marginalia.setup(
-        inner: (far: inside, width: 0pt, sep: 0pt),
+        inner: (far: before-text, width: 0pt, sep: 0pt),
         outer: (far: margin-outside, width: notes-width, sep: notes-gap),
         top: margin-top,
         bottom: margin-bottom,
@@ -391,6 +436,13 @@
         content,
       )
     }
+  } else if heads-beside {
+    set page(margin: if facing {
+      (top: margin-top, bottom: margin-bottom, inside: before-text, outside: after-text)
+    } else {
+      (top: margin-top, bottom: margin-bottom, left: before-text, right: after-text)
+    })
+    content
   } else { content }
   // Lists: the marker, the numbering, the indent, and the spacing.
   let ls = style.list
@@ -493,10 +545,66 @@
   set heading(numbering: if depth == 0 { none } else {
     (..nums) => if nums.pos().len() > depth { none } else { numbering(heading-numbering.pattern, ..nums.pos()) }
   })
-  show heading: it => {
-    let level = calc.min(it.level, 4)
-    let hs = style.at("heading_" + str(level))
-    let kind = style.heading
+  // The words of a heading with its lines, its ground and its number (content, or none).
+  let heading-words(level, number, body) = {
+    let c = style.heading + head-style(level)
+    let name = "heading_" + str(calc.min(level, 4))
+    // A decorative line: as long as `width`, in the alignment of the heading, `distance` from the text.
+    let rule(side) = ruled(
+      c.at("line_" + side + "_width"),
+      c.at("line_" + side + "_color"),
+      c.at("line_" + side + "_thickness"),
+      c.at("line_" + side + "_style"),
+    )
+    spaced(style.heading.line_height, {
+      set align(align-of(c.align))
+      set par(spacing: 0pt)
+      show: unjustified
+      set block(spacing: 0pt)
+      spot(name, "a")
+      // Without a gap there is nothing to mark, and a mark would part the number from the title.
+      let number-gap = if c.number_gap == 0pt { h(c.number_gap) } else { spot-run("number_gap", h(c.number_gap)) }
+      if c.line_above {
+        rule("above")
+        v(c.line_above_distance)
+      }
+      let title = cased(c.text_case, body)
+      // The number: a text before it, a text after it, and a gap to the title.
+      let prefix = if c.number_prefix == none { "" } else { c.number_prefix }
+      let suffix = if c.number_suffix == none { "" } else { c.number_suffix }
+      let words = if number != none and level == 1 and c.number_line {
+        // A chapter's number on a line of its own over the title, in a look of its own.
+        let n = style.heading_1_number
+        block(text(..text-args(n), spot-run("heading_1_number", cased(n.text_case, [#prefix#number#suffix]))))
+        v(n.below)
+        block(title)
+      } else if number != none and c.number_style == "hanging" {
+        // Lines after the first start under the title, not under the number.
+        let num = [#prefix#number#suffix]
+        context par(hanging-indent: measure(num).width + c.number_gap)[#num#number-gap#title]
+      } else {
+        [
+          #if number != none {
+            prefix
+            number
+            suffix
+            number-gap
+          }
+          #title
+        ]
+      }
+      // A ground behind the heading: a bar as wide as the text, the words in it with the padding.
+      if c.fill != none { block(width: 100%, fill: c.fill, inset: c.padding, words) } else { words }
+      if c.line_below {
+        v(c.line_below_distance)
+        rule("below")
+      }
+      place(bottom + right, spot(name, "z"))
+    })
+  }
+  // A heading, above the text or (`in-text`: not in the front matter, which has no column) beside it.
+  let set-a-heading(it, in-text) = {
+    let hs = head-style(it.level)
     let breaks = hs.break_before != "none" and (it.level > 1 or meta.at("chapter_new_page", default: true))
     let set-heading(fresh) = {
       if fresh {
@@ -507,66 +615,66 @@
         // only happens to stand there.
         v(hs.above)
       }
-      let c = kind + hs
-      set text(..text-args(c))
-      // A decorative line: as long as `width`, in the alignment of the heading, `distance` from the text.
-      let rule(side) = ruled(
-        c.at("line_" + side + "_width"),
-        c.at("line_" + side + "_color"),
-        c.at("line_" + side + "_thickness"),
-        c.at("line_" + side + "_style"),
-      )
-      block(above: if fresh { 0pt } else { hs.above }, below: hs.below, sticky: kind.keep_with_next, width: 100%, spaced(kind.line_height, {
-        set align(align-of(c.align))
-        set par(spacing: 0pt)
-        show: unjustified
-        set block(spacing: 0pt)
-        spot("heading_" + str(level), "a")
-        // Without a gap there is nothing to mark, and a mark would part the number from the title.
-        let number-gap = if c.number_gap == 0pt { h(c.number_gap) } else { spot-run("number_gap", h(c.number_gap)) }
-        if c.line_above {
-          rule("above")
-          v(c.line_above_distance)
+      set text(..text-args(style.heading + hs))
+      let numbered = it.numbering != none and it.level <= depth
+      let words = heading-words(it.level, if numbered { counter(heading).display(it.numbering) }, it.body)
+      if in-text and heads-beside and hs.heading_place == "beside" {
+        // The heading is placed in its column from a block that is as high and takes its height back:
+        // so it is kept with the text beside it, and goes to the next page with it where it does not
+        // fit. Its first line and the text's stand on one line.
+        context {
+          let column = block(width: heads-width, spacing: 0pt, words)
+          let high = measure(column).height
+          let letter = text(bottom-edge: "baseline")[H]
+          let down = if style.heading.line_above or hs.line_above or hs.fill != none { 0pt } else {
+            measure(text(..text-args(bd), letter)).height - measure(spaced(style.heading.line_height, letter)).height
+          }
+          let at-left = heads-outside == (facing and calc.even(here().page()))
+          block(above: if fresh { 0pt } else { hs.above }, below: -high, sticky: true, breakable: false, height: high, width: 100%,
+            place(top + left, dx: if at-left { -heads } else { text-width + heads-gap }, dy: down, column))
         }
-        let title = cased(c.text_case, it.body)
-        // The number: a text before it, a text after it, and a gap to the title.
-        let prefix = if c.number_prefix == none { "" } else { c.number_prefix }
-        let suffix = if c.number_suffix == none { "" } else { c.number_suffix }
-        let numbered = it.numbering != none and it.level <= depth
-        let words = if numbered and it.level == 1 and hs.number_line {
-          // A chapter's number on a line of its own over the title, in a look of its own.
-          let n = style.heading_1_number
-          block(text(..text-args(n), spot-run("heading_1_number", cased(n.text_case, [#prefix#counter(heading).display(it.numbering)#suffix]))))
-          v(n.below)
-          block(title)
-        } else if numbered and c.number_style == "hanging" {
-          // Lines after the first start under the title, not under the number.
-          let num = [#prefix#counter(heading).display(it.numbering)#suffix]
-          context par(hanging-indent: measure(num).width + c.number_gap)[#num#number-gap#title]
-        } else {
-          [
-            #if numbered {
-              prefix
-              counter(heading).display(it.numbering)
-              suffix
-              number-gap
-            }
-            #title
-          ]
-        }
-        // A ground behind the heading: a bar as wide as the text, the words in it with the padding.
-        if hs.fill != none { block(width: 100%, fill: hs.fill, inset: hs.padding, words) } else { words }
-        if c.line_below {
-          v(c.line_below_distance)
-          rule("below")
-        }
-        place(bottom + right, spot("heading_" + str(level), "z"))
-      }))
+      } else {
+        block(above: if fresh { 0pt } else { hs.above }, below: hs.below, sticky: style.heading.keep_with_next, width: 100%, words)
+      }
     }
     // Under a title block the first chapter follows it on its page, whatever starts a page after it.
     if title-head and it.level == 1 and breaks {
       context set-heading(query(heading.where(level: 1)).first().location() != it.location())
     } else { set-heading(breaks) }
+  }
+  show heading: it => set-a-heading(it, false)
+  // A heading beside the text that is taller than what stands under it would run into the next one:
+  // the height that is missing follows the text. It is measured, never asked of the page: where the
+  // things stand depends on these heights, and a document of short sections would not settle.
+  // In the type of a heading, outside of one: the compiler enlarges a heading before the template's
+  // own size is counted from that.
+  let as-heading(level, body) = {
+    set text(size: if level == 1 { 1.4em } else if level == 2 { 1.2em } else { 1em })
+    set text(..text-args(style.heading + head-style(level)))
+    body
+  }
+  let room-beside(body) = if not heads-beside { body } else {
+    show heading: it => set-a-heading(it, true)
+    make-room(body, h => head-style(h.depth).heading_place == "beside", (h, under, next) => context {
+      let number = if h.at("numbering", default: auto) != none and h.depth <= depth {
+        numbering(heading-numbering.pattern, ..counter(heading).get())
+      }
+      let words = as-heading(h.depth, heading-words(h.depth, number, h.body))
+      let high = measure(block(width: heads-width, spacing: 0pt, words)).height
+      let (there, seen) = (0pt, ())
+      for c in under {
+        if c.func() in (parbreak, space-element) { seen.push(c); continue }
+        // The list of works that ends the text starts with a heading of its own.
+        if c.func() in (pagebreak, colbreak) or c.at("label", default: none) in (<ezetta-works>, <ezetta-short-forms>) { return }
+        if c.at("label", default: none) == <ezetta-placed> and c.value.role in ("margin", "own-page", "full-page") { continue }
+        seen.push(c)
+        there = measure({ show heading: none; show footnote: none; seen.join() }, width: text-width).height
+        if there >= high { return }
+      }
+      // The space over the next heading is kept between the two.
+      if next == none { v(high - there + 1em, weak: true) }
+      else { as-heading(next.depth, context v((high - there).to-absolute() + head-style(next.depth).above, weak: true)) }
+    })
   }
 
   // Headers and footers: three places (left, centre, right), each with the page number, the title
@@ -881,7 +989,7 @@
     let whole = page.width != auto and page.height != auto
     let floats = it.placement != none
     let width = if whole {
-      let text = page.width - inside - margin-outside - notes
+      let text = page.width - before-text - after-text - notes
       if floats and it.scope == "parent" { text } else { (text - (cols - 1) * column-gap) / cols }
     }
     let height = if whole { page.height - margin-top - margin-bottom }
@@ -949,7 +1057,7 @@
   // Nothing here asks for its place inside what the notes are measured with (only for the page, whose
   // side does not change a height): a document with notes in the margin would not settle.
   let on-left-page() = facing and calc.even(here().page())
-  let whole-width = page-width - inside - margin-outside - notes
+  let whole-width = page-width - before-text - after-text - notes
   let area-height = page-height - margin-top - margin-bottom
   // What was asked and what was done, at the corner of what was set: for whoever reads the document
   // from outside (a query), not drawn.
@@ -975,7 +1083,7 @@
   let picture(img, asked, done, ..size) = block(spacing: 0pt, { role-mark(asked, done); sized(img, ..size) })
   // Out to both edges of the paper, from the text's width (or from a block over the notes' column).
   let to-paper-edges(body) = context {
-    let (left, right) = if on-left-page() { (margin-outside, inside) } else { (inside, margin-outside) }
+    let (left, right) = if on-left-page() { (after-text, before-text) } else { (before-text, after-text) }
     pad(left: -left, right: -right, body)
   }
   // A picture that fills a frame and is cut where it is larger. In a box, so the rule for pictures
@@ -1180,7 +1288,7 @@
       show figure: it => place(top + left, float: true, clearance: 0pt, ..float-scope, block(width: 100%, height: area-height, {
         place(top + left, [#metadata(none) <ezetta-full-page>])
         place(top + left, context move(
-          dx: -(if on-left-page() { margin-outside + notes } else { inside }),
+          dx: -(if on-left-page() { after-text + notes } else { before-text }),
           dy: -margin-top,
           { role-mark(asked, role); covering(img, spec.focus, page-width, page-height) },
         ))
@@ -1900,11 +2008,13 @@
       leading: par.leading.to-absolute().pt(), w: page-width.pt(), h: page-height.pt(), facing: facing, em: em-size.pt(),
       top: margin-top.pt(), bottom: margin-bottom.pt(), inside: inside.pt(), outside: margin-outside.pt(),
       has-notes: notes-in-margin, notes: notes-width.pt(), notes-gap: notes-gap.pt(),
+      heads: heads-width.pt(), heads-gap: heads-gap.pt(), heads-outer: heads-outside,
       cols: cols, col-gap: column-gap.pt(),
     ))<ezetta-geometry>]
     body
   }
-  let set-text = if title-head { opening + apart + with-initials(body, text-width) + closing } else { apart + with-initials(body, text-width) }
+  let text-body = room-beside(with-initials(body, text-width))
+  let set-text = if title-head { opening + apart + text-body + closing } else { apart + text-body }
   // The text is set in columns (the front matter above stays in one).
   set columns(gutter: if cols > 1 { column-gap } else { style.page.column_gap })
   // A figure may float across all the columns, at the top or the bottom of the page.

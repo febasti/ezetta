@@ -34,9 +34,9 @@ const binary = findTypst({ override: process.env['EZETTA_TYPST'] })
 const installed = binary !== 'typst'
 const TEMPLATES = resolve('templates')
 const FONTS = ['--font-path', join(TEMPLATES, 'fonts')]
-/** Templates that take other ways through the engine: books, notes in the margin, two columns, an initial, boxes and lines. */
+/** Templates that take other ways through the engine: books, notes in the margin, two columns, an initial, boxes and lines, headings beside the text. */
 const KINDS = (
-  process.env['SPOTS_TEMPLATES'] ?? 'monographie,tufte,zeitschrift,aldus,bericht'
+  process.env['SPOTS_TEMPLATES'] ?? 'monographie,tufte,zeitschrift,aldus,bericht,sachbuch'
 ).split(',')
 const run = promisify(execFile)
 

@@ -1,5 +1,6 @@
 import type { Sets } from './custom'
 import { elementFont } from './fonts'
+import { headingsBeside } from './page'
 import { PAPERS } from './paper'
 import type { ResolvedStyle } from './style'
 
@@ -59,7 +60,12 @@ function pageWidthCm(style: ResolvedStyle, bodyPt: number): number {
   return page['orientation'] === 'landscape' ? height : width
 }
 
-/** The width of one column of text in centimetres, beside notes in the margin. */
+/** The column of headings beside the text, with its distance to it, in centimetres. */
+const headingColumnCm = (style: ResolvedStyle, bodyPt: number, width: number): number =>
+  (cm(style['heading']?.['heading_column'], bodyPt, width) ?? 0) +
+  (cm(style['heading']?.['heading_column_gap'], bodyPt, width) ?? 0)
+
+/** The width of one column of text in centimetres, beside notes and headings in the margin. */
 function columnCm(style: ResolvedStyle, bodyPt: number): number {
   const page = style['page'] ?? {}
   const width = pageWidthCm(style, bodyPt)
@@ -71,6 +77,7 @@ function columnCm(style: ResolvedStyle, bodyPt: number): number {
   if (note['placement'] === 'margin')
     text -=
       (cm(note['margin_width'], bodyPt, width) ?? 0) + (cm(note['margin_gap'], bodyPt, width) ?? 0)
+  if (headingsBeside(style)) text -= headingColumnCm(style, bodyPt, width)
   const columns = Number(page['columns'] ?? 1) || 1
   const gap = cm(page['column_gap'], bodyPt) ?? 0.8
   return Math.max(1, (text - gap * (columns - 1)) / columns)
@@ -208,11 +215,25 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
       margin_gap: scaled(note['margin_gap'], 0.8),
     }
 
+  // Headings beside the text: their column shrinks with the page, and theirs is the size the
+  // template gives them, since it is their place that tells them apart.
+  const beside = headingsBeside(style)
+  const heading = style['heading'] ?? {}
+  if (beside)
+    sets['heading'] = {
+      // Wide enough for the word that stands there.
+      heading_column: length(
+        Math.max(2.1, (cm(heading['heading_column'], bodyPt, ownWidth) ?? 4) * shrink),
+      ),
+      heading_column_gap: scaled(heading['heading_column_gap'], 0.6),
+    }
+
   // The taster's own style, for the width of its column.
   const taster: ResolvedStyle = {
     ...style,
     page: { ...own, ...page },
     footnote: { ...note, ...sets['footnote'] },
+    heading: { ...heading, ...sets['heading'] },
   }
   const columnPt = columnCm(taster, bodyPt) / CM_PER_PT
   const title = enlarged(taster, 'heading_1', name, bodyPt, columnPt)
@@ -222,28 +243,29 @@ export function miniature(style: ResolvedStyle, name: string, language: SampleLa
   // distances a heading sets in em keep the size they have at its own size: they would grow with it.
   sets['heading_1'] = {
     ...ownDistances(taster, 'heading_1', bodyPt),
-    size: `${title.size.toFixed(1)}pt`,
+    ...(beside ? {} : { size: `${title.size.toFixed(1)}pt` }),
     above: '0em',
   }
+  if (beside) sets['heading_1']['below'] = '1.2em'
   sets['heading_2'] = {
     ...ownDistances(taster, 'heading_2', bodyPt),
-    size: `${section.size.toFixed(1)}pt`,
+    ...(beside ? {} : { size: `${section.size.toFixed(1)}pt` }),
   }
 
   // A note only where it is beside the text, in the first line: one at the foot would not be on
   // the taster.
   const [first, ...rest] = PARAGRAPHS[0]!.split(', ')
   const opening = inMargin ? `${first}#footnote[${words.note}], ${rest.join(', ')}` : PARAGRAPHS[0]
+  // With headings beside the text the first section begins early, to be seen on the taster.
   const sheet = [
-    `= ${fitted(escape(name), title)}`,
+    `= ${beside ? escape(name) : fitted(escape(name), title)}`,
     '',
-    opening,
+    beside ? `${first}, ${rest[0]}.` : opening,
     '',
-    PARAGRAPHS[1],
+    ...(beside ? [] : [PARAGRAPHS[1], '']),
+    `== ${beside ? words.section : fitted(words.section, section)}`,
     '',
-    `== ${fitted(words.section, section)}`,
-    '',
-    ...PARAGRAPHS.slice(2).flatMap((p) => [p, '']),
+    ...PARAGRAPHS.slice(beside ? 0 : 2).flatMap((p) => [p, '']),
   ].join('\n')
   return {
     sheet,

@@ -870,3 +870,33 @@ describe('formulas', () => {
     expect(parseStyle('[element.equation]\nmath_font = "Comic Sans"').problems).toHaveLength(1)
   })
 })
+
+describe('headings beside the text', () => {
+  const of = (toml: string) => parseStyle(toml).style
+
+  it('is said of each level, or of all of them at once', () => {
+    const one = of('[element.heading_2]\nheading_place = "beside"')
+    expect(one['heading_1']!['heading_place']).toBe('above')
+    expect(one['heading_2']!['heading_place']).toBe('beside')
+    const all = of(
+      '[element.heading]\nheading_place = "beside"\n[element.heading_1]\nheading_place = "above"',
+    )
+    expect(all['heading_1']!['heading_place']).toBe('above')
+    expect(all['heading_3']!['heading_place']).toBe('beside')
+  })
+
+  it('offers the column only once a level stands in it, and no space under a heading there', () => {
+    expect(isShown('heading_column', { heading_place: 'above' })).toBe(false)
+    expect(isShown('heading_column', { heading_place: 'beside' })).toBe(true)
+    // For all headings the place is unset where the levels differ.
+    expect(isShown('heading_column', { heading_place: null })).toBe(true)
+    expect(isShown('below', { heading_place: 'beside' })).toBe(false)
+    expect(isShown('below', { heading_place: 'above' })).toBe(true)
+    expect(isShown('below', {})).toBe(true)
+  })
+
+  it('takes the column as a share of the page', () => {
+    expect(checkValue(PROPS['heading_column']!, '20%', 'heading')).toBe('20%')
+    expect(checkValue(PROPS['heading_place']!, 'below', 'heading_2')).toBeNull()
+  })
+})

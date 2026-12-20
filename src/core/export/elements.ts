@@ -119,6 +119,10 @@ const VALUE_LABELS: Record<string, Record<string, { de: string; en: string }>> =
     bottom: { de: 'Unten auf der Seite', en: 'At the foot of the page' },
     margin: { de: 'Am Rand neben dem Text', en: 'In the margin beside the text' },
   },
+  heading_place: {
+    above: { de: 'Über dem Text', en: 'Above the text' },
+    beside: { de: 'Neben dem Text', en: 'Beside the text' },
+  },
   facing: {
     facing: { de: 'Doppelseiten (Buchsatz)', en: 'Facing pages (book)' },
     single: { de: 'Einzelseiten', en: 'Single pages' },
@@ -348,6 +352,9 @@ export const PROPS: Record<string, PropDef> = Object.fromEntries(
     prop('first_line_indent', 'length', 'Erste Zeile eingerückt', 'First line indented'),
     prop('justify', 'bool', 'Blocksatz', 'Justified'),
     prop('hyphenate', 'bool', 'Silbentrennung', 'Hyphenation'),
+    prop('heading_place', 'enum', 'Steht', 'Stands', ['above', 'beside']),
+    prop('heading_column', 'length', 'Breite der Spalte', 'Width of the column'),
+    prop('heading_column_gap', 'length', 'Platz zum Text', 'Space to the text'),
     prop('keep_with_next', 'bool', 'Nie unten allein', 'Never alone at the foot'),
     prop('break_before', 'enum', 'Beginnt', 'Starts', ['none', 'page', 'odd']),
     prop('number_format', 'enum', 'Zählung', 'Counting', [
@@ -697,6 +704,11 @@ const SHOWN_WHEN: Readonly<Record<string, (values: Readonly<Record<string, unkno
     border_color: hasBorder,
     border_thickness: hasBorder,
     border_gap: hasBorder,
+    // The column of the headings beside the text, only once a level stands there (for all headings
+    // the place is unset where the levels differ). Beside the text nothing stands under a heading.
+    heading_column: (v) => v['heading_place'] !== 'above',
+    heading_column_gap: (v) => v['heading_place'] !== 'above',
+    below: (v) => v['heading_place'] !== 'beside' || 'heading_column' in v,
     // The padding of a heading is that of its ground: there is none to pad without one.
     padding: (v) => !isHeading(v) || (v['fill'] ?? null) !== null,
   }
@@ -991,6 +1003,7 @@ export const PROP_SECTIONS: readonly {
     en: 'Place on the page',
     props: [
       'zone',
+      'heading_place',
       'align',
       'justify',
       'hyphenate',
@@ -1007,6 +1020,12 @@ export const PROP_SECTIONS: readonly {
       'break_before',
       'keep_with_next',
     ],
+  },
+  {
+    id: 'heading_column',
+    de: 'Spalte neben dem Text',
+    en: 'Column beside the text',
+    props: ['heading_column', 'heading_column_gap'],
   },
   {
     id: 'numbering',
@@ -1355,6 +1374,9 @@ export const ELEMENTS: readonly ElementDef[] = [
       'color',
       'align',
       'line_height',
+      'heading_place',
+      'heading_column',
+      'heading_column_gap',
       'keep_with_next',
       'number_depth',
       'number_format',
@@ -1369,6 +1391,9 @@ export const ELEMENTS: readonly ElementDef[] = [
       weight: 'bold',
       text_case: 'normal',
       align: 'left',
+      heading_place: 'above',
+      heading_column: '20%',
+      heading_column_gap: '3%',
       keep_with_next: true,
       number_depth: '6',
       number_format: 'arabic',
@@ -1403,6 +1428,7 @@ export const ELEMENTS: readonly ElementDef[] = [
         'text_case',
         'letter_spacing',
         'color',
+        'heading_place',
         'align',
         'above',
         'below',
@@ -2072,6 +2098,7 @@ export const MODIFIERS: Readonly<Record<string, string | boolean>> = {
   line_above: false,
   line_below: false,
   label_style: 'inherit',
+  heading_place: 'above',
 }
 
 export const isModifier = (prop: string): boolean => prop in MODIFIERS
@@ -2111,6 +2138,7 @@ const BLOCKS_APART = ['list', 'terms', ...HEADING_LEVELS, 'divider', 'figure', '
  * a figure and a table, the distance of a heading's rule; on the title page, of the height its box
  * leaves the text),
  * or of the margin a header or a footer stands in (its distance to the text).
+ * The column of headings beside the text and its distance are shares of the page's width.
  * Any other length is absolute or in em. The compiler takes no percentage for most of them (a
  * size, a rule's weight, an indent of a paragraph) and stops; for others it would count from the
  * size of the thing itself (the padding of a box, an indent of a block that is not as wide as the
@@ -2124,6 +2152,8 @@ export const RELATIVE_LENGTHS: Readonly<Record<string, readonly string[]>> = {
   margin_outside: ['page', 'title_page'],
   margin_width: ['footnote'],
   margin_gap: ['footnote'],
+  heading_column: ['heading'],
+  heading_column_gap: ['heading'],
   padding: ['title_page'],
   column_gap: ['page'],
   width: ['epigraph', 'divider', 'title_page_image', 'title_page_mark'],

@@ -95,7 +95,7 @@ export interface Part {
 
 /** Values that come first in their section: the choices about the whole, before the distances. */
 const FIRST: Readonly<Record<string, readonly string[]>> = {
-  arrangement: ['break_before', 'align', 'above', 'below'],
+  arrangement: ['heading_place', 'break_before', 'align', 'above', 'below'],
   table: ['border_style', 'cell_align'],
   list: ['marker', 'enum_format', 'above', 'below', 'list_indent', 'marker_gap', 'level_indent'],
 }

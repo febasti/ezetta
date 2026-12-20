@@ -212,3 +212,42 @@ test('the three places of a header stand beside each other, and the pages follow
     await app.close()
   }
 })
+
+test('a level of heading is put beside the text, and its column gets a width', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  const errors = uncaughtErrors(page)
+  try {
+    await design(page, 'Daneben')
+    // With every heading above the text there is no column to set.
+    await choose(page, 'heading')
+    await expect(dialog(page).locator('#prop-heading-heading_place')).toHaveValue('above')
+    await expect(dialog(page).locator('#prop-heading-heading_column')).toHaveCount(0)
+
+    await dialog(page).getByRole('button', { name: 'Alle Elemente' }).click()
+    await choose(page, 'heading_2', 'heading')
+    await expect(dialog(page).locator('#prop-heading_2-below')).toBeAttached()
+    await dialog(page).locator('#prop-heading_2-heading_place').selectOption('beside')
+    await expect.poll(() => style('daneben')).toContain('heading_place = "beside"')
+    // Nothing stands under a heading beside the text, so there is no space to set there.
+    await expect(dialog(page).locator('#prop-heading_2-below')).toHaveCount(0)
+    // On the page it stands in its column, level with its text.
+    const name = dialog(page).locator('.overlay .name.strong')
+    await expect(name).toHaveText('Überschrift 2')
+
+    // All headings together have the column now; their own places differ.
+    await dialog(page).getByRole('button', { name: 'Alle Elemente' }).click()
+    await choose(page, 'heading')
+    await expect(dialog(page).locator('#prop-heading-heading_place')).toHaveValue('')
+    const width = dialog(page).locator('#prop-heading-heading_column')
+    await expect(width).toBeVisible()
+    await width.fill('25%')
+    await width.press('Enter')
+    await expect.poll(() => style('daneben')).toContain('heading_column = "25%"')
+    await expect(dialog(page).locator('[data-row="heading.heading_column"] .real')).toHaveText(
+      '5,25 cm',
+    )
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})

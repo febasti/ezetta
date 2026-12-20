@@ -122,6 +122,7 @@ describe('linesAt', () => {
     ...{ width: 400, height: 600, facing: false, em: 10, leading: 4, textFrom: 1 },
     ...{ top: 50, bottom: 50, inside: 60, outside: 40 },
     ...{ hasNotes: false, notes: 0, notesGap: 0, columns: 1, columnGap: 0 },
+    ...{ headings: 0, headingsGap: 0, headingsOutside: false },
     ...more,
   })
 
@@ -137,6 +138,20 @@ describe('linesAt', () => {
     const notes = page({ hasNotes: true, notes: 80, notesGap: 10 })
     expect(linesAt(notes, 1)).toEqual({ x0: 60, x1: 270 })
     expect(linesAt(notes, 1, 300)).toEqual({ x0: 280, x1: 360, note: true })
+  })
+
+  it('finds the column of the headings beside the text, at the outer edge of a book', () => {
+    const column = { headings: 70, headingsGap: 10 }
+    const single = page(column)
+    expect(linesAt(single, 1)).toEqual({ x0: 140, x1: 360 })
+    expect(linesAt(single, 1, 60)).toEqual({ x0: 60, x1: 130 })
+    const book = page({ ...column, facing: true, headingsOutside: true })
+    expect(linesAt(book, 1)).toEqual({ x0: 60, x1: 280 })
+    expect(linesAt(book, 1, 290)).toEqual({ x0: 290, x1: 360 })
+    expect(linesAt(book, 2)).toEqual({ x0: 120, x1: 340 })
+    expect(linesAt(book, 2, 40)).toEqual({ x0: 40, x1: 110 })
+    // The contents before the text have no such column.
+    expect(linesAt(page({ ...column, textFrom: 3 }), 1)).toEqual({ x0: 60, x1: 360 })
   })
 })
 
@@ -157,6 +172,20 @@ describe('bandsOf', () => {
       { y0: 216, y1: 221 },
     ])
     expect(bandsOf(spots, style, 'heading_2', 'weight', heading!)).toEqual([])
+  })
+
+  it('is the column of the headings beside the text, and its distance to it', () => {
+    const beside = { heads: 60, 'heads-gap': 20, 'heads-outer': true, facing: true }
+    const marks = [a('heading_2', 1, 290, 200), z('heading_2', 1, 350, 216)]
+    const own = read(marks, TOML, beside)
+    const [heading] = spotsOf(own, 'heading')
+    expect(bandsOf(own, style, 'heading', 'heading_column', heading!)).toMatchObject([
+      { axis: 'x', sign: -1, x0: 290, x1: 350 },
+    ])
+    expect(bandsOf(own, style, 'heading', 'heading_column_gap', heading!)).toMatchObject([
+      { axis: 'x', sign: -1, x0: 270, x1: 290 },
+    ])
+    expect(bandsOf(spots, style, 'heading', 'heading_column', heading!)).toEqual([])
   })
 
   it('is measured from the edges of the paper for the margins', () => {

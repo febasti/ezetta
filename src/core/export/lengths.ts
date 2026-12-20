@@ -27,6 +27,10 @@ export interface SpotPage {
   hasNotes: boolean
   notes: number
   notesGap: number
+  /** Headings stand in a column beside the text: how wide it is (0 for none), how far from it, and whether at the outer edge. */
+  headings: number
+  headingsGap: number
+  headingsOutside: boolean
   columns: number
   columnGap: number
   /** The space between two lines of the text. */
@@ -45,16 +49,23 @@ export function linesAt(
   x?: number,
 ): { x0: number; x1: number; note?: true } {
   const left = isLeftPage(g, page)
-  const beside = g.hasNotes ? g.notes + g.notesGap : 0
+  const column = g.headings > 0 ? g.headings + g.headingsGap : 0
+  const outer = (g.hasNotes ? g.notes + g.notesGap : 0) + (g.headingsOutside ? column : 0)
+  const inner = g.headingsOutside ? 0 : column
   const front = page < g.textFrom
-  // Before the text the notes have no column.
-  if (g.hasNotes && front)
+  // Before the text neither the notes nor the headings have a column.
+  if ((g.hasNotes || column > 0) && front)
     return left
       ? { x0: g.outside, x1: g.width - g.inside }
       : { x0: g.inside, x1: g.width - g.outside }
-  const x0 = left ? g.outside + beside : g.inside
-  const x1 = g.width - (left ? g.inside : g.outside + beside)
+  const x0 = left ? g.outside + outer : g.inside + inner
+  const x1 = g.width - (left ? g.inside + inner : g.outside + outer)
   if (x === undefined) return { x0, x1 }
+  // A heading beside the text has the width of its column.
+  if (column > 0 && (x < x0 - 2 || x > x1 + 1)) {
+    const start = left === g.headingsOutside ? x0 - column : x1 + g.headingsGap
+    if (x > start - 2 && x < start + g.headings + 2) return { x0: start, x1: start + g.headings }
+  }
   if (g.hasNotes && (x < x0 - 2 || x > x1 + 1))
     return left
       ? { x0: g.outside, x1: g.outside + g.notes, note: true }
@@ -131,12 +142,18 @@ function emOf(
 /** What a percentage of a value is a share of, in points. */
 function wholeOf(g: SpotPage, element: string, prop: string): number {
   if (/^margin_(top|bottom)$/.test(prop)) return g.height
-  if (/^margin_(inside|outside|width|gap)$/.test(prop)) return g.width
+  if (/^(margin_(inside|outside|width|gap)|heading_column(_gap)?)$/.test(prop)) return g.width
   if (element === 'title_page' && prop === 'padding') return g.width
   if (prop === 'distance') return element === 'header' ? g.top : g.bottom
   if (/^(above|below|line_(above|below)_distance|space_(above|below))$/.test(prop))
     return g.height - g.top - g.bottom
-  return g.width - g.inside - g.outside - (g.hasNotes ? g.notes + g.notesGap : 0)
+  return (
+    g.width -
+    g.inside -
+    g.outside -
+    (g.hasNotes ? g.notes + g.notesGap : 0) -
+    (g.headings > 0 ? g.headings + g.headingsGap : 0)
+  )
 }
 
 /** How long a value is on the page, in points; null for one that is not set. */

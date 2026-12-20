@@ -173,6 +173,7 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
       'Morris',
       'Raster',
       'Roman',
+      'Sachbuch',
       'Salon',
       'Technischer Bericht',
       'Terminal',
@@ -365,7 +366,7 @@ test('the copy is offered in the export dialog, and its settings survive a resta
     await again.page.getByRole('button', { name: 'Projektmenü' }).click()
     await again.page.getByRole('menuitem', { name: 'Als PDF exportieren …' }).click()
     await showTemplates(again.page)
-    await expect(cards(again.page)).toHaveCount(26)
+    await expect(cards(again.page)).toHaveCount(27)
     // The choice of the template was remembered with the project.
     await expect(card(again.page, 'Kurz')).toHaveAttribute('aria-current', 'true')
     await choose(again.page, 'Fließtext')
@@ -478,7 +479,7 @@ test('a template is saved as a file and loaded again, as a template of its own',
   try {
     await openEditor(second.page)
     await showTemplates(second.page)
-    await expect(cards(second.page)).toHaveCount(25)
+    await expect(cards(second.page)).toHaveCount(26)
     await menuOf(second.page, second.app, 'Monographie')
     await chooseInMenu(second.app, 'Aus Datei laden …')
     await expect(second.page.getByText('Vorlage „Zum Teilen“ hinzugefügt')).toBeVisible()
@@ -1568,7 +1569,7 @@ test('the templates are shown together with a picture each; choosing one makes i
     await showTemplates(page)
     // Pictures made by the compiler from a sample text, as many in a line as there is room for.
     const list = editor(page).getByRole('group', { name: 'Vorlagen', exact: true })
-    await expect(list.locator('img')).toHaveCount(25, { timeout: 120_000 })
+    await expect(list.locator('img')).toHaveCount(26, { timeout: 120_000 })
     const boxes = await cards(page).evaluateAll((els) =>
       els.map((el) => el.getBoundingClientRect()),
     )
