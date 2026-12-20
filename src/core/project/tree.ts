@@ -56,7 +56,10 @@ export interface SheetStats {
 /** A highlight or a comment of a sheet: kind, start, and its words. */
 export type SheetAnnotation = [kind: 'highlight' | 'comment', at: number, text: string]
 
-/** A numbered thing of a sheet: kind, label ('' without one), level, title, start, and label position. */
+/**
+ * A numbered thing of a sheet: kind, label ('' without one), level, title, start, label position,
+ * and for a figure the picture it shows ('' for none).
+ */
 export type SheetTarget = [
   kind: 'sec' | 'fig' | 'tbl' | 'eq' | 'lst',
   label: string,
@@ -64,6 +67,7 @@ export type SheetTarget = [
   title: string,
   at: number,
   labelAt: number,
+  image?: string,
 ]
 
 export const NO_STATS: SheetStats = {

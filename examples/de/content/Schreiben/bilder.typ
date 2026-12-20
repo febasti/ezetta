@@ -19,7 +19,7 @@ Bilder stehen auch *nebeneinander*, in einem Bildraster: Wähle „Bildraster“
   [#figure(image("assets/einstellungen.png"), caption: [Die Einstellungen]) <fig-teilb>],
 )] <fig-dialoge>
 
-Ein Klick auf einen Querverweis öffnet die Liste aller Ziele im Projekt, ein Klick auf „Querverweis“ in der Leiste fügt einen neuen ein. Der Verweis zeigt schon im Editor, was das PDF drucken wird, etwa „Abbildung 1“, und zählt mit, wenn sich etwas verschiebt. Die Bilder des Fensters in diesem Projekt sind Bildschirmfotos, und @tbl-bilder zählt sie auf.
+Ein Klick auf einen Querverweis öffnet ihn unter seiner Zeile, mit dem Inhaltsverzeichnis deines Buches und der Stelle, an der du schreibst; die Reiter darüber zeigen nur Abbildungen, Tabellen oder eine andere Art, und Worte suchen in Überschriften und Beschriftungen. Ein Klick auf „Querverweis“ in der Leiste fügt einen neuen ein. Der Verweis zeigt schon im Editor, was das PDF drucken wird, etwa „Abbildung 1“, und zählt mit, wenn sich etwas verschiebt. Die Bilder des Fensters in diesem Projekt sind Bildschirmfotos, und @tbl-bilder zählt sie auf.
 
 == Tabellen <sec-tabellen>
 

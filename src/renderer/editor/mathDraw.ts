@@ -3,7 +3,7 @@ import type { MathOutcome } from './mathState'
 /** Shows a formula's drawing (or what to show instead) inside `dom`. Plain DOM, shared by the widget and the popover. */
 
 /** The drawing as an element, sized in em so it follows the text size around it. */
-function svgElement(
+export function svgElement(
   outcome: Extract<MathOutcome, { ok: true }>,
   inline: boolean,
 ): SVGElement | null {

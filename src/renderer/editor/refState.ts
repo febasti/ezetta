@@ -141,7 +141,9 @@ export function chipText(ref: CrossRef, resolved: Resolved, config: RefConfig): 
   return referenceText(resolved.target, config.supplements)
 }
 
-export type ActiveRef = { kind: 'ref'; from: number } | { kind: 'new'; at: number }
+/** `opening`: one for each time the picker is opened, so a card knows it is the same one. */
+export type ActiveRef =
+  { kind: 'ref'; from: number; opening: object } | { kind: 'new'; at: number; opening: object }
 
 /** Opens the picker on the reference that starts at `from`. */
 export const openRefEffect = StateEffect.define<{ from: number }>()
@@ -154,14 +156,14 @@ export const activeRefField = StateField.define<ActiveRef | null>({
   create: () => null,
   update(value, tr) {
     for (const effect of tr.effects) {
-      if (effect.is(openRefEffect)) return { kind: 'ref', from: effect.value.from }
-      if (effect.is(openNewRefEffect)) return { kind: 'new', at: effect.value.at }
+      if (effect.is(openRefEffect)) return { kind: 'ref', from: effect.value.from, opening: {} }
+      if (effect.is(openNewRefEffect)) return { kind: 'new', at: effect.value.at, opening: {} }
       if (effect.is(closeRefEffect)) return null
     }
     if (value === null || !tr.docChanged) return value
     return value.kind === 'new'
-      ? { kind: 'new', at: tr.changes.mapPos(value.at, 1) }
-      : { kind: 'ref', from: tr.changes.mapPos(value.from, 1) }
+      ? { ...value, at: tr.changes.mapPos(value.at, 1) }
+      : { ...value, from: tr.changes.mapPos(value.from, 1) }
   },
 })
 

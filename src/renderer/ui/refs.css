@@ -33,98 +33,319 @@
   background: none;
 }
 
-/* --- the picker ---------------------------------------------------------------------------------- */
+/* While it is chosen anew in the card under its line it stays in its place, faint. */
+.cm-xref.away {
+  color: color-mix(in oklch, var(--color-accent) 45%, var(--color-window));
+  text-decoration-color: color-mix(in oklch, var(--color-accent) 30%, var(--color-window));
+}
 
-.cm-editor .cm-tooltip.cm-ref-editor {
-  width: 600px;
-  max-height: calc(100vh - var(--sp-32));
-}
-/* The kind and the field are one control, as in the citation editor. */
-.cm-ref-top {
+/* --- the card ------------------------------------------------------------------------------------ */
+
+/* The card of a reference (features/editor/refEditor.ts): a field in the writing face, a tab for each
+ * kind of target, and the list, which without words is the book's table of contents. */
+.cm-ref-card {
   display: flex;
-  align-items: stretch;
-  overflow: hidden;
-  border: 1px solid var(--color-field-border);
-  border-radius: var(--r-sm);
-  background: var(--color-field);
-  transition: box-shadow var(--duration);
+  flex-direction: column;
 }
-.cm-ref-top:focus-within {
-  box-shadow: 0 0 0 3px var(--color-focus);
-}
-.cm-ref-kindbox {
-  position: relative;
+.cm-ref-head {
   display: flex;
-  flex: none;
-  border-right: 1px solid var(--color-field-border);
-  background: var(--color-control);
+  align-items: baseline;
+  gap: var(--sp-8);
+  padding: calc(var(--sp-12) / 2) var(--sp-16) calc(var(--sp-12) / 2) var(--sp-12);
+  font-family: var(--font-writing);
+  line-height: 32px;
 }
-.cm-ref-kindbox:hover {
-  background: var(--color-control-hover);
+/* The target the reference has now, as a chosen work of a citation is drawn. */
+.cm-ref-chosen {
+  padding: 1px calc(var(--sp-12) / 2);
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--color-accent) 34%, var(--color-window));
+  white-space: nowrap;
 }
-.cm-ref-kind {
-  min-height: calc(var(--control-md) - 2px);
-  padding: 0 calc(var(--sp-8) + var(--sp-16)) 0 var(--sp-8);
-  border: 0;
-  background: none;
-  color: var(--color-label);
-  font: var(--type-body);
-  appearance: none;
-  cursor: default;
+.cm-ref-chosen.armed {
+  background: var(--color-danger-ground);
+  color: var(--color-danger);
 }
-.cm-ref-kind:focus {
-  outline: none;
-}
-.cm-ref-kind-chevron {
-  position: absolute;
-  top: 50%;
-  right: var(--sp-8);
-  color: var(--color-label-secondary);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.cm-ref-search {
+.cm-ref-field {
   flex: 1;
   min-width: 0;
-  height: calc(var(--control-md) - 2px);
-  padding: 0 var(--sp-8);
+  height: 32px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--color-label);
-  font: var(--type-body);
-}
-.cm-ref-search::placeholder {
-  color: var(--color-label-tertiary);
-}
-.cm-ref-search:focus {
+  font: inherit;
   outline: none;
 }
+.cm-ref-field::placeholder {
+  color: var(--color-label-tertiary);
+  font: var(--type-body);
+}
+
+/* The tabs: what is listed, as the tabs of the right sidebar, each with its symbol and how many. */
+.cm-ref-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 var(--sp-8);
+  overflow-x: auto;
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-panel);
+  font: var(--type-body);
+  scrollbar-width: none;
+}
+.cm-ref-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-4);
+  height: var(--control-md);
+  margin-bottom: -1px;
+  padding: 0 var(--sp-8);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-label-secondary);
+  white-space: nowrap;
+  cursor: default;
+}
+.cm-ref-tab:hover {
+  color: var(--color-label);
+}
+.cm-ref-tab .count {
+  color: var(--color-label-tertiary);
+  font: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.cm-ref-tab[aria-selected='true'] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-label);
+}
+.cm-ref-tab[aria-selected='true'] .count {
+  color: var(--color-label-secondary);
+}
+.cm-ref-tab.empty {
+  color: var(--color-label-tertiary);
+}
+
+/* The list: headings in the writing face, hung by their numbers; what stands in a section under it,
+ * with a picture of what it shows. */
+.cm-ref-list {
+  position: relative;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: calc(var(--sp-12) / 2) var(--sp-8) var(--sp-8);
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-panel);
+  font: var(--type-body);
+  scroll-padding: var(--sp-32) 0;
+}
+.cm-ref-card:has(.cm-ref-foot[hidden]) .cm-ref-list {
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.cm-ref-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--sp-8);
+  min-height: var(--row-single);
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-md);
+  cursor: default;
+}
+.cm-ref-row.active {
+  background: var(--color-selection);
+}
+.cm-ref-row > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-ref-row.k-sec .num {
+  color: var(--color-label-secondary);
+  font-family: var(--font-writing);
+  font-variant-numeric: tabular-nums;
+}
+.cm-ref-row.k-sec .title {
+  font-family: var(--font-writing);
+  font-size: calc(var(--text-writing) * 0.85);
+}
+.cm-ref-row.k-sec.l1 {
+  min-height: 34px;
+  margin-top: calc(var(--sp-12) / 2);
+}
+.cm-ref-row.k-sec.l1:first-child {
+  margin-top: 0;
+}
+.cm-ref-row.k-sec.l1 :is(.num, .title) {
+  color: var(--color-label);
+  font-weight: 700;
+}
+.cm-ref-row.k-sec.l3 .num {
+  padding-left: var(--sp-8);
+}
+.cm-ref-row:not(.k-sec) {
+  min-height: 40px;
+}
+.cm-ref-row .pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-window);
+  box-shadow: 0 0 0 1px var(--color-separator);
+  color: var(--color-label-secondary);
+}
+.cm-ref-row.part .pic {
+  width: 30px;
+  height: 22px;
+  margin-left: var(--sp-8);
+}
+.cm-ref-row .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cm-ref-card .pic.math svg {
+  max-width: 36px;
+  max-height: 26px;
+  width: auto;
+  height: auto;
+}
+.cm-ref-row .what {
+  display: flex;
+  flex-direction: column;
+  line-height: 16px;
+}
+.cm-ref-row .what > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cm-ref-row .name {
+  font: var(--type-emphasis);
+}
+.cm-ref-row .what .title {
+  color: var(--color-label-secondary);
+}
+.cm-ref-row .where,
+.cm-ref-row .tag {
+  color: var(--color-label-secondary);
+  font: var(--type-caption);
+}
+.cm-ref-row .tag {
+  padding: 1px calc(var(--sp-12) / 2);
+  border-radius: var(--r-sm);
+  background: var(--color-control);
+}
+.cm-ref-list mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline 1.5px var(--color-accent);
+  text-underline-offset: 3px;
+}
+/* Where the writer is: a line in the contents. */
+.cm-ref-here {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  height: 22px;
+  margin: 2px var(--sp-8);
+  color: var(--color-accent);
+  font: var(--type-caption);
+}
+.cm-ref-here::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-accent);
+}
+.cm-ref-here::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: color-mix(in oklch, var(--color-accent) 40%, transparent);
+}
+.cm-ref-chapter {
+  padding: var(--sp-8) var(--sp-8) 2px;
+  color: var(--color-label-secondary);
+  font-family: var(--font-writing);
+  font-size: calc(var(--text-writing) * 0.78);
+  font-weight: 700;
+}
+.cm-ref-chapter:first-child {
+  padding-top: var(--sp-4);
+}
+.cm-ref-none {
+  padding: var(--sp-8);
+  color: var(--color-label-secondary);
+  white-space: normal;
+}
+.cm-ref-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 .cm-ref-note {
+  padding: var(--sp-4) var(--sp-12);
   color: var(--color-danger);
   font: var(--type-caption);
 }
-.cm-ref-results {
-  max-height: 16em;
-}
-.cm-ref-results .kind-icon {
-  flex: none;
-  color: var(--color-label-tertiary);
-}
-.cm-ref-results li.active .kind-icon {
-  color: var(--color-accent);
-}
-/* The target the reference has now: a check mark after its number. */
-.cm-ref-results li.current .label::after {
-  content: ' ✓';
-  color: var(--color-accent);
-}
-/* Go to the target and remove the reference, under a hairline; remove at the right. */
-.cm-ref-footer {
+
+/* The reference that is there: what it points at, the way to it, and the bin. */
+.cm-ref-foot {
   display: flex;
-  gap: var(--sp-8);
-  padding-top: var(--sp-12);
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: 36px;
+  padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-12);
   border-top: 1px solid var(--color-separator);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  background: var(--color-panel);
+  font: var(--type-body);
 }
-.cm-ref-remove {
-  margin-left: auto;
+.cm-ref-foot .what {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--sp-8);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-label-secondary);
+  white-space: nowrap;
+}
+.cm-ref-foot .what i {
+  overflow: hidden;
+  color: var(--color-label);
+  text-overflow: ellipsis;
+}
+.cm-ref-foot .where {
+  font: var(--type-caption);
+}
+.cm-ref-foot .warn {
+  color: var(--color-warning);
+  white-space: normal;
+}
+.cm-ref-foot .pic {
+  align-self: center;
+}
+
+/* In a narrow card (a note in the margin) the tabs are their symbols. */
+.cm-ref-card.narrow .cm-ref-tab .name {
+  display: none;
+}
+.cm-ref-card.narrow .cm-ref-tab:first-child .name {
+  display: inline;
+}
+.cm-editor .cm-tooltip.k-popover.cm-card.cm-ref-card.window {
+  width: 640px;
 }

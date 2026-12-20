@@ -1,8 +1,8 @@
 import { syntaxTree } from '@codemirror/language'
-import { Annotation, Facet, StateEffect, StateField } from '@codemirror/state'
-import type { EditorState, Extension, Range, TransactionSpec } from '@codemirror/state'
-import { Decoration, EditorView, runScopeHandlers, showTooltip, ViewPlugin } from '@codemirror/view'
-import type { DecorationSet, PluginValue, TooltipView, ViewUpdate } from '@codemirror/view'
+import { Annotation, Facet } from '@codemirror/state'
+import type { EditorState, Extension, TransactionSpec } from '@codemirror/state'
+import { runScopeHandlers, showTooltip } from '@codemirror/view'
+import type { EditorView, TooltipView, ViewUpdate } from '@codemirror/view'
 import type { BibEntry } from '@core/bib/bibtex'
 import { authorText, chipText, entryDetail, shortFormName, yearText } from '@core/bib/cite'
 import { isSomebody, searchWorks } from '@core/bib/search'
@@ -31,7 +31,9 @@ import type { Citation, GroupPart, MissingCitation } from '@core/typst/citations
 import type { TextEdit } from '@core/typst/figures'
 import { parseTypst } from '@core/typst/parser'
 import { addSourceCitations, setAttribution } from '@core/typst/quotes'
-import { drawnField, SlotWidget } from '../../editor/citeDrawn'
+import { drawnField } from '../../editor/citeDrawn'
+import { lineCard, onRelease, pointerPressed } from '../../editor/lineCard'
+import type { LineCard } from '../../editor/lineCard'
 import {
   activeCiteField,
   activeGroup,
@@ -153,8 +155,8 @@ function trimmed(doc: string, edit: TextEdit): TextEdit {
  * Every change goes into the sheet at once as a normal transaction, so nothing is lost with the
  * card and there is one undo history. A citation without a work yet is only here.
  */
-class CiteCard {
-  readonly dom = el('div', 'cm-cite-card')
+class CiteCard implements LineCard {
+  readonly dom = el('div', 'cm-card cm-cite-card')
   private readonly lineHost = el('div', 'cm-cite-line')
   private readonly line: CiteLine
   private readonly formButton = el('button', 'k-button k-button-plain cm-cite-form')
@@ -553,7 +555,7 @@ class CiteCard {
       }
       // A press somewhere in the text: the lines come back together when it is done, so that it is
       // not a press and a move over what has moved.
-      queueMicrotask(() => (pressed ? onRelease(done) : done()))
+      queueMicrotask(() => (pointerPressed() ? onRelease(done) : done()))
     })
     keepTab(dom)
   }
@@ -927,13 +929,12 @@ class CiteCard {
     if (document.activeElement !== note) note.value = text ?? ''
   }
 
-  /** Where the work the row is about stands in the line, for the tip that points at it. */
-  mark_(): DOMRect | null {
+  /** The work the row under the line is about, when it stands right over the row. */
+  pointsAt(): DOMRect | null {
     const chip = this.lineHost.querySelector('.cm-cite-work.chosen, .cm-cite-work.inside')
-    return chip?.getClientRects()[0] ?? null
-  }
-  lineBottom(): number {
-    return this.lineHost.getBoundingClientRect().bottom
+    const box = chip?.getClientRects()[0]
+    // With a line between, its ground says which it is.
+    return box && this.lineHost.getBoundingClientRect().bottom - box.bottom < 16 ? box : null
   }
   setTip(x: number | null): void {
     this.foot.classList.toggle('pointing', x !== null)
@@ -958,288 +959,28 @@ function marked(text: string, query: string, className: string): HTMLElement {
   return out
 }
 
-// --- a press that is not done yet -----------------------------------------------------------------
-
-let pressed = false
-const waiting: (() => void)[] = []
-function onRelease(action: () => void): void {
-  waiting.push(action)
-}
-if (typeof window !== 'undefined') {
-  const released = (): void => {
-    pressed = false
-    // After the click that belongs to the press.
-    if (waiting.length > 0) setTimeout(() => waiting.splice(0).forEach((action) => action()))
-  }
-  window.addEventListener('pointerdown', () => (pressed = true), true)
-  window.addEventListener('pointerup', released, true)
-  window.addEventListener('pointercancel', released, true)
-  window.addEventListener('blur', released)
-}
-
 // --- the card under its line ----------------------------------------------------------------------
 
 /** The citation editor lies under the line, unless there is no room to make there. */
 const underLine = (state: EditorState): boolean =>
   state.facet(citePlace) === 'line' && !state.facet(showSourceFacet)
 
-/** The lines have come back together. */
-const roomGoneEffect = StateEffect.define<null>()
-
-/** Where the lines make room: in the line behind the citation, also while the room closes. */
-interface Room {
-  at: number
-  open: boolean
-  /** The place of a citation that is not in the text yet. */
-  slot: boolean
-}
-
-function roomFor(state: EditorState): Room | null {
+/** Where the lines make room: in the line behind the citation. */
+function roomFor(state: EditorState): { of: object; at: number; slot: boolean } | null {
   const active = state.field(activeCiteField)
-  if (!active || !underLine(state)) return null
+  if (!active || !underLine(state) || !state.facet(citeLabelsFacet)) return null
   const quoteAt = (from: number | undefined): number | undefined =>
     from === undefined
       ? undefined
       : state.field(quoteField, false)?.find((quote) => quote.from === from)?.end
+  const of = active.opening
   if (active.kind === 'new')
-    return { at: quoteAt(active.attributionOf) ?? active.at, open: true, slot: true }
+    return { of, at: quoteAt(active.attributionOf) ?? active.at, slot: true }
   const group = activeGroup(state)
   if (group)
-    return {
-      at: quoteAt(group[0]!.attributionOf) ?? groupExtent(group).to,
-      open: true,
-      slot: false,
-    }
+    return { of, at: quoteAt(group[0]!.attributionOf) ?? groupExtent(group).to, slot: false }
   const marker = activeMissing(state)
-  return marker ? { at: marker.to, open: true, slot: false } : null
-}
-
-const roomField = StateField.define<Room | null>({
-  create: roomFor,
-  update(value, tr) {
-    const now = roomFor(tr.state)
-    if (now)
-      return value && value.at === now.at && value.open && value.slot === now.slot ? value : now
-    if (!value || tr.effects.some((effect) => effect.is(roomGoneEffect))) return null
-    // A change of the text elsewhere, while the lines come together: no need to go on with it.
-    if (tr.docChanged && !value.open) return null
-    return { at: tr.changes.mapPos(value.at), open: false, slot: false }
-  },
-  provide: (field) =>
-    EditorView.decorations.from(field, (room): DecorationSet => {
-      if (!room) return Decoration.none
-      const out: Range<Decoration>[] = []
-      // Behind the source of a quote and before what is offered at its end.
-      if (room.slot) out.push(Decoration.widget({ widget: slot, side: 1.4 }).range(room.at))
-      out.push(Decoration.widget({ widget: strut, side: 1.5 }).range(room.at))
-      return Decoration.set(out)
-    }),
-})
-
-/** A strut in the line, as high as the line and the card under it: it moves no word sideways. */
-class StrutWidget extends SlotWidget {
-  override toDOM(): HTMLElement {
-    return el('span', 'cm-cite-room')
-  }
-}
-const slot = new SlotWidget()
-const strut = new StrutWidget()
-
-/** The space over the card and under it. */
-const ABOVE = 8
-const BELOW = 12
-/** The card reaches this much over the text at both sides, where there is room. */
-const BLEED = 12
-const CLOSING_MS = 150
-
-interface Placed {
-  top: number
-  left: number
-  width: number
-  height: number
-  tip: number
-  work: number | null
-}
-
-class CardPlugin implements PluginValue {
-  /**
-   * A few pixels under the text while there is a card. At the very end of a sheet the editor holds on
-   * to the end when a line above it grows, and would move the line away from under the writer.
-   */
-  private readonly below = el('div', 'cm-cite-below')
-  /** How high the card was when it was last put in its place. */
-  private height = 0
-  private card: { of: object; card: CiteCard } | null = null
-  private readonly sizes = new ResizeObserver(() => this.place())
-  private closing: ReturnType<typeof setTimeout> | undefined
-  private gone = false
-
-  constructor(private readonly view: EditorView) {
-    this.sync()
-  }
-
-  update(update: ViewUpdate): void {
-    this.sync()
-    this.card?.card.update(update)
-    const room = update.state.field(roomField)
-    if (room !== update.startState.field(roomField) || update.geometryChanged) this.place()
-    if (room && !room.open && this.closing === undefined) {
-      this.view.dom.style.setProperty('--cite-room', '0px')
-      this.follow()
-      this.closing = setTimeout(() => {
-        this.closing = undefined
-        if (this.gone) return
-        this.below.remove()
-        this.view.dispatch({ effects: roomGoneEffect.of(null) })
-      }, CLOSING_MS)
-    }
-  }
-
-  /**
-   * The lines are moving: the editor measures with every frame until they are there, so a press or
-   * a key meanwhile (End goes by where a line is drawn) finds them where they are.
-   *
-   * It measures the lines anew only when the text as a whole is of another height, and that of a short
-   * sheet is the window's, whatever its lines do. There is no public way to ask for it, so this sets
-   * the flag it sets itself; a press in the text under an open card is tested.
-   */
-  private follow(): void {
-    const until = performance.now() + CLOSING_MS + 50
-    const tick = (): void => {
-      if (this.gone) return
-      const inner = this.view as unknown as { viewState?: { mustMeasureContent?: unknown } }
-      if (inner.viewState) inner.viewState.mustMeasureContent ||= true
-      this.view.requestMeasure()
-      if (performance.now() < until) requestAnimationFrame(tick)
-    }
-    tick()
-  }
-
-  /** One card for each opening of the editor. */
-  private sync(): void {
-    const { view } = this
-    const active = view.state.field(activeCiteField)
-    const labels = view.state.facet(citeLabelsFacet)
-    const of = active && labels && underLine(view.state) ? active.opening : null
-    if (this.card?.of === of || (!this.card && !of)) return
-    const old = this.card?.card
-    this.card = null
-    if (old) {
-      this.sizes.disconnect()
-      // Not during the update: the line's own editor goes with it.
-      const held = old.dom.contains(document.activeElement)
-      old.dom.remove()
-      queueMicrotask(() => old.destroy())
-      if (held && !of) view.contentDOM.focus({ preventScroll: true })
-    }
-    if (!of || !labels) return
-    clearTimeout(this.closing)
-    this.closing = undefined
-    const card = new CiteCard(view, labels, () => this.place())
-    this.card = { of, card }
-    const { scrollDOM } = view
-    if (scrollDOM.scrollHeight > scrollDOM.clientHeight && !this.below.isConnected) {
-      this.below.style.top = `${scrollDOM.scrollHeight}px`
-      scrollDOM.append(this.below)
-    }
-    scrollDOM.append(card.dom)
-    this.sizes.observe(card.dom)
-    queueMicrotask(() => {
-      if (this.card?.card !== card) return
-      // At its place before it takes the focus, or the sheet would be scrolled to where it is not.
-      this.clearTop()
-      this.put(this.measure(card), card, false)
-      card.focus()
-      this.height = 0
-      this.place()
-    })
-  }
-
-  /**
-   * Brings a line at the very top of the view down a little. When a line grows, the editor holds on
-   * to the first one it takes for visible, and it does not reckon with the space over the text: for a
-   * line closer to the top than that it would be the one below, and the line itself would go up.
-   */
-  private clearTop(): void {
-    const { scrollDOM, contentDOM } = this.view
-    const line = contentDOM.querySelector('.cm-cite-room')
-    if (!line || scrollDOM.scrollTop === 0) return
-    const least = parseFloat(getComputedStyle(contentDOM).paddingTop) + ABOVE
-    const top = line.getBoundingClientRect().top - scrollDOM.getBoundingClientRect().top
-    if (top < least) scrollDOM.scrollTop -= least - top
-  }
-
-  /** Puts the card under its line, and makes the room for it. */
-  private place(): void {
-    if (this.gone || !this.card) return
-    const { card } = this.card
-    this.view.requestMeasure({
-      key: this,
-      read: () => this.measure(card),
-      write: (placed) => this.put(placed, card),
-    })
-  }
-
-  private measure(card: CiteCard): Placed | null {
-    const { view } = this
-    const line = view.contentDOM.querySelector<HTMLElement>('.cm-cite-room')
-    if (!line || !card.dom.isConnected) return null
-    const scroller = view.scrollDOM
-    const origin = scroller.getBoundingClientRect()
-    const content = view.contentDOM.getBoundingClientRect()
-    const style = getComputedStyle(view.contentDOM)
-    const padding = [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)] as const
-    const bleed = Math.min(BLEED, ...padding)
-    const strutBox = line.getBoundingClientRect()
-    const lineHeight = parseFloat(getComputedStyle(line).lineHeight)
-    const left = content.left + padding[0] - bleed
-    const width = content.width - padding[0] - padding[1] + 2 * bleed
-    const chip = view.contentDOM.querySelector('.cm-cite.away, .cm-cite-needed.away, .cm-cite-slot')
-    const at = chip ? [...chip.getClientRects()].at(-1)! : strutBox
-    const work = card.mark_()
-    const box = card.dom.getBoundingClientRect()
-    return {
-      top: strutBox.top - origin.top + scroller.scrollTop + lineHeight + ABOVE,
-      left: left - origin.left + scroller.scrollLeft,
-      width,
-      height: box.height,
-      tip: (at.left + at.right) / 2 - left,
-      // Only for a work right above the row; with a line between, its ground says which it is.
-      work:
-        work && card.lineBottom() - work.bottom < 16 ? (work.left + work.right) / 2 - left : null,
-    }
-  }
-
-  private put(placed: Placed | null, card: CiteCard, room = true): void {
-    const { view } = this
-    if (!placed) return
-    const { style } = card.dom
-    style.top = `${placed.top}px`
-    style.left = `${placed.left}px`
-    style.width = `${placed.width}px`
-    card.dom.classList.toggle('narrow', placed.width <= 400)
-    const edge = 16
-    style.setProperty('--tip', `${Math.max(edge, Math.min(placed.width - edge, placed.tip))}px`)
-    card.setTip(placed.work)
-    const height = `${Math.round(placed.height + ABOVE + BELOW)}px`
-    if (room && view.dom.style.getPropertyValue('--cite-room') !== height) {
-      view.dom.style.setProperty('--cite-room', height)
-      this.follow()
-    }
-    card.dom.classList.add('placed')
-    // All of it in sight, when it opens and when it grows (works are found).
-    if (placed.height > this.height) card.dom.scrollIntoView({ block: 'nearest' })
-    this.height = placed.height
-  }
-
-  destroy(): void {
-    this.gone = true
-    clearTimeout(this.closing)
-    this.sizes.disconnect()
-    this.card?.card.destroy()
-    this.card = null
-    this.below.remove()
-  }
+  return marker ? { of, at: marker.to, slot: false } : null
 }
 
 /** The same card over the text, where no line can make room for it. */
@@ -1258,8 +999,11 @@ function createCiteWindow(view: EditorView): TooltipView {
 export const citeEditor: Extension = [
   activeCiteField,
   drawnField,
-  roomField,
-  ViewPlugin.fromClass(CardPlugin),
+  lineCard({
+    open: roomFor,
+    create: (view, resized) => new CiteCard(view, view.state.facet(citeLabelsFacet)!, resized),
+    anchor: '.cm-cite.away, .cm-cite-needed.away',
+  }),
   showTooltip.compute([activeCiteField, citeField, missingField, showSourceFacet], (state) => {
     if (underLine(state) || !state.facet(citeLabelsFacet)) return null
     const pos = activeNew(state) ?? activeGroup(state)?.[0]?.from ?? activeMissing(state)?.from

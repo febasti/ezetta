@@ -46,7 +46,12 @@ export interface Target {
   level: number
   /** The heading's text, the caption, or the formula, shortened. */
   title: string
+  /** A figure's picture, as its path is written (relative to the project); none for a frame. */
+  image?: string
 }
+
+const pictureOf = (figure: { empty: boolean; path: string } | undefined): { image?: string } =>
+  figure && !figure.empty && figure.path ? { image: figure.path } : {}
 
 /** Longest title kept per target, so the sheet statistics stay small. */
 export const TITLE_LIMIT = 80
@@ -94,6 +99,7 @@ export function scanTargets(
       labelAt: figure.to,
       level: 0,
       title: shorten(figure.caption?.text ?? ''),
+      ...pictureOf(figure),
     })
   }
   // A grid with a caption of the whole is one figure, and its cells are the parts of it, each with
@@ -107,6 +113,7 @@ export function scanTargets(
       labelAt: grid.to,
       level: 0,
       title: shorten(grid.group.caption.text),
+      ...pictureOf(grid.cells.find((cell) => !cell.figure.empty)?.figure),
     })
     for (const { figure } of grid.cells)
       out.push({
@@ -116,6 +123,7 @@ export function scanTargets(
         labelAt: figure.to,
         level: 1,
         title: shorten(figure.caption?.text ?? ''),
+        ...pictureOf(figure),
       })
   }
   for (const table of found.tables ?? scanTables(tree, doc)) {
@@ -431,21 +439,26 @@ export function newLabel(kind: TargetKind, title: string, taken: ReadonlySet<str
 }
 
 /** The target as the sheet statistics carry it, and back. */
-export const toTuple = (t: Target): SheetTarget => [
-  t.kind,
-  t.label ?? '',
-  t.level,
-  t.title,
-  t.at,
-  t.labelAt,
-]
-export const fromTuple = ([kind, label, level, title, at, labelAt]: SheetTarget): Target => ({
+export const toTuple = (t: Target): SheetTarget =>
+  t.image
+    ? [t.kind, t.label ?? '', t.level, t.title, t.at, t.labelAt, t.image]
+    : [t.kind, t.label ?? '', t.level, t.title, t.at, t.labelAt]
+export const fromTuple = ([
+  kind,
+  label,
+  level,
+  title,
+  at,
+  labelAt,
+  image,
+]: SheetTarget): Target => ({
   kind,
   label: label === '' ? null : label,
   level,
   title,
   at,
   labelAt,
+  ...(image ? { image } : {}),
 })
 
 /** Every label written in the text, for choosing a new one that is free. */

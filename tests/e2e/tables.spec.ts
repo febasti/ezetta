@@ -1329,6 +1329,8 @@ test('a cross-reference is picked for a cell and written into it', async () => {
     await page.locator('.toolbar').getByRole('button', { name: 'Querverweis', exact: true }).click()
     const picker = page.getByRole('dialog', { name: 'Querverweis' })
     await expect(picker).toBeVisible()
+    // In a cell no line can make room: the card floats over the table.
+    await expect(picker).toHaveClass(/window/)
     // The window has the focus now: the cell is left, and its toolbar goes with it.
     await expect(field(page, 1, 0)).toHaveCount(0)
     await expect(toolbar(page)).toHaveCount(0)

@@ -31,7 +31,8 @@ export class RefWidget extends WidgetType {
     private readonly state: RefChipState,
     private readonly label: string,
     private readonly config: RefConfig,
-    private readonly flags: { active: boolean; selected: boolean },
+    /** `away`: it is being chosen anew in the card under its line, and stands faint meanwhile. */
+    private readonly flags: { active: boolean; selected: boolean; away?: boolean },
     private readonly info: RefInfo | null = null,
   ) {
     super()
@@ -45,6 +46,7 @@ export class RefWidget extends WidgetType {
       sameData(other.info, this.info) &&
       other.flags.active === this.flags.active &&
       other.flags.selected === this.flags.selected &&
+      other.flags.away === this.flags.away &&
       other.config.labels === this.config.labels
     )
   }
@@ -55,7 +57,8 @@ export class RefWidget extends WidgetType {
       'cm-xref' +
       (this.state === 'ok' ? '' : ` ${this.state}`) +
       (this.flags.active ? ' active' : '') +
-      (this.flags.selected ? ' selected' : '')
+      (this.flags.selected ? ' selected' : '') +
+      (this.flags.away ? ' away' : '')
     el.textContent = this.text
     el.setAttribute('role', 'button')
     el.setAttribute('aria-label', this.config.labels.aria(this.text))

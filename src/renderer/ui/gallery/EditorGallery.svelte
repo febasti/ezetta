@@ -53,9 +53,9 @@
     <p>
       Die Aufklärung ist älter als ihr Name <span class="cm-cite away"
         >(vgl. Darnton 1982; Roche 1990)</span
-      >, und eine neue Stelle<span class="cm-cite-slot"></span>
+      >, und eine neue Stelle<span class="cm-card-slot"></span>
     </p>
-    <div class="cm-cite-card placed still" style:--tip="340px">
+    <div class="cm-card cm-cite-card placed still" style:--tip="340px">
       <div class="cm-cite-line">
         vgl. <span class="cm-cite-work chosen"
           ><span class="cm-cite-name">Darnton 1982,</span><span class="cm-cite-kind"
@@ -84,7 +84,7 @@
         >
       </div>
     </div>
-    <div class="cm-cite-card placed still">
+    <div class="cm-card cm-cite-card placed still">
       <div class="cm-cite-line">siehe auch <span class="cm-cite-seek">roch</span></div>
       <div class="cm-cite-head">
         <button type="button" class="k-button k-button-plain cm-cite-form"
@@ -101,6 +101,64 @@
           <span class="label">Beleg fehlt</span>
           <span class="detail">Die Stelle merken, das Werk später wählen</span>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>A cross-reference, chosen under its line</h2>
+  <div class="writing">
+    <p>
+      Wie <span class="cm-xref away">Abbildung 3</span> zeigt, ist der Rahmen fest.
+    </p>
+    <div class="cm-card cm-ref-card placed still" style:--tip="60px">
+      <div class="cm-ref-head">
+        <span class="cm-ref-chosen">Abbildung 3</span><input
+          class="cm-ref-field"
+          aria-label="Ziel suchen"
+        />
+      </div>
+      <div class="cm-ref-tabs" role="tablist">
+        <button type="button" class="cm-ref-tab" role="tab" aria-selected="true"
+          ><span class="name">Alle</span></button
+        >
+        <button type="button" class="cm-ref-tab" role="tab" aria-selected="false"
+          ><Icon name="heading" size={14} /><span class="name">Abschnitte</span><span class="count"
+            >12</span
+          ></button
+        >
+        <button type="button" class="cm-ref-tab" role="tab" aria-selected="false"
+          ><Icon name="image" size={14} /><span class="name">Abbildungen</span><span class="count"
+            >4</span
+          ></button
+        >
+        <button type="button" class="cm-ref-tab empty" role="tab" aria-selected="false"
+          ><Icon name="table" size={14} /><span class="name">Tabellen</span><span class="count"
+            >0</span
+          ></button
+        >
+      </div>
+      <div class="cm-ref-list" role="listbox">
+        <div class="cm-ref-row k-sec l1" role="option" aria-selected="false">
+          <span class="num">2</span><span class="title">Methoden</span>
+        </div>
+        <div class="cm-ref-row k-fig now" role="option" aria-selected="false">
+          <span class="pic"><Icon name="image" size={16} /></span><span class="what"
+            ><span class="name">Abbildung 3</span><span class="title">Der Aufbau</span></span
+          ><span class="tag">jetzt</span>
+        </div>
+        <div class="cm-ref-here">Hier schreibst du</div>
+        <div class="cm-ref-row k-sec l2 active" role="option" aria-selected="true">
+          <span class="num">2.1</span><span class="title">Stichprobe</span>
+        </div>
+      </div>
+      <div class="cm-ref-foot">
+        <span class="what"><i>Der Aufbau</i><span class="where">in diesem Blatt</span></span>
+        <button type="button" class="k-icon-button" aria-label="Zum Ziel"
+          ><Icon name="arrow-up-right" size={16} /></button
+        >
+        <button type="button" class="k-icon-button" aria-label="Verweis entfernen"
+          ><Icon name="trash" size={16} /></button
+        >
       </div>
     </div>
   </div>
@@ -309,7 +367,7 @@
   .writing p {
     margin: 0 0 var(--sp-12);
   }
-  .cm-cite-card.still {
+  .cm-card.still {
     position: relative;
     margin: var(--sp-12) 0 var(--sp-24);
   }

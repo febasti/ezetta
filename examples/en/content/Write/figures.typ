@@ -19,7 +19,7 @@ Pictures also stand *side by side*, in an image grid: choose "Image grid" in the
   [#figure(image("assets/settings.png"), caption: [The settings]) <fig-partb>],
 )] <fig-dialogs>
 
-A click on a cross-reference opens the list of all targets in the project, and a click on "Cross-reference" in the bar inserts a new one. The reference shows in the editor what the PDF will print, "Figure 1" for instance, and counts along when something moves. The pictures of the window in this project are screenshots, and @tbl-pictures lists them.
+A click on a cross-reference opens it under its line, with the table of contents of your book and the place you are writing at; the tabs above show only figures, tables or another kind, and words search headings and captions. A click on "Cross-reference" in the bar inserts a new one. The reference shows in the editor what the PDF will print, "Figure 1" for instance, and counts along when something moves. The pictures of the window in this project are screenshots, and @tbl-pictures lists them.
 
 == Tables <sec-tables>
 

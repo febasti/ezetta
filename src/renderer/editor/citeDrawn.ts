@@ -1,10 +1,8 @@
 import { StateField } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
-import { WidgetType } from '@codemirror/view'
 import { activeCiteField, activeGroup, citeConfig, citePlace } from './citeState'
 import { groupChipFor } from './citeWidget'
 import type { GroupChip } from './citeWidget'
-import { el } from './dom'
 
 /**
  * What stands in the text while its citation is composed in the card under the line: the citation
@@ -33,16 +31,3 @@ export const drawnField = StateField.define<Drawn | null>({
     return active.opening === before?.opening ? value : drawnNow(tr.state)
   },
 })
-
-/** The mark where a citation is being put in: a short bar, as a caret that stays. */
-export class SlotWidget extends WidgetType {
-  override eq(): boolean {
-    return true
-  }
-  override toDOM(): HTMLElement {
-    return el('span', 'cm-cite-slot')
-  }
-  override ignoreEvent(): boolean {
-    return true
-  }
-}

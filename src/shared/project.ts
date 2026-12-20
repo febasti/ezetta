@@ -39,6 +39,7 @@ export interface SheetNodeDto {
     title: string,
     at: number,
     labelAt: number,
+    image?: string,
   ][]
   annotations: [kind: 'highlight' | 'comment', at: number, text: string][]
 }
@@ -92,6 +93,7 @@ const sheetNode: z.ZodType<SheetNodeDto> = z.object({
       z.string(),
       z.number(),
       z.number(),
+      z.string().optional(),
     ]),
   ),
   annotations: z.array(z.tuple([z.enum(['highlight', 'comment']), z.number(), z.string()])),

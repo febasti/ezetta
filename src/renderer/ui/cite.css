@@ -60,34 +60,6 @@
   color: color-mix(in oklch, currentColor 45%, var(--color-window));
   text-decoration-color: color-mix(in oklch, var(--color-accent) 38%, var(--color-window));
 }
-/* The place of a new one: a bar that stays, where the caret was. */
-.cm-cite-slot {
-  display: inline-block;
-  width: 3px;
-  height: 1.15em;
-  margin: 0 1px;
-  border-radius: 2px;
-  background: var(--color-accent);
-  vertical-align: -0.25em;
-}
-/* The room the lines make for the card: a strut in the line, with no width. It makes the line as high
- * as it is with the card under it, so no word moves sideways. */
-/* (Each editor its own: an open note's card makes no room in the sheet.) */
-.cm-editor {
-  --cite-room: 0px;
-}
-.cm-cite-room {
-  display: inline-block;
-  width: 0;
-  height: calc(1lh + var(--cite-room));
-  vertical-align: top;
-  transition: height var(--duration) ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .cm-cite-room {
-    transition: none;
-  }
-}
 /* One to check later is on the mark's ground with a small flag; one that is not in the bibliography
  * has a dashed outline in the danger colour; one that prints nothing a dashed outline in the accent. */
 .cm-cite.check {
@@ -170,60 +142,12 @@
   --cite-chip: color-mix(in oklch, var(--color-accent) 11%, transparent);
   --cite-chip-open: color-mix(in oklch, var(--color-accent) 16%, transparent);
   --cite-chosen: color-mix(in oklch, var(--color-accent) 34%, var(--color-window));
-  position: absolute;
-  z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: 'line head' 'low low' 'problems problems';
-  box-sizing: border-box;
-  border-radius: var(--r-md);
-  background: var(--color-window);
-  box-shadow: 0 0 0 1px var(--color-separator);
-  color: var(--color-label);
-  font-style: normal;
-  font-weight: 400;
-  text-align: left;
-  cursor: default;
-  container-type: inline-size;
-  scroll-margin: var(--sp-12);
 }
-/* Not seen until it has its place (and not `hidden`, which could not take the focus). */
-.cm-cite-card:not(.placed, .window) {
-  opacity: 0;
-}
-.cm-cite-card [hidden] {
-  display: none;
-}
-.cm-cite-card:not(.window)::before {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: calc(var(--tip) - 5px);
-  width: 9px;
-  height: 9px;
-  border: 1px solid var(--color-separator);
-  border-right: 0;
-  border-bottom: 0;
-  background: var(--color-window);
-  transform: rotate(45deg);
-}
-.cm-cite-below {
-  position: absolute;
-  left: 0;
-  width: 1px;
-  height: 8px;
-}
-/* Over the text, where no line can make room (a cell of a table). */
 .cm-editor .cm-tooltip.k-popover.cm-cite-card.window {
-  position: fixed;
   display: grid;
-  gap: 0;
-  width: 560px;
-  padding: 0;
-  overflow: hidden;
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-float);
-  font-size: var(--text-writing);
 }
 
 /* The line: words, chips and the caret between them, all a word's space apart. */
@@ -560,30 +484,11 @@
     grid-column: 1 / -1;
   }
 }
-.cm-cite-card.narrow {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'line' 'low' 'problems' 'head';
-}
-.cm-cite-card.narrow .cm-cite-head {
-  padding-left: var(--sp-4);
-  border-top: 1px solid var(--color-separator);
-}
-
-/* The results of a picker, while typing: rows of the kit's list. */
-.cm-ref-results {
-  max-height: 14em;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-.cm-cite-results .label,
-.cm-ref-results .label {
+.cm-cite-results .label {
   flex: none;
   font: var(--type-emphasis);
 }
-.cm-cite-results .detail,
-.cm-ref-results .detail {
+.cm-cite-results .detail {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -591,13 +496,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cm-ref-results .where {
-  flex: none;
-  color: var(--color-label-secondary);
-  font: var(--type-caption);
+.cm-cite-card.narrow {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'line' 'low' 'problems' 'head';
 }
-.cm-ref-results li.none {
-  color: var(--color-label-secondary);
+.cm-cite-card.narrow .cm-cite-head {
+  padding-left: var(--sp-4);
+  border-top: 1px solid var(--color-separator);
 }
 
 /* The menu that `@` opens is CodeMirror's completion list, drawn by the editor's theme

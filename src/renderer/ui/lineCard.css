@@ -1,0 +1,88 @@
+/* A card under a line of the text (a citation, a cross-reference): the room the lines make for it
+ * and what stands in the line meanwhile (editor/lineCard.ts). */
+
+/* The place of what is not in the text yet: a bar that stays, where the caret was. */
+.cm-card-slot {
+  display: inline-block;
+  width: 3px;
+  height: 1.15em;
+  margin: 0 1px;
+  border-radius: 2px;
+  background: var(--color-accent);
+  vertical-align: -0.25em;
+}
+/* The room: a strut in the line, with no width. It makes the line as high as it is with the card
+ * under it, so no word moves sideways. Each editor its own: an open note's card makes no room in the
+ * sheet. */
+.cm-editor {
+  --card-room: 0px;
+}
+.cm-card-room {
+  display: inline-block;
+  width: 0;
+  height: calc(1lh + var(--card-room));
+  vertical-align: top;
+  transition: height var(--duration) ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-card-room {
+    transition: none;
+  }
+}
+/* A few pixels under the text while a card is open (see `below` in lineCard.ts). */
+.cm-card-below {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 8px;
+}
+
+/* The card: flat in the text, as the field of an open formula is, with a small tip at what it
+ * belongs to. The parts under its first line lie on the panel's ground. */
+.cm-card {
+  --tip: 40px;
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  border-radius: var(--r-md);
+  background: var(--color-window);
+  box-shadow: 0 0 0 1px var(--color-separator);
+  color: var(--color-label);
+  font-style: normal;
+  font-weight: 400;
+  text-align: left;
+  cursor: default;
+  container-type: inline-size;
+  scroll-margin: var(--sp-12);
+}
+/* Not seen until it has its place (and not `hidden`, which could not take the focus). */
+.cm-card:not(.placed, .window) {
+  opacity: 0;
+}
+.cm-card [hidden] {
+  display: none !important;
+}
+.cm-card:not(.window)::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(var(--tip) - 5px);
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--color-separator);
+  border-right: 0;
+  border-bottom: 0;
+  background: var(--color-window);
+  transform: rotate(45deg);
+}
+/* Over the text, where no line can make room (a cell of a table, the source shown). */
+.cm-editor .cm-tooltip.k-popover.cm-card.window {
+  position: fixed;
+  gap: 0;
+  width: 560px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-float);
+  font-size: var(--text-writing);
+}

@@ -55,11 +55,15 @@ async function open(sheet = 'design.typ') {
 
 const picker = (page: Page) => page.getByRole('dialog', { name: 'Querverweis' })
 const chips = (page: Page) => page.locator('.cm-content .cm-xref')
-/** The list of targets (the dropdown has options too). */
+/** The list of targets, and its rows. */
 const listbox = (page: Page) => picker(page).getByRole('listbox')
-const search = (page: Page) => picker(page).locator('input.cm-ref-search')
-/** The dropdown in front of the field: all targets, or one kind. */
-const kind = (page: Page) => picker(page).getByRole('combobox', { name: 'Art des Ziels' })
+const rows = (page: Page) => listbox(page).getByRole('option')
+const search = (page: Page) => picker(page).locator('input.cm-ref-field')
+/** The tabs over the list: all targets, or one kind. */
+const tab = (page: Page, name: string) =>
+  picker(page).getByRole('tab', { name: new RegExp(`^${name}`) })
+const tool = (page: Page) =>
+  page.locator('.toolbar').getByRole('button', { name: 'Querverweis', exact: true })
 
 /** Puts the caret at the very end of the sheet's last line. */
 async function caretAtEnd(page: Page) {
@@ -101,7 +105,7 @@ test('Tab goes round inside the picker and does not leave it', async () => {
   const { app, page } = await open()
   try {
     await caretAtEnd(page)
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
+    await tool(page).click()
     await expect(picker(page)).toBeVisible()
     for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
       await page.keyboard.press(key)
@@ -200,14 +204,16 @@ test('the Querverweis tool picks a target and writes the reference, giving a hea
   const { app, page } = await open()
   try {
     await caretAtEnd(page)
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
+    await tool(page).click()
     await expect(picker(page)).toBeVisible()
-    // Headings, tables and equations of the project are listed, with the number each prints.
-    await expect(listbox(page).getByRole('option').first()).toContainText('Abschnitt 1')
-    await expect(listbox(page).getByRole('option', { name: /Tabelle 1/ })).toBeVisible()
-    await expect(listbox(page).getByRole('option', { name: /Gleichung \(1\)/ })).toBeVisible()
+    // Without words the list is the book's contents: every heading, and what stands under it.
+    await expect(rows(page).filter({ hasText: 'Design' })).toHaveCount(1)
+    await expect(rows(page).filter({ hasText: 'Tabelle 1' })).toHaveCount(1)
+    await expect(rows(page).filter({ hasText: 'Gleichung (1)' })).toHaveCount(1)
+    // The writer is at the end: the place is marked after the last target.
+    await expect(picker(page).locator('.cm-ref-here')).toHaveText('Hier schreibst du')
     await search(page).fill('stichprobe')
-    await expect(listbox(page).getByRole('option')).toHaveCount(1)
+    await expect(rows(page)).toHaveCount(1)
     await page.keyboard.press('Enter')
     await expect(picker(page)).toHaveCount(0)
     await expect(chips(page)).toHaveText(['Abschnitt 2.1'])
@@ -217,31 +223,35 @@ test('the Querverweis tool picks a target and writes the reference, giving a hea
   }
 })
 
-test('the picker is centered horizontally on the editor, wherever the caret is', async () => {
+test('the card stands under the line of the reference, and the text makes room for it', async () => {
   const { app, page } = await open()
   try {
-    const offset = async () => {
-      const box = (await picker(page).boundingBox())!
-      const area = (await page.locator('.cm-scroller').boundingBox())!
-      return Math.abs(box.x + box.width / 2 - (area.x + area.width / 2))
-    }
-    // At the start of a line, at the end of a long one, and in a narrower window.
-    await page.locator('.cm-content').click({ position: { x: 4, y: 4 } })
-    await page.keyboard.press('Home')
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
-    await expect(picker(page)).toBeVisible()
-    await expect.poll(offset).toBeLessThan(2)
-    await page.keyboard.press('Escape')
     await caretAtEnd(page)
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
+    await page.keyboard.type('Siehe @tbl-werte und weiter.')
+    const line = page.locator('.cm-content .cm-line', { hasText: 'Siehe' })
+    /** How far the text above stands from the line, both read at one moment: the room is under it. */
+    const apart = () =>
+      page.evaluate(() => {
+        const chip = document.querySelector('.cm-content .cm-xref')!.getBoundingClientRect()
+        const para = Array.from(document.querySelectorAll('.cm-content .cm-line')).find((line) =>
+          line.textContent?.startsWith('Die Stichprobe'),
+        )!
+        return Math.round(chip.top - para.getBoundingClientRect().top)
+      })
+    const before = await apart()
+    await chips(page).first().click()
     await expect(picker(page)).toBeVisible()
-    await expect.poll(offset).toBeLessThan(2)
+    await expect(chips(page).first()).toHaveClass(/away/)
+    const card = (await picker(page).boundingBox())!
+    const chip = (await chips(page).first().boundingBox())!
+    expect(card.y).toBeGreaterThanOrEqual(chip.y + chip.height)
+    expect(card.y - (chip.y + chip.height)).toBeLessThan(24)
+    // What stands above the line has not moved against it; the card is in sight.
+    await expect.poll(apart).toBe(before)
+    await expect(line).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.setViewportSize({ width: 1180, height: 700 })
-    await caretAtEnd(page)
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
-    await expect(picker(page)).toBeVisible()
-    await expect.poll(offset).toBeLessThan(2)
+    await expect(picker(page)).toHaveCount(0)
+    await expect(chips(page).first()).not.toHaveClass(/away/)
   } finally {
     await app.close()
   }
@@ -254,6 +264,7 @@ test('a block formula without a label gets one when it is referred to', async ()
     await page.keyboard.press(`${MOD}+Alt+r`)
     await expect(picker(page)).toBeVisible()
     await search(page).fill('gleichung')
+    await expect(rows(page)).toHaveCount(1)
     await page.keyboard.press('Enter')
     await expect(chips(page)).toHaveText(['Gleichung (1)'])
     await expect.poll(() => read(DESIGN)).toContain('$ E = m c^2 $ <eq-')
@@ -270,11 +281,12 @@ test('a heading in another sheet gets its label in that sheet’s file', async (
   const { app, page } = await open('auswertung.typ')
   try {
     await caretAtEnd(page)
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
+    await tool(page).click()
     await search(page).fill('design')
     // The heading "Design" is in design.typ and has no label yet.
-    await expect(listbox(page).getByRole('option').first()).toContainText('Abschnitt 2')
-    await expect(listbox(page).getByRole('option').first()).toContainText('Design')
+    await expect(rows(page).first()).toContainText('Design')
+    // Found elsewhere, it says where it stands.
+    await expect(rows(page).first().locator('.where')).toHaveText(/Design/)
     await page.keyboard.press('Enter')
     await expect(chips(page)).toHaveText(['Abschnitt 2'])
     expect(await read(DESIGN)).toContain('= Design <sec-design>\n')
@@ -308,7 +320,7 @@ test('@ offers the targets next to the works, and Enter writes the label', async
   }
 })
 
-test('clicking a chip opens the picker: pick another target, go to the target, or remove it', async () => {
+test('clicking a chip opens the card: pick another target, go to the target, or remove it', async () => {
   const { app, page } = await open()
   try {
     await caretAtEnd(page)
@@ -316,8 +328,10 @@ test('clicking a chip opens the picker: pick another target, go to the target, o
     await expect(chips(page)).toHaveText(['Tabelle 1'])
     await chips(page).first().click()
     await expect(picker(page)).toBeVisible()
-    // The current target is marked, and a different one replaces it.
-    await expect(picker(page).locator('li.current')).toContainText('Tabelle 1')
+    // The current target stands over the field, and is marked in the list.
+    await expect(picker(page).locator('.cm-ref-chosen')).toHaveText('Tabelle 1')
+    await expect(listbox(page).locator('.now')).toContainText('Tabelle 1')
+    await expect(picker(page).locator('.cm-ref-foot')).toContainText('Werte')
     await search(page).fill('stichprobe')
     await page.keyboard.press('Enter')
     await expect(chips(page)).toHaveText(['Abschnitt 2.1'])
@@ -333,9 +347,16 @@ test('clicking a chip opens the picker: pick another target, go to the target, o
     await page.keyboard.press('Backspace')
     await page.keyboard.press('Backspace')
 
-    // Remove.
+    // Remove, with the bin or with Backspace pressed twice in the empty field.
     await chips(page).first().click()
     await picker(page).getByRole('button', { name: 'Verweis entfernen' }).click()
+    await expect(chips(page)).toHaveCount(0)
+    await page.keyboard.type(' @tbl-werte ')
+    await chips(page).first().click()
+    await page.keyboard.press('Backspace')
+    await expect(picker(page).locator('.cm-ref-chosen')).toHaveClass(/armed/)
+    await expect(chips(page)).toHaveCount(1)
+    await page.keyboard.press('Backspace')
     await expect(chips(page)).toHaveCount(0)
   } finally {
     await app.close()
@@ -358,76 +379,45 @@ test('Backspace next to a chip selects it first, and a second press deletes it',
   }
 })
 
-test('a dropdown in front of the field limits the list to one kind, and every row has the icon of its kind', async () => {
+test('a tab for each kind narrows the list, the counts follow the words, and Tab goes from tab to tab', async () => {
   const { app, page } = await open()
   try {
     await caretAtEnd(page)
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
+    await tool(page).click()
     await expect(picker(page)).toBeVisible()
-    const rows = listbox(page).getByRole('option')
-    await expect(kind(page)).toHaveValue('all')
-    await expect(kind(page).locator('option')).toHaveText([
+    await expect(picker(page).getByRole('tab')).toHaveText([
       'Alle',
-      'Überschriften',
-      'Bilder',
-      'Tabellen',
-      'Gleichungen',
-      'Listings',
+      /^Abschnitte\s*4$/,
+      /^Abbildungen\s*0$/,
+      /^Tabellen\s*1$/,
+      /^Formeln\s*1$/,
+      /^Listings\s*0$/,
     ])
-    // All: headings, the table, the equation, each with an icon.
-    await expect(rows.first()).toBeVisible()
-    const total = await rows.count()
-    await expect(picker(page).locator('li svg.kind-icon')).toHaveCount(total)
+    await expect(tab(page, 'Alle')).toHaveAttribute('aria-selected', 'true')
+    // Every row that is no heading has a picture of what it is.
+    await expect(rows(page).filter({ hasText: 'Tabelle 1' }).locator('.pic svg')).toHaveCount(1)
 
-    await kind(page).selectOption('tbl')
-    await expect(rows).toHaveText([/Tabelle 1/])
-    await kind(page).selectOption('sec')
-    await expect(rows).toHaveCount(total - 2) // all but the table and the equation
-    for (const text of await rows.allInnerTexts()) expect(text).toContain('Abschnitt')
-    await kind(page).selectOption('eq')
-    await expect(rows).toHaveText([/Gleichung \(1\)/])
-    await kind(page).selectOption('fig')
-    await expect(picker(page).getByText('Nichts gefunden')).toBeVisible()
+    await tab(page, 'Tabellen').click()
+    await expect(rows(page)).toHaveText([/Tabelle 1/])
+    // The tabs are reached from the field with Tab; Shift+Tab goes back.
+    await page.keyboard.press('Tab')
+    await expect(tab(page, 'Formeln')).toHaveAttribute('aria-selected', 'true')
+    await expect(rows(page)).toHaveText([/Gleichung \(1\)/])
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Shift+Tab')
+    await expect(tab(page, 'Abbildungen')).toHaveAttribute('aria-selected', 'true')
+    await expect(rows(page)).toHaveCount(0)
 
-    // The filter works together with the search, and the field keeps the focus for typing.
-    await kind(page).selectOption('sec')
-    await expect(search(page)).toBeFocused()
-    await search(page).fill('stichprobe')
-    await expect(rows).toHaveCount(1)
+    // Words with a slip of the keys find what they mean, and a tab without it says where it is.
+    await search(page).fill('stichprbe')
+    await expect(picker(page).locator('.cm-ref-none')).toContainText('Unter Abbildungen nichts')
+    await expect(tab(page, 'Abschnitte')).toContainText('1')
+    await picker(page)
+      .getByRole('button', { name: /Abschnitte \(1\)/ })
+      .click()
+    await expect(rows(page)).toHaveCount(1)
     await page.keyboard.press('Enter')
     await expect(chips(page)).toHaveText(['Abschnitt 2.1'])
-  } finally {
-    await app.close()
-  }
-})
-
-test('the picker is as wide as the citation editor, and its dropdown is fused with the field', async () => {
-  const { app, page } = await open()
-  try {
-    await caretAtEnd(page)
-    await page.getByRole('button', { name: 'Querverweis', exact: true }).click()
-    const box = (await picker(page).boundingBox())!
-    expect(box.width).toBe(600)
-    // The dropdown and the field are one control: the same height, no gap between them. Both are
-    // measured in one moment, and again until the picker has settled where it opens.
-    const select = (await kind(page).elementHandle())!
-    const field = (await search(page).elementHandle())!
-    await expect
-      .poll(() =>
-        page.evaluate(
-          ([select, field]) => {
-            const s = select.getBoundingClientRect()
-            const f = field.getBoundingClientRect()
-            return {
-              height: s.height >= f.height - 1,
-              level: Math.abs(s.top - f.top) < 2,
-              fused: f.left - s.right < 2,
-            }
-          },
-          [select, field] as const,
-        ),
-      )
-      .toEqual({ height: true, level: true, fused: true })
   } finally {
     await app.close()
   }

@@ -3,9 +3,17 @@ import type { Citation, MissingCitation } from '@core/typst/citations'
 import type { CrossRef } from '@core/typst/targets'
 import { referenceText } from '@core/typst/targets'
 import type { SyntaxNode } from '@lezer/common'
-import { drawnField, SlotWidget } from '../citeDrawn'
+import { drawnField } from '../citeDrawn'
+import { SlotWidget } from '../lineCard'
 import type { Drawn } from '../citeDrawn'
-import { activeCiteField, activeGroup, citeConfig, citeField, missingField } from '../citeState'
+import {
+  citePlace,
+  activeCiteField,
+  activeGroup,
+  citeConfig,
+  citeField,
+  missingField,
+} from '../citeState'
 import type { CiteConfig } from '../citeState'
 import { chipSides, CiteWidget, NeededWidget, groupChipFor } from '../citeWidget'
 import { activeRefField, chipText, refConfig, refField, resolve } from '../refState'
@@ -35,6 +43,8 @@ export class ChipMarkup {
   private readonly checkMarks: Set<number>
   private readonly refSettings: RefConfig
   private readonly activeRef: ActiveRef | null
+  /** The cards of citations and references open under their line, not over the text. */
+  private readonly underLine: boolean
   private readonly refIndex: RefIndex | undefined
   private readonly refsByStart: Map<number, CrossRef>
 
@@ -60,6 +70,7 @@ export class ChipMarkup {
     this.checkMarks = new Set(all.flatMap((c) => (c.check ? [c.check.from] : [])))
     this.refSettings = state.facet(refConfig)
     this.activeRef = state.field(activeRefField, false) ?? null
+    this.underLine = state.facet(citePlace) === 'line'
     this.refIndex = state.field(refField, false)
     this.refsByStart = new Map((this.refIndex?.refs ?? []).map((ref) => [ref.from, ref]))
   }
@@ -155,10 +166,14 @@ export class ChipMarkup {
         resolved.state,
         ref.label,
         refSettings,
-        {
-          active: this.activeRef?.kind === 'ref' && this.activeRef.from === ref.from,
-          selected: b.selected(ref.from, ref.to),
-        },
+        (() => {
+          const open = this.activeRef?.kind === 'ref' && this.activeRef.from === ref.from
+          return {
+            active: open && !this.underLine,
+            away: open && this.underLine,
+            selected: b.selected(ref.from, ref.to),
+          }
+        })(),
         resolved.state === 'missing'
           ? null
           : {

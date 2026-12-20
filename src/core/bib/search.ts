@@ -19,7 +19,8 @@ interface Known {
 const familiesOf = (entry: BibEntry): string[] =>
   [...entry.authors, ...entry.editors].map((person) => fold(person.family))
 
-const fold = (text: string): string => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+export const fold = (text: string): string =>
+  text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
 const wordsOf = (text: string): string[] =>
   fold(text)
     .split(/[^\p{L}\p{N}]+/u)
@@ -44,7 +45,7 @@ function knownOf(entry: BibEntry): Known {
 const TITLE_WORD = 4
 
 /** True if `typed` is `word`'s beginning but for a slip or, in a long word, two. */
-function nearly(typed: string, word: string): boolean {
+export function nearly(typed: string, word: string): boolean {
   if (typed.length < 5) return false
   const slips = typed.length > 7 ? 2 : 1
   const start = word.slice(0, typed.length + slips)
