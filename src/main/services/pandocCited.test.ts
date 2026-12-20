@@ -149,6 +149,22 @@ describe('citations in the text (APA)', () => {
     ])
   })
 
+  it('writes several works in one form author by author, in every format', () => {
+    const several = ['prose', 'year', 'author']
+      .map(
+        (form) =>
+          `#cite(<kant>, form: "${form}", supplement: [S. 5]) #cite(<arendt>, form: "${form}")`,
+      )
+      .join('\n\n')
+    // `class` is what HTML and EPUB are given.
+    for (const styles of ['word', 'class'] as const)
+      expect(paragraphs(built('apa.csl', several, { styles }).document.blocks)).toEqual([
+        'Arendt (1960) und Kant (1998, S. 5)',
+        '1960; 1998, S. 5',
+        'Arendt und Kant',
+      ])
+  })
+
   it('keeps the works a citation names, and leads from it to its entry in the list', () => {
     const cites = find(document.blocks, 'Cite') as { c: [{ citationId: string }[], Inline[]] }[]
     expect(cites.map((cite) => cite.c[0].map((work) => work.citationId))).toEqual([

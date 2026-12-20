@@ -10,6 +10,8 @@ declare module 'citeproc' {
     label?: string
     prefix?: string
     suffix?: string
+    /** The work without its author; a citation's `mode` says so of its first work only. */
+    'suppress-author'?: boolean
   }
   export interface CitationData {
     citationID: string
@@ -32,6 +34,12 @@ declare module 'citeproc' {
   export class Engine {
     constructor(sys: CiteprocSys, style: string, lang?: string, forceLang?: boolean)
     opt: { development_extensions: Record<string, boolean> }
+    /** The citations it was given, by their id, each with its works in the style's order. */
+    registry: {
+      citationreg: {
+        citationById: Record<string, { sortedItems: [unknown, CitationItem][] } | undefined>
+      }
+    }
     rebuildProcessorState(
       citations: CitationData[],
       mode?: string,

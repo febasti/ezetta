@@ -314,6 +314,162 @@ describe('formatCitations', () => {
   })
 })
 
+describe('several works in a form that names the author or the year', () => {
+  const book = (id: string, family: string, year: number, title: string) => ({
+    id,
+    type: 'book',
+    author: [{ family, given: 'X.' }],
+    title,
+    issued: { 'date-parts': [[year]] },
+  })
+  const items = [
+    book('koselleck', 'Koselleck', 1979, 'Vergangene Zukunft'),
+    book('habermas', 'Habermas', 1962, 'Strukturwandel'),
+    book('theorie', 'Habermas', 1981, 'Theorie'),
+    book('arendt', 'Arendt', 1958, 'Vita activa'),
+  ]
+  type Works = CiteRequest['works']
+  const print = (style: string, cites: [string | null, Works][], more: Partial<CiteRequest> = {}) =>
+    formatCitations({
+      style: style.startsWith('<') ? style : csl(style),
+      locales,
+      language: 'de',
+      items,
+      cites: cites.map(([form, works]) => ({
+        works,
+        form,
+        unit: 0,
+        inNote: false,
+        led: false,
+        ...more,
+      })),
+    }).cites.map((cite) => text([...cite.lead, ...cite.runs]))
+  const forms = (style: string, works: Works): string[] =>
+    print(
+      style,
+      ['prose', 'year', 'author'].map((form) => [form, works]),
+    )
+
+  const one = [work('koselleck', 'S. 349')]
+  const two = [work('koselleck', 'S. 349'), work('habermas')]
+  const three = [...two, work('arendt', 'S. 3')]
+
+  it('names every author, each with the year and the place of the work (APA, Harvard)', () => {
+    for (const style of ['apa.csl', 'harvard-cite-them-right.csl']) {
+      expect(forms(style, one)).toEqual(['Koselleck (1979, S. 349)', '1979, S. 349', 'Koselleck'])
+      // The order is the style's: by name.
+      expect(forms(style, two)).toEqual([
+        'Habermas (1962) und Koselleck (1979, S. 349)',
+        '1962; 1979, S. 349',
+        'Habermas und Koselleck',
+      ])
+      expect(forms(style, three)).toEqual([
+        'Arendt (1958, S. 3), Habermas (1962) und Koselleck (1979, S. 349)',
+        '1958, S. 3; 1962; 1979, S. 349',
+        'Arendt, Habermas und Koselleck',
+      ])
+    }
+  })
+
+  it('keeps the order they are written in where the style does not sort (Chicago)', () => {
+    const style = 'chicago-author-date.csl'
+    expect(forms(style, one)).toEqual(['Koselleck (1979, 349)', '1979, 349', 'Koselleck'])
+    expect(forms(style, two)).toEqual([
+      'Koselleck (1979, 349) und Habermas (1962)',
+      '1979, 349; 1962',
+      'Koselleck und Habermas',
+    ])
+    expect(forms(style, three)).toEqual([
+      'Koselleck (1979, 349), Habermas (1962) und Arendt (1958, 3)',
+      '1979, 349; 1962; 1958, 3',
+      'Koselleck, Habermas und Arendt',
+    ])
+  })
+
+  it('names the author alone where the style has no year and the work no place (MLA)', () => {
+    const style = 'modern-language-association.csl'
+    expect(forms(style, one)).toEqual(['Koselleck (349)', '1979, S. 349', 'Koselleck'])
+    expect(forms(style, two)).toEqual([
+      'Koselleck (349) und Habermas',
+      '1979, S. 349 und 1962',
+      'Koselleck und Habermas',
+    ])
+    expect(forms(style, three)).toEqual([
+      'Koselleck (349), Habermas und Arendt (3)',
+      '1979, S. 349, 1962 und 1958, S. 3',
+      'Koselleck, Habermas und Arendt',
+    ])
+  })
+
+  it('names an author of several works once', () => {
+    const works = [work('habermas'), work('koselleck'), work('theorie')]
+    expect(forms('apa.csl', works)).toEqual([
+      'Habermas (1962, 1981) und Koselleck (1979)',
+      '1962, 1981; 1979',
+      'Habermas und Koselleck',
+    ])
+    // Two places of one work, where nothing but places stands in the brackets.
+    const places = [work('habermas', 'S. 1'), work('habermas', 'S. 2')]
+    expect(print('modern-language-association.csl', [['prose', places]])).toEqual([
+      'Habermas (1; 2)',
+    ])
+  })
+
+  it('says the writer’s words once, in the order they are written in', () => {
+    const said = [work('koselleck', 'S. 3, passim', 'vgl. '), work('habermas', null, 'anders ')]
+    expect(forms('apa.csl', said)).toEqual([
+      'vgl. Koselleck (1979, S. 3, passim); anders Habermas (1962)',
+      'vgl. 1979, S. 3, passim; anders 1962',
+      'vgl. Koselleck; anders Habermas',
+    ])
+    expect(forms('modern-language-association.csl', said)).toEqual([
+      'vgl. Koselleck (3, passim); anders Habermas',
+      'vgl. 1979, S. 3, passim; anders 1962',
+      'vgl. Koselleck; anders Habermas',
+    ])
+    // Words before the first work alone are said of all of them.
+    expect(forms('apa.csl', [work('koselleck', null, '_vgl._ '), work('habermas')])[0]).toBe(
+      'vgl. Koselleck (1979) und Habermas (1962)',
+    )
+    // And around one work.
+    expect(forms('chicago-author-date.csl', said.slice(0, 1))).toEqual([
+      'vgl. Koselleck (1979, 3, passim)',
+      'vgl. 1979, 3, passim',
+      'vgl. Koselleck',
+    ])
+  })
+
+  it('has the first mention and the repeated one where the normal form has them', () => {
+    const style = csl('chicago-author-date.csl').replace(
+      /<citation[\s\S]*?<layout[^>]*>/,
+      (layout) =>
+        `${layout}<choose><if position="ibid"><text value="EBD "/></if><else-if position="first"><text value="ERST "/></else-if></choose>`,
+    )
+    const cites = (form: string | null): [string | null, Works][] => [
+      [null, [work('habermas')]],
+      [form, [work('habermas'), work('koselleck')]],
+      [null, [work('koselleck')]],
+    ]
+    for (const more of [{}, { inNote: true, unit: 1 }]) {
+      expect(print(style, cites(null), more)).toEqual([
+        '(ERST Habermas 1962)',
+        '(EBD Habermas 1962; ERST Koselleck 1979)',
+        '(EBD Koselleck 1979)',
+      ])
+      expect(print(style, cites('prose'), more)).toEqual([
+        '(ERST Habermas 1962)',
+        'Habermas (EBD 1962) und Koselleck (ERST 1979)',
+        '(EBD Koselleck 1979)',
+      ])
+      // A name alone is no mention of the work.
+      expect(print(style, cites('author'), more).slice(1)).toEqual([
+        'Habermas und Koselleck',
+        '(ERST Koselleck 1979)',
+      ])
+    }
+  })
+})
+
 describe('the citations of an older project', () => {
   const said = (form: string | null, ...works: CiteRequest['works']): CiteRequest => ({
     works,

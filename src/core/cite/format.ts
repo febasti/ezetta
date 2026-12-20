@@ -154,6 +154,8 @@ const LOOK_MARKS = /[\uE000-\uE002]/g
 const LED_MARK = /\uE003 ?/g
 /** The tags of a look in the words given to the processor (`cslWords`). */
 const LOOK_TAGS = /<\/?(?:i|b|sc|sup|sub)>/g
+/** What the processor writes for a work the style has nothing to say of. */
+const NOTHING = '[NO_PRINTED_FORM]'
 /** The app's count of the footnotes is given to the processor from here on, to find it in its text. */
 const NOTE_BASE = 8_100_000
 /** A number of that size standing for itself, not a part of a longer one (an address, a DOI). */
@@ -382,6 +384,21 @@ interface Plan {
    * itself, and the processor the works between them.
    */
   passages?: boolean[]
+  /** The citation stands in the sentence author by author (`authorParts`). */
+  parts?: AuthorPart[]
+  /** What each of the `parts` says: the name, the year, or both. */
+  says?: 'prose' | 'author' | 'year'
+}
+
+/**
+ * The works of one author in a citation whose form names the author or the year ("Habermas (1962,
+ * 1981)"), with the writer's words before them.
+ */
+interface AuthorPart {
+  works: CiteRequest['works']
+  words: string
+  /** What the app writes itself, where the style has nothing to say. */
+  own?: string
 }
 
 /** A stretch of a citation that holds passages: one passage, or the works between two. */
@@ -400,6 +417,33 @@ function partsOf(passages: readonly boolean[]): Part[] {
   })
   return parts
 }
+
+/**
+ * A citation's works by author, in the order of each author's first work. Words of the writer's
+ * before a work begin a new part, which no later work goes back behind.
+ */
+function authorParts(
+  works: CiteRequest['works'],
+  items: ReadonlyMap<string, CslItem>,
+): AuthorPart[] {
+  const parts: AuthorPart[] = []
+  let open = new Map<string, AuthorPart>()
+  for (const work of works) {
+    const item = items.get(work.key)
+    const author = JSON.stringify(item?.['author'] ?? item?.['editor'] ?? work.key)
+    const words = work.prefix.trim()
+    if (words !== '') open = new Map()
+    const part = open.get(author)
+    if (part) part.works.push(work)
+    else {
+      const made: AuthorPart = { works: [work], words }
+      open.set(author, made)
+      parts.push(made)
+    }
+  }
+  return parts
+}
+
 const kindOf = (form: string | null): Kind =>
   form === 'prose' || form === 'author' || form === 'year' || form === 'full' ? form : 'normal'
 
@@ -429,9 +473,23 @@ const listed = (parts: string[], german: boolean): string =>
     ? (parts[0] ?? '')
     : `${parts.slice(0, -1).join(', ')} ${german ? 'und' : 'and'} ${parts.at(-1)}`
 
+/** The same of pieces that have a look; parted by `between` alone where it is given. */
+function listedRuns(parts: Run[][], german: boolean, between: string | null): Run[] {
+  return parts.flatMap((part, at) => {
+    if (at === 0) return part
+    const last = at === parts.length - 1
+    return [{ t: between ?? (last ? ` ${german ? 'und' : 'and'} ` : ', ') }, ...part]
+  })
+}
+
 /** True for a work that is cited with a place. */
 const placed = (work: { supplement: string | null }): boolean =>
   work.supplement !== null && readSupplement(plainWords(work.supplement)).locator !== null
+
+/** True for a work with words of the writer's before it or behind its place. */
+const worded = (work: CiteRequest['works'][number]): boolean =>
+  work.prefix.trim() !== '' ||
+  (work.supplement !== null && readSupplement(cslWords(work.supplement)).suffix !== '')
 
 /**
  * A work whose entry names no edition, as the list of short forms has it: whose it is, and what it
@@ -505,19 +563,44 @@ export function formatCitations(input: FormatInput): Formatted {
         cite.works.map((work) => authorsOf(items.get(work.key), work.key, german)),
         german,
       )
+    const yearAndPlace = (work: CiteRequest['works'][number]): string => {
+      const year = yearOf(items.get(work.key), german)
+      return work.supplement ? `${year}, ${plainWords(work.supplement)}` : year
+    }
+    // The processor knows these forms for the first work of a citation only, and would write the
+    // others as ever ("Habermas (1962; Koselleck, 1979)"); and it says the words around a work
+    // twice, before the name and in the brackets. So several works, and a work with words, are
+    // written author by author.
+    if (
+      authorDate &&
+      (kind === 'prose' || kind === 'author' || kind === 'year') &&
+      (cite.works.length > 1 || cite.works.some(worded))
+    ) {
+      const years = namesYears(input.style)
+      const parts = authorParts(cite.works, items).flatMap((part): AuthorPart[] => {
+        if (years || kind === 'author') return [part]
+        // A style that names the author alone (MLA) has no year, and nothing to say after the
+        // name in a sentence but a place.
+        if (kind === 'year')
+          return part.works.map((work, at) => ({
+            works: [work],
+            words: at === 0 ? part.words : '',
+            own: yearAndPlace(work),
+          }))
+        const work = part.works[0]!
+        return part.works.some(placed)
+          ? [part]
+          : [{ ...part, own: authorsOf(items.get(work.key), work.key, german) }]
+      })
+      return { parts, says: kind }
+    }
     // The year alone: the style's own where it names years, with the letter it gives a year that
     // two works of an author share; else the year as the work has it, and the place behind it.
     if (kind === 'year')
       return authorDate && namesYears(input.style)
         ? { mode: 'suppress-author', bare: true }
         : {
-            own: listed(
-              cite.works.map((work) => {
-                const year = yearOf(items.get(work.key), german)
-                return work.supplement ? `${year}, ${plainWords(work.supplement)}` : year
-              }),
-              german,
-            ),
+            own: listed(cite.works.map(yearAndPlace), german),
           }
     if (kind === 'author') return authorDate ? { mode: 'author-only' } : { own: names() }
     if (kind === 'full') return { full: true }
@@ -555,6 +638,13 @@ export function formatCitations(input: FormatInput): Formatted {
       ...(place && place.suffix !== '' ? { suffix: place.suffix } : {}),
     }
   }
+  /**
+   * The works of one author as the processor is asked for what stands in the brackets: at once where
+   * the style names years, which it may draw together ("1962, 1981"), and one by one where nothing
+   * but places stands there, which the processor would run into one another ("(12)" for "(1; 2)").
+   */
+  const inBrackets = (works: CitationItem[]): CitationItem[][] =>
+    namesYears(input.style) ? [works] : works.map((work) => [work])
   /** The numbers of footnotes the processor was given, which its text can name again. */
   const handed = new Set<number>()
   const requests: CitationData[] = input.cites.flatMap((cite, index) => {
@@ -566,6 +656,45 @@ export function formatCitations(input: FormatInput): Formatted {
     }
     const noteIndex = cite.inNote || makesNote(cite, index) ? NOTE_BASE + cite.unit : 0
     if (noteIndex !== 0) handed.add(noteIndex)
+    if (planned.parts) {
+      const { says } = planned
+      // Words before a work keep the writer's order, as in the normal form.
+      const order = cite.works.some((work) => work.prefix !== '') ? { unsorted: true } : {}
+      // A name alone is no citation of the work: the next one is still the first. The processor
+      // has it so only for what stands in no footnote.
+      const named = { noteIndex: 0, mode: 'author-only' as const }
+      const parts = planned.parts.flatMap((part, at): CitationData[] => {
+        if (part.own !== undefined) return []
+        // The words before a work are the app's to write, and the processor learns of them; those
+        // behind its place stand in the brackets, not behind the name.
+        const led = (at === 0 && cite.led) || part.words !== ''
+        const works = part.works.map((work, i) => asked({ ...work, prefix: '' }, i === 0 && led))
+        const withoutSuffix = ({ suffix: _, ...work }: CitationItem): CitationItem => work
+        const name = {
+          citationID: `c${index}.${at}.name`,
+          citationItems: [withoutSuffix(works[0]!)],
+          properties: named,
+        }
+        const brackets = inBrackets(works).map((items, i) => ({
+          citationID: `c${index}.${at}.${i}`,
+          // The mode is for the first work; the others are told one by one.
+          citationItems: items.map((item, n) =>
+            n === 0 ? item : { ...item, 'suppress-author': true },
+          ),
+          properties: { noteIndex, mode: 'suppress-author' as const, ...order },
+        }))
+        return [...(says === 'year' ? [] : [name]), ...(says === 'author' ? [] : brackets)]
+      })
+      if (cite.works.length === 1) return parts
+      // And the citation as a whole, whose text is not used: its works in the style's order, which
+      // the parts stand in, and the last the processor saw before the next citation.
+      const whole = {
+        citationID: `c${index}`,
+        citationItems: cite.works.map((work, at) => asked(work, at === 0 && cite.led)),
+        properties: { ...(says === 'author' ? named : { noteIndex }), ...order },
+      }
+      return [...parts, whole]
+    }
     if (planned.passages)
       // Each passage and each stretch of works between two is a citation of its own in the same
       // place: the processor sees every work in its turn, and what it makes of a passage is not used.
@@ -652,8 +781,59 @@ export function formatCitations(input: FormatInput): Formatted {
     }
   }
 
+  /** A citation that stands in the sentence author by author: "Habermas (1962) und Koselleck (1979)". */
+  const withAuthors = (cite: CiteRequest, index: number, parts: AuthorPart[]): FormattedCite => {
+    const { says } = plan[index]!
+    const written = (id: string): Run[] => runsOf((byId.get(id) ?? '').replace(LED_MARK, ''))
+    // The order is the style's, as it has the works in brackets.
+    const sorted = engine.registry.citationreg.citationById[`c${index}`]?.sortedItems ?? []
+    const place = (part: AuthorPart): number =>
+      sorted.findIndex(([, item]) => part.works.some((work) => work.key === item.id))
+    const bare = (runs: Run[]): Run[] => without(without(runs, after, 'end'), before, 'start')
+    const around = (text: string): Run[] => (text === '' ? [] : [{ t: text }])
+    const pieces = parts
+      .map((part, at) => {
+        const words = part.words === '' ? [] : [...typstPieces(part.words), { t: ' ' }]
+        if (part.own !== undefined) return { part, runs: [...words, { t: part.own }] }
+        const name = written(`c${index}.${at}.name`)
+        const rest = listedRuns(
+          part.works
+            .map((_, i) => bare(written(`c${index}.${at}.${i}`)))
+            .filter((runs) => runs.length > 0 && runs[0]!.t !== NOTHING),
+          german,
+          between,
+        )
+        const brackets =
+          says === 'year' || rest.length === 0
+            ? rest
+            : [...around(before), ...rest, ...around(after)]
+        const space = name.length > 0 && brackets.length > 0 ? [{ t: ' ' }] : []
+        return { part, runs: [...words, ...name, ...space, ...brackets] }
+      })
+      .filter((piece) => piece.runs.length > 0)
+    if (!cite.works.some((work) => work.prefix !== ''))
+      pieces.sort((a, b) => place(a.part) - place(b.part))
+    // Years follow one another as the style parts works; names and whole citations are listed as
+    // a sentence does, unless words of the writer's say how they stand to one another.
+    const related = pieces.some(({ part }, at) => at > 0 && part.words !== '')
+    const byStyle = related || (says === 'year' && namesYears(input.style))
+    const runs = listedRuns(
+      pieces.map((piece) => piece.runs),
+      german,
+      byStyle ? between : null,
+    )
+    return {
+      lead: [],
+      runs: withNoteNumbers(joined(runs), handed),
+      note: false,
+      unit: cite.unit,
+      work: null,
+    }
+  }
+
   const cites = input.cites.map((cite, index): FormattedCite => {
     const planned = plan[index]!
+    if (planned.parts) return withAuthors(cite, index, planned.parts)
     if (planned.passages) return withPassages(cite, index, planned.passages)
     if (planned.own !== undefined || planned.full)
       return { lead: [], runs: [{ t: planned.own ?? '' }], note: false, unit: 0, work: null }
