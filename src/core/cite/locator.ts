@@ -168,20 +168,26 @@ export const kindWord = (kind: LocatorKind, language: string): string =>
   KIND_WORDS[kind][language.toLowerCase().startsWith('de') ? 'de' : 'en']
 
 /**
- * The kind a place begins with as it is typed ("V. 3", "Seiten 5"): the kind, its word as typed,
- * and the place without it. Null while the text names no kind, and while it may still become a
- * longer word ("s." may become "s. v.", "Vers" may become "Verse").
+ * The kind a place begins with ("S. 7", "Kap. A"), and how much of it names the kind. A kind's word
+ * alone is one too, once it is whole ("S.", "Seite "), so that it is known while its place is still
+ * to come. Null for a bare number and for words.
  */
-export function typedKind(text: string): { kind: LocatorKind; word: string; rest: string } | null {
-  const typed = text.trimStart()
-  const lead = leadingLabel(typed)
-  if (!lead) return null
-  const rest = typed.slice(lead.length)
-  // A word without a full stop is whole only before a space.
-  if (rest === '' && !/[.§¶]$/.test(typed)) return null
-  const lower = typed.toLowerCase()
-  if (BY_WORD.some(([word]) => word.length > lower.length && word.startsWith(lower))) return null
-  return { kind: lead.label as LocatorKind, word: typed.slice(0, lead.length), rest: rest.trim() }
+export function leadingKind(place: string): { kind: LocatorKind; length: number } | null {
+  const found = leadingLabel(place)
+  if (!found) return null
+  const word = place.slice(0, found.length)
+  const rest = place.slice(found.length)
+  const names =
+    rest.trim() === '' ? /[.§¶]$/.test(word) || rest !== '' : placeAfter(word, rest.trim())
+  return names ? { kind: found.label as LocatorKind, length: found.length } : null
+}
+
+/** The kind a word names as it is typed, with its full stop or without: "kap", "Seiten", "§". */
+export function kindOfWord(word: string): LocatorKind | null {
+  const bare = (text: string): string => text.toLowerCase().replace(/\.$/, '')
+  const typed = bare(word.trim())
+  if (typed === '') return null
+  return (BY_WORD.find(([name]) => bare(name) === typed)?.[1] as LocatorKind | undefined) ?? null
 }
 
 /**

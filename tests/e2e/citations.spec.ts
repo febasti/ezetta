@@ -12,7 +12,24 @@ import {
   AUTOSAVE_SETTLE_MS,
   openSheet,
   POINTER,
+  TO_END,
+  TO_START,
 } from './helpers'
+import {
+  blank,
+  card,
+  checkButton,
+  chooseForm,
+  chooseItem,
+  chosen,
+  expectLine,
+  formButton,
+  kind,
+  names,
+  removeButton,
+  results,
+  works,
+} from './citeCard'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -37,20 +54,6 @@ async function open() {
 }
 
 const chips = (page: Page) => page.locator('.cm-content .cm-cite')
-const dialog = (page: Page) => page.getByRole('dialog', { name: 'Beleg bearbeiten' })
-const tokens = (page: Page) => dialog(page).locator('.cm-cite-token')
-/** The works of the citation as its chips name them. */
-const works = (page: Page) => dialog(page).locator('.cm-cite-token-text')
-const search = (page: Page) => dialog(page).locator('input.cm-cite-search')
-/** The place of a work, a chip in its chip: the place itself, and the kind of place as a menu. */
-const place = (page: Page, index = 0) => tokens(page).nth(index).getByLabel('Seite oder Stelle')
-const kind = (page: Page, index = 0) => tokens(page).nth(index).getByLabel('Art der Stelle')
-/** The words before a work, typed in the field before its chip. */
-const wordsBefore = (page: Page, index = 0) =>
-  dialog(page).locator('input.cm-cite-words').nth(index)
-/** The form of the citation: a dropdown in front of the field. */
-const form = (page: Page) => dialog(page).getByRole('combobox', { name: /Darstellung/ })
-const results = (page: Page) => dialog(page).getByRole('listbox').getByRole('option')
 const belegButton = (page: Page) =>
   page.locator('.toolbar').getByRole('button', { name: 'Beleg', exact: true })
 
@@ -190,7 +193,7 @@ test('the @ menu shows the title of each work, so two of one author and year can
   }
 })
 
-test('a citation window closed with a key leaves the caret right behind the chip', async () => {
+test('a citation card closed with a key leaves the caret right behind the chip', async () => {
   const { app, page } = await openWith(
     'Am Anfang.\n\nWie @smith2020[S. 4] zeigt.\n\n#quote(block: true, attribution: [@jones2019])[Ein Zitat.]\n',
   )
@@ -198,12 +201,12 @@ test('a citation window closed with a key leaves the caret right behind the chip
     // The caret is somewhere else when the chip is clicked.
     await page.locator('.cm-content').getByText('Am Anfang.').click()
     await chips(page).first().click()
-    await expect(dialog(page)).toBeVisible()
+    await expect(card(page)).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(dialog(page)).toHaveCount(0)
+    await expect(card(page)).toHaveCount(0)
     await page.keyboard.type(' (1)')
     await expect.poll(read).toContain('Wie @smith2020[S. 4] (1) zeigt.')
-    // Enter in the empty field the same.
+    // Enter the same.
     await chips(page).first().click()
     await page.keyboard.press('Enter')
     await page.keyboard.type(',')
@@ -211,7 +214,7 @@ test('a citation window closed with a key leaves the caret right behind the chip
     // The source of a block quote stands in what the editor hides: the caret goes to where the
     // chip is drawn, the end of the quoted text.
     await page.locator('.cm-quote-source .cm-cite').click()
-    await expect(dialog(page)).toBeVisible()
+    await expect(card(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await page.keyboard.type(' Mehr.')
     await expect.poll(read).toContain('[@jones2019])[Ein Zitat. Mehr.]')
@@ -219,9 +222,9 @@ test('a citation window closed with a key leaves the caret right behind the chip
     await page.locator('.cm-content').getByText('Am Anfang.').click()
     await page.keyboard.press('End')
     await belegButton(page).click()
-    await search(page).fill('many')
+    await page.keyboard.type('many')
     await page.keyboard.press('Enter')
-    await expect(tokens(page)).toHaveCount(1)
+    await expect(works(page)).toHaveCount(1)
     await page.keyboard.press('Escape')
     await page.keyboard.type(' Dann.')
     await expect.poll(read).toMatch(/^Am Anfang\. @many2018 Dann\./)
@@ -257,15 +260,20 @@ test('the @ menu searches again with every key, and marks the works with a book'
   }
 })
 
-test('Tab goes round inside the citation window and does not leave it', async () => {
-  const { app, page } = await open()
+test('Tab goes from work to work, then round the controls, and does not leave the card', async () => {
+  const { app, page } = await openWith('Wie @smith2020 @jones2019[S. 4] zeigen.\n')
   try {
     await chips(page).first().click()
-    await expect(dialog(page)).toBeVisible()
+    await expect(chosen(page)).toContainText('Smith 2020')
+    // Out of the place of one work Tab leads on, in the line.
+    await page.keyboard.type('12')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('und')
+    await expectLine(page, '[Smith 2020, S. 12] und [Jones und Müller 2019, S. 4]')
     const inside = () =>
       page.evaluate(() => document.activeElement?.closest('[role=dialog]') !== null)
     const seen = new Set<string>()
-    for (let n = 0; n < 10; n += 1) {
+    for (let n = 0; n < 12; n += 1) {
       await page.keyboard.press('Tab')
       expect(await inside()).toBe(true)
       seen.add(
@@ -275,17 +283,16 @@ test('Tab goes round inside the citation window and does not leave it', async ()
         }),
       )
     }
-    // It went round: more presses than the window has controls, and the search among them.
+    // It went round: more presses than there are controls, and the line among them.
     expect(seen.size).toBeGreaterThan(1)
     expect(seen.size).toBeLessThan(10)
-    expect([...seen].some((name) => name.includes('cm-cite-search'))).toBe(true)
-    for (let n = 0; n < 10; n += 1) {
+    expect([...seen].some((name) => name.includes('cm-content'))).toBe(true)
+    for (let n = 0; n < 12; n += 1) {
       await page.keyboard.press('Shift+Tab')
       expect(await inside()).toBe(true)
     }
-    await expect(dialog(page)).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(dialog(page)).toHaveCount(0)
+    await expect(card(page)).toHaveCount(0)
     await expect(page.locator('.cm-content').first()).toBeFocused()
   } finally {
     await app.close()
@@ -424,119 +431,140 @@ test('composes a citation as a line: words, works taken with Enter, the place in
   const { app, page } = await open()
   try {
     await chips(page).nth(1).click()
-    // The place is a chip in the work's chip: the kind of place, and the place.
-    await expect(works(page)).toHaveText(['Jones und Müller 2019'])
-    await expect(kind(page)).toHaveValue('page')
-    await expect(place(page)).toHaveValue('14')
+    await expectLine(page, '[Jones und Müller 2019, S. 14]')
+    await expect(chosen(page)).toHaveCount(1)
 
-    // Words typed before the chip are the work's: in the text's chip, and in a block in the sheet,
-    // once the field is left.
-    await wordsBefore(page).fill('vgl.')
-    await search(page).focus()
-    await expect(chips(page).nth(1)).toHaveText('(vgl. Jones und Müller 2019, S. 14)')
+    // Words typed before the work are its words. They are in the sheet as they are typed.
+    await page.keyboard.press('Home')
+    await page.keyboard.type('vgl.')
+    await expectLine(page, 'vgl. [Jones und Müller 2019, S. 14]')
     await expect.poll(read).toContain('und #[vgl. @jones2019[S. 14]] zeigen')
-    await expect(dialog(page)).toBeVisible()
 
-    // What is typed suggests works by its last words. Enter takes the work; the words before it
-    // stay, as its words.
-    await search(page).pressSequentially('anders many')
+    // What is typed looks for a work by its last words. Enter takes it; the words before it stay.
+    await page.keyboard.press('End')
+    await page.keyboard.type('anders many')
     await expect(results(page)).toHaveCount(1)
     await expect(results(page).first()).toContainText('A et al. 2018')
     await page.keyboard.press('Enter')
-    await expect(works(page)).toHaveText(['Jones und Müller 2019', 'A et al. 2018'])
     await expect.poll(read).toContain('#[vgl. @jones2019[S. 14]; anders @many2018] zeigen')
-    await expect(chips(page).nth(1)).toHaveText(
-      '(vgl. Jones und Müller 2019, S. 14; anders A et al. 2018)',
-    )
-    await expect(wordsBefore(page, 1)).toHaveValue('anders')
 
-    // The place of the new work goes into its chip, typed key by key: nothing of it lands behind
-    // the chip on the way. The kind's word typed before the number chooses the kind.
-    await place(page, 1).click()
+    // The caret is in the place of the new work. The kind's word before the number chooses the kind.
     await page.keyboard.type('V. 3')
+    await expectLine(page, 'vgl. [Jones und Müller 2019, S. 14] anders [A et al. 2018, V. 3]')
     await expect.poll(read).toContain('anders @many2018[V. 3]] zeigen')
-    await expect(place(page, 1)).toHaveValue('3')
-    await expect(kind(page, 1)).toHaveValue('verse')
-    await expect(tokens(page).nth(1)).toContainText('V.')
-    await expect(search(page)).toHaveValue('')
     // The kind is a menu in the chip.
-    await kind(page, 1).selectOption({ label: 'Zeile' })
+    await kind(page, 1).click()
+    await chooseItem(page, 'Zeile (Z.)')
     await expect.poll(read).toContain('anders @many2018[Z. 3]] zeigen')
-    await expect(place(page, 1)).toBeFocused()
 
-    // Words that find no work stay words: behind the last chip they follow its place.
-    await search(page).pressSequentially('dort mehr')
-    await expect(results(page)).toHaveCount(0)
+    // Words that find no work stay words: behind the last work they follow its place.
+    await page.keyboard.press('End')
+    await page.keyboard.type('dort mehr')
     await page.keyboard.press('Enter')
-    await expect(dialog(page)).toBeHidden()
+    await expect(card(page)).toHaveCount(0)
     await expect
       .poll(read)
       .toContain('#[vgl. @jones2019[S. 14]; anders @many2018[Z. 3, dort mehr]] zeigen')
-    // Nothing of the block shows in the text.
+    // In the text a semicolon parts the works, with words between them or not.
+    await expect(chips(page).nth(1)).toHaveText(
+      '(vgl. Jones und Müller 2019, S. 14; anders A et al. 2018, Z. 3, dort mehr)',
+    )
     await expect(page.locator('.cm-content')).not.toContainText('#[')
-
-    // After an @, everything typed is the search, however many words.
-    await chips(page).nth(1).click()
-    await search(page).fill('')
-    await search(page).pressSequentially('auch @smith studie')
-    await expect(results(page).first()).toContainText('Smith 2020')
-    await page.keyboard.press('Enter')
-    await expect.poll(read).toContain('anders @many2018[Z. 3]; auch @smith2020] zeigen')
-
-    // Without words the citations stand side by side again, as they did.
-    await wordsBefore(page, 0).fill('')
-    await wordsBefore(page, 1).fill('')
-    await wordsBefore(page, 2).fill('')
-    await search(page).focus()
-    await expect.poll(read).toContain('und @jones2019[S. 14] @many2018[Z. 3] @smith2020 zeigen')
-    await expect(dialog(page)).toBeVisible()
   } finally {
     await app.close()
   }
 })
 
-test('edits the page reference and the form in the editor, and removes a citation', async () => {
+test('after an @ everything typed is the search, however many words', async () => {
+  const { app, page } = await openWith('Wie @jones2019 zeigt.\n')
+  try {
+    await chips(page).first().click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('auch @smith studie')
+    await expect(results(page).first()).toContainText('Smith 2020')
+    // What is looked for is no word of the citation's yet, and its @ never is.
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('#[@jones2019; auch @smith2020] zeigt')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a press between two works puts the caret there: words and works go in between', async () => {
+  const { app, page } = await openWith('Wie @smith2020 @jones2019[S. 4] zeigen.\n')
+  try {
+    await chips(page).first().click()
+    const between = card(page).locator('.cm-cite-gap.between')
+    await expect(between).toHaveCount(1)
+    await between.click()
+    await page.keyboard.type('und')
+    await expectLine(page, '[Smith 2020] und [Jones und Müller 2019, S. 4]')
+    await expect.poll(read).toContain('#[@smith2020; und @jones2019[S. 4]] zeigen')
+    // A word between two works looks for a work as any other does.
+    await page.keyboard.type(' many')
+    await expect(results(page).first()).toContainText('A et al. 2018')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('#[@smith2020; und @many2018 @jones2019[S. 4]] zeigen')
+  } finally {
+    await app.close()
+  }
+})
+
+test('everything typed as a place stays in the chip, commas and spaces too', async () => {
+  const { app, page } = await openWith('Wie @smith2020 zeigt.\n')
+  try {
+    await chips(page).first().click()
+    // A work without a place has a blank and no word for a kind of place.
+    await expect(blank(page)).toBeVisible()
+    await expect(kind(page)).toHaveCount(0)
+    await blank(page).click()
+    await expect(kind(page)).toHaveText('S.')
+    await page.keyboard.type('349, 352-353 ff.')
+    await expectLine(page, '[Smith 2020, S. 349, 352–353 ff.]')
+    await expect.poll(read).toContain('Wie @smith2020[S. 349, 352–353 ff.] zeigt.')
+    // Tab goes out of it, behind the work.
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('passim')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('Wie @smith2020[S. 349, 352–353 ff., passim] zeigt.')
+    await expect(card(page)).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('edits the page reference and the form in the card, and removes a citation', async () => {
   const { app, page } = await open()
   try {
     await chips(page).first().click()
-    await expect(dialog(page)).toBeVisible()
-    await expect(works(page)).toHaveText(['Smith 2020'])
-    // A click on the work in the field selects it: its row shows the page reference.
-    await tokens(page).first().click()
-    await expect(dialog(page)).toContainText('Smith 2020 – Eine Studie')
+    await expect(names(page)).toHaveText(['Smith 2020'])
+    // The row under the line says which work is meant.
+    await expect(card(page).locator('.cm-cite-reference')).toContainText('Eine Studie')
 
-    // Typed key by key, the place stays in its chip: a page without its word gets the word.
-    await place(page).click()
+    // A number typed on the chosen work is its place, and a page without its word gets the word.
     await page.keyboard.type('5')
-    await expect.poll(read).toContain('Wie @smith2020[S. 5] und')
-    await place(page).fill('')
-    await page.keyboard.type('S. 5')
-    await expect(place(page)).toHaveValue('5')
-    await expect(search(page)).toHaveValue('')
-    await expect(chips(page).first()).toHaveText('(Smith 2020, S. 5)')
+    await expectLine(page, '[Smith 2020, S. 5]')
     await expect.poll(read).toContain('Wie @smith2020[S. 5] und')
 
-    await form(page).selectOption({ label: 'Nur Jahr' })
-    await expect(chips(page).first()).toHaveText('2020, S. 5')
+    await chooseForm(page, 'Nur Jahr')
+    await expect(formButton(page)).toHaveText('Nur Jahr')
     await expect.poll(read).toContain('#cite(<smith2020>, supplement: [S. 5], form: "year")')
-    await form(page).selectOption({ label: 'Autor Jahr' })
+    await chooseForm(page, 'Als Beleg')
     await expect.poll(read).toContain('Wie @smith2020[S. 5] und')
 
-    // Brackets that do not match are refused, and the text keeps what it had.
-    await place(page).fill('S. [5')
-    await expect(page.getByText('Die Klammern in der Angabe passen nicht zusammen.')).toBeVisible()
-    expect(await read()).toContain('@smith2020[S. 5]')
-
-    // Removing the only work removes the citation; the editor stays, ready for another one.
-    await tokens(page)
-      .first()
-      .getByRole('button', { name: /Entfernen/ })
-      .click()
-    await expect(chips(page)).toHaveCount(4)
-    await expect(dialog(page)).toBeVisible()
-    await expect(tokens(page)).toHaveCount(0)
+    // A bracket without its partner is a character like any other, and nothing is lost.
+    await works(page).first().locator('.cm-cite-place').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' [5')
+    await expect.poll(read).toContain('@smith2020[S. 5, \\[5]')
     await page.keyboard.press('Escape')
-    await expect(dialog(page)).toBeHidden()
+    await expect(chips(page).first()).toHaveText('(Smith 2020, S. 5, [5)')
+
+    // Without its only work the citation is gone, and so is the card.
+    await chips(page).first().click()
+    await removeButton(page).click()
+    await expect(chips(page)).toHaveCount(4)
+    await expect(card(page)).toHaveCount(0)
     await page.keyboard.press(`${MOD}+z`)
     await expect(chips(page)).toHaveCount(5)
   } finally {
@@ -544,126 +572,211 @@ test('edits the page reference and the form in the editor, and removes a citatio
   }
 })
 
-test('the Beleg button opens the editor empty: search, add a work, then more, in one field', async () => {
+test('the Beleg button opens the card empty: look for a work, take it, then more, in one line', async () => {
   const { app, page } = await open()
   try {
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type('Noch ein Satz')
     await belegButton(page).click()
-    await expect(dialog(page)).toBeVisible()
-    await expect(search(page)).toBeFocused()
-    // A fixed first row for a place that needs a citation, then the three works.
+    await expect(card(page)).toBeVisible()
+    // The works cited last, then the row for a place that still needs a citation.
+    await expect(card(page)).toContainText('Zuletzt belegt')
     await expect(results(page)).toHaveCount(4)
-    await search(page).fill('müller 2019')
+    await page.keyboard.type('müller 2019')
     await expect(results(page)).toHaveCount(2)
-    await expect(results(page).nth(1)).toContainText('Jones und Müller 2019')
+    await expect(results(page).first()).toContainText('Jones und Müller 2019')
     await page.keyboard.press('Enter')
-    // The citation is in the text at once, and its work is a chip in the field, selected.
+    // The citation is in the sheet at once, and the caret is in its place.
     await expect.poll(read).toContain('Noch ein Satz @jones2019')
-    await expect(chips(page).last()).toHaveText('(Jones und Müller 2019)')
-    await expect(works(page)).toHaveText(['Jones und Müller 2019'])
-    await expect(dialog(page)).toContainText('Jones und Müller 2019 – Ein Buch')
-    await place(page).fill('S. 3')
+    await expectLine(page, '[Jones und Müller 2019, S.]')
+    await page.keyboard.type('3')
     await expect.poll(read).toContain('Noch ein Satz @jones2019[S. 3]')
 
-    // The same field takes the next work; no other button is needed.
-    await search(page).fill('viele')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('viele')
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('Noch ein Satz @jones2019[S. 3] @many2018')
-    await expect(chips(page).last()).toHaveText('(Jones und Müller 2019, S. 3; A et al. 2018)')
-    await expect(tokens(page)).toHaveCount(2)
     await page.keyboard.press('Escape')
-    await expect(dialog(page)).toBeHidden()
+    await expect(card(page)).toHaveCount(0)
+    await expect(chips(page).last()).toHaveText('(Jones und Müller 2019, S. 3; A et al. 2018)')
   } finally {
     await app.close()
   }
 })
 
-test("a form chosen before the first work is the new citation's, and the work row is one line", async () => {
+test('a misspelled name finds its work, and accents need not be typed', async () => {
+  const { app, page } = await openWith('Text.\n')
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press('End')
+    await belegButton(page).click()
+    await page.keyboard.type('smiht')
+    await expect(results(page).first()).toContainText('Smith 2020')
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.type('muller')
+    await expect(results(page).first()).toContainText('Jones und Müller 2019')
+  } finally {
+    await app.close()
+  }
+})
+
+test("a form chosen before the first work is the new citation's", async () => {
   const { app, page } = await open()
   try {
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type('Wie')
     await belegButton(page).click()
-    // The form is a dropdown in front of the field; there is no file to choose here.
-    await expect(form(page)).toHaveValue('normal')
-    await expect(dialog(page).getByRole('button', { name: /Datei/ })).toHaveCount(0)
-    await form(page).selectOption({ label: 'Prosa' })
-    await expect(search(page)).toBeFocused()
-    await search(page).fill('müller')
+    await expect(formButton(page)).toHaveText('Als Beleg')
+    await chooseForm(page, 'Im Satz')
+    // The line has the focus again.
+    await page.keyboard.type('müller')
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('Wie #cite(<jones2019>, form: "prose")')
-    await expect(form(page)).toHaveValue('prose')
-
-    // The place is a chip in the work's chip, which says "Stelle" until it is worked on; then it
-    // has the kind of place too. A kind chosen before the place is the place's.
-    await expect(place(page)).toBeVisible()
-    await expect(kind(page)).toBeHidden()
-    await place(page).click()
-    await expect(kind(page)).toHaveValue('page')
-    await kind(page).selectOption({ label: 'Kapitel' })
-    await page.keyboard.type('2')
+    await expect(formButton(page)).toHaveText('Im Satz')
+    await page.keyboard.type('kap 2')
     await expect.poll(read).toContain('Wie #cite(<jones2019>, supplement: [Kap. 2], form: "prose")')
-    // The row of the work names it, with the flag at its end; the note appears once it is flagged.
-    const row = dialog(page).locator('.cm-cite-member-row')
-    await expect(row).toContainText('Ein Buch')
-    await expect(row.getByRole('button', { name: 'Zu prüfen' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
-    await expect(page.getByLabel('Notiz zur Prüfung')).toBeHidden()
-    await row.getByRole('button', { name: 'Zu prüfen' }).click()
-    await expect(row.getByRole('button', { name: 'Zu prüfen' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await expect(page.getByLabel('Notiz zur Prüfung')).toBeFocused()
-    await expect(chips(page).last().locator('svg.cm-cite-flag')).toBeVisible()
+    // In a sentence the place stands in the brackets of the year, as it is printed.
+    await expectLine(page, '[Jones und Müller (2019, Kap. 2)]')
   } finally {
     await app.close()
   }
 })
 
-test('the citation editor is centered horizontally on the editor, wherever the citation is', async () => {
-  const { app, page } = await open()
+test('the card stands under the line of the citation, and no word of the text moves sideways', async () => {
+  const text =
+    'Hier steht ein Beleg @smith2020 mitten im Satz, und dahinter geht es über mehrere Zeilen weiter, damit man sieht, ob ein Wort wandert.'
+  const { app, page } = await openWith(`${text}\n\nEin zweiter Absatz.\n`)
   try {
-    const offset = async () => {
-      const box = (await dialog(page).boundingBox())!
-      const area = (await page.locator('.cm-scroller').boundingBox())!
-      return Math.abs(box.x + box.width / 2 - (area.x + area.width / 2))
-    }
-    // From a chip at the start of the text, and from a new citation at the end of it.
+    /** Where the words of the text stand from the left, and the paragraph after it from the top. */
+    const places = () =>
+      page.evaluate(() => {
+        const out: number[] = []
+        const range = document.createRange()
+        for (const text of Array.from(document.querySelectorAll('.cm-content .cm-line')).flatMap(
+          (line) => Array.from(line.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE),
+        ))
+          for (const word of (text as Text).data.matchAll(/\S+/g)) {
+            range.setStart(text, word.index)
+            range.setEnd(text, word.index + 1)
+            out.push(Math.round(range.getBoundingClientRect().left))
+          }
+        return out
+      })
+    const second = page.locator('.cm-content').getByText('Ein zweiter Absatz.')
+    const before = await places()
+    const down = (await second.boundingBox())!.y
     await chips(page).first().click()
-    await expect(dialog(page)).toBeVisible()
-    await expect.poll(offset).toBeLessThan(2)
+    await expect(card(page)).toBeVisible()
+    // The lines under it have made room for all of it.
+    await expect
+      .poll(async () => {
+        const box = (await card(page).boundingBox())!
+        return (await second.boundingBox())!.y - (box.y + box.height)
+      })
+      .toBeGreaterThan(0)
+    const box = (await card(page).boundingBox())!
+    const chip = (await chips(page).first().boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(chip.y + chip.height)
+    expect(box.y - (chip.y + chip.height)).toBeLessThan(24)
+    expect(await places()).toEqual(before)
+    // Nor does it while the citation grows: in the text it stays as it was until it is done.
+    await page.keyboard.press('End')
+    await page.keyboard.type('und anders jones')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('und anders @jones2019')
+    expect(await places()).toEqual(before)
+    await expect(chips(page).first()).toHaveText('(Smith 2020)')
+    await expect(chips(page).first()).toHaveClass(/away/)
     await page.keyboard.press('Escape')
-    await page.locator('.cm-content').focus()
-    await page.keyboard.press(`${MOD}+End`)
-    await belegButton(page).click()
-    await expect(dialog(page)).toBeVisible()
-    await expect.poll(offset).toBeLessThan(2)
-    await page.keyboard.press('Escape')
-    await page.setViewportSize({ width: 1180, height: 700 })
-    await chips(page).first().click()
-    await expect(dialog(page)).toBeVisible()
-    await expect.poll(offset).toBeLessThan(2)
+    await expect(chips(page).first()).toHaveText('(Smith 2020; und anders Jones und Müller 2019)')
+    // Closed without a change, the text is back where it was.
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(async () => (await second.boundingBox())!.y).toBeCloseTo(down, 0)
   } finally {
     await app.close()
   }
 })
 
-test('closing the editor without choosing a work inserts nothing', async () => {
+test('the card is in view at the end of a long sheet', async () => {
+  const long = Array.from({ length: 40 }, (_, n) => `Absatz ${n} mit etwas Text.`).join('\n\n')
+  const { app, page } = await openWith(`${long}\n\nDer letzte Satz`)
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(TO_END)
+    await belegButton(page).click()
+    const gap = async () => {
+      const box = (await card(page).boundingBox())!
+      const area = (await page.locator('.cm-scroller').first().boundingBox())!
+      return Math.min(box.y - area.y, area.y + area.height - (box.y + box.height))
+    }
+    await expect.poll(gap).toBeGreaterThanOrEqual(0)
+    await quietFor(page, 300)
+    expect(await gap()).toBeGreaterThanOrEqual(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a press in the text closes the card and puts the caret where it was pressed', async () => {
+  const { app, page } = await openWith('Wie @smith2020 zeigt.\n\nEin zweiter Absatz.\n')
+  try {
+    await chips(page).first().click()
+    await page.keyboard.type('7')
+    await page.locator('.cm-content').getByText('Ein zweiter Absatz.').click()
+    await expect(card(page)).toHaveCount(0)
+    await page.keyboard.press('End')
+    await page.keyboard.type(' Mehr.')
+    await expect.poll(read).toBe('Wie @smith2020[S. 7] zeigt.\n\nEin zweiter Absatz. Mehr.\n')
+  } finally {
+    await app.close()
+  }
+})
+
+test('undo in the card is the sheet’s: what was composed goes back, and forth again', async () => {
+  const { app, page } = await openWith('Wie @smith2020 zeigt.\n')
+  try {
+    await chips(page).first().click()
+    await page.keyboard.type('7')
+    await expectLine(page, '[Smith 2020, S. 7]')
+    await page.keyboard.press(`${MOD}+z`)
+    await expectLine(page, '[Smith 2020]')
+    await expect.poll(read).toContain('Wie @smith2020 zeigt.')
+    await page.keyboard.press(`${MOD}+Shift+z`)
+    await expectLine(page, '[Smith 2020, S. 7]')
+  } finally {
+    await app.close()
+  }
+})
+
+test('with Quelltext on the card is a window over the text, and the text stays as it is', async () => {
+  const { app, page } = await openWith('Wie @smith2020 zeigt.\n')
+  try {
+    await page.getByRole('button', { name: 'Quelltext' }).click()
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(TO_START)
+    for (let n = 0; n < 8; n += 1) await page.keyboard.press('ArrowRight')
+    await belegButton(page).click()
+    await expect(card(page)).toHaveClass(/window/)
+    await expectLine(page, '[Smith 2020]')
+    await page.keyboard.type('3')
+    await expect(page.locator('.cm-content').first()).toContainText('@smith2020[S. 3]')
+  } finally {
+    await app.close()
+  }
+})
+
+test('closing the card without choosing a work inserts nothing', async () => {
   const { app, page } = await open()
   try {
     const before = await read()
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
     await belegButton(page).click()
-    await expect(dialog(page)).toBeVisible()
+    await expect(card(page)).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(dialog(page)).toBeHidden()
+    await expect(card(page)).toBeHidden()
     await quietFor(page, AUTOSAVE_SETTLE_MS)
     expect(await read()).toBe(before)
   } finally {
@@ -671,24 +784,27 @@ test('closing the editor without choosing a work inserts nothing', async () => {
   }
 })
 
-test('a work is changed later without taking the citation out: select it, search, choose', async () => {
+test('a work is changed later without taking the citation out: choose it, type another, Enter', async () => {
   const { app, page } = await openWith('Wie @smith2020[S. 4]/*#check: prüfen*/ zeigt.\n')
   try {
     await chips(page).first().click()
-    await tokens(page).first().click()
-    // The field says the next choice replaces this work, and the chip is filled.
-    await expect(search(page)).toHaveAttribute('placeholder', /ersetzen/)
-    await expect(tokens(page).first()).toHaveClass(/replacing/)
-    await search(page).fill('jones')
+    await expect(chosen(page)).toHaveCount(1)
+    // Letters typed on the chosen work look for another one; until it is taken the old one stays.
+    await page.keyboard.type('jones')
+    await expect(results(page).first()).toContainText('statt Smith 2020')
+    expect(await read()).toContain('@smith2020[S. 4]')
     await page.keyboard.press('Enter')
-    // Done: the work just put in has the ring of the row below, and the next one goes beside it.
-    await expect(tokens(page).first()).toHaveClass(/selected/)
-    await expect(tokens(page).first()).not.toHaveClass(/replacing/)
     // Page reference and check mark stay with the citation.
     await expect.poll(read).toContain('Wie @jones2019[S. 4]/*#check: prüfen*/ zeigt.')
+    await expectLine(page, '[Jones und Müller 2019, S. 4]')
+    // Given up, the work comes back.
+    await names(page).first().click()
+    await page.keyboard.type('many')
+    await page.keyboard.press('Escape')
+    await expectLine(page, '[Jones und Müller 2019, S. 4]')
+    await page.keyboard.press('Escape')
     await expect(chips(page).first()).toHaveText('(Jones und Müller 2019, S. 4)')
-    await expect(works(page)).toHaveText(['Jones und Müller 2019'])
-    await expect(place(page)).toHaveValue('4')
+    await expect.poll(read).toContain('Wie @jones2019[S. 4]/*#check: prüfen*/ zeigt.')
   } finally {
     await app.close()
   }
@@ -698,27 +814,36 @@ test('a citation can be left out of the text, and marked to check later', async 
   const { app, page } = await open()
   try {
     await chips(page).first().click()
-    await form(page).selectOption({ label: 'Prosa' })
-    await expect(chips(page).first()).toHaveText('Smith (2020)')
-    await form(page).selectOption({ label: 'Nicht gedruckt' })
+    await chooseForm(page, 'Im Satz')
+    await expect.poll(read).toContain('Wie #cite(<smith2020>, form: "prose") und')
+    await chooseForm(page, 'Nur in der Bibliografie')
     await expect.poll(read).toContain('Wie #cite(<smith2020>, form: none) und')
+    await page.keyboard.press('Escape')
     await expect(chips(page).first()).toHaveClass(/unprinted/)
-    await form(page).selectOption({ label: 'Autor Jahr' })
+    await chips(page).first().click()
+    await chooseForm(page, 'Als Beleg')
     await expect.poll(read).toContain('Wie @smith2020 und')
 
     // The check mark is a comment right behind the citation, with a note if there is one.
-    await tokens(page).first().click()
-    await dialog(page).getByRole('button', { name: 'Zu prüfen' }).click()
+    await expect(page.getByLabel('Notiz zur Prüfung')).toBeHidden()
+    await checkButton(page).click()
+    await expect(checkButton(page)).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(read).toContain('Wie @smith2020/*#check*/ und')
+    await expect(page.getByLabel('Notiz zur Prüfung')).toBeFocused()
+    await page.keyboard.type('Jahr prüfen')
+    await expect.poll(read).toContain('Wie @smith2020/*#check: Jahr prüfen*/ und')
+    // Enter goes back to the line, and from there out of the card.
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toHaveCount(0)
     await expect(chips(page).first()).toHaveClass(/check/)
     await expect(chips(page).first().locator('.cm-cite-flag')).toBeVisible()
-    await page.getByLabel('Notiz zur Prüfung').fill('Jahr prüfen')
-    await expect.poll(read).toContain('Wie @smith2020/*#check: Jahr prüfen*/ und')
     // The comment is part of the chip: no comment pill beside it.
     await expect(page.locator('.cm-content .cm-comment-pill')).toHaveCount(0)
     await expect(chips(page)).toHaveCount(5)
 
-    await dialog(page).getByRole('button', { name: 'Zu prüfen' }).click()
+    await chips(page).first().click()
+    await checkButton(page).click()
     await expect.poll(read).toContain('Wie @smith2020 und')
     expect(await read()).not.toContain('check')
   } finally {
@@ -733,15 +858,17 @@ test('a place that needs a citation is one fixed row, with nothing to type', asy
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type('Die Zahl stimmt')
     await belegButton(page).click()
-    // The first row, always there, also when words are typed and no work matches.
-    await expect(results(page).first()).toContainText('Beleg fehlt')
-    await search(page).fill('keinwerk')
-    await expect(results(page)).toHaveCount(1)
-    await search(page).fill('')
+    // The last row, always there, also when words are typed and no work matches.
+    await expect(results(page).last()).toContainText('Beleg fehlt')
+    await page.keyboard.type('keinwerk')
+    await expect(results(page).last()).toContainText('Beleg fehlt')
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.press('Backspace')
+    await expect(results(page)).toHaveCount(4)
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('Die Zahl stimmt/*#cite-needed*/')
-    await expect(dialog(page)).toBeHidden()
+    await expect(card(page)).toHaveCount(0)
     const needed = page.locator('.cm-content .cm-cite-needed')
     await expect(needed).toHaveText('Beleg fehlt')
     // Not a citation: no chip of the five, and nothing the export would show.
@@ -757,103 +884,86 @@ test('a place that needs a citation takes works in its place, and can be removed
     const needed = page.locator('.cm-content .cm-cite-needed')
     await expect(needed).toHaveCount(2)
     await needed.first().click()
-    await expect(dialog(page)).toBeVisible()
-    await expect(works(page)).toHaveText(['Beleg fehlt'])
-    // The fixed row is not offered here: this place gets a work.
-    await expect(results(page)).toHaveCount(3)
-    await search(page).fill('smith')
+    await expect(card(page)).toBeVisible()
+    await page.keyboard.type('smith')
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('Das stimmt @smith2020. Und das/*#cite-needed*/.')
-    await expect(needed).toHaveCount(1)
-    // The editor goes on with the citation that took its place.
-    await expect(works(page)).toHaveText(['Smith 2020'])
+    // The card goes on with the citation that took its place.
+    await expect(names(page)).toHaveText([/^Smith 2020/])
     await page.keyboard.press('Escape')
+    await expect(needed).toHaveCount(1)
 
     await needed.click()
-    await tokens(page)
-      .getByRole('button', { name: /Entfernen/ })
-      .click()
+    await expect(results(page).last()).toContainText('Kein Beleg nötig')
+    await results(page).last().click()
     await expect.poll(read).toBe('Das stimmt @smith2020. Und das.\n')
-    await expect(dialog(page)).toBeHidden()
+    await expect(card(page)).toHaveCount(0)
   } finally {
     await app.close()
   }
 })
 
-test('several works are cited one after the other in the same field', async () => {
+test('several works are cited one after the other in the same line', async () => {
   const { app, page } = await open()
   try {
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type('Mehrere Studien')
     await belegButton(page).click()
-    await search(page).fill('smith')
-    await page.keyboard.press('Enter')
-    await search(page).fill('viele')
-    await page.keyboard.press('Enter')
-    await search(page).fill('jones')
-    await page.keyboard.press('Enter')
-    // Next to each other, with a space: Typst prints them as one group, and the editor shows one chip.
+    for (const name of ['smith', 'viele', 'jones']) {
+      await page.keyboard.type(name)
+      await page.keyboard.press('Enter')
+      // Out of the empty place, to the next work.
+      await page.keyboard.press('Tab')
+    }
+    // Next to each other, with a space: Typst prints them as one group.
     await expect.poll(read).toContain('Mehrere Studien @smith2020 @many2018 @jones2019')
+    // A work that is in the citation already is marked so, and choosing it leads to it.
+    await page.keyboard.type('smith')
+    await expect(results(page).first()).toContainText('steht schon hier')
+    await page.keyboard.press('Enter')
+    await expect(works(page)).toHaveCount(3)
+    await page.keyboard.press('Escape')
     await expect(chips(page)).toHaveCount(6)
     await expect(chips(page).nth(5)).toHaveText(
       '(Smith 2020; A et al. 2018; Jones und Müller 2019)',
     )
-    await expect(tokens(page)).toHaveCount(3)
-    // The works already in the citation are not offered again.
-    await search(page).fill('')
-    await expect(results(page)).toHaveCount(0)
   } finally {
     await app.close()
   }
 })
 
-test('Enter takes only a work that is marked: the empty field closes, and a place typed behind a work is its place', async () => {
+test('Enter takes only a work that is marked: with nothing typed it closes the card', async () => {
   const { app, page } = await open()
   try {
     await page.locator('.cm-content').focus()
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type('Ein Satz')
     await belegButton(page).click()
-    // Nothing is typed: the list is every work as a place to begin, none of them is marked, and
-    // Enter closes the editor with nothing cited.
+    // Nothing is typed: the list is a place to begin, none of its works is marked.
     await expect(results(page)).toHaveCount(4)
-    await expect(dialog(page).locator('[aria-selected="true"]')).toHaveCount(0)
+    await expect(card(page).locator('[aria-selected="true"]')).toHaveCount(0)
     await page.keyboard.press('Enter')
-    await expect(dialog(page)).toBeHidden()
+    await expect(card(page)).toHaveCount(0)
     await quietFor(page, AUTOSAVE_SETTLE_MS)
     expect(await read()).toMatch(/Ein Satz\n?$/)
 
     await belegButton(page).click()
-    await search(page).fill('smith')
-    await expect(dialog(page).locator('[aria-selected="true"]')).toContainText('Smith 2020')
+    await page.keyboard.type('smith')
+    await expect(card(page).locator('[aria-selected="true"]')).toContainText('Smith 2020')
     await page.keyboard.press('Enter')
-    await expect.poll(read).toContain('Ein Satz @smith2020')
-    // Behind the work a page is its place, although "19" is in the year of another work: no work
-    // is offered for it, and Enter writes it and closes.
-    await search(page).pressSequentially('S. 19')
+    // A page is the work's place, although "19" is in the year of another work: no work is
+    // offered for it, and Enter is done.
+    await page.keyboard.type('S. 19')
     await expect(results(page)).toHaveCount(0)
     await page.keyboard.press('Enter')
-    await expect(dialog(page)).toBeHidden()
+    await expect(card(page)).toHaveCount(0)
     await expect.poll(read).toContain('Ein Satz @smith2020[S. 19]')
 
-    // Opened again, the place is in the work's chip. Enter in the empty field closes: no second
-    // work is cited.
+    // Opened again and closed with Enter, nothing more is cited.
     await chips(page).last().click()
-    await expect(place(page)).toHaveValue('19')
-    await expect(search(page)).toBeFocused()
-    await expect(results(page)).toHaveCount(2)
     await page.keyboard.press('Enter')
-    await expect(dialog(page)).toBeHidden()
-    // A bare number is a place too; after an @ it is a search again.
-    await chips(page).last().click()
-    await search(page).pressSequentially('2019')
-    await expect(results(page)).toHaveCount(0)
-    await search(page).fill('@2019')
-    await expect(results(page)).toHaveCount(1)
-    await expect(results(page).first()).toContainText('Jones und Müller 2019')
-    await search(page).fill('')
-    await page.keyboard.press('Escape')
+    await expect(card(page)).toHaveCount(0)
     await quietFor(page, AUTOSAVE_SETTLE_MS)
     expect(await read()).toMatch(/Ein Satz @smith2020\[S\. 19\]\n?$/)
   } finally {
@@ -861,22 +971,18 @@ test('Enter takes only a work that is marked: the empty field closes, and a plac
   }
 })
 
-test('Backspace in the empty search selects the last work, a second press removes it', async () => {
+test('Backspace behind a work chooses it, a second press removes it', async () => {
   const { app, page } = await openWith('Wie @smith2020 @jones2019 zeigt.\n')
   try {
     await chips(page).first().click()
-    await expect(tokens(page)).toHaveCount(2)
+    await page.keyboard.press('End')
+    await expect(chosen(page)).toHaveCount(0)
     await page.keyboard.press('Backspace')
-    await expect(tokens(page).nth(1)).toHaveClass(/selected/)
+    await expect(chosen(page)).toContainText('Jones und Müller 2019')
     expect(await read()).toContain('@smith2020 @jones2019')
     await page.keyboard.press('Backspace')
     await expect.poll(read).toContain('Wie @smith2020 zeigt.')
-    await expect(tokens(page)).toHaveCount(1)
-    // The arrow keys move between the works.
-    await page.keyboard.press('ArrowLeft')
-    await expect(tokens(page).first()).toHaveClass(/selected/)
-    await page.keyboard.press('ArrowRight')
-    await expect(tokens(page).first()).not.toHaveClass(/selected/)
+    await expectLine(page, '[Smith 2020]')
   } finally {
     await app.close()
   }
@@ -887,9 +993,8 @@ test('the form belongs to the whole group: one choice in the editor sets it for 
   try {
     await expect(chips(page)).toHaveText(['(Smith 2020; Jones und Müller 2019, S. 4)'])
     await chips(page).first().click()
-    await expect(form(page)).toHaveAttribute('title', /gilt für alle 2 Werke der Gruppe/)
-    await form(page).selectOption({ label: 'Nur Jahr' })
-    await expect(chips(page)).toHaveText(['2020; 2019, S. 4'])
+    await expect(formButton(page)).toHaveAttribute('title', /ganzen Belegs/)
+    await chooseForm(page, 'Nur Jahr')
     await expect
       .poll(read)
       .toContain(
@@ -897,10 +1002,10 @@ test('the form belongs to the whole group: one choice in the editor sets it for 
       )
 
     // Silencing a group silences all of it, instead of leaving an empty place in the PDF.
-    await form(page).selectOption({ label: 'Nicht gedruckt' })
-    await expect(page.locator('.cm-content .cm-cite.unprinted')).toHaveCount(1)
+    await chooseForm(page, 'Nur in der Bibliografie')
+    await expect.poll(read).toContain('form: none) #cite(<jones2019>')
 
-    await form(page).selectOption({ label: 'Autor Jahr' })
+    await chooseForm(page, 'Als Beleg')
     await expect.poll(read).toContain('Wie @smith2020 @jones2019[S. 4] zeigen.')
   } finally {
     await app.close()
@@ -921,7 +1026,7 @@ test('only the group that was edited is made equal, other mixed groups stay as t
 
     // Editing a citation of the group makes the group equal.
     await chips(page).first().click()
-    await place(page).fill('S. 2')
+    await page.keyboard.type('2')
     await expect
       .poll(read)
       .toContain(
@@ -936,22 +1041,25 @@ test('works added to a citation take its form', async () => {
   const { app, page } = await openWith('Wie #cite(<smith2020>, form: "prose").\n')
   try {
     await chips(page).first().click()
-    await search(page).fill('jones')
+    await page.keyboard.press('End')
+    await page.keyboard.type('jones')
     await page.keyboard.press('Enter')
-    await search(page).fill('viele')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('viele')
     await page.keyboard.press('Enter')
     await expect
       .poll(read)
       .toContain(
         'Wie #cite(<smith2020>, form: "prose") #cite(<jones2019>, form: "prose") #cite(<many2018>, form: "prose").',
       )
+    await page.keyboard.press('Escape')
     await expect(chips(page)).toHaveText(['Smith (2020); Jones und Müller (2019); A et al. (2018)'])
   } finally {
     await app.close()
   }
 })
 
-test('a group of citations is one chip, edited together, with the works in one field', async () => {
+test('a group of citations is one chip, edited together, with the works in one line', async () => {
   const { app, page } = await openWith(
     'Wie @smith2020 @jones2019[S. 4] @many2018 zeigen. Und @smith2020.\n',
   )
@@ -962,39 +1070,29 @@ test('a group of citations is one chip, edited together, with the works in one f
       '(Smith 2020)',
     ])
     await chips(page).first().click()
-    await expect(works(page)).toHaveText(['Smith 2020', 'Jones und Müller 2019', 'A et al. 2018'])
-    // Each chip has the place of its work, as it is written.
-    await expect(place(page, 1)).toHaveValue('4')
+    await expectLine(page, '[Smith 2020] [Jones und Müller 2019, S. 4] [A et al. 2018]')
 
     // Each work keeps its own page reference and check mark.
-    await place(page, 2).fill('S. 9')
-    await tokens(page).nth(0).locator('.cm-cite-token-text').click()
-    await dialog(page).getByRole('button', { name: 'Zu prüfen' }).click()
+    await blank(page, 2).click()
+    await page.keyboard.type('9')
+    await names(page).first().click()
+    await checkButton(page).click()
     await expect
       .poll(read)
       .toContain('Wie @smith2020/*#check*/ @jones2019[S. 4] @many2018[S. 9] zeigen.')
-    await expect(chips(page).first()).toHaveClass(/check/)
 
-    // A work is taken out of the group with its ×; the white space goes with it.
-    await tokens(page)
-      .nth(1)
-      .getByRole('button', { name: /Entfernen/ })
-      .click()
+    // The chosen work is taken out of the group; the white space goes with it.
+    await names(page).nth(1).click()
+    await removeButton(page).click()
     await expect.poll(read).toContain('Wie @smith2020/*#check*/ @many2018[S. 9] zeigen.')
-    await expect(tokens(page)).toHaveCount(2)
-    await tokens(page)
-      .nth(1)
-      .getByRole('button', { name: /Entfernen/ })
-      .click()
+    await names(page).nth(1).click()
+    await removeButton(page).click()
     await expect.poll(read).toContain('Wie @smith2020/*#check*/ zeigen.')
-    // The last one is a citation of its own: removing it removes the chip; the editor stays, empty.
-    await tokens(page)
-      .first()
-      .getByRole('button', { name: /Entfernen/ })
-      .click()
+    // The last one is the citation itself.
+    await names(page).first().click()
+    await removeButton(page).click()
     await expect.poll(read).toContain('Wie  zeigen.')
-    await expect(tokens(page)).toHaveCount(0)
-    await expect(dialog(page)).toBeVisible()
+    await expect(card(page)).toHaveCount(0)
   } finally {
     await app.close()
   }
@@ -1071,7 +1169,7 @@ test('a literature file can be CSL data: its works are cited like any other, and
 
     // The citation editor says that the file has a work that cannot be cited, and which.
     await chips(page).nth(2).click()
-    await expect(dialog(page).locator('.cm-cite-problems')).toHaveAttribute(
+    await expect(card(page).locator('.cm-cite-problems')).toHaveAttribute(
       'title',
       /Zeile 1: Mit „http:\/\/zotero\.org\/users\/1\/items\/XY“ lässt sich kein Beleg schreiben/,
     )
@@ -1090,7 +1188,7 @@ test('the literature files are a list in the settings: one from outside the proj
 
     // The citation editor does not show the files; their list is on the settings' "Bibliografie" page.
     await belegButton(page).click()
-    await expect(dialog(page)).not.toContainText('library.bib')
+    await expect(card(page)).not.toContainText('library.bib')
     await page.keyboard.press('Escape')
     await page.keyboard.press(`${MOD}+,`)
     const settings = page.getByRole('dialog', { name: 'Einstellungen' })
@@ -1224,7 +1322,7 @@ test(
       await expect(tip(page)).toBeVisible()
       await chips(page).first().click()
       await expect(tip(page)).toHaveCount(0)
-      await expect(dialog(page)).toBeVisible()
+      await expect(card(page)).toBeVisible()
     } finally {
       await app.close()
     }

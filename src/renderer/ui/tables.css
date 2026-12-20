@@ -151,6 +151,11 @@
 .cm-table th.editing::before {
   background: var(--color-selection);
 }
+/* What opens over the text from it (a citation, a formula) lies over the rows below. */
+.cm-table td.editing,
+.cm-table th.editing {
+  z-index: 1;
+}
 /* Several cells chosen: the selection's ground on each. The field of the cell being edited keeps
  * the focus for the keys, but shows no caret and no selection of its own. */
 .cm-table .in-range::before {

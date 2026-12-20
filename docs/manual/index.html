@@ -1525,43 +1525,58 @@
               not in your literature files shows its key, marked.
             </p>
 
-            <h3 id="citation-editor">The citation window</h3>
+            <h3 id="citation-editor">Composing a citation</h3>
             <p>
-              A click on a chip opens the citation window. Its field holds the citation as it is
-              read:
+              A click on a chip opens the citation right under its line. The lines below make room,
+              and the rest of the text stays where it is. The citation is written in one line, the
+              way it is read:
             </p>
             <figure>
-              <img src="images/citation-editor.png" alt="The citation window" loading="lazy" />
+              <img
+                src="images/citation-editor.png"
+                alt="A citation open under its line"
+                loading="lazy"
+              />
               <figcaption>
-                The citation window for “(1977)”: the form in front, the work as a mark in the
-                field, the search below
+                A citation of two works with words: the line it is written in, and under it the row
+                of the chosen work
               </figcaption>
             </figure>
             <ul>
               <li>
-                <strong>Works are marks</strong> in the field. Typing searches the literature, and
-                <kbd>Enter</kbd> takes the work that is offered. After an <kbd>@</kbd> everything
-                typed is the search.
+                <strong>Words are text, works are marks.</strong> What is typed is text and looks
+                for a work at the same time: by name, year, title or key, also with a slip of the
+                keys. It becomes a work only when you take one from the list, with
+                <kbd>Enter</kbd> or a click. After an <kbd>@</kbd> everything typed is the search.
               </li>
               <li>
-                <strong>Words before and after</strong> are plain text in the field: “cf.” before a
-                work, “but see” between two. They print inside the citation's parentheses:
+                <strong>Every space can be clicked</strong>, before, between and behind the works,
+                to put a word or another work there: “cf.” before a work, “but see” between two.
+                They print inside the citation's parentheses:
                 <em>(cf. Kuhn 1962, ch. 2; but see Eco 1977)</em>.
               </li>
               <li>
-                <strong>The place</strong> (a page, a chapter, a verse) is part of the work's mark:
-                the word for its kind (page, chapter, verse, line, section …) with a menu, then the
-                number. The citation style writes the kind's word in its own way.
+                <strong>The place</strong> is the blank in a work's mark. A number is a page:
+                <code>349</code> becomes “p. 349”. For another kind type its word (<code>ch 3</code
+                >) or choose it from the menu at the word. Commas, dashes and spaces stay in the
+                place; <kbd>Tab</kbd> leads out of it.
               </li>
               <li>
-                <strong>The flag</strong> in the row below marks the chosen work for checking later
-                (see below).
+                <strong>The row below</strong> is about the chosen work: its reference, the flag
+                that marks it for checking later (see below), and the button that takes it out.
               </li>
-              <li><strong>The form</strong> is the menu in front of the field.</li>
+              <li>
+                <strong>The form</strong> at the end of the line holds for the whole citation (see
+                the next section).
+              </li>
             </ul>
             <p>
-              Several citations next to each other make one group, “(Kuhn 1962; Eco 1977)”, which
-              one window edits. Clicking a work's mark chooses it, so the next choice replaces it.
+              Letters typed on a chosen work look for another one to put in its place; the page
+              stays. <kbd>Enter</kbd>, <kbd>Esc</kbd> or a click in the text close the line.
+              Citations in a footnote and in the source of a block quote open the same way, right
+              there; for a citation in a table cell the line floats over the table. Several
+              citations next to each other are one, “(Kuhn 1962; Eco 1977)”, with a semicolon
+              between the works.
             </p>
 
             <h3 id="citation-forms">Forms of a citation</h3>
@@ -1572,12 +1587,12 @@
                 <th>In the file</th>
               </tr>
               <tr>
-                <td>Author and year</td>
+                <td>As a citation</td>
                 <td>(Kuhn, 1962)</td>
                 <td><code>@kuhn1962</code></td>
               </tr>
               <tr>
-                <td>Prose, part of the sentence</td>
+                <td>In the sentence</td>
                 <td>Kuhn (1962) describes …</td>
                 <td><code>#cite(&lt;kuhn1962&gt;, form: "prose")</code></td>
               </tr>
@@ -1592,24 +1607,24 @@
                 <td><code>form: "author"</code></td>
               </tr>
               <tr>
-                <td>Not printed</td>
+                <td>In the bibliography only</td>
                 <td>nothing, but the work is in the list of works</td>
                 <td><code>form: none</code></td>
               </tr>
             </table>
             <p>
-              The prose and the author form are part of the sentence, so the chip draws them as
-              underlined text, not as a pill. A chip of the unprinted form is dashed. With a style
-              that sets footnotes or numbers, the export does what the style says.
+              What stands in the sentence, and the author alone, is drawn as underlined text, not as
+              a pill. A chip of a work that is only in the bibliography is dashed. With a style that
+              sets footnotes or numbers, the export does what the style says.
             </p>
 
             <h3 id="open-citations">Open and doubtful citations</h3>
             <p>Two marks help while the literature is not finished:</p>
             <ul>
               <li>
-                <strong>Citation missing</strong>: the first row of the citation window puts a
-                yellow chip “Citation missing” where a source still has to be found. Choosing a work
-                in its window replaces it.
+                <strong>Citation missing</strong>: the last row of the list in a new citation puts a
+                red chip “Citation missing” where a source still has to be found. Click it later and
+                take a work, or say that none is needed.
               </li>
               <li>
                 <strong>To check</strong>: the flag on a work marks it, with a note if you like

@@ -5,6 +5,8 @@ import type { EditorView } from '@codemirror/view'
 import type { BibEntry } from '@core/bib/bibtex'
 import {
   citationAt,
+  citationGroups,
+  groupExtent,
   groupOf,
   missingAt,
   scanCitations,
@@ -32,7 +34,11 @@ export interface CiteConfig {
   }
   /** Entries of the bibliography file that could not be read: the editor warns that works may be missing. */
   problems: () => readonly string[]
-  /** Opens a citation for editing. By default the popover; the continuous view opens the sheet. */
+  /** The works cited last where the writer is, the nearest first: offered before anything is typed. */
+  recent: () => readonly string[]
+  /** How often the project cites a work. */
+  count: (key: string) => number
+  /** Opens a citation for editing. By default its card; the continuous view opens the sheet. */
   onOpen?: (view: EditorView, from: number) => void
 }
 
@@ -41,6 +47,8 @@ const DEFAULT_CONFIG: CiteConfig = {
   all: () => [],
   language: 'de',
   problems: () => [],
+  recent: () => [],
+  count: () => 0,
   labels: {
     aria: (text) => text,
     missing: (key) => key,
@@ -80,15 +88,34 @@ export const missingField = StateField.define<readonly MissingCitation[]>({
       : value,
 })
 
-/** Opens the editor on the group of citations (or the marker) that starts at `from`. */
-export const openCiteEffect = StateEffect.define<{ from: number; focusAt: number }>()
-/** Opens the editor for a citation that is not in the text yet, at `at`. */
-export const openNewCiteEffect = StateEffect.define<{ at: number; attributionOf?: number }>()
+/**
+ * Where a citation is composed: in a card under the line it is in, for which the text makes room, or
+ * in a window over the text, where there is no room to make (a cell of a table).
+ */
+export const citePlace = Facet.define<'line' | 'window', 'line' | 'window'>({
+  combine: (values) => values[0] ?? 'line',
+})
+
+/**
+ * Opens the editor on the group of citations (or the marker) that starts at `from`. With `keep` it
+ * is open already and goes on with what it has just written there.
+ */
+export const openCiteEffect = StateEffect.define<{ from: number; focusAt: number; keep?: true }>()
+/** Opens the editor for a citation that is not in the text yet, at `at`; `keep` as above. */
+export const openNewCiteEffect = StateEffect.define<{
+  at: number
+  attributionOf?: number
+  keep?: true
+}>()
 export const closeCiteEffect = StateEffect.define<null>()
 
-export type ActiveCite =
+export type ActiveCite = {
+  /** The same as long as the editor stays open, whatever it writes. */
+  opening: object
+} & (
   | { kind: 'group'; from: number; focusAt: number }
   | { kind: 'new'; at: number; attributionOf?: number }
+)
 
 /**
  * What the citation editor is open on: a group of citations (or a marker) in the text, or a place
@@ -98,21 +125,27 @@ export const activeCiteField = StateField.define<ActiveCite | null>({
   create: () => null,
   update(value, tr) {
     for (const effect of tr.effects) {
-      if (effect.is(openCiteEffect)) return { kind: 'group', ...effect.value }
-      if (effect.is(openNewCiteEffect)) return { kind: 'new', ...effect.value }
+      if (effect.is(openCiteEffect)) {
+        const { keep, from, focusAt } = effect.value
+        return { kind: 'group', from, focusAt, opening: (keep && value?.opening) || {} }
+      }
+      if (effect.is(openNewCiteEffect)) {
+        const { keep, ...place } = effect.value
+        return { kind: 'new', ...place, opening: (keep && value?.opening) || {} }
+      }
       if (effect.is(closeCiteEffect)) return null
     }
     if (value === null || !tr.docChanged) return value
     return value.kind === 'new'
       ? {
-          kind: 'new',
+          ...value,
           at: tr.changes.mapPos(value.at, 1),
           ...(value.attributionOf === undefined
             ? {}
             : { attributionOf: tr.changes.mapPos(value.attributionOf, 1) }),
         }
       : {
-          kind: 'group',
+          ...value,
           from: tr.changes.mapPos(value.from, 1),
           focusAt: tr.changes.mapPos(value.focusAt, 1),
         }
@@ -140,15 +173,23 @@ export function activeMissing(state: EditorState): MissingCitation | undefined {
 
 /** The group of citations being edited: all that print together, the first one at `from`. */
 export function activeGroup(state: EditorState): Citation[] | undefined {
-  const active = state.field(activeCiteField)
+  const active = state.field(activeCiteField, false)
   if (active?.kind !== 'group') return undefined
-  const first = state.field(citeField).find((citation) => citation.from === active.from)
-  return first ? groupOf(state.field(citeField), (a, b) => state.sliceDoc(a, b), first) : undefined
+  const citations = state.field(citeField)
+  const { from } = active
+  const text = (a: number, b: number): string => state.sliceDoc(a, b)
+  const first = citations.find((citation) => citation.from === from)
+  if (first) return groupOf(citations, text, first)
+  // An undo wrote the group anew: its place is where the change was, not where the first one starts.
+  return citationGroups(citations, text).find((group) => {
+    const extent = groupExtent(group)
+    return extent.from <= from && from <= extent.to
+  })
 }
 
 /** Opens the citation at `pos` for editing (or whatever the configuration says to do instead). */
 export function openCite(view: EditorView, pos: number): void {
-  // A citation, or the marker of a place that still needs one: both open in a popover.
+  // A citation, or the marker of a place that still needs one: both open in the same card.
   const citation = citationAt(view.state.field(citeField), pos)
   const marker = citation ? null : missingAt(view.state.field(missingField), pos)
   if (!citation && !marker) return

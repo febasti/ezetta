@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readSupplement, typedKind, typedPlace } from './locator'
+import { readSupplement, kindOfWord, leadingKind, typedPlace } from './locator'
 
 describe('readSupplement', () => {
   it('reads the kind of place from the word before it, in German and English', () => {
@@ -123,33 +123,36 @@ describe('a word of one letter in the other case than a kind is spelled with', (
   })
 })
 
-describe('typedKind', () => {
-  it('reads the kind a typed place begins with, and keeps the word as typed', () => {
-    expect(typedKind('V. 3')).toEqual({ kind: 'verse', word: 'V.', rest: '3' })
-    expect(typedKind('Seiten 5–7')).toEqual({ kind: 'page', word: 'Seiten', rest: '5–7' })
-    expect(typedKind('§ 5')).toEqual({ kind: 'section', word: '§', rest: '5' })
-    expect(typedKind('V.')).toEqual({ kind: 'verse', word: 'V.', rest: '' })
-    expect(typedKind('Vers ')).toEqual({ kind: 'verse', word: 'Vers', rest: '' })
+describe('leadingKind', () => {
+  it('reads the kind a place begins with, and how much of it names the kind', () => {
+    expect(leadingKind('S. 7')).toEqual({ kind: 'page', length: 2 })
+    expect(leadingKind('Verse 3–5')).toEqual({ kind: 'verse', length: 5 })
+    expect(leadingKind('§ 5')).toEqual({ kind: 'section', length: 1 })
+    expect(leadingKind('S. Vorwort')).toEqual({ kind: 'page', length: 2 })
   })
 
-  it('waits while the word may still become a longer one', () => {
-    expect(typedKind('S.')).toBeNull()
-    expect(typedKind('S. ')).toBeNull()
-    expect(typedKind('S. 1')).toEqual({ kind: 'page', word: 'S.', rest: '1' })
-    expect(typedKind('s. v')).toBeNull()
-    expect(typedKind('s. v. Freiheit')).toEqual({
-      kind: 'sub-verbo',
-      word: 's. v.',
-      rest: 'Freiheit',
-    })
-    expect(typedKind('Vers')).toBeNull()
-    expect(typedKind('Verse 3')).toEqual({ kind: 'verse', word: 'Verse', rest: '3' })
+  it('knows a whole word while its place is still to come', () => {
+    expect(leadingKind('S.')).toEqual({ kind: 'page', length: 2 })
+    expect(leadingKind('Kap. ')).toEqual({ kind: 'chapter', length: 4 })
+    expect(leadingKind('Seite ')).toEqual({ kind: 'page', length: 5 })
+    expect(leadingKind('Seite')).toBeNull()
   })
 
-  it('finds no kind in a place that names none', () => {
-    expect(typedKind('14')).toBeNull()
-    expect(typedKind('Vorwort')).toBeNull()
-    expect(typedKind('')).toBeNull()
+  it('finds no kind in a number or in words', () => {
+    for (const text of ['14', 'Vorwort', 'passim', '', 's. auch'])
+      expect(leadingKind(text)).toBeNull()
+  })
+})
+
+describe('kindOfWord', () => {
+  it('is the kind a word names, with its full stop or without', () => {
+    expect(kindOfWord('kap')).toBe('chapter')
+    expect(kindOfWord('Kap. ')).toBe('chapter')
+    expect(kindOfWord('s')).toBe('page')
+    expect(kindOfWord('Seiten')).toBe('page')
+    expect(kindOfWord('§')).toBe('section')
+    expect(kindOfWord('kant')).toBeNull()
+    expect(kindOfWord('')).toBeNull()
   })
 })
 

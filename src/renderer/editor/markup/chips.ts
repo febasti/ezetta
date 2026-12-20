@@ -3,7 +3,9 @@ import type { Citation, MissingCitation } from '@core/typst/citations'
 import type { CrossRef } from '@core/typst/targets'
 import { referenceText } from '@core/typst/targets'
 import type { SyntaxNode } from '@lezer/common'
-import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
+import { drawnField, SlotWidget } from '../citeDrawn'
+import type { Drawn } from '../citeDrawn'
+import { activeCiteField, activeGroup, citeConfig, citeField, missingField } from '../citeState'
 import type { CiteConfig } from '../citeState'
 import { chipSides, CiteWidget, NeededWidget, groupChipFor } from '../citeWidget'
 import { activeRefField, chipText, refConfig, refField, resolve } from '../refState'
@@ -22,6 +24,8 @@ export class ChipMarkup {
   readonly settings: CiteConfig
   /** Where the citation chip whose editor is open starts. */
   readonly activeFrom: number | null
+  /** What stands in its place while it is composed under the line; null where that is in a window. */
+  readonly drawn: Drawn | null
   /** The citations that print together, in the order of the text. */
   readonly groups: Citation[][]
   /** The group each citation belongs to, by where the citation starts. */
@@ -38,7 +42,9 @@ export class ChipMarkup {
     const { state, caret } = b
     this.settings = state.facet(citeConfig)
     const active = state.field(activeCiteField, false)
-    this.activeFrom = active?.kind === 'group' ? active.from : null
+    this.activeFrom =
+      active?.kind === 'group' ? (activeGroup(state)?.[0]!.from ?? active.from) : null
+    this.drawn = state.field(drawnField, false) ?? null
     const all = state.field(citeField, false) ?? []
     // A key that is not in the library, with the caret at its end, is still being typed: it stays
     // text (and the `@` menu has something to complete).
@@ -72,7 +78,7 @@ export class ChipMarkup {
       new NeededWidget(
         needed,
         this.settings,
-        this.activeFrom === needed.from,
+        this.activeFrom !== needed.from ? null : this.drawn ? 'away' : 'active',
         b.selected(needed.from, needed.to),
       ),
       needed.from,
@@ -112,9 +118,20 @@ export class ChipMarkup {
     const { b } = this
     // With the block around them, if the group stands in one: its brackets and words are the chip's.
     const { from, to } = groupExtent(group)
+    const open = this.activeFrom === group[0]!.from
+    const drawn = open ? this.drawn : null
+    if (drawn && drawn.kind !== 'chip') {
+      const widget =
+        drawn.kind === 'slot'
+          ? new SlotWidget()
+          : new NeededWidget({ from, to }, this.settings, 'away', false)
+      b.addWidget(widget, from, to, { from, to, block: false })
+      return
+    }
     b.addWidget(
-      new CiteWidget(groupChipFor(group, this.settings), this.settings, {
-        active: this.activeFrom === group[0]!.from,
+      new CiteWidget(drawn?.chip ?? groupChipFor(group, this.settings), this.settings, {
+        active: open && !drawn,
+        away: drawn !== null,
         selected: b.selected(from, to),
         ...chipSides(b.doc.sliceString(Math.max(0, from - 1), from), b.doc.sliceString(to, to + 1)),
       }),

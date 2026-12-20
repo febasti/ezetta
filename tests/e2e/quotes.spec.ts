@@ -11,6 +11,7 @@ import {
   TO_END,
   SELECT_WORD_LEFT,
 } from './helpers'
+import { card, expectLine, removeButton } from './citeCard'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -622,7 +623,6 @@ async function openWith(content: string) {
   return open()
 }
 
-const citeDialog = (page: Page) => page.getByRole('dialog', { name: 'Beleg bearbeiten' })
 const sourceChips = (page: Page) => page.locator('.cm-content .cm-quote-source .cm-cite')
 
 test('the source of a block quote is drawn after its text as chips, never inside the quoted text', async () => {
@@ -636,10 +636,8 @@ test('the source of a block quote is drawn after its text as chips, never inside
     await expect(page.locator('.cm-content')).not.toContainText('attribution')
     // A click on the chip opens the citation editor for it.
     await sourceChips(page).click()
-    await expect(citeDialog(page)).toBeVisible()
-    await expect(citeDialog(page).locator('.cm-cite-token-text')).toHaveText(['Smith 2020'])
-    await expect(citeDialog(page).getByLabel('Seite oder Stelle')).toHaveValue('12')
-    await expect(citeDialog(page).getByLabel('Art der Stelle')).toHaveValue('page')
+    await expect(card(page)).toBeVisible()
+    await expectLine(page, '[Smith 2020, S. 12]')
   } finally {
     await app.close()
   }
@@ -653,21 +651,21 @@ test('a block quote without a source offers one while the caret is in it, and th
     await page.locator('.cm-content').getByText('Ein Block.').click()
     await expect(add).toHaveText('+ Quelle hinzufügen')
     await add.click()
-    await expect(citeDialog(page)).toBeVisible()
-    await page.locator('input.cm-cite-search').fill('jones')
+    await expect(card(page)).toBeVisible()
+    await page.keyboard.type('jones')
     await page.keyboard.press('Enter')
     // The citation is in the attribution, not in the quoted words.
     await expect.poll(read).toContain('#quote(block: true, attribution: [@jones2019])[Ein Block.]')
-    await expect(sourceChips(page)).toHaveText(['(Jones 2019)'])
-    await page.getByLabel('Seite oder Stelle').fill('S. 3')
+    await page.keyboard.type('3')
     await expect
       .poll(read)
       .toContain('#quote(block: true, attribution: [@jones2019[S. 3]])[Ein Block.]')
 
     // Taking the last work out takes the empty source away with it.
-    await citeDialog(page)
-      .getByRole('button', { name: /^Entfernen/ })
-      .click()
+    await page.keyboard.press('Escape')
+    await expect(sourceChips(page)).toHaveText(['(Jones 2019, S. 3)'])
+    await sourceChips(page).click()
+    await removeButton(page).click()
     await expect.poll(read).toContain('#quote(block: true)[Ein Block.]')
   } finally {
     await app.close()
@@ -683,7 +681,8 @@ test('the Beleg button in a block quote cites into its source', async () => {
       .getByText('Ein Block.')
       .click({ position: { x: 8, y: 8 } })
     await page.locator('.toolbar').getByRole('button', { name: 'Beleg', exact: true }).click()
-    await page.locator('input.cm-cite-search').fill('smith')
+    await expect(card(page)).toBeVisible()
+    await page.keyboard.type('smith')
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('#quote(block: true, attribution: [@smith2020])[Ein Block.]')
   } finally {
@@ -803,14 +802,15 @@ test('a block quote offers a translation at its end, drawn under it with its nam
     const addSource = translation.locator('.cm-quote-source-add')
     await expect(addSource).toHaveText('+ Quelle hinzufügen')
     await addSource.click()
-    await expect(citeDialog(page)).toBeVisible()
-    await page.locator('input.cm-cite-search').fill('jones')
+    await expect(card(page)).toBeVisible()
+    await page.keyboard.type('jones')
     await page.keyboard.press('Enter')
     await expect
       .poll(read)
       .toContain(
         '#quote(block: true, attribution: [@jones2019])[Ich denke, also bin ich.] <translation>',
       )
+    await page.keyboard.press('Escape')
     await expect(translation.locator('.cm-quote-source .cm-cite')).toHaveText(['(Jones 2019)'])
   } finally {
     await app.close()

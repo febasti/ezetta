@@ -37,11 +37,16 @@ export function centered<T extends TooltipView>(
 export function keepTab(dom: HTMLElement): void {
   dom.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return
+    // The line of words and works has used it to go from one to the next.
+    if (event.defaultPrevented) return
     const stops = [
-      ...dom.querySelectorAll<HTMLElement>('input, select, textarea, button, [tabindex]'),
+      ...dom.querySelectorAll<HTMLElement>(
+        'input, select, textarea, button, [tabindex], [contenteditable="true"]',
+      ),
     ].filter(
       (element) =>
-        element.tabIndex >= 0 &&
+        // (An editor's text has no `tabIndex` to tell, and takes the focus all the same.)
+        (element.tabIndex >= 0 || element.isContentEditable) &&
         !(element as HTMLButtonElement).disabled &&
         element.getClientRects().length > 0,
     )

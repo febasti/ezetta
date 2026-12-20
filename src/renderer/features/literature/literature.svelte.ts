@@ -1,4 +1,5 @@
 import { summarizeLiterature } from '@core/bib/literature'
+import { countWorks } from '@core/bib/search'
 import type { SheetCitations } from '@core/bib/literature'
 import type { SheetNodeDto } from '@shared/project'
 import { ui } from '../../lib/ui.svelte'
@@ -33,6 +34,16 @@ class LiteratureStore {
   summary = $derived.by(() => {
     void bibliography.version // the bibliography was read again
     return summarizeLiterature(this.sheets, bibliography.lookup)
+  })
+
+  /** How often the project cites each work, whatever scope the list shows. */
+  uses = $derived.by((): ReadonlyMap<string, number> => {
+    const live = editor.liveCitations
+    return countWorks(
+      sheetsInScope('project').map((node) =>
+        live && node.path === editor.path ? live.works : node.citations,
+      ),
+    )
   })
 
   /** The keys the open sheet cites, for the dot in the list. */

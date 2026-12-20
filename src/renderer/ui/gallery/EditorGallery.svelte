@@ -48,6 +48,63 @@
     </p>
   </div>
 
+  <h2>A citation, composed under its line</h2>
+  <div class="writing">
+    <p>
+      Die Aufklärung ist älter als ihr Name <span class="cm-cite away"
+        >(vgl. Darnton 1982; Roche 1990)</span
+      >, und eine neue Stelle<span class="cm-cite-slot"></span>
+    </p>
+    <div class="cm-cite-card placed still" style:--tip="340px">
+      <div class="cm-cite-line">
+        vgl. <span class="cm-cite-work chosen"
+          ><span class="cm-cite-name">Darnton 1982,</span><span class="cm-cite-kind"
+            >S.<Icon name="chevron-down" size={9} /></span
+          ><span class="cm-cite-place">349, 352–353</span></span
+        ><span class="cm-cite-gap between"></span><span class="cm-cite-work"
+          ><span class="cm-cite-name">Roche 1990</span><span class="cm-cite-blank alone"
+          ></span></span
+        >
+      </div>
+      <div class="cm-cite-head">
+        <button type="button" class="k-button k-button-plain cm-cite-form"
+          >Als Beleg<Icon name="chevron-down" size={12} /></button
+        >
+      </div>
+      <div class="cm-cite-foot pointing" style:--tip="100px">
+        <span class="cm-cite-reference"
+          >Darnton, Robert, <i>The Literary Underground of the Old Regime</i>, Harvard University
+          Press</span
+        >
+        <button type="button" class="k-icon-button cm-cite-check" aria-label="Zu prüfen"
+          ><Icon name="flag" size={16} /></button
+        >
+        <button type="button" class="k-icon-button" aria-label="Werk entfernen"
+          ><Icon name="trash" size={16} /></button
+        >
+      </div>
+    </div>
+    <div class="cm-cite-card placed still">
+      <div class="cm-cite-line">siehe auch <span class="cm-cite-seek">roch</span></div>
+      <div class="cm-cite-head">
+        <button type="button" class="k-button k-button-plain cm-cite-form"
+          >Als Beleg<Icon name="chevron-down" size={12} /></button
+        >
+      </div>
+      <div class="cm-cite-results">
+        <div class="k-row active">
+          <span class="label"><mark>Roch</mark>e 1990</span>
+          <span class="detail">La culture des apparences</span>
+          <span class="side">3×</span>
+        </div>
+        <div class="k-row extra">
+          <span class="label">Beleg fehlt</span>
+          <span class="detail">Die Stelle merken, das Werk später wählen</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <h2>Dividers</h2>
   <div class="writing">
     <p>Ein Absatz vor dem Trenner.</p>
@@ -251,6 +308,10 @@
   }
   .writing p {
     margin: 0 0 var(--sp-12);
+  }
+  .cm-cite-card.still {
+    position: relative;
+    margin: var(--sp-12) 0 var(--sp-24);
   }
   .notes {
     display: flex;

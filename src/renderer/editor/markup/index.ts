@@ -3,6 +3,7 @@ import { Prec, StateField } from '@codemirror/state'
 import type { Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { atomicKeys } from '../atomicKeys'
+import { drawnField } from '../citeDrawn'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
 import { codeConfig, codeField } from '../codeState'
 import { activeCommentField, commentConfig, commentField, marginRoomField } from '../commentState'
@@ -68,6 +69,7 @@ const FIELDS: readonly StateField<unknown>[] = [
   citeField,
   missingField,
   activeCiteField,
+  drawnField,
   tableField,
   cellMarksField,
   refField,

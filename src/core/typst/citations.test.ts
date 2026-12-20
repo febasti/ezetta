@@ -24,6 +24,7 @@ import {
   setCheck,
   updateCitation,
   writeGroup,
+  firstInGroup,
   addToCitation,
   insertCitations,
 } from './citations'
@@ -607,6 +608,13 @@ describe('words before a citation, in a content block', () => {
       ['a', 'vgl.'],
       ['b', ''],
     ])
+  })
+
+  it('knows where the first citation stands in what it writes', () => {
+    expect(firstInGroup('@kant[S. 7] @weber')).toBe(0)
+    expect(firstInGroup('#[vgl. @kant[S. 7]]')).toBe(7)
+    expect(firstInGroup('#[siehe auch #cite(<kant>, form: "prose")]')).toBe(13)
+    expect(firstInGroup('#[@kant; anders @weber]')).toBe(2)
   })
 
   it('writes a group anew from its parts: a work put in, words and places changed', () => {

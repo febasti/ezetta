@@ -112,7 +112,10 @@ function tooltipFor(chip: GroupChip, config: CiteConfig): HTMLElement {
  * as if a space came before it.
  */
 export interface ChipFlags {
+  /** Its window is open over the text (in a cell). */
   active: boolean
+  /** It is being composed in the card under the line: faint, as the card has the words now. */
+  away?: boolean
   selected: boolean
   bracketBefore?: boolean
   bracketAfter?: boolean
@@ -147,6 +150,7 @@ export function chipElement(chip: GroupChip, config: CiteConfig, flags: ChipFlag
     (chip.inSentence ? ' prose' : '') +
     (chip.checks.length > 0 ? ' check' : '') +
     (flags.active ? ' active' : '') +
+    (flags.away ? ' away' : '') +
     (flags.selected ? ' selected' : '') +
     (flags.bracketBefore ? ' bracket-before' : '') +
     (flags.bracketAfter ? ' bracket-after' : '') +
@@ -156,13 +160,13 @@ export function chipElement(chip: GroupChip, config: CiteConfig, flags: ChipFlag
   el.setAttribute('role', 'button')
   el.setAttribute('aria-label', config.labels.aria(chip.text))
   // Not while its editor is open: the editor says it all.
-  attachChipTooltip(el, () => (el.classList.contains('active') ? null : tooltipFor(chip, config)))
+  attachChipTooltip(el, () => (flags.active || flags.away ? null : tooltipFor(chip, config)))
   return el
 }
 
 /**
  * Citations that print together are one chip: "Smith 2020; Jones 2019, S. 4". It only displays and
- * is atomic: a click opens the editor popover for all of them, and its source can only be edited
+ * is atomic: a click opens the citation editor for all of them, and its source can only be edited
  * with "Quelltext" on. A work that is not in the bibliography shows its key, marked. A small dot
  * marks a group with a work to check later, and a dashed outline one that prints nothing in the
  * text (`form: none`).
@@ -180,6 +184,7 @@ export class CiteWidget extends WidgetType {
     return (
       sameData(other.chip, this.chip) &&
       other.flags.active === this.flags.active &&
+      other.flags.away === this.flags.away &&
       other.flags.selected === this.flags.selected &&
       other.flags.bracketBefore === this.flags.bracketBefore &&
       other.flags.bracketAfter === this.flags.bracketAfter &&
@@ -207,7 +212,7 @@ export class NeededWidget extends WidgetType {
   constructor(
     private readonly marker: MissingCitation,
     private readonly config: CiteConfig,
-    private readonly active: boolean,
+    private readonly state: 'active' | 'away' | null,
     private readonly selected: boolean,
   ) {
     super()
@@ -215,7 +220,7 @@ export class NeededWidget extends WidgetType {
 
   override eq(other: NeededWidget): boolean {
     return (
-      other.active === this.active &&
+      other.state === this.state &&
       other.selected === this.selected &&
       other.config.labels === this.config.labels
     )
@@ -225,7 +230,7 @@ export class NeededWidget extends WidgetType {
     const text = this.config.labels.needed
     const chip = document.createElement('span')
     chip.className =
-      'cm-cite-needed' + (this.active ? ' active' : '') + (this.selected ? ' selected' : '')
+      'cm-cite-needed' + (this.state ? ` ${this.state}` : '') + (this.selected ? ' selected' : '')
     chip.textContent = text
     chip.setAttribute('role', 'button')
     chip.setAttribute('aria-label', text)

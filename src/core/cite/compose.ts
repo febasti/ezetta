@@ -1,5 +1,4 @@
-import { kindWord, LOCATOR_KINDS, readSupplement, wordsAfter } from './locator'
-import type { LocatorKind } from './locator'
+import { readSupplement, wordsAfter } from './locator'
 import { balanced } from '../typst/args'
 
 /**
@@ -57,32 +56,6 @@ export function worksFromGaps(gaps: readonly string[]): ComposedWork[] {
 }
 
 /**
- * What of a typed text searches for a work, and what stays words before it.
- *
- * - After an `@`, everything is the search, however many words: `vgl. @kant kritik`.
- * - Without one, the search is the last words that find a work: in `vgl. kant` it is "kant", and
- *   "vgl." stays; in `weitere Belege bei` nothing finds a work, and all of it stays words.
- *
- * `finds` tells whether a search finds any work. Null when nothing searches.
- */
-export function searchIn(
-  text: string,
-  finds: (query: string) => boolean,
-): { query: string; lead: string } | null {
-  const at = text.lastIndexOf('@')
-  if (at >= 0) return { query: text.slice(at + 1).trim(), lead: text.slice(0, at) }
-  // Only the words of this work: what stands before a semicolon belongs to the work before.
-  const start = text.lastIndexOf(';') + 1
-  const words = [...text.slice(start).matchAll(/\S+/g)]
-  for (const word of words) {
-    const from = start + word.index
-    const query = text.slice(from).trim()
-    if (finds(query)) return { query, lead: text.slice(0, from) }
-  }
-  return null
-}
-
-/**
  * The place of a citation as its chip shows it: with the word of its kind, as written ("S. 7").
  * Here and below, `whole` is for a passage (a work cited by a short form): all the brackets hold
  * is its place, as it is written, with no kind and no words after it.
@@ -92,38 +65,6 @@ export function placeText(supplement: string | null, whole = false): string {
   const located = readSupplement(supplement ?? '')
   if (located.locator === null) return ''
   return located.word ? `${located.word} ${located.locator}` : located.locator
-}
-
-/**
- * The place of a citation in its parts, as the chip shows them: the kind, the kind's word as it is
- * written (empty for a bare number, which is a page), and the place itself. The place is empty
- * when the brackets name none.
- */
-export function placeParts(
-  supplement: string | null,
-  whole = false,
-): {
-  kind: LocatorKind
-  word: string
-  place: string
-} {
-  if (whole) return { kind: 'page', word: '', place: (supplement ?? '').trim() }
-  const located = readSupplement(supplement ?? '')
-  const kind = LOCATOR_KINDS.find((k) => k === located.label) ?? 'page'
-  return { kind, word: located.word ?? '', place: located.locator ?? '' }
-}
-
-/**
- * A place typed under a kind, as the brackets hold it: with the kind's word before it. A place
- * without a word (a bare number) gets the page's word when it is no number, so that it is still
- * read as a place and not as words after the work.
- */
-export function placeUnder(word: string, place: string, language: string, whole = false): string {
-  const text = place.trim()
-  if (text === '' || whole) return text
-  const lead =
-    word !== '' || readSupplement(text).locator === text ? word : kindWord('page', language)
-  return lead === '' ? text : `${lead} ${text}`
 }
 
 /** The words after the place, from what the brackets hold. */
@@ -138,10 +79,17 @@ export const afterText = (supplement: string | null, whole = false): string =>
 const closedWords = (words: string): string =>
   balanced(words) ? words : words.replace(/\\?[[\]]/g, (found) => `\\${found.slice(-1)}`)
 
+/** Such words as they were typed: a bracket that had to be escaped is shown as the bracket it is. */
+export function asTyped(written: string): string {
+  const plain = written.replace(/\\([[\]])/g, '$1')
+  return balanced(plain) ? written : plain
+}
+
 /** What the brackets hold, from the place as it is typed and the words after it; null for nothing. */
 export function composeSupplement(place: string, after: string): string | null {
-  const [p, a] = [place.trim(), closedWords(after.trim())]
-  if (p === '') return a === '' ? null : a
+  const [p, a] = [closedWords(place.trim()), closedWords(after.trim())]
+  // Without a place there is nothing for a comma to part the words from.
+  if (p === '') return a.replace(/^[,;]\s*/, '') || null
   if (a === '') return p
   return /^[(,;]/.test(a) ? `${p}${a.startsWith('(') ? ' ' : ''}${a}` : `${p}, ${a}`
 }

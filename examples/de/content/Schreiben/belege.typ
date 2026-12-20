@@ -6,9 +6,9 @@ Einen Beleg setzt du mit der Taste „Beleg“ in der Leiste oder indem du \@ ti
 
 == Formen eines Belegs <sec-formen>
 
-Ein Beleg hat fünf Formen. Er steht in Klammern, wie bei Kuhn und Eco @kuhn1962 @eco1977, oder als Teil des Satzes: #cite(<kuhn1962>, form: "prose") beschreibt Revolutionen in der Wissenschaft. Nur das Jahr (#cite(<eco1977>, form: "year")) oder nur den Autor (#cite(<eco1977>, form: "author")) kannst du ebenso drucken lassen. Die fünfte Form druckt nichts, führt das Werk aber im Literaturverzeichnis auf. Mehrere Belege hintereinander werden zu einer Gruppe, die ein Beleg-Fenster bearbeitet.
+Ein Beleg hat fünf Formen. Er steht in Klammern, wie bei Kuhn und Eco @kuhn1962 @eco1977, oder als Teil des Satzes: #cite(<kuhn1962>, form: "prose") beschreibt Revolutionen in der Wissenschaft. Nur das Jahr (#cite(<eco1977>, form: "year")) oder nur den Autor (#cite(<eco1977>, form: "author")) kannst du ebenso drucken lassen. Die fünfte Form druckt nichts, führt das Werk aber im Literaturverzeichnis auf. Die Form wählst du am Ende der Zeile, in der du den Beleg schreibst; sie gilt für den ganzen Beleg.
 
-Im Feld des Beleg-Fensters schreibst du den Beleg so, wie er gelesen wird: Worte davor und danach als Text, die Werke als Marken, und in jeder Marke die Stelle. Die Worte stehen dann mit in der Klammer #[vgl. @kuhn1962[Kap. 2]; anders @eco1977]. Eine Stelle muss keine Seite sein: Das Wort vor der Zahl wählst du aus einer Liste, etwa Kapitel, Vers oder Zeile, und der Zitierstil setzt es. Den Stil wählst du unter „Dokument“, auch aus einer eigenen CSL-Datei.
+Ein Klick auf einen Beleg öffnet ihn unter seiner Zeile, und der Text macht Platz. Dort schreibst du ihn in einer Zeile, so wie er gelesen wird: Worte sind Text, Werke sind Marken, und in jeder Marke ist ein Feld für die Stelle. Was du tippst, sucht nach einem Werk; erst wenn du eines mit der Eingabetaste wählst, wird aus dem Text eine Marke. Jeder Zwischenraum ist anklickbar, also kommt auch zwischen zwei Werke noch ein Wort oder ein Werk. Die Worte stehen dann mit in der Klammer #[vgl. @kuhn1962[Kap. 2]; anders @eco1977]. Eine Stelle muss keine Seite sein: Das Wort vor der Zahl wählst du aus einer Liste, etwa Kapitel, Vers oder Zeile, und der Zitierstil setzt es. Den Stil wählst du unter „Dokument“, auch aus einer eigenen CSL-Datei.
 
 == Stellen <sec-stellen>
 

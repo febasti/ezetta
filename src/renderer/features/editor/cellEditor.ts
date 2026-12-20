@@ -2,7 +2,13 @@ import { defaultKeymap, redo, undo } from '@codemirror/commands'
 import { Annotation, EditorState, Prec } from '@codemirror/state'
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
 import type { KeyBinding } from '@codemirror/view'
-import { activeCiteField, citeConfig, citeField, missingField } from '../../editor/citeState'
+import {
+  activeCiteField,
+  citeConfig,
+  citeField,
+  citePlace,
+  missingField,
+} from '../../editor/citeState'
 import { codeConfig, codeField } from '../../editor/codeState'
 import { mathConfig, mathField } from '../../editor/mathState'
 import { quoteConfig, quoteField } from '../../editor/quoteState'
@@ -107,6 +113,8 @@ export function mountCellEditor(
         activeCiteField,
         citeConfig.of({ ...view.state.facet(citeConfig), onOpen: undefined }),
         ...(labels ? [citeLabelsFacet.of(labels)] : []),
+        // A cell has no room to make under its line: the card opens over the table.
+        citePlace.of('window'),
         citeEditor,
         noteCompletion,
         // Formulas are drawn and have their window, as in the text.

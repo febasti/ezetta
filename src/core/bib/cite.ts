@@ -1,3 +1,4 @@
+import { asTyped } from '../cite/compose'
 import { passageText } from '../cite/passage'
 import type { BibEntry } from './bibtex'
 
@@ -64,7 +65,7 @@ export function chipText(
     )
   const author = authorText(entry, options.language)
   const year = yearText(entry, options.language)
-  const supplement = options.supplement?.trim()
+  const supplement = asTyped(options.supplement?.trim() ?? '')
   const tail = supplement ? `, ${supplement}` : ''
   switch (options.form) {
     case 'prose':

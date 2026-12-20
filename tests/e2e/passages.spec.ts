@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createSandbox, launchAt } from './helpers'
+import { expectLine, formButton, kind, names, results, works } from './citeCard'
 import type { Sandbox } from './helpers'
 
 /**
  * Passages: a work that has a short form in the literature file is cited by it. The chip says what
- * the PDF prints ("Hdt. 1,5"), and the citation window takes all of the brackets as the place.
+ * the PDF prints ("Hdt. 1,5"), and the card of the citation takes all of the brackets as the place.
  */
 
 const SHEET = 'content/methoden/design.typ'
@@ -49,14 +50,6 @@ test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
 const read = () => readFile(join(sandbox.projectDir, SHEET), 'utf8')
 const chips = (page: Page) => page.locator('.cm-content .cm-cite')
-const dialog = (page: Page) => page.getByRole('dialog', { name: 'Beleg bearbeiten' })
-const tokens = (page: Page) => dialog(page).locator('.cm-cite-token')
-const works = (page: Page) => dialog(page).locator('.cm-cite-token-text')
-const search = (page: Page) => dialog(page).locator('input.cm-cite-search')
-const place = (page: Page, index = 0) => tokens(page).nth(index).getByLabel('Seite oder Stelle')
-const kind = (page: Page, index = 0) => tokens(page).nth(index).locator('.cm-cite-sub-kind')
-const form = (page: Page) => dialog(page).getByRole('combobox', { name: /Darstellung/ })
-const results = (page: Page) => dialog(page).getByRole('listbox').getByRole('option')
 
 test('a passage’s chip says what the PDF prints: the short form and the place', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
@@ -72,33 +65,36 @@ test('a passage’s chip says what the PDF prints: the short form and the place'
   }
 })
 
-test('the citation window takes all a passage’s brackets hold as its place, with no kind', async () => {
+test('the card takes all a passage’s brackets hold as its place, with no kind', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
   try {
     await chips(page).first().click()
-    await expect(works(page)).toHaveText(['Hdt.'])
-    await expect(place(page)).toHaveValue('1,5')
-    // No kind of place to choose, also while the place is worked on.
-    await place(page).focus()
-    await expect(kind(page)).toBeHidden()
-    // A place that is no number stays as it is typed: an ordinary citation would get "S." before it.
-    await place(page).fill('A 51/B 75, dort mehr')
+    await expectLine(page, '[Hdt. 1,5]')
+    // No kind of place to choose, also while the place is worked on. A place that is no number
+    // stays as it is typed: an ordinary citation would get "S." before it.
+    const place = works(page).first().locator('.cm-cite-place')
+    const { width, height } = (await place.boundingBox())!
+    await place.click({ position: { x: width - 1, y: height / 2 } })
+    for (let n = 0; n < 3; n += 1) await page.keyboard.press('Backspace')
+    await page.keyboard.type('A 51/B 75, dort mehr')
+    await expect(kind(page)).toHaveCount(0)
+    await expectLine(page, '[Hdt. A 51/B 75, dort mehr]')
     await expect.poll(read).toContain('Wie @hdt[A 51/B 75, dort mehr] zeigt')
-    await expect(chips(page).first()).toHaveText('(Hdt. A 51/B 75, dort mehr)')
-    await search(page).focus()
-    await expect(place(page)).toHaveValue('A 51/B 75, dort mehr')
     // A passage has no author and no year to name alone.
-    await expect(form(page).locator('option[value="prose"]')).not.toHaveAttribute('hidden', /.*/)
-    await expect(form(page).locator('option[value="year"]')).toHaveAttribute('hidden', /.*/)
-    await expect(form(page).locator('option[value="author"]')).toHaveAttribute('hidden', /.*/)
-
-    // An ordinary work beside it keeps its kind of place.
+    await formButton(page).click()
+    const forms = page.getByRole('menu').getByRole('menuitem')
+    await expect(forms).toHaveText([/Als Beleg/, /Im Satz/, /Nur in der Bibliografie/])
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(chips(page).first()).toHaveText('(Hdt. A 51/B 75, dort mehr)')
+
+    // An ordinary work beside it keeps its kind of place, and all five forms.
     await chips(page).nth(1).click()
-    await expect(works(page)).toHaveText(['Smith 2020'])
-    await place(page).focus()
-    await expect(kind(page)).toBeVisible()
-    await expect(form(page).locator('option[value="year"]')).not.toHaveAttribute('hidden', /.*/)
+    await expectLine(page, '[Smith 2020, S. 14]')
+    await expect(kind(page)).toHaveText('S.')
+    await formButton(page).click()
+    await expect(forms).toHaveCount(5)
   } finally {
     await app.close()
   }
@@ -108,11 +104,12 @@ test('a work is found by its short form', async () => {
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
   try {
     await chips(page).nth(1).click()
-    await search(page).pressSequentially('lut')
+    await page.keyboard.press('End')
+    await page.keyboard.type('lut')
     await expect(results(page)).toHaveCount(1)
     await expect(results(page).first()).toContainText('Die Bibel')
     await page.keyboard.press('Enter')
-    await expect(works(page)).toHaveText(['Smith 2020', '(LUT)'])
+    await expect(names(page)).toHaveText([/Smith 2020/, /\(LUT\)/])
     await expect.poll(read).toContain('@smith2020[S. 14] @bibel')
   } finally {
     await app.close()

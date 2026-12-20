@@ -1,4 +1,5 @@
 import { Decoration } from '@codemirror/view'
+import { groupExtent } from '@core/typst/citations'
 import { originalOf, translatable } from '@core/typst/quotes'
 import type { Quote } from '@core/typst/quotes'
 import type { SyntaxNode } from '@lezer/common'
@@ -263,14 +264,21 @@ export class QuoteMarkup {
       for (const group of chips.groups) {
         if (group[0]!.attributionOf !== quote.from) continue
         const from = group[0]!.from
-        text(from)
-        parts.push({
-          kind: 'chip',
-          chip: groupChipFor(group, chips.settings),
-          from,
-          active: chips.activeFrom === from,
-        })
-        pos = group[group.length - 1]!.end
+        // With the block around it: its words are the chip's.
+        const extent = groupExtent(group)
+        text(extent.from)
+        const open = chips.activeFrom === from
+        const drawn = open ? chips.drawn : null
+        if (drawn?.kind === 'slot') parts.push({ kind: 'slot' })
+        else
+          parts.push({
+            kind: 'chip',
+            chip: drawn?.kind === 'chip' ? drawn.chip : groupChipFor(group, chips.settings),
+            from,
+            active: open && !drawn,
+            away: drawn !== null,
+          })
+        pos = Math.max(extent.to, group[group.length - 1]!.end)
       }
       text(source.innerTo)
       b.ranges.push(

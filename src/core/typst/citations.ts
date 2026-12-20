@@ -642,6 +642,15 @@ export function writeGroup(
   return insert === doc.slice(extent.from, extent.to) ? null : { ...extent, insert }
 }
 
+/**
+ * Where the first citation stands in a group as `writeGroup` writes it: behind the words of its
+ * block, in which no sign of a citation can stand.
+ */
+export const firstInGroup = (written: string): number => {
+  const at = written.slice(2).search(/@|#cite\(/)
+  return written.startsWith('#[') && at >= 0 ? at + 2 : 0
+}
+
 /** The group a citation belongs to (possibly just itself). */
 export function groupOf(
   citations: readonly Citation[],

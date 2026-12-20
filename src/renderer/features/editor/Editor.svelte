@@ -67,6 +67,8 @@
   import { search } from './search.svelte'
   import { unifyCitationGroups } from './citeGroups'
   import { citeEditor, citeLabelsFacet } from './citeEditor'
+  import { recentWorks } from '@core/bib/search'
+  import { literature } from '../literature/literature.svelte'
   import { crossRefSettings } from './crossRefs'
   import { headingNumbering } from '../export/numbering.svelte'
   import { refEditor, refLabelsFacet } from './refEditor'
@@ -176,17 +178,23 @@
       }),
       citeLabelsFacet.of({
         editor: i18n.t('cite.editor'),
-        search: i18n.t('cite.pickerPlaceholder'),
-        searchMore: i18n.t('cite.searchMore'),
-        searchReplace: i18n.t('cite.searchReplace'),
+        line: i18n.t('cite.line'),
+        first: i18n.t('cite.first'),
+        other: i18n.t('cite.other'),
+        hintFirst: i18n.t('cite.hintFirst'),
+        hintMore: i18n.t('cite.hintMore'),
         notFound: i18n.t('cite.notFound'),
-        missingRow: i18n.t('cite.pickerMissing'),
-        missingRowDetail: i18n.t('cite.pickerMissingDetail'),
-        resultsEmpty: i18n.t('cite.pickerEmpty'),
-        resultsNone: i18n.t('cite.pickerNone'),
-        supplement: i18n.t('cite.supplement'),
-        supplementPlaceholder: i18n.t('cite.supplementPlaceholder'),
-        supplementInvalid: i18n.t('cite.supplementInvalid'),
+        recent: i18n.t('cite.recent'),
+        resultsEmpty: i18n.t('cite.resultsEmpty'),
+        resultsNone: (query) => i18n.t('cite.resultsNone', { query }),
+        here: i18n.t('cite.here'),
+        instead: (work) => i18n.t('cite.instead', { work }),
+        count: (count) => i18n.t('cite.count', { count }),
+        missingRow: i18n.t('cite.needed'),
+        missingRowDetail: i18n.t('cite.neededDetail'),
+        unmarkRow: i18n.t('cite.unmark'),
+        unmarkRowDetail: i18n.t('cite.unmarkDetail'),
+        place: i18n.t('cite.supplement'),
         kind: i18n.t('cite.kind'),
         kinds: {
           page: i18n.t('cite.kind.page'),
@@ -207,9 +215,7 @@
           opus: i18n.t('cite.kind.opus'),
           'sub-verbo': i18n.t('cite.kind.sub-verbo'),
         },
-        words: i18n.t('cite.words'),
         form: i18n.t('cite.form'),
-        formGroup: (count) => i18n.t('cite.formGroup', { count }),
         forms: {
           normal: i18n.t('cite.form.normal'),
           prose: i18n.t('cite.form.prose'),
@@ -220,10 +226,8 @@
         check: i18n.t('cite.check'),
         checkNote: i18n.t('cite.checkNoteLabel'),
         checkNotePlaceholder: i18n.t('cite.checkNotePlaceholder'),
-        removeChip: i18n.t('cite.removeChip'),
-        hintSelect: i18n.t('cite.hintSelect'),
-        needed: i18n.t('cite.needed'),
-        problems: (count) => i18n.t('cite.pickerProblems', { count }),
+        remove: i18n.t('cite.remove'),
+        problems: (count) => i18n.t('cite.problems', { count }),
       }),
       tableLabelsFacet.of({
         toolbar: i18n.t('table.toolbar'),
@@ -322,6 +326,9 @@
       all: () => bibliography.entries,
       language: project.snapshot?.language ?? 'de',
       problems: () => bibliography.problemTexts(),
+      recent: () =>
+        recentWorks(editor.liveCitations?.works ?? [], editor.view?.state.selection.main.head ?? 0),
+      count: (key) => literature.uses.get(key) ?? 0,
       labels: citeLabels(),
     })
   }

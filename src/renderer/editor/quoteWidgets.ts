@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view'
 import { fitsIn } from '@core/typst/fits'
 import { pairAsQuote } from '@core/typst/quoteTyping'
 import { addTranslation, quoteToBlock, setAttribution } from '@core/typst/quotes'
+import { SlotWidget } from './citeDrawn'
 import { chipElement } from './citeWidget'
 import type { GroupChip } from './citeWidget'
 import { citeField, openCite, openNewCite } from './citeState'
@@ -144,7 +145,11 @@ export class QuoteHint extends WidgetType {
 
 /** What the source line of a block quote shows: the words in it, and the works as chips. */
 export type SourcePart =
-  { kind: 'text'; text: string } | { kind: 'chip'; chip: GroupChip; from: number; active: boolean }
+  | { kind: 'text'; text: string }
+  /** `away`: it is being composed in the card under the line. */
+  | { kind: 'chip'; chip: GroupChip; from: number; active: boolean; away: boolean }
+  /** The place of a source that is being composed for the first time. */
+  | { kind: 'slot' }
 
 /**
  * The source of a block quote, drawn at the end of its text: its citations as chips, as everywhere,
@@ -174,7 +179,15 @@ export class QuoteSource extends WidgetType {
         source.append(text)
         continue
       }
-      const chip = chipElement(part.chip, this.config, { active: part.active, selected: false })
+      if (part.kind === 'slot') {
+        source.append(new SlotWidget().toDOM())
+        continue
+      }
+      const chip = chipElement(part.chip, this.config, {
+        active: part.active,
+        away: part.away,
+        selected: false,
+      })
       chip.addEventListener('mousedown', (event) => event.preventDefault())
       chip.addEventListener('click', () => openCite(view, part.from))
       source.append(chip)

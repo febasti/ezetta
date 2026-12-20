@@ -6,9 +6,9 @@ You place a citation with the button "Citation" in the bar or by typing \@ and s
 
 == Forms of a citation <sec-forms>
 
-A citation has five forms. It stands in parentheses, as with Kuhn and Eco @kuhn1962 @eco1977, or as part of the sentence: #cite(<kuhn1962>, form: "prose") describes revolutions in science. You can print only the year (#cite(<eco1977>, form: "year")) or only the author (#cite(<eco1977>, form: "author")) just the same. The fifth form prints nothing but lists the work in the bibliography. Several citations in a row become a group, which one window edits.
+A citation has five forms. It stands in parentheses, as with Kuhn and Eco @kuhn1962 @eco1977, or as part of the sentence: #cite(<kuhn1962>, form: "prose") describes revolutions in science. You can print only the year (#cite(<eco1977>, form: "year")) or only the author (#cite(<eco1977>, form: "author")) just the same. The fifth form prints nothing but lists the work in the bibliography. You choose the form at the end of the line you write the citation in; it holds for the whole citation.
 
-In the field of the citation window you write the citation the way it is read: words before and after as text, the works as marks, and in each mark the place. The words then stand inside the parentheses #[cf. @kuhn1962[ch. 2]; but see @eco1977]. A place need not be a page: you choose the word before the number from a list, such as chapter, verse or line, and the citation style sets it. You choose the style under "Document", from a CSL file of your own too.
+A click on a citation opens it under its line, and the text makes room. There you write it in one line, the way it is read: words are text, works are marks, and each mark has a blank for the place. What you type looks for a work; only when you take one with Enter does the text become a mark. Every space can be clicked, so a word or a work can still go between two works. The words then stand inside the parentheses #[cf. @kuhn1962[ch. 2]; but see @eco1977]. A place need not be a page: you choose the word before the number from a list, such as chapter, verse or line, and the citation style sets it. You choose the style under "Document", from a CSL file of your own too.
 
 == Passages <sec-passages>
 

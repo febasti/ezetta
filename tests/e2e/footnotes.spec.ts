@@ -786,8 +786,9 @@ test('the citation editor opens from a note, by the tool and by a chip, and the 
     await page.locator('.toolbar').getByRole('button', { name: 'Beleg', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Beleg bearbeiten' })
     await expect(dialog).toBeVisible()
-    await expect(page.locator('.cm-note-edit .cm-cite-editor')).toHaveCount(1)
-    await dialog.locator('input.cm-cite-search').fill('smith')
+    // It lies in the note, under its line.
+    await expect(page.locator('.cm-note-edit .cm-cite-card')).toHaveCount(1)
+    await page.keyboard.type('smith')
     await dialog.getByRole('listbox').getByRole('option', { name: /Smith/ }).click()
     await expect.poll(() => read()).toContain('#footnote[Siehe hier @smith2020')
     // A chip in the open note opens the editor for it.

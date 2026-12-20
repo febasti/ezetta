@@ -1177,23 +1177,22 @@ test('the tools of the toolbar work in the cell that is being typed in, not at t
   }
 })
 
-test('a citation in a cell is a chip while the cell is typed in, with its own window', async () => {
+test('a citation in a cell is a chip while the cell is typed in, with its own card', async () => {
   const { app, page } = await openWithLibrary()
   try {
     const cite = page.getByRole('dialog', { name: 'Beleg bearbeiten' })
     await cell(page, 2, 0).click()
     await page.keyboard.press('End')
     await page.locator('.toolbar').getByRole('button', { name: 'Beleg' }).click()
-    await cite.locator('input.cm-cite-search').fill('smith')
-    // A fixed first row for a place that still needs a citation, then the work.
+    await expect(cite).toHaveClass(/window/)
+    await page.keyboard.type('smith')
+    // The work, and the fixed row for a place that still needs a citation.
     await expect(cite.getByRole('listbox').getByRole('option')).toHaveCount(2)
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('    [B @smith2020], [18], [60 %],')
-    // The window goes on with the citation, as in the text: its work is a chip in the field, and
-    // a page reference is written from it.
-    await expect(cite.locator('.cm-cite-token')).toHaveCount(1)
-    await expect(field(page, 2, 0).locator('.cm-cite')).toHaveText(/Smith 2020/)
-    await cite.getByRole('textbox', { name: /Seite/ }).fill('S. 4')
+    // The card goes on with the citation, as in the text: the caret is in the place of its work.
+    await expect(cite.locator('.cm-cite-work')).toHaveCount(1)
+    await page.keyboard.type('4')
     await expect.poll(read).toContain('    [B @smith2020[S. 4]], [18], [60 %],')
     await page.keyboard.press('Escape')
     await expect(cite).toHaveCount(0)
@@ -1201,12 +1200,12 @@ test('a citation in a cell is a chip while the cell is typed in, with its own wi
     await expect(field(page, 2, 0)).toBeFocused()
     await expect(field(page, 2, 0)).toHaveText(/^B\s*\(?Smith 2020, S\. 4\)?$/)
 
-    // Out of the cell a press on the chip opens its window again, in the cell.
+    // Out of the cell a press on the chip opens its card again, in the cell.
     await page.keyboard.press('Escape')
     await expect(field(page, 2, 0)).toHaveCount(0)
     await cell(page, 2, 0).locator('.cm-cite').click()
     await expect(cite).toBeVisible()
-    await expect(cite.locator('.cm-cite-token')).toHaveCount(1)
+    await expect(cite.locator('.cm-cite-work')).toHaveCount(1)
     await page.keyboard.press('Escape')
 
     // `@` offers the works in a cell, as in the text.
@@ -1393,7 +1392,7 @@ test('a formula is put in a cell from the toolbar, drawn there, and opened again
     await expect(field(page, 1, 0).locator('.cm-math-widget')).toHaveAttribute('aria-label', /a\^2/)
     await expect(field(page, 1, 0)).not.toContainText('$')
 
-    // Out of the cell a press on the formula opens its window again, in the cell.
+    // Out of the cell a press on the formula opens its card again, in the cell.
     await page.keyboard.press('Escape')
     await expect(field(page, 1, 0)).toHaveCount(0)
     await cell(page, 1, 0).locator('.cm-math-widget').click()
