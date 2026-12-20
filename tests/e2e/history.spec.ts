@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import git from 'isomorphic-git'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { createSandbox, launch, launchAt, MOD, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
@@ -24,6 +24,18 @@ test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 const read = () => readFile(join(sandbox.projectDir, SHEET), 'utf8').catch(() => '')
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Versionen' })
 const versions = (page: Page) => dialog(page).locator('.version')
+/** The rows of the list that can be pressed: the present state, a version, a sheet. */
+const now = (page: Page) => dialog(page).getByRole('button', { name: /^Jetzt/ })
+const pick = (row: Locator) => row.locator('[data-row]').click()
+const backups = (page: Page) => dialog(page).locator('.backup')
+const restoreSheet = (page: Page) =>
+  dialog(page).getByRole('button', { name: 'Dieses Blatt zurückholen' })
+async function saveAs(page: Page, name: string) {
+  await now(page).click()
+  await dialog(page).getByLabel('Name der Version').fill(name)
+  await dialog(page).getByRole('button', { name: 'Version speichern' }).click()
+  await expect(versions(page).first()).toContainText(name)
+}
 
 async function open() {
   return launchAt(sandbox, 'methoden/design.typ')
@@ -55,10 +67,13 @@ test('versions are on by default: a first version is taken soon after the projec
       .poll(() => existsSync(join(sandbox.projectDir, '.ezetta', 'history.git')))
       .toBe(true)
     await openDialog(page)
-    await expect(dialog(page).getByLabel('Automatisch Versionen speichern')).toBeChecked()
     await expect(versions(page)).toHaveCount(1)
-    await expect(versions(page).first()).toContainText('Automatisch gespeichert')
-    // Nothing has changed since: every sheet is the same as now.
+    await expect(versions(page).first()).toContainText('Erste Version')
+    // Nothing has changed since, so the dialog shows the present state: a name for it, and whether
+    // versions are taken.
+    await expect(now(page)).toHaveAttribute('aria-current', 'true')
+    await expect(dialog(page).getByLabel('Automatisch Versionen speichern')).toBeChecked()
+    await pick(versions(page).first())
     await expect(dialog(page).getByText('genauso wie jetzt')).toBeVisible()
   } finally {
     await app.close()
@@ -71,12 +86,7 @@ test('a named version, a change, and a restore that can itself be undone', async
     await firstVersion(page)
     // Name the project as it is now.
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Version speichern …' }).click()
-    await dialog(page)
-      .getByLabel(/Name der Version/)
-      .fill('Erster Entwurf')
-    await dialog(page).getByRole('button', { name: 'Speichern' }).click()
-    await expect(versions(page).first()).toContainText('Erster Entwurf')
+    await saveAs(page, 'Erster Entwurf')
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)
 
@@ -85,12 +95,7 @@ test('a named version, a change, and a restore that can itself be undone', async
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type('Ein ganz neuer Satz.')
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Version speichern …' }).click()
-    await dialog(page)
-      .getByLabel(/Name der Version/)
-      .fill('Zweiter Entwurf')
-    await dialog(page).getByRole('button', { name: 'Speichern' }).click()
-    await expect(versions(page).first()).toContainText('Zweiter Entwurf')
+    await saveAs(page, 'Zweiter Entwurf')
     expect(await read()).toContain('Ein ganz neuer Satz.')
 
     // More text that is in no version yet.
@@ -101,11 +106,11 @@ test('a named version, a change, and a restore that can itself be undone', async
     await openDialog(page)
 
     // The first named version: the sheet as it was, compared with now.
-    await versions(page).filter({ hasText: 'Erster Entwurf' }).click()
-    await dialog(page).locator('.file').first().click()
+    await pick(versions(page).filter({ hasText: 'Erster Entwurf' }))
+    await pick(dialog(page).locator('.file').first())
     await expect(dialog(page).locator('.text .lost')).toContainText('Ein ganz neuer Satz.')
-    await expect(dialog(page).getByText(/entfernt 8 Wörter/)).toBeVisible()
-    await dialog(page).getByRole('button', { name: 'Diese Fassung wiederherstellen' }).click()
+    await expect(dialog(page).getByText('8 Wörter werden entfernt')).toBeVisible()
+    await restoreSheet(page).click()
     await expect.poll(read).toBe(START)
     // The state before the restore is kept as a version (a "Vor einer Wiederherstellung" one, or an
     // automatic one that was taken just before), so the restore can be undone.
@@ -113,10 +118,10 @@ test('a named version, a change, and a restore that can itself be undone', async
     await expect(page.locator('.cm-content')).not.toContainText('Ein ganz neuer Satz.')
 
     await openDialog(page)
-    await versions(page).first().click()
-    await dialog(page).locator('.file').first().click()
+    await pick(versions(page).first())
+    await pick(dialog(page).locator('.file').first())
     await expect(dialog(page).locator('.text .back')).toContainText('Und noch ein Satz.')
-    await dialog(page).getByRole('button', { name: 'Diese Fassung wiederherstellen' }).click()
+    await restoreSheet(page).click()
     await expect.poll(read).toContain('Und noch ein Satz.')
   } finally {
     await app.close()
@@ -134,8 +139,8 @@ test('a sheet is compared as the editor shows it: citations as their chips, a no
     )
     await expect(page.locator('.cm-content')).toContainText('Siehe')
     await openDialog(page)
-    await versions(page).first().click()
-    await dialog(page).locator('.file').first().click()
+    await pick(versions(page).first())
+    await pick(dialog(page).locator('.file').first())
     const text = dialog(page).locator('.text')
     await expect(text.locator('.lost')).toContainText(
       'Siehe dazu (smith2020, S. 3). [Fußnote: Eine Notiz.]',
@@ -150,7 +155,7 @@ test('a sheet is compared as the editor shows it: citations as their chips, a no
   }
 })
 
-test('versions of several days: the newest day open, an earlier one closed but for its named versions', async () => {
+test('versions of several days: a day that is closed still shows its named versions', async () => {
   // Three versions from three days ago, one of them named, as the app writes them.
   const dir = sandbox.projectDir
   const gitdir = join(dir, '.ezetta', 'history.git')
@@ -193,19 +198,73 @@ test('versions of several days: the newest day open, an earlier one closed but f
     await expect(days).toHaveCount(2)
     await expect(days.first()).toContainText('Heute')
     await expect(days.first()).toHaveAttribute('aria-expanded', 'true')
-    await expect(days.nth(1)).toContainText('3 Versionen')
+    await expect(days.nth(1)).toHaveAttribute('aria-expanded', 'true')
+    await expect(versions(page)).toHaveCount(4)
+    await days.nth(1).click()
     await expect(days.nth(1)).toHaveAttribute('aria-expanded', 'false')
-    // Closed, the earlier day still shows its named version.
+    await expect(days.nth(1).getByLabel('3 Versionen')).toBeVisible()
+    // Closed, the earlier day still shows its named version (and the chosen one, if it is there).
+    await now(page).click()
     await expect(versions(page)).toHaveCount(2)
     await expect(versions(page).nth(1)).toContainText('Erste Fassung')
     await days.nth(1).click()
     await expect(days.nth(1)).toHaveAttribute('aria-expanded', 'true')
     await expect(versions(page)).toHaveCount(4)
     // A closed day keeps showing the chosen version: today's is hidden only once another is chosen.
-    await versions(page).nth(1).click()
+    await pick(versions(page).nth(1))
     await days.first().click()
     await expect(days.first()).toHaveAttribute('aria-expanded', 'false')
     await expect(versions(page)).toHaveCount(3)
+  } finally {
+    await app.close()
+  }
+})
+
+test('each version says what it changed, and the dialog opens on the newest that is not the same as now', async () => {
+  const { app, page } = await open()
+  try {
+    await firstVersion(page)
+    const save = (name: string) =>
+      page.evaluate(async (name) => void (await window.api.history.save({ name })), name)
+    const other = join(sandbox.projectDir, 'content', 'methoden', 'neu.typ')
+    const paragraphs = Array.from({ length: 6 }, (_, n) => `Absatz Nummer ${n + 1} bleibt.`)
+    await writeFile(join(sandbox.projectDir, SHEET), [START, ...paragraphs].join('\n\n') + '\n')
+    await save('Lang')
+    await writeFile(other, '= Neu\n\nZwei Wörter.\n')
+    await save('Neues Blatt')
+    const changed = [START.replace('erste', 'zweite'), ...paragraphs.slice(0, 5), 'Ein Ende.']
+    await writeFile(join(sandbox.projectDir, SHEET), changed.join('\n\n') + '\n')
+    await save('Jetzt')
+
+    await openDialog(page)
+    // The newest version is the text of now, so the one before it is open, on the changed sheet.
+    const chosen = dialog(page).locator('.version [aria-current="true"]')
+    await expect(chosen).toContainText('Neues Blatt')
+    await expect(dialog(page).getByRole('heading', { name: 'Design' })).toBeVisible()
+    // What each changed stands under its name.
+    await expect(versions(page).filter({ hasText: 'Lang' })).toContainText('Design')
+    await expect(chosen.locator('.sub')).toHaveText('Neu')
+
+    // The paragraphs that did not change are folded away, and the arrows lead to what did.
+    const text = dialog(page).locator('.text')
+    await expect(text.locator('.back').first()).toHaveText('erste ')
+    await expect(text.getByText('Absatz Nummer 3 bleibt.')).toHaveCount(0)
+    await text.getByRole('button', { name: '3 Absätze unverändert' }).click()
+    await expect(text.getByText('Absatz Nummer 3 bleibt.')).toBeVisible()
+    await expect(dialog(page).getByText('2 Stellen')).toBeVisible()
+    await dialog(page).getByRole('button', { name: 'Nächste Stelle' }).click()
+    await expect(dialog(page).getByText('1 von 2')).toBeVisible()
+
+    // Only the versions in which the sheet in the editor changed, with its words.
+    await dialog(page).getByRole('button', { name: 'Welche Versionen gezeigt werden' }).click()
+    await page.getByRole('menuitem', { name: 'Nur „Design“' }).click()
+    await expect(versions(page)).toHaveCount(3)
+    await expect(versions(page).nth(1)).toContainText('+24 Wörter')
+    await expect(dialog(page).locator('.file')).toHaveCount(0)
+    await expect(versions(page).nth(1).locator('[aria-current="true"]')).toHaveCount(1)
+    await restoreSheet(page).click()
+    await expect.poll(read).toContain('Absatz Nummer 6 bleibt.')
+    expect(await readFile(other, 'utf8')).toContain('Zwei Wörter.')
   } finally {
     await app.close()
   }
@@ -217,16 +276,11 @@ test('a deleted sheet can be brought back', async () => {
     await firstVersion(page)
     await rm(join(sandbox.projectDir, SHEET))
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Version speichern …' }).click()
-    await dialog(page)
-      .getByLabel(/Name der Version/)
-      .fill('Ohne Design')
-    await dialog(page).getByRole('button', { name: 'Speichern' }).click()
-    await expect(versions(page).first()).toContainText('Ohne Design')
+    await saveAs(page, 'Ohne Design')
     // The version before the deletion has the sheet.
-    await versions(page).filter({ hasText: 'Automatisch gespeichert' }).click()
-    await expect(dialog(page).locator('.badge.deleted')).toHaveCount(1)
-    await dialog(page).getByRole('button', { name: 'Blatt wiederherstellen' }).click()
+    await pick(versions(page).filter({ hasText: 'Erste Version' }))
+    await expect(dialog(page).getByText('Seitdem gelöscht')).toHaveCount(1)
+    await restoreSheet(page).click()
     await expect.poll(read).toBe(START)
   } finally {
     await app.close()
@@ -246,18 +300,13 @@ test('a sheet of the material is in the versions too, marked as material, and ca
     await firstVersion(page)
     await rm(join(sandbox.projectDir, MATERIAL_SHEET))
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Version speichern …' }).click()
-    await dialog(page)
-      .getByLabel(/Name der Version/)
-      .fill('Ohne Notiz')
-    await dialog(page).getByRole('button', { name: 'Speichern' }).click()
-    await expect(versions(page).first()).toContainText('Ohne Notiz')
-    await versions(page).filter({ hasText: 'Automatisch gespeichert' }).click()
+    await saveAs(page, 'Ohne Notiz')
+    await pick(versions(page).filter({ hasText: 'Erste Version' }))
     // The sheet is listed by its first line, with the word for where it is.
     const file = dialog(page).locator('.file').filter({ hasText: 'Notiz' })
     await expect(file).toContainText('Material')
-    await file.click()
-    await dialog(page).getByRole('button', { name: 'Blatt wiederherstellen' }).click()
+    await pick(file)
+    await restoreSheet(page).click()
     await expect
       .poll(() => readFile(join(sandbox.projectDir, MATERIAL_SHEET), 'utf8').catch(() => ''))
       .toContain('Eine Notiz im Material.')
@@ -270,14 +319,16 @@ test('versions can be turned off in the dialog, and the choice is kept in the pr
   const { app, page } = await open()
   try {
     await openDialog(page)
-    await dialog(page).getByLabel('Automatisch Versionen speichern').uncheck()
-    await expect(dialog(page).getByRole('button', { name: 'Einschalten' })).toBeVisible()
-    await expect(dialog(page).getByRole('button', { name: 'Version speichern …' })).toHaveCount(0)
+    const auto = dialog(page).getByLabel('Automatisch Versionen speichern')
+    await now(page).click()
+    await auto.uncheck()
+    await expect(now(page)).toContainText('Ausgeschaltet')
+    await expect(dialog(page).getByRole('button', { name: 'Version speichern' })).toHaveCount(0)
     await expect
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
       .toContain('enabled = false')
-    await dialog(page).getByRole('button', { name: 'Einschalten' }).click()
-    await expect(dialog(page).getByLabel('Automatisch Versionen speichern')).toBeChecked()
+    await auto.check()
+    await expect(now(page)).toContainText('Benennen …')
     await expect
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
       .not.toContain('enabled = false')
@@ -298,17 +349,18 @@ test('the backup: not set up at first (the status bar says so), then a folder is
     // The indicator opens the backup tab, which explains and offers the one step.
     await indicator.click()
     await expect(dialog(page)).toBeVisible()
-    await expect(dialog(page).getByRole('tab', { name: 'Sicherung' })).toHaveAttribute(
-      'aria-selected',
+    await expect(dialog(page).getByRole('radio', { name: 'Sicherung' })).toHaveAttribute(
+      'aria-checked',
       'true',
     )
-    await expect(dialog(page).getByText('Dein Projekt wird noch nicht gesichert.')).toBeVisible()
-    await dialog(page).getByRole('button', { name: 'Sicherungsordner wählen …' }).click()
+    await expect(dialog(page).getByRole('heading', { name: 'Noch keine Sicherung' })).toBeVisible()
+    await dialog(page).getByRole('button', { name: 'Ordner wählen …' }).click()
 
     // The first backup is made at once, and shown.
     await expect(dialog(page).getByText(backupDir)).toBeVisible()
-    await expect(dialog(page).locator('.files li')).toHaveCount(1)
-    await expect(dialog(page).locator('.files li .title')).toContainText(/^Dissertation \d{4}-/)
+    await expect(dialog(page).getByRole('heading', { name: 'Gerade eben gesichert' })).toBeVisible()
+    await expect(backups(page)).toHaveCount(1)
+    await expect(backups(page)).toContainText('Heute')
     const [name] = await readdir(backupDir)
     // The title, the time, and the computer that made it.
     expect(name).toMatch(/^Dissertation \d{4}-\d{2}-\d{2} \d{2}\.\d{2} \([^()]+\)\.zip$/)
@@ -321,7 +373,7 @@ test('the backup: not set up at first (the status bar says so), then a folder is
 
     // Turning it off keeps the files and brings the nudge back.
     await dialog(page).getByRole('button', { name: 'Ausschalten' }).click()
-    await expect(dialog(page).getByText('Dein Projekt wird noch nicht gesichert.')).toBeVisible()
+    await expect(dialog(page).getByRole('heading', { name: 'Noch keine Sicherung' })).toBeVisible()
     expect((await readdir(backupDir)).length).toBeGreaterThanOrEqual(1)
     await page.keyboard.press('Escape')
     await expect(
@@ -337,12 +389,7 @@ test('other files than sheets can be brought back, and so can the whole project 
   try {
     await firstVersion(page)
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Version speichern …' }).click()
-    await dialog(page)
-      .getByLabel(/Name der Version/)
-      .fill('Stand A')
-    await dialog(page).getByRole('button', { name: 'Speichern' }).click()
-    await expect(versions(page).first()).toContainText('Stand A')
+    await saveAs(page, 'Stand A')
     await page.keyboard.press('Escape')
 
     // Behind the app's back: a changed bibliography, a changed sheet and a new one.
@@ -353,34 +400,33 @@ test('other files than sheets can be brought back, and so can the whole project 
     await writeFile(fresh, '= Neu\n')
 
     await openDialog(page)
-    await versions(page).filter({ hasText: 'Stand A' }).click()
+    await pick(versions(page).filter({ hasText: 'Stand A' }))
     // The sheet and the bibliography are listed; the file path stands for a file that is not a sheet.
     await expect(dialog(page).locator('.file')).toHaveCount(2)
-    await dialog(page).locator('.file', { hasText: 'library.bib' }).click()
+    await pick(dialog(page).locator('.file', { hasText: 'library.bib' }))
     await expect(dialog(page).locator('.text .lost')).toContainText('@book{neu2026')
 
     // One file: the bibliography is back, the sheet is not.
-    await dialog(page).getByRole('button', { name: 'Diese Fassung wiederherstellen' }).click()
+    await dialog(page).getByRole('button', { name: 'Diese Datei zurückholen' }).click()
     await expect.poll(() => readFile(bib, 'utf8')).toBe('')
     expect(await read()).toContain('Ganz anderer Text.')
     await expect(dialog(page).locator('.file')).toHaveCount(1)
 
     // Everything: the sheet is back too, and the new sheet stays (nothing is removed by default).
-    await dialog(page)
-      .getByRole('button', { name: /Die Datei zurückholen/ })
-      .click()
-    await expect(
-      page.getByRole('alertdialog', { name: 'Alles aus dieser Version zurückholen?' }),
-    ).toBeVisible()
-    await page.getByRole('button', { name: 'Zurückholen', exact: true }).click()
+    const question = page.getByRole('alertdialog', {
+      name: 'Alles aus dieser Version zurückholen?',
+    })
+    await dialog(page).getByRole('button', { name: 'Alle zurückholen …' }).click()
+    await expect(question.getByLabel(/die es damals noch nicht gab/)).not.toBeChecked()
+    await question.getByRole('button', { name: 'Zurückholen', exact: true }).click()
     await expect.poll(read).toBe(START)
     expect(await readFile(fresh, 'utf8')).toBe('= Neu\n')
-    await expect(dialog(page).getByText('genauso wie jetzt')).toBeHidden()
-    await expect(
-      dialog(page).getByRole('button', { name: /(Alle \d+ Dateien|Die Datei) zurückholen/ }),
-    ).toBeDisabled()
-    // The new sheet is listed as new since, with the choice to remove it (not taken here).
-    await expect(dialog(page).getByLabel(/Auch 1 Datei entfernen/)).toBeVisible()
+    // The new sheet is counted as new since, and can be taken away with a question of its own.
+    await expect(dialog(page).getByText('1 Datei ist seitdem dazugekommen.')).toBeVisible()
+    await dialog(page).getByRole('button', { name: 'Neue Dateien entfernen …' }).click()
+    const removing = page.getByRole('alertdialog', { name: /Neue Dateien in den Papierkorb/ })
+    await removing.getByRole('button', { name: 'Abbrechen' }).click()
+    expect(existsSync(fresh)).toBe(true)
   } finally {
     await app.close()
   }
@@ -395,26 +441,21 @@ test('a folder that cannot be read is left out of the comparison and named, and 
   try {
     await firstVersion(page)
     await openDialog(page)
-    await dialog(page).getByRole('button', { name: 'Version speichern …' }).click()
-    await dialog(page)
-      .getByLabel(/Name der Version/)
-      .fill('Stand A')
-    await dialog(page).getByRole('button', { name: 'Speichern' }).click()
-    await expect(versions(page).first()).toContainText('Stand A')
+    await saveAs(page, 'Stand A')
     await page.keyboard.press('Escape')
 
     await writeFile(join(sandbox.projectDir, SHEET), '= Design\n\nGanz anderer Text.\n')
     await chmod(locked, 0o000)
     await openDialog(page)
-    await versions(page).filter({ hasText: 'Stand A' }).click()
+    await pick(versions(page).filter({ hasText: 'Stand A' }))
     // The sheet that changed is listed; the folder is named, and nothing in it is called gone.
     await expect(dialog(page).locator('.file')).toHaveCount(1)
     await expect(dialog(page).getByRole('note')).toContainText(
       'Gerade nicht zu lesen und darum nicht verglichen: content/anhang.',
     )
     // Not the whole project while a part of it cannot be compared, but the sheet by itself.
-    await expect(dialog(page).getByRole('button', { name: /Die Datei zurückholen/ })).toBeDisabled()
-    await dialog(page).getByRole('button', { name: 'Diese Fassung wiederherstellen' }).click()
+    await expect(dialog(page).getByRole('button', { name: 'Alle zurückholen …' })).toBeDisabled()
+    await restoreSheet(page).click()
     await expect.poll(read).toBe(START)
   } finally {
     await chmod(locked, 0o755)
@@ -434,9 +475,10 @@ test('a backup is restored with one click into a new folder, and opened', async 
     await openSheet(page, 'methoden/design.typ')
     await page.getByRole('button', { name: 'Projektmenü' }).click()
     await page.getByRole('menuitem', { name: 'Versionen und Sicherung …' }).click()
-    await dialog(page).getByRole('tab', { name: 'Sicherung' }).click()
-    await dialog(page).getByRole('button', { name: 'Sicherungsordner wählen …' }).click()
-    await expect(dialog(page).locator('.files li')).toHaveCount(1)
+    await dialog(page).getByRole('radio', { name: 'Sicherung' }).click()
+    await dialog(page).getByRole('button', { name: 'Ordner wählen …' }).click()
+    await expect(backups(page)).toHaveCount(1)
+    await pick(backups(page))
 
     await dialog(page).getByRole('button', { name: 'Als Projekt öffnen …' }).click()
     // The writer is told first what will happen to the project that is open, and can say no.

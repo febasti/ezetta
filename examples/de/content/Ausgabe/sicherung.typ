@@ -1,6 +1,6 @@
 = Versionen und Sicherung <sec-sicherung>
 
-Ezetta bewahrt deine Arbeit auf, ohne dass du daran denkst. Im Projektmenü öffnet „Versionen und Sicherung …“ den Dialog dafür. Automatisch entsteht im Hintergrund etwa stündlich eine *Version* des ganzen Projekts, in einem versteckten Ordner im Projekt. Du kannst sie ansehen, mit dem heutigen Stand vergleichen und ein einzelnes Blatt oder das ganze Projekt zurückholen. Eigene Versionen mit Namen („Abgabe 1“) legst du selbst an. Die Versionen sind nach Tagen geordnet, und zu jeder siehst du, welche Blätter sich geändert haben (@fig-versionen).
+Ezetta bewahrt deine Arbeit auf, ohne dass du daran denkst. Im Projektmenü öffnet „Versionen und Sicherung …“ den Dialog dafür. Automatisch entsteht im Hintergrund alle zehn Minuten, solange sich etwas ändert, eine *Version* des ganzen Projekts, in einem versteckten Ordner im Projekt. Der Dialog sieht aus wie das Fenster zu einer früheren Zeit (@fig-versionen): links die Versionen nach Tagen, jede mit den Blättern, die sie geändert hat, daneben die Blätter, die jetzt anders sind, und rechts der Text, verglichen mit dem heutigen. Du holst ein einzelnes Blatt zurück oder alles. „Alle Blätter“ über der Liste beschränkt sie auf die Fassungen des Blattes, an dem du gerade schreibst: So findest du einen verlorenen Absatz am schnellsten. Unter „Jetzt“ gibst du dem Stand von jetzt einen Namen („Abgabe 1“).
 
 #figure(
   image("assets/versionen.png", width: 75%),

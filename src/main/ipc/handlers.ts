@@ -366,6 +366,8 @@ export function createHandlers({
     },
     history: {
       list: ({ limit }) => host.versions(limit),
+      changes: async ({ versions }) => ({ changes: await host.versionChanges(versions) }),
+      of: async ({ path, ids, before }) => ({ versions: await host.versionsOf(path, ids, before) }),
       files: ({ id }) => host.versionFiles(id),
       compare: ({ id, path }) => host.compareVersion(id, path),
       save: async ({ name }) => ({ version: await host.nameVersion(name) }),

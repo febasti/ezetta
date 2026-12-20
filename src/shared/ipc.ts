@@ -36,7 +36,7 @@ import {
 import { synonymRequestSchema, synonymResultSchema } from './thesaurus'
 import { importRequestSchema, importResultSchema } from './import'
 import { backupFileSchema, backupResultSchema, backupStatusSchema } from './backup'
-import { versionFileSchema, versionSchema } from './history'
+import { versionChangesSchema, versionFileSchema, versionSchema } from './history'
 import { conflictChoiceSchema, conflictComparisonSchema, conflictCopySchema } from './conflicts'
 import {
   appMenuSchema,
@@ -934,6 +934,34 @@ export const ipc = {
       'history:list',
       z.object({ limit: z.number().int().min(1).max(1000).optional() }).strict(),
       z.object({ enabled: z.boolean(), versions: z.array(versionSchema) }).strict(),
+    ),
+    /** What versions changed, each against the one before it in the list (null for the oldest). One that cannot be read yet is left out. */
+    changes: defineInvoke(
+      'history:changes',
+      z
+        .object({
+          versions: z
+            .array(
+              z.object({ id: z.string().max(80), before: z.string().max(80).nullable() }).strict(),
+            )
+            .max(200),
+        })
+        .strict(),
+      z.object({ changes: z.array(versionChangesSchema) }).strict(),
+    ),
+    /** Those of some versions (they follow each other in the list; `before` is the one after the last) in which one file is not what it was in the version before. */
+    of: defineInvoke(
+      'history:of',
+      z
+        .object({
+          path: relPath,
+          ids: z.array(z.string().max(80)).max(1000),
+          before: z.string().max(80).nullable(),
+        })
+        .strict(),
+      z
+        .object({ versions: z.array(z.object({ id: z.string(), words: z.number() }).strict()) })
+        .strict(),
     ),
     /** The sheets that are not the same now as in a version, or are gone: what a restore could bring back. */
     files: defineInvoke(

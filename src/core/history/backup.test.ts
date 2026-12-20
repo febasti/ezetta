@@ -8,6 +8,7 @@ import {
   parseBackupName,
   readBackupName,
   titleForFile,
+  backupsByReason,
 } from './backup'
 import type { BackupFile } from './backup'
 
@@ -143,5 +144,24 @@ describe('backupDue', () => {
     expect(backupDue(null, 1, false)).toBe(false)
     expect(backupDue(0, BACKUP_INTERVAL_MS - 1, true)).toBe(false)
     expect(backupDue(0, BACKUP_INTERVAL_MS, true)).toBe(true)
+  })
+})
+
+describe('backupsByReason', () => {
+  it('says why each backup is still there: the newest, then one of a day, a week, a month', () => {
+    const now = new Date(2026, 11, 20, 9, 0).getTime()
+    const day = 86_400_000
+    const files = [...Array.from({ length: 11 }, (_, n) => n * 0.01), 5, 30, 200].map((ago) => ({
+      time: now - ago * day,
+    }))
+    const groups = backupsByReason([...files].reverse(), now)
+    expect(groups.map((g) => [g.reason, g.files.length])).toEqual([
+      ['newest', 10],
+      ['daily', 2],
+      ['weekly', 1],
+      ['monthly', 1],
+    ])
+    expect(groups[0]!.files[0]).toBe(files[0])
+    expect(backupsByReason([], now)).toEqual([])
   })
 })

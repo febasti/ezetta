@@ -20,9 +20,9 @@
     closeLabel: string
     onclose: () => void
     /** `workspace`: nearly the whole window, for a dialog that is a place to work (the templates). */
-    width?: 'narrow' | 'medium' | 'wide' | 'workspace'
-    /** `tall` for a dialog whose columns scroll on their own (the versions); `workspace` as high as
-     * the window allows. */
+    width?: 'narrow' | 'medium' | 'wide' | 'large' | 'workspace'
+    /** `tall` for a dialog whose columns scroll on their own; `workspace` as high as the window
+     * allows. */
     height?: 'auto' | 'tall' | 'workspace'
     position?: 'top' | 'center'
     onescape?: () => void
@@ -31,8 +31,11 @@
     footer?: Snippet
     /** The list at the left; the dialog then has one size for all its pages. */
     side?: Snippet
-    /** `medium` for a list with a switch over it, `wide` for a side that holds the settings themselves. */
-    sideWidth?: 'narrow' | 'medium' | 'wide'
+    /** `medium` for a list with a switch over it, `roomy` for one whose rows say more, `wide` for a
+     * side that holds the settings themselves. */
+    sideWidth?: 'narrow' | 'medium' | 'roomy' | 'wide'
+    /** The ground of the side: that of the first of the window's columns where a second one follows. */
+    sideGround?: 'sidebar' | 'groups'
     children: Snippet
   }
   let {
@@ -48,6 +51,7 @@
     footer,
     side,
     sideWidth = 'narrow',
+    sideGround = 'sidebar',
     children,
   }: Props = $props()
 
@@ -89,7 +93,10 @@
     use:open
   >
     {#if side}
-      <div class="side {sideWidth}-side">
+      <div
+        class="side {sideWidth}-side"
+        data-ground={sideGround === 'groups' ? 'groups' : undefined}
+      >
         <h2 id={titleId}>{title}</h2>
         {@render side()}
       </div>
@@ -176,6 +183,10 @@
     width: 940px;
     height: 640px;
   }
+  .pages.large {
+    width: 1180px;
+    height: 800px;
+  }
   .side {
     display: flex;
     flex: none;
@@ -189,6 +200,13 @@
   }
   .medium-side {
     width: 228px;
+  }
+  .roomy-side {
+    width: 252px;
+  }
+  .side[data-ground='groups'] {
+    border-right: 0;
+    background: var(--color-groups);
   }
   .wide-side {
     width: 368px;

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFile, cp, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 import { HISTORY_DIR } from '@core/history/versions'
@@ -209,6 +209,35 @@ describe('a year of versions', () => {
     const all = await new ProjectHistory(root).list()
     say(
       `listing all ${all.length} versions (a fresh start): ${(performance.now() - listStart).toFixed(0)} ms`,
+    )
+
+    // What the dialog of the versions asks: what each version of a first page of sixty changed, and
+    // all versions in which one sheet changed. From a fresh start, with nothing in memory.
+    const asked = new ProjectHistory(root)
+    const ids = (await asked.list()).map((v) => v.id)
+    const page = async (from: number) => {
+      const start = performance.now()
+      await asked.changes(
+        ids.slice(from, from + 60).map((id, i) => ({ id, before: ids[from + i + 1] ?? null })),
+      )
+      return performance.now() - start
+    }
+    say(
+      `what 60 versions changed: ${(await page(0)).toFixed(0)} ms, the next 60: ${(await page(60)).toFixed(0)} ms`,
+    )
+    const sheetPath = relative(root, sheets[0]!).split('\\').join('/')
+    const fresh = new ProjectHistory(root)
+    await fresh.list()
+    const times: number[] = []
+    let found = 0
+    for (let from = 0; from < ids.length; from += 400) {
+      const start = performance.now()
+      const piece = ids.slice(from, from + 400)
+      found += (await fresh.versionsOf(sheetPath, piece, ids[from + 400] ?? null)).length
+      times.push(performance.now() - start)
+    }
+    say(
+      `the ${found} versions in which one sheet changed, 400 at a time: ${times[0]!.toFixed(0)} ms for the first, ${times.reduce((a, b) => a + b, 0).toFixed(0)} ms for all`,
     )
 
     // A store from before packing (or one kept unpacked here): its first packing, in one go.

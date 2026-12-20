@@ -1,3 +1,4 @@
+import { shownText } from '@core/lineEndings'
 import { chipText, isParenthetical } from '@core/bib/cite'
 import { readableSheet } from '@core/history/readable'
 import type { ReadableOptions } from '@core/history/readable'
@@ -7,19 +8,25 @@ import { bibliography } from '../bibliography/bibliography.svelte'
 import { headingNumbering } from '../export/numbering.svelte'
 import { project } from '../sidebar/project.svelte'
 
+/** Marks a heading in a text made for a comparison: a character of Unicode's private use. */
+export const HEADING = '\ue000'
+
 /**
  * A sheet's source as the editor shows it, for the comparison in the versions dialog: citations
  * and cross-references say what their chips say, a footnote stands at its marker, a quote is in the
  * project's quotation marks, a figure is its caption. References are numbered as the project is
  * numbered now; one whose label is gone keeps its label.
+ *
+ * With `headings` a heading begins with `HEADING` and is a paragraph of its own.
  */
-export function readableForComparison(source: string): string {
+export function readableForComparison(source: string, headings = false): string {
   const language = project.snapshot?.language ?? 'de'
   const supplements = { ...supplementsFor(language), ...headingNumbering.supplements }
   const targets = numberTargets(project.targetSheets, headingNumbering.current)
   const [open, close] = supplements.quotes ?? ['„', '“']
 
   const options: ReadableOptions = {
+    ...(headings ? { heading: HEADING } : {}),
     citation: (group) => {
       const parts = group.map((c) => {
         const entry = bibliography.lookup(c.key)
@@ -62,5 +69,6 @@ export function readableForComparison(source: string): string {
       }
     },
   }
-  return readableSheet(source, options)
+  const text = readableSheet(shownText(source), options)
+  return headings ? text.replace(/\ue000(.*)\n(?!\n)/g, `${HEADING}$1\n\n`) : text
 }

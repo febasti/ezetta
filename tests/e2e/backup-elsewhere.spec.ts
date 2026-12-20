@@ -25,7 +25,7 @@ test('a backup the other computer made is said in the status bar and in the dial
     await status.click()
     const dialog = page.getByRole('dialog', { name: 'Versionen' })
     await expect(dialog.getByText(/Zuletzt gesichert auf Schreibtisch/)).toBeVisible()
-    await expect(dialog.getByRole('button', { name: /Sicherungsordner wählen/ })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Ordner wählen …' })).toBeVisible()
   } finally {
     await app.close()
   }

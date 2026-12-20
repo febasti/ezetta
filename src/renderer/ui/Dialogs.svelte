@@ -4,6 +4,7 @@
   import { ui } from '../lib/ui.svelte'
   import Alert from './kit/Alert.svelte'
   import Button from './kit/Button.svelte'
+  import Checkbox from './kit/Checkbox.svelte'
   import Form from './kit/Form.svelte'
   import FormRow from './kit/FormRow.svelte'
   import TextField from './kit/TextField.svelte'
@@ -61,6 +62,12 @@
     message={ui.confirm.message}
     onescape={() => answerConfirm(false)}
   >
+    {#if ui.confirm.option}
+      {@const option = ui.confirm.option}
+      <Checkbox checked={false} onchange={(checked) => option.onchange(checked)}>
+        {option.label}
+      </Checkbox>
+    {/if}
     {#snippet actions()}
       <Button onclick={() => answerConfirm(false)}
         >{ui.confirm!.cancelLabel ?? i18n.t('confirm.cancel')}</Button

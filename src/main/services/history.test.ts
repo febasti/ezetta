@@ -43,6 +43,84 @@ describe('ProjectHistory', () => {
     expect(await h.list()).toHaveLength(1)
   })
 
+  it('tells what each version changed against the one before: the sheets, their words, other files', async () => {
+    const h = history()
+    await h.snapshot('auto')
+    await write('content/a/eins.typ', '= Eins\n\nText und noch zwei.\n')
+    await write('content/b/zwei.typ', '= Zwei\n\nNeu hier.\n')
+    await write('library.bib', '@book{a}\n')
+    await h.snapshot('auto')
+    await rm(join(root, 'content/b/zwei.typ'))
+    await h.snapshot('auto')
+    await h.snapshot('named', 'Gleicher Stand')
+    const ids = (await h.list()).map((v) => v.id)
+    const changes = await h.changes(ids.map((id, i) => ({ id, before: ids[i + 1] ?? null })))
+    expect(changes.map((c) => ({ ...c, id: ids.indexOf(c.id) }))).toEqual([
+      { id: 0, sheets: [], others: 0, first: false },
+      {
+        id: 1,
+        sheets: [{ path: 'content/b/zwei.typ', sheet: 'b/zwei.typ', title: 'Zwei', words: -3 }],
+        others: 0,
+        first: false,
+      },
+      {
+        id: 2,
+        sheets: [
+          { path: 'content/a/eins.typ', sheet: 'a/eins.typ', title: 'Eins', words: 3 },
+          { path: 'content/b/zwei.typ', sheet: 'b/zwei.typ', title: 'Zwei', words: 3 },
+        ],
+        others: 1,
+        first: false,
+      },
+      { id: 3, sheets: [], others: 0, first: true },
+    ])
+  })
+
+  it('takes a sheet moved to another group for the same sheet, and leaves out what it cannot read', async () => {
+    const h = history()
+    await h.snapshot('auto')
+    await mkdir(join(root, 'content/b'))
+    await rename(join(root, 'content/a/eins.typ'), join(root, 'content/b/eins.typ'))
+    await h.snapshot('auto')
+    const [now, before] = (await h.list()).map((v) => v.id) as [string, string]
+    const missing = '0123456789012345678901234567890123456789'
+    const changes = await h.changes([
+      { id: now, before },
+      { id: now, before: missing },
+    ])
+    expect(changes).toEqual([
+      {
+        id: now,
+        sheets: [{ path: 'content/b/eins.typ', sheet: 'b/eins.typ', title: 'Eins', words: 0 }],
+        others: 0,
+        first: false,
+      },
+    ])
+  })
+
+  it('lists the versions in which one sheet changed, with its words more or less', async () => {
+    const h = history()
+    await h.snapshot('auto')
+    await write('content/a/zwei.typ', '= Zwei\n')
+    await h.snapshot('auto')
+    await write('content/a/eins.typ', '= Eins\n\nEin langer Text.\n')
+    await h.snapshot('auto')
+    const ids = (await h.list()).map((v) => v.id)
+    expect(await h.versionsOf('content/a/eins.typ', ids, null)).toEqual([
+      { id: ids[0], words: 2 },
+      { id: ids[2], words: 2 },
+    ])
+    expect(await h.versionsOf('content/a/zwei.typ', ids, null)).toEqual([{ id: ids[1], words: 1 }])
+    expect(await h.versionsOf('content/a', ids, null)).toEqual([])
+    // Piece by piece: the last of a piece is compared with the version after it.
+    expect(await h.versionsOf('content/a/eins.typ', ids.slice(0, 2), ids[2]!)).toEqual([
+      { id: ids[0], words: 2 },
+    ])
+    expect(await h.versionsOf('content/a/eins.typ', ids.slice(2), null)).toEqual([
+      { id: ids[2], words: 2 },
+    ])
+  })
+
   it('keeps a named version even when nothing changed, and not a named one in an empty project', async () => {
     const h = history()
     await h.snapshot('auto')

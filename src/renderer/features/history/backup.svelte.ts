@@ -13,6 +13,8 @@ class BackupStore {
   status = $state.raw<BackupStatusDto | null>(null)
   files = $state.raw<BackupFileDto[]>([])
   busy = $state(false)
+  /** The backup that is looked at, by its file's name, or null for the state of the backup. */
+  chosen = $state<string | null>(null)
 
   /** Subscribes to the main process, which says when a backup starts, ends or fails. */
   init(): void {
@@ -36,7 +38,9 @@ class BackupStore {
 
   async loadFiles(): Promise<void> {
     const result = await call(window.api.backup.list({}))
-    if (result) this.files = result.files
+    if (!result) return
+    this.files = result.files
+    if (!result.files.some((file) => file.name === this.chosen)) this.chosen = null
   }
 
   /** Asks for the folder, and makes the first backup there. */
@@ -60,6 +64,7 @@ class BackupStore {
     const status = await call(window.api.backup.disable({}))
     if (status) this.status = status
     this.files = []
+    this.chosen = null
   }
 
   async runNow(): Promise<void> {

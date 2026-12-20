@@ -16,6 +16,30 @@ export const versionSchema = z
   .strict()
 export type VersionDto = z.infer<typeof versionSchema>
 
+/** What a version changed against the one before it. */
+export const versionChangesSchema = z
+  .object({
+    id: z.string(),
+    sheets: z.array(
+      z
+        .object({
+          /** The path in the project, and the sheet's in the tree. */
+          path: z.string(),
+          sheet: z.string(),
+          title: z.string(),
+          /** Its words more than before, or less. */
+          words: z.number(),
+        })
+        .strict(),
+    ),
+    /** How many files that are no sheets changed. */
+    others: z.number(),
+    /** No version comes before it. */
+    first: z.boolean(),
+  })
+  .strict()
+export type VersionChangesDto = z.infer<typeof versionChangesSchema>
+
 export const versionFileSchema = z
   .object({
     path: z.string(),

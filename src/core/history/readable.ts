@@ -25,6 +25,8 @@ export interface ReadableOptions {
    * it has none), `args` its arguments, with the words of those that are content (`caption: […]`).
    */
   call: (name: string, content: string | null, args: readonly ReadableArg[]) => string
+  /** What stands in the place of a heading's signs, to tell headings apart; nothing without it. */
+  heading?: string
 }
 
 export interface ReadableArg {
@@ -73,7 +75,7 @@ export function readableSheet(doc: string, options: ReadableOptions, depth = 0):
         case 'HeadingMark': {
           let to = ref.to
           while (doc[to] === ' ' || doc[to] === '\t') to += 1
-          edits.push({ from: ref.from, to, insert: '' })
+          edits.push({ from: ref.from, to, insert: options.heading ?? '' })
           return false
         }
         case 'Escape':

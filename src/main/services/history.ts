@@ -29,6 +29,7 @@ import {
   sheetTitle,
 } from '@core/history/versions'
 import type { VersionComputer, VersionKind } from '@core/history/versions'
+import { countWords } from '@core/typst/text'
 import { SeenFiles, stampOf } from '@core/history/seen'
 import type { TrialFile } from '@core/history/seen'
 import { PACK_AFTER, PACK_MAX_OBJECT, looseIds, mergePacks, packLoose, packNames } from './packs'
@@ -57,6 +58,34 @@ export interface VersionFile {
   /** Not text that can be compared word by word: an image, or a file too large for that. */
   binary: boolean
 }
+
+/** A sheet that is not the same in a version as in the version before it. */
+export interface ChangedSheet {
+  /** Its path in the project, as in `VersionFile`. */
+  path: string
+  sheet: string
+  /** Its first line (in the version before, for one that is gone). */
+  title: string
+  /** How many words it has more than in the version before; less than none for words taken out. */
+  words: number
+}
+
+/** What a version changed against the one before it. */
+export interface VersionChanges {
+  id: string
+  sheets: ChangedSheet[]
+  /** Files other than sheets that changed: the manifest, the literature, pictures. */
+  others: number
+  /** There is no version before it: it holds all of the project, which is no change. */
+  first: boolean
+}
+
+/** One folder of a version, as the store has it. */
+type Folder = ReadonlyMap<string, { oid: string; folder: boolean }>
+
+/** How much of the store is kept in memory for telling versions apart: folders and sheets read. */
+const KEPT_FOLDERS = 4000
+const KEPT_SHEETS = 4000
 
 const AUTHOR = { name: 'Ezetta', email: 'versions@ezetta.invalid' }
 
@@ -160,6 +189,10 @@ export class ProjectHistory {
   private own: Own = { loose: [], packs: [] }
   /** The files this computer need not read again for a version (see `seen.ts`). */
   private seen = new SeenFiles()
+  /** What telling versions apart has read, by object id: an object never changes. */
+  private readonly tops = new Map<string, string>()
+  private readonly folders = new Map<string, Folder>()
+  private readonly sheets = new Map<string, { title: string; words: number }>()
   /** What could not be read, as the log was told of it: each once. */
   private readonly unreadSaid = new Set<string>()
   /** The trial of the file system failed in this run, and the log says so. */
@@ -822,6 +855,7 @@ export class ProjectHistory {
         seen.add(oid)
         const entry = await git.readCommit({ ...this.base(), oid }).catch(() => null)
         if (!entry) continue
+        this.tops.set(oid, entry.commit.tree)
         const { kind, name, computer } = decodeMessage(entry.commit.message)
         versions.push({
           id: oid,
@@ -836,6 +870,155 @@ export class ProjectHistory {
       // Stable: of two versions of the same second, the later one of a line stays first.
       versions.sort((a, b) => b.time - a.time)
       return limit === undefined ? versions : versions.slice(0, limit)
+    })
+  }
+
+  /** One folder of a version. */
+  private async folder(oid: string): Promise<Folder> {
+    const known = this.folders.get(oid)
+    if (known) return known
+    const { tree } = await git.readTree({ ...this.base(), oid })
+    const folder: Folder = new Map(
+      tree
+        .filter((entry) => entry.type !== 'commit')
+        .map((entry) => [entry.path, { oid: entry.oid, folder: entry.type === 'tree' }]),
+    )
+    if (this.folders.size >= KEPT_FOLDERS) this.folders.clear()
+    this.folders.set(oid, folder)
+    return folder
+  }
+
+  /** A sheet's first line and its words, as it was. */
+  private async sheetFacts(oid: string): Promise<{ title: string; words: number }> {
+    const known = this.sheets.get(oid)
+    if (known) return known
+    const text = decoder.decode((await git.readBlob({ ...this.base(), oid })).blob)
+    const facts = { title: sheetTitle(text), words: countWords(text) }
+    if (this.sheets.size >= KEPT_SHEETS) this.sheets.clear()
+    this.sheets.set(oid, facts)
+    return facts
+  }
+
+  /**
+   * The files that differ between two folders, each with its ids before and after. A folder that is
+   * the same in both has the same id and is not looked into, so the work is that of what changed.
+   */
+  private async between(
+    before: string | null,
+    after: string | null,
+    dir = '',
+  ): Promise<{ path: string; before: string | null; after: string | null }[]> {
+    if (before === after) return []
+    const [old, now] = [
+      before === null ? null : await this.folder(before),
+      after === null ? null : await this.folder(after),
+    ]
+    const out: { path: string; before: string | null; after: string | null }[] = []
+    for (const name of new Set([...(old?.keys() ?? []), ...(now?.keys() ?? [])])) {
+      const [a, b] = [old?.get(name), now?.get(name)]
+      if (a?.oid === b?.oid) continue
+      const path = dir ? `${dir}/${name}` : name
+      const [fileA, fileB] = [a && !a.folder ? a.oid : null, b && !b.folder ? b.oid : null]
+      if (fileA !== null || fileB !== null) out.push({ path, before: fileA, after: fileB })
+      const [dirA, dirB] = [a?.folder ? a.oid : null, b?.folder ? b.oid : null]
+      if (dirA !== null || dirB !== null) out.push(...(await this.between(dirA, dirB, path)))
+    }
+    return out
+  }
+
+  /** The top folder of a version. */
+  private async top(id: string): Promise<string> {
+    const known = this.tops.get(id)
+    if (known !== undefined) return known
+    return (await git.readCommit({ ...this.base(), oid: id })).commit.tree
+  }
+
+  /**
+   * What versions changed, each against the version it is given with (the one before it, which the
+   * list names). One whose objects are not there (yet) is left out. Read one by one, so that a
+   * version that is due does not wait for a long list.
+   */
+  async changes(
+    pairs: readonly { id: string; before: string | null }[],
+  ): Promise<VersionChanges[]> {
+    const out: VersionChanges[] = []
+    for (const { id, before } of pairs) {
+      const changes = await this.serial(async (): Promise<VersionChanges | null> => {
+        await this.init()
+        if (before === null) return { id, sheets: [], others: 0, first: true }
+        try {
+          const files = await this.between(await this.top(before), await this.top(id))
+          // A sheet that was moved is the same file at another place: not one gone and one new.
+          const gone = new Set(files.filter((f) => f.after === null).map((f) => f.before))
+          const moved = new Set(
+            files.filter((f) => f.before === null && gone.has(f.after)).map((f) => f.after),
+          )
+          const sheets: ChangedSheet[] = []
+          let others = 0
+          for (const file of files) {
+            const sheet = sheetOfPath(file.path)
+            if (sheet === null) others += 1
+            else if (!(file.after === null && moved.has(file.before))) {
+              const was = file.before === null ? null : await this.sheetFacts(file.before)
+              const is = file.after === null ? null : await this.sheetFacts(file.after)
+              const words =
+                file.after !== null && moved.has(file.after)
+                  ? 0
+                  : (is?.words ?? 0) - (was?.words ?? 0)
+              sheets.push({ path: file.path, sheet, title: (is ?? was)?.title ?? '', words })
+            }
+          }
+          return { id, sheets, others, first: false }
+        } catch (cause) {
+          if (!isMissing(cause)) throw cause
+          return null
+        }
+      })
+      if (changes) out.push(changes)
+    }
+    return out
+  }
+
+  /**
+   * Those of some versions in which a file is not what it was in the version before, with its words
+   * more or less. `ids` are versions that follow each other in the list, newest first, and `before`
+   * is the one after the last of them (null where there is none): a year of versions is asked for
+   * piece by piece. Only the folders on the way to the file are read.
+   */
+  versionsOf(
+    path: string,
+    ids: readonly string[],
+    before: string | null,
+  ): Promise<{ id: string; words: number }[]> {
+    const parts = path.split('/')
+    /** The file's id in a version; undefined when the version cannot be read (yet). */
+    const idIn = async (id: string): Promise<string | null | undefined> => {
+      try {
+        let oid = await this.top(id)
+        for (const [at, part] of parts.entries()) {
+          const entry = (await this.folder(oid)).get(part)
+          if (!entry || entry.folder !== at < parts.length - 1) return null
+          oid = entry.oid
+        }
+        return oid
+      } catch (cause) {
+        if (!isMissing(cause)) throw cause
+        return undefined
+      }
+    }
+    const words = async (oid: string | null): Promise<number> =>
+      oid === null ? 0 : (await this.sheetFacts(oid)).words
+    return this.serial(async () => {
+      await this.init()
+      const out: { id: string; words: number }[] = []
+      let was = before === null ? null : ((await idIn(before)) ?? null)
+      for (const id of [...ids].reverse()) {
+        const is = await idIn(id)
+        if (is === undefined || is === was) continue
+        out.push({ id, words: (await words(is)) - (await words(was)) })
+        was = is
+      }
+      return out.reverse()
     })
   }
 

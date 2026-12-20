@@ -2562,55 +2562,71 @@
             <figure class="wide">
               <img src="images/versions.png" alt="The versions dialog" loading="lazy" />
               <figcaption>
-                The versions by day; a chosen version lists what differs from now, and a sheet is
-                compared word by word
+                The versions with what each changed, the sheets that differ from now, and the text
+                of one, compared with now
               </figcaption>
             </figure>
             <p>
               Versions are made on their own, with nothing to set up: soon after a project opens,
               then every ten minutes while something changed, when the project closes, and before
-              every PDF export. Nothing is made while nothing changed.
-              <span class="ui">Save version …</span> makes one with a name, such as “Draft for
-              supervisor”.
+              every PDF export. Nothing is made while nothing changed. The dialog looks like the
+              window at an earlier time: the versions at the left, then the sheets, then the text.
+              It opens on the newest version that differs from now.
             </p>
             <ul>
-              <li>The versions are listed newest first, by day, with their names.</li>
               <li>
-                Choosing one lists the files that differ from now (changed or deleted since): sheets
-                by their first line, other files by their path.
+                <strong>Versions</strong> are listed newest first, by day, with the sheets each one
+                changed and how many words more or less. Those with a name are bold.
               </li>
               <li>
-                Choosing a sheet shows it compared with the current text, word by word: what a
-                restore would remove and what would come back.
+                <strong>Only one sheet:</strong> <span class="ui">All sheets</span> above the list
+                opens a menu that narrows it to the versions in which the sheet in the editor
+                changed. This is the quickest way to a passage you have lost.
               </li>
               <li>
-                <span class="ui">Restore this version</span> brings that one file back;
-                <span class="ui">Bring back all … files …</span> brings back all of them after a
+                <strong>Sheets</strong> that differ from now stand in the middle, with the words
+                that would come back and go; one that was deleted since says so. Other files are
+                listed by their path.
+              </li>
+              <li>
+                <strong>The text</strong> is compared with now: what would come back is marked, what
+                would go is struck through. Paragraphs that did not change are folded away; click
+                the line that counts them to see them. With several places, the arrows at the top
+                lead from one to the next.
+              </li>
+              <li>
+                <span class="ui">Bring this sheet back</span> brings back that one sheet;
+                <span class="ui">Bring all back …</span> brings back everything that differs after a
                 question, and can also put files that did not exist then into the trash.
+              </li>
+              <li>
+                <span class="ui">Now</span>, the first row, is the present state: give it a name
+                there, such as “Draft for supervisor”, to save it as a version.
               </li>
             </ul>
             <p>
-              A restore first saves the present state as a version, so it can be undone. The
-              versions live in a hidden folder in the project (<code>.ezetta/history.git</code>) and
-              travel with it when you copy or move the folder. Files larger than 25 MB are left out.
-              <span class="ui">Save versions automatically</span> switches the automatic versions
-              off and on.
+              Bringing something back first saves the present state as a version, so it can be
+              undone. The versions live in a hidden folder in the project
+              (<code>.ezetta/history.git</code>) and travel with it when you copy or move the
+              folder. Files larger than 25 MB are left out.
+              <span class="ui">Save versions automatically</span>, under
+              <span class="ui">Now</span>, switches the automatic versions off and on.
             </p>
 
             <h3 id="backup">Backup</h3>
             <figure class="medium">
               <img
                 src="images/backup.png"
-                alt="The backup tab before a folder is chosen"
+                alt="The backup half before a folder is chosen"
                 loading="lazy"
               />
-              <figcaption>The Backup tab before a backup folder is chosen</figcaption>
+              <figcaption>The Backup half before a folder is chosen</figcaption>
             </figure>
             <p>
-              Setting up a backup takes one step: <span class="ui">Choose backup folder …</span>.
-              Choose a folder on another drive, or one that a service such as Dropbox, iCloud Drive,
-              OneDrive or Nextcloud keeps in step, which also gives you a copy off your computer.
-              The first backup is made at once.
+              Setting up a backup takes one step: <span class="ui">Choose folder …</span>. Choose a
+              folder on another drive, or one that a service such as Dropbox, iCloud Drive, OneDrive
+              or Nextcloud keeps in step, which also gives you a copy off your computer. The first
+              backup is made at once.
             </p>
             <ul>
               <li>
@@ -2625,7 +2641,7 @@
               <li>
                 Old backups are thinned out: the newest ten stay, then one per day for two weeks,
                 one per week for three months, one per month for two years. The others go to the
-                system trash.
+                system trash. The list says over each group why its backups are kept.
               </li>
               <li>
                 The status bar shows <span class="ui">No backup</span> until a folder is set, then
@@ -2634,10 +2650,11 @@
               </li>
             </ul>
             <p>
-              <strong>Getting a backup back:</strong> <span class="ui">Open as project …</span> on a
-              backup in the list unpacks it into a new folder and opens it; your current project
-              stays as it is. On a new computer, use <span class="ui">Open backup …</span> on the
-              welcome screen. A backup is a plain zip file, so unpacking it by hand works too.
+              <strong>Getting a backup back:</strong> choose it in the list;
+              <span class="ui">Open as project …</span> unpacks it into a new folder and opens it;
+              your current project stays as it is. On a new computer, use
+              <span class="ui">Open backup …</span> on the welcome screen. A backup is a plain zip
+              file, so unpacking it by hand works too.
             </p>
 
             <h3 id="synced">Several computers</h3>

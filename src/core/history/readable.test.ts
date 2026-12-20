@@ -19,6 +19,11 @@ const options: ReadableOptions = {
 }
 
 describe('readableSheet', () => {
+  it('marks the headings where asked to', () => {
+    const marked = readableSheet('= Titel <sec-a>\n\nText.', { ...options, heading: '¶' })
+    expect(marked).toBe('¶Titel\n\nText.')
+  })
+
   it('reads a sheet as the editor shows it, line for line', () => {
     const source = [
       '= Titel <sec-a>',

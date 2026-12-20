@@ -229,7 +229,8 @@
      ground; the chosen one of a choice has a check mark. */
   .menu {
     position: fixed;
-    z-index: 100;
+    /* Over a dialog that opened it, under a question. */
+    z-index: calc(var(--z-modal) + 1);
     display: flex;
     flex-direction: column;
     gap: 2px;

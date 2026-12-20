@@ -147,6 +147,36 @@ export function backupsToDelete(files: readonly BackupFile[], now: number): Back
   return newestFirst.filter((file) => !keep.has(file))
 }
 
+/** Why a backup is still there: among the newest, or the one kept of its day, week or month. */
+export type BackupReason = 'newest' | 'daily' | 'weekly' | 'monthly'
+
+/** The backups, newest first, by the reason each is kept for (see `backupsToDelete`). */
+export function backupsByReason<T extends { time: number }>(
+  files: readonly T[],
+  now: number,
+): { reason: BackupReason; files: T[] }[] {
+  const midnight = (time: number): number => {
+    const d = new Date(time)
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  }
+  const out: { reason: BackupReason; files: T[] }[] = []
+  for (const [at, file] of [...files].sort((a, b) => b.time - a.time).entries()) {
+    const daysAgo = Math.round((midnight(now) - midnight(file.time)) / 86_400_000)
+    const reason: BackupReason =
+      at < KEEP_NEWEST
+        ? 'newest'
+        : daysAgo < KEEP_DAILY_DAYS
+          ? 'daily'
+          : daysAgo < KEEP_WEEKLY_WEEKS * 7
+            ? 'weekly'
+            : 'monthly'
+    const last = out[out.length - 1]
+    if (last?.reason === reason) last.files.push(file)
+    else out.push({ reason, files: [file] })
+  }
+  return out
+}
+
 /** True when a backup is due: something changed since the last one, and it is old enough. */
 export function backupDue(lastAt: number | null, now: number, changed: boolean): boolean {
   return changed && (lastAt === null || now - lastAt >= BACKUP_INTERVAL_MS)

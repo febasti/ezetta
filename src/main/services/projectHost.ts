@@ -24,7 +24,7 @@ import type { BackupOutcome } from './backup'
 import { compareConflictCopy, findConflictCopies } from './conflictCopies'
 import type { ConflictCopy } from './conflictCopies'
 import { ProjectHistory, isFileError } from './history'
-import type { VersionEntry, VersionFile } from './history'
+import type { VersionChanges, VersionEntry, VersionFile } from './history'
 import { prepareExample } from './exampleProject'
 import type { ExampleLanguage } from './exampleProject'
 import { watchProject } from './watcher'
@@ -446,6 +446,27 @@ export class ProjectHost {
       this.deps.log('listing versions failed', cause)
       return { enabled, versions: [] }
     }
+  }
+
+  /** What versions changed, each against the one it is given with. Empty where it cannot be told. */
+  async versionChanges(
+    versions: readonly { id: string; before: string | null }[],
+  ): Promise<VersionChanges[]> {
+    try {
+      return await this.historyOf().changes(versions)
+    } catch (cause) {
+      this.deps.log('what the versions changed could not be read', cause)
+      return []
+    }
+  }
+
+  /** Those of some versions in which a file changed (see `ProjectHistory.versionsOf`). */
+  versionsOf(
+    path: string,
+    ids: readonly string[],
+    before: string | null,
+  ): Promise<{ id: string; words: number }[]> {
+    return this.historyOf().versionsOf(path, ids, before)
   }
 
   /**

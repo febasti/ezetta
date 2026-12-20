@@ -1,6 +1,6 @@
 = Versions and backup <sec-backup>
 
-Ezetta keeps your work without you thinking about it. In the project menu, "Versions and backup …" opens the dialog for it. Automatically, about once an hour, a *version* of the whole project is made in the background, in a hidden folder in the project. You can look at it, compare it with today's state and bring back a single sheet or the whole project. You make versions with a name ("Submission 1") yourself. The versions are ordered by day, and for each you see which sheets changed (@fig-versions).
+Ezetta keeps your work without you thinking about it. In the project menu, "Versions and backup …" opens the dialog for it. Automatically, every ten minutes while something changes, a *version* of the whole project is made in the background, in a hidden folder in the project. The dialog looks like the window at an earlier time (@fig-versions): at the left the versions by day, each with the sheets it changed, beside them the sheets that differ now, and at the right the text, compared with today's. You bring back a single sheet or everything. "All sheets" above the list narrows it to the versions of the sheet you are writing: the quickest way to a paragraph you have lost. Under "Now" you give the present state a name ("Submission 1").
 
 #figure(
   image("assets/versions.png", width: 75%),

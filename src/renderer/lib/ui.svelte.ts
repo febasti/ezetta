@@ -18,6 +18,8 @@ export interface ConfirmRequest {
    * Enter does not confirm.
    */
   danger?: boolean
+  /** Something more that can be chosen with the answer, not chosen to begin with. */
+  option?: { label: string; onchange: (checked: boolean) => void }
   resolve: (confirmed: boolean) => void
 }
 

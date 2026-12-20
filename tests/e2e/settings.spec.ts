@@ -522,14 +522,14 @@ test('the page of the versions sets whether versions are kept and where the proj
     await expect(section).toContainText('Sicherungen')
     await expect(section).toContainText(/Zuletzt gesichert: /, { timeout: 15_000 })
     expect(await toml()).not.toContain('Sicherungen')
-    await expect(section.getByRole('button', { name: 'Ändern …' })).toBeVisible()
+    await expect(section.getByRole('button', { name: 'Anderer Ordner …' })).toBeVisible()
 
     // The links lead to the dialog where versions and backups are looked at.
     await section.getByRole('button', { name: 'Sicherungen ansehen …' }).click()
     await expect(dialog(page)).toHaveCount(0)
     const versions = page.getByRole('dialog', { name: 'Versionen und Sicherung' })
-    await expect(versions.getByRole('tab', { name: 'Sicherung' })).toHaveAttribute(
-      'aria-selected',
+    await expect(versions.getByRole('radio', { name: 'Sicherung' })).toHaveAttribute(
+      'aria-checked',
       'true',
     )
     await versions.getByRole('button', { name: 'Schließen' }).click()
