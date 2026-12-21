@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { markedWork } from '../testing/fakeMarks'
-import { collectionTree, findCollection, placesOf, worksBelow } from './collections'
+import {
+  collectionRows,
+  collectionTree,
+  findCollection,
+  partsOf,
+  pathTo,
+  placesOf,
+  worksBelow,
+} from './collections'
 
 const collection = (key: string, name: string, parent: string | null = null) => ({
   key,
@@ -67,6 +75,45 @@ describe('the collections', () => {
     expect(shape(collectionTree(round, ''))).toEqual([
       ['A', [], []],
       ['B', [], []],
+    ])
+  })
+})
+
+describe('one collection, chosen', () => {
+  const tree = collectionTree(library, 'Ohne Sammlung')
+  const parts = (key: string | null) =>
+    partsOf(tree, key === null ? null : findCollection(tree, key)).map(({ collection, path }) => [
+      collection.name,
+      path.join(' › '),
+    ])
+
+  it('is the collection, then each below it with the way to it', () => {
+    expect(parts('SAMM0001')).toEqual([
+      ['Dissertation', ''],
+      ['Kapitel 2', 'Kapitel 2'],
+      ['Kapitel 10', 'Kapitel 10'],
+      ['Theorie', 'Theorie'],
+    ])
+    expect(parts(null)).toEqual([
+      ['Dissertation', 'Dissertation'],
+      ['Kapitel 2', 'Dissertation › Kapitel 2'],
+      ['Kapitel 10', 'Dissertation › Kapitel 10'],
+      ['Theorie', 'Dissertation › Theorie'],
+      ['Lektüre', 'Lektüre'],
+      ['Ohne Sammlung', 'Ohne Sammlung'],
+    ])
+  })
+
+  it('is named by its way from the top, and stands in the menu at its depth', () => {
+    expect(pathTo(tree, 'SAMM0002')).toEqual(['Dissertation', 'Theorie'])
+    expect(pathTo(tree, 'NICHTDA0')).toEqual([])
+    expect(collectionRows(tree).map(({ collection, depth }) => [collection.name, depth])).toEqual([
+      ['Dissertation', 0],
+      ['Kapitel 2', 1],
+      ['Kapitel 10', 1],
+      ['Theorie', 1],
+      ['Lektüre', 0],
+      ['Ohne Sammlung', 0],
     ])
   })
 })

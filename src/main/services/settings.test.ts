@@ -207,26 +207,30 @@ describe('where a project was left', () => {
     expect(read.pandocKept('/c')).toBeNull()
   })
 
-  it('keeps which collection from Zotero a group shows first, by project', async () => {
+  it('keeps which collection from Zotero a group shows, by project', async () => {
     const store = await loaded()
-    await store.setZoteroFirst('/p', 'kapitel-1', 'SAMM0001')
-    await store.setZoteroFirst('/p', 'kapitel-2', 'SAMM0002')
-    await store.setZoteroFirst('/q', 'kapitel-1', 'SAMM0003')
-    await store.setZoteroFirst('/p', 'kapitel-2', null)
+    await store.setZoteroCollection('/p', 'kapitel-1', 'SAMM0001')
+    await store.setZoteroCollection('/p', 'kapitel-2', 'SAMM0002')
+    await store.setZoteroCollection('/p', '', 'none')
+    await store.setZoteroCollection('/q', 'kapitel-1', 'SAMM0003')
+    await store.setZoteroCollection('/p', 'kapitel-2', null)
     const again = await loaded()
-    expect(again.zoteroFirst('/p')).toEqual({ 'kapitel-1': 'SAMM0001' })
-    expect(again.zoteroFirst('/q')).toEqual({ 'kapitel-1': 'SAMM0003' })
-    expect(again.zoteroFirst('/r')).toEqual({})
+    expect(again.zoteroCollections('/p')).toEqual({ 'kapitel-1': 'SAMM0001', '': 'none' })
+    expect(again.zoteroCollections('/q')).toEqual({ 'kapitel-1': 'SAMM0003' })
+    expect(again.zoteroCollections('/r')).toEqual({})
 
     await writeFile(
       file(),
       JSON.stringify({
-        zoteroFirst: { '/a': { x: 'nichts', y: 7, z: 'SAMM0004' }, '/b': 'SAMM0005' },
+        zoteroCollections: { '/a': { x: 'nichts', y: 7, z: 'SAMM0004' }, '/b': 'SAMM0005' },
       }),
     )
     const read = await loaded()
-    expect(read.zoteroFirst('/a')).toEqual({ z: 'SAMM0004' })
-    expect(read.zoteroFirst('/b')).toEqual({})
+    expect(read.zoteroCollections('/a')).toEqual({ z: 'SAMM0004' })
+    expect(read.zoteroCollections('/b')).toEqual({})
+    // What a group showed first before is what it shows.
+    await writeFile(file(), JSON.stringify({ zoteroFirst: { '/a': { x: 'SAMM0006' } } }))
+    expect((await loaded()).zoteroCollections('/a')).toEqual({ x: 'SAMM0006' })
   })
 
   it('keeps the places of the projects left last, and reads only what is a place', async () => {
