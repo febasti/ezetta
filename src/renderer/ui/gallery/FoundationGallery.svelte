@@ -256,8 +256,23 @@
         { place: 1, color: '#ffd400', sunk: true, chosen: false, title: 'Used' },
         { place: 5, color: '#ffd400', sunk: false, chosen: false, title: 'Open' },
         { place: 8, color: '#5fb236', sunk: false, chosen: true, title: 'Chosen' },
-        { place: 14, color: '#ff6666', sunk: false, chosen: false, title: 'Open' },
+        {
+          place: 14,
+          color: '#ff6666',
+          sunk: false,
+          chosen: false,
+          picture: true,
+          title: 'Picture',
+        },
         { place: 20, color: '#2ea8e5', sunk: true, chosen: true, title: 'Used and chosen' },
+        {
+          place: 23,
+          color: '#5fb236',
+          sunk: true,
+          chosen: false,
+          picture: true,
+          title: 'Used picture',
+        },
       ]}
     />
     <BookEdge

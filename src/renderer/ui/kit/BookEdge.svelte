@@ -7,6 +7,8 @@
     /** Pushed into the book: nothing it stands for is open any more. */
     sunk: boolean
     chosen: boolean
+    /** It stands for a picture: it has a window. */
+    picture?: boolean
     title: string
   }
 
@@ -85,6 +87,15 @@
           style:y="{HEIGHT - riseOf(flag)}px"
           fill={flag.color}
         />
+        {#if flag.picture}
+          <rect
+            class="window"
+            x={flag.place * PLACE + 2}
+            y={HEIGHT - riseOf(flag) + 3}
+            width="2"
+            height={flag.sunk ? 3 : 4}
+          />
+        {/if}
       {/each}
     </svg>
   </div>
@@ -139,5 +150,9 @@
   }
   .sunk {
     opacity: 0.55;
+  }
+  /* Through the window of a picture's flag one sees what it stands on. */
+  .window {
+    fill: var(--color-window);
   }
 </style>
