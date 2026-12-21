@@ -33,6 +33,9 @@
   height: auto;
   margin: 0 auto;
   border-radius: var(--r-sm);
+  /* A faint line around the picture, so one with a white ground has an edge on the page. An outline
+   * takes no room, and the ring of a chosen picture stands in its place. */
+  outline: 1px solid var(--color-separator);
   filter: var(--image-filter);
 }
 .cm-inline-image {
@@ -268,6 +271,9 @@
 }
 .cm-figure-grid.selected .cm-grid-cell.active .cm-grid-picture {
   outline-width: 2px;
+}
+.cm-figure-grid.selected .cm-figure-image {
+  outline: 0;
 }
 /* The button that chooses another image, in the lower corner of the picture pressed last and of the
  * one the pointer is on, while the grid is chosen. */
