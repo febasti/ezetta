@@ -26,6 +26,7 @@ const { entries } = readLibrary({
 const work = (more: Partial<ZoteroWork>): ZoteroWork => ({
   key: 'WORK0001',
   version: 1,
+  collections: [],
   type: 'book',
   citationKey: null,
   doi: null,

@@ -5,6 +5,8 @@ import type { ZoteroAnswer, ZoteroApi } from '../ports'
  * for its database, and, asked for items by their keys, also with what lies under them.
  */
 export interface FakeZotero extends ZoteroApi {
+  /** Adds a collection, or changes the one with this key. */
+  putCollection(key: string, name: string, parent?: string): void
   /** Adds an item, or changes the one with this key. */
   put(key: string, data: Record<string, unknown>): void
   delete(key: string): void
@@ -18,6 +20,7 @@ export interface FakeZotero extends ZoteroApi {
 
 export function fakeZotero(server: string | null = 'TestServer01'): FakeZotero {
   const items = new Map<string, Record<string, unknown>>()
+  const collections = new Map<string, Record<string, unknown>>()
   let version = 1
   const parentOf = (key: string): string | undefined => {
     const parent = items.get(key)?.['parentItem']
@@ -44,9 +47,14 @@ export function fakeZotero(server: string | null = 'TestServer01'): FakeZotero {
       version += 1
       items.set(key, { ...items.get(key), ...data, key, version })
     },
+    putCollection(key, name, parent) {
+      version += 1
+      collections.set(key, { key, version, name, parentCollection: parent ?? false, relations: {} })
+    },
     delete(key) {
       version += 1
       items.delete(key)
+      collections.delete(key)
     },
     async get(path) {
       fake.asked.push(path)
@@ -55,6 +63,19 @@ export function fakeZotero(server: string | null = 'TestServer01'): FakeZotero {
       const asks = new Map(
         query.split('&').map((part) => part.split('=') as [name: string, value: string]),
       )
+      if (pathname === '/collections') {
+        // Zotero gives them all, whatever keys are asked for; in pages, as `limit` and `start` say.
+        const all = [...collections.values()]
+        if (asks.get('format') === 'versions')
+          return answer(Object.fromEntries(all.map((data) => [data['key'], data['version']])))
+        const start = Number(asks.get('start') ?? 0)
+        const limit = Number(asks.get('limit') ?? all.length)
+        return answer(
+          all
+            .slice(start, start + limit)
+            .map((data) => ({ key: data['key'], version: data['version'], data })),
+        )
+      }
       if (pathname !== '/items' && pathname !== '/items/top') return { kind: 'failed', status: 404 }
       const type = asks.get('itemType') ?? null
       const keys = asks.get('itemKey')

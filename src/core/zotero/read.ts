@@ -1,5 +1,14 @@
 import { MARK_KINDS } from './model'
-import type { FileKind, MarkKind, Rect, Strokes, ZoteroFile, ZoteroMark, ZoteroWork } from './model'
+import type {
+  FileKind,
+  MarkKind,
+  Rect,
+  Strokes,
+  ZoteroCollection,
+  ZoteroFile,
+  ZoteroMark,
+  ZoteroWork,
+} from './model'
 
 /**
  * Reads what Zotero's local interface answers. The answers come from another program, and from
@@ -182,5 +191,25 @@ export function readWork(item: { key: string; version: number; data: Table }): Z
     names: (authors.length > 0 ? authors : editors).map((person) => person.name),
     year: /\b\d{4}\b/.exec(text(data['date']))?.[0] ?? null,
     pages: orNull(data['pages']),
+    collections: (Array.isArray(data['collections'])
+      ? (data['collections'] as unknown[])
+      : []
+    ).filter(isKey),
+  }
+}
+
+export function readCollection(item: {
+  key: string
+  version: number
+  data: Table
+}): ZoteroCollection | null {
+  const { key, version, data } = item
+  const name = text(data['name']).trim()
+  if (name === '') return null
+  return {
+    key,
+    version,
+    name,
+    parent: isKey(data['parentCollection']) ? data['parentCollection'] : null,
   }
 }

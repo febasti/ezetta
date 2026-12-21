@@ -1,5 +1,5 @@
 import { MARK_KINDS } from './model'
-import type { ZoteroFile, ZoteroMark, ZoteroWork } from './model'
+import type { ZoteroCollection, ZoteroFile, ZoteroMark, ZoteroWork } from './model'
 import type { PageSurvey } from './pages'
 import type { PictureArea } from './picture'
 
@@ -21,6 +21,7 @@ export interface ZoteroCopy {
   /** The files that have marks, and the works these files belong to. */
   files: Map<string, ZoteroFile>
   works: Map<string, ZoteroWork>
+  collections: Map<string, ZoteroCollection>
   /** What is printed on the pages around the marks, by the file, with the file's version then. */
   surveys: Map<string, { version: number; survey: PageSurvey }>
   /** What was read at the places of the pictures, by the mark, with its and its file's version then. */
@@ -38,6 +39,7 @@ export const emptyCopy = (server: string | null = null): ZoteroCopy => ({
   passed: new Map(),
   files: new Map(),
   works: new Map(),
+  collections: new Map(),
   surveys: new Map(),
   areas: new Map(),
 })
@@ -69,6 +71,7 @@ export function writeCopy(copy: ZoteroCopy): string {
     passed: [...copy.passed],
     files: [...copy.files.values()],
     works: [...copy.works.values()],
+    collections: [...copy.collections.values()],
     surveys: [...copy.surveys].map(([file, { version, survey }]) => [
       file,
       version,
@@ -123,9 +126,21 @@ export function readCopy(text: string): ZoteroCopy | null {
       ),
       passed: new Map(data['passed'] as [string, number][]),
       files: byKey<ZoteroFile>(data['files'], (file) => typeof file['kind'] === 'string'),
-      works: byKey<ZoteroWork>(
-        data['works'],
-        (work) => typeof work['title'] === 'string' && Array.isArray(work['names']),
+      works: new Map(
+        [
+          ...byKey<ZoteroWork>(
+            data['works'],
+            (work) => typeof work['title'] === 'string' && Array.isArray(work['names']),
+          ).values(),
+        ].map((work) => [
+          work.key,
+          // A copy from before the collections: its works are read again, with them.
+          Array.isArray(work.collections) ? work : { ...work, collections: [], version: -1 },
+        ]),
+      ),
+      collections: byKey<ZoteroCollection>(
+        data['collections'] ?? [],
+        (collection) => typeof collection['name'] === 'string',
       ),
       surveys: new Map(
         surveys.map(([file, version, total, numbers]) => [

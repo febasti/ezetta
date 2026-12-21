@@ -42,7 +42,7 @@ export function createZoteroApi(deps: ZoteroApiDeps): ZoteroApi {
   async function ask(
     path: string,
   ): Promise<{ response: Response; text: string } | Exclude<ZoteroAnswer, { kind: 'ok' }>> {
-    if (!/^\/items(?:[/?]|$)/.test(path) || path.includes('..'))
+    if (!/^\/(?:items|collections)(?:[/?]|$)/.test(path) || path.includes('..'))
       throw new Error(`No such question: ${path}`)
     let response: Response
     try {

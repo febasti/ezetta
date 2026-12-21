@@ -46,9 +46,10 @@ describe('the connection to Zotero', () => {
     expect(asked).toEqual([{ method: 'GET', url: '/api/users/0/items?format=versions' }])
   })
 
-  it('asks nothing but for items', async () => {
+  it('asks nothing but for items and collections', async () => {
     for (const path of [
-      '/collections',
+      '/groups',
+      '/collectionsX',
       'http://example.org/',
       '/items/../../../x',
       '//example.org',

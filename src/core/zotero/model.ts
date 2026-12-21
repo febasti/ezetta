@@ -64,4 +64,15 @@ export interface ZoteroWork {
   year: string | null
   /** The pages of the work in its journal or book, as the library has them ("185–206"). */
   pages: string | null
+  /** The collections it is in, by their keys. */
+  collections: string[]
+}
+
+/** A collection of the library, which the writer made to keep works in, as a folder. */
+export interface ZoteroCollection {
+  key: string
+  version: number
+  name: string
+  /** The one it is in; null at the top. */
+  parent: string | null
 }

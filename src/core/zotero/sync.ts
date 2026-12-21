@@ -2,7 +2,7 @@ import type { PdfPages, PdfPlace, ZoteroAnswer, ZoteroApi } from '../ports'
 import { areaOf, emptyCopy } from './copy'
 import type { ZoteroCopy } from './copy'
 import { edgeNumbers, REACH } from './pages'
-import { readFile, readItems, readMark, readVersions, readWork } from './read'
+import { readCollection, readFile, readItems, readMark, readVersions, readWork } from './read'
 
 /**
  * Brings the app's copy up to what the Zotero library holds. Zotero says with every answer which
@@ -25,7 +25,7 @@ export type SyncResult =
   | { state: 'outdated' }
 
 /** Marks and works are read fast; for each file Zotero looks at the disk, which takes its time. */
-const BATCH = { marks: 250, files: 20, works: 100 }
+const BATCH = { marks: 250, files: 20, works: 100, collections: 100 }
 
 /** Ends the reading where Zotero did not answer. */
 class Broken extends Error {
@@ -70,6 +70,7 @@ export async function syncLibrary(
     passed: new Map(known.passed),
     files: new Map(known.files),
     works: new Map(known.works),
+    collections: new Map(known.collections),
     surveys: new Map(known.surveys),
     areas: new Map(known.areas),
   }
@@ -159,6 +160,21 @@ export async function syncLibrary(
         copy.works.set(work.key, work)
         changed = true
       }
+    }
+
+    // The collections: a short list, which Zotero gives whole however it is asked.
+    const collections = await versionsOf('/collections?format=versions')
+    prune(copy.collections, (key) => collections.has(key))
+    if ([...collections].some(([key, at]) => copy.collections.get(key)?.version !== at)) {
+      for (let start = 0; ; start += BATCH.collections) {
+        const items = readItems(await ask(`/collections?limit=${BATCH.collections}&start=${start}`))
+        for (const item of items) {
+          const collection = collections.has(item.key) ? readCollection(item) : null
+          if (collection) copy.collections.set(collection.key, collection)
+        }
+        if (items.length < BATCH.collections) break
+      }
+      changed = true
     }
   } catch (cause) {
     if (cause instanceof OtherLibrary) return { state: 'failed', copy: before, changed: false }

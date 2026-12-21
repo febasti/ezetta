@@ -214,3 +214,61 @@ it('is the same after it was written down', async () => {
     expect(readCopy(none)).toBeNull()
   expect(readCopy(writeCopy(copy).replace('"format":2', '"format":99'))).toBeNull()
 })
+
+it('keeps the collections, and follows where the works are put', async () => {
+  zotero.putCollection('SAMM0001', 'Dissertation')
+  zotero.putCollection('SAMM0002', 'Theorie', 'SAMM0001')
+  zotero.put('WORK0001', { collections: ['SAMM0002', 'GONE0001'] })
+  const copy = await synced()
+  expect([...copy.collections.values()]).toEqual([
+    expect.objectContaining({ key: 'SAMM0001', name: 'Dissertation', parent: null }),
+    expect.objectContaining({ key: 'SAMM0002', name: 'Theorie', parent: 'SAMM0001' }),
+  ])
+  expect(copy.works.get('WORK0001')?.collections).toEqual(['SAMM0002', 'GONE0001'])
+  zotero.asked = []
+  await synced(copy)
+  // Something else changed: only their versions are asked for.
+  zotero.put('MARK0001', {})
+  await synced(copy)
+  expect(zotero.asked.filter((path) => path.startsWith('/collections'))).toEqual([
+    '/collections?format=versions',
+  ])
+  zotero.putCollection('SAMM0002', 'Theorie der Stadt', 'SAMM0001')
+  zotero.delete('SAMM0001')
+  zotero.put('WORK0001', { collections: [] })
+  const later = await synced(copy)
+  expect([...later.collections.values()].map(({ name, parent }) => [name, parent])).toEqual([
+    ['Theorie der Stadt', 'SAMM0001'],
+  ])
+  expect(later.works.get('WORK0001')?.collections).toEqual([])
+})
+
+it('reads a copy from before the collections, and its works anew', () => {
+  const old = JSON.parse(
+    writeCopy({
+      ...emptyCopy('S'),
+      works: new Map([
+        [
+          'WORK0001',
+          {
+            key: 'WORK0001',
+            version: 4,
+            type: 'book',
+            citationKey: 'a',
+            doi: null,
+            title: 'T',
+            names: [],
+            year: null,
+            pages: null,
+            collections: [],
+          },
+        ],
+      ]),
+    }),
+  )
+  delete old.collections
+  delete old.works[0].collections
+  const copy = readCopy(JSON.stringify(old))!
+  expect(copy.collections.size).toBe(0)
+  expect(copy.works.get('WORK0001')).toMatchObject({ version: -1, collections: [] })
+})

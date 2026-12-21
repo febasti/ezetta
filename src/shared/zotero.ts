@@ -84,8 +84,12 @@ export const markedLibrarySchema = z
           key: z.string(),
           marks: z.array(libraryMarkSchema),
           files: z.array(z.object({ key: z.string(), pages: z.number() }).strict()),
+          collections: z.array(z.string()),
         })
         .strict(),
+    ),
+    collections: z.array(
+      z.object({ key: z.string(), name: z.string(), parent: z.string().nullable() }).strict(),
     ),
     unmatched: z.object({ works: z.number(), marks: z.number() }).strict(),
   })

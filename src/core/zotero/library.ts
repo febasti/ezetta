@@ -39,10 +39,14 @@ export interface MarkedWork {
   marks: LibraryMark[]
   /** The files its marks are in, the one with the most of them first, and how many pages each has. */
   files: { key: string; pages: number }[]
+  /** The collections of the library it is in, by their keys. */
+  collections: string[]
 }
 
 export interface MarkedLibrary {
   works: MarkedWork[]
+  /** The collections of the library, as the writer keeps the works in Zotero. */
+  collections: { key: string; name: string; parent: string | null }[]
   /** What is marked in works the project's literature does not have, and in files without a work. */
   unmatched: { works: number; marks: number }
 }
@@ -135,6 +139,8 @@ export function markedLibrary(
   const { keys } = matchWorks([...copy.works.values()], entries)
   const pages = pagesOfCopy(copy, corrections)
   const works = new Map<string, LibraryMark[]>()
+  /** The collections of each work, by its citation key. */
+  const inCollections = new Map<string, Set<string>>()
   const others = new Set<string>()
   let left = 0
   const inOrder = shown(copy).sort(
@@ -150,6 +156,9 @@ export function markedLibrary(
     }
     const area = mark.rect ? areaOf(copy, mark) : null
     const { text, joined, digits } = cleanText(area?.text ?? mark.text)
+    const kept = inCollections.get(key) ?? new Set<string>()
+    inCollections.set(key, kept)
+    for (const collection of copy.works.get(work!)?.collections ?? []) kept.add(collection)
     const list = works.get(key) ?? []
     works.set(key, list)
     list.push({
@@ -167,7 +176,17 @@ export function markedLibrary(
     })
   }
   return {
-    works: [...works].map(([key, marks]) => ({ key, marks, files: filesOf(marks, copy) })),
+    works: [...works].map(([key, marks]) => ({
+      key,
+      marks,
+      files: filesOf(marks, copy),
+      collections: [...(inCollections.get(key) ?? [])].filter((one) => copy.collections.has(one)),
+    })),
+    collections: [...copy.collections.values()].map(({ key, name, parent }) => ({
+      key,
+      name,
+      parent: parent !== null && copy.collections.has(parent) ? parent : null,
+    })),
     unmatched: { works: others.size, marks: left },
   }
 }

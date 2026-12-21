@@ -22,8 +22,14 @@ export function libraryMark(
   }
 }
 
-export const markedWork = (key: string, marks: LibraryMark[], pages = 100): MarkedWork => ({
+export const markedWork = (
+  key: string,
+  marks: LibraryMark[],
+  pages = 100,
+  collections: string[] = [],
+): MarkedWork => ({
   key,
   marks,
   files: [{ key: 'FILE0001', pages }],
+  collections,
 })
