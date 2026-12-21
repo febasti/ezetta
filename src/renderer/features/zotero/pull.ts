@@ -24,6 +24,8 @@ function placeAt(x: number, y: number): { view: EditorView; pos: number } | null
 /** What is pulled: the words shown at the pointer, and what puts it in once the caret is there. */
 export interface Pulled {
   words: string
+  /** It cannot be pulled: a picture is put in by its row's own commands. */
+  off?: boolean
   drop: () => void
 }
 
@@ -40,7 +42,7 @@ export function pull(
   let stop: (() => void) | null = null
 
   function begin(down: PointerEvent): void {
-    if (down.button !== 0 || down.pointerType === 'touch') return
+    if (current.off || down.button !== 0 || down.pointerType === 'touch') return
     let ghost: HTMLElement | null = null
     let caret: HTMLElement | null = null
     let target: ReturnType<typeof placeAt> = null

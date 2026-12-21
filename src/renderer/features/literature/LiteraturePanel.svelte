@@ -28,7 +28,7 @@
   import { settings } from '../settings/settings.svelte'
   import { project } from '../sidebar/project.svelte'
   import { literature } from './literature.svelte'
-  import { finds } from '../zotero/finds.svelte'
+  import { finds, FINDS_COUNTS } from '../zotero/finds.svelte'
   import FindsView from '../zotero/FindsView.svelte'
   import { zotero } from '../zotero/zotero.svelte'
   import OpenMarks from './OpenMarks.svelte'
@@ -48,8 +48,7 @@
   /** How many marks the view of the finds lists. */
   const listed = $derived(
     (finds.library?.works ?? []).reduce(
-      (sum, work) =>
-        sum + (ui.findsFilter === 'all' ? work.marks.length : finds.openOf(work).length),
+      (sum, work) => sum + work.marks.filter(finds.isListed).length,
       0,
     ),
   )
@@ -180,7 +179,7 @@
       {#if query === null}
         <p class="summary">
           {#if showsFinds}
-            {i18n.t(ui.findsFilter === 'all' ? 'finds.count' : 'finds.open', {
+            {i18n.t(FINDS_COUNTS[ui.findsFilter], {
               count: formatNumber(listed, i18n.locale),
             })}
           {:else}

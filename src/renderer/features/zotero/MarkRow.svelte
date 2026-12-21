@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LibraryMark } from '@core/zotero/library'
-  import type { InsertKind } from '@core/zotero/insert'
+  import { excerptOf } from '@core/zotero/search'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
@@ -10,6 +10,8 @@
   import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
   import { finds } from './finds.svelte'
+  import type { MarkAction } from './finds.svelte'
+  import MarkPicture from './MarkPicture.svelte'
   import { pull } from './pull'
 
   /**
@@ -44,7 +46,11 @@
 
   type Piece = { text: string; bold: boolean; digit: boolean }
   /** A text in pieces: bold where words are shared, marked where a number sticks to a word. */
-  function piecesOf(text: string, digits: LibraryMark['digits']): Piece[] {
+  function piecesOf(
+    text: string,
+    bold: readonly { from: number; to: number }[],
+    digits: LibraryMark['digits'],
+  ): Piece[] {
     const cuts: number[] = [0, text.length]
     for (const { from, to } of bold) cuts.push(from, to)
     for (const { at, length } of digits) cuts.push(at, at + length)
@@ -58,6 +64,13 @@
       }
     })
   }
+  /** The words of a picture are to be read in it. */
+  const shownText = $derived(mark.picture ? [] : piecesOf(mark.text, bold, open ? mark.digits : []))
+  /** Beside a picture only what was found of its words, or what the paragraph shares with them. */
+  const excerpt = $derived(
+    mark.picture && mark.text !== '' ? excerptOf(mark.text, bold) : { text: '', places: [] },
+  )
+  const pictureLabel = $derived(mark.text || i18n.t('finds.picture'))
   const numbers = $derived(
     mark.digits.map(({ at, length }) => mark.text.slice(at, at + length)).join(', '),
   )
@@ -65,13 +78,17 @@
   let bare = $state(false)
 
   /** What can be put in, the likelier first: a long passage belongs in a block. */
-  const kinds = $derived.by((): InsertKind[] =>
-    mark.text === ''
-      ? ['cite']
+  const kinds = $derived.by((): MarkAction[] => [
+    ...(mark.text === ''
+      ? []
       : finds.isLong(mark)
-        ? ['block', 'quote', 'cite']
-        : ['quote', 'cite'],
-  )
+        ? (['block', 'quote'] as const)
+        : (['quote'] as const)),
+    ...(mark.picture?.id ? (['figure'] as const) : []),
+    // The words of a scan are in its picture alone.
+    ...(mark.picture && mark.text === '' ? (['typed'] as const) : []),
+    'cite',
+  ])
   let typed = $state('')
   const printed = $derived(/^\d{1,5}$/.test(typed.trim()) ? Number(typed) : null)
   let field = $state<HTMLElement>()
@@ -99,8 +116,9 @@
     class="passage"
     data-row
     aria-expanded={open}
-    title={open ? undefined : i18n.t('finds.pullHint')}
+    title={open || mark.picture ? undefined : i18n.t('finds.pullHint')}
     use:pull={{
+      off: mark.picture !== null,
       words: mark.text || mark.comment,
       drop: () => finds.insert(mark, mark.text === '' ? 'cite' : 'quote', { bare, near }),
     }}
@@ -108,17 +126,27 @@
   >
     <span class="words">
       {#if page}<span class="page" class:unsure={mark.page.state === 'unknown'}>{page}</span>{/if}
-      {#each piecesOf(mark.text, open ? mark.digits : []) as piece, i (i)}{#if piece.bold}<strong
-            >{piece.text}</strong
+      {#if mark.picture && source}<span class="source beside">{source}</span>{/if}
+      {#each shownText as piece, i (i)}{#if piece.bold}<strong>{piece.text}</strong
           >{:else if piece.digit}<span class="digit">{piece.text}</span
           >{:else}{piece.text}{/if}{/each}
     </span>
-    {#if source}<span class="source">{source}</span>{/if}
+    {#if source && !mark.picture}<span class="source">{source}</span>{/if}
+    {#if mark.picture}
+      <MarkPicture mark={{ ...mark, picture: mark.picture }} whole={open} label={pictureLabel} />
+      {#if excerpt.text}
+        <span class="excerpt"
+          >{#each piecesOf(excerpt.text, excerpt.places, []) as piece, i (i)}{#if piece.bold}<strong
+                >{piece.text}</strong
+              >{:else}{piece.text}{/if}{/each}</span
+        >
+      {/if}
+    {/if}
     {#if mark.comment}
       <span class="comment">
         <Icon name="comment" size={12} />
         <span
-          >{#if mark.text === ''}{#each piecesOf(mark.comment, []) as piece, i (i)}{#if piece.bold}<strong
+          >{#if mark.text === ''}{#each piecesOf(mark.comment, bold, []) as piece, i (i)}{#if piece.bold}<strong
                   >{piece.text}</strong
                 >{:else}{piece.text}{/if}{/each}{:else}{mark.comment}{/if}</span
         >
@@ -236,6 +264,22 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-clamp: 3;
+  }
+  /* What was found of the words under a picture, in two lines. */
+  .excerpt {
+    display: -webkit-box;
+    margin-top: var(--sp-4);
+    overflow: hidden;
+    color: var(--color-label-secondary);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .excerpt strong {
+    color: var(--color-label);
+  }
+  .source.beside {
+    display: inline;
   }
   .open .words {
     display: block;

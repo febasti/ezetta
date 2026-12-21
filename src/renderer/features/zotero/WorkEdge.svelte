@@ -31,7 +31,8 @@
   function titleOf(flag: Flag): string {
     if (flag.marks.length > 1) return i18n.t('finds.flag', { count: flag.marks.length })
     const mark = finds.markOf(flag.marks[0]!.key)?.mark
-    return (mark?.text || mark?.comment || '').slice(0, 120)
+    const words = mark?.text || mark?.comment || (mark?.picture ? i18n.t('finds.picture') : '')
+    return words.slice(0, 120)
   }
 </script>
 
@@ -43,6 +44,7 @@
       color: colorOf(flag),
       sunk: flag.marks.every((mark) => mark.used),
       chosen: flag.marks.some((mark) => mark.key === chosen),
+      picture: flag.marks.every((mark) => mark.picture),
       title: titleOf(flag),
     }))}
     onwidth={(value) => (width = value)}

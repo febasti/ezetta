@@ -8,7 +8,7 @@
   import { ui } from '../../lib/ui.svelte'
   import EntryFrame from '../literature/EntryFrame.svelte'
   import { project } from '../sidebar/project.svelte'
-  import { finds } from './finds.svelte'
+  import { finds, FINDS_COUNTS } from './finds.svelte'
   import MarkRow from './MarkRow.svelte'
   import WorkEdge from './WorkEdge.svelte'
 
@@ -22,7 +22,7 @@
 
   const parts = $derived(referenceParts(entry, project.snapshot?.language ?? 'de'))
   const open = $derived(finds.shelf === work.key)
-  const listed = $derived(ui.findsFilter === 'all' ? work.marks : finds.openOf(work))
+  const listed = $derived(work.marks.filter(finds.isListed))
   /** What was just put in stays to be seen until the writer goes on to another. */
   const rows = $derived(
     open
@@ -40,9 +40,7 @@
   short
   {open}
   count={formatNumber(listed.length, i18n.locale)}
-  countTitle={ui.findsFilter === 'all'
-    ? i18n.t('finds.count', { count: listed.length })
-    : i18n.t('finds.open', { count: listed.length })}
+  countTitle={i18n.t(FINDS_COUNTS[ui.findsFilter], { count: listed.length })}
   ontoggle={() => {
     finds.shelf = open ? null : work.key
     if (!finds.chosenNear) finds.choose(null)

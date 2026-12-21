@@ -189,8 +189,8 @@ test('the flag leads to the finds: what fits the paragraph, and the books side b
     await writeAt(page, 'In der Stadt stört')
     await flag(page).click()
     await expect(flag(page)).toHaveAttribute('aria-pressed', 'true')
-    // Five open ones: the picture is not among them, nor is the used one, nor what cannot be cited.
-    await expect(pane(page)).toContainText('6 offene Markierungen')
+    // The used one is not among them, nor what cannot be cited.
+    await expect(pane(page)).toContainText('7 offene Markierungen')
     await expect(near(page).locator('.passage')).toHaveCount(1)
     await expect(near(page)).toContainText('Jede Uhr der Stadt')
     await expect(near(page).locator('strong')).toHaveText(['Uhr', 'Stadt', 'Verkehr'])
@@ -212,7 +212,7 @@ test('the flag leads to the finds: what fits the paragraph, and the books side b
     await expect(near(page)).toHaveCount(0)
 
     await pane(page).getByRole('radio', { name: 'Alle' }).click()
-    await expect(pane(page)).toContainText('7 Markierungen')
+    await expect(pane(page)).toContainText('8 Markierungen')
     // The view and the filter are remembered.
     await expect
       .poll(async () => (await settingsFile(sandbox)).view)
@@ -426,7 +426,7 @@ test('a press on a flag opens the book at its mark, and the next press the next'
   try {
     await flag(page).click()
     const edge = book(page, 'Muster').locator('.book')
-    await expect(edge.locator('.flag')).toHaveCount(3)
+    await expect(edge.locator('.flag')).toHaveCount(4)
     const box = (await edge.boundingBox())!
     // Page 6 of 40: two marks in one flag.
     const at = { x: (box.width * 5.5) / 40, y: 12 }
@@ -456,7 +456,7 @@ test('the search looks through the marks and what was noted at them', async () =
     await expect(list).toContainText('Man kommt pünktlich')
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('muster')
-    await expect(list.locator('.passage')).toHaveCount(4)
+    await expect(list.locator('.passage')).toHaveCount(5)
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('gibtesnicht')
     await expect(pane(page)).toContainText('Keine Markierung passt dazu.')

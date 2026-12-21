@@ -64,8 +64,8 @@ export type RightTab = 'literature' | 'proof' | 'stats' | 'notes'
 export type Scope = 'sheet' | 'group' | 'project'
 export const LITERATURE_VIEWS = ['cited', 'finds'] as const
 export type LiteratureView = (typeof LITERATURE_VIEWS)[number]
-/** The marks from Zotero that are listed: those not used in the text yet, or all. */
-export const FINDS_FILTERS = ['open', 'all'] as const
+/** The marks from Zotero that are listed: those not used in the text yet, the pictures, or all. */
+export const FINDS_FILTERS = ['open', 'pictures', 'all'] as const
 export type FindsFilter = (typeof FINDS_FILTERS)[number]
 const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
 

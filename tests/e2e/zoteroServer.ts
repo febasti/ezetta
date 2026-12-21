@@ -56,18 +56,26 @@ export async function zoteroServer(): Promise<ZoteroServer> {
   }
 }
 
-/** A PDF with one line at the head of each page. Plain signs only. */
-export function simplePdf(heads: readonly string[]): Buffer {
+/**
+ * A PDF with one line at the head of each page. Plain signs only. `drawn`: more that is drawn on a
+ * page, by its number from 0, as the PDF's own commands (`F1` is its font). `pages`: what is said of a
+ * page besides, such as that it is turned.
+ */
+export function simplePdf(
+  heads: readonly string[],
+  drawn: ReadonlyMap<number, string> = new Map(),
+  pages: ReadonlyMap<number, string> = new Map(),
+): Buffer {
   const kids = heads.map((_, i) => `${4 + i * 2} 0 R`).join(' ')
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [${kids}] /Count ${heads.length} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     ...heads.flatMap((head, i) => {
-      const drawn = `BT /F1 10 Tf 60 800 Td (${head}) Tj 0 -60 Td (Text der Seite.) Tj ET`
+      const content = `BT /F1 10 Tf 60 800 Td (${head}) Tj 0 -60 Td (Text der Seite.) Tj ET ${drawn.get(i) ?? ''}`
       return [
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${5 + i * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
-        `<< /Length ${drawn.length} >>\nstream\n${drawn}\nendstream`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] ${pages.get(i) ?? ''} /Contents ${5 + i * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+        `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
       ]
     }),
   ]

@@ -3,7 +3,6 @@
   import { byName } from '@core/bib/literature'
   import { referenceParts } from '@core/bib/reference'
   import { wordSearch } from '@core/zotero/search'
-  import type { LibraryMark } from '@core/zotero/library'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber } from '../../lib/format'
   import { roving } from '../../lib/roving'
@@ -37,8 +36,7 @@
     const parts = entry && referenceParts(entry, language)
     return parts ? `${parts.name} ${parts.year}`.trim() : key
   }
-  const listed = (mark: LibraryMark): boolean =>
-    ui.findsFilter === 'all' || !finds.used.has(mark.key)
+  const listed = finds.isListed
 
   const shelf = $derived(
     byName(
@@ -126,7 +124,13 @@
     {:else if finds.library && status?.state !== 'reading'}
       <EmptyState
         icon="flag"
-        title={i18n.t(finds.library.works.length > 0 ? 'finds.allUsed' : 'finds.none')}
+        title={i18n.t(
+          finds.library.works.length === 0
+            ? 'finds.none'
+            : ui.findsFilter === 'pictures'
+              ? 'finds.noPictures'
+              : 'finds.allUsed',
+        )}
       />
     {/if}
     <div class="foot">

@@ -22,6 +22,7 @@ import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { isSameOrBelow, rebase } from '@core/project/paths'
 import { paragraphMenu, promptLink, runEditorCommand } from './editorCommands'
+import { tableField } from '../../editor/tableState'
 import { editedCell } from '../../editor/tableWidget'
 import type { EditedCell } from '../../editor/tableWidget'
 import { IN_A_CELL, IN_A_NOTE, insertNoteInCell } from './cellElements'
@@ -542,6 +543,18 @@ class EditorStore {
     const view = this.handle.view
     const small = noteEditorOf(view) ?? editedCell(view)?.editor.view
     return { view: small ?? view, inline: small !== undefined }
+  }
+
+  /** Where in the sheet a block belongs that is put in now: at the caret, or behind the note or the table. */
+  blockPlace(): number {
+    const { view } = this.handle!
+    const cell = editedCell(view)
+    const table = cell && view.state.field(tableField).find((one) => one.from === cell.table)
+    if (table) return table.end
+    return (
+      (noteEditorOf(view) ? activeNote(view.state)?.from : undefined) ??
+      view.state.selection.main.to
+    )
   }
 
   /**
