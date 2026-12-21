@@ -20,6 +20,11 @@ const read = (path) => readFileSync(join(root, path), 'utf8')
 
 /** Declared packages that are build tools, shipped separately, or covered by hand below. */
 const NOT_BUNDLED = new Set(['electron'])
+/**
+ * Parts a library can use and that are not there in the app: pdfjs-dist draws pages with the
+ * canvas, and the app only reads their text (and the package holds no node_modules).
+ */
+const NOT_SHIPPED = /^@napi-rs\/canvas/
 /** Where the app's own code lives; tests and the component gallery are not part of the package. */
 const SOURCE = 'src'
 const SKIPPED = /(\.test\.ts|\.spec\.ts|\/testing\/|\/gallery\/|gallery\.html|\.d\.ts)$/
@@ -50,7 +55,7 @@ const packageJson = (name) =>
 function bundled() {
   const found = new Set()
   const visit = (name) => {
-    if (found.has(name) || !existsSync(packageDir(name))) return
+    if (found.has(name) || NOT_SHIPPED.test(name) || !existsSync(packageDir(name))) return
     found.add(name)
     const info = packageJson(name)
     for (const dependency of Object.keys({

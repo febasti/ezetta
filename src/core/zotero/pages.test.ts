@@ -146,6 +146,10 @@ it('reads the numbers at the edges of a page', () => {
   expect(edgeNumbers(['186 Georg Simmel', 'Zwei', 'Drei 12', 'Vier', 'Fünf 3'])).toEqual([3, 186])
   expect(edgeNumbers(['– 187 –'])).toEqual([187])
   expect(edgeNumbers(['Kapitel2', '3a'])).toEqual([])
+  // Spaced digits are one number, at both ends of a line; words of numbers are not.
+  expect(edgeNumbers(['2 8 G E O R G'])).toEqual([28])
+  expect(edgeNumbers(['Ein Titel 1 8 7'])).toEqual([187])
+  expect(edgeNumbers(['12 Bände 34'])).toEqual([12, 34])
   expect(edgeNumbers([])).toEqual([])
 })
 

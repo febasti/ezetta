@@ -16,6 +16,7 @@ import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
+import type { ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
   host: ProjectHost
@@ -26,6 +27,7 @@ export interface HandlerDeps {
   pandoc: ReturnType<typeof createPandocExporter>
   importer: ReturnType<typeof createImporter>
   templates: ReturnType<typeof createTemplateStore>
+  zotero: ZoteroService
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
   flushStarted: (pending: UnsavedQuestion | null) => void
@@ -67,6 +69,7 @@ export function createHandlers({
   pandoc,
   importer,
   templates,
+  zotero,
   synonyms,
   flushStarted,
   flushDone,
@@ -98,6 +101,23 @@ export function createHandlers({
   })
 
   return {
+    zotero: {
+      status: () => zotero.status(),
+      setOn: async ({ on }) => {
+        await settings.setZoteroOn(on)
+        await zotero.switch(on)
+        return zotero.status()
+      },
+      look: async () => {
+        await zotero.look()
+        return zotero.status()
+      },
+      library: () => zotero.library(host.session().library().entries),
+      setPage: async ({ file, page }) => {
+        await zotero.setPage(file, page)
+        return {}
+      },
+    },
     app: {
       openExternal: async ({ url }) => {
         if (!isAllowedExternalUrl(url))

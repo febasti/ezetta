@@ -28,6 +28,7 @@ describe('SettingsStore', () => {
     expect(store.windowState()).toBeNull()
     expect(store.appTheme()).toBeNull()
     expect(store.reopensLastProject()).toBe(false)
+    expect(store.zoteroOn()).toBe(false)
     expect(await readdir(dir)).toEqual([])
   })
 
@@ -74,6 +75,13 @@ describe('SettingsStore', () => {
     expect(again.appTheme()).toBe('sepia')
     expect(again.reopensLastProject()).toBe(true)
     expect(await again.computerId()).toBe(id)
+  })
+
+  it('keeps that the marks from Zotero are shown', async () => {
+    await (await loaded()).setZoteroOn(true)
+    expect((await loaded()).zoteroOn()).toBe(true)
+    await writeFile(file(), JSON.stringify({ zotero: 'yes' }))
+    expect((await loaded()).zoteroOn()).toBe(false)
   })
 
   it('takes what it understands of a file and leaves the rest at its default', async () => {

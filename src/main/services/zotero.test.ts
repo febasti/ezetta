@@ -1,0 +1,154 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { readLibrary } from '@core/bib/library'
+import type { PdfPages } from '@core/ports'
+import { fakeMark, fakeZotero } from '@core/testing/fakeZotero'
+import type { FakeZotero } from '@core/testing/fakeZotero'
+import type { ZoteroStatus } from '@shared/zotero'
+import { markedLibrarySchema, zoteroStatusSchema } from '@shared/zotero'
+import { createZotero } from './zotero'
+import type { ZoteroService } from './zotero'
+
+let dir: string
+let library: FakeZotero
+let service: ZoteroService
+let told: ZoteroStatus[]
+const { entries } = readLibrary({
+  format: 'csl-json',
+  text: '[{"id":"muster2001","type":"book","title":"Ein Buch"}]',
+})
+/** Pages printed 184 higher than they are counted. */
+const pdf: PdfPages = {
+  lines: (_, pages) =>
+    Promise.resolve({ total: 40, lines: new Map(pages.map((page) => [page, [`${page + 185}`]])) }),
+}
+const start = (): ZoteroService =>
+  createZotero({
+    dataDir: dir,
+    api: library,
+    pdf,
+    emit: (status) => told.push(zoteroStatusSchema.parse(status)),
+    log: () => {},
+    lookMs: 1e6,
+  })
+const files = (): Promise<string[]> => readdir(join(dir, 'zotero')).catch(() => [])
+const pageOf = () => service.library(entries).works[0]?.marks[0]?.page
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'ezetta-zotero-'))
+  told = []
+  library = fakeZotero()
+  library.put('WORK0001', { itemType: 'book', title: 'Ein Buch', citationKey: 'muster2001' })
+  library.put('FILE0001', {
+    itemType: 'attachment',
+    contentType: 'application/pdf',
+    parentItem: 'WORK0001',
+  })
+  library.put('MARK0001', fakeMark('FILE0001', 2))
+  library.files.set('FILE0001', '/books/one.pdf')
+  service = start()
+})
+afterEach(async () => {
+  service.stop()
+  await rm(dir, { recursive: true, force: true })
+})
+
+describe('the marks from Zotero', () => {
+  it('are not asked for until they are switched on', async () => {
+    await service.look()
+    expect(library.asked).toEqual([])
+    expect(service.status()).toMatchObject({ state: 'off', marks: 0 })
+    expect(service.library(entries).works).toEqual([])
+  })
+
+  it('are read with their pages, and kept for the next start', async () => {
+    await service.switch(true)
+    await service.look()
+    expect(service.status()).toMatchObject({ state: 'connected', marks: 1, works: 1 })
+    expect(told.at(0)?.state).toBe('reading')
+    expect(pageOf()).toEqual({ state: 'corrected', page: '187', offset: 184, by: 'text' })
+    expect(markedLibrarySchema.safeParse(service.library(entries)).success).toBe(true)
+    service.stop()
+
+    library.mode = 'closed'
+    service = start()
+    await service.switch(true)
+    await service.look()
+    expect(service.status()).toMatchObject({ state: 'closed', marks: 1 })
+    expect(pageOf()).toMatchObject({ page: '187' })
+  })
+
+  it('follow what is changed and deleted in Zotero', async () => {
+    await service.switch(true)
+    await service.look()
+    told = []
+    await service.look()
+    expect(told).toEqual([])
+    library.put('MARK0002', fakeMark('FILE0001', 5))
+    await service.look()
+    expect(told.at(-1)).toMatchObject({ state: 'connected', marks: 2 })
+    library.delete('MARK0001')
+    library.delete('MARK0002')
+    await service.look()
+    expect(told.at(-1)).toMatchObject({ marks: 0, works: 0 })
+  })
+
+  it('say when Zotero does not let the app read, and come when it does', async () => {
+    library.mode = 'denied'
+    await service.switch(true)
+    await service.look()
+    expect(service.status().state).toBe('denied')
+    library.mode = 'open'
+    await service.look()
+    expect(service.status()).toMatchObject({ state: 'connected', marks: 1 })
+  })
+
+  it('go with the switch, but not what the writer said of a page', async () => {
+    await service.switch(true)
+    await service.look()
+    await service.setPage('FILE0001', { count: 1, printed: 11 })
+    expect(pageOf()).toMatchObject({ page: '13', by: 'writer' })
+    expect((await files()).sort()).toEqual(['library.json', 'pages.json'])
+    await service.switch(false)
+    expect(await files()).toEqual(['pages.json'])
+    expect(service.status()).toMatchObject({ state: 'off', marks: 0 })
+    await service.switch(true)
+    await service.look()
+    expect(pageOf()).toMatchObject({ page: '13', by: 'writer' })
+    await service.setPage('FILE0001', null)
+    expect(pageOf()).toMatchObject({ page: '187' })
+  })
+
+  it('are read anew when the copy is damaged, and the writer’s pages are set aside', async () => {
+    await service.switch(true)
+    await service.look()
+    await service.setPage('FILE0001', { count: 1, printed: 11 })
+    service.stop()
+    await writeFile(join(dir, 'zotero', 'library.json'), '{"format":1,')
+    await writeFile(join(dir, 'zotero', 'pages.json'), 'damaged')
+    service = start()
+    await service.switch(true)
+    await service.look()
+    expect(service.status()).toMatchObject({ state: 'connected', marks: 1 })
+    const aside = (await files()).find((name) => name.startsWith('pages-damaged-'))
+    expect(await readFile(join(dir, 'zotero', aside!), 'utf8')).toBe('damaged')
+  })
+
+  it('stop when it is switched off while they are read', async () => {
+    let go: () => void = () => {}
+    const get = library.get
+    library.get = async (path) => {
+      if (path.includes('itemKey=')) await new Promise<void>((done) => (go = done))
+      return get(path)
+    }
+    await service.switch(true)
+    await expect.poll(() => library.asked.length).toBeGreaterThan(1)
+    const off = service.switch(false)
+    go()
+    await off
+    expect(service.status()).toMatchObject({ state: 'off', marks: 0 })
+    expect(await files()).toEqual([])
+  })
+})

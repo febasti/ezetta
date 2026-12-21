@@ -44,14 +44,20 @@ export interface PageSurvey {
 /** So many lines at the head and at the foot of a page are looked at: a running head has two at times. */
 const EDGE = 2
 
+/** A number up to four digits; also one whose digits are set apart ("1 8 7" in a spaced running head). */
+const NUMBER = '\\d(?:[ \\u2009\\u00a0]\\d){1,3}(?![ \\u2009\\u00a0]?\\d)|\\d{1,4}'
+const AT_START = new RegExp(`^[^\\p{L}\\p{N}]*(${NUMBER})(?![\\p{L}\\p{N}])`, 'u')
+const AT_END = new RegExp(
+  `(?<![\\p{L}\\p{N}]|\\d[ \\u2009\\u00a0])(${NUMBER})[^\\p{L}\\p{N}]*$`,
+  'u',
+)
+
 /** The numbers that may be a page's: those that begin or end the first and the last lines of it. */
 export function edgeNumbers(lines: readonly string[]): number[] {
   const found = new Set<number>()
-  for (const line of new Set([...lines.slice(0, EDGE), ...lines.slice(-EDGE)])) {
-    const first = /^[^\p{L}\p{N}]*(\d{1,4})(?![\p{L}\p{N}])/u.exec(line)
-    const last = /(?<![\p{L}\p{N}])(\d{1,4})[^\p{L}\p{N}]*$/u.exec(line)
-    for (const match of [first, last]) if (match) found.add(Number(match[1]))
-  }
+  for (const line of new Set([...lines.slice(0, EDGE), ...lines.slice(-EDGE)]))
+    for (const match of [AT_START.exec(line), AT_END.exec(line)])
+      if (match) found.add(Number(match[1]!.replace(/\D/g, '')))
   return [...found].sort((a, b) => a - b)
 }
 

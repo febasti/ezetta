@@ -33,6 +33,9 @@ import {
 import { createTemplateStore } from './services/templateStore'
 import { createPandocExporter } from './services/pandocExporter'
 import { createImporter } from './services/importer'
+import { createPdfPages } from './services/pdfPages'
+import { createZotero } from './services/zotero'
+import { createZoteroApi } from './services/zoteroApi'
 import { pandocCandidates } from '@core/export/pandoc/program'
 import { createLogFile } from './services/logFile'
 import type { LogFile } from './services/logFile'
@@ -450,6 +453,24 @@ void app.whenReady().then(async () => {
       openPath(file(title, filterName, extensions), 'EZETTA_TEST_IMPORT_FILE'),
     log,
   })
+  // The writer's Zotero, while they want its marks. Development and tests can name the port of a
+  // stand-in, and how often it is asked.
+  const pdfPages = createPdfPages(join(__dirname, 'pdfPagesWorker.js'))
+  const zotero = createZotero({
+    dataDir: app.getPath('userData'),
+    api: createZoteroApi({ fetch, port: Number(devEnv('EZETTA_ZOTERO_PORT')) || undefined }),
+    pdf: pdfPages,
+    emit: (status) => sendEvent(contents(), events.zotero.changed, status),
+    log,
+    lookMs: Number(devEnv('EZETTA_ZOTERO_LOOK_MS')) || undefined,
+  })
+  if (settings.zoteroOn()) void zotero.switch(true)
+  // Whoever comes back to the window may come from Zotero, with a new mark there.
+  app.on('browser-window-focus', () => void zotero.look())
+  app.on('will-quit', () => {
+    zotero.stop()
+    pdfPages.stop()
+  })
   proof.onState((state) => sendEvent(contents(), events.proof.statusChanged, { state }))
   app.on('will-quit', () => void proof.stop())
   registerIpc(
@@ -462,6 +483,7 @@ void app.whenReady().then(async () => {
       pandoc,
       importer,
       templates,
+      zotero,
       synonyms: (request) => lookupSynonyms({ morph, thesaurus }, request),
       flushStarted: (pending) => flushWait?.started(pending),
       flushDone: (unsaved) => flushWait?.done(unsaved),

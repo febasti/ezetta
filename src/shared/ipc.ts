@@ -61,6 +61,7 @@ import {
   proofWordsSchema,
 } from './proof'
 import { viewValuesSchema } from './settings'
+import { markedLibrarySchema, zoteroPageRequestSchema, zoteroStatusSchema } from './zotero'
 
 export const IPC_API_VERSION = 1
 
@@ -1247,6 +1248,22 @@ export const ipc = {
       proofWordsSchema,
     ),
   },
+  zotero: {
+    /** How it stands with the writer's Zotero, and how much of it the app has. */
+    status: defineInvoke('zotero:status', empty, zoteroStatusSchema),
+    /** Shows the marks from Zotero, or not. A setting of the app, off until the writer turns it on. */
+    setOn: defineInvoke(
+      'zotero:set-on',
+      z.object({ on: z.boolean() }).strict(),
+      zoteroStatusSchema,
+    ),
+    /** Asks Zotero now whether it answers and what changed. */
+    look: defineInvoke('zotero:look', empty, zoteroStatusSchema),
+    /** The marks in the works of the open project's literature. */
+    library: defineInvoke('zotero:library', empty, markedLibrarySchema),
+    /** Keeps what the writer says is printed on a page of a file. */
+    setPage: defineInvoke('zotero:set-page', zoteroPageRequestSchema, empty),
+  },
 } as const satisfies InvokeTree
 
 export const events = {
@@ -1281,6 +1298,10 @@ export const events = {
   history: {
     /** The versions could not be read: they were set aside under this name, and new ones begun. */
     setAside: defineEvent('history:set-aside', z.object({ folder: z.string() }).strict()),
+  },
+  zotero: {
+    /** Zotero was opened or closed, or something in it changed. */
+    changed: defineEvent('zotero:changed', zoteroStatusSchema),
   },
   project: {
     /** The project changed on disk or in the main process. */

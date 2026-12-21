@@ -90,6 +90,7 @@ const KNOWN = [
   'window',
   'theme',
   'reopenLast',
+  'zotero',
   'computer',
   'view',
 ]
@@ -152,6 +153,8 @@ export class SettingsStore {
   private theme: AppTheme | null = null
   /** Whether the next start opens the project that was open last (off: the welcome screen). */
   private reopenLast = false
+  /** Whether the marks from the writer's Zotero are shown (off: Zotero is not asked for anything). */
+  private zotero = false
   /** What names this computer in the versions of a project (see `ProjectHistory`). */
   private computer: string | null = null
   /** What the window keeps. */
@@ -261,6 +264,7 @@ export class SettingsStore {
       const theme = (data as { theme?: unknown }).theme
       this.theme = THEMES.includes(theme as AppTheme) ? (theme as AppTheme) : null
       this.reopenLast = (data as { reopenLast?: unknown }).reopenLast === true
+      this.zotero = (data as { zotero?: unknown }).zotero === true
       const computer = (data as { computer?: unknown }).computer
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
@@ -282,6 +286,7 @@ export class SettingsStore {
       this.windowExtra = {}
       this.theme = null
       this.reopenLast = false
+      this.zotero = false
       this.computer = null
       this.view = {}
       this.extra = {}
@@ -392,6 +397,16 @@ export class SettingsStore {
     await this.save()
   }
 
+  zoteroOn(): boolean {
+    return this.zotero
+  }
+
+  async setZoteroOn(on: boolean): Promise<void> {
+    if (this.zotero === on) return
+    this.zotero = on
+    await this.save()
+  }
+
   recentProjects(): readonly RecentProject[] {
     return this.recent
   }
@@ -495,6 +510,7 @@ export class SettingsStore {
             window: this.window && { ...this.windowExtra, ...this.window },
             theme: this.theme,
             reopenLast: this.reopenLast,
+            zotero: this.zotero,
             computer: this.computer,
             view: this.view,
           },
