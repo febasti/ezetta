@@ -73,6 +73,16 @@ test.beforeEach(async () => {
   add(2, 'anders2002', 'Der Wald', wood)
   add(3, 'scan1890', 'Ein altes Buch', scan)
   add(4, 'fremd2020', 'Nicht in der Bibliografie', wood)
+  // Kept as a writer keeps them: one work in two collections, one in none, and one collection whose
+  // only work is not in the project's literature.
+  zotero.putCollection('SAMM0001', 'Dissertation')
+  zotero.putCollection('SAMM0002', 'Großstadt', 'SAMM0001')
+  zotero.putCollection('SAMM0003', 'Lektüre')
+  zotero.putCollection('SAMM0004', 'Fremdes')
+  zotero.putCollection('SAMM0005', 'Wald', 'SAMM0003')
+  zotero.put('WORK0001', { collections: ['SAMM0002', 'SAMM0003'] })
+  zotero.put('WORK0002', { collections: ['SAMM0005'] })
+  zotero.put('WORK0004', { collections: ['SAMM0004'] })
   const mark = (key: string, file: number, count: number, text: string, more = {}) =>
     zotero.put(key, fakeMark(`FILE000${file}`, count - 1, { annotationText: text, ...more }))
   mark(
@@ -131,9 +141,30 @@ async function writeSettings(on: boolean): Promise<void> {
 
 const pane = (page: Page) => page.getByRole('complementary', { name: 'Seitenleiste' })
 const flag = (page: Page) => pane(page).getByRole('button', { name: 'Fundstellen aus Zotero' })
-const row = (page: Page, key: string) => pane(page).locator(`.works [data-mark="${key}"]`)
-const near = (page: Page) => pane(page).getByRole('list', { name: 'Passt zu diesem Absatz' })
-const book = (page: Page, name: string) => pane(page).locator('.works .work', { hasText: name })
+/** A mark's row, among what is cited or in the tree. */
+const row = (page: Page, key: string) => pane(page).locator(`[data-mark="${key}"]`).first()
+/** A work, of the cited ones or of the tree; where it stands in two open collections, the first. */
+const book = (page: Page, name: string) => pane(page).locator('.work', { hasText: name }).first()
+/** A collection by its name, in the tree of all; `.first()` for the one in the group's part. */
+const col = (page: Page, name: string) =>
+  pane(page)
+    .locator('.col')
+    .filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
+    .last()
+/** Where the works are kept in the made-up library. */
+const PLACES: Record<string, string[]> = {
+  Muster: ['Dissertation', 'Großstadt'],
+  Anders: ['Lektüre', 'Wald'],
+  'Alt, C.': ['Ohne Sammlung'],
+}
+/** Opens the collections down to a work, and the work. */
+async function shelf(page: Page, name: string): Promise<void> {
+  for (const one of PLACES[name] ?? []) {
+    if ((await col(page, one).getAttribute('aria-expanded')) !== 'true')
+      await col(page, one).click()
+  }
+  await book(page, name).locator('.head').click()
+}
 const passage = (page: Page, key: string) => row(page, key).locator('.passage')
 const act = (page: Page, key: string, name: string) =>
   row(page, key).getByRole('button', { name, exact: true })
@@ -145,7 +176,7 @@ async function writeAt(page: Page, words: string): Promise<void> {
 }
 async function finds(page: Page, name = 'Muster'): Promise<void> {
   await flag(page).click()
-  await book(page, name).locator('.head').click()
+  await shelf(page, name)
 }
 
 test('without Zotero the tab is as it was', async () => {
@@ -183,42 +214,143 @@ test('a cited work has the edge of its book, and a line that unfolds to its mark
   }
 })
 
-test('the flag leads to the finds: what fits the paragraph, and the books side by side', async () => {
+test('the flag leads to the finds: the collections, as the writer keeps them in Zotero', async () => {
   const { app, page } = await open()
   try {
-    await writeAt(page, 'In der Stadt stört')
     await flag(page).click()
     await expect(flag(page)).toHaveAttribute('aria-pressed', 'true')
     // The used one is not among them, nor what cannot be cited.
     await expect(pane(page)).toContainText('7 offene Markierungen')
-    await expect(near(page).locator('.passage')).toHaveCount(1)
-    await expect(near(page)).toContainText('Jede Uhr der Stadt')
-    await expect(near(page).locator('strong')).toHaveText(['Uhr', 'Stadt', 'Verkehr'])
-    await expect(near(page)).toContainText('Muster, A. 2001')
-    await expect(pane(page).locator('.works .work')).toHaveText([
-      /^\s*Alt, C\./,
-      /^\s*Anders, B\./,
-      /^\s*Muster, A\./,
-    ])
+    const rows = pane(page).locator('.col')
+    // The collection whose work is not in the literature is left out; the works in none come last.
+    await expect(rows).toHaveText([/Dissertation\s*5$/, /Lektüre\s*6$/, /Ohne Sammlung\s*1$/])
     await expect(pane(page)).toContainText(
       '1 weiteres Werk mit Markierungen steht nicht in der Bibliografie.',
     )
+    // Opened: its own collections first, then its works. A work in two stands in both.
+    await col(page, 'Dissertation').click()
+    await expect(rows).toHaveText([/Dissertation/, /Großstadt\s*5$/, /Lektüre/, /Ohne Sammlung/])
+    await col(page, 'Großstadt').click()
+    await col(page, 'Lektüre').click()
+    await expect(pane(page).locator('.tree .work')).toHaveText([
+      /^\s*Muster, A\./,
+      /^\s*Muster, A\./,
+    ])
+    await expect(col(page, 'Wald')).toHaveText(/Wald\s*1$/)
+    // Each is a book of its own: one opens, the other stays closed.
+    await pane(page).locator('.tree .work').first().locator('.head').click()
+    await expect(pane(page).locator('.tree .work.open')).toHaveCount(1)
 
-    // Another paragraph, other suggestions.
-    await page
-      .locator('.cm-content')
-      .getByText('Der Wald kennt')
-      .click({ position: { x: 60, y: 10 } })
-    await expect(near(page)).toHaveCount(0)
-
+    // The numbers are those of the filter.
+    await pane(page).getByRole('radio', { name: 'Bilder' }).click()
+    // Wald has no picture: it is left out.
+    await expect(rows).toHaveText([/Dissertation\s*1$/, /Großstadt\s*1$/, /Lektüre\s*1$/])
     await pane(page).getByRole('radio', { name: 'Alle' }).click()
     await expect(pane(page)).toContainText('8 Markierungen')
-    // The view and the filter are remembered.
+    await expect(rows.first()).toHaveText(/Dissertation\s*5$/)
+    await expect(col(page, 'Lektüre')).toHaveText(/Lektüre\s*7$/)
+    // The view, the filter, and which collections are open are kept.
     await expect
       .poll(async () => (await settingsFile(sandbox)).view)
-      .toMatchObject({ 'ui.literatureView': 'finds', 'ui.findsFilter': 'all' })
+      .toMatchObject({
+        'ui.literatureView': 'finds',
+        'ui.findsFilter': 'all',
+        'ui.findsOpen': ['SAMM0001', 'SAMM0001/SAMM0002', 'SAMM0003'],
+      })
     await flag(page).click()
     await expect(pane(page)).toContainText('1 Werk, 1 Beleg')
+  } finally {
+    await app.close()
+  }
+})
+
+test('what changes in the collections in Zotero changes here', async () => {
+  const { app, page } = await open()
+  try {
+    await flag(page).click()
+    server.zotero.putCollection('SAMM0003', 'Gelesen')
+    server.zotero.delete('SAMM0001')
+    // The subcollection of the one that is gone is at the top now.
+    await expect(pane(page).locator('.col')).toHaveText([/Gelesen/, /Großstadt/, /Ohne Sammlung/])
+    server.zotero.put('WORK0002', { collections: [] })
+    await expect(col(page, 'Ohne Sammlung')).toHaveText(/Ohne Sammlung\s*2$/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the tree is gone through with the arrows, which open and close', async () => {
+  const { app, page } = await open()
+  try {
+    await flag(page).click()
+    await col(page, 'Dissertation').focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(col(page, 'Dissertation')).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('ArrowDown')
+    await expect(col(page, 'Großstadt')).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowDown')
+    await expect(book(page, 'Muster').locator('.head')).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(book(page, 'Muster')).toHaveClass(/open/)
+    await page.keyboard.press('ArrowLeft')
+    await expect(book(page, 'Muster')).not.toHaveClass(/open/)
+    // From a closed one to the collection it is in, and that one closes.
+    await page.keyboard.press('ArrowLeft')
+    await expect(col(page, 'Großstadt')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await expect(col(page, 'Dissertation')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(col(page, 'Dissertation')).toHaveAttribute('aria-expanded', 'false')
+    // One stop of the Tab key.
+    await expect(pane(page).locator('.tree [tabindex="0"]')).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a group shows its collection first, kept by the project on this computer', async () => {
+  const { app, page } = await open()
+  try {
+    await flag(page).click()
+    await col(page, 'Dissertation').click()
+    // Under the collection opened last.
+    const offer = pane(page).getByRole('button', { name: 'Bei „methoden“ zuerst zeigen' })
+    await expect(offer).toHaveCount(1)
+    await col(page, 'Großstadt').click()
+    await expect(offer).toHaveCount(1)
+    await offer.click()
+    await expect(
+      pane(page).getByRole('heading', { name: 'Für die Gruppe „methoden“' }),
+    ).toBeVisible()
+    await expect(pane(page).getByRole('heading', { name: 'Alle Sammlungen' })).toBeVisible()
+    const first = pane(page).locator('.col').first()
+    await expect(first).toHaveText(/Großstadt\s*5$/)
+    await expect(first).toHaveAttribute('aria-expanded', 'true')
+    await expect(offer).toHaveCount(0)
+    await expect
+      .poll(async () => (await settingsFile(sandbox)).zoteroFirst)
+      .toEqual({ [sandbox.projectDir]: { methoden: 'SAMM0002' } })
+    // Another group has none.
+    await page.locator('[role=treeitem][data-path="einleitung"]').click()
+    await expect(pane(page).getByRole('heading', { name: /Für die Gruppe/ })).toHaveCount(0)
+    await page.locator('[role=treeitem][data-path="methoden"]').click()
+    await expect(
+      pane(page).getByRole('heading', { name: 'Für die Gruppe „methoden“' }),
+    ).toBeVisible()
+    await pane(page).getByRole('button', { name: 'Lösen' }).click()
+    await expect(pane(page).getByRole('heading', { name: /Für die Gruppe/ })).toHaveCount(0)
+    await expect.poll(async () => (await settingsFile(sandbox)).zoteroFirst).toEqual({})
+
+    // A collection that lists nothing under the filter is left out, the group's too.
+    await col(page, 'Lektüre').click()
+    await col(page, 'Wald').click()
+    await pane(page).getByRole('button', { name: 'Bei „methoden“ zuerst zeigen' }).click()
+    await expect(pane(page).locator('.col').first()).toHaveText(/Wald\s*1$/)
+    await pane(page).getByRole('radio', { name: 'Bilder' }).click()
+    await expect(pane(page).getByRole('heading', { name: /Für die Gruppe/ })).toHaveCount(0)
+    await expect(pane(page).locator('.col').first()).toHaveText(/Dissertation\s*1$/)
   } finally {
     await app.close()
   }
@@ -347,8 +479,9 @@ test('it goes where the writer is writing: into a note, also after the page was 
     await page.keyboard.press('Enter')
     await expect.poll(sheet).toBe('Ein Satz.#footnote[Vorher @scan1890[S. 8] nachher.]\n')
     await expect(note).toBeFocused()
-    // A note has no room for a block.
-    await book(page, 'Muster').locator('.head').click()
+    // A note has no room for a block. Opening collections leaves the note open too.
+    await shelf(page, 'Muster')
+    await expect(note).toBeFocused()
     await passage(page, M.long).click()
     await act(page, M.long, 'Als Blockzitat einfügen').click()
     await expect.poll(sheet).toContain(`[S. 8] "${LONG}" @muster2001[S. 204] nachher.]`)
@@ -425,13 +558,15 @@ test('a press on a flag opens the book at its mark, and the next press the next'
   const { app, page } = await open()
   try {
     await flag(page).click()
+    await col(page, 'Dissertation').click()
+    await col(page, 'Großstadt').click()
     const edge = book(page, 'Muster').locator('.book')
     await expect(edge.locator('.flag')).toHaveCount(4)
     const box = (await edge.boundingBox())!
     // Page 6 of 40: two marks in one flag.
     const at = { x: (box.width * 5.5) / 40, y: 12 }
     await edge.click({ position: at })
-    const first = pane(page).locator('.works .mark.open')
+    const first = pane(page).locator('.tree .mark.open')
     await expect(first).toHaveCount(1)
     const key = await first.getAttribute('data-mark')
     await edge.click({ position: at })
@@ -457,6 +592,13 @@ test('the search looks through the marks and what was noted at them', async () =
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('muster')
     await expect(list.locator('.passage')).toHaveCount(5)
+    // Each says where its work is kept.
+    await expect(list.locator('.source').first()).toHaveText(
+      'Muster, A. 2001, in Dissertation › Großstadt und Lektüre',
+    )
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.type('weiterlesen')
+    await expect(list.locator('.source').first()).toHaveText('Anders, B. 2002, in Lektüre › Wald')
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('gibtesnicht')
     await expect(pane(page)).toContainText('Keine Markierung passt dazu.')
@@ -523,7 +665,7 @@ test('the rows are one Tab stop, and the keys go through them and open them', as
     await expect(row(page, M.digit).getByRole('checkbox')).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(act(page, M.digit, 'Zitat einfügen')).toBeFocused()
-    await expect(pane(page).locator('.works ul [data-row][tabindex="0"]')).toHaveCount(1)
+    await expect(pane(page).locator('.tree .work ul [data-row][tabindex="0"]')).toHaveCount(1)
   } finally {
     await app.close()
   }

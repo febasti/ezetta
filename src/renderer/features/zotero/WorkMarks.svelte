@@ -18,6 +18,8 @@
   }
   let { work }: Props = $props()
 
+  /** The place of these rows, apart from those of the finds. */
+  const CITED = 'cited'
   let unfolded = $state(false)
   let list = $state<HTMLElement>()
   const open = $derived(finds.openOf(work).length)
@@ -33,14 +35,14 @@
   )
   async function lead(key: string): Promise<void> {
     unfolded = true
-    if (finds.chosen !== key || finds.chosenNear) finds.choose(key)
+    if (finds.chosen !== key || finds.chosenAt !== CITED) finds.choose(key, CITED)
     await tick()
     list?.querySelector(`[data-mark="${key}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 </script>
 
 <div class="marks" role="presentation" onmousedown={finds.keepWriting}>
-  <WorkEdge {work} onmark={(key) => void lead(key)} />
+  <WorkEdge {work} at={CITED} onmark={(key) => void lead(key)} />
   <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the line of a part of the entry, which unfolds it -->
   <button
     type="button"
@@ -57,7 +59,7 @@
       aria-label={i18n.t('finds.marks')}
       use:roving={{ items: '[data-row]', direction: 'vertical', chosen: ['[aria-expanded=true]'] }}
     >
-      {#each work.marks as mark (mark.key)}<MarkRow {mark} />{/each}
+      {#each work.marks as mark (mark.key)}<MarkRow {mark} at={CITED} />{/each}
     </ul>
   {/if}
 </div>

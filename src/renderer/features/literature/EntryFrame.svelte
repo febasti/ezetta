@@ -21,6 +21,8 @@
     /** A dot before it, with what it says. */
     dot?: string | undefined
     ontoggle: () => void
+    /** How deep it stands in a tree, as the collections of the finds are. */
+    depth?: number
     /** What stands under the reference, whether it is open or not. */
     children?: Snippet
   }
@@ -34,12 +36,17 @@
     label,
     short = false,
     dot,
+    depth = 0,
     ontoggle,
     children,
   }: Props = $props()
 </script>
 
-<li class="work" class:open>
+<li
+  class="work"
+  class:open
+  style:margin-left={depth > 0 ? `calc(${depth} * var(--sp-16))` : undefined}
+>
   {#if dot}<span class="dot here" title={dot}></span>{/if}
   <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the first line of an entry, which opens it -->
   <button

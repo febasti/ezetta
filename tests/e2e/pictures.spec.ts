@@ -145,8 +145,9 @@ async function open(count = 4, env: Record<string, string> = {}) {
 
 const pane = (page: Page) => page.getByRole('complementary', { name: 'Seitenleiste' })
 const flag = (page: Page) => pane(page).getByRole('button', { name: 'Fundstellen aus Zotero' })
-const book = (page: Page, name: string) => pane(page).locator('.works .work', { hasText: name })
-const row = (page: Page, key: string) => pane(page).locator(`.works [data-mark="${key}"]`)
+/** The works of the made-up library are in no collection. */
+const book = (page: Page, name: string) => pane(page).locator('.tree .work', { hasText: name })
+const row = (page: Page, key: string) => pane(page).locator(`.tree [data-mark="${key}"]`)
 const passage = (page: Page, key: string) => row(page, key).locator('.passage')
 const act = (page: Page, key: string, name: string) =>
   row(page, key).getByRole('button', { name, exact: true })
@@ -166,6 +167,8 @@ async function writeAt(page: Page, words: string): Promise<void> {
 }
 async function finds(page: Page, name: string): Promise<void> {
   await flag(page).click()
+  const loose = pane(page).locator('.col', { hasText: 'Ohne Sammlung' }).last()
+  if ((await loose.getAttribute('aria-expanded')) !== 'true') await loose.click()
   await book(page, name).locator('.head').click()
 }
 /** The color in the middle of a part of a picture, given by its share of the width and the height. */
@@ -255,16 +258,11 @@ test('a picture is upright and in its place on a page that is turned and shows o
   }
 })
 
-test('the words under a picture are offered, found and quoted', async () => {
+test('the words under a picture are found and quoted', async () => {
   const { app, page } = await open()
   try {
     await writeAt(page, 'In der Stadt fahren')
     await finds(page, 'Muster')
-    const near = pane(page).getByRole('list', { name: 'Passt zu diesem Absatz' })
-    await expect(near.locator('.mark')).toHaveCount(1)
-    await expect(near.locator('img')).toBeVisible()
-    await expect(near.locator('strong')).toHaveText(['Wagen', 'fahren', 'Uhr', 'Stadt'])
-
     await pane(page).getByRole('button', { name: 'Markierung suchen' }).click()
     await page.keyboard.type('stadt anders gestellt')
     const list = pane(page).getByRole('list', { name: 'Markierungen' })
@@ -483,6 +481,7 @@ test('nothing is ever written to Zotero or to its files, whatever is done with t
   }
   // Every request there was is a question (`others` holds all that were not).
   expect(server.zotero.asked.length).toBeGreaterThan(5)
+  expect(server.zotero.asked.some((path) => path.startsWith('/collections'))).toBe(true)
   expect(server.others).toEqual([])
   const after = await Promise.all(
     pdfs.map(async (path) => ({ bytes: await readFile(path), at: (await stat(path)).mtimeMs })),

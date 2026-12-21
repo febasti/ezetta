@@ -21,16 +21,16 @@
    */
   interface Props {
     mark: LibraryMark
-    /** It is one of the suggestions, not of its book's marks: the same mark can stand in both. */
-    near?: boolean
+    /** Where the row is: the same mark stands in each collection of its work, and in the search. */
+    at?: string
     /** Whose it is, where that is not said by what stands over it. */
     source?: string
     /** Words to be shown bold, as places in the text, or in the comment of a mark without a text. */
     bold?: readonly { from: number; to: number }[]
   }
-  let { mark, near = false, source = '', bold = [] }: Props = $props()
+  let { mark, at = '', source = '', bold = [] }: Props = $props()
 
-  const open = $derived(finds.chosen === mark.key && finds.chosenNear === near)
+  const open = $derived(finds.chosen === mark.key && finds.chosenAt === at)
   const used = $derived(finds.used.has(mark.key))
   const page = $derived(
     mark.page.state === 'unknown'
@@ -120,9 +120,9 @@
     use:pull={{
       off: mark.picture !== null,
       words: mark.text || mark.comment,
-      drop: () => finds.insert(mark, mark.text === '' ? 'cite' : 'quote', { bare, near }),
+      drop: () => finds.insert(mark, mark.text === '' ? 'cite' : 'quote', { bare, at }),
     }}
-    onclick={() => finds.choose(mark.key, near)}
+    onclick={() => finds.choose(mark.key, at)}
   >
     <span class="words">
       {#if page}<span class="page" class:unsure={mark.page.state === 'unknown'}>{page}</span>{/if}
@@ -196,7 +196,7 @@
       <div class="actions">
         {#if canWrite}
           {#each kinds as kind (kind)}
-            <Link onclick={() => finds.insert(mark, kind, { bare, near })}
+            <Link onclick={() => finds.insert(mark, kind, { bare, at })}
               >{i18n.t(`finds.insert.${kind}`)}</Link
             >
           {/each}

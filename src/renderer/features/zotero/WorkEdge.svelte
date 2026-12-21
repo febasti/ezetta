@@ -9,9 +9,11 @@
   /** The edges of a work's files, with a flag for its marks. A press on one leads to its mark. */
   interface Props {
     work: MarkedWork
+    /** The place of the rows the flags lead to. */
+    at: string
     onmark: (key: string) => void
   }
-  let { work, onmark }: Props = $props()
+  let { work, at, onmark }: Props = $props()
 
   /** A work with its supplement has two files; one with a whole folder of them shows the first. */
   const FILES = 3
@@ -27,7 +29,7 @@
     }),
   )
   /** The one that is open, if it is one of the book's own rows. */
-  const chosen = $derived(finds.chosenNear ? null : finds.chosen)
+  const chosen = $derived(finds.chosenAt === at ? finds.chosen : null)
   function titleOf(flag: Flag): string {
     if (flag.marks.length > 1) return i18n.t('finds.flag', { count: flag.marks.length })
     const mark = finds.markOf(flag.marks[0]!.key)?.mark

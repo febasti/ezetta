@@ -589,9 +589,6 @@ class EditorStore {
     }
   }
 
-  /** Counts up with every move of the caret and every change of the text. */
-  caretMoves = $state(0)
-
   /**
    * A tool while a note is open for writing: what its small editor can show is done there, undo and
    * redo are the sheet's, and a tool that has no place in a note does nothing (`IN_A_NOTE`). A link
