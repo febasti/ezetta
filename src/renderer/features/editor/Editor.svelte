@@ -658,7 +658,10 @@
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !update.transactions.some((tr) => tr.annotation(external)))
           editor.edited()
-        if (update.docChanged || update.selectionSet) syncToolState(update.view)
+        if (update.docChanged || update.selectionSet) {
+          syncToolState(update.view)
+          editor.caretMoves += 1
+        }
         if (update.docChanged) syncCitations(update.view)
         const found = update.state.field(footnoteField)
         if (found !== update.startState.field(footnoteField)) syncNotes(update.view)

@@ -7,7 +7,7 @@ import { citeField, missingField, openCite, openNewCite } from '../../editor/cit
 import { quoteField } from '../../editor/quoteState'
 
 /** The block quote the selection is in, whose source a citation goes to. */
-const quoteAround = (view: EditorView, from: number, to: number): Quote | undefined =>
+export const quoteAround = (view: EditorView, from: number, to: number): Quote | undefined =>
   (view.state.field(quoteField, false) ?? []).find(
     (q) => q.block && !q.epigraph && from >= q.openTo && to <= q.closeFrom,
   )

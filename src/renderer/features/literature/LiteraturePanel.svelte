@@ -6,9 +6,17 @@
   import { PRINTED_LISTS } from '@core/bib/lists'
   import { tick } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
+  import { formatNumber } from '../../lib/format'
   import { openDropdown } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
-  import { setLiteratureOrder, setLiteratureScope, ui } from '../../lib/ui.svelte'
+  import {
+    FINDS_FILTERS,
+    setFindsFilter,
+    setLiteratureOrder,
+    setLiteratureScope,
+    setLiteratureView,
+    ui,
+  } from '../../lib/ui.svelte'
   import Icon from '../../ui/Icon.svelte'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
@@ -20,6 +28,9 @@
   import { settings } from '../settings/settings.svelte'
   import { project } from '../sidebar/project.svelte'
   import { literature } from './literature.svelte'
+  import { finds } from '../zotero/finds.svelte'
+  import FindsView from '../zotero/FindsView.svelte'
+  import { zotero } from '../zotero/zotero.svelte'
   import OpenMarks from './OpenMarks.svelte'
   import WorkEntry from './WorkEntry.svelte'
 
@@ -30,6 +41,22 @@
    * the end, folded.
    */
   const SCOPES = ['sheet', 'group', 'project'] as const
+  $effect(() => void zotero.refresh())
+  finds.follow()
+  /** The marks from Zotero in place of what is cited; without Zotero the tab has only the one view. */
+  const showsFinds = $derived(finds.on && ui.literatureView === 'finds')
+  /** How many marks the view of the finds lists. */
+  const listed = $derived(
+    (finds.library?.works ?? []).reduce(
+      (sum, work) =>
+        sum + (ui.findsFilter === 'all' ? work.marks.length : finds.openOf(work).length),
+      0,
+    ),
+  )
+  function swapView(): void {
+    query = null
+    setLiteratureView(showsFinds ? 'cited' : 'finds')
+  }
   /** A library can hold thousands of works; more than this is found by the search. */
   const UNCITED_SHOWN = 100
 
@@ -123,28 +150,60 @@
 
 <div class="literature" role="tabpanel" aria-label={i18n.t('literature.title')}>
   <header>
-    <Segmented
-      label={i18n.t('literature.scope')}
-      size="sm"
-      stretch
-      options={SCOPES.map((scope) => ({
-        value: scope,
-        label: i18n.t(`literature.scope.${scope}`),
-      }))}
-      value={ui.literatureScope}
-      onchange={setLiteratureScope}
-    />
+    {#if showsFinds}
+      <Segmented
+        label={i18n.t('finds.marks')}
+        size="sm"
+        stretch
+        options={FINDS_FILTERS.map((filter) => ({
+          value: filter,
+          label: i18n.t(`finds.filter.${filter}`),
+        }))}
+        value={ui.findsFilter}
+        onchange={setFindsFilter}
+      />
+    {:else}
+      <Segmented
+        label={i18n.t('literature.scope')}
+        size="sm"
+        stretch
+        options={SCOPES.map((scope) => ({
+          value: scope,
+          label: i18n.t(`literature.scope.${scope}`),
+        }))}
+        value={ui.literatureScope}
+        onchange={setLiteratureScope}
+      />
+    {/if}
     <!-- How much is listed, and what finds and orders it; the search takes the place of the count. -->
     <div class="line">
       {#if query === null}
         <p class="summary">
-          {i18n.t('stats.works', { count: known.length })},
-          {i18n.t('literature.citations', { count: total })}
+          {#if showsFinds}
+            {i18n.t(ui.findsFilter === 'all' ? 'finds.count' : 'finds.open', {
+              count: formatNumber(listed, i18n.locale),
+            })}
+          {:else}
+            {i18n.t('stats.works', { count: known.length })},
+            {i18n.t('literature.citations', { count: total })}
+          {/if}
         </p>
+        {#if finds.on}
+          <!-- The press leaves the caret in the text: what fits there is what the view begins with. -->
+          <span role="presentation" onmousedown={finds.keepWriting}>
+            <IconButton
+              icon="flag"
+              size="sm"
+              label={i18n.t('finds.title')}
+              pressed={showsFinds}
+              onclick={swapView}
+            />
+          </span>
+        {/if}
         <IconButton
           icon="search"
           size="sm"
-          label={i18n.t('literature.search')}
+          label={i18n.t(showsFinds ? 'finds.search' : 'literature.search')}
           onclick={() => void search()}
         />
       {:else}
@@ -152,8 +211,8 @@
           <TextField
             size="sm"
             value={query}
-            label={i18n.t('literature.search')}
-            placeholder={i18n.t('literature.searchHint')}
+            label={i18n.t(showsFinds ? 'finds.search' : 'literature.search')}
+            placeholder={i18n.t(showsFinds ? 'finds.searchHint' : 'literature.searchHint')}
             onvalue={(value) => (query = value)}
             onkeydown={(event) => {
               if (event.key !== 'Escape') return
@@ -169,82 +228,88 @@
           onclick={() => (query = null)}
         />
       {/if}
-      <IconButton
-        icon="sort"
-        size="sm"
-        label={i18n.t('literature.order')}
-        pressed={ui.literatureOrder !== 'name'}
-        onclick={(event) => openDropdown(event.currentTarget as HTMLElement, orderItems())}
-      />
+      {#if !showsFinds}
+        <IconButton
+          icon="sort"
+          size="sm"
+          label={i18n.t('literature.order')}
+          pressed={ui.literatureOrder !== 'name'}
+          onclick={(event) => openDropdown(event.currentTarget as HTMLElement, orderItems())}
+        />
+      {/if}
     </div>
-    {#if filesProblem}{@render filesLine()}{/if}
+    {#if filesProblem && !showsFinds}{@render filesLine()}{/if}
   </header>
 
   <div class="body" use:scrollbar>
-    {#if isOpen && !searching}
-      <OpenMarks
-        missing={summary.missing}
-        checks={summary.checks}
-        unknown={unknown.flatMap((work) => work.uses)}
-        keys={unknown.map((work) => work.key).join(', ')}
-      />
-    {/if}
+    {#if showsFinds}
+      <FindsView query={query ?? ''} />
+    {:else}
+      {#if isOpen && !searching}
+        <OpenMarks
+          missing={summary.missing}
+          checks={summary.checks}
+          unknown={unknown.flatMap((work) => work.uses)}
+          keys={unknown.map((work) => work.key).join(', ')}
+        />
+      {/if}
 
-    {#each parts as part (part.title)}
-      {#if part.title}<h3>{part.title}</h3>{/if}
-      <ul class="works" aria-label={part.title ?? i18n.t('literature.works')}>
-        {#each part.works as work (work.key)}
-          <WorkEntry
-            entry={work.entry}
-            uses={work.uses}
-            open={openKey === work.key}
-            here={ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
-            sheets={ui.literatureScope !== 'sheet'}
-            ontoggle={() => toggle(work.key)}
-          />
-        {/each}
-      </ul>
-    {/each}
-    {#if works.length === 0 && (!searching || uncited.length === 0)}
-      <EmptyState
-        icon="book"
-        title={i18n.t(searching ? 'literature.noMatch' : 'literature.empty')}
-      />
-    {/if}
-
-    {#if uncited.length > 0}
-      <!-- What was read and is not cited yet. While something is searched for it is open, so the
-           search finds every work of the bibliography. -->
-      <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the name of a part of the list, which opens it -->
-      <button
-        type="button"
-        class="fold"
-        aria-expanded={uncitedOpen || searching}
-        disabled={searching}
-        onclick={() => (uncitedOpen = !uncitedOpen)}
-      >
-        {i18n.t('literature.uncited')}
-        <span class="number">{i18n.t('stats.works', { count: uncited.length })}</span>
-        {#if !searching}<Icon
-            name={uncitedOpen ? 'chevron-down' : 'chevron-right'}
-            size={12}
-          />{/if}
-      </button>
-      {#if uncitedOpen || searching}
-        <ul class="works" aria-label={i18n.t('literature.uncited')}>
-          {#each uncited.slice(0, UNCITED_SHOWN) as entry (entry.key)}
-            <WorkEntry {entry} open={openKey === entry.key} ontoggle={() => toggle(entry.key)} />
+      {#each parts as part (part.title)}
+        {#if part.title}<h3>{part.title}</h3>{/if}
+        <ul class="works" aria-label={part.title ?? i18n.t('literature.works')}>
+          {#each part.works as work (work.key)}
+            <WorkEntry
+              entry={work.entry}
+              uses={work.uses}
+              open={openKey === work.key}
+              here={ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
+              sheets={ui.literatureScope !== 'sheet'}
+              ontoggle={() => toggle(work.key)}
+            />
           {/each}
         </ul>
-        {#if uncited.length > UNCITED_SHOWN}
-          <p class="more">
-            {i18n.t('literature.more', { count: uncited.length - UNCITED_SHOWN })}
-          </p>
+      {/each}
+      {#if works.length === 0 && (!searching || uncited.length === 0)}
+        <EmptyState
+          icon="book"
+          title={i18n.t(searching ? 'literature.noMatch' : 'literature.empty')}
+        />
+      {/if}
+
+      {#if uncited.length > 0}
+        <!-- What was read and is not cited yet. While something is searched for it is open, so the
+           search finds every work of the bibliography. -->
+        <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the name of a part of the list, which opens it -->
+        <button
+          type="button"
+          class="fold"
+          aria-expanded={uncitedOpen || searching}
+          disabled={searching}
+          onclick={() => (uncitedOpen = !uncitedOpen)}
+        >
+          {i18n.t('literature.uncited')}
+          <span class="number">{i18n.t('stats.works', { count: uncited.length })}</span>
+          {#if !searching}<Icon
+              name={uncitedOpen ? 'chevron-down' : 'chevron-right'}
+              size={12}
+            />{/if}
+        </button>
+        {#if uncitedOpen || searching}
+          <ul class="works" aria-label={i18n.t('literature.uncited')}>
+            {#each uncited.slice(0, UNCITED_SHOWN) as entry (entry.key)}
+              <WorkEntry {entry} open={openKey === entry.key} ontoggle={() => toggle(entry.key)} />
+            {/each}
+          </ul>
+          {#if uncited.length > UNCITED_SHOWN}
+            <p class="more">
+              {i18n.t('literature.more', { count: uncited.length - UNCITED_SHOWN })}
+            </p>
+          {/if}
         {/if}
       {/if}
-    {/if}
 
-    {#if !filesProblem && !searching}{@render filesLine()}{/if}
+      {#if !filesProblem && !searching}{@render filesLine()}{/if}
+    {/if}
   </div>
 </div>
 

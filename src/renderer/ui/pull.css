@@ -1,0 +1,32 @@
+/* What is pulled out of a list into the text: its first words beside the pointer, and a caret where
+ * it will stand. */
+.pull-ghost {
+  position: fixed;
+  z-index: var(--z-popover);
+  top: 0;
+  left: 0;
+  max-width: 240px;
+  padding: var(--sp-4) var(--sp-8);
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--color-window);
+  box-shadow: var(--shadow-float);
+  color: var(--color-label);
+  font: var(--type-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pull-caret {
+  position: fixed;
+  z-index: var(--z-popover);
+  top: 0;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+.pull-caret[hidden] {
+  display: none;
+}
