@@ -17,6 +17,8 @@ export interface Findable {
   title: string
   /** The name of the sheet it is in. */
   sheet: string
+  /** Its label, for a search that writes one ("tbl-wer"). */
+  label?: string | null
 }
 
 /** The targets in the order of the book: by the sheets' order (`paths`), then by place. */
@@ -53,6 +55,21 @@ export function placeAmong<T extends { path: string; at: number }>(
   return found < 0 ? sorted.length : found
 }
 
+/** How far each target in book order is from the writer's place among them (`placeAmong`). */
+export const distanceFrom =
+  (here: number) =>
+  (_target: unknown, index: number): number =>
+    here < 0 ? index : Math.abs(index - here)
+
+/** The targets nearest to the writer first: those right before and after the place in the book. */
+export function nearestFirst<T>(sorted: readonly T[], here: number): T[] {
+  const distance = distanceFrom(here)
+  return sorted
+    .map((target, index) => ({ target, near: distance(target, index) }))
+    .sort((a, b) => a.near - b.near)
+    .map(({ target }) => target)
+}
+
 /** The number of what a reference prints, without its parentheses: "3", "2.1", "4a", "4". */
 const numberOf = (text: string): string => text.replace(/^\S+\s+/, '').replace(/[()]/g, '')
 
@@ -80,6 +97,9 @@ export function fitWord(typed: string, target: Findable): number {
     const asked = word.replace(/[()]/g, '')
     return number === asked ? 0 : number.startsWith(asked) ? 1 : -1
   }
+  // The kind as a label names it ("fig"), and a label itself.
+  if (word === target.kind) return 0
+  if (word.includes('-') && target.label && fold(target.label).startsWith(word)) return 0
   const own = fitIn(word, wordsOf(`${target.text} ${target.title}`))
   if (own >= 0) return own
   const sheet = fitIn(word, wordsOf(target.sheet))

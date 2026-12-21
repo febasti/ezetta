@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findTargets, fitWord, inBookOrder, placeAmong } from './targetSearch'
+import { findTargets, fitWord, inBookOrder, nearestFirst, placeAmong } from './targetSearch'
 import type { Findable } from './targetSearch'
 
 const t = (kind: Findable['kind'], text: string, title: string, sheet = 'Bilder'): Findable => ({
@@ -96,5 +96,23 @@ describe('the order of the book and the writer in it', () => {
     expect(placeAmong(sorted, paths, 'b.typ', 0)).toBe(1)
     expect(placeAmong(sorted, paths, 'c.typ', 1)).toBe(4)
     expect(placeAmong(sorted, paths, 'a.typ', 0)).toBe(0)
+  })
+})
+
+describe('nearestFirst', () => {
+  it('begins at the writer and goes out to both sides', () => {
+    expect(nearestFirst(['a', 'b', 'c', 'd', 'e'], 3)).toEqual(['d', 'c', 'e', 'b', 'a'])
+    expect(nearestFirst(['a', 'b', 'c'], 3)).toEqual(['c', 'b', 'a'])
+    expect(nearestFirst(['a', 'b', 'c'], -1)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('a search that writes a label', () => {
+  it('finds the kind by its prefix, and the target by the beginning of its label', () => {
+    const labelled = { ...TARGETS[5]!, label: 'tbl-projekt' }
+    expect(fitWord('tbl', labelled)).toBe(0)
+    expect(fitWord('fig', labelled)).toBe(-1)
+    expect(fitWord('tbl-pro', labelled)).toBe(0)
+    expect(fitWord('tbl-x', labelled)).toBe(-1)
   })
 })

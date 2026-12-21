@@ -143,12 +143,13 @@ export function chipText(ref: CrossRef, resolved: Resolved, config: RefConfig): 
 
 /** `opening`: one for each time the picker is opened, so a card knows it is the same one. */
 export type ActiveRef =
-  { kind: 'ref'; from: number; opening: object } | { kind: 'new'; at: number; opening: object }
+  | { kind: 'ref'; from: number; opening: object }
+  | { kind: 'new'; at: number; opening: object; query?: string }
 
 /** Opens the picker on the reference that starts at `from`. */
 export const openRefEffect = StateEffect.define<{ from: number }>()
-/** Opens the picker for a reference that is not in the text yet, at `at`. */
-export const openNewRefEffect = StateEffect.define<{ at: number }>()
+/** Opens the picker for a reference that is not in the text yet, at `at`; `query` was typed already. */
+export const openNewRefEffect = StateEffect.define<{ at: number; query?: string }>()
 export const closeRefEffect = StateEffect.define<null>()
 
 /** What the picker is open on, mapped through every change. */
@@ -157,7 +158,7 @@ export const activeRefField = StateField.define<ActiveRef | null>({
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(openRefEffect)) return { kind: 'ref', from: effect.value.from, opening: {} }
-      if (effect.is(openNewRefEffect)) return { kind: 'new', at: effect.value.at, opening: {} }
+      if (effect.is(openNewRefEffect)) return { kind: 'new', ...effect.value, opening: {} }
       if (effect.is(closeRefEffect)) return null
     }
     if (value === null || !tr.docChanged) return value

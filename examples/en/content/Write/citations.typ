@@ -2,7 +2,7 @@
 
 Citations refer to works from your bibliography file, here `library.json` in the project. You maintain the file outside Ezetta, with a reference manager for example; Ezetta reads it and notices when it changes. A bibliography file is a CSL-JSON file, as Zotero writes it, or a BibTeX file. Which files apply is set in the settings under “Bibliography”: there you can add more and see what each holds.
 
-You place a citation with the button "Citation" in the bar or by typing \@ and searching for the work. In the text it appears as a small mark that shows how it will print: Kant describes the Enlightenment as the exit from "self-incurred immaturity" @kant1784[p. 481]. The page number belongs to the citation and is a field in the editor, not text.
+You place a citation with the button "Citation" in the bar or by typing \@ and searching for the work; once you have chosen it, you type the page right away. The \@ also finds headings, figures and tables you want to refer to. In the text it appears as a small mark that shows how it will print: Kant describes the Enlightenment as the exit from "self-incurred immaturity" @kant1784[p. 481]. The page number belongs to the citation and is a field in the editor, not text.
 
 == Forms of a citation <sec-forms>
 

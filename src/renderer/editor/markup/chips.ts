@@ -13,6 +13,7 @@ import {
   citeConfig,
   citeField,
   missingField,
+  stillSearching,
 } from '../citeState'
 import type { CiteConfig } from '../citeState'
 import { chipSides, CiteWidget, NeededWidget, groupChipFor } from '../citeWidget'
@@ -49,18 +50,17 @@ export class ChipMarkup {
   private readonly refsByStart: Map<number, CrossRef>
 
   constructor(private readonly b: Builder) {
-    const { state, caret } = b
+    const { state } = b
     this.settings = state.facet(citeConfig)
     const active = state.field(activeCiteField, false)
     this.activeFrom =
       active?.kind === 'group' ? (activeGroup(state)?.[0]!.from ?? active.from) : null
     this.drawn = state.field(drawnField, false) ?? null
     const all = state.field(citeField, false) ?? []
-    // A key that is not in the library, with the caret at its end, is still being typed: it stays
+    // A key that is not in the library, with the caret at it, is still being typed: it stays
     // text (and the `@` menu has something to complete).
     const citations = all.filter(
-      (c) =>
-        !(c.kind === 'short' && caret.empty && caret.head === c.to && !this.settings.lookup(c.key)),
+      (c) => !(c.kind === 'short' && !this.settings.lookup(c.key) && this.typing(c.from, c.to)),
     )
     this.groups = citationGroups(citations, (from, to) => state.sliceDoc(from, to))
     for (const group of this.groups) for (const c of group) this.groupByMember.set(c.from, group)
@@ -73,6 +73,16 @@ export class ChipMarkup {
     this.underLine = state.facet(citePlace) === 'line'
     this.refIndex = state.field(refField, false)
     this.refsByStart = new Map((this.refIndex?.refs ?? []).map((ref) => [ref.from, ref]))
+  }
+
+  /**
+   * The caret is at the end of `@…`, or in it (an `@` typed right before a word), or behind it with
+   * more words that are looked for.
+   */
+  private typing(from: number, to: number): boolean {
+    const { state, caret } = this.b
+    if (!caret.empty || caret.head <= from) return false
+    return caret.head <= to || state.facet(stillSearching)(state, from, caret.head)
   }
 
   /**
@@ -158,8 +168,7 @@ export class ChipMarkup {
     const ref = this.refsByStart.get(from)
     if (!ref || !refIndex || b.showSource) return false
     const resolved = resolve(refIndex, ref.label)
-    if (resolved.state === 'missing' && b.caret.empty && b.caret.head === ref.to && !ref.long)
-      return false
+    if (resolved.state === 'missing' && !ref.long && this.typing(ref.from, ref.to)) return false
     b.addWidget(
       new RefWidget(
         chipText(ref, resolved, refSettings),

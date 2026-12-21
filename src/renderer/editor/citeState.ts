@@ -97,15 +97,34 @@ export const citePlace = Facet.define<'line' | 'window', 'line' | 'window'>({
 })
 
 /**
+ * Whether the words from an `@` up to the caret at `pos` still look for something (the `@` menu), so
+ * that the first of them is no key yet: "@tab mittel". False where the menu is not there.
+ */
+export const stillSearching = Facet.define<
+  (state: EditorState, at: number, pos: number) => boolean,
+  (state: EditorState, at: number, pos: number) => boolean
+>({
+  combine: (values) => values[0] ?? (() => false),
+})
+
+/**
  * Opens the editor on the group of citations (or the marker) that starts at `from`. With `keep` it
  * is open already and goes on with what it has just written there.
  */
-export const openCiteEffect = StateEffect.define<{ from: number; focusAt: number; keep?: true }>()
+export const openCiteEffect = StateEffect.define<{
+  from: number
+  focusAt: number
+  keep?: true
+  /** The work was just chosen: the caret goes into its place. */
+  place?: true
+}>()
 /** Opens the editor for a citation that is not in the text yet, at `at`; `keep` as above. */
 export const openNewCiteEffect = StateEffect.define<{
   at: number
   attributionOf?: number
   keep?: true
+  /** What was typed already to look for a work. */
+  query?: string
 }>()
 export const closeCiteEffect = StateEffect.define<null>()
 
@@ -113,8 +132,8 @@ export type ActiveCite = {
   /** The same as long as the editor stays open, whatever it writes. */
   opening: object
 } & (
-  | { kind: 'group'; from: number; focusAt: number }
-  | { kind: 'new'; at: number; attributionOf?: number }
+  | { kind: 'group'; from: number; focusAt: number; place?: true }
+  | { kind: 'new'; at: number; attributionOf?: number; query?: string }
 )
 
 /**
@@ -126,8 +145,8 @@ export const activeCiteField = StateField.define<ActiveCite | null>({
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(openCiteEffect)) {
-        const { keep, from, focusAt } = effect.value
-        return { kind: 'group', from, focusAt, opening: (keep && value?.opening) || {} }
+        const { keep, ...place } = effect.value
+        return { kind: 'group', ...place, opening: (keep && value?.opening) || {} }
       }
       if (effect.is(openNewCiteEffect)) {
         const { keep, ...place } = effect.value
@@ -187,8 +206,11 @@ export function activeGroup(state: EditorState): Citation[] | undefined {
   })
 }
 
-/** Opens the citation at `pos` for editing (or whatever the configuration says to do instead). */
-export function openCite(view: EditorView, pos: number): void {
+/**
+ * Opens the citation at `pos` for editing (or whatever the configuration says to do instead). With
+ * `place` it was just written, and the caret goes into its place.
+ */
+export function openCite(view: EditorView, pos: number, place?: 'place'): void {
   // A citation, or the marker of a place that still needs one: both open in the same card.
   const citation = citationAt(view.state.field(citeField), pos)
   const marker = citation ? null : missingAt(view.state.field(missingField), pos)
@@ -201,7 +223,11 @@ export function openCite(view: EditorView, pos: number): void {
   if (onOpen) onOpen(view, start)
   else
     view.dispatch({
-      effects: openCiteEffect.of({ from: start, focusAt: citation?.from ?? start }),
+      effects: openCiteEffect.of({
+        from: start,
+        focusAt: citation?.from ?? start,
+        ...(place ? { place: true } : {}),
+      }),
     })
 }
 

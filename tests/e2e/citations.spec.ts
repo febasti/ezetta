@@ -57,9 +57,9 @@ const chips = (page: Page) => page.locator('.cm-content .cm-cite')
 const belegButton = (page: Page) =>
   page.locator('.toolbar').getByRole('button', { name: 'Beleg', exact: true })
 
-async function openWith(content: string) {
+async function openWith(content: string, library = BIB) {
   await rm(sandbox.base, { recursive: true, force: true })
-  sandbox = await createSandbox({ [SHEET]: content, 'library.bib': BIB })
+  sandbox = await createSandbox({ [SHEET]: content, 'library.bib': library })
   return open()
 }
 
@@ -139,18 +139,21 @@ test('@ offers the works of the library while typing', async () => {
     // What is being typed stays text: no chip for a key that is not complete yet.
     await expect(chips(page)).toHaveCount(5)
     await expect(menu.getByRole('option')).toHaveCount(1)
-    await expect(menu).toContainText('smith2020')
     await expect(menu).toContainText('Smith 2020')
     // The menu ignores Enter for a moment after it opens, so a fast typist does not choose by accident.
     await pastMenuGuard(page)
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('Und noch @smith2020')
+    // The card opens at once with the caret in the place; a space there goes on with the sentence.
+    await expect(card(page)).toBeVisible()
+    await page.keyboard.type(' und @viel')
+    await expect(card(page)).toHaveCount(0)
+    await expect.poll(read).toContain('Und noch @smith2020 und @viel')
     await expect(chips(page).last()).toHaveText('(Smith 2020)')
 
     // By author or title words too, and not at all inside a word.
-    await page.keyboard.type(' und @viel')
     await expect(menu.getByRole('option')).toHaveCount(1)
-    await expect(menu).toContainText('many2018')
+    await expect(menu).toContainText('2018')
     await page.keyboard.press('Escape')
     await page.keyboard.type(' mail name@smi')
     await expect(menu).toBeHidden()
@@ -179,15 +182,10 @@ test('the @ menu shows the title of each work, so two of one author and year can
     await expect(options).toHaveCount(3)
     await expect(options.nth(0)).toContainText('Die Objektivität')
     await expect(options.nth(1)).toContainText('Die protestantische Ethik')
-    // A title too long for the row is cut, and the key stays in sight beside it.
-    const cut = options.nth(2).locator('.cm-work-title')
+    // A title too long for the row is cut.
+    const cut = options.nth(2).locator('.cm-at-title')
     expect(await cut.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
-    const row = (await options.nth(2).boundingBox())!
-    const detail = (await options.nth(2).locator('.cm-completionDetail').boundingBox())!
-    expect(detail.x + detail.width).toBeLessThanOrEqual(row.x + row.width)
-    // Who and when comes first, the key at the end, as in the citation window.
     await expect(options.nth(2).locator('.cm-completionLabel')).toHaveText('Weber 1904')
-    await expect(options.nth(2).locator('.cm-completionDetail')).toHaveText('weber1904c')
   } finally {
     await app.close()
   }
@@ -240,21 +238,138 @@ test('the @ menu searches again with every key, and marks the works with a book'
     await page.keyboard.press(`${MOD}+End`)
     await page.keyboard.type(' @')
     const menu = page.locator('.cm-tooltip-autocomplete')
-    const works = menu.getByRole('option').filter({ has: page.locator('svg.cm-completionKind') })
-    await expect(menu).toContainText('smith2020')
-    await expect(menu).toContainText('jones2019')
+    const works = menu.locator('li.work').filter({ has: page.locator('.pic svg') })
+    await expect(menu).toContainText('Smith 2020')
+    await expect(menu).toContainText('Jones und Müller 2019')
     // The list is open before the next keys come, so it must narrow itself.
     await page.keyboard.type('j')
     await page.keyboard.type('o')
     await page.keyboard.type('n')
     await expect(menu.getByRole('option')).toHaveCount(1)
-    await expect(menu).toContainText('jones2019')
+    await expect(menu).toContainText('Jones und Müller 2019')
     await expect(works).toHaveCount(1)
     // And widens again when a letter is taken back.
     await page.keyboard.press('Backspace')
     await page.keyboard.press('Backspace')
     await page.keyboard.press('Backspace')
-    await expect(menu).toContainText('smith2020')
+    await expect(menu).toContainText('Smith 2020')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a work of the @ menu is cited with its page in one go', async () => {
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(`${MOD}+End`)
+    const menu = page.locator('.cm-tooltip-autocomplete')
+    await page.keyboard.type('Laut @smi')
+    await expect(menu).toBeVisible()
+    await pastMenuGuard(page)
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toBeVisible()
+    await page.keyboard.type('128')
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toHaveCount(0)
+    await page.keyboard.type(' gilt')
+    await expect.poll(read).toContain('Laut @smith2020[S. 128] gilt')
+
+    // Without a page, Enter or a full stop ends the citation.
+    await page.keyboard.type(', wie @jon')
+    await expect(menu).toBeVisible()
+    await pastMenuGuard(page)
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toBeVisible()
+    await page.keyboard.type('.')
+    await expect(card(page)).toHaveCount(0)
+    await page.keyboard.type(' Neu')
+    await expect.poll(read).toContain('wie @jones2019. Neu')
+  } finally {
+    await app.close()
+  }
+})
+
+test('the @ menu searches over several words, with a slip, and opens the card for the rest', async () => {
+  const webers = Array.from(
+    { length: 9 },
+    (_, i) =>
+      `@book{weber${i}, author = {Weber, Max}, title = {Band ${'abcdefghi'[i]!}}, year = {190${i}}}`,
+  )
+  const koselleck =
+    '@book{koselleck1979, author = {Koselleck, Reinhart}, title = {Vergangene Zukunft}, year = {1979}}'
+  const { app, page } = await openWith('Text.\n', [koselleck, ...webers].join('\n'))
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(`${MOD}+End`)
+    const menu = page.locator('.cm-tooltip-autocomplete')
+    const options = menu.getByRole('option')
+    const near = menu.locator('li.work, li.more').filter({ hasNotText: 'Querverweis' })
+    await page.keyboard.type('Vgl. @')
+    await expect(near).toHaveCount(5)
+    await page.keyboard.type('koseleck')
+    await expect(options).toHaveCount(1)
+    await expect(options).toContainText('Koselleck 1979')
+    for (let i = 0; i < 'koseleck'.length; i += 1) await page.keyboard.press('Backspace')
+
+    // With nothing typed no row is marked, so Enter is a new line.
+    await expect(near).toHaveCount(5)
+    await expect(menu.locator('li[aria-selected]')).toHaveCount(0)
+    await page.keyboard.type('zukunft kosel')
+    await expect(options).toHaveCount(1)
+    // The first word is no citation of its own meanwhile.
+    await expect(chips(page)).toHaveCount(0)
+    await expect(menu.locator('li[aria-selected]')).toHaveCount(1)
+    for (let i = 0; i < 'zukunft kosel'.length; i += 1) await page.keyboard.press('Backspace')
+
+    // Four rows, and one that leads into the card with what was typed.
+    await page.keyboard.type('weber')
+    await expect(options).toHaveCount(5)
+    await expect(menu).toContainText('Werke9')
+    await expect(options.last()).toHaveText('5 weitere Werke im Beleg …')
+    await pastMenuGuard(page)
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toBeVisible()
+    await expect(results(page)).toHaveCount(10)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('Vgl. @weber1')
+  } finally {
+    await app.close()
+  }
+})
+
+test('an @ typed right before a word finds works, and does not take the word along', async () => {
+  const { app, page } = await openWith('Wie gezeigt.\n')
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press(`${MOD}+Home`)
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowRight')
+    await page.keyboard.type('@smi')
+    await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Smith 2020')
+    await expect(chips(page)).toHaveCount(0)
+    await pastMenuGuard(page)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('Wie @smith2020 gezeigt.')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a key written by hand is a citation once a space follows, and no menu stays', async () => {
+  const { app, page } = await openWith('Wie\n')
+  try {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' @smith2020')
+    await expect(page.locator('.cm-tooltip-autocomplete')).toBeVisible()
+    await page.keyboard.type(' zeigt.')
+    await expect(page.locator('.cm-tooltip-autocomplete')).toHaveCount(0)
+    await expect(chips(page)).toHaveText(['(Smith 2020)'])
+    await expect(card(page)).toHaveCount(0)
   } finally {
     await app.close()
   }

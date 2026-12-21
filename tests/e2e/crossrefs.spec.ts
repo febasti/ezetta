@@ -310,11 +310,39 @@ test('@ offers the targets next to the works, and Enter writes the label', async
     await expect(menu).toContainText('Tabelle 1')
     // A table is marked as one.
     const table = menu.getByRole('option').filter({ hasText: 'Tabelle 1' })
-    await expect(table.locator('svg.cm-completionKind')).toHaveCount(1)
+    await expect(table.locator('.pic svg')).toHaveCount(1)
+    // What asks for a reference finds those first.
+    await expect(menu.getByRole('option').first()).toContainText('Tabelle 1')
+    // Another word goes on with the search, and the first is no citation meanwhile.
+    await page.keyboard.type(' wert')
+    await expect(table).toHaveCount(1)
+    await expect(page.locator('.cm-content .cm-cite')).toHaveCount(0)
     await pastMenuGuard(page)
     await page.keyboard.press('Enter')
     await expect(chips(page)).toHaveText(['Tabelle 1'])
     await expect.poll(() => read(DESIGN)).toContain('Vgl. @tbl-werte')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a lone @ offers what is near, and the row of the rest opens the card of references', async () => {
+  const { app, page } = await open()
+  try {
+    await caretAtEnd(page)
+    await page.keyboard.type('Vgl. @')
+    const menu = page.locator('.cm-tooltip-autocomplete')
+    await expect(menu).toContainText('In der Nähe')
+    const more = menu.getByRole('option').filter({ hasText: 'im Querverweis' })
+    await expect(menu.locator('li.target')).toHaveCount(4)
+    await pastMenuGuard(page)
+    await more.click()
+    await expect(picker(page)).toBeVisible()
+    await expect(search(page)).toBeFocused()
+    await expect(search(page)).toHaveValue('')
+    await page.keyboard.press('Escape')
+    await expect(picker(page)).toHaveCount(0)
+    await expect.poll(() => read(DESIGN)).not.toContain('@')
   } finally {
     await app.close()
   }

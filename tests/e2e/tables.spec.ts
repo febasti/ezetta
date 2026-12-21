@@ -1218,6 +1218,11 @@ test('a citation in a cell is a chip while the cell is typed in, with its own ca
     await page.keyboard.press('Enter')
     await expect.poll(read).toContain('    [A @smith2020], [12], [40 %],')
     await expect(field(page, 1, 0).locator('.cm-cite')).toHaveCount(1)
+    // The card opens at the place of the work, over the table; Enter goes back into the cell.
+    await expect(cite).toBeVisible()
+    await page.keyboard.type('7')
+    await page.keyboard.press('Enter')
+    await expect.poll(read).toContain('    [A @smith2020[S. 7]], [12], [40 %],')
     await expect(field(page, 1, 0)).toBeFocused()
   } finally {
     await app.close()

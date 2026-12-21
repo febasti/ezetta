@@ -52,6 +52,7 @@ import {
 import { el } from '../../editor/dom'
 import { icon } from '../../editor/icons'
 import { showSourceFacet } from '../../editor/markup'
+import { marked } from '../../editor/marked'
 import { centered, keepTab } from '../../editor/popover'
 import { quoteField } from '../../editor/quoteState'
 import { scrollbar } from '../../ui/scrollbar'
@@ -182,6 +183,8 @@ class CiteCard implements LineCard {
   private current: LineWork | null = null
   private adopting = false
   private destroyed = false
+  /** Opened as the work was just taken from the `@` menu, and nothing said of it here yet. */
+  private fresh = false
 
   constructor(
     private readonly view: EditorView,
@@ -232,7 +235,10 @@ class CiteCard implements LineCard {
       named: (word) => isSomebody(this.config.all(), word),
       changed: (text) => {
         if (this.adopting) return
-        if (text) this.write()
+        if (text) {
+          this.fresh = false
+          this.write()
+        }
         this.draw()
       },
       enter: () => this.enter(),
@@ -240,11 +246,19 @@ class CiteCard implements LineCard {
       step: (by) => this.step(by),
       kinds: (work, anchor) => this.chooseKind(work, anchor),
       undo: (redo) => this.undo(redo),
+      goesOn: (typed) => this.goesOn(typed),
     })
     this.listen()
     this.adopt()
     const at = this.startAt()
+    const active = view.state.field(activeCiteField)
     if (at !== null) this.line.set(this.line.text(), at)
+    if (at !== null && active?.kind === 'group' && active.place) {
+      this.line.intoPlace(at)
+      this.fresh = true
+    }
+    // Opened with the words that were typed after an @.
+    if (active?.kind === 'new' && active.query) this.line.search(active.query)
     this.draw()
   }
 
@@ -621,6 +635,21 @@ class CiteCard implements LineCard {
     view.focus()
   }
 
+  /**
+   * A work just taken from the `@` menu, and instead of its place what goes on with the sentence is
+   * typed (a space, a full stop): there is no place to add, so the card is done and it goes there.
+   */
+  private goesOn(typed: string): boolean {
+    if (!this.fresh || !/^[\s.,:!?)]$/.test(typed)) return false
+    const { view } = this
+    this.leave()
+    view.dispatch(view.state.replaceSelection(typed), {
+      scrollIntoView: true,
+      userEvent: 'input.type',
+    })
+    return true
+  }
+
   private takeOut(): void {
     const { view, current } = this
     const model = this.model()
@@ -940,23 +969,6 @@ class CiteCard implements LineCard {
     this.foot.classList.toggle('pointing', x !== null)
     if (x !== null) this.foot.style.setProperty('--tip', `${x}px`)
   }
-}
-
-/** A text with the words of the query marked in it. */
-function marked(text: string, query: string, className: string): HTMLElement {
-  const out = el('span', className)
-  const words = query
-    .split(/\s+/)
-    .filter((word) => word.length > 1)
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  if (words.length === 0) {
-    out.textContent = text
-    return out
-  }
-  text.split(new RegExp(`(${words.join('|')})`, 'giu')).forEach((piece, i) => {
-    if (piece !== '') out.append(i % 2 === 1 ? el('mark', '', piece) : piece)
-  })
-  return out
 }
 
 // --- the card under its line ----------------------------------------------------------------------

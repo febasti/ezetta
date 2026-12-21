@@ -188,7 +188,7 @@
 .cm-ref-row:not(.k-sec) {
   min-height: 40px;
 }
-.cm-ref-row .pic {
+:is(.cm-ref-row, .cm-at-row) .pic {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -205,12 +205,20 @@
   height: 22px;
   margin-left: var(--sp-8);
 }
-.cm-ref-row .pic img {
+/* A work has no picture, only its sign (the `@` menu). */
+.cm-at-row .pic.glyph {
+  background: none;
+  box-shadow: none;
+}
+.cm-at-row.more .pic {
+  height: 20px;
+}
+:is(.cm-ref-row, .cm-at-row) .pic img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.cm-ref-card .pic.math svg {
+:is(.cm-ref-card, .cm-at-row) .pic.math svg {
   max-width: 36px;
   max-height: 26px;
   width: auto;

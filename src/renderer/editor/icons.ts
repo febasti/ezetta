@@ -21,6 +21,7 @@ const OUTLINE = {
     'M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3',
   ],
   'chevron-down': ['M6 9l6 6l6 -6'],
+  dots: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   'arrow-up-right': ['M17 7l-10 10', 'M8 7l9 0l0 9'],
   'photo-plus': [
     'M15 8h.01',

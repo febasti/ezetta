@@ -4,7 +4,7 @@ import { EditorSelection } from '@codemirror/state'
 import { showTooltip } from '@codemirror/view'
 import type { EditorView, TooltipView, ViewUpdate } from '@codemirror/view'
 import type { TextEdit } from '@core/typst/figures'
-import { findTargets, inBookOrder, placeAmong } from '@core/typst/targetSearch'
+import { distanceFrom, findTargets } from '@core/typst/targetSearch'
 import {
   TARGET_KINDS,
   crossRefSource,
@@ -18,14 +18,13 @@ import type { NumberedTarget, TargetKind } from '@core/typst/targets'
 import { citePlace } from '../../editor/citeState'
 import { el } from '../../editor/dom'
 import { codeField } from '../../editor/codeState'
-import { assetUrl, figureField, figureGridField } from '../../editor/figureState'
+import { figureField, figureGridField } from '../../editor/figureState'
 import { tableField } from '../../editor/tableState'
 import { TARGET_ICONS, icon } from '../../editor/icons'
 import { lineCard, onRelease, pointerPressed } from '../../editor/lineCard'
 import type { LineCard } from '../../editor/lineCard'
 import { showSourceFacet } from '../../editor/markup'
-import { svgElement } from '../../editor/mathDraw'
-import { mathConfig } from '../../editor/mathState'
+import { marked } from '../../editor/marked'
 import { centered, keepTab } from '../../editor/popover'
 import {
   activeCrossRef,
@@ -37,6 +36,8 @@ import {
   resolve,
 } from '../../editor/refState'
 import { scrollbar } from '../../ui/scrollbar'
+import { bookOf, targetPicture } from './targetList'
+import type { TargetEntry } from './targetList'
 
 export type RefTab = 'all' | TargetKind
 
@@ -156,19 +157,6 @@ export async function writeReference(
 
 type Model = { kind: 'new'; at: number } | { kind: 'ref'; from: number; to: number; label: string }
 
-/** A target as the card lists it. */
-interface Entry {
-  target: NumberedTarget
-  /** What the reference prints: "Abbildung 3". */
-  text: string
-  title: string
-  /** The sheet's name. */
-  sheet: string
-  kind: TargetKind
-  /** The chapter it stands in, as "8 Abbildungen, Tabellen und Formeln", or ''. */
-  chapter: string
-}
-
 /**
  * The card of a cross-reference: a field, a tab for each kind of target, and the list. Under "Alle"
  * and without words the list is the book's table of contents, every chapter open, with a line where
@@ -189,13 +177,13 @@ class RefCard implements LineCard {
   private readonly bar: ReturnType<typeof scrollbar>
   private tab: RefTab = 'all'
   private active = -1
-  private rows: Entry[] = []
+  private rows: TargetEntry[] = []
   private armed = false
   private busy = false
   private destroyed = false
   /** The book's targets and the writer's place among them, made when the targets change. */
   private book: {
-    entries: Entry[]
+    entries: TargetEntry[]
     here: number
     made: readonly [readonly NumberedTarget[], object, number]
   } | null = null
@@ -222,6 +210,12 @@ class RefCard implements LineCard {
     this.head.append(this.chosen, field)
     dom.append(this.head, tabs, list, this.note, this.foot)
     this.note.hidden = true
+    // Opened with the words that were typed after an @.
+    const open = view.state.field(activeRefField)
+    if (open?.kind === 'new' && open.query) {
+      field.value = open.query
+      this.active = 0
+    }
     this.listen()
     this.draw(true)
   }
@@ -239,43 +233,14 @@ class RefCard implements LineCard {
   }
 
   /** The targets in book order, with the writer's place among them. */
-  private bookNow(): { entries: Entry[]; here: number } {
-    const index = this.view.state.field(refField)
-    const config = this.config
+  private bookNow(): { entries: TargetEntry[]; here: number } {
     const model = this.model()
     const at = model.kind === 'new' ? model.at : model.from
-    const made = [index.targets, config, at] as const
-    if (this.book?.made.every((value, i) => value === made[i])) return this.book
-    const paths = config.sheets.map((sheet) => sheet.path)
-    const sorted = inBookOrder(
-      index.targets.filter((t) => t.inExport),
-      paths,
-    )
-    let chapter = ''
-    const entries = sorted.map((target): Entry => {
-      const text = referenceText(target, config.supplements)
-      if (target.kind === 'sec' && target.level === 1)
-        chapter = `${target.number ? `${target.number} ` : ''}${target.title}`
-      return {
-        target,
-        text,
-        title: target.title,
-        sheet: config.sheetName(target.path),
-        kind: target.kind,
-        chapter,
-      }
-    })
-    const here =
-      config.livePath === null
-        ? -1
-        : placeAmong(
-            entries.map((e) => e.target),
-            paths,
-            config.livePath,
-            at,
-          )
-    this.book = { entries, here, made }
-    return this.book
+    const { state } = this.view
+    const made = [state.field(refField).targets, this.config, at] as const
+    if (!this.book?.made.every((value, i) => value === made[i]))
+      this.book = { ...bookOf(state, at), made }
+    return this.book!
   }
 
   private current(): NumberedTarget | undefined {
@@ -448,10 +413,9 @@ class RefCard implements LineCard {
   // --- drawing
 
   /** The entries of the tab, or what the words found among them. */
-  private found(query: string, tab: RefTab): Entry[] {
+  private found(query: string, tab: RefTab): TargetEntry[] {
     const { entries, here } = this.bookNow()
-    const near = (_: Entry, index: number): number => (here < 0 ? index : Math.abs(index - here))
-    return findTargets(entries, query, tab, near)
+    return findTargets(entries, query, tab, distanceFrom(here))
   }
 
   private hereRow(): number {
@@ -566,7 +530,7 @@ class RefCard implements LineCard {
   }
 
   private row(
-    entry: Entry,
+    entry: TargetEntry,
     index: number,
     query: string,
     flat: boolean,
@@ -582,13 +546,13 @@ class RefCard implements LineCard {
     }
     if (target.kind === 'sec') {
       row.classList.add(`l${Math.min(target.level, 3)}`)
-      row.append(el('span', 'num', target.number), marked(entry.title, query, 'title'))
+      row.append(el('span', 'num', target.number), marked(entry.title, wordsOnly(query), 'title'))
     } else {
       if (isPart(target)) row.classList.add('part')
       const words = el('span', 'what')
       words.append(el('span', 'name', entry.text))
-      if (target.kind !== 'eq') words.append(marked(entry.title, query, 'title'))
-      row.append(this.picture(target), words)
+      if (target.kind !== 'eq') words.append(marked(entry.title, wordsOnly(query), 'title'))
+      row.append(targetPicture(this.view, target), words)
     }
     // What a search found is told where it stands; what stands in its place in the book needs not.
     if (flat && query) row.append(el('span', 'where', entry.chapter || entry.sheet))
@@ -602,39 +566,6 @@ class RefCard implements LineCard {
     })
     row.addEventListener('click', () => void this.choose(target))
     return row
-  }
-
-  /** What a target shows: a figure's picture, a formula as drawn, else its kind's symbol. */
-  private picture(target: NumberedTarget): HTMLElement {
-    const box = el('span', 'pic')
-    const glyph = (): void => box.replaceChildren(icon(TARGET_ICONS[target.kind], 16))
-    const url = target.image ? assetUrl(target.image) : null
-    if (url) {
-      const img = el('img')
-      img.alt = ''
-      img.loading = 'lazy'
-      img.decoding = 'async'
-      img.addEventListener('error', glyph)
-      img.src = url
-      box.append(img)
-      return box
-    }
-    const service = this.view.state.facet(mathConfig).service
-    if (target.kind === 'eq' && service) {
-      const draw = (outcome: ReturnType<typeof service.peek>): boolean => {
-        const svg = outcome?.ok ? svgElement(outcome, false) : null
-        if (svg) box.replaceChildren(svg)
-        return svg !== null
-      }
-      if (!draw(service.peek(target.title, true))) {
-        glyph()
-        void service.get(target.title, true).then((outcome) => !this.destroyed && draw(outcome))
-      }
-      box.classList.add('math')
-      return box
-    }
-    glyph()
-    return box
   }
 
   private drawActive(reveal: boolean): void {
@@ -671,7 +602,7 @@ class RefCard implements LineCard {
     else if (resolved.state === 'excluded')
       what.append(el('span', 'warn', labels.excluded.replace('{label}', model.label)))
     else if (current) {
-      if (current.kind === 'eq') what.append(this.picture(current))
+      if (current.kind === 'eq') what.append(targetPicture(this.view, current))
       else what.append(el('i', '', current.title))
       const config = this.config
       what.append(
@@ -706,29 +637,12 @@ class RefCard implements LineCard {
   }
 }
 
-/** A text with the words of the query marked in it. */
-function marked(text: string, query: string, className: string): HTMLElement {
-  const out = el('span', className)
-  const words = query
-    .toLowerCase()
+/** The words of a query that are marked in what it found: a number is seen where it is printed. */
+const wordsOnly = (query: string): string =>
+  query
     .split(/\s+/)
-    .filter((w) => w.length > 1 && !/^\(?\d/.test(w))
-  const lower = text.toLowerCase()
-  let at = 0
-  const spans: [number, number][] = []
-  for (const word of words) {
-    const found = lower.indexOf(word)
-    if (found >= 0) spans.push([found, found + word.length])
-  }
-  spans.sort((a, b) => a[0] - b[0])
-  for (const [from, to] of spans) {
-    if (from < at) continue
-    out.append(text.slice(at, from), el('mark', '', text.slice(from, to)))
-    at = to
-  }
-  out.append(text.slice(at))
-  return out
-}
+    .filter((word) => !/^\(?\d/.test(word))
+    .join(' ')
 
 /**
  * True where the place is inside a block the editor draws as a whole (a table's cell, a caption):

@@ -76,6 +76,8 @@ export interface CiteLineOptions extends LineNames {
   kinds(work: LineWork, anchor: HTMLElement): void
   /** Undo and redo where the line has nothing of its own to undo. */
   undo(redo: boolean): void
+  /** A character typed in the empty place of a work; true where it was not for the line. */
+  goesOn(typed: string): boolean
 }
 
 /** A work that is being replaced: what is typed stands in its place until another one is taken. */
@@ -272,6 +274,16 @@ export class CiteLine {
       effects: replaceEffect.of(null),
     })
   }
+  /** The caret in the place of the work `index`, before the line has the focus. */
+  intoPlace(index: number): void {
+    const work = this.works()[index]
+    if (work) this.view.dispatch({ selection: EditorSelection.single(work.number, work.to - 1) })
+  }
+  /** Looks for a work, as if the words were typed behind an @. */
+  search(query: string): void {
+    const insert = `@${plainText(query)}`
+    this.apply({ from: 0, to: this.text().length, insert, caret: insert.length })
+  }
   redraw(): void {
     this.view.dispatch({ effects: redrawEffect.of(null) })
   }
@@ -454,6 +466,7 @@ export class CiteLine {
     }
     if (meant) {
       const { work } = meant
+      if (work.place === '' && this.options.goesOn(typed)) return true
       // Out of the place: to the words behind the work, or to the next one.
       if (text === ';' || (text === ' ' && work.place === '')) {
         this.caret(this.behind(work))

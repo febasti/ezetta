@@ -115,17 +115,58 @@ export const writingTheme = EditorView.theme({
     font: 'var(--type-caption)',
     fontStyle: 'normal',
   },
-  // A work in the `@` menu: its author and year and its key whole, and between them its title, which
-  // is cut where there is no more room.
-  '.cm-work-option .cm-completionLabel, .cm-work-option .cm-completionDetail': { flex: 'none' },
-  '.cm-work-title': {
-    flex: '1 1 auto',
-    minWidth: '0',
-    maxWidth: 'calc(var(--sp-32) * 10)',
+  // The `@` menu: rows of two lines as in the cards it leads into, a picture before them (its look
+  // is `ui/refs.css`), and a hairline between its two groups.
+  '.cm-tooltip.cm-tooltip-autocomplete.cm-at-menu > ul': {
+    width: 'min(440px, 90vw)',
+    maxWidth: 'none',
+    maxHeight: '460px',
+    borderBlockWidth: 'var(--sp-4)',
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete.cm-at-menu > ul > li': {
+    display: 'grid',
+    gridTemplateColumns: '40px minmax(0, 1fr) auto',
+    gridTemplateAreas: '"pic name side" "pic title side"',
+    alignContent: 'center',
+    gap: '0 var(--sp-8)',
+    minHeight: '40px',
+    lineHeight: '16px',
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete.cm-at-menu > ul > li.more': {
+    gridTemplateAreas: '"pic name side"',
+    minHeight: 'var(--row-single)',
+  },
+  '.cm-at-row .pic': { gridArea: 'pic' },
+  '.cm-at-row .cm-completionLabel, .cm-at-title': {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
+    lineHeight: '16px',
+    // Room for the line under the letters typed, which would be cut off.
+    paddingBottom: '2px',
+    marginBottom: '-2px',
+  },
+  '.cm-at-row .cm-completionLabel': { gridArea: 'name' },
+  '.cm-at-row.more .cm-completionLabel': {
+    font: 'var(--type-body)',
     color: 'var(--color-label-secondary)',
+  },
+  '.cm-at-title': { gridArea: 'title', color: 'var(--color-label-secondary)' },
+  '.cm-at-side': {
+    gridArea: 'side',
+    color: 'var(--color-label-secondary)',
+    font: 'var(--type-caption)',
+    fontVariantNumeric: 'tabular-nums',
+  },
+  '.cm-at-row .cm-completionMatchedText, .cm-at-title mark': {
+    background: 'none',
+    color: 'inherit',
+    textDecoration: 'underline 1.5px var(--color-accent)',
+    textUnderlineOffset: '2px',
+  },
+  '.cm-at-menu completion-section .count': {
+    marginLeft: 'calc(var(--sp-12) / 2)',
+    fontVariantNumeric: 'tabular-nums',
   },
   // The slash menu: wider and taller than the `@` menu, its names in the text's weight with the
   // letters typed marked in the accent, and a hairline between its two groups.
@@ -139,7 +180,7 @@ export const writingTheme = EditorView.theme({
     color: 'var(--color-accent)',
   },
   '.cm-placeholder': { color: 'var(--color-label-tertiary)' },
-  '.cm-tooltip.cm-tooltip-autocomplete.cm-slash-menu > ul > completion-section:not(:first-child)': {
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > completion-section:not(:first-child)': {
     marginTop: 'var(--sp-4)',
     borderTop: '1px solid var(--color-separator)',
   },
