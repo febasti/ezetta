@@ -8,6 +8,7 @@
   import ListRow from '../../ui/kit/ListRow.svelte'
   import Select from '../../ui/kit/Select.svelte'
   import { project } from '../sidebar/project.svelte'
+  import ZoteroSetting from '../zotero/ZoteroSetting.svelte'
   import SettingsPage from './SettingsPage.svelte'
 
   /**
@@ -112,6 +113,7 @@
         {i18n.t('settings.bib.add')}
       </Button>
     </div>
+    <ZoteroSetting />
   </div>
 </SettingsPage>
 

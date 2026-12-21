@@ -20,6 +20,7 @@
   import ImportDialog from './features/import/ImportDialog.svelte'
   import { importer } from './features/import/importer.svelte'
   import { headingNumbering } from './features/export/numbering.svelte'
+  import { zotero } from './features/zotero/zotero.svelte'
   import { backup } from './features/history/backup.svelte'
   import HistoryDialog from './features/history/HistoryDialog.svelte'
   import ConflictsDialog from './features/conflicts/ConflictsDialog.svelte'
@@ -41,6 +42,7 @@
     initWindowChrome()
     proof.init()
     backup.init()
+    zotero.init()
     conflicts.init()
     void project.init().then(() => void conflicts.refresh())
     window.api.on.app.settingsRequested(() => settings.show())
