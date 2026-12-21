@@ -43,8 +43,26 @@ export interface ProjectPlace {
   caret: number | null
 }
 
+/** What a format of the export through Pandoc is written with: the writer's choices for it. */
+export interface PandocChoice {
+  marks: boolean
+  comments: boolean
+  numberHeadings: boolean
+  /** The writer's file that sets the look, or null for Pandoc's own. */
+  look: string | null
+}
+
+/**
+ * How a project is exported through Pandoc on this computer: the format chosen last, and each
+ * format's choices. Kept with the app, since a file for the look is this computer's.
+ */
+export interface PandocKept {
+  format: string
+  choices: Record<string, PandocChoice>
+}
+
 const MAX_RECENT = 10
-/** Of how many projects the place is kept, the ones left last. */
+/** Of how many projects the place, and the choices of the export, are kept: the ones left last. */
 const MAX_PLACES = 30
 
 /** Where the window was when it closed, to open it there again. */
@@ -68,6 +86,7 @@ const KNOWN = [
   'words',
   'backups',
   'places',
+  'pandoc',
   'window',
   'theme',
   'reopenLast',
@@ -83,6 +102,29 @@ function unknownFields(value: object, known: readonly string[]): Record<string, 
   for (const [name, field] of Object.entries(value))
     if (!known.includes(name)) put(rest, name, field)
   return rest
+}
+
+/** The choices of the export as the file has them; what is none is left out. */
+function pandocOf(stored: unknown): Map<string, PandocKept> {
+  const out = new Map<string, PandocKept>()
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return out
+  for (const [root, value] of Object.entries(stored)) {
+    const v = value as Partial<PandocKept> | null
+    if (!v || typeof v.format !== 'string' || !v.choices || typeof v.choices !== 'object') continue
+    const choices: Record<string, PandocChoice> = {}
+    for (const [format, choice] of Object.entries(v.choices)) {
+      const c = choice as Partial<PandocChoice> | null
+      if (!c || typeof c !== 'object') continue
+      put(choices, format, {
+        marks: c.marks === true,
+        comments: c.comments === true,
+        numberHeadings: c.numberHeadings !== false,
+        look: typeof c.look === 'string' ? c.look : null,
+      })
+    }
+    out.set(root, { format: v.format, choices })
+  }
+  return out
 }
 
 /**
@@ -103,6 +145,8 @@ export class SettingsStore {
   private backups: Record<string, BackupConfig> = {}
   /** Where each project was left, by the project's folder, the one left last at the end. */
   private places = new Map<string, ProjectPlace>()
+  /** How each project is exported through Pandoc, by its folder, the one exported last at the end. */
+  private pandoc = new Map<string, PandocKept>()
   private window: WindowState | null = null
   /** The theme the renderer last chose, so the next window opens in its colours. */
   private theme: AppTheme | null = null
@@ -201,6 +245,7 @@ export class SettingsStore {
           })
         }
       }
+      this.pandoc = pandocOf((data as { pandoc?: unknown }).pandoc)
       const w = (data as { window?: Partial<WindowState> | null }).window
       this.window =
         w && [w.x, w.y, w.width, w.height].every((n) => typeof n === 'number' && Number.isFinite(n))
@@ -232,6 +277,7 @@ export class SettingsStore {
       this.backups = {}
       this.backupExtra = {}
       this.places = new Map()
+      this.pandoc = new Map()
       this.window = null
       this.windowExtra = {}
       this.theme = null
@@ -383,6 +429,22 @@ export class SettingsStore {
     if (!same) await this.save()
   }
 
+  /** How the project in this folder is exported through Pandoc, if it was on this computer. */
+  pandocKept(root: string): PandocKept | null {
+    return this.pandoc.get(root) ?? null
+  }
+
+  async setPandocKept(root: string, kept: PandocKept): Promise<void> {
+    if (JSON.stringify(this.pandoc.get(root)) === JSON.stringify(kept)) return
+    this.pandoc.delete(root)
+    this.pandoc.set(root, kept)
+    for (const other of this.pandoc.keys()) {
+      if (this.pandoc.size <= MAX_PLACES) break
+      this.pandoc.delete(other)
+    }
+    await this.save()
+  }
+
   personalWords(): readonly string[] {
     return this.words
   }
@@ -429,6 +491,7 @@ export class SettingsStore {
               ]),
             ),
             places: Object.fromEntries(this.places),
+            pandoc: Object.fromEntries(this.pandoc),
             window: this.window && { ...this.windowExtra, ...this.window },
             theme: this.theme,
             reopenLast: this.reopenLast,

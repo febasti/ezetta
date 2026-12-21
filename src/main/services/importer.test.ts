@@ -305,6 +305,9 @@ describe('with Pandoc', () => {
         templatesDir: TEMPLATES,
         pickSavePath: () => Promise.resolve(target),
         pickLook: () => Promise.resolve(null),
+        pickPatternPath: () => Promise.resolve(null),
+        kept: () => null,
+        keep: () => Promise.resolve(),
         log: () => undefined,
       }).run({
         format: 'markdown',

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
-  import type { IconName } from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import Callout from '../../ui/kit/Callout.svelte'
   import Checkbox from '../../ui/kit/Checkbox.svelte'
@@ -16,6 +15,7 @@
   import { elementById, PROPS } from '@core/export/elements'
   import { FRONT_MATTER_OPTIONS } from '@core/export/selection'
   import DocumentField from './DocumentField.svelte'
+  import OpenPlaces from './OpenPlaces.svelte'
   import Diagnostics from './Diagnostics.svelte'
   import { FOLDER, MAIN, exporting, TEMPLATES } from './export.svelte'
   import { inspector } from './inspector.svelte'
@@ -66,57 +66,16 @@
 
   type OpenKind = 'comment' | 'missing' | 'check'
   /** The kinds of places in the text that are still open: what is missing first, the notes last. */
-  const OPEN_KINDS: readonly { kind: OpenKind; icon: IconName; count: () => number }[] = [
-    { kind: 'missing', icon: 'book', count: () => warnings?.missingCitations ?? 0 },
-    { kind: 'check', icon: 'flag', count: () => warnings?.checks ?? 0 },
-    { kind: 'comment', icon: 'comment', count: () => warnings?.comments ?? 0 },
+  const OPEN_KINDS: readonly { kind: OpenKind; count: () => number }[] = [
+    { kind: 'missing', count: () => warnings?.missingCitations ?? 0 },
+    { kind: 'check', count: () => warnings?.checks ?? 0 },
+    { kind: 'comment', count: () => warnings?.comments ?? 0 },
   ]
-  /** So many places of a kind are listed at once; more stand behind their count. */
-  const LISTED = 3
-  /** The counts whose places are shown. */
-  const shown = $state<Partial<Record<OpenKind, boolean>>>({})
 
   /** The place of something in the text, as the words that lead to it. */
   const placeOf = (sheet: string, line: number): string =>
     `${project.sheetLabel(sheet)}, ${i18n.t('export.line', { line })}`
 </script>
-
-{#snippet place(sheet: string, line: number)}
-  <span class="place">
-    <Link onclick={() => void exporting.goTo(sheet, line)}>{placeOf(sheet, line)}</Link>
-  </span>
-{/snippet}
-
-<!-- The places of one kind: a few each with its place, many behind their count. -->
-{#snippet openPlaces(kind: OpenKind, icon: IconName, count: number)}
-  {@const places = (warnings?.open ?? []).filter((p) => p.kind === kind)}
-  {@const label = i18n.t(`export.warn.${kind}s`, { count })}
-  {#if places.length === 0 || places.length > LISTED}
-    <li>
-      <span class="mark"><Icon name={icon} size={16} /></span>
-      {#if places.length === 0}
-        <span class="what">{label}</span>
-      {:else}
-        <Link expanded={shown[kind] === true} onclick={() => (shown[kind] = !shown[kind])}>
-          <span class="sr-only">{i18n.t('export.warn.places', { label })}</span>
-          <span class="toggle" aria-hidden="true">
-            {label}
-            <Icon name={shown[kind] ? 'chevron-down' : 'chevron-right'} size={14} />
-          </span>
-        </Link>
-      {/if}
-    </li>
-  {/if}
-  {#if places.length <= LISTED || shown[kind]}
-    {#each places as p, index (index)}
-      <li>
-        <span class="mark"><Icon name={icon} size={16} /></span>
-        <span class="what">{i18n.t(`export.warn.${kind}`)}</span>
-        {@render place(p.sheet, p.line)}
-      </li>
-    {/each}
-  {/if}
-{/snippet}
 
 <!-- Something else that is open: what it is, in words, and the way to it. -->
 {#snippet notice(text: string, way: () => void, label: string)}
@@ -356,8 +315,15 @@
                     i18n.t('titelei.title'),
                   )}
                 {/if}
-                {#each OPEN_KINDS as { kind, icon, count } (kind)}
-                  {#if count() > 0}{@render openPlaces(kind, icon, count())}{/if}
+                {#each OPEN_KINDS as { kind, count } (kind)}
+                  {#if count() > 0}
+                    <OpenPlaces
+                      {kind}
+                      count={count()}
+                      places={warnings.open.filter((place) => place.kind === kind)}
+                      go={(sheet, line) => void exporting.goTo(sheet, line)}
+                    />
+                  {/if}
                 {/each}
                 {#if warnings.oneListByNumber}
                   <li class="notice">
@@ -581,17 +547,6 @@
   .notice .what {
     overflow-wrap: anywhere;
     white-space: normal;
-  }
-  .place {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-4);
   }
   .nothing,
   .saved {

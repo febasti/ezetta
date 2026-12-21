@@ -91,6 +91,8 @@ export interface PandocTraits {
     kind: 'word' | 'template' | 'css'
     option: string
     extensions: readonly string[]
+    /** The arguments that print Pandoc's own such file, for the writer to start from. */
+    pattern?: readonly string[]
   } | null
   /**
    * Who counts headings, figures, tables, formulas and listings: the app, which writes each number
@@ -129,7 +131,12 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     comments: 'word',
     images: PHOTOS,
     linked: false,
-    look: { kind: 'word', option: '--reference-doc', extensions: ['docx'] },
+    look: {
+      kind: 'word',
+      option: '--reference-doc',
+      extensions: ['docx'],
+      pattern: ['--print-default-data-file', 'reference.docx'],
+    },
     numbers: 'text',
     captions: 'numbered',
     citations: 'formatted',
@@ -144,7 +151,12 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     comments: 'note',
     images: ['.png', '.jpg', '.jpeg', '.pdf'],
     linked: true,
-    look: { kind: 'template', option: '--template', extensions: ['latex', 'tex'] },
+    look: {
+      kind: 'template',
+      option: '--template',
+      extensions: ['latex', 'tex'],
+      pattern: ['--print-default-template', 'latex'],
+    },
     numbers: 'latex',
     captions: 'plain',
     citations: 'biblatex',

@@ -1,31 +1,70 @@
 import type { z } from 'zod'
 import { PANDOC_TRAITS, PANDOC_URL } from '@core/export/pandoc/program'
 import type { PandocFormat } from '@core/export/pandoc/program'
-import type { pandocInfoSchema, pandocResultSchema } from '@shared/export'
+import { styleFileOf } from '@core/export/styles'
+import type {
+  exportInfoSchema,
+  pandocCheckSchema,
+  pandocChoiceSchema,
+  pandocInfoSchema,
+  pandocResultSchema,
+} from '@shared/export'
 import { call } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
+import { notify } from '../../lib/ui.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import { project } from '../sidebar/project.svelte'
 
 export type PandocInfo = z.infer<typeof pandocInfoSchema>
 export type PandocResult = z.infer<typeof pandocResultSchema>
+export type PandocCheck = z.infer<typeof pandocCheckSchema>
+export type PandocChoice = z.infer<typeof pandocChoiceSchema>
+type Warnings = z.infer<typeof exportInfoSchema>['warnings']
+
+/** A format until something is chosen for it: the text alone, with its headings numbered. */
+const START: PandocChoice = { marks: false, comments: false, numberHeadings: true }
 
 /**
  * The export through Pandoc, in the format the writer chooses (Word, LaTeX, Markdown, HTML, EPUB).
  * Pandoc writes the file, and the writer installs Pandoc: the dialog says when it is missing. The
- * export takes the text and its structure, not the look of a template; what it shows of highlights
- * and comments is the project's choice, the same as for the PDF.
+ * export takes the text and its structure, not the look of a template. Each format has choices of
+ * its own, apart from the PDF's, and this computer remembers them for the project.
  */
 class PandocStore {
   open = $state(false)
   info = $state.raw<PandocInfo | null>(null)
   busy = $state(false)
   result = $state.raw<PandocResult | null>(null)
-  /** The format, kept while the app runs. */
   format = $state<PandocFormat>('docx')
-  marks = $state(false)
-  comments = $state(false)
-  numberHeadings = $state(true)
+  /** What the text would not bring along, as far as it is known without Pandoc. */
+  private found = $state.raw<PandocResult['problems']>([])
+  /** The citation of the sample, as the project's citation style sets it. */
+  citation = $state.raw<PandocCheck['citation']>(null)
+  /** What is open in the text for every export. */
+  warnings = $state.raw<Warnings | null>(null)
+  /** The name of the project's citation style. */
+  styleName = $state('')
+
+  /** What is chosen for the format. */
+  get choice(): PandocChoice {
+    return this.info?.choices[this.format] ?? START
+  }
+
+  /** What does not come along: after an export all of it, else what can be told before. */
+  get problems(): (Omit<PandocResult['problems'][number], 'kind'> & {
+    kind: PandocResult['problems'][number]['kind'] | 'emptyImage'
+  })[] {
+    const problems = this.result?.problems.length ? this.result.problems : this.found
+    return [
+      ...problems,
+      ...(this.warnings?.emptyImages ?? []).map(({ sheet, line }) => ({
+        kind: 'emptyImage' as const,
+        sheet,
+        line,
+        detail: '',
+      })),
+    ]
+  }
 
   async show(): Promise<void> {
     if (!project.snapshot) return
@@ -36,9 +75,19 @@ class PandocStore {
     ])
     if (!info || !exportInfo) return
     this.info = info
-    this.marks = exportInfo.profile.marks === 'show'
-    this.comments = exportInfo.profile.comments === 'footnote'
+    this.format = info.format ?? 'docx'
+    this.warnings = exportInfo.warnings
+    // A style only a Typst template can mean is the app's first one here. What the app adds to the
+    // names of its own, "(Autor, Jahr)", the sample shows.
+    const { styles, profile } = exportInfo
+    const style = styles.find(({ id }) => id === profile.citationStyle) ?? styles[0]
+    this.styleName =
+      style && styleFileOf(style.id) === null
+        ? style.label.replace(/ \([^)]*\)$/, '')
+        : (style?.label ?? '')
     this.result = null
+    this.found = []
+    await this.check()
     this.open = true
   }
 
@@ -46,8 +95,24 @@ class PandocStore {
     if (!this.busy) this.open = false
   }
 
+  /** Looks at the text as the format would take it. An answer to an older question is not taken. */
+  private asked = 0
+  private async check(): Promise<void> {
+    const mine = (this.asked += 1)
+    const answer = await call(
+      window.api.pandoc.check({
+        format: this.format,
+        numberHeadings: this.choice.numberHeadings,
+        language: i18n.locale,
+      }),
+    )
+    if (!answer || mine !== this.asked) return
+    this.found = answer.problems
+    this.citation = answer.citation
+  }
+
   /** Looks for Pandoc again, after the writer installed it. */
-  async check(): Promise<void> {
+  async lookAgain(): Promise<void> {
     const info = await call(window.api.pandoc.info({}))
     if (info) this.info = info
   }
@@ -61,31 +126,65 @@ class PandocStore {
     return this.info?.looks[this.format] ?? null
   }
 
+  private setLook(look: string | null): void {
+    if (!this.info) return
+    const looks = { ...this.info.looks }
+    if (look === null) delete looks[this.format]
+    else looks[this.format] = look
+    this.info = { ...this.info, looks }
+  }
+
   /** Another format: what the last export said was about the other one. */
   setFormat(format: PandocFormat): void {
     if (this.busy || format === this.format) return
     this.format = format
     this.result = null
+    void this.keep()
+    void this.check()
+  }
+
+  /** Changes what is chosen for the format. */
+  choose(change: Partial<PandocChoice>): void {
+    if (!this.info) return
+    const choice = { ...this.choice, ...change }
+    this.info = { ...this.info, choices: { ...this.info.choices, [this.format]: choice } }
+    void this.keep()
+    // A reference to a heading without a number is another one.
+    if (change.numberHeadings !== undefined) void this.check()
+  }
+
+  private async keep(): Promise<void> {
+    await call(window.api.pandoc.keep({ format: this.format, ...this.choice }))
   }
 
   /** Asks for the file that sets the look of the chosen format, or goes back to Pandoc's own. */
   async chooseLook(choose: boolean): Promise<void> {
-    const format = this.format
-    const kind = PANDOC_TRAITS[format].look?.kind
+    const kind = PANDOC_TRAITS[this.format].look?.kind
     if (!kind) return
     const answer = await call(
       window.api.pandoc.look({
-        format,
+        format: this.format,
         choose,
         dialogTitle: i18n.t(`pandoc.look.${kind}.choose`),
         filterName: i18n.t(`pandoc.look.${kind}.filter`),
       }),
     )
-    if (!answer || !this.info) return
-    const looks = { ...this.info.looks }
-    if (answer.look === null) delete looks[format]
-    else looks[format] = answer.look
-    this.info = { ...this.info, looks }
+    if (answer) this.setLook(answer.look)
+  }
+
+  /** Saves Pandoc's own file for the look, for the writer to change, and takes it as the look. */
+  async savePattern(): Promise<void> {
+    const look = PANDOC_TRAITS[this.format].look
+    if (!look?.pattern) return
+    const answer = await call(
+      window.api.pandoc.pattern({
+        format: this.format,
+        dialogTitle: i18n.t('pandoc.look.pattern'),
+        filterName: i18n.t(`pandoc.look.${look.kind}.filter`),
+        fileName: `${i18n.t('pandoc.look.pattern.name')}.${look.extensions[0]}`,
+      }),
+    )
+    if (answer && answer.look !== null) this.setLook(answer.look)
   }
 
   async run(): Promise<void> {
@@ -95,12 +194,13 @@ class PandocStore {
     try {
       await editor.flush()
       const title = (project.snapshot?.title ?? 'Export').replace(/[\\/:*?"<>|]/g, '-')
+      const { marks, comments, numberHeadings } = this.choice
       this.result = await call(
         window.api.pandoc.run({
           format: this.format,
-          marks: this.marks ? 'show' : 'hide',
-          comments: this.comments ? 'footnote' : 'remove',
-          numberHeadings: this.numberHeadings,
+          marks: marks ? 'show' : 'hide',
+          comments: comments ? 'footnote' : 'remove',
+          numberHeadings,
           dialogTitle: i18n.t('pandoc.saveTitle'),
           filterName: i18n.t(`pandoc.filter.${this.format}`),
           fileName: `${title}.${PANDOC_TRAITS[this.format].extension}`,
@@ -109,6 +209,15 @@ class PandocStore {
     } finally {
       this.busy = false
     }
+  }
+
+  /** Opens the file the last export wrote, or shows it (or the file for the look) in its folder. */
+  async showFile(how: 'open' | 'reveal', look = false): Promise<void> {
+    const answer = await call(
+      window.api.pandoc.show({ how, ...(look ? { look: this.format } : {}) }),
+    )
+    if (answer && !answer.shown && this.result?.ok)
+      notify('error', i18n.t('export.result.notShown', { path: this.result.path }))
   }
 
   /** Closes the dialog and opens the sheet at the line. */

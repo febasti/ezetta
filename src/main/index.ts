@@ -428,6 +428,13 @@ void app.whenReady().then(async () => {
       ),
     pickLook: (title, filterName, extensions) =>
       openPath(file(title, filterName, [...extensions]), 'EZETTA_TEST_PANDOC_LOOK'),
+    pickPatternPath: (title, filterName, extension, fileName) =>
+      savePath(
+        { title, defaultPath: fileName, filters: [{ name: filterName, extensions: [extension] }] },
+        'EZETTA_TEST_PANDOC_PATTERN',
+      ),
+    kept: (root) => settings.pandocKept(root),
+    keep: (root, kept) => settings.setPandocKept(root, kept),
     log,
   })
   const importer = createImporter({

@@ -3149,18 +3149,44 @@
               <strong>Word</strong>, <strong>LaTeX</strong>, <strong>Markdown</strong>,
               <strong>HTML</strong> or <strong>EPUB</strong>. The work is done by
               <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, a free program you install
-              yourself; if it is missing, the dialog says where to get it.
+              yourself; if it is missing, the dialog says so and leads to it.
             </p>
-            <figure class="medium">
-              <img src="images/pandoc.png" alt="The Pandoc export dialog" loading="lazy" />
-              <figcaption>Export as Word, LaTeX, HTML …, the Word tab</figcaption>
+            <figure>
+              <img
+                src="images/pandoc.png"
+                alt="The dialog for exporting as Word, LaTeX, Markdown, HTML or EPUB"
+                loading="lazy"
+              />
+              <figcaption>
+                Export as Word: a sample of the file, its settings, and what is still open
+              </figcaption>
             </figure>
+            <p>
+              At the left are the formats, each with what it is for. A few lines at the top show
+              what the file will hold: a page in Word, the source of LaTeX or Markdown, a page in
+              the browser or on a reading device. They follow the settings below, and the citation
+              in them is in your citation style. The line under them says what is written, one file
+              or a file and a folder.
+            </p>
             <p>
               This export takes the text and its structure, not the look of the template: headings,
               lists, quotations, footnotes, pictures, tables, formulas, cross-references, and the
-              citations with the list of works. For the look you can name a file of your own: a Word
-              file with your styles, a LaTeX template or a stylesheet. Each tab has its choices,
-              such as numbering the headings, showing highlights, or comments as Word comments.
+              citations with the list of works. Under <span class="ui">Look</span> you can name a
+              file of your own: a Word file with your styles, a LaTeX template or a stylesheet.
+              <span class="ui">Save a pattern to change …</span> saves such a file for Word or LaTeX
+              to start from: change its styles in Word, or its text, and save it; the export already
+              uses it.
+            </p>
+            <p>
+              Numbered headings, highlights and comments (in Word in the margin, elsewhere as
+              footnotes) are chosen for each format on its own. They change nothing in the PDF, and
+              Ezetta remembers them, with the look, for the project on this computer.
+            </p>
+            <p>
+              <span class="ui">Still open</span> lists what would not come along as it is, and what
+              you marked to come back to, each with the way to its place. A formula Pandoc cannot
+              read is known only after the export and is then in the list too. The saved file can be
+              opened, or shown in its folder, beside the button.
             </p>
             <ul>
               <li>

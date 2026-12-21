@@ -16,6 +16,8 @@ import {
   exportRequestSchema,
   exportSelectionSchema,
   exportResultSchema,
+  pandocCheckSchema,
+  pandocChoiceSchema,
   pandocFormatSchema,
   pandocInfoSchema,
   pandocRequestSchema,
@@ -719,8 +721,27 @@ export const ipc = {
     ),
   },
   pandoc: {
-    /** Whether Pandoc is installed, and the files that set the look of the formats. */
+    /** Whether Pandoc is installed, and how this project is exported through it on this computer. */
     info: defineInvoke('pandoc:info', empty, pandocInfoSchema),
+    /** Remembers the format and what was chosen for it. */
+    keep: defineInvoke(
+      'pandoc:keep',
+      pandocChoiceSchema.extend({ format: pandocFormatSchema }).strict(),
+      empty,
+    ),
+    /** What an export in the format would find in the text, and the citation of the sample. */
+    check: defineInvoke(
+      'pandoc:check',
+      z
+        .object({
+          format: pandocFormatSchema,
+          numberHeadings: z.boolean(),
+          /** The language of the sample. */
+          language: z.enum(['de', 'en']),
+        })
+        .strict(),
+      pandocCheckSchema,
+    ),
     /** Asks for the file that sets a format's look (`choose`), or goes back to Pandoc's own. */
     look: defineInvoke(
       'pandoc:look',
@@ -734,8 +755,38 @@ export const ipc = {
         .strict(),
       z.object({ look: z.string().max(300).nullable() }).strict(),
     ),
+    /**
+     * Asks where, saves Pandoc's own file for a format's look there for the writer to change, and
+     * takes it as the format's look. `look` is null when they cancel.
+     */
+    pattern: defineInvoke(
+      'pandoc:pattern',
+      z
+        .object({
+          format: pandocFormatSchema,
+          dialogTitle: z.string().max(200),
+          filterName: z.string().max(100),
+          fileName: z.string().max(200),
+        })
+        .strict(),
+      z.object({ look: z.string().max(300).nullable() }).strict(),
+    ),
     /** Asks where to save, then exports the project through Pandoc. */
     run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),
+    /**
+     * Opens the file the last export wrote, or shows it in the system's file manager; `look` shows
+     * the file that sets a format's look. The page names no path.
+     */
+    show: defineInvoke(
+      'pandoc:show',
+      z
+        .object({
+          how: z.enum(['open', 'reveal']),
+          look: pandocFormatSchema.optional(),
+        })
+        .strict(),
+      z.object({ shown: z.boolean() }).strict(),
+    ),
   },
   importing: {
     /**

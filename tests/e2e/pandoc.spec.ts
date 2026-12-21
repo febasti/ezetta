@@ -45,8 +45,13 @@ test.beforeEach(async () => {
 test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 
 const target = (ending = 'docx') => join(sandbox.base, `Arbeit.${ending}`)
-const dialog = (page: Page) =>
-  page.getByRole('dialog', { name: 'Als Word, LaTeX, HTML … exportieren' })
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Exportieren als' })
+const sample = (page: Page) => dialog(page).getByRole('img', { name: /^Beispiel für / })
+const open = (page: Page) => dialog(page).getByRole('region', { name: 'Noch offen' })
+const format = (page: Page, name: string) =>
+  dialog(page)
+    .getByRole('tab', { name: new RegExp(`^${name}`) })
+    .click()
 
 async function openDialog(page: Page) {
   await page.getByRole('button', { name: 'Projektmenü' }).click()
@@ -54,68 +59,139 @@ async function openDialog(page: Page) {
   await expect(dialog(page)).toBeVisible()
 }
 
-test('says that Pandoc is missing, and how to get it', async () => {
+test('shows it all without Pandoc, with the way to it where the export would be', async () => {
   const { app, page } = await launch(sandbox, {
     env: { EZETTA_PANDOC: join(sandbox.base, 'no-pandoc-here') },
   })
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    await expect(dialog(page)).toContainText('Pandoc wurde auf diesem Computer nicht gefunden.')
-    await expect(dialog(page).getByRole('button', { name: 'Erneut prüfen' })).toBeVisible()
-    await expect(
-      dialog(page).getByRole('button', { name: 'Zur Installation von Pandoc' }),
-    ).toBeVisible()
-    // Nothing can be exported.
-    await expect(dialog(page).getByRole('button', { name: 'Exportieren …' })).toHaveCount(0)
+    await expect(dialog(page)).toContainText('Dafür braucht es Pandoc, ein freies Programm.')
+    await expect(dialog(page).getByRole('button', { name: 'Pandoc installieren …' })).toBeVisible()
+    // Nothing can be exported, and Pandoc cannot print its own file.
+    await expect(dialog(page).getByRole('button', { name: /exportieren …$/ })).toHaveCount(0)
+    await expect(dialog(page).getByLabel('Aussehen').getByRole('option')).toHaveText([
+      'Standard',
+      'Word-Datei wählen …',
+    ])
+    // What would not come along is known without it.
+    await expect(open(page)).toContainText('Unbekannte Funktion „neu“, nur ihr Text kommt mit')
+    await format(page, 'EPUB')
+    await expect(sample(page)).toHaveAccessibleName('Beispiel für EPUB')
   } finally {
     await app.close()
   }
 })
 
-test('exports a Word file to the place asked for, and says what it could not take', async () => {
+test('the sample follows the choices, each format has its own, and they are kept', async () => {
+  const { app, page } = await launch(sandbox)
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    // Word is the format until the writer chooses another; its citation is the project's style.
+    await expect(dialog(page).getByRole('tab', { name: /^Word/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(sample(page)).toContainText('2 Die Stichprobe')
+    await expect(sample(page)).toContainText('Interviews (Flick, 2019, S. 42). Wie')
+    await expect(sample(page)).not.toContainText('Zahl noch prüfen')
+    // A comment that is left out is still open; one that goes along is not.
+    await expect(open(page)).toContainText('Kommentar')
+    await dialog(page).getByRole('radio', { name: 'Am Rand' }).click()
+    await expect(sample(page)).toContainText('Zahl noch prüfen')
+    await expect(open(page)).not.toContainText('Kommentar')
+    await dialog(page).getByRole('checkbox', { name: 'Nummerieren' }).uncheck()
+    await expect(sample(page)).not.toContainText('2 Die Stichprobe')
+
+    // The next format, with the arrow key: it has none of Word's choices.
+    await page.keyboard.press('Shift+Tab')
+    await dialog(page).getByRole('tab', { name: /^Word/ }).press('ArrowDown')
+    await expect(sample(page)).toContainText('\\section{Die Stichprobe}')
+    await expect(sample(page)).toContainText('\\autocite[42]{flick2019}. Wie')
+    await expect(dialog(page).getByRole('radio', { name: 'Weglassen' })).toBeChecked()
+    await expect(dialog(page).getByRole('checkbox', { name: 'Nummerieren' })).toBeChecked()
+    await format(page, 'Markdown')
+    await dialog(page).getByRole('radio', { name: 'Zeigen' }).click()
+    await expect(sample(page)).toContainText('[leitfadengestützten]{.mark}')
+    // Markdown has no file for its look.
+    await expect(dialog(page).getByLabel('Aussehen')).toHaveCount(0)
+
+    // Opened again, it is as it was left; the PDF's own choices are not touched.
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+    await openDialog(page)
+    await expect(sample(page)).toContainText('[leitfadengestützten]{.mark}')
+    await format(page, 'Word')
+    await expect(dialog(page).getByRole('radio', { name: 'Am Rand' })).toBeChecked()
+    await expect(dialog(page).getByRole('checkbox', { name: 'Nummerieren' })).not.toBeChecked()
+    await expect
+      .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
+      .not.toMatch(/marks = "show"|comments = "footnote"/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('what is open leads to its place in the text', async () => {
+  const { app, page } = await launch(sandbox)
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    await open(page)
+      .getByRole('listitem')
+      .filter({ hasText: 'Unbekannte Funktion „neu“' })
+      .getByRole('button', { name: 'Auswertung, Zeile 3' })
+      .click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(page.locator('.cm-content').first()).toContainText('Auswertung')
+  } finally {
+    await app.close()
+  }
+})
+
+test('exports a Word file to the place asked for, and says so beside the button', async () => {
   test.skip(!PANDOC, 'No Pandoc the export takes is installed')
+  const shown = join(sandbox.base, 'shown.txt')
   const { app, page } = await launch(sandbox, {
-    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_EXPORT: target() },
+    env: {
+      EZETTA_PANDOC: PANDOC!,
+      EZETTA_TEST_PANDOC_EXPORT: target(),
+      EZETTA_TEST_SHOW: shown,
+    },
   })
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    // Word is the format until the writer chooses another.
-    await expect(dialog(page).getByRole('tab', { name: 'Word' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-    await expect(dialog(page)).toContainText('Formatvorlagen')
-    await expect(dialog(page)).toContainText(/Pandoc \d+\.\d+/)
-    // Headings are numbered unless the writer says otherwise.
-    await expect(
-      dialog(page).getByRole('checkbox', { name: 'Überschriften nummerieren' }),
-    ).toBeChecked()
-    await dialog(page).getByRole('checkbox', { name: 'Markierungen zeigen' }).check()
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
-    await expect(dialog(page)).toContainText(`Gespeichert: ${target()}`)
-    // A function the export does not know is named, with the way to its place.
-    await expect(dialog(page)).toContainText('Die Funktion „neu“ kennt der Export nicht')
-    expect(existsSync(target())).toBe(true)
+    await expect(dialog(page)).toContainText(/Geschrieben von Pandoc \d+\.\d+/)
+    await dialog(page).getByRole('radio', { name: 'Zeigen' }).click()
+    await dialog(page).getByRole('button', { name: 'Als Word exportieren …' }).click()
+    await expect(dialog(page).getByText('Gespeichert')).toBeVisible()
+    await dialog(page).getByRole('button', { name: 'Öffnen' }).click()
+    await dialog(page).getByRole('button', { name: 'Im Ordner zeigen' }).click()
+    await expect
+      .poll(() => readFile(shown, 'utf8').catch(() => ''))
+      .toBe(`open ${target()}\nreveal ${target()}\n`)
+    // A function the export does not know is still named, with the way to its place.
+    await expect(open(page)).toContainText('Unbekannte Funktion „neu“')
     const text = execFileSync(
       PANDOC!,
       ['--from', 'docx', '--to', 'plain', '--wrap=none', target()],
-      {
-        encoding: 'utf8',
-      },
+      { encoding: 'utf8' },
     )
     expect(text).toContain('2 Design')
     expect(text).toContain('Siehe Abschnitt\u00A02 und etwas.')
     // The citations are in the project's citation style (APA), as its PDF has them.
     expect(text).toContain('belegt (Smith, 2020, S. 4)')
     expect(text).toContain('Smith, A. (2020). Eine Studie.')
+    // Another format was not exported yet.
+    await format(page, 'HTML')
+    await expect(dialog(page).getByText('Gespeichert')).toHaveCount(0)
   } finally {
     await app.close()
   }
 })
 
-test('exports in the format the writer chooses, with what that format has', async () => {
+test('exports a page for the browser with the comments as footnotes', async () => {
   test.skip(!PANDOC, 'No Pandoc the export takes is installed')
   const { app, page } = await launch(sandbox, {
     env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_EXPORT: target('html') },
@@ -123,26 +199,10 @@ test('exports in the format the writer chooses, with what that format has', asyn
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    // The formats are the tabs of the dialog.
-    const formats = dialog(page).getByRole('tablist', { name: 'Format' })
-    await expect(formats.getByRole('tab')).toHaveText(['Word', 'LaTeX', 'Markdown', 'HTML', 'EPUB'])
-    const format = (name: string) => formats.getByRole('tab', { name, exact: true }).click()
-    const choose = (name: string) => dialog(page).getByRole('button', { name })
-    // LaTeX has a template for its look.
-    await format('LaTeX')
-    await expect(choose('Vorlage wählen …')).toBeVisible()
-    // Markdown has no file for its look, and only Word has comments of its own.
-    await format('Markdown')
-    await expect(
-      dialog(page).getByRole('button', { name: /(Vorlage|Datei) wählen …$/ }),
-    ).toHaveCount(0)
-    await format('HTML')
-    await expect(choose('CSS-Datei wählen …')).toBeVisible()
-    // The citation style is the project's, for every format: the dialog asks for none.
-    await expect(dialog(page)).not.toContainText('Zitierstil')
-    await dialog(page).getByRole('checkbox', { name: 'Kommentare als Fußnoten zeigen' }).check()
-    await dialog(page).getByRole('button', { name: 'Exportieren …' }).click()
-    await expect(dialog(page)).toContainText(`Gespeichert: ${target('html')}`)
+    await format(page, 'HTML')
+    await dialog(page).getByRole('radio', { name: 'Als Fußnoten' }).click()
+    await dialog(page).getByRole('button', { name: 'Als HTML exportieren …' }).click()
+    await expect(dialog(page).getByText('Gespeichert')).toBeVisible()
     const html = await readFile(target('html'), 'utf8')
     expect(html).toContain('<title>Dissertation</title>')
     expect(html).toContain('<h1 id="sec-design">2 Design</h1>')
@@ -152,6 +212,35 @@ test('exports in the format the writer chooses, with what that format has', asyn
     expect(html.replace(/<[^>]+>/g, '')).toContain('belegt (Smith, 2020, S. 4)')
     expect(html).toContain('<a href="#ref-smith2020"')
     expect(html).toMatch(/<div id="ref-smith2020" class="csl-entry"/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a file for the look is saved from Pandoc’s own, taken, and given back', async () => {
+  test.skip(!PANDOC, 'No Pandoc the export takes is installed')
+  const pattern = join(sandbox.base, 'Muster.docx')
+  const { app, page } = await launch(sandbox, {
+    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_PATTERN: pattern },
+  })
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    const look = dialog(page).getByLabel('Aussehen')
+    await look.selectOption({ label: 'Muster zum Anpassen speichern …' })
+    await expect(look.locator('option:checked')).toHaveText('Muster.docx')
+    expect(existsSync(pattern)).toBe(true)
+    await expect(dialog(page)).toContainText('das Beispiel zeigt das Standardaussehen')
+    // Kept for the next time.
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+    await openDialog(page)
+    await expect(look.locator('option:checked')).toHaveText('Muster.docx')
+    // A file that is gone is said, and the standard look works again.
+    await rm(pattern)
+    await dialog(page).getByRole('button', { name: 'Als Word exportieren …' }).click()
+    await expect(dialog(page)).toContainText('Die Datei „Muster.docx“ für das Aussehen gibt es')
+    await look.selectOption({ label: 'Standard' })
+    await expect(look.locator('option:checked')).toHaveText('Standard')
   } finally {
     await app.close()
   }

@@ -84,6 +84,8 @@ export function createHandlers({
 }: HandlerDeps): Handlers {
   /** The PDF the last export of this run wrote, which the page may ask to see. */
   let exported: string | null = null
+  /** The same of the export through Pandoc. */
+  let written: string | null = null
   const snapshotOrThrow = () => {
     const snapshot = host.snapshot()
     if (!snapshot) throw new IpcFailure('no_project', 'No project is open')
@@ -315,11 +317,26 @@ export function createHandlers({
     },
     pandoc: {
       info: () => pandoc.info(),
+      keep: async ({ format, ...choice }) => {
+        await pandoc.keep(format, choice)
+        return {}
+      },
+      check: (request) => pandoc.check(request),
       look: (request) => pandoc.look(request),
+      pattern: (request) => pandoc.pattern(request),
       // The project as it is when it is exported is kept as a version.
       run: async (request) => {
         await host.takeVersion('export')
-        return pandoc.run(request)
+        const result = await pandoc.run(request)
+        if (result.ok) written = result.path
+        return result
+      },
+      show: async ({ how, look }) => {
+        const file = look ? pandoc.lookPath(look) : written
+        if (file === null) return { shown: false }
+        if (how === 'open' && !look) return { shown: await openFile(file) }
+        reveal(file)
+        return { shown: true }
       },
     },
     importing: {

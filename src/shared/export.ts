@@ -308,6 +308,24 @@ export const typstFolderResultSchema = z.discriminatedUnion('ok', [
     .strict(),
 ])
 
+/** The formats the export through Pandoc offers. */
+export const pandocFormatSchema = z.enum(['docx', 'latex', 'markdown', 'html', 'epub'])
+
+/** What the writer chose for a format: highlights and comments shown, headings numbered. */
+export const pandocChoiceSchema = z
+  .object({ marks: z.boolean(), comments: z.boolean(), numberHeadings: z.boolean() })
+  .strict()
+
+/** Something of a sheet the document could not take as it is. `detail`: the label, key, function or path. */
+export const pandocProblemSchema = z
+  .object({
+    kind: z.enum(['reference', 'citation', 'function', 'code', 'formula', 'image']),
+    sheet: z.string(),
+    line: z.number(),
+    detail: z.string().max(500),
+  })
+  .strict()
+
 /** Whether Pandoc is installed (`old`: a version before 3.0), and the Word file with the styles, by its name. */
 export const pandocInfoSchema = z
   .object({
@@ -315,11 +333,41 @@ export const pandocInfoSchema = z
     version: z.string().max(40).nullable(),
     /** The name of the file that sets a format's look, for each format that has one chosen. */
     looks: z.record(z.string().max(20), z.string().max(300)),
+    /** The format this project was last exported in here, and what was chosen for each format. */
+    format: pandocFormatSchema.nullable(),
+    choices: z.record(z.string().max(20), pandocChoiceSchema),
   })
   .strict()
 
-/** The formats the export through Pandoc offers. */
-export const pandocFormatSchema = z.enum(['docx', 'latex', 'markdown', 'html', 'epub'])
+/**
+ * What an export finds before it is made, and the dialog's sample. What only Pandoc can tell (a
+ * formula it cannot read) is said after the export.
+ */
+export const pandocCheckSchema = z
+  .object({
+    problems: z.array(pandocProblemSchema),
+    /** The citation of the sample as the project's citation style sets it; null when none can be made. */
+    citation: z
+      .object({
+        note: z.boolean(),
+        runs: z
+          .array(
+            z
+              .object({
+                t: z.string().max(300),
+                i: z.literal(true).optional(),
+                b: z.literal(true).optional(),
+                sc: z.literal(true).optional(),
+                sup: z.literal(true).optional(),
+              })
+              .strict(),
+          )
+          .max(100),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict()
 
 /** An export through Pandoc: the format, and what the document shows of the writer's notes. */
 export const pandocRequestSchema = z
@@ -332,16 +380,6 @@ export const pandocRequestSchema = z
     dialogTitle: z.string().max(200),
     filterName: z.string().max(100),
     fileName: z.string().max(200),
-  })
-  .strict()
-
-/** Something of a sheet the document could not take as it is. `detail`: the label, key, function or path. */
-export const pandocProblemSchema = z
-  .object({
-    kind: z.enum(['reference', 'citation', 'function', 'code', 'formula', 'image']),
-    sheet: z.string(),
-    line: z.number(),
-    detail: z.string().max(500),
   })
   .strict()
 
@@ -360,7 +398,8 @@ export const pandocResultSchema = z.discriminatedUnion('ok', [
   z
     .object({
       ok: z.literal(false),
-      reason: z.enum(['cancelled', 'no_pandoc', 'failed']),
+      /** `no_look`: the writer's file for the look is not there any more; `message` names it. */
+      reason: z.enum(['cancelled', 'no_pandoc', 'no_look', 'failed']),
       problems: z.array(pandocProblemSchema),
       message: z.string().max(2000),
     })

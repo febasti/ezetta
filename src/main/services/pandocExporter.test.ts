@@ -18,6 +18,7 @@ import { findTypst } from './mathRenderer'
 import { createPandocExporter, findPandoc } from './pandocExporter'
 import type { PandocProgram } from './pandocExporter'
 import type { ProjectHost } from './projectHost'
+import type { PandocKept } from './settings'
 import { createRootedFs } from './rootedFs'
 
 /**
@@ -135,7 +136,10 @@ function exporter(
   root: string,
   target: string | null,
   found: readonly string[] = candidates,
+  files: { look?: string; pattern?: string } = {},
 ) {
+  // What the app's settings remember of the project.
+  let kept: PandocKept | null = null
   const host = { session: () => session, root } as unknown as ProjectHost
   return createPandocExporter({
     host,
@@ -143,7 +147,13 @@ function exporter(
     typst,
     templatesDir: TEMPLATES,
     pickSavePath: () => Promise.resolve(target),
-    pickLook: () => Promise.resolve(null),
+    pickLook: () => Promise.resolve(files.look ?? null),
+    pickPatternPath: () => Promise.resolve(files.pattern ?? null),
+    kept: () => kept,
+    keep: (_root, now) => {
+      kept = now
+      return Promise.resolve()
+    },
     log: () => undefined,
   })
 }
@@ -181,7 +191,13 @@ describe('without Pandoc', () => {
   it('says that Pandoc is missing, and exports nothing', async () => {
     const { root, session, target } = await project()
     const none = exporter(session, root, target, [join(root, 'no-such-pandoc')])
-    expect(await none.info()).toEqual({ state: 'missing', version: null, looks: {} })
+    expect(await none.info()).toMatchObject({
+      state: 'missing',
+      version: null,
+      looks: {},
+      format: null,
+      choices: { docx: { marks: false, comments: false, numberHeadings: true } },
+    })
     expect(await none.run(REQUEST)).toEqual({
       ok: false,
       reason: 'no_pandoc',
@@ -191,7 +207,87 @@ describe('without Pandoc', () => {
   })
 })
 
+describe('before the export', () => {
+  it('tells what would not come along, with neither Pandoc nor the compiler', async () => {
+    const { root, session } = await project()
+    const sheet = 'methoden/design.typ'
+    await writeFile(
+      join(root, 'content', sheet),
+      [
+        '= Methoden',
+        '',
+        'Ein #neu[Wort], @fig-fort, @niemand2020 und $lr(( a, b ])$.',
+        '',
+        '#figure(image("assets/weg.png"), caption: [Weg]) <fig-weg>',
+        '',
+        '#figure(image("assets/bild.png"), caption: [Da]) <fig-da>',
+      ].join('\n'),
+    )
+    const now = await open(root)
+    expect(session.exportProfile().marks).toBe('hide')
+    const { problems, citation } = await exporter(now, root, null, []).check({
+      format: 'docx',
+      numberHeadings: true,
+      language: 'de',
+    })
+    // The other sheet refers to what stood here before.
+    expect(problems.filter((problem) => problem.sheet === sheet)).toEqual([
+      { kind: 'function', sheet, line: 3, detail: 'neu' },
+      { kind: 'reference', sheet, line: 3, detail: 'fig-fort' },
+      { kind: 'citation', sheet, line: 3, detail: 'niemand2020' },
+      { kind: 'image', sheet, line: 5, detail: 'assets/weg.png' },
+    ])
+    // Whether Pandoc reads a formula is known only once it has tried.
+    expect(problems.map((problem) => problem.kind)).not.toContain('formula')
+    // The sample is cited in the project's citation style.
+    expect(citation).toEqual({ note: false, runs: [{ t: '(Flick, 2019, S. 42)' }] })
+  })
+
+  it('remembers what is chosen for each format, and the format chosen last', async () => {
+    const { root, session, target } = await project()
+    const look = join(root, '..', 'Institut.docx')
+    const made = exporter(session, root, target, [], { look })
+    const choice = { marks: true, comments: true, numberHeadings: false }
+    await made.keep('docx', choice)
+    const ask = { format: 'docx' as const, dialogTitle: '', filterName: '' }
+    expect(await made.look({ ...ask, choose: true })).toEqual({ look: 'Institut.docx' })
+    await made.keep('html', { ...choice, comments: false })
+    expect(await made.info()).toMatchObject({
+      format: 'html',
+      looks: { docx: 'Institut.docx' },
+      choices: {
+        docx: choice,
+        html: { marks: true, comments: false, numberHeadings: false },
+        latex: { marks: false, comments: false, numberHeadings: true },
+      },
+    })
+    expect(made.lookPath('docx')).toBe(look)
+    expect(await made.look({ ...ask, choose: false })).toEqual({ look: null })
+    expect((await made.info()).choices['docx']).toEqual(choice)
+  })
+})
+
 describe('with Pandoc', () => {
+  it('saves its own file for the look, which the export then takes', async ({ skip }) => {
+    if (!pandoc) skip()
+    const { root, session, target } = await project()
+    const ask = { dialogTitle: '', filterName: '', fileName: 'Muster' }
+    for (const format of ['docx', 'latex'] as const) {
+      const pattern = join(root, '..', `Muster.${format}`)
+      const made = exporter(session, root, target, candidates, { pattern })
+      expect(await made.pattern({ ...ask, format })).toEqual({ look: `Muster.${format}` })
+      expect(made.lookPath(format)).toBe(pattern)
+      expect(await made.run({ ...REQUEST, format })).toMatchObject({ ok: true })
+      // A file that is gone is said, not passed over.
+      await rm(pattern)
+      expect(await made.run({ ...REQUEST, format })).toMatchObject({
+        ok: false,
+        reason: 'no_look',
+        message: `Muster.${format}`,
+      })
+    }
+  })
+
   it('finds it and tells its version', async ({ skip }) => {
     if (!pandoc) skip()
     const { root, session, target } = await project()
@@ -290,8 +386,8 @@ describe('with Pandoc', () => {
     expect(files).toContain('word/comments.xml')
     expect(files).toContain('word/footnotes.xml')
     expect(files).toMatch(/word\/media\/\S+\.png/)
-    // The choice of highlights and comments is the project's, for the next export too.
-    expect(session.exportProfile()).toMatchObject({ marks: 'show', comments: 'footnote' })
+    // What is chosen for this export is not the PDF's.
+    expect(session.exportProfile()).toMatchObject({ marks: 'hide', comments: 'remove' })
   })
 
   it('draws what the file cannot hold as pictures, with the compiler', async ({ skip }) => {

@@ -10,7 +10,9 @@
   interface Page {
     id: T
     label: string
-    icon: IconName
+    icon?: IconName
+    /** What the page is for, in a quiet line under its name. */
+    detail?: string
   }
   interface Group {
     /** What the pages belong to; the first group is the dialog's own and has none. */
@@ -60,6 +62,7 @@
         role="tab"
         icon={page.icon}
         title={page.label}
+        subtitle={page.detail}
         selected={page.id === value}
         aria-controls={panelId}
         onclick={() => onchange(page.id)}

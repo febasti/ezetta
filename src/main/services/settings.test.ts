@@ -174,6 +174,31 @@ describe('where a project was left', () => {
     expect(again.projectPlace('/Projekte/Anderes')).toBeNull()
   })
 
+  it('keeps how a project is exported through Pandoc, and reads only what is a choice', async () => {
+    const choice = { marks: true, comments: false, numberHeadings: false, look: '/x/Institut.docx' }
+    const store = await loaded()
+    await store.setPandocKept('/p', { format: 'docx', choices: { docx: choice } })
+    expect((await loaded()).pandocKept('/p')).toEqual({ format: 'docx', choices: { docx: choice } })
+
+    await writeFile(
+      file(),
+      JSON.stringify({
+        pandoc: {
+          '/a': { format: 'html', choices: { html: { marks: 'yes', look: 7 }, epub: 'all' } },
+          '/b': { choices: {} },
+          '/c': 'docx',
+        },
+      }),
+    )
+    const read = await loaded()
+    expect(read.pandocKept('/a')).toEqual({
+      format: 'html',
+      choices: { html: { marks: false, comments: false, numberHeadings: true, look: null } },
+    })
+    expect(read.pandocKept('/b')).toBeNull()
+    expect(read.pandocKept('/c')).toBeNull()
+  })
+
   it('keeps the places of the projects left last, and reads only what is a place', async () => {
     const store = await loaded()
     for (let n = 0; n < 32; n += 1)

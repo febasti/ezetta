@@ -161,6 +161,10 @@
    * theme, until the type says another colour (a sample of type). */
   --color-paper: #fff;
   --color-ink: #000;
+  /* On such paper in the sample of an export: a heading as a new Word document has it, and words
+   * that are marked, as Word and a browser mark them. */
+  --color-paper-heading: #0f4761;
+  --color-paper-mark: #ffee8c;
   /* The colour in the app's sign, for the sign alone. */
   --color-brand: #ff7062;
   --shadow-paper: 0 1px 3px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.14);
