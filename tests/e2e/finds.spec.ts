@@ -465,6 +465,49 @@ test('the search looks through the marks and what was noted at them', async () =
   }
 })
 
+test('a mark of two paragraphs is found by words across them, put in, and seen as used', async () => {
+  const { app, page } = await open()
+  server.zotero.put(
+    'MARKZWEI',
+    fakeMark('FILE0001', 11, {
+      annotationText: 'Am Ende steht die Pause.\n\nDanach beginnt der Fahrplan von vorn.',
+    }),
+  )
+  try {
+    await writeAt(page, 'In der Stadt stört')
+    await finds(page)
+    await expect(row(page, 'MARKZWEI')).toHaveCount(1)
+    await pane(page).getByRole('button', { name: 'Markierung suchen' }).click()
+    const list = pane(page).getByRole('list', { name: 'Markierungen' })
+    // Typed as it is read, then pasted as it was copied.
+    await page.keyboard.type('die Pause. Danach beginnt')
+    await expect(list.locator('.passage')).toHaveCount(1)
+    await expect(list.locator('strong')).toHaveText(/die Pause\.\s+Danach beginnt/)
+    await page.keyboard.press(`${MOD}+a`)
+    // The field makes spaces of the ends of lines, as it does for a paste.
+    await page.evaluate(() =>
+      document.execCommand('insertText', false, 'steht die Pause.\n\nDanach beginnt der'),
+    )
+    await expect(list.locator('.passage')).toHaveCount(1)
+
+    const found = list.locator('[data-mark="MARKZWEI"]')
+    await found.locator('.passage').click()
+    await found.getByRole('button', { name: 'Zitat einfügen', exact: true }).click()
+    await expect
+      .poll(sheet)
+      .toContain(
+        '"Am Ende steht die Pause. Danach beginnt der Fahrplan von vorn." @muster2001[S. 196]',
+      )
+    await pane(page).getByRole('button', { name: 'Suche schließen' }).click()
+    // It is used: it leaves the open ones, and is pushed in among all.
+    await expect(row(page, 'MARKZWEI')).toHaveCount(0)
+    await pane(page).getByRole('radio', { name: 'Alle' }).click()
+    await expect(row(page, 'MARKZWEI')).toHaveClass(/used/)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the rows are one Tab stop, and the keys go through them and open them', async () => {
   const { app, page } = await open()
   try {

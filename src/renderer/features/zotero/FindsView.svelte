@@ -2,7 +2,7 @@
   import { tick } from 'svelte'
   import { byName } from '@core/bib/literature'
   import { referenceParts } from '@core/bib/reference'
-  import { fold } from '@core/zotero/words'
+  import { wordSearch } from '@core/zotero/search'
   import type { LibraryMark } from '@core/zotero/library'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber } from '../../lib/format'
@@ -57,28 +57,16 @@
     }),
   )
 
-  const asked = $derived(fold(query.trim()))
+  const search = $derived(wordSearch(query))
   const found = $derived.by(() => {
-    if (asked === '') return []
+    if (!search) return []
     return (finds.library?.works ?? []).flatMap((work) => {
-      const whole = fold(nameOf(work.key)).includes(asked)
+      const whole = search.has(nameOf(work.key))
       return work.marks
-        .filter(
-          (mark) => listed(mark) && (whole || fold(`${mark.text} ${mark.comment}`).includes(asked)),
-        )
+        .filter((mark) => listed(mark) && (whole || search.has(`${mark.text} ${mark.comment}`)))
         .map((mark) => ({ mark, work: work.key }))
     })
   })
-  /** Where the words that are searched for stand, when the text is as long folded as it is written. */
-  function placesIn(mark: LibraryMark): { from: number; to: number }[] {
-    const text = mark.text || mark.comment
-    const folded = fold(text)
-    if (folded.length !== text.length) return []
-    const places: { from: number; to: number }[] = []
-    for (let at = folded.indexOf(asked); at >= 0; at = folded.indexOf(asked, at + asked.length))
-      places.push({ from: at, to: at + asked.length })
-    return places
-  }
 
   let body = $state<HTMLElement>()
   async function lead(work: string, key: string): Promise<void> {
@@ -99,11 +87,16 @@
 </script>
 
 <div class="finds" role="presentation" bind:this={body} onmousedown={finds.keepWriting}>
-  {#if asked !== ''}
+  {#if search}
     {#if found.length > 0}
       <ul class="rows" aria-label={i18n.t('finds.marks')} use:roving={rows}>
         {#each found.slice(0, FOUND) as { mark, work } (mark.key)}
-          <MarkRow {mark} near source={nameOf(work)} bold={placesIn(mark)} />
+          <MarkRow
+            {mark}
+            near
+            source={nameOf(work)}
+            bold={search.places(mark.text || mark.comment)}
+          />
         {/each}
       </ul>
       {#if found.length > FOUND}
