@@ -146,6 +146,8 @@
     aria-activedescendant={active === -1 ? undefined : `app-menu-item-${active}`}
     style:left="{position.left}px"
     style:top="{position.top}px"
+    style:width={menuState.current.width ? `${menuState.current.width}px` : undefined}
+    style:max-width={menuState.current.width ? 'none' : undefined}
     onkeydown={onKeydown}
   >
     <div class="items" use:scrollbar>
@@ -181,6 +183,9 @@
             aria-checked={item.toggle ? item.checked === true : undefined}
             aria-current={item.checked && !item.toggle ? 'true' : undefined}
             disabled={item.disabled}
+            style:padding-left={item.depth
+              ? `calc(var(--sp-8) + ${item.depth} * var(--sp-16))`
+              : undefined}
             onpointermove={() => !item.disabled && (active = i)}
             onclick={() => choose(i)}
           >
