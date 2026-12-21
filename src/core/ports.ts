@@ -34,3 +34,39 @@ export interface FileSystem {
   /** Moves to the system trash. Never deletes permanently. */
   trash(path: string): Promise<void>
 }
+
+/** What Zotero answers to a question, or why it does not. */
+export type ZoteroAnswer =
+  /** Nothing answers at its address: Zotero is not open. */
+  | { kind: 'closed' }
+  /** Zotero is open, and does not let other programs read. */
+  | { kind: 'denied' }
+  | { kind: 'failed'; status: number }
+  | {
+      kind: 'ok'
+      /** Names the database the answer is from; null before Zotero 10. */
+      server: string | null
+      /** Goes up with every change in the library, also when something is deleted. */
+      version: number | null
+      body: unknown
+    }
+
+/** The writer's Zotero on this computer. It is only read, never written to. */
+export interface ZoteroApi {
+  /** `path` is inside the writer's own library, with its query: `/items?limit=1`. */
+  get(path: string): Promise<ZoteroAnswer>
+  /** Where the file of an attachment is on this computer; null when it is not there. */
+  locate(file: string): Promise<string | null>
+}
+
+/** Reads single pages of a PDF. */
+export interface PdfPages {
+  /**
+   * The lines of each of the pages (counted from 0) that the PDF has, and how many pages there
+   * are; null when it cannot be read.
+   */
+  lines(
+    absPath: string,
+    pages: readonly number[],
+  ): Promise<{ total: number; lines: ReadonlyMap<number, readonly string[]> } | null>
+}

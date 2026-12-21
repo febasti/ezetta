@@ -1,0 +1,187 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { fakeMark, fakeZotero } from '../testing/fakeZotero'
+import type { FakeZotero } from '../testing/fakeZotero'
+import type { PdfPages } from '../ports'
+import { emptyCopy, readCopy, writeCopy } from './copy'
+import type { ZoteroCopy } from './copy'
+import { countMarks, markedLibrary } from './library'
+import { surveyFiles, syncLibrary } from './sync'
+import { readLibrary } from '../bib/library'
+
+let zotero: FakeZotero
+const sync = (copy: ZoteroCopy) => syncLibrary(zotero, copy, { now: () => 1000 })
+async function synced(copy: ZoteroCopy = emptyCopy()): Promise<ZoteroCopy> {
+  const result = await sync(copy)
+  if (result.state !== 'done') throw new Error(result.state)
+  return result.copy
+}
+
+beforeEach(() => {
+  zotero = fakeZotero()
+  zotero.put('WORK0001', { itemType: 'book', title: 'Ein Buch', citationKey: 'muster2001' })
+  zotero.put('WORK0002', { itemType: 'book', title: 'Ohne Marken' })
+  zotero.put('FILE0001', {
+    itemType: 'attachment',
+    contentType: 'application/pdf',
+    parentItem: 'WORK0001',
+  })
+  zotero.put('FILE0002', { itemType: 'attachment', contentType: 'application/pdf' })
+  zotero.put('MARK0001', fakeMark('FILE0001', 2))
+  zotero.put('MARK0002', fakeMark('FILE0001', 4))
+  zotero.put('MARK0003', fakeMark('FILE0002', 0))
+})
+
+describe('the copy of the library', () => {
+  it('holds the marks, their files and the works of these', async () => {
+    const copy = await synced()
+    expect([...copy.marks.keys()].sort()).toEqual(['MARK0001', 'MARK0002', 'MARK0003'])
+    expect([...copy.files.keys()].sort()).toEqual(['FILE0001', 'FILE0002'])
+    expect([...copy.works.keys()]).toEqual(['WORK0001'])
+    expect(countMarks(copy)).toEqual({ marks: 3, works: 2 })
+  })
+
+  it('asks once while nothing changed', async () => {
+    const copy = await synced()
+    zotero.asked = []
+    expect(await sync(copy)).toMatchObject({ state: 'done', changed: false })
+    expect(zotero.asked).toHaveLength(1)
+  })
+
+  it('reads only what is new or changed, and notices what is gone', async () => {
+    const copy = await synced()
+    zotero.put('MARK0002', { annotationText: 'Ein anderer Satz.' })
+    zotero.put('MARK0004', fakeMark('FILE0001', 9))
+    zotero.delete('MARK0003')
+    zotero.asked = []
+    const next = await synced(copy)
+    expect([...next.marks.keys()].sort()).toEqual(['MARK0001', 'MARK0002', 'MARK0004'])
+    expect(next.marks.get('MARK0002')?.text).toBe('Ein anderer Satz.')
+    // The file without a mark goes with it.
+    expect([...next.files.keys()]).toEqual(['FILE0001'])
+    expect(zotero.asked.filter((path) => path.includes('itemKey='))).toEqual([
+      '/items?itemType=annotation&itemKey=MARK0002,MARK0004',
+    ])
+    // The copy it began with is as it was.
+    expect(copy.marks.size).toBe(3)
+  })
+
+  it('begins anew with another library', async () => {
+    const copy = await synced()
+    zotero = fakeZotero('OtherServer1')
+    zotero.put('FILE0009', { itemType: 'attachment', contentType: 'application/pdf' })
+    zotero.put('MARK0001', fakeMark('FILE0009', 7))
+    const next = await synced(copy)
+    expect(next.server).toBe('OtherServer1')
+    expect([...next.marks.values()].map((mark) => mark.file)).toEqual(['FILE0009'])
+  })
+
+  it('goes on where it was broken off', async () => {
+    const get = zotero.get
+    zotero.get = (path) =>
+      path.startsWith('/items/top') ? Promise.resolve({ kind: 'closed' }) : get(path)
+    const broken = await sync(emptyCopy())
+    expect(broken).toMatchObject({ state: 'closed', changed: true })
+    if (broken.state !== 'closed') return
+    expect(broken.copy.version).toBeNull()
+    zotero.get = get
+    zotero.asked = []
+    const copy = await synced(broken.copy)
+    expect(copy.works.size).toBe(1)
+    expect(zotero.asked.filter((path) => path.includes('itemKey=MARK'))).toEqual([])
+  })
+
+  it('says when Zotero is closed, does not allow it, or is too old', async () => {
+    const copy = await synced()
+    zotero.mode = 'closed'
+    expect(await sync(copy)).toMatchObject({ state: 'closed', copy, changed: false })
+    zotero.mode = 'denied'
+    expect(await sync(copy)).toMatchObject({ state: 'denied', copy })
+    zotero.mode = 'open'
+    zotero.server = null
+    expect(await sync(copy)).toEqual({ state: 'outdated' })
+  })
+
+  it('does not ask again for a mark of a kind it does not know', async () => {
+    zotero.put('MARK0005', fakeMark('FILE0001', 1, { annotationType: 'hologram' }))
+    const copy = await synced()
+    expect(copy.marks.has('MARK0005')).toBe(false)
+    zotero.put('MARK0001', {})
+    zotero.asked = []
+    await synced(copy)
+    expect(zotero.asked.some((path) => path.includes('MARK0005'))).toBe(false)
+  })
+})
+
+/** A PDF of forty pages, printed 184 higher than they are counted. */
+const pdf = (read: number[][] = []): PdfPages => ({
+  lines: (path, pages) => {
+    read.push([...pages])
+    return Promise.resolve(
+      path === '/books/one.pdf'
+        ? {
+            total: 40,
+            lines: new Map(
+              pages.filter((page) => page < 40).map((page) => [page, [`${page + 185} Titel`]]),
+            ),
+          }
+        : null,
+    )
+  },
+})
+const survey = (copy: ZoteroCopy, read: number[][] = [], failed = new Set<string>()) =>
+  surveyFiles(
+    copy,
+    { api: zotero, pdf: pdf(read) },
+    { failed, onFile: () => {}, stopped: () => false },
+  )
+
+describe('the numbers printed in the files', () => {
+  beforeEach(() => void zotero.files.set('FILE0001', '/books/one.pdf'))
+
+  it('are read around the marks, once', async () => {
+    const copy = await synced()
+    const read: number[][] = []
+    const failed = new Set<string>()
+    await survey(copy, read, failed)
+    expect(read).toEqual([Array.from({ length: 17 }, (_, i) => i)])
+    // The other file is not on this computer: it is not looked for again in this run.
+    expect(failed).toEqual(new Set(['FILE0002']))
+    await survey(copy, read, failed)
+    expect(read).toHaveLength(1)
+    zotero.put('MARK0004', fakeMark('FILE0001', 10))
+    await survey(await synced(copy), read, failed)
+    expect(read[1]).toEqual([17, 18, 19, 20, 21, 22])
+  })
+
+  it('give the marks of the project’s works their pages', async () => {
+    const copy = await synced()
+    await survey(copy)
+    const { entries } = readLibrary({
+      format: 'csl-json',
+      text: '[{"id":"muster2001","type":"book","title":"Ein Buch"}]',
+    })
+    const library = markedLibrary(copy, entries, new Map())
+    expect(library.works.map((work) => [work.key, work.marks.map((mark) => mark.page)])).toEqual([
+      [
+        'muster2001',
+        [
+          { state: 'corrected', page: '187', offset: 184, by: 'text' },
+          { state: 'corrected', page: '189', offset: 184, by: 'text' },
+        ],
+      ],
+    ])
+    expect(library.unmatched).toEqual({ works: 1, marks: 1 })
+    const said = markedLibrary(copy, entries, new Map([['FILE0001', [{ page: 0, offset: 10 }]]]))
+    expect(said.works[0]?.marks[0]?.page).toMatchObject({ page: '13', by: 'writer' })
+  })
+})
+
+it('is the same after it was written down', async () => {
+  zotero.files.set('FILE0001', '/books/one.pdf')
+  const copy = await synced()
+  await survey(copy)
+  expect(readCopy(writeCopy(copy))).toEqual(copy)
+  for (const none of ['', '{}', 'null', '{"format":1,"server":"x","marks":[{}]}'])
+    expect(readCopy(none)).toBeNull()
+  expect(readCopy(writeCopy(copy).replace('"format":1', '"format":99'))).toBeNull()
+})
