@@ -34,6 +34,8 @@ export const zoteroStatusSchema = z
     reading: progressSchema.nullable(),
     /** The files whose page numbers are being looked up. */
     pages: progressSchema.nullable(),
+    /** Counts up whenever the marks or their pages are others: then `zotero.library` is asked again. */
+    revision: z.number(),
   })
   .strict()
 export type ZoteroStatus = z.infer<typeof zoteroStatusSchema>
@@ -64,22 +66,42 @@ const libraryMarkSchema = z
     comment: z.string(),
     color: z.string(),
     page: markPageSchema,
-    rect: z.tuple([z.number(), z.number(), z.number(), z.number()]).readonly().nullable(),
+    /** The page of the PDF, counted from 0. */
+    at: z.number().nullable(),
   })
   .strict()
 
 /** The works of the project's literature that have marks, by citation key; the others are counted. */
 export const markedLibrarySchema = z
   .object({
-    works: z.array(z.object({ key: z.string(), marks: z.array(libraryMarkSchema) }).strict()),
+    works: z.array(
+      z
+        .object({
+          key: z.string(),
+          marks: z.array(libraryMarkSchema),
+          files: z.array(z.object({ key: z.string(), pages: z.number() }).strict()),
+        })
+        .strict(),
+    ),
     unmatched: z.object({ works: z.number(), marks: z.number() }).strict(),
   })
+  .strict()
+
+/** The marks whose words, and whose pages, were found in sheets (`core/zotero/used.ts`). */
+export const zoteroFoundSchema = z
+  .object({ words: z.array(z.string()), pages: z.array(z.string()) })
+  .strict()
+
+const key = z.string().regex(/^[A-Z0-9]{8}$/)
+/** What Zotero shall show: a mark in its file, or nothing but itself. */
+export const zoteroShowSchema = z
+  .object({ mark: z.object({ file: key, key }).strict().nullable() })
   .strict()
 
 /** What the writer says of a file: on this page of the PDF, counted from 1, this number is printed. */
 export const zoteroPageRequestSchema = z
   .object({
-    file: z.string().regex(/^[A-Z0-9]{8}$/),
+    file: key,
     /** Null takes back what was said of the file. */
     page: z
       .object({

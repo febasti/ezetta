@@ -61,7 +61,13 @@ import {
   proofWordsSchema,
 } from './proof'
 import { viewValuesSchema } from './settings'
-import { markedLibrarySchema, zoteroPageRequestSchema, zoteroStatusSchema } from './zotero'
+import {
+  markedLibrarySchema,
+  zoteroFoundSchema,
+  zoteroPageRequestSchema,
+  zoteroShowSchema,
+  zoteroStatusSchema,
+} from './zotero'
 
 export const IPC_API_VERSION = 1
 
@@ -1261,6 +1267,14 @@ export const ipc = {
     look: defineInvoke('zotero:look', empty, zoteroStatusSchema),
     /** The marks in the works of the open project's literature. */
     library: defineInvoke('zotero:library', empty, markedLibrarySchema),
+    /** Which marks are used in these sheets, as they are on disk. */
+    used: defineInvoke(
+      'zotero:used',
+      z.object({ paths: z.array(z.string().max(1000)).max(5000) }).strict(),
+      zoteroFoundSchema,
+    ),
+    /** Brings Zotero to the front, with a mark open in its reader. False when nothing opened. */
+    show: defineInvoke('zotero:show', zoteroShowSchema, z.object({ shown: z.boolean() }).strict()),
     /** Keeps what the writer says is printed on a page of a file. */
     setPage: defineInvoke('zotero:set-page', zoteroPageRequestSchema, empty),
   },

@@ -28,6 +28,8 @@ export interface HandlerDeps {
   importer: ReturnType<typeof createImporter>
   templates: ReturnType<typeof createTemplateStore>
   zotero: ZoteroService
+  /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
+  showZotero: (mark: { file: string; key: string } | null) => Promise<boolean>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
   flushStarted: (pending: UnsavedQuestion | null) => void
@@ -70,6 +72,7 @@ export function createHandlers({
   importer,
   templates,
   zotero,
+  showZotero,
   synonyms,
   flushStarted,
   flushDone,
@@ -113,6 +116,11 @@ export function createHandlers({
         return zotero.status()
       },
       library: () => zotero.library(host.session().library().entries),
+      used: async ({ paths }) => {
+        const sheets = unwrap(await host.session().readSheets(paths))
+        return zotero.used(host.session().library().entries, sheets)
+      },
+      show: async ({ mark }) => ({ shown: await showZotero(mark) }),
       setPage: async ({ file, page }) => {
         await zotero.setPage(file, page)
         return {}

@@ -484,6 +484,17 @@ void app.whenReady().then(async () => {
       importer,
       templates,
       zotero,
+      showZotero: async (mark) => {
+        // Zotero's own addresses; the keys are eight capitals and digits (`shared/zotero.ts`).
+        const url = mark
+          ? `zotero://open-pdf/library/items/${mark.file}?annotation=${mark.key}`
+          : 'zotero://select/library'
+        if (shownInstead('open', url)) return true
+        return shell.openExternal(url).then(
+          () => true,
+          () => false,
+        )
+      },
       synonyms: (request) => lookupSynonyms({ morph, thesaurus }, request),
       flushStarted: (pending) => flushWait?.started(pending),
       flushDone: (unsaved) => flushWait?.done(unsaved),

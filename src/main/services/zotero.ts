@@ -6,6 +6,8 @@ import { emptyCopy, readCopy, writeCopy } from '@core/zotero/copy'
 import type { ZoteroCopy } from '@core/zotero/copy'
 import { countMarks, markedLibrary } from '@core/zotero/library'
 import type { MarkedLibrary } from '@core/zotero/library'
+import { markFinder } from '@core/zotero/used'
+import type { Found, MarkFinder } from '@core/zotero/used'
 import type { PageCorrection } from '@core/zotero/pages'
 import { surveyFiles, syncLibrary } from '@core/zotero/sync'
 import type { ZoteroStatus } from '@shared/zotero'
@@ -34,6 +36,11 @@ export interface ZoteroService {
   /** Asks Zotero now, and not only when it is time again. */
   look(): Promise<void>
   library(entries: readonly BibEntry[]): MarkedLibrary
+  /** Which marks are used in these sheets. */
+  used(
+    entries: readonly BibEntry[],
+    sheets: readonly { path: string; content: string }[],
+  ): Promise<Found>
   /** What the writer says is printed on a page of a file (see `pages.ts`); null takes it back. */
   setPage(file: string, page: { count: number; printed: number } | null): Promise<void>
   stop(): void
@@ -78,6 +85,16 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
   /** The files that could not be read in this run of the app. */
   const failed = new Set<string>()
   let told = ''
+  /** Counts up whenever the marks or their pages are others. */
+  let revision = 0
+  /** The library as it was last made, and what was found in each sheet with it. */
+  let made: {
+    revision: number
+    entries: readonly BibEntry[]
+    library: MarkedLibrary
+    finder: MarkFinder
+  } | null = null
+  let sheetsSeen = new Map<string, { content: string; found: Found }>()
 
   const status = (): ZoteroStatus => ({
     state,
@@ -85,6 +102,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     readAt: copy.readAt,
     reading,
     pages,
+    revision,
   })
   /** Tells the page when something it shows is another. That Zotero was asked again is nothing new. */
   const tell = (): void => {
@@ -103,11 +121,22 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     }
   }
 
+  /** Making the library takes a moment, and it is asked for more often than it changes. */
+  function libraryFor(entries: readonly BibEntry[]): NonNullable<typeof made> {
+    if (made?.revision !== revision || made.entries !== entries) {
+      const library = markedLibrary(copy, entries, corrections)
+      made = { revision, entries, library, finder: markFinder(library.works) }
+      sheetsSeen = new Map()
+    }
+    return made
+  }
+
   async function load(): Promise<void> {
     const mine = turn
     const text = await readFile(copyFile, 'utf8').catch(() => null)
     if (turn !== mine) return
     copy = (text === null ? null : readCopy(text)) ?? emptyCopy()
+    revision += 1
     const said = await readFile(pagesFile, 'utf8').catch(() => null)
     if (said === null) return
     try {
@@ -143,7 +172,10 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       copy = result.copy
       if (result.state === 'failed')
         deps.log(`Zotero answered ${result.status ?? 'for another library'}`)
-      if (result.changed) await keep()
+      if (result.changed) {
+        revision += 1
+        await keep()
+      }
       if (over()) return
     }
     tell()
@@ -161,6 +193,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       onFile: (done, of) => {
         if (over()) return
         pages = done === of ? null : { done, of }
+        revision += 1
         kept += 1
         if (kept % KEEP_EVERY === 0) void keep()
         tell()
@@ -221,6 +254,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       }
       state = 'off'
       copy = emptyCopy()
+      revision += 1
       tell()
       // What was running may still be writing the copy down.
       await before
@@ -228,7 +262,27 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
         deps.log('the copy of the Zotero library could not be deleted', cause),
       )
     },
-    library: (entries) => markedLibrary(copy, entries, corrections),
+    library: (entries) => libraryFor(entries).library,
+    async used(entries, sheets) {
+      const { finder } = libraryFor(entries)
+      const seen = new Map<string, { content: string; found: Found }>()
+      for (const { path, content } of sheets) {
+        const known = sheetsSeen.get(path)
+        // A long text takes a second in all: the app goes on between two sheets.
+        if (known?.content !== content) await new Promise((next) => setImmediate(next))
+        seen.set(
+          path,
+          known?.content === content ? known : { content, found: finder.find(content) },
+        )
+      }
+      // Another library meanwhile: what was found is not of it.
+      if (made?.finder === finder) sheetsSeen = seen
+      const all = [...seen.values()].map(({ found }) => found)
+      return {
+        words: [...new Set(all.flatMap(({ words }) => words))],
+        pages: [...new Set(all.flatMap(({ pages: on }) => on))],
+      }
+    },
     async setPage(file, page) {
       const said = (corrections.get(file) ?? []).filter(
         (one) => page !== null && one.page !== page.count - 1,
@@ -236,6 +290,8 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       if (page !== null) said.push({ page: page.count - 1, offset: page.printed - page.count })
       if (said.length > 0) corrections.set(file, said)
       else corrections.delete(file)
+      revision += 1
+      tell()
       await writeFileAtomic(
         pagesFile,
         JSON.stringify({ files: Object.fromEntries(corrections) }, null, 2),

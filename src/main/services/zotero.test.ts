@@ -149,6 +149,38 @@ describe('the marks from Zotero', () => {
     expect(await readFile(join(dir, 'zotero', aside!), 'utf8')).toBe('damaged')
   })
 
+  it('are used where their page is cited or their words stand', async () => {
+    library.put(
+      'MARK0002',
+      fakeMark('FILE0001', 9, {
+        annotationText: 'Sechs Worte, die man wiedererkennt, hoffentlich.',
+      }),
+    )
+    library.put(
+      'MARK0003',
+      fakeMark('FILE0001', 9, { annotationType: 'image', annotationText: '' }),
+    )
+    await service.switch(true)
+    await service.look()
+    // A picture is no words: it is not among the marks yet.
+    expect(service.library(entries).works[0]?.marks.map((mark) => mark.key)).toEqual([
+      'MARK0001',
+      'MARK0002',
+    ])
+    const sheet = (path: string, content: string) => ({ path, content })
+    expect(
+      await service.used(entries, [
+        sheet('a.typ', 'Siehe @muster2001[S. 187].'),
+        sheet('b.typ', 'Nichts.'),
+      ]),
+    ).toEqual({ words: [], pages: ['MARK0001'] })
+    expect(
+      await service.used(entries, [
+        sheet('b.typ', '"Sechs Worte, die man wiedererkennt, hoffentlich" @muster2001'),
+      ]),
+    ).toEqual({ words: ['MARK0002'], pages: [] })
+  })
+
   it('stop when it is switched off while they are read', async () => {
     let go: () => void = () => {}
     const get = library.get

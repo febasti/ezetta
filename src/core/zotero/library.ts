@@ -2,7 +2,7 @@ import type { BibEntry } from '../bib/bibtex'
 import { cleanText } from './clean'
 import type { ZoteroCopy } from './copy'
 import { matchWorks } from './match'
-import type { MarkKind, Rect, ZoteroMark } from './model'
+import type { MarkKind, ZoteroMark } from './model'
 import { pagesOfMarks, readRange } from './pages'
 import type { MarkPage, PageCorrection } from './pages'
 
@@ -18,13 +18,16 @@ export interface LibraryMark {
   comment: string
   color: string
   page: MarkPage
-  rect: Rect | null
+  /** The page of the PDF it is on, counted from 0: where it stands on the edge of the book. */
+  at: number | null
 }
 
 /** A work of the project's literature that has marks in Zotero, by its citation key. */
 export interface MarkedWork {
   key: string
   marks: LibraryMark[]
+  /** The files its marks are in, the one with the most of them first, and how many pages each has. */
+  files: { key: string; pages: number }[]
 }
 
 export interface MarkedLibrary {
@@ -60,6 +63,12 @@ export function pagesOfCopy(
   return pages
 }
 
+/**
+ * The kinds that are words or a note at a place. A picture or a drawing is none of them: there is
+ * nothing in it yet that the app could show or quote.
+ */
+const WITH_WORDS: ReadonlySet<MarkKind> = new Set(['highlight', 'underline', 'note', 'text'])
+
 /** The marks whose file is still in the library: those of a file in the trash are not shown. */
 const shown = (copy: ZoteroCopy): ZoteroMark[] =>
   [...copy.marks.values()].filter((mark) => copy.files.has(mark.file))
@@ -73,6 +82,23 @@ export function countMarks(copy: ZoteroCopy): { marks: number; works: number } {
   }
 }
 
+/** The files the marks of a work are in, the one with the most of them first. */
+function filesOf(marks: readonly LibraryMark[], copy: ZoteroCopy): MarkedWork['files'] {
+  const files = new Map<string, { count: number; last: number }>()
+  for (const { file, at } of marks) {
+    if (at === null) continue
+    const known = files.get(file) ?? { count: 0, last: 0 }
+    files.set(file, { count: known.count + 1, last: Math.max(known.last, at) })
+  }
+  return [...files]
+    .sort(([, a], [, b]) => b.count - a.count)
+    .map(([key, { last }]) => ({
+      key,
+      // A file that is not on this computer was not read: it is as long as its last mark says.
+      pages: Math.max(copy.surveys.get(key)?.survey.total ?? 0, last + 1),
+    }))
+}
+
 export function markedLibrary(
   copy: ZoteroCopy,
   entries: readonly BibEntry[],
@@ -83,9 +109,11 @@ export function markedLibrary(
   const works = new Map<string, LibraryMark[]>()
   const others = new Set<string>()
   let left = 0
-  const inOrder = shown(copy).sort(
-    (a, b) => a.file.localeCompare(b.file) || (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0),
-  )
+  const inOrder = shown(copy)
+    .filter((mark) => WITH_WORDS.has(mark.kind) && (mark.text.trim() !== '' || mark.comment !== ''))
+    .sort(
+      (a, b) => a.file.localeCompare(b.file) || (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0),
+    )
   for (const mark of inOrder) {
     const work = copy.files.get(mark.file)!.work
     const key = work === null ? undefined : keys.get(work)
@@ -107,11 +135,11 @@ export function markedLibrary(
       comment: mark.comment,
       color: mark.color,
       page: pages.get(mark.key)!,
-      rect: mark.rect,
+      at: mark.page,
     })
   }
   return {
-    works: [...works].map(([key, marks]) => ({ key, marks })),
+    works: [...works].map(([key, marks]) => ({ key, marks, files: filesOf(marks, copy) })),
     unmatched: { works: others.size, marks: left },
   }
 }
