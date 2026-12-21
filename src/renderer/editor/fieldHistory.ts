@@ -34,3 +34,16 @@ export function historyKey(event: KeyboardEvent, view: EditorView, field: HTMLEl
 /** True while the writer is typing in `field`, so that a widget must not replace its text. */
 export const typedIn = (field: HTMLElement): boolean =>
   document.activeElement === field && !following.has(field)
+
+/**
+ * The key press that undoes or redoes in every editor, for a window over the text that hands the
+ * step to the editor it belongs to (the sheet, a note, a cell). Redo is Cmd+Shift+Z on a Mac and
+ * Ctrl+Y elsewhere (Windows has no other key for it). The key's code goes with it: without one,
+ * CodeMirror reads Cmd+Shift+Z as Cmd+Z first, and a redo undid one step more.
+ */
+export function historyStroke(redo: boolean): KeyboardEventInit & { keyCode: number } {
+  const mac = /Mac/.test(navigator.platform)
+  const held = { metaKey: mac, ctrlKey: !mac }
+  if (redo && !mac) return { ...held, key: 'y', code: 'KeyY', keyCode: 89 }
+  return { ...held, key: 'z', code: 'KeyZ', keyCode: 90, shiftKey: redo }
+}

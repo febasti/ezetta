@@ -50,6 +50,7 @@ import {
   openNewCiteEffect,
 } from '../../editor/citeState'
 import { el } from '../../editor/dom'
+import { historyStroke } from '../../editor/fieldHistory'
 import { icon } from '../../editor/icons'
 import { showSourceFacet } from '../../editor/markup'
 import { marked } from '../../editor/marked'
@@ -586,14 +587,7 @@ class CiteCard implements LineCard {
 
   /** Undo is the sheet's, or what the sheet's own is (a note's goes on to the sheet it is in). */
   private undo(redo: boolean): void {
-    const key = new KeyboardEvent('keydown', {
-      key: 'z',
-      code: 'KeyZ',
-      shiftKey: redo,
-      metaKey: /Mac/.test(navigator.platform),
-      ctrlKey: !/Mac/.test(navigator.platform),
-    })
-    runScopeHandlers(this.view, key, 'editor')
+    runScopeHandlers(this.view, new KeyboardEvent('keydown', historyStroke(redo)), 'editor')
   }
 
   private enter(): void {

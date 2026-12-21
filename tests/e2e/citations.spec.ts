@@ -53,6 +53,8 @@ async function open() {
   return launchAt(sandbox, 'methoden/design.typ')
 }
 
+/** What is typed after this long is a step of its own to undo (CodeMirror's half a second). */
+const UNDO_STEP_MS = 700
 const chips = (page: Page) => page.locator('.cm-content .cm-cite')
 const belegButton = (page: Page) =>
   page.locator('.toolbar').getByRole('button', { name: 'Beleg', exact: true })
@@ -855,10 +857,20 @@ test('undo in the card is the sheet’s: what was composed goes back, and forth 
     await chips(page).first().click()
     await page.keyboard.type('7')
     await expectLine(page, '[Smith 2020, S. 7]')
+    // Two steps, not one: a redo that undid first went unnoticed with nothing left to undo.
+    await quietFor(page, UNDO_STEP_MS)
+    await page.keyboard.type('8')
+    await expectLine(page, '[Smith 2020, S. 78]')
+    await page.keyboard.press(`${MOD}+z`)
+    await expectLine(page, '[Smith 2020, S. 7]')
+    await page.keyboard.press(`${MOD}+Shift+Z`)
+    await expectLine(page, '[Smith 2020, S. 78]')
+    await page.keyboard.press(`${MOD}+z`)
+    await expectLine(page, '[Smith 2020, S. 7]')
     await page.keyboard.press(`${MOD}+z`)
     await expectLine(page, '[Smith 2020]')
     await expect.poll(read).toContain('Wie @smith2020 zeigt.')
-    await page.keyboard.press(`${MOD}+Shift+z`)
+    await page.keyboard.press(`${MOD}+Shift+Z`)
     await expectLine(page, '[Smith 2020, S. 7]')
   } finally {
     await app.close()
