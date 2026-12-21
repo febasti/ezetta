@@ -146,8 +146,8 @@ async function open(count = 4, env: Record<string, string> = {}) {
 const pane = (page: Page) => page.getByRole('complementary', { name: 'Seitenleiste' })
 const flag = (page: Page) => pane(page).getByRole('button', { name: 'Fundstellen aus Zotero' })
 /** The works of the made-up library are in no collection. */
-const book = (page: Page, name: string) => pane(page).locator('.tree .work', { hasText: name })
-const row = (page: Page, key: string) => pane(page).locator(`.tree [data-mark="${key}"]`)
+const book = (page: Page, name: string) => pane(page).locator('.parts .work', { hasText: name })
+const row = (page: Page, key: string) => pane(page).locator(`.parts [data-mark="${key}"]`)
 const passage = (page: Page, key: string) => row(page, key).locator('.passage')
 const act = (page: Page, key: string, name: string) =>
   row(page, key).getByRole('button', { name, exact: true })
@@ -167,8 +167,6 @@ async function writeAt(page: Page, words: string): Promise<void> {
 }
 async function finds(page: Page, name: string): Promise<void> {
   await flag(page).click()
-  const loose = pane(page).locator('.col', { hasText: 'Ohne Sammlung' }).last()
-  if ((await loose.getAttribute('aria-expanded')) !== 'true') await loose.click()
   await book(page, name).locator('.head').click()
 }
 /** The color in the middle of a part of a picture, given by its share of the width and the height. */

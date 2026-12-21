@@ -16,13 +16,11 @@
   interface Props {
     work: MarkedWork
     entry: BibEntry
-    /** Its place: the way to it through the collections. */
+    /** Its place: the collection it stands under, and its key. */
     id: string
-    /** How deep it stands in the tree of collections. */
-    depth?: number
     onmark: (key: string) => void
   }
-  let { work, entry, id, depth = 0, onmark }: Props = $props()
+  let { work, entry, id, onmark }: Props = $props()
 
   const parts = $derived(referenceParts(entry, project.snapshot?.language ?? 'de'))
   const open = $derived(finds.shelf === id)
@@ -43,7 +41,6 @@
   rest={parts.rest}
   short
   {open}
-  {depth}
   count={formatNumber(listed.length, i18n.locale)}
   countTitle={i18n.t(FINDS_COUNTS[ui.findsFilter], { count: listed.length })}
   ontoggle={() => {

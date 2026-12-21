@@ -19,9 +19,13 @@
   let near = $state(false)
   $effect(() => {
     if (!frame) return
+    // Measured against the list that scrolls: against the window, its margin would end where the
+    // list does, and a picture just below it would be made only once it is in sight.
+    let root: HTMLElement | null = frame.parentElement
+    while (root && !/auto|scroll/.test(getComputedStyle(root).overflowY)) root = root.parentElement
     const watch = new IntersectionObserver(
       (entries) => (near = entries.some((entry) => entry.isIntersecting)),
-      { rootMargin: '200px' },
+      { root, rootMargin: '200px' },
     )
     watch.observe(frame)
     return () => watch.disconnect()

@@ -8,7 +8,7 @@ import type { Found, MarkFinder } from '@core/zotero/used'
 import { blockQuoteWords } from '@core/typst/quotes'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
-import { notify, toggleFindsOpen, ui } from '../../lib/ui.svelte'
+import { notify, ui } from '../../lib/ui.svelte'
 import type { FindsFilter } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { quoteAround } from '../editor/citations'
@@ -59,10 +59,11 @@ class FindsStore {
   chosenAt = $state('')
   /** The book that is open in the tree, by its place: the way to it through the collections. */
   shelf = $state<string | null>(null)
-  /** The collection opened last, by its place: under it the group can be given it. */
-  last = $state<string | null>(null)
-  /** The collection each group of the project shows first, by the group's path. */
-  firsts = $state.raw<Readonly<Record<string, string>>>({})
+  /**
+   * The collection each group of the project shows, by the group's path ('' for all sheets, and
+   * the Titelei's own); a group without one shows all.
+   */
+  collections = $state.raw<Readonly<Record<string, string>>>({})
   question = $state.raw<PageQuestion | null>(null)
 
   /** What was found in the open sheet, and in all others. */
@@ -134,13 +135,13 @@ class FindsStore {
       this.finder ??= markFinder(library.works)
       this.here = editor.view ? this.finder.find(editor.view.state.doc.toString()) : NOTHING
     })
-    // The collections the groups of this project show first: asked again with each project.
+    // The collections the groups of this project show: asked again with each project.
     const open = $derived(project.snapshot !== null)
     $effect(() => {
       void project.opened
       if (!open) return
-      void call(window.api.zotero.first({})).then((answer) => {
-        if (answer) this.firsts = answer.groups
+      void call(window.api.zotero.collections({})).then((answer) => {
+        if (answer) this.collections = answer.groups
       })
     })
     const connected = $derived(zotero.status?.state === 'connected')
@@ -170,15 +171,14 @@ class FindsStore {
     this.chosenAt = at
   }
 
-  /** Gives the group the collection to show first, or takes it back (null). */
-  async setFirst(group: string, collection: string | null): Promise<void> {
-    const firsts = { ...this.firsts }
-    if (collection === null) delete firsts[group]
-    else firsts[group] = collection
-    // It is there to be looked into: it stands open.
-    if (collection !== null) toggleFindsOpen(`pin:${collection}`, true)
-    this.firsts = firsts
-    await call(window.api.zotero.setFirst({ group, collection }))
+  /** Has the group show a collection, or all of them (null). */
+  async setCollection(group: string, collection: string | null): Promise<void> {
+    const chosen = { ...this.collections }
+    if (collection === null) delete chosen[group]
+    else chosen[group] = collection
+    this.collections = chosen
+    this.shelf = null
+    await call(window.api.zotero.setCollection({ group, collection }))
   }
 
   /**

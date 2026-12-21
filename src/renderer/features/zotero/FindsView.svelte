@@ -2,12 +2,25 @@
   import { tick } from 'svelte'
   import { byName } from '@core/bib/literature'
   import { referenceParts } from '@core/bib/reference'
-  import { collectionTree, findCollection, placesOf, worksBelow } from '@core/zotero/collections'
+  import {
+    collectionRows,
+    collectionTree,
+    findCollection,
+    partsOf,
+    pathTo,
+    placesOf,
+    worksBelow,
+  } from '@core/zotero/collections'
+  import type { BibEntry } from '@core/bib/bibtex'
+  import type { MarkedWork } from '@core/zotero/library'
   import type { Collection } from '@core/zotero/collections'
   import { wordSearch } from '@core/zotero/search'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber } from '../../lib/format'
+  import { menuState, openDropdown } from '../../lib/menu.svelte'
+  import type { MenuItem } from '../../lib/menu.svelte'
   import { roving } from '../../lib/roving'
+  import Icon from '../../ui/Icon.svelte'
   import { ui } from '../../lib/ui.svelte'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import Link from '../../ui/kit/Link.svelte'
@@ -16,13 +29,13 @@
   import { project } from '../sidebar/project.svelte'
   import { finds } from './finds.svelte'
   import MarkRow from './MarkRow.svelte'
-  import CollectionTree from './CollectionTree.svelte'
-  import type { TreeContext } from './CollectionTree.svelte'
+  import ShelfEntry from './ShelfEntry.svelte'
   import { zotero } from './zotero.svelte'
 
   /**
-   * What could be cited: the works with marks, in the collections the writer keeps them in in
-   * Zotero, each with the edge of its book; the group's own collection first, where it has one.
+   * What could be cited: the works with marks of one collection of the writer's Zotero, chosen for
+   * the group of the sidebar, then of each below it under the way to it; each with the edge of its
+   * book. Or of all collections.
    * While something is searched for, the marks that have it in their words or their comment.
    */
   interface Props {
@@ -63,29 +76,65 @@
     walk(tree)
     return new Map(out)
   })
-  /** The group that is chosen in the sidebar: a collection can be shown first in it. */
-  const group = $derived.by(() => {
-    const node = project.node(project.selectedGroup)
-    return node?.kind === 'group' ? { path: node.path, name: node.name } : null
-  })
-  const pinned = $derived.by(() => {
-    const key = group ? finds.firsts[group.path] : undefined
-    return key ? findCollection(tree, key) : null
-  })
-  const context: TreeContext = {
-    count: (node) => counts.get(node) ?? 0,
-    works: (node, place) =>
-      byName(node.works.flatMap((key) => bibliography.lookup(key) ?? [])).flatMap((entry) => {
+  const countOf = (node: Collection): number => counts.get(node) ?? 0
+  /** All listed marks, each once, however many collections their works are in. */
+  const total = $derived([...listedOf.values()].reduce((sum, count) => sum + count, 0))
+
+  /**
+   * The collection shown: the one chosen for the group of the sidebar (also for "Alle Blätter"
+   * and the Titelei, each its own), or all where none is chosen, or the chosen one is gone.
+   */
+  const group = $derived(project.selectedGroup)
+  const chosenKey = $derived(finds.collections[group] ?? null)
+  const chosen = $derived(chosenKey === null ? null : findCollection(tree, chosenKey))
+  const chosenName = $derived(
+    chosen ? pathTo(tree, chosen.key).join(' › ') : i18n.t('finds.allCollections'),
+  )
+  /** The works of the chosen collection, then of each below it under the way to it. */
+  const parts = $derived(
+    partsOf(tree, chosen).flatMap(({ collection, path }) => {
+      const works = worksOf(collection)
+      return works.length > 0 ? [{ collection, heading: path.join(' › '), works }] : []
+    }),
+  )
+  function worksOf(collection: Collection): { entry: BibEntry; work: MarkedWork }[] {
+    const place = collection.key
+    return byName(collection.works.flatMap((key) => bibliography.lookup(key) ?? [])).flatMap(
+      (entry) => {
         const work = finds.workOf(entry.key)
         const shows =
           work && ((listedOf.get(work.key) ?? 0) > 0 || finds.shelf === `${place}/${work.key}`)
         return shows ? [{ entry, work }] : []
-      }),
-    onmark: (place, key) => void lead(place, key),
-    get group() {
-      return group
-    },
+      },
+    )
   }
+  let switcher = $state<HTMLElement>()
+  /** The menu of the collections: all, then each with listed marks, at its depth. */
+  const menu = (): MenuItem[] => [
+    {
+      label: i18n.t('finds.allCollections'),
+      icon: 'books',
+      detail: formatNumber(total, i18n.locale),
+      checked: chosen === null,
+      onselect: () => void finds.setCollection(group, null),
+    },
+    { separator: true },
+    ...collectionRows(tree).flatMap(({ collection, depth }): MenuItem[] =>
+      countOf(collection) > 0 || collection.key === chosenKey
+        ? [
+            {
+              label: collection.name,
+              icon: 'folder',
+              depth,
+              detail: formatNumber(countOf(collection), i18n.locale),
+              checked: collection.key === chosenKey,
+              onselect: () => void finds.setCollection(group, collection.key),
+            },
+          ]
+        : [],
+    ),
+  ]
+
   /** Where a work is kept, for the search: "in Großstadt › Theorie". */
   const places = $derived(placesOf(tree))
   const whereOf = (work: string): string => {
@@ -119,29 +168,6 @@
       ?.scrollIntoView({ block: 'nearest' })
   }
 
-  /** In the tree the arrows to the right and left open and close, as in Zotero's own. */
-  function treeKeys(event: KeyboardEvent): void {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-    const item = event.target as HTMLElement
-    if (!item.matches(TREE_ITEMS)) return
-    event.preventDefault()
-    const open = item.getAttribute('aria-expanded') === 'true'
-    if (event.key === 'ArrowRight') {
-      if (!open) item.click()
-      return
-    }
-    if (open) {
-      item.click()
-      return
-    }
-    // To the collection it is in.
-    item.parentElement?.parentElement
-      ?.closest('li.collection')
-      ?.querySelector<HTMLElement>(':scope > .col')
-      ?.focus()
-  }
-
   const status = $derived(zotero.status)
   const when = (time: number): string =>
     new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(time)
@@ -150,8 +176,6 @@
     direction: 'vertical' as const,
     chosen: ['[aria-expanded=true]'],
   }
-  /** The rows of the tree: the collections, and the first lines of the works in them. */
-  const TREE_ITEMS = '.col, li.work > .head'
 </script>
 
 <div class="finds" role="presentation" bind:this={body} onmousedown={finds.keepWriting}>
@@ -176,34 +200,53 @@
       <EmptyState icon="flag" title={i18n.t('finds.noMatch')} />
     {/if}
   {:else}
-    {#if tree.some((node) => context.count(node) > 0 || finds.shelf !== null)}
-      <!-- The tree is one stop of the Tab key; the arrows go through it and open and close. -->
+    {#if finds.library && tree.length > 0}
+      <!-- The collection shown, chosen in a menu: as the sheet list switches its group. -->
+      <div class="switch">
+        <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the name of the collection shown, which opens the menu of collections -->
+        <button
+          type="button"
+          class="switcher"
+          aria-haspopup="menu"
+          aria-expanded={menuState.current !== null && menuState.current.opener === switcher}
+          aria-label={i18n.t('finds.collection', { name: chosenName })}
+          bind:this={switcher}
+          title={chosenName}
+          onclick={(event) => openDropdown(event.currentTarget, menu, { wide: true })}
+        >
+          <Icon name={chosen ? 'folder' : 'books'} size={16} />
+          <span class="name">{chosenName}</span>
+          <Icon name="chevron-down" size={14} />
+        </button>
+      </div>
+    {/if}
+    {#if parts.length > 0}
+      <!-- The works are one stop of the Tab key; the arrows go through them. -->
       <div
-        class="tree"
+        class="parts"
         role="presentation"
         use:roving={{
-          items: TREE_ITEMS,
+          items: 'li.work > .head',
           direction: 'vertical',
-          chosen: ['.col[aria-expanded=true]'],
+          chosen: ['.head[aria-expanded=true]'],
         }}
-        onkeydown={treeKeys}
       >
-        {#if pinned && group && (context.count(pinned) > 0 || finds.shelf?.startsWith(`pin:${pinned.key}/`))}
-          <div class="pinned">
-            <h3>{i18n.t('finds.forGroup', { group: group.name })}</h3>
-            <Link onclick={() => void finds.setFirst(group.path, null)}
-              >{i18n.t('finds.unpin')}</Link
-            >
-          </div>
-          <ul aria-label={i18n.t('finds.forGroup', { group: group.name })}>
-            <CollectionTree collections={[pinned]} prefix="pin:" {context} />
+        {#each parts as part (part.collection.key)}
+          {#if part.heading}<h3 class="part" title={part.heading}>{part.heading}</h3>{/if}
+          <ul aria-label={part.heading || chosenName}>
+            {#each part.works as { entry, work } (work.key)}
+              <ShelfEntry
+                {entry}
+                {work}
+                id="{part.collection.key}/{work.key}"
+                onmark={(key) => void lead(`${part.collection.key}/${work.key}`, key)}
+              />
+            {/each}
           </ul>
-          <h3>{i18n.t('finds.allCollections')}</h3>
-        {/if}
-        <ul aria-label={i18n.t('finds.allCollections')}>
-          <CollectionTree collections={tree} {context} />
-        </ul>
+        {/each}
       </div>
+    {:else if chosen && finds.library && finds.library.works.length > 0}
+      <EmptyState icon="folder" title={i18n.t('finds.emptyCollection')} />
     {:else if finds.library && status?.state !== 'reading'}
       <EmptyState
         icon="flag"
@@ -260,15 +303,57 @@
     padding: 0;
     list-style: none;
   }
-  .pinned {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    padding-right: var(--sp-8);
-    font: var(--type-caption);
+  /* The switcher stays over the list while it scrolls, as the name of a group does. */
+  .switch {
+    position: sticky;
+    top: calc(-1 * var(--sp-4));
+    z-index: 2;
+    margin: calc(-1 * var(--sp-4)) 0 var(--sp-4);
+    padding-top: var(--sp-4);
+    background: var(--color-sidebar);
   }
-  .pinned + ul + h3 {
-    padding-top: var(--sp-16);
+  .switcher {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-8);
+    width: 100%;
+    height: var(--control-md);
+    padding: 0 var(--sp-8);
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--color-control);
+    color: var(--color-label-secondary);
+    text-align: left;
+    cursor: default;
+    transition: background var(--duration);
+  }
+  .switcher:hover,
+  .switcher[aria-expanded='true'] {
+    background: var(--color-control-hover);
+  }
+  .switcher:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--color-focus);
+  }
+  .switcher .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-label);
+    font: var(--type-emphasis);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The way to a collection below the chosen one, over its works: it stays at the top while they
+     scroll by, under the switcher, until the next one takes its place. */
+  .part {
+    position: sticky;
+    top: calc(var(--control-md) + var(--sp-4));
+    z-index: 1;
+    overflow: hidden;
+    background: var(--color-sidebar);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .foot {
     display: flex;

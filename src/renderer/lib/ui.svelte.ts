@@ -94,12 +94,6 @@ function storedOf<T extends string>(key: string, allowed: readonly T[], fallback
   return allowed.find((candidate) => candidate === value) ?? fallback
 }
 
-/** A stored list of names. */
-function storedList(key: string): string[] {
-  const value = kept(`ui.${key}`)
-  return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
-}
-
 function persist(key: string, value: unknown): void {
   keep(`ui.${key}`, value)
 }
@@ -146,8 +140,6 @@ export const ui = $state({
   literatureOrder: storedOf<WorkOrder>('literatureOrder', WORK_ORDERS, 'name'),
   literatureView: storedOf<LiteratureView>('literatureView', LITERATURE_VIEWS, 'cited'),
   findsFilter: storedOf<FindsFilter>('findsFilter', FINDS_FILTERS, 'open'),
-  /** The collections from Zotero that are open in the finds, by their places. */
-  findsOpen: storedList('findsOpen'),
   /** The scope of the Notizen tab: the open sheet, the selected group, or the project. */
   annotationScope: storedOf<Scope>('annotationScope', SCOPES, 'sheet'),
   /** What find and replace looks at: the open sheet, the selected group, or the project. */
@@ -365,14 +357,6 @@ export function setLiteratureView(view: LiteratureView): void {
 export function setFindsFilter(filter: FindsFilter): void {
   ui.findsFilter = filter
   persist('findsFilter', filter)
-}
-
-/** Opens a collection of the finds, or closes it; what is open below it stays so, as in Zotero. */
-export function toggleFindsOpen(place: string, open: boolean): void {
-  const others = ui.findsOpen.filter((one) => one !== place)
-  // A library has some dozens of collections: what was open long ago gives way.
-  ui.findsOpen = open ? [...others, place].slice(-200) : others
-  persist('findsOpen', ui.findsOpen)
 }
 
 export function setLiteratureScope(scope: 'sheet' | 'group' | 'project'): void {
