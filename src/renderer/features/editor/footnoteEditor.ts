@@ -51,7 +51,8 @@ const noteTheme = EditorView.theme({
   '&.cm-editor .cm-content': {
     maxWidth: 'none',
     margin: '0',
-    padding: 'var(--sp-4) 0',
+    // The room at both sides for a card under a line (`.cm-note-host` in ui/notes.css).
+    padding: 'var(--sp-4) var(--note-room, 0px)',
     caretColor: 'var(--color-label)',
   },
   '&.cm-editor .cm-line': { padding: '0' },
@@ -86,6 +87,7 @@ const mounted = new WeakMap<EditorView, Set<{ update(update: ViewUpdate): void }
 export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditorHandle {
   const initial = activeNote(view.state)!
   const config = view.state.facet(footnoteConfig)
+  host.classList.add('cm-note-host')
 
   /**
    * What the note holds back (a lone dollar sign, a bracket without its partner) when it is left:
@@ -258,7 +260,14 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
   }
 }
 
-/** The floating card (mode "cards"): a title and the note editor, over the text at the marker. */
+/** The space the floating card leaves to the edge of the window. */
+const TO_THE_EDGE = 8
+
+/**
+ * The floating card (mode "cards"): a title and the note editor, at the marker. It stands under the
+ * marker, or over it where there is more room and it needs it (a citation being composed in it makes
+ * it higher), and is never higher than that room: then the note scrolls in it.
+ */
 function createNoteCard(view: EditorView): TooltipView {
   const initial = activeNote(view.state)!
   const dom = document.createElement('div')
@@ -271,8 +280,23 @@ function createNoteCard(view: EditorView): TooltipView {
   const handle = mountNoteEditor(host, view)
   return {
     dom,
+    // CodeMirror would hold the card at the height it once had to make it smaller to.
+    resize: false,
     mount() {
       handle.focus()
+    },
+    positioned(space) {
+      view.requestMeasure({
+        key: dom,
+        read: () => {
+          const note = activeNote(view.state)
+          const at = note && view.coordsAtPos(note.from)
+          return at && Math.max(space.bottom - at.bottom, at.top - space.top)
+        },
+        write: (room) => {
+          if (room) dom.style.maxHeight = `${Math.floor(room - TO_THE_EDGE)}px`
+        },
+      })
     },
     update(update) {
       const note = activeNote(update.state)
@@ -294,7 +318,7 @@ export const footnoteEditor: Extension = [
   showTooltip.compute([activeNoteField, footnoteField, footnoteConfig], (state) => {
     const note = activeNote(state)
     return note && state.facet(footnoteConfig).mode === 'cards'
-      ? { pos: note.from, above: false, strictSide: true, arrow: false, create: createNoteCard }
+      ? { pos: note.from, above: false, arrow: false, create: createNoteCard }
       : null
   }),
   EditorView.updateListener.of((update) => {

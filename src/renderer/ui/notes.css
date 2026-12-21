@@ -102,7 +102,21 @@
   line-height: inherit;
 }
 .cm-note-card .cm-note-edit .cm-editor .cm-content {
-  padding: 0;
+  padding: 0 var(--note-room);
+}
+/* The place of a note's editor reaches a little over its words at both sides, so that a card under
+ * one of its lines (a citation) is drawn with its edges. The words stay where they are. */
+.cm-note-host {
+  --note-room: var(--sp-4);
+  margin-inline: calc(-1 * var(--note-room));
+}
+.cm-note-host .cm-card {
+  --note-room: 0px;
+}
+/* A long note scrolls in its own editor. With a card open it does not: the card has a list that
+ * scrolls, and the note is as high as both need. */
+.cm-note-host > .cm-editor:has(> .cm-scroller > .cm-card) > .cm-scroller {
+  max-height: none !important;
 }
 /* A text the note's editor holds back, since it does not fit the note (as in a table's cell). */
 .cm-note-edit[aria-invalid='true'] .cm-content,
@@ -169,6 +183,19 @@
 .cm-editor .cm-tooltip.cm-note-editor {
   width: 380px;
   gap: var(--sp-4);
+}
+/* The card is no higher than the window has room for; then the note scrolls under its title. */
+.cm-note-editor > .cm-note-host {
+  --note-room: var(--sp-12);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.cm-note-editor > .cm-note-host > .cm-editor {
+  min-height: 0;
+}
+.cm-note-editor-title {
+  flex: none;
 }
 .cm-note-editor-title {
   color: var(--color-label-secondary);

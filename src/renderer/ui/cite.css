@@ -398,6 +398,8 @@
 .cm-cite-results {
   display: grid;
   grid-template-columns: fit-content(220px) minmax(0, 1fr) auto;
+  /* As high as their words: where the list scrolls, its rows would else be pressed together. */
+  grid-auto-rows: max-content;
   align-content: start;
   max-height: calc(var(--row-single) * 8);
   padding: var(--sp-4);
@@ -474,10 +476,15 @@
     order: 1;
   }
   .cm-cite-results {
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* The name first; what else there is to say has the rest of its line. */
+    grid-template-columns: auto minmax(0, 1fr);
   }
   .cm-cite-results .k-row {
+    row-gap: 0;
     padding-block: var(--sp-4);
+  }
+  .cm-cite-results .side {
+    text-align: right;
   }
   .cm-cite-results .detail {
     grid-row: 2;

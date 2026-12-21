@@ -87,6 +87,10 @@
     border-top: 1px solid var(--color-separator);
     background: var(--color-window);
   }
+  /* A card under a line of the open note (a citation) has a list of its own to show. */
+  .panel:has(:global(.cm-card)) {
+    max-height: 50vh;
+  }
   h2 {
     margin: 0 0 var(--sp-4);
     padding: 0 var(--sp-8);

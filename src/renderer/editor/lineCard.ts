@@ -85,6 +85,7 @@ export const CARD_ABOVE = 8
 const BELOW = 12
 /** The card reaches this much over the text at both sides, where there is room. */
 const BLEED = 12
+const HAIRLINE = 1
 const CLOSING_MS = 150
 
 interface Room {
@@ -177,7 +178,7 @@ export function lineCard(spec: LineCardSpec): Extension {
      * short sheet is the window's, whatever its lines do. There is no public way to ask for it, so
      * this sets the flag it sets itself; a press in the text under an open card is tested.
      */
-    private follow(): void {
+    private follow(grown = false): void {
       const until = performance.now() + CLOSING_MS + 50
       const tick = (): void => {
         if (this.gone) return
@@ -185,6 +186,8 @@ export function lineCard(spec: LineCardSpec): Extension {
         if (inner.viewState) inner.viewState.mustMeasureContent ||= true
         this.view.requestMeasure()
         if (performance.now() < until) requestAnimationFrame(tick)
+        // Around the editor of a note there was not the room to bring all of the card in sight before.
+        else if (grown) this.card?.card.dom.scrollIntoView({ block: 'nearest' })
       }
       tick()
     }
@@ -262,7 +265,8 @@ export function lineCard(spec: LineCardSpec): Extension {
       const content = view.contentDOM.getBoundingClientRect()
       const style = getComputedStyle(view.contentDOM)
       const padding = [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)] as const
-      const bleed = Math.min(BLEED, ...padding)
+      // Its hairline is drawn around it, and the editor of a note cuts off what reaches its edge.
+      const bleed = Math.min(BLEED, Math.min(...padding) - HAIRLINE)
       const strutBox = line.getBoundingClientRect()
       const lineHeight = parseFloat(getComputedStyle(line).lineHeight)
       const left = content.left + padding[0] - bleed
@@ -295,7 +299,7 @@ export function lineCard(spec: LineCardSpec): Extension {
       const height = `${Math.round(placed.height + CARD_ABOVE + BELOW)}px`
       if (room && view.dom.style.getPropertyValue('--card-room') !== height) {
         view.dom.style.setProperty('--card-room', height)
-        this.follow()
+        this.follow(placed.height > this.height)
       }
       card.dom.classList.add('placed')
       // All of it in sight, when it opens and when it grows.

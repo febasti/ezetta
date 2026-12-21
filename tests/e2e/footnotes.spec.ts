@@ -800,3 +800,67 @@ test('the citation editor opens from a note, by the tool and by a chip, and the 
     await app.close()
   }
 })
+
+test('the card of a citation is whole in a note, wherever and however the note is shown', async () => {
+  test.setTimeout(60_000)
+  await rm(sandbox.base, { recursive: true, force: true })
+  const works = Array.from(
+    { length: 9 },
+    (_, i) =>
+      `@article{smith201${i}, author = {Smith, John}, title = {Eine Studie ${i}}, journal = {Zeitschrift}, year = {201${i}}}`,
+  )
+  const words =
+    'Ein Satz im Text, der etwas länger ist als eine Zeile, damit die Note tiefer steht. '
+  const note = (n: number) => `Ein Satz.#footnote[Siehe @smith201${n}[S. 4] und mehr.]`
+  sandbox = await createSandbox({
+    [SHEET]: `${note(1)} ${words.repeat(9)}${note(2)} ${words.repeat(5)}${note(3)}\n`,
+    'library.bib': works.join('\n'),
+  })
+  const { app, page } = await open()
+  /** What of the card, with its hairline, lies outside of what shows it; and rows over each other. */
+  const cut = () =>
+    page.locator('.cm-cite-card').evaluate((card) => {
+      const box = card.getBoundingClientRect()
+      const out: string[] = []
+      for (let host = card.parentElement; host; host = host.parentElement) {
+        if (getComputedStyle(host).overflowX === 'visible') continue
+        const view = host.getBoundingClientRect()
+        if (box.left - 1 < view.left || box.right + 1 > view.right) out.push(`${host.className} x`)
+        if (box.top < view.top - 0.5 || box.bottom > view.bottom + 0.5)
+          out.push(`${host.className} y`)
+      }
+      if (box.top < 0 || box.bottom > innerHeight) out.push('window')
+      const rows = Array.from(card.querySelectorAll('.cm-cite-results .k-row'))
+      if (rows.some((row) => row.scrollHeight > row.clientHeight + 1)) out.push('row')
+      return out
+    })
+  try {
+    for (const mode of ['Karte beim Anklicken', 'Am Rand', 'Liste unter dem Text'] as const) {
+      await setMode(page, mode)
+      for (const index of [0, 1, 2]) {
+        await markers(page).nth(index).click()
+        const chip = page.locator('.cm-note-host .cm-content .cm-cite').first()
+        await chip.click()
+        await expect(page.locator('.cm-cite-card')).toBeVisible()
+        await expect.poll(cut, `${mode}, note ${index + 1}`).toEqual([])
+        await page.locator('.cm-cite-card .cm-cite-name').first().click()
+        await page.keyboard.type('smi')
+        await expect(page.locator('.cm-cite-results .k-row')).not.toHaveCount(0)
+        await expect.poll(cut, `${mode}, note ${index + 1}, searching`).toEqual([])
+        if (mode === 'Karte beim Anklicken') {
+          const box = (await page.locator('.cm-note-editor').boundingBox())!
+          expect(box.y).toBeGreaterThanOrEqual(0)
+          expect(box.y + box.height).toBeLessThanOrEqual(await page.evaluate(() => innerHeight))
+        }
+        await page.keyboard.press('Escape')
+        await page.keyboard.press('Escape')
+        await expect(page.locator('.cm-cite-card')).toHaveCount(0)
+        await page.keyboard.press('Escape')
+        await expect(page.locator('.cm-note-host')).toHaveCount(0)
+      }
+    }
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
