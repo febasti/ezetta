@@ -76,7 +76,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
   let running: Promise<void> | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   /** The files that could not be read in this run of the app. */
-  let failed = new Set<string>()
+  const failed = new Set<string>()
   let told = ''
 
   const status = (): ZoteroStatus => ({
@@ -147,7 +147,12 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       if (over()) return
     }
     tell()
-    if (state !== 'connected') return
+    if (state !== 'connected') {
+      // Zotero may have been closed while it was asked where the files are: they are looked for
+      // again when it is back.
+      failed.clear()
+      return
+    }
 
     let kept = 0
     await surveyFiles(copy, deps, {
@@ -195,7 +200,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     running = null
     clearTimeout(timer)
     reading = pages = null
-    failed = new Set()
+    failed.clear()
   }
 
   return {

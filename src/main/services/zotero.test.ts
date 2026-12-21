@@ -105,6 +105,19 @@ describe('the marks from Zotero', () => {
     expect(service.status()).toMatchObject({ state: 'connected', marks: 1 })
   })
 
+  it('get their pages later when Zotero was closed while they were looked for', async () => {
+    library.files.clear()
+    await service.switch(true)
+    await service.look()
+    expect(pageOf()).toEqual({ state: 'unknown', count: 3 })
+    library.mode = 'closed'
+    await service.look()
+    library.mode = 'open'
+    library.files.set('FILE0001', '/books/one.pdf')
+    await service.look()
+    expect(pageOf()).toMatchObject({ page: '187' })
+  })
+
   it('go with the switch, but not what the writer said of a page', async () => {
     await service.switch(true)
     await service.look()
