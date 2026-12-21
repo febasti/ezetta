@@ -1167,16 +1167,10 @@ export class ProjectHost {
   /**
    * A sheet could not be written: its folder may be gone. On Windows the watcher holds the
    * folder by a handle that moves with it and tells nothing of a rename, so the host looks
-   * itself, and reads the project again while it is gone: the window says that the folder
-   * cannot be reached, and the host waits for it to come back.
+   * itself.
    */
   folderMayBeGone(): void {
-    const open = this.open_
-    if (!open || open.closing || open.returnTimer) return
-    void isFolder(open.root).then((there) => {
-      if (!there && this.open_ === open && !open.closing && !open.returnTimer)
-        void this.onDiskChange(open.session, null)
-    })
+    if (this.open_) void this.awaitReturn(this.open_.session)
   }
 
   /**
@@ -1185,6 +1179,9 @@ export class ProjectHost {
    * folder that is gone tells nothing more, also not that the folder is there again. So while the
    * folder is gone, the host looks for it every two seconds; when it is back, it is watched anew
    * and read again, and the window is told, so the sheet that was open is saved again.
+   *
+   * Whoever finds the folder gone (a change on disk, an error of the watcher, a failed save) is
+   * the only one that does: the project is read again here, so that the window says it.
    */
   private async awaitReturn(session: ProjectSession): Promise<void> {
     const open = this.open_
@@ -1214,6 +1211,7 @@ export class ProjectHost {
       })()
     }, this.deps.returnCheckMs ?? 2000)
     open.returnTimer.unref()
+    await this.onDiskChange(session, null)
   }
 
   private async onDiskChange(session: ProjectSession, paths: string[] | null): Promise<void> {

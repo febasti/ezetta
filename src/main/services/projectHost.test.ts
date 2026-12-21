@@ -29,6 +29,7 @@ const fixture = resolve('tests/fixtures/sample-project')
 let base: string
 let projectDir: string
 let onChange: ((paths: string[]) => void) | null
+let onWatchError: ((error: unknown) => void) | undefined
 const events: ProjectChangedDto[] = []
 const trashed: string[] = []
 let pickedOpen: string | null
@@ -79,8 +80,9 @@ function makeHost(
     pickRestoreFolder: async () => pickedRestoreTo,
     emitChanged: (payload) => void events.push(payload),
     log: vi.fn(),
-    watch: (_root, cb) => {
+    watch: (_root, cb, watching) => {
       onChange = cb
+      onWatchError = watching?.onError
       liveWatchers += 1
       let closed = false
       return {
@@ -108,6 +110,7 @@ beforeEach(async () => {
   pickedBib = null
   trashed.length = 0
   onChange = null
+  onWatchError = undefined
   pickedOpen = projectDir
   pickedNew = join(base, 'Neues Projekt')
 })
@@ -125,6 +128,22 @@ describe('ProjectHost', () => {
     expect(snapshot?.title).toBe('Beispielprojekt')
     expect(snapshot?.totalSheets).toBe(1)
     expect(host.root).toBe(projectDir)
+  })
+
+  it('says that the folder is gone when the watcher fails first, and the failed save comes after', async () => {
+    const host = makeHost()
+    await host.openPath(projectDir)
+    const away = join(base, 'away')
+    await rename(projectDir, away)
+    // What Windows can do with the folder of a watcher: an error, and no word of any file.
+    onWatchError?.(Object.assign(new Error('EPERM: operation not permitted, watch')))
+    await new Promise((done) => setTimeout(done, 60))
+    host.folderMayBeGone()
+    const gone = (): boolean =>
+      events.at(-1)?.snapshot.warnings.some((w) => w.kind === 'manifest') ?? false
+    await vi.waitFor(() => expect(gone()).toBe(true))
+    await rename(away, projectDir)
+    await vi.waitFor(() => expect(gone()).toBe(false))
   })
 
   it('reads the project again and watches it anew when its folder was gone and is back', async () => {
