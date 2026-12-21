@@ -267,6 +267,73 @@ describe('before the export', () => {
   })
 })
 
+describe('a selection of the sheets, with Pandoc', () => {
+  const only = (path: string, titelei = false) => ({ selection: { sheets: [path], titelei } })
+
+  it('writes one sheet as Word, with the document’s numbers and its own works', async ({
+    skip,
+  }) => {
+    if (!pandoc) skip()
+    const { root, session, target } = await project()
+    const made = exporter(session, root, target)
+    const asked = { ...REQUEST, ...only('methoden/design.typ') }
+    expect(await made.run(asked)).toMatchObject({ ok: true, problems: [] })
+    const text = execFileSync(pandoc!.path, ['--to', 'plain', '--wrap=none', target], {
+      encoding: 'utf8',
+    })
+    expect(text).toMatch(/^2 Methoden/)
+    expect(text).toContain('Zurück zu Abschnitt\u00A01.')
+    expect(text).not.toMatch(/Meine Arbeit|Einleitung|Smith/)
+    // Before the export only that sheet is looked at.
+    const { problems } = await made.check({
+      format: 'docx',
+      numberHeadings: true,
+      language: 'de',
+      ...only('methoden/design.typ'),
+    })
+    expect(problems).toEqual([])
+  })
+
+  it('formats footnotes of a style as those of a document of its own', async ({ skip }) => {
+    if (!pandoc) skip()
+    const { root, target } = await project()
+    // Cited in full first in the sheet that is left out, and named here by that footnote.
+    await writeFile(
+      join(root, 'content/methoden/design.typ'),
+      '= Methoden\n\nWie dort @smith2020[S. 9].\n',
+    )
+    const toml = await readFile(join(root, 'project.toml'), 'utf8')
+    await writeFile(
+      join(root, 'project.toml'),
+      toml.replace(/citation_style = "[^"]*"/, 'citation_style = "chicago-notes"'),
+    )
+    const session = await open(root)
+    expect(session.exportProfile().citationStyle).toBe('chicago-notes')
+    await exporter(session, root, target).run({ ...REQUEST, ...only('methoden/design.typ') })
+    const text = execFileSync(pandoc!.path, ['--to', 'plain', '--wrap=none', target], {
+      encoding: 'utf8',
+    })
+    expect(text).toMatch(/\[1\] Anna Smith, Eine Studie \(2020\), 9/)
+  })
+
+  it('writes LaTeX that counts on, and an e-book without a page of its title', async ({ skip }) => {
+    if (!pandoc) skip()
+    const { root, session, target } = await project()
+    const made = exporter(session, root, target)
+    const more = only('methoden/design.typ')
+    expect(await made.run({ ...REQUEST, format: 'latex', ...more })).toMatchObject({ ok: true })
+    const tex = await readFile(target, 'utf8')
+    expect(tex).toMatch(/\\setcounter\{section\}\{1\}[\s\S]*\\section\{Methoden\}/)
+    expect(tex).not.toContain('\\maketitle')
+    expect(await made.run({ ...REQUEST, format: 'epub', ...more })).toMatchObject({ ok: true })
+    const names = execFileSync('unzip', ['-Z1', target], { encoding: 'utf8' })
+    expect(names).not.toContain('title_page')
+    expect(
+      execFileSync('unzip', ['-p', target, 'EPUB/content.opf'], { encoding: 'utf8' }),
+    ).toContain('>Meine Arbeit</dc:title>')
+  })
+})
+
 describe('with Pandoc', () => {
   it('saves its own file for the look, which the export then takes', async ({ skip }) => {
     if (!pandoc) skip()

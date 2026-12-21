@@ -4,6 +4,7 @@ import type { PandocFormat } from '@core/export/pandoc/program'
 import { styleFileOf } from '@core/export/styles'
 import type {
   exportInfoSchema,
+  exportSelectionSchema,
   pandocCheckSchema,
   pandocChoiceSchema,
   pandocInfoSchema,
@@ -19,6 +20,7 @@ export type PandocInfo = z.infer<typeof pandocInfoSchema>
 export type PandocResult = z.infer<typeof pandocResultSchema>
 export type PandocCheck = z.infer<typeof pandocCheckSchema>
 export type PandocChoice = z.infer<typeof pandocChoiceSchema>
+type Selection = z.infer<typeof exportSelectionSchema>
 type Warnings = z.infer<typeof exportInfoSchema>['warnings']
 
 /** A format until something is chosen for it: the text alone, with its headings numbered. */
@@ -42,6 +44,8 @@ class PandocStore {
   citation = $state.raw<PandocCheck['citation']>(null)
   /** What is open in the text for every export. */
   warnings = $state.raw<Warnings | null>(null)
+  /** Only these sheets are exported; null for the whole project. */
+  selection = $state<Selection | null>(null)
   /** The name of the project's citation style. */
   styleName = $state('')
 
@@ -66,12 +70,14 @@ class PandocStore {
     ]
   }
 
-  async show(): Promise<void> {
+  /** Opens the dialog, for the whole project or for some of its sheets (from the sidebar). */
+  async show(sheets?: readonly string[]): Promise<void> {
     if (!project.snapshot) return
     await editor.flush()
+    this.selection = sheets ? { sheets: [...sheets], titelei: false } : null
     const [info, exportInfo] = await Promise.all([
       call(window.api.pandoc.info({})),
-      call(window.api.export.info({})),
+      call(window.api.export.info(this.scope())),
     ])
     if (!info || !exportInfo) return
     this.info = info
@@ -91,6 +97,24 @@ class PandocStore {
     this.open = true
   }
 
+  /** What the main process is told of the selection: nothing for the whole project. */
+  private scope(): { selection?: Selection } {
+    return this.selection ? { selection: $state.snapshot(this.selection) as Selection } : {}
+  }
+
+  /** Whether a selection brings the Titelei along; null forgets it, for the whole project. */
+  async setScope(titelei: boolean | null): Promise<void> {
+    if (!this.selection || this.busy) return
+    if (titelei === null) this.selection = null
+    else this.selection = { ...this.selection, titelei }
+    this.result = null
+    const [exportInfo] = await Promise.all([
+      call(window.api.export.info(this.scope())),
+      this.check(),
+    ])
+    if (exportInfo && this.open) this.warnings = exportInfo.warnings
+  }
+
   close(): void {
     if (!this.busy) this.open = false
   }
@@ -104,6 +128,7 @@ class PandocStore {
         format: this.format,
         numberHeadings: this.choice.numberHeadings,
         language: i18n.locale,
+        ...this.scope(),
       }),
     )
     if (!answer || mine !== this.asked) return
@@ -193,7 +218,10 @@ class PandocStore {
     this.result = null
     try {
       await editor.flush()
-      const title = (project.snapshot?.title ?? 'Export').replace(/[\\/:*?"<>|]/g, '-')
+      const name = project.snapshot?.title ?? 'Export'
+      const title = (
+        this.selection ? i18n.t('export.selectionFile', { title: name }) : name
+      ).replace(/[\\/:*?"<>|]/g, '-')
       const { marks, comments, numberHeadings } = this.choice
       this.result = await call(
         window.api.pandoc.run({
@@ -201,6 +229,7 @@ class PandocStore {
           marks: marks ? 'show' : 'hide',
           comments: comments ? 'footnote' : 'remove',
           numberHeadings,
+          ...this.scope(),
           dialogTitle: i18n.t('pandoc.saveTitle'),
           filterName: i18n.t(`pandoc.filter.${this.format}`),
           fileName: `${title}.${PANDOC_TRAITS[this.format].extension}`,

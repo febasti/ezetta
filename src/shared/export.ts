@@ -377,6 +377,8 @@ export const pandocRequestSchema = z
     comments: z.enum(['remove', 'footnote']),
     /** Headings carry their number, and a reference names it. */
     numberHeadings: z.boolean(),
+    /** Only these sheets; absent: the whole project. */
+    selection: exportSelectionSchema.optional(),
     dialogTitle: z.string().max(200),
     filterName: z.string().max(100),
     fileName: z.string().max(200),

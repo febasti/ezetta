@@ -3096,15 +3096,17 @@
             <h3 id="export-selection">Only some sheets</h3>
             <p>
               Sometimes only a part should go out, such as one chapter for your supervisor. Choose
-              the sheets in the sidebar, then <span class="ui">Export sheet …</span> or
-              <span class="ui">Export selection …</span> in their context menu. The dialog then has
+              the sheets in the sidebar, then <span class="ui">Export sheet</span> or
+              <span class="ui">Export selection</span> in their context menu,
+              <span class="ui">As PDF …</span>. The dialog then has
               <span class="ui">Scope</span> with the chosen sheets. The export prints only those,
               with the numbers of the whole document: chapter 3 stays chapter 3, and the footnotes
               count on. A reference to a sheet that is not included prints as plain text. The title
               page and the lists are left out until you tick
               <span class="ui">Front matter and lists</span>;
               <span class="ui">Export the whole project</span> goes back. The selection is not
-              saved.
+              saved. The same menu exports the sheets
+              <a href="#pandoc">as Word and other formats</a>.
             </p>
 
             <h3 id="typst-templates">Typst templates</h3>
@@ -3200,6 +3202,19 @@
                 file holds the pictures, the literature and, for Markdown, the citation style.
               </li>
             </ul>
+
+            <h3 id="pandoc-selection">Only some sheets</h3>
+            <p>
+              A chapter for your supervisor to comment on: choose its sheets in the sidebar, then
+              <span class="ui">Export sheet</span> or <span class="ui">Export selection</span>,
+              <span class="ui">As Word, LaTeX, HTML …</span> in their context menu. The dialog names
+              the sheets under <span class="ui">Scope</span>. Headings, figures, tables and formulas
+              keep the numbers of the whole document, and a reference to a sheet that is not
+              included is plain text. Only the footnotes start at 1 in Word, HTML and EPUB, since
+              these programs count them. LaTeX counts on; Quarto counts a Markdown file from 1. The
+              title, the authors and the other front matter come along when you tick
+              <span class="ui">Front matter</span>.
+            </p>
 
             <h3 id="import">Importing a document</h3>
             <p>

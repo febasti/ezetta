@@ -117,6 +117,8 @@ export interface PandocTraits {
    * chapters of an e-book are files of their own).
    */
   footnotes: 'document' | 'chapter'
+  /** It has a title of its own even where it prints none: what a reading device lists it under. */
+  titled?: true
 }
 
 const PHOTOS = ['.png', '.jpg', '.jpeg', '.gif']
@@ -208,15 +210,19 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     captions: 'numbered',
     citations: 'formatted',
     footnotes: 'chapter',
+    titled: true,
   },
 }
+
+/** The style of biblatex that sets citations in footnotes. */
+export const NOTE_BIBLIO_STYLE = 'verbose'
 
 /**
  * The style of biblatex that is nearest to a citation style of the project (`CITATION_STYLES`):
  * biblatex has families, not the styles of journals, and the writer sets the exact one in the file.
  */
 export function biblatexStyle(id: string): string {
-  if (isNoteStyle(id)) return 'verbose'
+  if (isNoteStyle(id)) return NOTE_BIBLIO_STYLE
   if (['ieee', 'vancouver', 'nature'].includes(id)) return 'numeric'
   return id === 'mla' ? 'authortitle' : 'authoryear'
 }
@@ -267,6 +273,8 @@ export function pandocArgs(options: {
   numberHeadings?: boolean
   look?: string | null
   header?: string | null
+  /** An e-book begins with a page of its title (the default). */
+  titlePage?: boolean
 }): string[] {
   const traits = PANDOC_TRAITS[options.format]
   const cite = { formatted: [], biblatex: ['--biblatex'], keys: [] }[traits.citations]
@@ -278,6 +286,9 @@ export function pandocArgs(options: {
     ...traits.args,
     ...(options.citations ? cite : []),
     ...(traits.numbers === 'latex' && options.numberHeadings ? ['--number-sections'] : []),
+    ...(options.format === 'epub' && options.titlePage === false
+      ? ['--epub-title-page=false']
+      : []),
     '--resource-path',
     options.resourcePath,
     ...(traits.look && options.look ? [traits.look.option, options.look] : []),

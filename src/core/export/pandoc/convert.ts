@@ -124,6 +124,8 @@ export interface Shared {
   supplements: Supplements
   /** The numbered thing with a label, in any sheet of the export. */
   target: (label: string) => NumberedTarget | undefined
+  /** It is in a sheet that is not written: what refers to it says its number as text. */
+  away: (target: NumberedTarget) => boolean
   /** The work with a key; null when the works are not known (every citation is then left to Pandoc). */
   work: ((key: string) => BibEntry | undefined) | null
   formula: (source: string, display: boolean) => FormulaResult | null
@@ -1079,14 +1081,15 @@ export class SheetConverter {
       return [str(`[${ref.label}?]`)]
     }
     const own = ref.supplement?.trim()
+    const away = this.shared.away(target)
     // LaTeX writes the number, here and wherever it changes later; the word stays with it.
-    if (this.counted && target.number !== '') {
+    if (this.counted && target.number !== '' && !away) {
       const word = own ?? this.shared.supplements[target.kind]
       const number = latex(`\\${target.kind === 'eq' ? 'eqref' : 'ref'}{${ref.label}}`)
       return word === '' ? [number] : [str(`${word}\u00A0`), number]
     }
     // Quarto writes the word and the number for a key; a word of the writer's own stands before it.
-    if (target.number !== '' && this.keyed(target.kind, ref.label)) {
+    if (target.number !== '' && !away && this.keyed(target.kind, ref.label)) {
       const key: Citation = {
         citationId: ref.label,
         citationPrefix: own ? words(own) : [],
@@ -1108,7 +1111,7 @@ export class SheetConverter {
         : referenceText(target, this.shared.supplements)
     // The word and its number stay on one line.
     const inlines = target.number === '' ? words(text) : [str(text.replace(/ (?=\S+$)/, '\u00A0'))]
-    return [link(inlines, `#${ref.label}`)]
+    return away ? inlines : [link(inlines, `#${ref.label}`)]
   }
 
   /**

@@ -30,7 +30,7 @@ test('exports the sheets chosen in the sidebar, with the numbers of the whole do
     await openSheet(page, 'methoden/design.typ')
     // One sheet: its own menu offers it alone.
     await row(page, 'methoden/auswertung.typ').click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Blatt exportieren …' }).click()
+    await page.getByRole('menuitem', { name: 'Blatt exportieren › Als PDF …' }).click()
     await expect(dialog(page)).toBeVisible()
     await expect(dialog(page)).toContainText('1 ausgewähltes Blatt')
     // What is open is counted in that sheet only: the comment is in another.
@@ -67,7 +67,7 @@ test('exports the sheets chosen in the sidebar, with the numbers of the whole do
     // Several sheets chosen with Cmd (the right click chose the second one): the menu offers the selection.
     await row(page, 'methoden/design.typ').click({ modifiers: [MOD] })
     await row(page, 'methoden/auswertung.typ').click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Auswahl exportieren …' }).click()
+    await page.getByRole('menuitem', { name: 'Auswahl exportieren › Als PDF …' }).click()
     await expect(dialog(page)).toContainText('2 ausgewählte Blätter')
     await expect(dialog(page)).toContainText(/Kommentar\s*Design, Zeile 3/)
     // The project menu exports the whole project, whatever was chosen before.

@@ -10,6 +10,7 @@
   import Icon from '../../ui/Icon.svelte'
   import StatusDot from '../../ui/kit/StatusDot.svelte'
   import { exporting } from '../export/export.svelte'
+  import { pandoc } from '../pandoc/pandoc.svelte'
   import { project } from './project.svelte'
 
   interface Props {
@@ -64,7 +65,7 @@
     const onlySheets = nodes.every((n) => n?.kind === 'sheet')
     const allExcluded = nodes.every((n) => n !== null && n.kind !== 'missing' && !n.export)
     const anyScratch = nodes.some((n) => n?.kind === 'sheet' && !n.export)
-    // What of the chosen rows a PDF of its own can print: the writing sheets of the document.
+    // What of the chosen rows can be exported on its own: the writing sheets of the document.
     const printable = nodes.flatMap((n) => (n?.kind === 'sheet' && n.inExport ? [n.path] : []))
     return [
       ...(onlySheets && !anyScratch
@@ -88,7 +89,16 @@
         ? [
             {
               label: i18n.t(targets.length === 1 ? 'menu.exportSheet' : 'menu.exportSelection'),
-              onselect: () => void exporting.showSelection(printable),
+              submenu: [
+                {
+                  label: i18n.t('menu.export.pdf'),
+                  onselect: () => void exporting.showSelection(printable),
+                },
+                {
+                  label: i18n.t('menu.export.pandoc'),
+                  onselect: () => void pandoc.show(printable),
+                },
+              ],
             },
           ]
         : []),

@@ -27,6 +27,7 @@ import {
 import type { PandocFormat, PandocTraits } from '@core/export/pandoc/program'
 import { sampleCitation } from '@core/export/pandoc/sample'
 import type { SampleCitation } from '@core/export/pandoc/sample'
+import type { ExportSelection } from '@core/export/selection'
 import { previewProblem } from '@core/typst/math'
 import { supplementsFor } from '@core/typst/targets'
 import { IpcFailure } from '@shared/ipc'
@@ -190,6 +191,7 @@ const documentOf = (
   | 'numbers'
   | 'captions'
   | 'footnotes'
+  | 'titled'
 > => ({
   title: sources.title,
   language: sources.language,
@@ -203,6 +205,7 @@ const documentOf = (
   numbers: traits.numbers,
   captions: traits.captions,
   footnotes: traits.footnotes,
+  titled: traits.titled ?? false,
 })
 
 /**
@@ -241,12 +244,15 @@ export function createPandocExporter(deps: PandocExporterDeps): {
     format: PandocFormat
     numberHeadings: boolean
     language: string
+    selection?: ExportSelection | undefined
   }): Promise<PandocCheck>
   run(request: {
     format: PandocFormat
     marks: 'hide' | 'show'
     comments: 'remove' | 'footnote'
     numberHeadings: boolean
+    /** Only these sheets are written (`core/export/selection.ts`). */
+    selection?: ExportSelection | undefined
     dialogTitle: string
     filterName: string
     fileName: string
@@ -425,7 +431,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
       const root = deps.host.root
       if (!root) throw new IpcFailure('no_project', 'No project is open')
       const traits = PANDOC_TRAITS[request.format]
-      const sources = unwrap(await session.pandocSources())
+      const sources = unwrap(await session.pandocSources(undefined, request.selection))
       const input: PandocInput = {
         ...documentOf(sources, traits),
         marks: 'hide',
@@ -436,6 +442,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         bibliography: null,
         csl: null,
         numberHeadings: request.numberHeadings,
+        selection: request.selection,
       }
       const first = buildPandoc(input)
       // An image is a problem when it is not there or has a format nothing here can draw.
@@ -545,6 +552,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
                 oneList: profile.options[ONE_LIST_OPTION] === true,
               }
             : undefined,
+          request.selection,
         ),
       )
       const dir = await mkdtemp(join(tmpdir(), 'ezetta-pandoc-'))
@@ -578,6 +586,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
           csl,
           biblioStyle: biblatexStyle(profile.citationStyle),
           numberHeadings: request.numberHeadings,
+          selection: request.selection,
         }
         // Once to learn what the document holds, then again with the formulas and images made.
         const { needs } = buildPandoc(input)
@@ -618,6 +627,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
             resourcePath: [dir, root].join(delimiter),
             citations: bibliography !== null,
             numberHeadings: request.numberHeadings,
+            titlePage: request.selection?.titelei ?? true,
             look,
             header: header === null ? null : 'header.txt',
           }),

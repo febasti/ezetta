@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { pandocSupported, parsePandocVersion } from '../../src/core/export/pandoc/program'
-import { createSandbox, launch, openSheet } from './helpers'
+import { createSandbox, launch, MOD, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
 /** The Pandoc of this machine, where one the export takes is installed. */
@@ -241,6 +241,70 @@ test('a file for the look is saved from Pandoc’s own, taken, and given back', 
     await expect(dialog(page)).toContainText('Die Datei „Muster.docx“ für das Aussehen gibt es')
     await look.selectOption({ label: 'Standard' })
     await expect(look.locator('option:checked')).toHaveText('Standard')
+  } finally {
+    await app.close()
+  }
+})
+
+test('exports the sheets chosen in the sidebar', async () => {
+  const { app, page } = await launch(sandbox, {
+    env: {
+      ...(PANDOC ? { EZETTA_PANDOC: PANDOC } : {}),
+      EZETTA_TEST_PANDOC_EXPORT: target('html'),
+    },
+  })
+  const row = (path: string) => page.locator(`[role=option][data-path="${path}"]`)
+  const fromMenu = async (path: string, name: string) => {
+    await row(path).click({ button: 'right' })
+    await page
+      .getByRole('menuitem', { name: `${name} exportieren › Als Word, LaTeX, HTML …` })
+      .click()
+    await expect(dialog(page)).toBeVisible()
+  }
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await fromMenu('methoden/design.typ', 'Blatt')
+    await expect(dialog(page)).toContainText('1 ausgewähltes Blatt')
+    await expect(dialog(page)).toContainText('nur die Fußnoten beginnen bei 1')
+    // Only that sheet is looked at: the function is in another.
+    await expect(open(page)).toContainText('Kommentar')
+    await expect(open(page)).not.toContainText('Unbekannte Funktion')
+    await format(page, 'LaTeX')
+    await expect(dialog(page)).not.toContainText('nur die Fußnoten beginnen bei 1')
+    // Back to the whole project.
+    await dialog(page).getByRole('button', { name: 'Ganzes Projekt exportieren' }).click()
+    await expect(dialog(page)).not.toContainText('ausgewähltes Blatt')
+    await expect(open(page)).toContainText('Unbekannte Funktion „neu“')
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+
+    // Several sheets; the project menu exports everything again afterwards.
+    await row('methoden/auswertung.typ').click({ modifiers: [MOD] })
+    await fromMenu('methoden/auswertung.typ', 'Auswahl')
+    await expect(dialog(page)).toContainText('2 ausgewählte Blätter')
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+    await openDialog(page)
+    await expect(dialog(page)).not.toContainText('ausgewählte Blätter')
+    await dialog(page).getByRole('button', { name: 'Schließen' }).click()
+
+    if (!PANDOC) return
+    await row('methoden/auswertung.typ').click()
+    await fromMenu('methoden/auswertung.typ', 'Blatt')
+    await format(page, 'HTML')
+    await dialog(page).getByRole('button', { name: 'Als HTML exportieren …' }).click()
+    await expect(dialog(page).getByText('Gespeichert')).toBeVisible()
+    const html = await readFile(target('html'), 'utf8')
+    // Its number is the document's, the other sheet is named as text, and no title stands above.
+    expect(html).toMatch(/<h1[^>]*>3 Auswertung<\/h1>/)
+    expect(html).toContain('Siehe Abschnitt\u00A02 und')
+    expect(html).not.toContain('Design</h1>')
+    expect(html).toContain('<title>Dissertation</title>')
+    expect(html).not.toContain('<h1 class="title">')
+    // With the Titelei the title is there.
+    await dialog(page).getByRole('checkbox', { name: 'Titelei' }).check()
+    await dialog(page).getByRole('button', { name: 'Als HTML exportieren …' }).click()
+    await expect
+      .poll(() => readFile(target('html'), 'utf8'))
+      .toContain('<h1 class="title">Dissertation</h1>')
   } finally {
     await app.close()
   }

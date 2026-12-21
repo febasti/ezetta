@@ -736,6 +736,7 @@ export const ipc = {
         .object({
           format: pandocFormatSchema,
           numberHeadings: z.boolean(),
+          selection: exportSelectionSchema.optional(),
           /** The language of the sample. */
           language: z.enum(['de', 'en']),
         })

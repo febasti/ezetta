@@ -29,6 +29,19 @@
   const format = $derived(pandoc.format)
   const choice = $derived(pandoc.choice)
   const traits = $derived(PANDOC_TRAITS[format])
+  const selection = $derived(pandoc.selection)
+  /** The chosen sheets named in the dialog; the rest are counted. */
+  const NAMED = 4
+  const names = $derived(
+    selection === null
+      ? ''
+      : [
+          ...selection.sheets.slice(0, NAMED).map((path) => project.sheetLabel(path)),
+          ...(selection.sheets.length > NAMED
+            ? [i18n.t('export.scope.more', { count: selection.sheets.length - NAMED })]
+            : []),
+        ].join(', '),
+  )
   const result = $derived(pandoc.busy ? null : pandoc.result)
   const failed = $derived(
     result !== null && !result.ok && result.reason !== 'cancelled' ? result : null,
@@ -126,6 +139,34 @@
           {#if pandoc.look !== null}{i18n.t('pandoc.look.own')}{/if}
         </p>
         <Form>
+          <!-- A selection of sheets: which, whether the Titelei comes along, and the way back to all. -->
+          {#if selection}
+            <FormRow label={i18n.t('export.scope')}>
+              <div class="scope">
+                <div class="which">
+                  <p>
+                    {i18n.t('export.scope.count', { count: selection.sheets.length })}:
+                    <span class="named">{names}</span>
+                  </p>
+                  <Button
+                    size="sm"
+                    disabled={pandoc.busy}
+                    onclick={() => void pandoc.setScope(null)}
+                  >
+                    {i18n.t('export.scope.whole')}
+                  </Button>
+                </div>
+                <Checkbox
+                  checked={selection.titelei}
+                  disabled={pandoc.busy}
+                  onchange={(on) => void pandoc.setScope(on)}
+                >
+                  {i18n.t('titelei.title')}
+                </Checkbox>
+                <p class="quiet">{i18n.t(`pandoc.scope.numbers.${traits.numbers}`)}</p>
+              </div>
+            </FormRow>
+          {/if}
           {#if traits.look}
             <FormRow label={i18n.t('pandoc.look')} for="pandoc-look">
               <div class="look">
@@ -297,6 +338,26 @@
     color: var(--color-label-secondary);
     font: var(--type-body);
     text-wrap: pretty;
+  }
+  .scope {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-8);
+    padding: var(--sp-4) 0;
+    font: var(--type-body);
+  }
+  .which {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-16);
+  }
+  .scope p {
+    margin: 0;
+  }
+  .named,
+  .quiet {
+    color: var(--color-label-secondary);
   }
   /* The controls end on one line. */
   .control {

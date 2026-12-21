@@ -9,6 +9,7 @@ import { ONE_LIST_OPTION, SHORT_FORMS_OPTION } from '../cite/marks'
 import type { CiteWith, DocumentCitations } from '../cite/marks'
 import { collectCitations } from '../cite/collect'
 import { citeDocument } from '../cite/document'
+import { isNoteStyle } from '../cite/format'
 import { passageText } from '../cite/passage'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
@@ -1544,12 +1545,20 @@ export class ProjectSession {
   /**
    * What an export through Pandoc is made from: the sheets in export order, the Titelei, the works
    * of the bibliography and a clean copy of it. With `citeproc` (a citation style and CSL's
-   * language files) the citations are formatted as an export to PDF has them. Nothing is written.
+   * language files) the citations are formatted as an export to PDF has them. With a selection the
+   * sheets are still all of them, for their numbers; the works are those of the chosen ones, and
+   * the citations keep the numbers and letters of the whole document. Only where the style sets
+   * them in footnotes are they those of a document of its own: the output counts its footnotes
+   * from one, so a citation could not name one of the sheets left out. Nothing is written.
    */
-  async pandocSources(citeproc?: CiteWith): Promise<Outcome<PandocSources>> {
+  async pandocSources(
+    citeproc?: CiteWith,
+    selection?: ExportSelection,
+  ): Promise<Outcome<PandocSources>> {
     return this.serial(async () => {
       try {
-        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts()
+        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts(selection)
+        const cites = citeproc && selection && isNoteStyle(citeproc.style) ? checked : all
         return ok({
           title: this.manifest.project.title,
           language: this.manifest.project.language,
@@ -1557,7 +1566,7 @@ export class ProjectSession {
           titelei: { ...this.manifest.titelei, parts },
           works: new Map(this.bibliography.library.entries.map((entry) => [entry.key, entry])),
           bibliography: await this.bibliographyCopy(known, citedKeys),
-          cited: citeproc ? await this.citedBy(citeproc, all, checked, sheets, known) : null,
+          cited: citeproc ? await this.citedBy(citeproc, cites, checked, sheets, known) : null,
           blockQuoteMarks: this.manifest.quotes.blockMarks,
           quoteStyle: this.manifest.quotes.style,
         })

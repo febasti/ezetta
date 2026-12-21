@@ -137,7 +137,7 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     /(Liste der Sprachen|list of languages)[\s\S]*```python\n/,
   ],
   ['two sheets side by side, with the shortcut', /Cmd\+4 /],
-  ['the export of a selection of sheets', /„Auswahl exportieren …“|"Export selection …"/],
+  ['the export of a selection of sheets', /„Auswahl exportieren“|"Export selection"/],
   [
     'the export in other formats, with Pandoc',
     /„Als Word, LaTeX, HTML … exportieren“[\s\S]*LaTeX|"Export as Word, LaTeX, HTML …"[\s\S]*LaTeX/,

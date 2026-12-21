@@ -10,11 +10,14 @@ import type { TiteleiInput } from '../build'
 import { SHORT_FORMS_OPTION } from '../../cite/marks'
 import { defaultWord } from '../elements'
 import { DEFAULT_HEADING_NUMBERING } from '../numbering'
+import type { ExportSelection } from '../selection'
 import { PANDOC_API_VERSION, attr, div, styledAs, words } from './ast'
 import type { Block, Inline, MetaValue, PandocDocument, Styles } from './ast'
 import { noteNumbers, numberNotes, shortFormsBlock, worksBlock } from './cited'
 import { SheetConverter } from './convert'
 import type { FormulaResult, PandocProblem, Shared } from './convert'
+import { NOTE_BIBLIO_STYLE } from './program'
+import { countNotes, latexCounters } from './skipped'
 
 /**
  * The project as one document in Pandoc's format: the title page fields as its metadata, the
@@ -67,6 +70,13 @@ export interface PandocInput {
   quoteStyle: QuoteStyle
   /** Headings carry their number ("2.1 Methode"), and a reference names it. */
   numberHeadings: boolean
+  /**
+   * Only these sheets are written, with the numbers the whole document (`sheets`, still all of it)
+   * gives them; without `titelei` neither its texts nor the title.
+   */
+  selection?: ExportSelection | undefined
+  /** The output has a title of its own even where it prints none (an e-book). */
+  titled?: boolean
 }
 
 /** What was made of the formulas and images, by `formulaKey` and by the path as written. */
@@ -108,6 +118,9 @@ const inlines = (c: Inline[]): MetaValue => ({ t: 'MetaInlines', c })
  */
 export function buildPandoc(input: PandocInput, resolved: Resolved = {}): PandocBuilt {
   const german = input.language.toLowerCase().startsWith('de')
+  const chosen = input.selection ? new Set(input.selection.sheets) : null
+  /** The title page's fields and the Titelei's texts are written. */
+  const withTitelei = input.selection?.titelei ?? true
   const numbering = input.numberHeadings
     ? DEFAULT_HEADING_NUMBERING
     : { ...DEFAULT_HEADING_NUMBERING, depth: 0 }
@@ -148,6 +161,7 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     blockQuoteMarks: input.blockQuoteMarks,
     supplements: supplementsFor(input.language),
     target: (label) => byLabel.get(label),
+    away: (target) => chosen !== null && !chosen.has(target.path),
     work: input.works ? (key) => input.works!.get(key) : null,
     formula: (source, display) => {
       const key = formulaKey(source, display)
@@ -164,8 +178,8 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
     cited: new Set(),
     counter: { comments: 0 },
   }
-  const convert = (path: string, text: string): Block[] =>
-    new SheetConverter(shared, text, bySheet.get(path) ?? new Map(), {
+  const convert = (path: string, text: string, into: Shared = shared): Block[] =>
+    new SheetConverter(into, text, bySheet.get(path) ?? new Map(), {
       sheet: path,
       source: text,
       base: 0,
@@ -175,7 +189,7 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
   // is part of the document's metadata, where every format has a place for it.
   const front: Block[] = []
   let abstract: Block[] | null = null
-  for (const slot of TITELEI_SLOTS) {
+  for (const slot of withTitelei ? TITELEI_SLOTS : []) {
     const part = input.titelei.parts.find((p) => p.slot === slot)
     if (!part || part.text.trim() === '') continue
     const blocks = convert(slotPath(slot), part.text)
@@ -190,7 +204,39 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
         ...blocks,
       )
   }
-  const body = input.sheets.flatMap((sheet) => convert(sheet.path, sheet.text))
+  const body: Block[] = []
+  // LaTeX counts for itself: it is told what the sheets left out would have counted.
+  const counters =
+    chosen !== null && input.numbers === 'latex' ? latexCounters(input.numberHeadings) : null
+  for (const sheet of input.sheets) {
+    const targets = counters ? [...(bySheet.get(sheet.path)?.values() ?? [])] : []
+    if (!chosen || chosen.has(sheet.path)) {
+      body.push(
+        ...(counters?.printed({ targets, notes: 0 }) ?? []),
+        ...convert(sheet.path, sheet.text),
+      )
+      continue
+    }
+    if (!counters) continue
+    // Its footnotes are those it would have had; nothing else of it is kept.
+    const aside: Shared = {
+      ...shared,
+      problems: [],
+      nocite: new Set(),
+      cited: new Set(),
+      notes: noteNumbers(),
+      counter: { comments: 0 },
+      formula: () => ({ tex: '' }),
+      image: (path) => path,
+    }
+    counters.leftOut({
+      targets,
+      notes: countNotes(
+        convert(sheet.path, sheet.text, aside),
+        input.citations === 'biblatex' && input.biblioStyle === NOTE_BIBLIO_STYLE,
+      ),
+    })
+  }
 
   const back: Block[] = []
   const works = shared.formatted?.formatted.works ?? null
@@ -237,18 +283,19 @@ export function buildPandoc(input: PandocInput, resolved: Resolved = {}): Pandoc
   )
 
   const authors = input.titelei.authors.filter((author) => author.name.trim() !== '')
-  const meta: Record<string, MetaValue> = {
-    title: inlines(words(input.title)),
-    lang: { t: 'MetaString', c: input.language },
-  }
+  const meta: Record<string, MetaValue> = { lang: { t: 'MetaString', c: input.language } }
+  if (withTitelei || input.titled) meta['title'] = inlines(words(input.title))
+  // The name of the page in the browser, which stands in no text.
+  else meta['pagetitle'] = { t: 'MetaString', c: input.title }
   // Quarto numbers the headings when the file's head says so, and only then names one by its number.
   if (input.numbers === 'quarto' && input.numberHeadings)
     meta['number-sections'] = { t: 'MetaBool', c: true }
-  if (input.titelei.subtitle.trim() !== '')
+  if (withTitelei && input.titelei.subtitle.trim() !== '')
     meta['subtitle'] = inlines(words(input.titelei.subtitle))
-  if (authors.length > 0)
+  if (withTitelei && authors.length > 0)
     meta['author'] = { t: 'MetaList', c: authors.map((author) => inlines(words(author.name))) }
-  if (input.titelei.date !== '') meta['date'] = inlines(words(dayText(input.titelei.date, german)))
+  if (withTitelei && input.titelei.date !== '')
+    meta['date'] = inlines(words(dayText(input.titelei.date, german)))
   if (abstract) meta['abstract'] = { t: 'MetaBlocks', c: abstract }
   if (listed) {
     meta['bibliography'] = { t: 'MetaString', c: input.bibliography! }

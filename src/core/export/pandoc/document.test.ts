@@ -727,3 +727,132 @@ describe('the document', () => {
     expect(plain.t === 'Para' && textOf(plain.c)).toBe('Für alle.')
   })
 })
+
+describe('a selection of the sheets', () => {
+  const SHEETS = [
+    {
+      path: 'a.typ',
+      text: [
+        '= Anfang <sec-anfang>',
+        '',
+        '== Fragen',
+        '',
+        'Text#footnote[Eine.] mit @kant1784 /* offen */.',
+        '',
+        '#figure(image("a.png"), caption: [Eins]) <fig-eins>',
+        '',
+        '$ x $ <eq-x>',
+      ].join('\n'),
+    },
+    {
+      path: 'b.typ',
+      text: [
+        '= Mitte <sec-mitte>',
+        '',
+        'Siehe @sec-anfang, @fig-eins, @eq-x[Formel] und @fig-zwei.#footnote[Zwei.]',
+        '',
+        '#figure(image("b.png"), caption: [Zwei]) <fig-zwei>',
+      ].join('\n'),
+    },
+    { path: 'c.typ', text: '== Mehr\n\n#neu[Etwas] mit @eco1977.' },
+    { path: 'd.typ', text: '== Ende\n\nSiehe @sec-mitte.' },
+  ]
+  const titelei = {
+    ...EMPTY_TITELEI,
+    subtitle: 'Untertitel',
+    parts: [{ slot: 'preface' as const, text: 'Ein Vorwort.' }],
+  }
+  const of = (sheets: string[], more: Partial<PandocInput> = {}) =>
+    buildPandoc({
+      ...input('', more),
+      sheets: SHEETS,
+      titelei,
+      selection: { sheets, titelei: false },
+      ...more,
+    })
+  const text = (nodes: unknown): string =>
+    find(nodes, 'Str')
+      .map((one) => one.c)
+      .join(' ')
+  const raw = (made: Block[]): string[] =>
+    made.flatMap((block) => (block.t === 'RawBlock' ? [block.c[1]] : []))
+
+  it('writes only the chosen sheets, with the numbers of the whole document', () => {
+    const { document, problems, needs } = of(['b.typ'])
+    const headers = document.blocks.filter((block) => block.t === 'Header')
+    expect(headers.map((block) => text(block))).toEqual(['2 Mitte'])
+    expect(text(document.blocks)).toContain('Abbildung\u00A02:')
+    // What refers to a sheet that is left out is text; what stays leads on.
+    expect(text(document.blocks)).toContain('Abschnitt\u00A01')
+    expect(text(document.blocks)).toContain('Formel\u00A0(1)')
+    expect(find(document.blocks, 'Link').map((one) => one.c[2][0])).toEqual(['#fig-zwei'])
+    // Nothing of the others is asked for, or said.
+    expect(needs.images).toEqual(['b.png'])
+    expect(needs.formulas).toEqual([])
+    expect(problems).toEqual([])
+  })
+
+  it('leaves the Titelei out until it is asked for', () => {
+    const { document } = of(['b.typ'])
+    expect(document.meta).not.toHaveProperty('title')
+    expect(document.meta).not.toHaveProperty('subtitle')
+    expect(document.meta['pagetitle']).toEqual({ t: 'MetaString', c: 'Meine Arbeit' })
+    expect(text(document.blocks)).not.toContain('Vorwort')
+    // An e-book has its title all the same: a reading device lists it under that.
+    expect(of(['b.typ'], { titled: true }).document.meta).toHaveProperty('title')
+    const all = of(['b.typ'], { selection: { sheets: ['b.typ'], titelei: true } }).document
+    expect(all.meta).toHaveProperty('subtitle')
+    expect(text(all.blocks)).toContain('Vorwort')
+  })
+
+  it('moves the counters of LaTeX on by what is left out', () => {
+    const latex: Partial<PandocInput> = {
+      styles: 'class',
+      numbers: 'latex',
+      captions: 'plain',
+      citations: 'biblatex',
+    }
+    const made = of(['b.typ', 'd.typ'], { ...latex, comments: 'note' }).document.blocks
+    // The footnote and the comment of the first sheet; `== Mehr` before the last one.
+    expect(raw(made)).toEqual([
+      [
+        '\\setcounter{section}{1}',
+        '\\setcounter{subsection}{1}',
+        '\\setcounter{subsubsection}{0}',
+        '\\setcounter{paragraph}{0}',
+        '\\setcounter{subparagraph}{0}',
+        '\\addtocounter{figure}{1}',
+        '\\addtocounter{equation}{1}',
+        '\\addtocounter{footnote}{2}',
+      ].join('\n'),
+      [
+        '\\setcounter{section}{2}',
+        '\\setcounter{subsection}{1}',
+        '\\setcounter{subsubsection}{0}',
+        '\\setcounter{paragraph}{0}',
+        '\\setcounter{subparagraph}{0}',
+      ].join('\n'),
+    ])
+    // Its own numbers are LaTeX's, those of the others text.
+    expect(find(made, 'RawInline').map((one) => one.c[1])).toEqual([
+      '\\ref{fig-zwei}',
+      '\\ref{sec-mitte}',
+    ])
+    expect(text(made)).toContain('Abschnitt\u00A01')
+    // A style of footnotes makes one of the citation too.
+    const notes = of(['b.typ'], { ...latex, biblioStyle: 'verbose' }).document.blocks
+    expect(raw(notes)[0]).toContain('\\addtocounter{footnote}{2}')
+    // Without numbers the headings are not counted; and a whole document needs none of it.
+    expect(
+      raw(of(['b.typ'], { ...latex, numberHeadings: false }).document.blocks)[0],
+    ).not.toContain('section')
+    expect(raw(of([], { ...latex, selection: undefined }).document.blocks)).toEqual([])
+  })
+
+  it('writes a reference to a left-out sheet in Markdown as text, not as a key', () => {
+    const made = of(['b.typ'], { numbers: 'quarto', captions: 'plain' }).document.blocks
+    const keys = find(made, 'Cite').flatMap((one) => one.c[0].map((key) => key.citationId))
+    expect(keys).toEqual(['fig-zwei'])
+    expect(text(made)).toContain('Abschnitt\u00A01')
+  })
+})
