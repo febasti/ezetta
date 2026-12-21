@@ -42,6 +42,7 @@
   --color-field: #ffffff;
   --color-field-border: #d2cec4;
   --selection-strength: 16%; /* how much accent is in the selection's ground */
+  --flag-strength: 52%; /* how much of a mark's own colour (from Zotero) is in the ground of its page */
   --color-danger: #c9473b;
   --color-warning: #936510;
   --color-success: #3f9a56;
@@ -85,6 +86,7 @@
   --color-field: #2a2a28;
   --color-field-border: #4a4a46;
   --selection-strength: 28%;
+  --flag-strength: 34%;
   --color-danger: #ee7d72;
   --color-warning: #e0a840;
   --color-success: #72b583;
@@ -127,6 +129,7 @@
   --color-field: #fffbf2;
   --color-field-border: #cfc1a3;
   --selection-strength: 18%;
+  --flag-strength: 48%;
   --color-danger: #b04a38;
   --color-warning: #8f620f;
   --color-success: #55803f;

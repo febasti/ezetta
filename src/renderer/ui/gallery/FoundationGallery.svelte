@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BookEdge from '../kit/BookEdge.svelte'
   import Button from '../kit/Button.svelte'
   import Callout from '../kit/Callout.svelte'
   import Checkbox from '../kit/Checkbox.svelte'
@@ -246,6 +247,24 @@
     </div>
   </div>
 
+  <h2>The edge of a book</h2>
+  <!-- The colours are Zotero's own: they come with the marks and are none of the app's. -->
+  <div class="edges">
+    <BookEdge
+      ends={{ first: 185, last: 206 }}
+      flags={[
+        { place: 1, color: '#ffd400', sunk: true, chosen: false, title: 'Used' },
+        { place: 5, color: '#ffd400', sunk: false, chosen: false, title: 'Open' },
+        { place: 8, color: '#5fb236', sunk: false, chosen: true, title: 'Chosen' },
+        { place: 14, color: '#ff6666', sunk: false, chosen: false, title: 'Open' },
+        { place: 20, color: '#2ea8e5', sunk: true, chosen: true, title: 'Used and chosen' },
+      ]}
+    />
+    <BookEdge
+      flags={[{ place: 11, color: '#a28ae5', sunk: false, chosen: false, title: 'Open' }]}
+    />
+  </div>
+
   <h2>Composed of nothing else</h2>
   <div class="screens">
     <!-- A sidebar: rows of one anatomy, a section heading, counts as accessories. -->
@@ -433,6 +452,12 @@
 </section>
 
 <style>
+  .edges {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-16);
+    width: 256px;
+  }
   .page {
     padding: var(--sp-16) var(--sp-32);
   }
