@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { libraryMark } from '../testing/fakeMarks'
-import { endsOf, flagsOf, nextOf, stripesOf } from './edge'
+import { colorOf, endsOf, flagsOf, nextOf } from './edge'
 
 const at = (key: string, page: number, more = {}) => libraryMark(key, 'Worte', page, more)
 const edge = (marks: ReturnType<typeof at>[], used: string[] = []) =>
@@ -18,15 +18,15 @@ it('puts a flag where a mark is, and one for all that come to stand there', () =
   expect(edge([at('A', 400)]).map((flag) => flag.place)).toEqual([9])
 })
 
-it('is striped in the colours of what is still open', () => {
+it('has the colour most of what is still open has', () => {
   const marks = [
     at('A', 51, { color: '#111111' }),
     at('B', 52, { color: '#222222' }),
     at('C', 53, { color: '#222222' }),
   ]
-  expect(stripesOf(edge(marks)[0]!)).toEqual(['#111111', '#222222'])
-  expect(stripesOf(edge(marks, ['A'])[0]!)).toEqual(['#222222'])
-  expect(stripesOf(edge(marks, ['A', 'B', 'C'])[0]!)).toEqual(['#111111', '#222222'])
+  expect(colorOf(edge(marks)[0]!)).toBe('#222222')
+  expect(colorOf(edge(marks, ['B', 'C'])[0]!)).toBe('#111111')
+  expect(colorOf(edge(marks, ['A', 'B', 'C'])[0]!)).toBe('#222222')
 })
 
 it('leads from one mark of a flag to the next, the open ones first', () => {

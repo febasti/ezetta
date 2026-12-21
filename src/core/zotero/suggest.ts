@@ -49,8 +49,13 @@ export function stem(word: string): string | null {
 const BEGINNING = 7
 const shortened = (value: string): string => value.slice(0, BEGINNING)
 
-/** A paragraph has to share this much with a mark: two words that are not everywhere. */
+/**
+ * A paragraph has to share this much with a mark: two words, and what is shared has to be as rare
+ * as two words that stand in only so many marks each. In a library of thousands of marks "heute"
+ * and "sagt" are no reason to offer one.
+ */
 const LEAST = 2
+const RARE = 4
 
 export function suggestIndex(works: readonly MarkedWork[]): SuggestIndex {
   const marks = works.flatMap((work) => work.marks)
@@ -76,6 +81,7 @@ export function suggestIndex(works: readonly MarkedWork[]): SuggestIndex {
         const value = stem(word)
         if (value !== null) asked.add(shortened(value))
       }
+      const enough = LEAST * Math.log(1 + marks.length / RARE)
       const scores = new Map<number, { score: number; shared: number }>()
       for (const value of asked) {
         const found = byStem.get(value)
@@ -91,7 +97,8 @@ export function suggestIndex(works: readonly MarkedWork[]): SuggestIndex {
       }
       return [...scores]
         .filter(
-          ([i, { shared }]) => shared >= Math.min(LEAST, lengths[i]!) && !except.has(marks[i]!.key),
+          ([i, { shared, score }]) =>
+            score >= enough && shared >= LEAST && !except.has(marks[i]!.key),
         )
         .map(([i, { score }]) => ({
           i,

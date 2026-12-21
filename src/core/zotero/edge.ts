@@ -3,8 +3,7 @@ import type { LibraryMark } from './library'
 /**
  * The edge of a book with a flag at each page that is marked. A page of a book with two hundred
  * marks has no room for two hundred flags, so the edge has places of a fixed width, and marks that
- * come to stand in one place share a flag: striped in their colours, and pressed it leads from one
- * to the next.
+ * come to stand in one place share a flag: pressed it leads from one to the next.
  */
 export interface Flag {
   /** Its place on the edge, from 0. */
@@ -31,13 +30,13 @@ export function flagsOf(
   return [...flags.values()].sort((a, b) => a.place - b.place)
 }
 
-/** The stripes of a flag: its colours, those that are still open first, each once, at most so many. */
-export function stripesOf(flag: Flag, most = 3): string[] {
+/** The colour of a flag: the one most of its marks have, of those that are still open if any is. */
+export function colorOf(flag: Flag): string {
   const open = flag.marks.filter((mark) => !mark.used)
-  return [...new Set((open.length > 0 ? open : flag.marks).map((mark) => mark.color))].slice(
-    0,
-    most,
-  )
+  const counts = new Map<string, number>()
+  for (const { color } of open.length > 0 ? open : flag.marks)
+    counts.set(color, (counts.get(color) ?? 0) + 1)
+  return [...counts].reduce((most, next) => (next[1] > most[1] ? next : most))[0]
 }
 
 /** The mark a press on a flag leads to: the next after the one that is chosen, the open ones first. */

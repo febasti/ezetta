@@ -32,6 +32,16 @@ describe('the marks that fit a paragraph', () => {
     expect(keys('')).toEqual([])
   })
 
+  it('are none for words that many marks have, in a library of many', () => {
+    const many = Array.from({ length: 400 }, (_, i) =>
+      libraryMark(`VIELE${i}`, `Heute sagt jemand etwas über Sache${i} und Ding${i}.`),
+    )
+    const large = suggestIndex([markedWork('viele', many)])
+    const ask = (paragraph: string) => large.suggest(paragraph, { most: 3, except: new Set() })
+    expect(ask('Heute sagt das jemand.')).toEqual([])
+    expect(ask('Heute geht es um Sache7 und Ding7.')[0]?.key).toBe('VIELE7')
+  })
+
   it('leave out those that are used', () => {
     expect(keys('Die Fahrpläne der Eisenbahnen.', ['NOTIZ001'])).toEqual(['PLAN0001'])
   })

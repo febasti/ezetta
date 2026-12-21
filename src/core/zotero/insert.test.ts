@@ -25,7 +25,7 @@ describe('putting a mark into the text', () => {
     expect(put('Er sagt (|)', { kind: 'cite' })).toBe('Er sagt (@muster2001[S. 12]|)')
     expect(put('Er sagt |', { place: null })).toBe('Er sagt "Ein Satz." @muster2001|')
     // Text right behind the citation is not joined to its key.
-    expect(put('|und', { kind: 'cite', place: null })).toBe('#cite(<muster2001>)|und')
+    expect(put('|und', { kind: 'cite', place: null })).toBe('@muster2001| und')
   })
 
   it('escapes what would be markup, and writes the marks inside as single ones', () => {

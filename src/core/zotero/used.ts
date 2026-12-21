@@ -77,17 +77,28 @@ export function markFinder(works: readonly MarkedWork[]): MarkFinder {
       }
       if (cited.size === 0) return { words: [], pages: [] }
       const words = foldedWords(sheet)
+      // The runs of the sheet, made once for each length: a mark is asked for in them, and not the
+      // whole sheet gone through for each work.
+      const sheetRuns = new Map<number, Set<string>>()
+      const sheetHas = (run: string): boolean => {
+        const length = run.split(' ').length
+        let all = sheetRuns.get(length)
+        if (!all) {
+          all = new Set()
+          for (let at = 0; at + length <= words.length; at += 1)
+            all.add(words.slice(at, at + length).join(' '))
+          sheetRuns.set(length, all)
+        }
+        return all.has(run)
+      }
       const byWords = new Set<string>()
       const byPages = new Set<string>()
       for (const [key, places] of cited) {
         const { marks } = byKey.get(key)!
         let known = runs.get(key)
         if (!known) runs.set(key, (known = runsOf(marks)))
-        const lengths = new Set([...known.keys()].map((run) => run.split(' ').length))
-        for (const length of lengths)
-          for (let i = 0; i + length <= words.length; i += 1)
-            for (const mark of known.get(words.slice(i, i + length).join(' ')) ?? [])
-              byWords.add(mark)
+        for (const [run, keys] of known)
+          if (sheetHas(run)) for (const mark of keys) byWords.add(mark)
         for (const mark of marks) {
           const on = pagesOfMark(mark)
           if (on && places.some(([from, to]) => on[0] <= to && on[1] >= from)) byPages.add(mark.key)

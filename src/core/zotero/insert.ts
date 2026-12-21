@@ -64,11 +64,6 @@ export function insertMark(
   if (insideOpaque(tree, to) || !isCitableKey(mark.work)) return noChange(input)
   const cite = (following: string): string =>
     citationSource({ key: mark.work, supplement: mark.place, following })
-  const at = (from: number, insert: string): EditResult => ({
-    changes: [{ from, to: from, insert }],
-    anchor: from + insert.length,
-    head: from + insert.length,
-  })
 
   const words = mark.words.trim()
   if (mark.kind === 'block' && !mark.inline && words !== '') {
@@ -95,5 +90,13 @@ export function insertMark(
     mark.kind === 'cite' || words === ''
       ? ''
       : `"${escapeMarkup(insideMarks(words.replace(/\s+/g, ' ')), false)}" `
-  return at(to, `${space}${quoted}${cite(doc.slice(to))}`)
+  // In front of a word the citation has a space behind it, and the caret stands before that.
+  const behind = /^[\p{L}\p{N}]/u.test(doc.slice(to, to + 2)) ? ' ' : ''
+  const written = `${space}${quoted}${cite(behind + doc.slice(to))}`
+  const caret = to + written.length
+  return {
+    changes: [{ from: to, to, insert: written + behind }],
+    anchor: caret,
+    head: caret,
+  }
 }
