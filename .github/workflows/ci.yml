@@ -31,7 +31,14 @@ jobs:
       - run: npm run build
 
   e2e-macos:
+    # In two halves: the runners for macOS are the slowest, and all the tests take one of them more
+    # than half an hour.
+    name: e2e-macos (${{ matrix.shard }} of 2)
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -45,11 +52,11 @@ jobs:
         run: node node_modules/electron/install.js
       - name: End-to-end tests
         timeout-minutes: 30
-        run: npm run test:e2e
+        run: npm run build && npx playwright test --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: e2e-macos-results
+          name: e2e-macos-results-${{ matrix.shard }}
           path: test-results
           if-no-files-found: ignore
 
