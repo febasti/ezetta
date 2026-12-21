@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { wordSearch } from './search'
+import { excerptOf, wordSearch } from './search'
 
 const TWO = 'Am Ende steht die Pause.\n\nDanach beginnt der Plan (S. 3).'
 
@@ -27,3 +27,13 @@ it('takes signs as signs, and compares without accents and capitals', () => {
 })
 
 it('looks for nothing without words', () => expect(wordSearch(' \n')).toBeNull())
+
+it('shows the piece of a text that was found, in whole words', () => {
+  const words = Array.from({ length: 60 }, (_, i) => `wort${i}`).join(' ')
+  const places = wordSearch('wort30')!.places(words)
+  const excerpt = excerptOf(words, places)
+  expect(excerpt.text).toMatch(/^… wort2\d .*wort30 .* wort\d+ …$/)
+  expect(excerpt.places.map(({ from, to }) => excerpt.text.slice(from, to))).toEqual(['wort30'])
+  expect(excerptOf('Nur dies.', [{ from: 0, to: 3 }]).text).toBe('Nur dies.')
+  expect(excerptOf('Nichts.', []).text).toBe('')
+})

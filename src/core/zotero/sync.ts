@@ -1,5 +1,5 @@
-import type { PdfPages, ZoteroAnswer, ZoteroApi } from '../ports'
-import { emptyCopy } from './copy'
+import type { PdfPages, PdfPlace, ZoteroAnswer, ZoteroApi } from '../ports'
+import { areaOf, emptyCopy } from './copy'
 import type { ZoteroCopy } from './copy'
 import { edgeNumbers, REACH } from './pages'
 import { readFile, readItems, readMark, readVersions, readWork } from './read'
@@ -71,6 +71,7 @@ export async function syncLibrary(
     files: new Map(known.files),
     works: new Map(known.works),
     surveys: new Map(known.surveys),
+    areas: new Map(known.areas),
   }
   let changed = known !== before
 
@@ -99,6 +100,7 @@ export async function syncLibrary(
     const marks = await versionsOf('/items?itemType=annotation&format=versions')
     prune(copy.marks, (key) => marks.has(key))
     prune(copy.passed, (key) => marks.has(key))
+    prune(copy.areas, (key) => marks.has(key))
     const wanted = [...marks]
       .filter(([key, at]) => (copy.marks.get(key)?.version ?? copy.passed.get(key)) !== at)
       .map(([key]) => key)
@@ -178,32 +180,44 @@ const broken = (
   ...(answer.kind === 'failed' ? { status: answer.status } : {}),
 })
 
-/** The pages of a PDF that have to be read to know the numbers of the marked ones, without those that were. */
-function pagesToRead(copy: ZoteroCopy): Map<string, number[]> {
-  const around = new Map<string, Set<number>>()
+interface ToRead {
+  pages: number[]
+  places: PdfPlace[]
+}
+
+/**
+ * What of each PDF has to be read: the pages around its marks, to know the numbers printed on
+ * them, and the places of its pictures. Without what was read already.
+ */
+function toRead(copy: ZoteroCopy): Map<string, ToRead> {
+  const around = new Map<string, { pages: Set<number>; places: PdfPlace[] }>()
   for (const mark of copy.marks.values()) {
     if (mark.page === null || copy.files.get(mark.file)?.kind !== 'pdf') continue
-    const pages = around.get(mark.file) ?? new Set<number>()
-    around.set(mark.file, pages)
+    const asked = around.get(mark.file) ?? { pages: new Set<number>(), places: [] }
+    around.set(mark.file, asked)
     for (let page = Math.max(0, mark.page - REACH); page <= mark.page + REACH; page += 1)
-      pages.add(page)
+      asked.pages.add(page)
+    if (mark.rect && !areaOf(copy, mark))
+      asked.places.push({ key: mark.key, page: mark.page, rect: mark.rect })
   }
-  const out = new Map<string, number[]>()
-  for (const [file, pages] of around) {
+  const out = new Map<string, ToRead>()
+  for (const [file, { pages, places }] of around) {
     const known = copy.surveys.get(file)
     const held = known?.version === copy.files.get(file)!.version ? known.survey : null
     const open = [...pages]
       .filter((page) => !held || (page < held.total && !held.numbers.has(page)))
       .sort((a, b) => a - b)
-    if (open.length > 0) out.set(file, open)
+    // A place on a page the PDF does not have is asked for once, with the first look at it.
+    const there = places.filter((place) => !held || place.page < held.total)
+    if (open.length > 0 || there.length > 0) out.set(file, { pages: open, places: there })
   }
   return out
 }
 
 /**
- * Reads the numbers printed around the marks, file by file, into the copy's surveys. `failed`
- * holds the files that could not be read (not on this computer, damaged): they are not tried again
- * until the app starts anew. Each file is handed on as it is done.
+ * Reads the numbers printed around the marks and what is under the pictures, file by file, into
+ * the copy. `failed` holds the files that could not be read (not on this computer, damaged): they
+ * are not tried again until the app starts anew. Each file is handed on as it is done.
  */
 export async function surveyFiles(
   copy: ZoteroCopy,
@@ -214,12 +228,12 @@ export async function surveyFiles(
     stopped: () => boolean
   },
 ): Promise<void> {
-  const open = [...pagesToRead(copy)].filter(([file]) => !options.failed.has(file))
-  for (const [i, [file, pages]] of open.entries()) {
+  const open = [...toRead(copy)].filter(([file]) => !options.failed.has(file))
+  for (const [i, [file, asked]] of open.entries()) {
     if (options.stopped()) return
     const version = copy.files.get(file)!.version
     const path = await api.locate(file)
-    const read = path === null ? null : await pdf.lines(path, pages)
+    const read = path === null ? null : await pdf.read(path, asked)
     if (options.stopped()) return
     if (read === null) options.failed.add(file)
     else {
@@ -231,12 +245,19 @@ export async function surveyFiles(
           numbers: new Map([
             ...(known?.version === version ? known.survey.numbers : []),
             // A page that has no text is noted as read too.
-            ...pages
+            ...asked.pages
               .filter((page) => page < read.total)
               .map((page) => [page, edgeNumbers(read.lines.get(page) ?? [])] as const),
           ]),
         },
       })
+      for (const [key, area] of read.areas) {
+        const mark = copy.marks.get(key)
+        if (mark) copy.areas.set(key, { version: mark.version, file: version, area })
+      }
+      // A page that could not be read by itself is not asked for again and again either.
+      if (asked.places.some((place) => place.page < read.total && !read.areas.has(place.key)))
+        options.failed.add(file)
     }
     options.onFile(i + 1, open.length)
   }

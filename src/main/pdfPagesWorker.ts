@@ -8,7 +8,9 @@ import type { FileHandle } from 'node:fs/promises'
 import { parentPort } from 'node:worker_threads'
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
-import { linesOf } from '@core/zotero/lines'
+import { linesOf, wordsUnder } from '@core/zotero/lines'
+import { boxOf } from '@core/zotero/picture'
+import type { PageFrame, PictureArea } from '@core/zotero/picture'
 import type { PdfJob, PdfJobAnswer } from './services/pdfPages'
 
 // The library would load its second half from a file beside it, which is not there in the build.
@@ -33,7 +35,7 @@ class FileRange extends pdfjs.PDFDataRangeTransport {
   }
 }
 
-async function read({ path, pages }: PdfJob): Promise<PdfJobAnswer> {
+async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
   const file = await open(path, 'r')
   try {
     const { size } = await file.stat()
@@ -51,27 +53,35 @@ async function read({ path, pages }: PdfJob): Promise<PdfJobAnswer> {
     try {
       const document = await Promise.race([task.promise, failed])
       const lines: [number, string[]][] = []
-      for (const index of pages) {
+      const areas: [string, PictureArea][] = []
+      const asked = new Set(pages)
+      for (const index of [...new Set([...pages, ...places.map((place) => place.page)])]) {
         if (index >= document.numPages) continue
         const page = await Promise.race([document.getPage(index + 1), failed])
         const view = page.getViewport({ scale: 1 })
         const content = await Promise.race([page.getTextContent(), failed]).catch(() => null)
         page.cleanup()
-        lines.push([
-          index,
-          linesOf(
-            (content?.items ?? []).flatMap((item) => {
-              if (!('str' in item)) return []
-              const [x, y] = view.convertToViewportPoint(
-                item.transform[4] as number,
-                item.transform[5] as number,
-              ) as [number, number]
-              return [{ text: item.str, x, y, width: item.width, height: item.height || 8 }]
-            }),
-          ),
-        ])
+        const pieces = (content?.items ?? []).flatMap((item) => {
+          if (!('str' in item)) return []
+          const [x, y] = view.convertToViewportPoint(
+            item.transform[4] as number,
+            item.transform[5] as number,
+          ) as [number, number]
+          return [{ text: item.str, x, y, width: item.width, height: item.height || 8 }]
+        })
+        if (asked.has(index)) lines.push([index, linesOf(pieces)])
+        const frame = {
+          width: view.width,
+          height: view.height,
+          matrix: [...view.transform] as unknown as PageFrame['matrix'],
+        }
+        for (const place of places) {
+          if (place.page !== index) continue
+          const box = boxOf(place.rect, frame)
+          areas.push([place.key, { frame, text: box ? wordsUnder(pieces, box) : '' }])
+        }
       }
-      return { total: document.numPages, lines }
+      return { total: document.numPages, lines, areas }
     } finally {
       await task.destroy()
     }

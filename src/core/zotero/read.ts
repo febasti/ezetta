@@ -1,5 +1,5 @@
 import { MARK_KINDS } from './model'
-import type { FileKind, MarkKind, Rect, ZoteroFile, ZoteroMark, ZoteroWork } from './model'
+import type { FileKind, MarkKind, Rect, Strokes, ZoteroFile, ZoteroMark, ZoteroWork } from './model'
 
 /**
  * Reads what Zotero's local interface answers. The answers come from another program, and from
@@ -63,20 +63,26 @@ const rectsOf = (value: unknown): Rect[] =>
   )
 
 /** The lines of a drawing: each a list of numbers, x and y by turns. */
-function rectsOfPaths(value: unknown, width: number): Rect[] {
-  return (Array.isArray(value) ? (value as unknown[]) : []).flatMap((path): Rect[] => {
-    if (!Array.isArray(path) || path.length < 2 || !path.every(finite)) return []
-    const numbers = path as number[]
-    const xs = numbers.filter((_, i) => i % 2 === 0)
-    const ys = numbers.filter((_, i) => i % 2 === 1)
-    const half = width / 2
+function strokesOf(place: Table): Strokes | null {
+  const paths = (Array.isArray(place['paths']) ? (place['paths'] as unknown[]) : []).flatMap(
+    (path) =>
+      Array.isArray(path) && path.length >= 2 && path.every(finite) ? [path as number[]] : [],
+  )
+  const width = place['width']
+  return paths.length > 0 ? { paths, width: finite(width) && width > 0 ? width : 1 } : null
+}
+
+/** What the lines of a drawing take up, with some room around them. */
+function rectsOfStrokes({ paths, width }: Strokes): Rect[] {
+  const room = width / 2 + 4
+  return paths.map((path) => {
+    const xs = path.filter((_, i) => i % 2 === 0)
+    const ys = path.filter((_, i) => i % 2 === 1)
     return [
-      [
-        xs.reduce((a, b) => Math.min(a, b)) - half,
-        ys.reduce((a, b) => Math.min(a, b)) - half,
-        xs.reduce((a, b) => Math.max(a, b)) + half,
-        ys.reduce((a, b) => Math.max(a, b)) + half,
-      ],
+      xs.reduce((a, b) => Math.min(a, b)) - room,
+      ys.reduce((a, b) => Math.min(a, b)) - room,
+      xs.reduce((a, b) => Math.max(a, b)) + room,
+      ys.reduce((a, b) => Math.max(a, b)) + room,
     ]
   })
 }
@@ -97,11 +103,12 @@ export function readMark(item: { key: string; version: number; data: Table }): Z
   if (!MARK_KINDS.some((known) => known === kind)) return null
   const place = placeOf(data['annotationPosition'])
   const page = count(place['pageIndex'])
+  const strokes = kind === 'ink' ? strokesOf(place) : null
   const rect =
     kind === 'image'
       ? around(rectsOf(place['rects']))
-      : kind === 'ink'
-        ? around(rectsOfPaths(place['paths'], finite(place['width']) ? place['width'] : 0))
+      : strokes
+        ? around(rectsOfStrokes(strokes))
         : null
   return {
     key,
@@ -117,6 +124,7 @@ export function readMark(item: { key: string; version: number; data: Table }): Z
     page,
     runsOn: rectsOf(place['nextPageRects']).length > 0,
     rect,
+    strokes,
     sort: text(data['annotationSortIndex']),
   }
 }

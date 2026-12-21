@@ -9,7 +9,7 @@ export interface Flag {
   /** Its place on the edge, from 0. */
   place: number
   /** The marks it stands for, in the order of the pages. */
-  marks: { key: string; color: string; used: boolean }[]
+  marks: { key: string; color: string; used: boolean; picture: boolean }[]
 }
 
 export function flagsOf(
@@ -25,7 +25,12 @@ export function flagsOf(
     )
     const flag = flags.get(place) ?? { place, marks: [] }
     flags.set(place, flag)
-    flag.marks.push({ key: mark.key, color: mark.color, used: options.used.has(mark.key) })
+    flag.marks.push({
+      key: mark.key,
+      color: mark.color,
+      used: options.used.has(mark.key),
+      picture: mark.picture !== null,
+    })
   }
   return [...flags.values()].sort((a, b) => a.place - b.place)
 }

@@ -14,6 +14,7 @@ export function libraryMark(
     kind: 'highlight',
     ...cleanText(text),
     comment: '',
+    picture: null,
     color: '#ffd400',
     page: page === null ? { state: 'unknown', count: 1 } : { state: 'printed', page: String(page) },
     at: page === null ? 0 : page - 1,

@@ -2,15 +2,16 @@ import { readSupplement } from '../cite/locator'
 import { citationOverview, scanCitations } from '../typst/citations'
 import { parseTypst } from '../typst/parser'
 import type { LibraryMark, MarkedWork } from './library'
+import { picturesIn } from './picture'
 import { foldedWords } from './words'
 
 /**
- * Which marks are used in the text: those whose words stand in a sheet that cites their work, and
- * those on a page that is cited. A sheet is looked through by itself, so that only the one that
+ * Which marks are used in the text: those whose words stand in a sheet that cites their work, the
+ * pictures whose files it names, and those on a page that is cited. A sheet is looked through by itself, so that only the one that
  * is written in has to be asked again.
  */
 export interface Found {
-  /** Marks whose words stand in the sheet, by their keys. */
+  /** Marks whose words, or whose picture, stand in the sheet, by their keys. */
   words: string[]
   /** Marks on a page that a citation in the sheet names. */
   pages: string[]
@@ -64,6 +65,9 @@ function runsOf(marks: readonly LibraryMark[]): Map<string, string[]> {
 
 export function markFinder(works: readonly MarkedWork[]): MarkFinder {
   const byKey = new Map(works.map((work) => [work.key, work]))
+  const pictures = new Set(
+    works.flatMap((work) => work.marks.flatMap((mark) => (mark.picture ? mark.key : []))),
+  )
   // Made for a work when the first sheet cites it: most works of a library are in no text.
   const runs = new Map<string, Map<string, string[]>>()
   return {
@@ -75,7 +79,8 @@ export function markFinder(works: readonly MarkedWork[]): MarkFinder {
         const place = scanCitations(parseTypst(source), source)[0]?.supplement ?? ''
         cited.set(key, [...(cited.get(key) ?? []), ...pagesOfPlace(place)])
       }
-      if (cited.size === 0) return { words: [], pages: [] }
+      const byWords = new Set(picturesIn(sheet).filter((key) => pictures.has(key)))
+      if (cited.size === 0) return { words: [...byWords], pages: [] }
       const words = foldedWords(sheet)
       // The runs of the sheet, made once for each length: a mark is asked for in them, and not the
       // whole sheet gone through for each work.
@@ -91,7 +96,6 @@ export function markFinder(works: readonly MarkedWork[]): MarkFinder {
         }
         return all.has(run)
       }
-      const byWords = new Set<string>()
       const byPages = new Set<string>()
       for (const [key, places] of cited) {
         const { marks } = byKey.get(key)!

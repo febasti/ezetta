@@ -1,20 +1,26 @@
 import { Worker } from 'node:worker_threads'
-import type { PdfPages } from '@core/ports'
+import type { PdfPages, PdfPlace } from '@core/ports'
 import { SLOW, SUPERSEDED } from '@core/search/job'
 import { limitedRunner } from '@core/search/limited'
+import type { PictureArea } from '@core/zotero/picture'
 
 export interface PdfJob {
   path: string
   /** Counted from 0. */
   pages: readonly number[]
+  places: readonly PdfPlace[]
 }
-export type PdfJobAnswer = { total: number; lines: [page: number, lines: string[]][] } | null
+export type PdfJobAnswer = {
+  total: number
+  lines: [page: number, lines: string[]][]
+  areas: [key: string, area: PictureArea][]
+} | null
 
 /** A file gets this long (a scanned book on a slow disk), and the thread is gone soon after the last. */
 const LIMITS = { limitMs: 30_000, startMs: 10_000, idleMs: 5_000 }
 
 /**
- * Reads the lines of single pages of a PDF in a thread of its own, one file at a time and under a
+ * Reads single pages of a PDF, and what is at single places on them, in a thread of its own, one file at a time and under a
  * time limit. `workerFile` is the built `pdfPagesWorker.js`.
  */
 export function createPdfPages(workerFile: string, limits = LIMITS): PdfPages & { stop(): void } {
@@ -48,11 +54,11 @@ export function createPdfPages(workerFile: string, limits = LIMITS): PdfPages & 
     limits,
   )
   return {
-    async lines(path, pages) {
-      const answer = await runner.run({ path, pages }).catch(() => null)
+    async read(path, { pages, places }) {
+      const answer = await runner.run({ path, pages, places }).catch(() => null)
       return answer === SLOW || answer === SUPERSEDED || answer === null
         ? null
-        : { total: answer.total, lines: new Map(answer.lines) }
+        : { total: answer.total, lines: new Map(answer.lines), areas: new Map(answer.areas) }
     },
     stop: () => runner.stop(),
   }

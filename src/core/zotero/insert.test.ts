@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { libraryMark } from '../testing/fakeMarks'
 import { parseTypst } from '../typst/parser'
 import { scanQuotes } from '../typst/quotes'
-import { insertMark, placeOfMark, withoutDigits } from './insert'
+import { insertMark, insertPicture, placeOfMark, withoutDigits } from './insert'
 
 /** Inserts at the `|` of the text, and gives the text with a `|` where the caret is then. */
 function put(source: string, mark: Partial<Parameters<typeof insertMark>[1]>): string {
@@ -70,4 +70,44 @@ it('leaves out the numbers at the words when the writer wants it', () => {
   expect(withoutDigits(libraryMark('A', 'Die Stadt12 schläft nie.3 Nie'))).toBe(
     'Die Stadt schläft nie. Nie',
   )
+})
+
+it('leaves the words to be typed off, with the caret between the marks', () => {
+  expect(put('Er sagt|', { kind: 'typed', words: '' })).toBe('Er sagt "|" @muster2001[S. 12]')
+  expect(put('Er sagt |', { kind: 'typed', words: '', place: null })).toBe(
+    'Er sagt "|" @muster2001',
+  )
+})
+
+describe('putting a picture into the text', () => {
+  const picture = (source: string, comment: string, place: string | null = 'S. 12') => {
+    const at = source.indexOf('|')
+    const doc = source.replace('|', '')
+    const made = insertPicture(
+      { doc, tree: parseTypst(doc), from: at, to: at },
+      { path: 'assets/a.png', comment, work: 'muster2001', place },
+      () => 0,
+    )
+    if (!made) return null
+    const [change] = made.edit.changes
+    const out = doc.slice(0, change!.from) + change!.insert + doc.slice(change!.to)
+    return { out, caption: out.slice(made.caption.from, made.caption.to), at: made.caption }
+  }
+
+  it('makes a figure behind the paragraph, with the citation in its caption', () => {
+    const made = picture('Erster| Absatz.\n\nZweiter.', 'Der [erste] Plan')!
+    expect(made.out).toMatch(
+      /^Erster Absatz\.\n\n#figure\(\n {2}image\("assets\/a\.png", width: 75%\),\n {2}caption: \[Der \\\[erste\\\] Plan @muster2001\[S\. 12\]\],\n\) <fig-\w+>\n\nZweiter\.$/,
+    )
+    expect(made.caption).toBe('Der \\[erste\\] Plan')
+  })
+
+  it('leaves the caption open where nothing was noted, and the page away where it is not known', () => {
+    const made = picture('Absatz.|', '', null)!
+    expect(made.out).toContain('caption: [ @muster2001],')
+    expect(made.caption).toBe('')
+    expect(made.out.slice(made.at.from)).toMatch(/^ @muster2001/)
+  })
+
+  it('has no place in a formula', () => expect(picture('$ a |b $', '')).toBeNull())
 })

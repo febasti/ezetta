@@ -11,6 +11,12 @@ export type MarkKind = (typeof MARK_KINDS)[number]
 /** Left, bottom, right, top, in the PDF's points from the corner of its coordinates. */
 export type Rect = readonly [left: number, bottom: number, right: number, top: number]
 
+/** The lines a writer drew, each x and y by turns, in the PDF's coordinates. */
+export interface Strokes {
+  width: number
+  paths: readonly (readonly number[])[]
+}
+
 export interface ZoteroMark {
   key: string
   version: number
@@ -30,6 +36,8 @@ export interface ZoteroMark {
   runsOn: boolean
   /** Where a picture or a drawing is on its page. */
   rect: Rect | null
+  /** The lines of a drawing. */
+  strokes: Strokes | null
   /** Zotero's own order of the marks in a file. */
   sort: string
 }

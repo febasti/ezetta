@@ -10,8 +10,11 @@ import { markFinder } from '@core/zotero/used'
 import type { Found, MarkFinder } from '@core/zotero/used'
 import type { PageCorrection } from '@core/zotero/pages'
 import { surveyFiles, syncLibrary } from '@core/zotero/sync'
+import type { PictureUse } from '@core/zotero/picture'
 import type { ZoteroStatus } from '@shared/zotero'
+import type { PdfCutter } from './pdfCutter'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
+import { createZoteroPictures } from './zoteroPictures'
 
 /** Zotero is asked this often whether something changed: one small question. */
 const LOOK_MS = 15_000
@@ -23,6 +26,7 @@ export interface ZoteroDeps {
   dataDir: string
   api: ZoteroApi
   pdf: PdfPages
+  cut: PdfCutter
   emit: (status: ZoteroStatus) => void
   log: (message: string, cause?: unknown) => void
   now?: () => number
@@ -41,6 +45,8 @@ export interface ZoteroService {
     entries: readonly BibEntry[],
     sheets: readonly { path: string; content: string }[],
   ): Promise<Found>
+  /** A picture among the marks, as a PNG; null when it cannot be made now. */
+  picture(key: string, use: PictureUse): Promise<Uint8Array | null>
   /** What the writer says is printed on a page of a file (see `pages.ts`); null takes it back. */
   setPage(file: string, page: { count: number; printed: number } | null): Promise<void>
   stop(): void
@@ -72,6 +78,13 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
   const copyFile = join(deps.dataDir, 'zotero', 'library.json')
   // Apart from the copy, which can be made again: this is the writer's own word.
   const pagesFile = join(deps.dataDir, 'zotero', 'pages.json')
+  const pictures = createZoteroPictures({
+    dir: join(deps.dataDir, 'zotero', 'pictures'),
+    copy: () => copy,
+    api: deps.api,
+    cut: deps.cut,
+    log: deps.log,
+  })
 
   let copy: ZoteroCopy = emptyCopy()
   let corrections = new Map<string, PageCorrection[]>()
@@ -175,6 +188,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       if (result.changed) {
         revision += 1
         await keep()
+        await pictures.prune()
       }
       if (over()) return
     }
@@ -261,6 +275,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       await rm(copyFile, { force: true }).catch((cause: unknown) =>
         deps.log('the copy of the Zotero library could not be deleted', cause),
       )
+      await pictures.clear()
     },
     library: (entries) => libraryFor(entries).library,
     async used(entries, sheets) {
@@ -283,6 +298,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
         pages: [...new Set(all.flatMap(({ pages: on }) => on))],
       }
     },
+    picture: (key, use) => (state === 'off' ? Promise.resolve(null) : pictures.get(key, use)),
     async setPage(file, page) {
       const said = (corrections.get(file) ?? []).filter(
         (one) => page !== null && one.page !== page.count - 1,

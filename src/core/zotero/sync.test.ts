@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeMark, fakeZotero } from '../testing/fakeZotero'
 import type { FakeZotero } from '../testing/fakeZotero'
 import type { PdfPages } from '../ports'
-import { emptyCopy, readCopy, writeCopy } from './copy'
+import { areaOf, emptyCopy, readCopy, writeCopy } from './copy'
 import type { ZoteroCopy } from './copy'
 import { countMarks, markedLibrary } from './library'
 import { surveyFiles, syncLibrary } from './sync'
@@ -112,9 +112,10 @@ describe('the copy of the library', () => {
   })
 })
 
+const FRAME = { width: 400, height: 600, matrix: [1, 0, 0, -1, 0, 600] as const }
 /** A PDF of forty pages, printed 184 higher than they are counted. */
 const pdf = (read: number[][] = []): PdfPages => ({
-  lines: (path, pages) => {
+  read: (path, { pages, places }) => {
     read.push([...pages])
     return Promise.resolve(
       path === '/books/one.pdf'
@@ -122,6 +123,9 @@ const pdf = (read: number[][] = []): PdfPages => ({
             total: 40,
             lines: new Map(
               pages.filter((page) => page < 40).map((page) => [page, [`${page + 185} Titel`]]),
+            ),
+            areas: new Map(
+              places.map(({ key }) => [key, { frame: FRAME, text: `Unter ${key} steht dies.` }]),
             ),
           }
         : null,
@@ -176,12 +180,37 @@ describe('the numbers printed in the files', () => {
   })
 })
 
+it('reads what is under a picture once, and again when it was moved', async () => {
+  zotero.files.set('FILE0001', '/books/one.pdf')
+  const picture = (x: number) =>
+    fakeMark('FILE0001', 3, {
+      annotationType: 'image',
+      annotationPosition: JSON.stringify({ pageIndex: 3, rects: [[x, 100, 200, 200]] }),
+    })
+  zotero.put('MARK0004', picture(50))
+  const copy = await synced()
+  const read: number[][] = []
+  await survey(copy, read)
+  expect(areaOf(copy, copy.marks.get('MARK0004')!)?.text).toBe('Unter MARK0004 steht dies.')
+  await survey(copy, read)
+  expect(read).toHaveLength(1)
+  zotero.put('MARK0004', picture(60))
+  const moved = await synced(copy)
+  expect(areaOf(moved, moved.marks.get('MARK0004')!)).toBeNull()
+  await survey(moved, read)
+  // Only its place: the numbers of the pages are known.
+  expect(read[1]).toEqual([])
+  expect(areaOf(moved, moved.marks.get('MARK0004')!)).not.toBeNull()
+  zotero.delete('MARK0004')
+  expect((await synced(moved)).areas.size).toBe(0)
+})
+
 it('is the same after it was written down', async () => {
   zotero.files.set('FILE0001', '/books/one.pdf')
   const copy = await synced()
   await survey(copy)
   expect(readCopy(writeCopy(copy))).toEqual(copy)
-  for (const none of ['', '{}', 'null', '{"format":1,"server":"x","marks":[{}]}'])
+  for (const none of ['', '{}', 'null', '{"format":2,"server":"x","marks":[{}]}'])
     expect(readCopy(none)).toBeNull()
-  expect(readCopy(writeCopy(copy).replace('"format":1', '"format":99'))).toBeNull()
+  expect(readCopy(writeCopy(copy).replace('"format":2', '"format":99'))).toBeNull()
 })

@@ -1,12 +1,18 @@
 import type { BibEntry } from '../bib/bibtex'
 import { cleanText } from './clean'
+import { areaOf, pictureId } from './copy'
 import type { ZoteroCopy } from './copy'
 import { matchWorks } from './match'
 import type { MarkKind, ZoteroMark } from './model'
 import { pagesOfMarks, readRange } from './pages'
 import type { MarkPage, PageCorrection } from './pages'
+import { boxOf } from './picture'
+import type { PictureArea } from './picture'
 
-/** A mark as the app shows it: its words fit to be read, and its page only where that is sure. */
+/**
+ * A mark as the app shows it: its words fit to be read, and its page only where that is sure. The
+ * words of a picture are those under it in the PDF; a scan has none.
+ */
 export interface LibraryMark {
   key: string
   file: string
@@ -18,6 +24,11 @@ export interface LibraryMark {
   comment: string
   color: string
   page: MarkPage
+  /**
+   * A picture, or a drawing: how large it is on its page, for the room it takes, and what names it
+   * as it is now (null while it cannot be cut out: its file was not read).
+   */
+  picture: { width: number; height: number; id: string | null } | null
   /** The page of the PDF it is on, counted from 0: where it stands on the edge of the book. */
   at: number | null
 }
@@ -64,14 +75,31 @@ export function pagesOfCopy(
 }
 
 /**
- * The kinds that are words or a note at a place. A picture or a drawing is none of them: there is
- * nothing in it yet that the app could show or quote.
+ * The marks there is something to show of: words, a note, or a picture. Those of a file in the
+ * trash are not shown.
  */
-const WITH_WORDS: ReadonlySet<MarkKind> = new Set(['highlight', 'underline', 'note', 'text'])
-
-/** The marks whose file is still in the library: those of a file in the trash are not shown. */
 const shown = (copy: ZoteroCopy): ZoteroMark[] =>
-  [...copy.marks.values()].filter((mark) => copy.files.has(mark.file))
+  [...copy.marks.values()].filter(
+    (mark) =>
+      copy.files.has(mark.file) &&
+      (mark.rect !== null || mark.text.trim() !== '' || mark.comment !== ''),
+  )
+
+/** How large a picture is: as the page is looked at, or, before that was read, as it was drawn. */
+function pictureOf(
+  copy: ZoteroCopy,
+  mark: ZoteroMark,
+  area: PictureArea | null,
+): LibraryMark['picture'] {
+  const { rect } = mark
+  if (rect === null) return null
+  const box = area ? boxOf(rect, area.frame) : null
+  return {
+    width: box?.width ?? Math.max(1, rect[2] - rect[0]),
+    height: box?.height ?? Math.max(1, rect[3] - rect[1]),
+    id: box ? pictureId(copy, mark) : null,
+  }
+}
 
 /** How much is marked, for the settings: marks, and the works they are in. */
 export function countMarks(copy: ZoteroCopy): { marks: number; works: number } {
@@ -109,11 +137,9 @@ export function markedLibrary(
   const works = new Map<string, LibraryMark[]>()
   const others = new Set<string>()
   let left = 0
-  const inOrder = shown(copy)
-    .filter((mark) => WITH_WORDS.has(mark.kind) && (mark.text.trim() !== '' || mark.comment !== ''))
-    .sort(
-      (a, b) => a.file.localeCompare(b.file) || (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0),
-    )
+  const inOrder = shown(copy).sort(
+    (a, b) => a.file.localeCompare(b.file) || (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0),
+  )
   for (const mark of inOrder) {
     const work = copy.files.get(mark.file)!.work
     const key = work === null ? undefined : keys.get(work)
@@ -122,7 +148,8 @@ export function markedLibrary(
       left += 1
       continue
     }
-    const { text, joined, digits } = cleanText(mark.text)
+    const area = mark.rect ? areaOf(copy, mark) : null
+    const { text, joined, digits } = cleanText(area?.text ?? mark.text)
     const list = works.get(key) ?? []
     works.set(key, list)
     list.push({
@@ -135,6 +162,7 @@ export function markedLibrary(
       comment: mark.comment,
       color: mark.color,
       page: pages.get(mark.key)!,
+      picture: pictureOf(copy, mark, area),
       at: mark.page,
     })
   }

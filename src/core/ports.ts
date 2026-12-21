@@ -2,6 +2,8 @@
  * Ports: what `core` needs from the outside world. The main process implements them; tests use
  * in-memory fakes. Add a port here when the first piece of core logic needs it, not before.
  */
+import type { Rect } from './zotero/model'
+import type { PictureArea } from './zotero/picture'
 
 export interface DirEntry {
   name: string
@@ -59,14 +61,25 @@ export interface ZoteroApi {
   locate(file: string): Promise<string | null>
 }
 
+/** A picture's place on a page (counted from 0), in the PDF's own coordinates. */
+export interface PdfPlace {
+  key: string
+  page: number
+  rect: Rect
+}
+
 /** Reads single pages of a PDF. */
 export interface PdfPages {
   /**
-   * The lines of each of the pages (counted from 0) that the PDF has, and how many pages there
-   * are; null when it cannot be read.
+   * The lines of each of the pages (counted from 0) that the PDF has, what is at each of the
+   * places, by its key, and how many pages there are; null when it cannot be read.
    */
-  lines(
+  read(
     absPath: string,
-    pages: readonly number[],
-  ): Promise<{ total: number; lines: ReadonlyMap<number, readonly string[]> } | null>
+    asked: { pages: readonly number[]; places: readonly PdfPlace[] },
+  ): Promise<{
+    total: number
+    lines: ReadonlyMap<number, readonly string[]>
+    areas: ReadonlyMap<string, PictureArea>
+  } | null>
 }

@@ -1,6 +1,7 @@
 import { MARK_KINDS } from './model'
 import type { ZoteroFile, ZoteroMark, ZoteroWork } from './model'
 import type { PageSurvey } from './pages'
+import type { PictureArea } from './picture'
 
 /**
  * The app's copy of what it needs from the Zotero library, so that not everything is read at every
@@ -22,9 +23,12 @@ export interface ZoteroCopy {
   works: Map<string, ZoteroWork>
   /** What is printed on the pages around the marks, by the file, with the file's version then. */
   surveys: Map<string, { version: number; survey: PageSurvey }>
+  /** What was read at the places of the pictures, by the mark, with its and its file's version then. */
+  areas: Map<string, { version: number; file: number; area: PictureArea }>
 }
 
-const FORMAT = 1
+/** 2: with what is under the pictures, and the lines of the drawings. */
+const FORMAT = 2
 
 export const emptyCopy = (server: string | null = null): ZoteroCopy => ({
   server,
@@ -35,7 +39,25 @@ export const emptyCopy = (server: string | null = null): ZoteroCopy => ({
   files: new Map(),
   works: new Map(),
   surveys: new Map(),
+  areas: new Map(),
 })
+
+/** What was read at a picture's place, unless the mark or its file is another since. */
+export function areaOf(copy: ZoteroCopy, mark: ZoteroMark): PictureArea | null {
+  const known = copy.areas.get(mark.key)
+  return known?.version === mark.version && known.file === copy.files.get(mark.file)?.version
+    ? known.area
+    : null
+}
+
+/**
+ * Names a picture as it is now: another one when the mark is moved, or its file changes. Null
+ * until its place in the file was read; without that it cannot be cut out.
+ */
+export const pictureId = (copy: ZoteroCopy, mark: ZoteroMark): string | null =>
+  areaOf(copy, mark) && mark.rect
+    ? `${mark.key}-${mark.version}-${copy.files.get(mark.file)!.version}`
+    : null
 
 export function writeCopy(copy: ZoteroCopy): string {
   return JSON.stringify({
@@ -53,6 +75,7 @@ export function writeCopy(copy: ZoteroCopy): string {
       survey.total,
       [...survey.numbers],
     ]),
+    areas: [...copy.areas],
   })
 }
 
@@ -109,6 +132,9 @@ export function readCopy(text: string): ZoteroCopy | null {
           file,
           { version, survey: { total, numbers: new Map(numbers) } },
         ]),
+      ),
+      areas: new Map(
+        data['areas'] as [string, { version: number; file: number; area: PictureArea }][],
       ),
     }
   } catch {

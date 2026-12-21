@@ -87,3 +87,19 @@ it('reads the pages a place names', () => {
   expect(pagesOfPlace('S. 12ff.')).toEqual([[12, 14]])
   for (const none of ['', 'Kap. 3', 'passim']) expect(pagesOfPlace(none)).toEqual([])
 })
+
+it('knows a picture by its file, wherever it was put', () => {
+  const picture = { kind: 'image' as const, picture: { width: 10, height: 10, id: null } }
+  const works = [
+    markedWork('muster2001', [
+      libraryMark('BILD0001', '', null, picture),
+      libraryMark('BILD0002', '', 7, picture),
+      libraryMark('MARK0001', 'Auf derselben Seite steht dies.', 7),
+    ]),
+  ]
+  const find = (sheet: string) => [...usedMarks(works, [markFinder(works).find(sheet)])].sort()
+  expect(find('#image("assets/muster2001-BILD0001.png")')).toEqual(['BILD0001'])
+  // The page in its caption is the picture's: the mark beside it is still open.
+  expect(find('#image("assets/muster2001-7-BILD0002.png") @muster2001[S. 7]')).toEqual(['BILD0002'])
+  expect(find('#image("assets/anderes-FREMD001.png")')).toEqual([])
+})

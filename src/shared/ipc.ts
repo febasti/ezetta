@@ -63,8 +63,12 @@ import {
 import { viewValuesSchema } from './settings'
 import {
   markedLibrarySchema,
+  zoteroAddedPictureSchema,
+  zoteroAddPictureSchema,
   zoteroFoundSchema,
   zoteroPageRequestSchema,
+  zoteroPictureRequestSchema,
+  zoteroPictureSchema,
   zoteroShowSchema,
   zoteroStatusSchema,
 } from './zotero'
@@ -1277,6 +1281,14 @@ export const ipc = {
     show: defineInvoke('zotero:show', zoteroShowSchema, z.object({ shown: z.boolean() }).strict()),
     /** Keeps what the writer says is printed on a page of a file. */
     setPage: defineInvoke('zotero:set-page', zoteroPageRequestSchema, empty),
+    /** A picture the writer marked, cut out of its PDF for a row of the sidebar. */
+    picture: defineInvoke('zotero:picture', zoteroPictureRequestSchema, zoteroPictureSchema),
+    /** The same, sharp enough for print, as a file in `assets/`. `path` is null when it cannot be made now. */
+    addPicture: defineInvoke(
+      'zotero:add-picture',
+      zoteroAddPictureSchema,
+      zoteroAddedPictureSchema,
+    ),
   },
 } as const satisfies InvokeTree
 

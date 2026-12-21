@@ -16,6 +16,7 @@ import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
+import { pictureName } from '@core/zotero/picture'
 import type { ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
@@ -124,6 +125,17 @@ export function createHandlers({
       setPage: async ({ file, page }) => {
         await zotero.setPage(file, page)
         return {}
+      },
+      picture: async ({ key }) => {
+        const bytes = await zotero.picture(key, 'row')
+        return {
+          url: bytes && `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`,
+        }
+      },
+      addPicture: async ({ key, work, page }) => {
+        const bytes = await zotero.picture(key, 'print')
+        if (!bytes) return { path: null }
+        return unwrap(await host.session().addAsset(pictureName(work, page, key), bytes))
       },
     },
     app: {

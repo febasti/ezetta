@@ -38,7 +38,17 @@ describe('reading what Zotero answers', () => {
       annotationType: 'ink',
       annotationPosition: '{"pageIndex":1,"width":2,"paths":[[10,20,30,5],[12,40]]}',
     }
-    expect(readMark(item(fakeMark('FILE0001', 1, drawing)))?.rect).toEqual([9, 4, 31, 41])
+    // With some room around the lines.
+    expect(readMark(item(fakeMark('FILE0001', 1, drawing)))).toMatchObject({
+      rect: [5, 0, 35, 45],
+      strokes: {
+        width: 2,
+        paths: [
+          [10, 20, 30, 5],
+          [12, 40],
+        ],
+      },
+    })
   })
 
   it('is not stopped by a place it cannot read, or a kind it does not know', () => {

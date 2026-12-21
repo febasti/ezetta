@@ -66,6 +66,10 @@ const libraryMarkSchema = z
     comment: z.string(),
     color: z.string(),
     page: markPageSchema,
+    picture: z
+      .object({ width: z.number(), height: z.number(), id: z.string().nullable() })
+      .strict()
+      .nullable(),
     /** The page of the PDF, counted from 0. */
     at: z.number().nullable(),
   })
@@ -97,6 +101,16 @@ const key = z.string().regex(/^[A-Z0-9]{8}$/)
 export const zoteroShowSchema = z
   .object({ mark: z.object({ file: key, key }).strict().nullable() })
   .strict()
+
+export const zoteroPictureRequestSchema = z.object({ key }).strict()
+/** A picture as an address the page can show; null when it cannot be made now. */
+export const zoteroPictureSchema = z.object({ url: z.string().nullable() }).strict()
+
+/** A picture that shall become a file of the project: named by its work and its printed page. */
+export const zoteroAddPictureSchema = z
+  .object({ key, work: z.string().max(300), page: z.string().max(100).nullable() })
+  .strict()
+export const zoteroAddedPictureSchema = z.object({ path: z.string().nullable() }).strict()
 
 /** What the writer says of a file: on this page of the PDF, counted from 1, this number is printed. */
 export const zoteroPageRequestSchema = z

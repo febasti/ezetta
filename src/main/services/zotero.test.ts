@@ -19,16 +19,27 @@ const { entries } = readLibrary({
   format: 'csl-json',
   text: '[{"id":"muster2001","type":"book","title":"Ein Buch"}]',
 })
+const FRAME = { width: 400, height: 600, matrix: [1, 0, 0, -1, 0, 600] as const }
+let under = ''
+let cuts: { pdf: string; document: string; dots: number }[]
 /** Pages printed 184 higher than they are counted. */
 const pdf: PdfPages = {
-  lines: (_, pages) =>
-    Promise.resolve({ total: 40, lines: new Map(pages.map((page) => [page, [`${page + 185}`]])) }),
+  read: (_, { pages, places }) =>
+    Promise.resolve({
+      total: 40,
+      lines: new Map(pages.map((page) => [page, [`${page + 185}`]])),
+      areas: new Map(places.map((place) => [place.key, { frame: FRAME, text: under }])),
+    }),
 }
 const start = (): ZoteroService =>
   createZotero({
     dataDir: dir,
     api: library,
     pdf,
+    cut: (path, document, dots) => {
+      cuts.push({ pdf: path, document: document('page.pdf'), dots })
+      return Promise.resolve(new Uint8Array([cuts.length]))
+    },
     emit: (status) => told.push(zoteroStatusSchema.parse(status)),
     log: () => {},
     lookMs: 1e6,
@@ -39,6 +50,8 @@ const pageOf = () => service.library(entries).works[0]?.marks[0]?.page
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ezetta-zotero-'))
   told = []
+  under = ''
+  cuts = []
   library = fakeZotero()
   library.put('WORK0001', { itemType: 'book', title: 'Ein Buch', citationKey: 'muster2001' })
   library.put('FILE0001', {
@@ -53,6 +66,74 @@ beforeEach(async () => {
 afterEach(async () => {
   service.stop()
   await rm(dir, { recursive: true, force: true })
+})
+
+describe('the pictures from Zotero', () => {
+  const picture = (rect = [50, 100, 250, 200]) =>
+    fakeMark('FILE0001', 4, {
+      annotationType: 'image',
+      annotationText: '',
+      annotationPosition: JSON.stringify({ pageIndex: 4, rects: [rect] }),
+    })
+  const pictures = (): Promise<string[]> => readdir(join(dir, 'zotero', 'pictures')).catch(() => [])
+  const shown = () => service.library(entries).works[0]?.marks.find((mark) => mark.picture)
+
+  it('have the words under them, and are cut out of the page once', async () => {
+    under = 'Unter dem Bild steht dies.'
+    library.put('BILD0001', picture())
+    await service.switch(true)
+    await service.look()
+    expect(shown()).toMatchObject({
+      text: under,
+      page: { page: '189' },
+      picture: { width: 200, height: 100 },
+    })
+    expect(await service.picture('BILD0001', 'row')).toEqual(new Uint8Array([1]))
+    expect(await service.picture('BILD0001', 'row')).toEqual(new Uint8Array([1]))
+    expect(cuts).toHaveLength(1)
+    expect(cuts[0]).toMatchObject({ pdf: '/books/one.pdf', dots: 259 })
+    expect(cuts[0]?.document).toContain('dx: -50pt, dy: -400pt, image("page.pdf", page: 5,')
+    // One for the printed page is made anew, and belongs to the project.
+    await service.picture('BILD0001', 'print')
+    expect(cuts[1]?.dots).toBe(540)
+    expect(await pictures()).toEqual([`${shown()!.picture!.id}.png`])
+    expect(await service.picture('MARK0001', 'row')).toBeNull()
+  })
+
+  it('are made anew when they are moved, and go with the mark and with the switch', async () => {
+    library.put('BILD0001', picture())
+    library.put('BILD0002', picture([0, 0, 90, 90]))
+    await service.switch(true)
+    await service.look()
+    const before = shown()!.picture!.id
+    await service.picture('BILD0001', 'row')
+    await service.picture('BILD0002', 'row')
+    library.put('BILD0001', picture([50, 100, 250, 300]))
+    library.delete('BILD0002')
+    await service.look()
+    expect(shown()!.picture).toMatchObject({ height: 200 })
+    expect(shown()!.picture!.id).not.toBe(before)
+    expect(await pictures()).toEqual([])
+    await service.picture('BILD0001', 'row')
+    expect(await pictures()).toHaveLength(1)
+    await service.switch(false)
+    expect(await pictures()).toEqual([])
+    expect(await service.picture('BILD0001', 'row')).toBeNull()
+  })
+
+  it('are there while Zotero is closed when they were made before', async () => {
+    library.put('BILD0001', picture())
+    library.put('BILD0002', picture([0, 0, 90, 90]))
+    await service.switch(true)
+    await service.look()
+    await service.picture('BILD0001', 'row')
+    service.stop()
+    library.locate = () => Promise.resolve(null)
+    service = start()
+    await service.switch(true)
+    expect(await service.picture('BILD0001', 'row')).toEqual(new Uint8Array([1]))
+    expect(await service.picture('BILD0002', 'row')).toBeNull()
+  })
 })
 
 describe('the marks from Zotero', () => {
@@ -156,13 +237,10 @@ describe('the marks from Zotero', () => {
         annotationText: 'Sechs Worte, die man wiedererkennt, hoffentlich.',
       }),
     )
-    library.put(
-      'MARK0003',
-      fakeMark('FILE0001', 9, { annotationType: 'image', annotationText: '' }),
-    )
+    // Nothing in it to show, nor a place on a page: it is left out.
+    library.put('MARK0003', fakeMark('FILE0001', 9, { annotationText: '' }))
     await service.switch(true)
     await service.look()
-    // A picture is no words: it is not among the marks yet.
     expect(service.library(entries).works[0]?.marks.map((mark) => mark.key)).toEqual([
       'MARK0001',
       'MARK0002',
