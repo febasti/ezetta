@@ -207,6 +207,28 @@ describe('where a project was left', () => {
     expect(read.pandocKept('/c')).toBeNull()
   })
 
+  it('keeps which collection from Zotero a group shows first, by project', async () => {
+    const store = await loaded()
+    await store.setZoteroFirst('/p', 'kapitel-1', 'SAMM0001')
+    await store.setZoteroFirst('/p', 'kapitel-2', 'SAMM0002')
+    await store.setZoteroFirst('/q', 'kapitel-1', 'SAMM0003')
+    await store.setZoteroFirst('/p', 'kapitel-2', null)
+    const again = await loaded()
+    expect(again.zoteroFirst('/p')).toEqual({ 'kapitel-1': 'SAMM0001' })
+    expect(again.zoteroFirst('/q')).toEqual({ 'kapitel-1': 'SAMM0003' })
+    expect(again.zoteroFirst('/r')).toEqual({})
+
+    await writeFile(
+      file(),
+      JSON.stringify({
+        zoteroFirst: { '/a': { x: 'nichts', y: 7, z: 'SAMM0004' }, '/b': 'SAMM0005' },
+      }),
+    )
+    const read = await loaded()
+    expect(read.zoteroFirst('/a')).toEqual({ z: 'SAMM0004' })
+    expect(read.zoteroFirst('/b')).toEqual({})
+  })
+
   it('keeps the places of the projects left last, and reads only what is a place', async () => {
     const store = await loaded()
     for (let n = 0; n < 32; n += 1)

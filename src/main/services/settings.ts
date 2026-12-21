@@ -87,6 +87,7 @@ const KNOWN = [
   'backups',
   'places',
   'pandoc',
+  'zoteroFirst',
   'window',
   'theme',
   'reopenLast',
@@ -103,6 +104,20 @@ function unknownFields(value: object, known: readonly string[]): Record<string, 
   for (const [name, field] of Object.entries(value))
     if (!known.includes(name)) put(rest, name, field)
   return rest
+}
+
+/** The collection from Zotero each group shows first, by project, as the file has them. */
+function zoteroFirstOf(stored: unknown): Map<string, Record<string, string>> {
+  const out = new Map<string, Record<string, string>>()
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return out
+  for (const [root, groups] of Object.entries(stored)) {
+    if (!groups || typeof groups !== 'object' || Array.isArray(groups)) continue
+    const kept: Record<string, string> = {}
+    for (const [group, key] of Object.entries(groups as Record<string, unknown>))
+      if (typeof key === 'string' && /^[A-Z0-9]{8}$/.test(key)) put(kept, group, key)
+    if (Object.keys(kept).length > 0) out.set(root, kept)
+  }
+  return out
 }
 
 /** The choices of the export as the file has them; what is none is left out. */
@@ -148,6 +163,7 @@ export class SettingsStore {
   private places = new Map<string, ProjectPlace>()
   /** How each project is exported through Pandoc, by its folder, the one exported last at the end. */
   private pandoc = new Map<string, PandocKept>()
+  private firstShown = new Map<string, Record<string, string>>()
   private window: WindowState | null = null
   /** The theme the renderer last chose, so the next window opens in its colours. */
   private theme: AppTheme | null = null
@@ -249,6 +265,7 @@ export class SettingsStore {
         }
       }
       this.pandoc = pandocOf((data as { pandoc?: unknown }).pandoc)
+      this.firstShown = zoteroFirstOf((data as { zoteroFirst?: unknown }).zoteroFirst)
       const w = (data as { window?: Partial<WindowState> | null }).window
       this.window =
         w && [w.x, w.y, w.width, w.height].every((n) => typeof n === 'number' && Number.isFinite(n))
@@ -282,6 +299,7 @@ export class SettingsStore {
       this.backupExtra = {}
       this.places = new Map()
       this.pandoc = new Map()
+      this.firstShown = new Map()
       this.window = null
       this.windowExtra = {}
       this.theme = null
@@ -460,6 +478,29 @@ export class SettingsStore {
     await this.save()
   }
 
+  /**
+   * The collection from Zotero each group of the project in this folder shows first, by the
+   * group's path. It belongs to this computer and its Zotero, not to the project: the project file
+   * goes to others, whose Zotero has other collections, and its versions do not change for it.
+   */
+  zoteroFirst(root: string): Record<string, string> {
+    return { ...this.firstShown.get(root) }
+  }
+
+  /** A group's collection to show first; null takes it back. */
+  async setZoteroFirst(root: string, group: string, collection: string | null): Promise<void> {
+    const kept = { ...this.firstShown.get(root) }
+    if (collection === null) delete kept[group]
+    else put(kept, group, collection)
+    this.firstShown.delete(root)
+    if (Object.keys(kept).length > 0) this.firstShown.set(root, kept)
+    for (const other of this.firstShown.keys()) {
+      if (this.firstShown.size <= MAX_PLACES) break
+      this.firstShown.delete(other)
+    }
+    await this.save()
+  }
+
   personalWords(): readonly string[] {
     return this.words
   }
@@ -507,6 +548,7 @@ export class SettingsStore {
             ),
             places: Object.fromEntries(this.places),
             pandoc: Object.fromEntries(this.pandoc),
+            zoteroFirst: Object.fromEntries(this.firstShown),
             window: this.window && { ...this.windowExtra, ...this.window },
             theme: this.theme,
             reopenLast: this.reopenLast,

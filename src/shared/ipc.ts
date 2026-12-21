@@ -1281,6 +1281,26 @@ export const ipc = {
     show: defineInvoke('zotero:show', zoteroShowSchema, z.object({ shown: z.boolean() }).strict()),
     /** Keeps what the writer says is printed on a page of a file. */
     setPage: defineInvoke('zotero:set-page', zoteroPageRequestSchema, empty),
+    /** The collection each group of the open project shows first, by the group's path. */
+    first: defineInvoke(
+      'zotero:first',
+      empty,
+      z.object({ groups: z.record(z.string(), z.string()) }).strict(),
+    ),
+    /** Has a group show a collection first, or no longer (null). */
+    setFirst: defineInvoke(
+      'zotero:set-first',
+      z
+        .object({
+          group: relPath,
+          collection: z
+            .string()
+            .regex(/^[A-Z0-9]{8}$/)
+            .nullable(),
+        })
+        .strict(),
+      empty,
+    ),
     /** A picture the writer marked, cut out of its PDF for a row of the sidebar. */
     picture: defineInvoke('zotero:picture', zoteroPictureRequestSchema, zoteroPictureSchema),
     /** The same, sharp enough for print, as a file in `assets/`. `path` is null when it cannot be made now. */

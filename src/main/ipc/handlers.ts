@@ -126,6 +126,11 @@ export function createHandlers({
         await zotero.setPage(file, page)
         return {}
       },
+      first: () => ({ groups: host.root === null ? {} : settings.zoteroFirst(host.root) }),
+      setFirst: async ({ group, collection }) => {
+        if (host.root !== null) await settings.setZoteroFirst(host.root, group, collection)
+        return {}
+      },
       picture: async ({ key }) => {
         const bytes = await zotero.picture(key, 'row')
         return {
