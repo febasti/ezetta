@@ -14,6 +14,31 @@ describe('cellSegments', () => {
     ])
   })
 
+  it('takes a citation with words as one piece, and a group where it is asked to', () => {
+    const cites = (text: string, grouped: boolean) =>
+      cellSegments(text, 0, 0, undefined, grouped).map((segment) =>
+        segment.kind === 'cites'
+          ? segment.citations.map((c) => [c.prefix ?? '', c.key, c.supplement ?? ''])
+          : segment.kind,
+      )
+    const block = 'a #[vgl. @k[S. 1]; anders @m] b'
+    const both = [
+      ['vgl.', 'k', 'S. 1'],
+      ['anders', 'm', ''],
+    ]
+    expect(cites(block, false)).toEqual(['text', both, 'text'])
+    expect(cites(block, true)).toEqual(['text', both, 'text'])
+    expect(cites('a @k @m', false)).toEqual(['text', 'cite', 'text', 'cite'])
+    expect(cites('_a @k b_', true)).toEqual(['emphasis'])
+    expect(cites('a @k @m', true)).toEqual([
+      'text',
+      [
+        ['', 'k', ''],
+        ['', 'm', ''],
+      ],
+    ])
+  })
+
   it('nests emphasis in strong, and shows what it cannot draw as written', () => {
     expect(cellSegments('*a _b_*')).toEqual([
       {

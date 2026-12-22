@@ -1,5 +1,6 @@
 import type { SyntaxNode } from '@lezer/common'
-import { scanCitations } from './citations'
+import { citationGroups, groupExtent, scanCitations } from './citations'
+import type { Citation } from './citations'
 import { parseTypst } from './parser'
 import { smartQuotes } from './smartQuotes'
 import type { SmartMark } from './smartQuotes'
@@ -21,6 +22,8 @@ export type CellSegment =
     }
   | { kind: 'emphasis' | 'strong' | 'highlight' | 'quote'; children: CellSegment[] }
   | { kind: 'cite'; key: string; supplement: string | null; form: string | null; from: number }
+  /** Citations that print together, as one chip: with words before them, or where groups are asked for. */
+  | { kind: 'cites'; citations: Citation[]; from: number }
   | { kind: 'ref'; label: string; supplement: string | null; from: number }
   | { kind: 'math'; source: string; display: boolean; from: number }
   | { kind: 'code'; text: string }
@@ -39,13 +42,15 @@ const WRAPPED: Readonly<
 /**
  * Splits the source of a cell into what is drawn. Everything else (links, other calls) is shown
  * as written, so nothing is hidden that cannot be edited. `base` is where `text` starts in the
- * cell's source.
+ * cell's source. With `grouped` citations that print together are one segment, as the text draws
+ * them (a caption); otherwise only those in a content block with words are.
  */
 export function cellSegments(
   text: string,
   depth = 0,
   base = 0,
   quoted?: readonly SmartMark[],
+  grouped = false,
 ): CellSegment[] {
   const out: CellSegment[] = []
   const tree = parseTypst(text)
@@ -77,17 +82,24 @@ export function cellSegments(
   // Citations and cross-references in both their forms (`@key` and `#cite(<key>)`, `@label` and
   // `#ref(<label>)`), as the text has them: each claims its whole extent.
   const claims = new Map<number, { to: number; segment: CellSegment }>()
-  for (const c of scanCitations(tree, text))
-    claims.set(c.from, {
-      to: c.to,
-      segment: {
-        kind: 'cite',
-        key: c.key,
-        supplement: c.supplement,
-        form: c.form,
-        from: base + c.from,
-      },
-    })
+  for (const group of citationGroups(scanCitations(tree, text), text)) {
+    if (grouped || group[0]!.block) {
+      const { from, to } = groupExtent(group)
+      claims.set(from, { to, segment: { kind: 'cites', citations: group, from: base + from } })
+      continue
+    }
+    for (const c of group)
+      claims.set(c.from, {
+        to: c.to,
+        segment: {
+          kind: 'cite',
+          key: c.key,
+          supplement: c.supplement,
+          form: c.form,
+          from: base + c.from,
+        },
+      })
+  }
   for (const r of scanCrossRefs(tree, text))
     claims.set(r.from, {
       to: r.to,
@@ -97,13 +109,23 @@ export function cellSegments(
   const top = tree.topNode
   for (let node = top.firstChild; node; node = node.nextSibling) {
     if (node.from < at) continue // inside what a citation or a reference claimed
+    // A block of words and citations (`#[vgl. @key]`) is no node of its own: it starts in the text
+    // before the first node in it.
+    const block = [...claims].find(([from]) => from >= at && from < node!.from)
+    if (block) {
+      plain(at, block[0])
+      push(block[1].segment)
+      at = block[1].to
+      if (node.from < at) continue
+    }
     plain(at, node.from)
     const raw = text.slice(node.from, node.to)
     const wrapped = WRAPPED[node.name]
     const claim = claims.get(node.from)
     const note = node.name === 'Expression' ? footnoteIn(node, text) : null
     const quoted = node.name === 'Expression' ? quoteIn(node, text) : null
-    const block = node.name === 'Raw' ? /^(`{3,})([^\s`]*)\n([\s\S]*?)\n?[ \t]*\1$/.exec(raw) : null
+    const fenced =
+      node.name === 'Raw' ? /^(`{3,})([^\s`]*)\n([\s\S]*?)\n?[ \t]*\1$/.exec(raw) : null
     if (claim) {
       push(claim.segment)
       at = claim.to
@@ -118,9 +140,10 @@ export function cellSegments(
           depth + 1,
           base + quoted.from,
           smart,
+          grouped,
         ),
       })
-    else if (block) push({ kind: 'codeblock', lang: block[2]!, text: block[3]! })
+    else if (fenced) push({ kind: 'codeblock', lang: fenced[2]!, text: fenced[3]! })
     else if (wrapped && depth < 3 && raw.length > 2 * wrapped.mark) {
       push({
         kind: wrapped.kind,
@@ -129,6 +152,7 @@ export function cellSegments(
           depth + 1,
           base + node.from + wrapped.mark,
           smart,
+          grouped,
         ),
       })
     } else if (node.name === 'Math' && raw.length > 2 && raw.slice(1, -1).trim() !== '') {

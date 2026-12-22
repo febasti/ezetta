@@ -52,6 +52,31 @@
 .cm-caption-text {
   padding: 0 2px;
 }
+/* A caption with markup (a citation, a formula, emphasis) is drawn while nobody types in it, and its
+ * field, which holds the source, is out of sight beside it: still there for Tab and the focus, and
+ * without a width of its own. */
+.cm-caption-drawn {
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 4px 1px 2px;
+  border-radius: var(--r-sm);
+  cursor: text;
+}
+.cm-caption-drawn:hover {
+  background: var(--color-panel);
+}
+.cm-caption-drawn[hidden] {
+  display: none;
+}
+.cm-caption[data-drawn] > .cm-caption-input {
+  flex: none;
+  width: 1px;
+  min-width: 0;
+  margin-right: calc(-1px - 0.1em);
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
 /* Without a caption there is nothing to label: the placeholder alone marks the place. */
 .cm-caption[data-empty] .cm-caption-label {
   display: none;

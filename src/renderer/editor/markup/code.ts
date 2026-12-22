@@ -136,11 +136,11 @@ export class CodeMarkup {
       b.ranges.push(
         Decoration.widget({
           widget: new CodeCaption(
-            caption?.text ?? '',
             caption ? doc.sliceString(caption.from, caption.to) : '',
             this.label(block.outerFrom),
             this.settings,
             b.state.readOnly,
+            caption?.from ?? null,
           ),
           block: true,
           side: 1,

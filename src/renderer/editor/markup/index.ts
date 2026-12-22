@@ -3,6 +3,7 @@ import { Prec, StateField } from '@codemirror/state'
 import type { Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { atomicKeys } from '../atomicKeys'
+import { captionRefresh } from '../captionDrawing'
 import { drawnField } from '../citeDrawn'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
 import { codeConfig, codeField } from '../codeState'
@@ -327,6 +328,7 @@ export function markupExtension(options: { showSource: boolean; labels: MarkupLa
     codeField,
     smartQuoteField,
     decorations,
+    captionRefresh,
     atomicKeys((state) => state.field(decorations, false)?.atomic),
     markupTheme,
   ]

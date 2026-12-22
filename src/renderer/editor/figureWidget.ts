@@ -6,6 +6,7 @@ import { draggedFocus, setLayoutBehind, withRole } from '@core/typst/figureLayou
 import type { FigureLayout, FigureRole } from '@core/typst/figureLayout'
 import { updateFigure } from '@core/typst/figures'
 import { CAPTION, captionLabel, paintCaption } from './caption'
+import { drawCaption } from './captionDrawing'
 import { icon } from './icons'
 import { assetUrl, figureField } from './figureState'
 import type { FigureConfig, FigureView } from './figureState'
@@ -228,8 +229,13 @@ export class FigureWidget extends WidgetType {
       input.value = source
       input.removeAttribute('aria-invalid')
     }
-    const text = root.querySelector<HTMLElement>('.cm-figure-text')
-    if (text) text.textContent = figure.caption?.text ?? ''
+    if (row)
+      drawCaption(row, {
+        source,
+        view,
+        from: figure.caption?.from ?? null,
+        at: () => current(root)?.caption?.from ?? null,
+      })
     // The size belongs to the box around the picture, so the mark of a chosen figure follows the
     // picture and not the width of the text: the picture fills its box.
     const holder = root.querySelector<HTMLElement>('.cm-figure-holder')

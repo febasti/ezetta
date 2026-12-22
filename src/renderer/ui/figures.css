@@ -242,6 +242,11 @@
 .cm-grid-cell-caption > .cm-caption-input::placeholder {
   text-overflow: ellipsis;
 }
+.cm-grid-cell-caption > .cm-caption-drawn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The panel a cut caption is read and typed in: over its line, in the caption's own type, the
  * field as many lines as the words need. */
 .cm-grid-caption-panel.k-popover {

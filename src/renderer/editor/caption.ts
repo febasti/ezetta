@@ -12,6 +12,8 @@ export const CAPTION = {
   label: 'cm-caption-label',
   input: 'cm-caption-input',
   text: 'cm-caption-text',
+  /** The caption as it is read, in the place of a field nobody types in (`captionDrawing.ts`). */
+  drawn: 'cm-caption-drawn',
 } as const
 
 /** The label of a caption: "Abbildung 3:" for what is numbered, the word alone for what is not. */

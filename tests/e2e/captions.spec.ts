@@ -1,7 +1,7 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { createSandbox, launchAt, MOD } from './helpers'
+import { createSandbox, launchAt, MOD, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -215,5 +215,66 @@ test('what has no caption has no number: the next one goes on without a gap, and
     await expect(chips.nth(1)).toHaveText('Abbildung 1')
   } finally {
     await app.close()
+  }
+})
+
+const BIB =
+  '@book{kant, author = {Immanuel Kant}, title = {Kritik}, year = {1781}}\n' +
+  '@book{arendt, author = {Hannah Arendt}, title = {Vita activa}, year = {1960}}\n'
+const CITED = [
+  'Text davor.',
+  '#figure(\n  rect(width: 60%, height: 2cm),\n  caption: [Ein _Bild_ nach @kant[S. 7]],\n) <fig-a>',
+  '#figure(\n  table(\n    columns: 2,\n    [A], [B],\n  ),\n  caption: [Werte #[vgl. @kant; anders @arendt]],\n) <tbl-a>',
+  '#figure(caption: [Code aus @fehlt, siehe @fig-a])[\n```python\nx = 1\n```\n] <lst-a>',
+  '#grid(\n  columns: 2,\n  [#figure(rect(width: 100%, height: 3cm), caption: [Links @arendt]) <fig-c>],\n  [#figure(rect(width: 100%, height: 3cm), caption: [Rechts]) <fig-d>],\n)',
+  '',
+].join('\n\n')
+
+test('citations and markup in a caption are drawn, and shown as source while it is typed in', async () => {
+  const cited = await createSandbox({ [SHEET]: CITED, 'library.bib': BIB })
+  const { app, page } = await launchAt(cited, 'methoden/design.typ')
+  try {
+    const rows = page.locator('.cm-content .cm-caption')
+    const drawn = (n: number) => rows.nth(n).locator('.cm-caption-drawn')
+    await expect(drawn(0)).toHaveText('Ein Bild nach (Kant 1781, S. 7)')
+    await expect(drawn(0).locator('em')).toHaveText('Bild')
+    await expect(drawn(0).locator('.cm-cite')).toHaveText('(Kant 1781, S. 7)')
+    await expect(drawn(1)).toHaveText('Werte (vgl. Kant 1781; anders Arendt 1960)')
+    await expect(drawn(2).locator('.cm-cite.missing')).toHaveText('(fehlt)')
+    await expect(drawn(2).locator('.cm-xref')).toHaveText('Abbildung 1')
+    await expect(drawn(3)).toHaveText('Links (Arendt 1960)')
+    // A caption without markup is its field, as before.
+    await expect(drawn(4)).toBeHidden()
+    // The line is centred: the field takes no room beside the drawing.
+    const off = await rows.nth(0).evaluate((row) => {
+      const first = row.querySelector('.cm-caption-label')!.getBoundingClientRect()
+      const last = row.querySelector('.cm-caption-drawn')!.getBoundingClientRect()
+      const box = row.getBoundingClientRect()
+      return Math.abs((first.left + last.right) / 2 - (box.left + box.right) / 2)
+    })
+    expect(off).toBeLessThan(2)
+    if (process.env['CAPTION_SHOT']) await page.screenshot({ path: process.env['CAPTION_SHOT'] })
+
+    // A press on the drawing gives the field, with the caret in front of the citation.
+    const field = rows.nth(0).locator('input')
+    await drawn(0).locator('.cm-cite').click()
+    await expect(field).toBeFocused()
+    await expect(drawn(0)).toBeHidden()
+    await expect(field).toHaveValue('Ein _Bild_ nach @kant[S. 7]')
+    await page.keyboard.type('und ')
+    await page.keyboard.press('Enter')
+    await expect(drawn(0)).toHaveText('Ein Bild nach und (Kant 1781, S. 7)')
+    await expect
+      .poll(() => readFile(join(cited.projectDir, SHEET), 'utf8'))
+      .toContain('caption: [Ein _Bild_ nach und @kant[S. 7]]')
+
+    // The bibliography changes under the captions.
+    await writeFile(join(cited.projectDir, 'library.bib'), BIB.replace('1781', '1787'))
+    await expect(drawn(0).locator('.cm-cite')).toHaveText('(Kant 1787, S. 7)')
+    await expect(drawn(1)).toContainText('Kant 1787')
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+    await rm(cited.base, { recursive: true, force: true })
   }
 })

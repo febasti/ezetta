@@ -18,6 +18,7 @@ import { updateFigure } from '@core/typst/figures'
 import { fitsIn } from '@core/typst/fits'
 import { partLetter } from '@core/typst/targets'
 import { CAPTION, captionLabel, paintCaption } from './caption'
+import { drawCaption } from './captionDrawing'
 import { el } from './dom'
 import { historyKey, typedIn } from './fieldHistory'
 import { heldBack, settle, writeHeldBackOnLeave } from './heldBack'
@@ -241,8 +242,13 @@ export class FigureGridWidget extends WidgetType {
         }
       const panel = cell.querySelector<HTMLElement>(`.${PANEL} .${CAPTION.label}`)
       if (panel) panel.textContent = this.cellLabel(figure)
-      const text = cell.querySelector<HTMLElement>(`.${CAPTION.text}`)
-      if (text) text.textContent = figure.caption?.text ?? ''
+      if (row)
+        drawCaption(row, {
+          source,
+          view,
+          from: figure.caption?.from ?? null,
+          at: () => current(root)?.cells[index]?.figure.caption?.from ?? null,
+        })
     })
 
     // The caption of the whole: "Abbildung 3:" once it has words, the word alone before.
@@ -261,8 +267,12 @@ export class FigureGridWidget extends WidgetType {
         input.value = words
         input.removeAttribute('aria-invalid')
       }
-      const text = whole.querySelector<HTMLElement>(`.${CAPTION.text}`)
-      if (text) text.textContent = grid.group?.caption.text ?? ''
+      drawCaption(whole, {
+        source: words,
+        view,
+        from: grid.group?.caption.from ?? null,
+        at: () => current(root)?.group?.caption.from ?? null,
+      })
     }
 
     const role = grid.layout?.role ?? null

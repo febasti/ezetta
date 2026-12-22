@@ -6,6 +6,7 @@ import type { CodeBlock } from '@core/typst/code'
 import { setLayoutBehind, withRole } from '@core/typst/figureLayout'
 import type { FigureRole } from '@core/typst/figureLayout'
 import { CAPTION, paintCaption } from './caption'
+import { drawCaption } from './captionDrawing'
 import { blockEndingAt, codeField, codeStartingAt } from './codeState'
 import type { CodeConfig } from './codeState'
 import { historyKey, typedIn } from './fieldHistory'
@@ -45,19 +46,19 @@ function focusCaption(view: EditorView, contentFrom: number): void {
  */
 export class CodeCaption extends WidgetType {
   constructor(
-    private readonly text: string,
     private readonly source: string,
     /** "Listing 3:" for a listing; the word alone for a block without a caption, which has no number. */
     private readonly label: string,
     private readonly config: CodeConfig,
     private readonly readOnly: boolean,
+    /** Where the caption's words start in the sheet as this is made; null without a caption. */
+    private readonly from: number | null,
   ) {
     super()
   }
 
   override eq(other: CodeCaption): boolean {
     return (
-      other.text === this.text &&
       other.source === this.source &&
       other.label === this.label &&
       other.config === this.config &&
@@ -73,6 +74,19 @@ export class CodeCaption extends WidgetType {
     return this.source.trim() === ''
   }
 
+  /** The caption as it is read, with its citations and the rest of its markup drawn. */
+  private draw(row: HTMLElement, view: EditorView): void {
+    drawCaption(row, {
+      source: this.source,
+      view,
+      from: this.from,
+      at: () =>
+        row.isConnected
+          ? (blockEndingAt(view.state, view.posAtDOM(row))?.listing?.caption?.from ?? null)
+          : null,
+    })
+  }
+
   override toDOM(view: EditorView): HTMLElement {
     const row = document.createElement('div')
     row.className = `${CAPTION.row} cm-code-caption`
@@ -83,8 +97,8 @@ export class CodeCaption extends WidgetType {
     if (this.readOnly) {
       const text = document.createElement('span')
       text.className = `${CAPTION.text} cm-code-caption-text`
-      text.textContent = this.text
       row.append(text)
+      this.draw(row, view)
       return row
     }
     const { labels } = this.config
@@ -169,16 +183,15 @@ export class CodeCaption extends WidgetType {
     })
     writeHeldBackOnLeave(input)
     row.append(input)
+    this.draw(row, view)
     return row
   }
 
   /** What is being typed stays; the field follows the sheet otherwise (undo, an outside change). */
-  override updateDOM(dom: HTMLElement): boolean {
+  override updateDOM(dom: HTMLElement, view: EditorView): boolean {
     paintCaption(dom, this.label, this.empty)
-    const text = dom.querySelector<HTMLElement>('.cm-code-caption-text')
     const input = dom.querySelector<HTMLInputElement>('.cm-code-caption-input')
     if (this.readOnly !== (input === null)) return false
-    if (text) text.textContent = this.text
     if (input) {
       input.placeholder = this.config.labels.captionPlaceholder
       if (!typedIn(input) && input.value !== this.source) {
@@ -186,6 +199,7 @@ export class CodeCaption extends WidgetType {
         input.removeAttribute('aria-invalid')
       }
     }
+    this.draw(dom, view)
     return true
   }
 
