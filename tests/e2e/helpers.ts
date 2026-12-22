@@ -103,9 +103,13 @@ export = false
  */
 export async function settingsFile(
   sandbox: Sandbox,
-): Promise<{ theme?: string; view?: Record<string, unknown> }> {
+): Promise<{ theme?: string; view?: Record<string, unknown>; zoteroCollections?: unknown }> {
   const text = await readFile(join(sandbox.userData, 'settings.json'), 'utf8').catch(() => '{}')
-  return JSON.parse(text) as { theme?: string; view?: Record<string, unknown> }
+  return JSON.parse(text) as {
+    theme?: string
+    view?: Record<string, unknown>
+    zoteroCollections?: unknown
+  }
 }
 
 /**

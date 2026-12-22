@@ -16,6 +16,8 @@ import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
+import { pictureName } from '@core/zotero/picture'
+import type { ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
   host: ProjectHost
@@ -26,6 +28,10 @@ export interface HandlerDeps {
   pandoc: ReturnType<typeof createPandocExporter>
   importer: ReturnType<typeof createImporter>
   templates: ReturnType<typeof createTemplateStore>
+  zotero: ZoteroService
+  /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
+  /** Brings Zotero to the front: with a mark in its file, or a work chosen, or as it is. */
+  showZotero: (mark: { file: string; key: string } | null, work?: string) => Promise<boolean>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
   flushStarted: (pending: UnsavedQuestion | null) => void
@@ -67,6 +73,8 @@ export function createHandlers({
   pandoc,
   importer,
   templates,
+  zotero,
+  showZotero,
   synonyms,
   flushStarted,
   flushDone,
@@ -98,6 +106,46 @@ export function createHandlers({
   })
 
   return {
+    zotero: {
+      status: () => zotero.status(),
+      setOn: async ({ on }) => {
+        await settings.setZoteroOn(on)
+        await zotero.switch(on)
+        return zotero.status()
+      },
+      look: async () => {
+        await zotero.look()
+        return zotero.status()
+      },
+      library: () => zotero.library(host.session().library().entries),
+      used: async ({ paths }) => {
+        const sheets = unwrap(await host.session().readSheets(paths))
+        return zotero.used(host.session().library().entries, sheets)
+      },
+      show: async ({ mark, work }) => ({ shown: await showZotero(mark, work) }),
+      setPage: async ({ file, page }) => {
+        await zotero.setPage(file, page)
+        return {}
+      },
+      collections: () => ({
+        groups: host.root === null ? {} : settings.zoteroCollections(host.root),
+      }),
+      setCollection: async ({ group, collection }) => {
+        if (host.root !== null) await settings.setZoteroCollection(host.root, group, collection)
+        return {}
+      },
+      picture: async ({ key }) => {
+        const bytes = await zotero.picture(key, 'row')
+        return {
+          url: bytes && `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`,
+        }
+      },
+      addPicture: async ({ key, work, page }) => {
+        const bytes = await zotero.picture(key, 'print')
+        if (!bytes) return { path: null }
+        return unwrap(await host.session().addAsset(pictureName(work, page, key), bytes))
+      },
+    },
     app: {
       openExternal: async ({ url }) => {
         if (!isAllowedExternalUrl(url))

@@ -126,11 +126,16 @@ function exit(root: HTMLElement): void {
   ctx.view.focus()
 }
 
-/** Puts the focus in the caption of the figure that starts at `from`, to type it right away. */
-export function focusFigureCaption(view: EditorView, from: number): void {
+/**
+ * Puts the focus in the caption of the figure that starts at `from`, to type it right away.
+ * `chosen`: so much of its beginning is chosen, to be written over; what follows it stays.
+ */
+export function focusFigureCaption(view: EditorView, from: number, chosen?: number): void {
   for (const root of view.contentDOM.querySelectorAll<HTMLElement>('.cm-figure')) {
     if (view.posAtDOM(root) !== from) continue
-    root.querySelector<HTMLInputElement>('.cm-figure-caption-input')?.focus()
+    const input = root.querySelector<HTMLInputElement>('.cm-figure-caption-input')
+    input?.focus()
+    if (chosen !== undefined) input?.setSelectionRange(0, chosen)
     return
   }
 }

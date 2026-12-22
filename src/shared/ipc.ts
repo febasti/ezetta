@@ -61,6 +61,17 @@ import {
   proofWordsSchema,
 } from './proof'
 import { viewValuesSchema } from './settings'
+import {
+  markedLibrarySchema,
+  zoteroAddedPictureSchema,
+  zoteroAddPictureSchema,
+  zoteroFoundSchema,
+  zoteroPageRequestSchema,
+  zoteroPictureRequestSchema,
+  zoteroPictureSchema,
+  zoteroShowSchema,
+  zoteroStatusSchema,
+} from './zotero'
 
 export const IPC_API_VERSION = 1
 
@@ -1249,6 +1260,58 @@ export const ipc = {
       proofWordsSchema,
     ),
   },
+  zotero: {
+    /** How it stands with the writer's Zotero, and how much of it the app has. */
+    status: defineInvoke('zotero:status', empty, zoteroStatusSchema),
+    /** Shows the marks from Zotero, or not. A setting of the app, off until the writer turns it on. */
+    setOn: defineInvoke(
+      'zotero:set-on',
+      z.object({ on: z.boolean() }).strict(),
+      zoteroStatusSchema,
+    ),
+    /** Asks Zotero now whether it answers and what changed. */
+    look: defineInvoke('zotero:look', empty, zoteroStatusSchema),
+    /** The marks in the works of the open project's literature. */
+    library: defineInvoke('zotero:library', empty, markedLibrarySchema),
+    /** Which marks are used in these sheets, as they are on disk. */
+    used: defineInvoke(
+      'zotero:used',
+      z.object({ paths: z.array(z.string().max(1000)).max(5000) }).strict(),
+      zoteroFoundSchema,
+    ),
+    /** Brings Zotero to the front, with a mark open in its reader. False when nothing opened. */
+    show: defineInvoke('zotero:show', zoteroShowSchema, z.object({ shown: z.boolean() }).strict()),
+    /** Keeps what the writer says is printed on a page of a file. */
+    setPage: defineInvoke('zotero:set-page', zoteroPageRequestSchema, empty),
+    /** The collection each group of the open project shows, by the group's path ('' for all sheets). */
+    collections: defineInvoke(
+      'zotero:collections',
+      empty,
+      z.object({ groups: z.record(z.string(), z.string()) }).strict(),
+    ),
+    /** Has a group show a collection (`none`: the works in none), or all of them (null). */
+    setCollection: defineInvoke(
+      'zotero:set-collection',
+      z
+        .object({
+          group: relPath,
+          collection: z
+            .string()
+            .regex(/^(?:[A-Z0-9]{8}|none)$/)
+            .nullable(),
+        })
+        .strict(),
+      empty,
+    ),
+    /** A picture the writer marked, cut out of its PDF for a row of the sidebar. */
+    picture: defineInvoke('zotero:picture', zoteroPictureRequestSchema, zoteroPictureSchema),
+    /** The same, sharp enough for print, as a file in `assets/`. `path` is null when it cannot be made now. */
+    addPicture: defineInvoke(
+      'zotero:add-picture',
+      zoteroAddPictureSchema,
+      zoteroAddedPictureSchema,
+    ),
+  },
 } as const satisfies InvokeTree
 
 export const events = {
@@ -1283,6 +1346,10 @@ export const events = {
   history: {
     /** The versions could not be read: they were set aside under this name, and new ones begun. */
     setAside: defineEvent('history:set-aside', z.object({ folder: z.string() }).strict()),
+  },
+  zotero: {
+    /** Zotero was opened or closed, or something in it changed. */
+    changed: defineEvent('zotero:changed', zoteroStatusSchema),
   },
   project: {
     /** The project changed on disk or in the main process. */

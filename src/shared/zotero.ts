@@ -1,0 +1,147 @@
+/**
+ * Wire shapes for the marks from Zotero. They mirror `src/core/zotero`, which `shared` may not
+ * import; the main process returns core values where these shapes are expected.
+ */
+import { z } from 'zod'
+
+const progressSchema = z.object({ done: z.number(), of: z.number() }).strict()
+
+export const zoteroStateSchema = z.enum([
+  /** Switched off: Zotero is not asked for anything. */
+  'off',
+  /** The library is read for the first time, or anew. */
+  'reading',
+  'connected',
+  /** Zotero is not open. What was read before is still there. */
+  'closed',
+  /** Zotero is open and does not let other programs read. */
+  'denied',
+  /** A Zotero before version 10. */
+  'outdated',
+  /** It is there and does not answer as it should. */
+  'failed',
+])
+
+export const zoteroStatusSchema = z
+  .object({
+    state: zoteroStateSchema,
+    /** What the app has of the library: also while Zotero is closed. */
+    marks: z.number(),
+    works: z.number(),
+    /** When Zotero was last asked and everything was read; null when never. */
+    readAt: z.number().nullable(),
+    /** The marks that are being read. */
+    reading: progressSchema.nullable(),
+    /** The files whose page numbers are being looked up. */
+    pages: progressSchema.nullable(),
+    /** Counts up whenever the marks or their pages are others: then `zotero.library` is asked again. */
+    revision: z.number(),
+  })
+  .strict()
+export type ZoteroStatus = z.infer<typeof zoteroStatusSchema>
+
+/** The page a mark is on. `unknown`: nothing says what is printed there, so it is no page to cite. */
+const markPageSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('printed'), page: z.string(), to: z.string().optional() }).strict(),
+  z
+    .object({
+      state: z.literal('corrected'),
+      page: z.string(),
+      to: z.string().optional(),
+      offset: z.number(),
+      by: z.enum(['text', 'range', 'writer']),
+    })
+    .strict(),
+  z.object({ state: z.literal('unknown'), count: z.number().nullable() }).strict(),
+])
+
+const libraryMarkSchema = z
+  .object({
+    key: z.string(),
+    file: z.string(),
+    kind: z.enum(['highlight', 'underline', 'image', 'ink', 'note', 'text']),
+    text: z.string(),
+    joined: z.array(z.string()),
+    digits: z.array(z.object({ at: z.number(), length: z.number() }).strict()),
+    comment: z.string(),
+    color: z.string(),
+    page: markPageSchema,
+    picture: z
+      .object({ width: z.number(), height: z.number(), id: z.string().nullable() })
+      .strict()
+      .nullable(),
+    /** The page of the PDF, counted from 0. */
+    at: z.number().nullable(),
+  })
+  .strict()
+
+/** The works of the project's literature that are in Zotero, by citation key; the others are counted. */
+export const markedLibrarySchema = z
+  .object({
+    works: z.array(
+      z
+        .object({
+          key: z.string(),
+          item: z.string(),
+          marks: z.array(libraryMarkSchema),
+          files: z.array(z.object({ key: z.string(), pages: z.number() }).strict()),
+          collections: z.array(z.string()),
+        })
+        .strict(),
+    ),
+    collections: z.array(
+      z.object({ key: z.string(), name: z.string(), parent: z.string().nullable() }).strict(),
+    ),
+    unmatched: z
+      .object({ works: z.number(), marks: z.number(), outside: z.array(z.array(z.string())) })
+      .strict(),
+  })
+  .strict()
+
+/** The marks whose words, and whose pages, were found in each sheet (`core/zotero/used.ts`). */
+export const zoteroFoundSchema = z.array(
+  z
+    .object({
+      path: z.string(),
+      found: z
+        .object({
+          words: z.array(z.string()),
+          pages: z.array(z.string()),
+          at: z.record(z.string(), z.number()),
+          cited: z.array(z.tuple([z.string(), z.number(), z.number()])),
+        })
+        .strict(),
+    })
+    .strict(),
+)
+
+const key = z.string().regex(/^[A-Z0-9]{8}$/)
+/** What Zotero shall show: a mark in its file, a work, or nothing but itself. */
+export const zoteroShowSchema = z
+  .object({ mark: z.object({ file: key, key }).strict().nullable(), work: key.optional() })
+  .strict()
+
+export const zoteroPictureRequestSchema = z.object({ key }).strict()
+/** A picture as an address the page can show; null when it cannot be made now. */
+export const zoteroPictureSchema = z.object({ url: z.string().nullable() }).strict()
+
+/** A picture that shall become a file of the project: named by its work and its printed page. */
+export const zoteroAddPictureSchema = z
+  .object({ key, work: z.string().max(300), page: z.string().max(100).nullable() })
+  .strict()
+export const zoteroAddedPictureSchema = z.object({ path: z.string().nullable() }).strict()
+
+/** What the writer says of a file: on this page of the PDF, counted from 1, this number is printed. */
+export const zoteroPageRequestSchema = z
+  .object({
+    file: key,
+    /** Null takes back what was said of the file. */
+    page: z
+      .object({
+        count: z.number().int().min(1).max(99_999),
+        printed: z.number().int().min(1).max(99_999),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict()

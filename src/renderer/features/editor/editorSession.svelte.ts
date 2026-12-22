@@ -22,6 +22,7 @@ import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { isSameOrBelow, rebase } from '@core/project/paths'
 import { paragraphMenu, promptLink, runEditorCommand } from './editorCommands'
+import { tableField } from '../../editor/tableState'
 import { editedCell } from '../../editor/tableWidget'
 import type { EditedCell } from '../../editor/tableWidget'
 import { IN_A_CELL, IN_A_NOTE, insertNoteInCell } from './cellElements'
@@ -527,14 +528,65 @@ class EditorStore {
 
   /** Cites a work where the writer is writing: at the caret, also that of an open note or a cell. */
   cite(key: string): void {
-    if (!this.handle) return
+    const spot = this.spot()
+    if (!spot) return
+    spot.view.focus()
+    if (!citeHere(spot.view, key)) notify('info', i18n.t('literature.noPlace'))
+  }
+
+  /**
+   * Where the writer is writing: the sheet, an open note, or the cell of a table that is typed in.
+   * `inline`: there is room for words, and none for a block. Null without an open sheet.
+   */
+  spot(): { view: EditorView; inline: boolean } | null {
+    if (!this.handle) return null
     const view = this.handle.view
-    const note = noteEditorOf(view)
-    const cell = note ? null : editedCell(view)
-    const at = note ?? cell?.editor.view ?? view
-    if (cell) cell.editor.focus()
-    else at.focus()
-    if (!citeHere(at, key)) notify('info', i18n.t('literature.noPlace'))
+    const small = noteEditorOf(view) ?? editedCell(view)?.editor.view
+    return { view: small ?? view, inline: small !== undefined }
+  }
+
+  /** Where in the sheet a block belongs that is put in now: at the caret, or behind the note or the table. */
+  blockPlace(): number {
+    const { view } = this.handle!
+    const cell = editedCell(view)
+    const table = cell && view.state.field(tableField).find((one) => one.from === cell.table)
+    if (table) return table.end
+    return (
+      (noteEditorOf(view) ? activeNote(view.state)?.from : undefined) ??
+      view.state.selection.main.to
+    )
+  }
+
+  /**
+   * Holds the place the writer is writing at while something else needs the focus, which closes an
+   * open note. The function it gives leads back there, and says whether it could.
+   */
+  holdSpot(): () => Promise<boolean> {
+    const { path, handle } = this
+    const spot = this.spot()
+    if (!handle || !spot) return () => Promise.resolve(false)
+    const { view } = handle
+    const note = noteEditorOf(view) ? activeNote(view.state)?.from : undefined
+    const { anchor, head } = spot.view.state.selection.main
+    return async () => {
+      if (this.path !== path || this.handle !== handle) return false
+      if (note === undefined) {
+        this.spot()?.view.focus()
+        return true
+      }
+      if (!noteEditorOf(view)) openNote(view, note)
+      // Its card is drawn in one of the next frames.
+      for (let i = 0; i < 20 && !noteEditorOf(view); i += 1)
+        await new Promise((done) => setTimeout(done, 16))
+      const editor = noteEditorOf(view)
+      if (!editor) return false
+      const { length } = editor.state.doc
+      editor.focus()
+      editor.dispatch({
+        selection: { anchor: Math.min(anchor, length), head: Math.min(head, length) },
+      })
+      return true
+    }
   }
 
   /**

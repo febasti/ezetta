@@ -2,6 +2,8 @@
  * Ports: what `core` needs from the outside world. The main process implements them; tests use
  * in-memory fakes. Add a port here when the first piece of core logic needs it, not before.
  */
+import type { Rect } from './zotero/model'
+import type { PictureArea } from './zotero/picture'
 
 export interface DirEntry {
   name: string
@@ -33,4 +35,51 @@ export interface FileSystem {
   rename(from: string, to: string): Promise<void>
   /** Moves to the system trash. Never deletes permanently. */
   trash(path: string): Promise<void>
+}
+
+/** What Zotero answers to a question, or why it does not. */
+export type ZoteroAnswer =
+  /** Nothing answers at its address: Zotero is not open. */
+  | { kind: 'closed' }
+  /** Zotero is open, and does not let other programs read. */
+  | { kind: 'denied' }
+  | { kind: 'failed'; status: number }
+  | {
+      kind: 'ok'
+      /** Names the database the answer is from; null before Zotero 10. */
+      server: string | null
+      /** Goes up with every change in the library, also when something is deleted. */
+      version: number | null
+      body: unknown
+    }
+
+/** The writer's Zotero on this computer. It is only read, never written to. */
+export interface ZoteroApi {
+  /** `path` is inside the writer's own library, with its query: `/items?limit=1`. */
+  get(path: string): Promise<ZoteroAnswer>
+  /** Where the file of an attachment is on this computer; null when it is not there. */
+  locate(file: string): Promise<string | null>
+}
+
+/** A picture's place on a page (counted from 0), in the PDF's own coordinates. */
+export interface PdfPlace {
+  key: string
+  page: number
+  rect: Rect
+}
+
+/** Reads single pages of a PDF. */
+export interface PdfPages {
+  /**
+   * The lines of each of the pages (counted from 0) that the PDF has, what is at each of the
+   * places, by its key, and how many pages there are; null when it cannot be read.
+   */
+  read(
+    absPath: string,
+    asked: { pages: readonly number[]; places: readonly PdfPlace[] },
+  ): Promise<{
+    total: number
+    lines: ReadonlyMap<number, readonly string[]>
+    areas: ReadonlyMap<string, PictureArea>
+  } | null>
 }

@@ -87,9 +87,12 @@ const KNOWN = [
   'backups',
   'places',
   'pandoc',
+  'zoteroCollections',
+  'zoteroFirst',
   'window',
   'theme',
   'reopenLast',
+  'zotero',
   'computer',
   'view',
 ]
@@ -102,6 +105,24 @@ function unknownFields(value: object, known: readonly string[]): Record<string, 
   for (const [name, field] of Object.entries(value))
     if (!known.includes(name)) put(rest, name, field)
   return rest
+}
+
+/** The works in no collection of the library: what a group shows can be them too. */
+export const NO_COLLECTION = 'none'
+
+/** The collection from Zotero each group shows, by project, as the file has them. */
+function zoteroCollectionsOf(stored: unknown): Map<string, Record<string, string>> {
+  const out = new Map<string, Record<string, string>>()
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return out
+  for (const [root, groups] of Object.entries(stored)) {
+    if (!groups || typeof groups !== 'object' || Array.isArray(groups)) continue
+    const kept: Record<string, string> = {}
+    for (const [group, key] of Object.entries(groups as Record<string, unknown>))
+      if (typeof key === 'string' && (/^[A-Z0-9]{8}$/.test(key) || key === NO_COLLECTION))
+        put(kept, group, key)
+    if (Object.keys(kept).length > 0) out.set(root, kept)
+  }
+  return out
 }
 
 /** The choices of the export as the file has them; what is none is left out. */
@@ -147,11 +168,14 @@ export class SettingsStore {
   private places = new Map<string, ProjectPlace>()
   /** How each project is exported through Pandoc, by its folder, the one exported last at the end. */
   private pandoc = new Map<string, PandocKept>()
+  private chosenCollections = new Map<string, Record<string, string>>()
   private window: WindowState | null = null
   /** The theme the renderer last chose, so the next window opens in its colours. */
   private theme: AppTheme | null = null
   /** Whether the next start opens the project that was open last (off: the welcome screen). */
   private reopenLast = false
+  /** Whether the marks from the writer's Zotero are shown (off: Zotero is not asked for anything). */
+  private zotero = false
   /** What names this computer in the versions of a project (see `ProjectHistory`). */
   private computer: string | null = null
   /** What the window keeps. */
@@ -246,6 +270,11 @@ export class SettingsStore {
         }
       }
       this.pandoc = pandocOf((data as { pandoc?: unknown }).pandoc)
+      // Before 2026-12-22 a group could only show one first, under another name: that is its choice.
+      const collections = data as { zoteroCollections?: unknown; zoteroFirst?: unknown }
+      this.chosenCollections = zoteroCollectionsOf(
+        collections.zoteroCollections ?? collections.zoteroFirst,
+      )
       const w = (data as { window?: Partial<WindowState> | null }).window
       this.window =
         w && [w.x, w.y, w.width, w.height].every((n) => typeof n === 'number' && Number.isFinite(n))
@@ -261,6 +290,7 @@ export class SettingsStore {
       const theme = (data as { theme?: unknown }).theme
       this.theme = THEMES.includes(theme as AppTheme) ? (theme as AppTheme) : null
       this.reopenLast = (data as { reopenLast?: unknown }).reopenLast === true
+      this.zotero = (data as { zotero?: unknown }).zotero === true
       const computer = (data as { computer?: unknown }).computer
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
@@ -278,10 +308,12 @@ export class SettingsStore {
       this.backupExtra = {}
       this.places = new Map()
       this.pandoc = new Map()
+      this.chosenCollections = new Map()
       this.window = null
       this.windowExtra = {}
       this.theme = null
       this.reopenLast = false
+      this.zotero = false
       this.computer = null
       this.view = {}
       this.extra = {}
@@ -392,6 +424,16 @@ export class SettingsStore {
     await this.save()
   }
 
+  zoteroOn(): boolean {
+    return this.zotero
+  }
+
+  async setZoteroOn(on: boolean): Promise<void> {
+    if (this.zotero === on) return
+    this.zotero = on
+    await this.save()
+  }
+
   recentProjects(): readonly RecentProject[] {
     return this.recent
   }
@@ -445,6 +487,30 @@ export class SettingsStore {
     await this.save()
   }
 
+  /**
+   * The collection from Zotero each group of the project in this folder shows, by the group's path
+   * ('' for "Alle Blätter"). It belongs to this computer and its Zotero, not to the project: the
+   * project file goes to others, whose Zotero has other collections, and its versions do not
+   * change for it.
+   */
+  zoteroCollections(root: string): Record<string, string> {
+    return { ...this.chosenCollections.get(root) }
+  }
+
+  /** The collection a group shows; null for all of them. */
+  async setZoteroCollection(root: string, group: string, collection: string | null): Promise<void> {
+    const kept = { ...this.chosenCollections.get(root) }
+    if (collection === null) delete kept[group]
+    else put(kept, group, collection)
+    this.chosenCollections.delete(root)
+    if (Object.keys(kept).length > 0) this.chosenCollections.set(root, kept)
+    for (const other of this.chosenCollections.keys()) {
+      if (this.chosenCollections.size <= MAX_PLACES) break
+      this.chosenCollections.delete(other)
+    }
+    await this.save()
+  }
+
   personalWords(): readonly string[] {
     return this.words
   }
@@ -492,9 +558,11 @@ export class SettingsStore {
             ),
             places: Object.fromEntries(this.places),
             pandoc: Object.fromEntries(this.pandoc),
+            zoteroCollections: Object.fromEntries(this.chosenCollections),
             window: this.window && { ...this.windowExtra, ...this.window },
             theme: this.theme,
             reopenLast: this.reopenLast,
+            zotero: this.zotero,
             computer: this.computer,
             view: this.view,
           },

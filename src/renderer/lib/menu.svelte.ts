@@ -28,6 +28,10 @@ export interface MenuItem {
   }
   /** A symbol before the label, in the app's own menu. */
   icon?: IconName
+  /** How deep the item stands in a tree that the menu shows, such as the collections of a library. */
+  depth?: number
+  /** What the label names, after it in a quieter colour: "Gruppe  Großstadt". */
+  name?: string
   /** A quiet word after the label: what the item stands at ("3.000", "Keine Sicherung"). */
   detail?: string
   /**
@@ -49,7 +53,14 @@ export type MenuItems = MenuItem[] | (() => MenuItem[])
 
 /** One menu at a time, shared by context menus and dropdowns. */
 export const menuState = $state<{
-  current: { x: number; y: number; items: MenuItems; opener: HTMLElement | null } | null
+  current: {
+    x: number
+    y: number
+    items: MenuItems
+    opener: HTMLElement | null
+    /** As wide as the control it hangs under, where that is wider than a menu is. */
+    width?: number
+  } | null
 }>({
   current: null,
 })
@@ -136,9 +147,14 @@ export function openContextMenu(event: MouseEvent, items: MenuItem[]): void {
  * Opens a dropdown just below a button. Items given as a function follow what they read while the
  * menu is open (a switch that is turned shows its new state).
  */
-export function openDropdown(button: HTMLElement, items: MenuItems): void {
+export function openDropdown(
+  button: HTMLElement,
+  items: MenuItems,
+  options: { wide?: boolean } = {},
+): void {
   const rect = button.getBoundingClientRect()
   openMenuAt(rect.left, rect.bottom + 2, items, button)
+  if (options.wide && menuState.current) menuState.current.width = rect.width
 }
 
 export function closeMenu(): void {

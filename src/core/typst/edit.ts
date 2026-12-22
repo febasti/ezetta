@@ -1217,7 +1217,13 @@ export const DEFAULT_INLINE_HEIGHT = '1em'
  */
 export function insertFigure(
   input: EditInput,
-  options: { kind: 'figure' | 'inline'; path: string; random?: () => number },
+  options: {
+    kind: 'figure' | 'inline'
+    path: string
+    /** The source of a figure's caption. */
+    caption?: string
+    random?: () => number
+  },
 ): EditResult {
   const { doc } = input
   if (insideOpaque(input.tree, input.to)) return noChange(input)
@@ -1234,6 +1240,7 @@ export function insertFigure(
   const source = figureSource('figure', {
     path: options.path,
     width: DEFAULT_FIGURE_WIDTH,
+    caption: options.caption ?? null,
     label: newFigureId(doc, options.random),
   })
   return insertBlock(input, source)

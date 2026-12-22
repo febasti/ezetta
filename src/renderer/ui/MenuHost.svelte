@@ -146,6 +146,8 @@
     aria-activedescendant={active === -1 ? undefined : `app-menu-item-${active}`}
     style:left="{position.left}px"
     style:top="{position.top}px"
+    style:width={menuState.current.width ? `${menuState.current.width}px` : undefined}
+    style:max-width={menuState.current.width ? 'none' : undefined}
     onkeydown={onKeydown}
   >
     <div class="items" use:scrollbar>
@@ -175,12 +177,15 @@
             tabindex="-1"
             data-item={i}
             role={item.toggle ? 'menuitemcheckbox' : 'menuitem'}
-            aria-label={item.label}
+            aria-label={item.name ? `${item.label} ${item.name}` : item.label}
             aria-haspopup={item.sizes ? 'dialog' : undefined}
             aria-expanded={item.sizes ? flyout?.index === i : undefined}
             aria-checked={item.toggle ? item.checked === true : undefined}
             aria-current={item.checked && !item.toggle ? 'true' : undefined}
             disabled={item.disabled}
+            style:padding-left={item.depth
+              ? `calc(var(--sp-8) + ${item.depth} * var(--sp-16))`
+              : undefined}
             onpointermove={() => !item.disabled && (active = i)}
             onclick={() => choose(i)}
           >
@@ -189,7 +194,9 @@
                 >{#if item.icon}<Icon name={item.icon} size={16} />{/if}</span
               >
             {/if}
-            <span class="label">{item.label}</span>
+            <span class="label"
+              >{item.label}{#if item.name}<span class="name">{item.name}</span>{/if}</span
+            >
             {#if item.detail}<span class="detail">{item.detail}</span>{/if}
             {#if item.shortcut}<span class="keys">{shortcutText(item.shortcut)}</span>{/if}
             {#if item.sizes}
@@ -289,6 +296,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .name {
+    margin-left: var(--sp-8);
+    color: var(--color-label-secondary);
   }
   .detail,
   .keys {

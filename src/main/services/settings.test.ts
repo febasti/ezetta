@@ -28,6 +28,7 @@ describe('SettingsStore', () => {
     expect(store.windowState()).toBeNull()
     expect(store.appTheme()).toBeNull()
     expect(store.reopensLastProject()).toBe(false)
+    expect(store.zoteroOn()).toBe(false)
     expect(await readdir(dir)).toEqual([])
   })
 
@@ -74,6 +75,13 @@ describe('SettingsStore', () => {
     expect(again.appTheme()).toBe('sepia')
     expect(again.reopensLastProject()).toBe(true)
     expect(await again.computerId()).toBe(id)
+  })
+
+  it('keeps that the marks from Zotero are shown', async () => {
+    await (await loaded()).setZoteroOn(true)
+    expect((await loaded()).zoteroOn()).toBe(true)
+    await writeFile(file(), JSON.stringify({ zotero: 'yes' }))
+    expect((await loaded()).zoteroOn()).toBe(false)
   })
 
   it('takes what it understands of a file and leaves the rest at its default', async () => {
@@ -197,6 +205,32 @@ describe('where a project was left', () => {
     })
     expect(read.pandocKept('/b')).toBeNull()
     expect(read.pandocKept('/c')).toBeNull()
+  })
+
+  it('keeps which collection from Zotero a group shows, by project', async () => {
+    const store = await loaded()
+    await store.setZoteroCollection('/p', 'kapitel-1', 'SAMM0001')
+    await store.setZoteroCollection('/p', 'kapitel-2', 'SAMM0002')
+    await store.setZoteroCollection('/p', '', 'none')
+    await store.setZoteroCollection('/q', 'kapitel-1', 'SAMM0003')
+    await store.setZoteroCollection('/p', 'kapitel-2', null)
+    const again = await loaded()
+    expect(again.zoteroCollections('/p')).toEqual({ 'kapitel-1': 'SAMM0001', '': 'none' })
+    expect(again.zoteroCollections('/q')).toEqual({ 'kapitel-1': 'SAMM0003' })
+    expect(again.zoteroCollections('/r')).toEqual({})
+
+    await writeFile(
+      file(),
+      JSON.stringify({
+        zoteroCollections: { '/a': { x: 'nichts', y: 7, z: 'SAMM0004' }, '/b': 'SAMM0005' },
+      }),
+    )
+    const read = await loaded()
+    expect(read.zoteroCollections('/a')).toEqual({ z: 'SAMM0004' })
+    expect(read.zoteroCollections('/b')).toEqual({})
+    // What a group showed first before is what it shows.
+    await writeFile(file(), JSON.stringify({ zoteroFirst: { '/a': { x: 'SAMM0006' } } }))
+    expect((await loaded()).zoteroCollections('/a')).toEqual({ x: 'SAMM0006' })
   })
 
   it('keeps the places of the projects left last, and reads only what is a place', async () => {

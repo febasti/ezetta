@@ -1,37 +1,92 @@
 <script lang="ts">
-  import { byName, orderWorks, WORK_ORDERS } from '@core/bib/literature'
+  import { orderWorks, WORK_ORDERS } from '@core/bib/literature'
   import type { WorkOrder } from '@core/bib/literature'
   import { matchesQuery } from '@core/bib/cite'
   import type { BibEntry } from '@core/bib/bibtex'
   import { PRINTED_LISTS } from '@core/bib/lists'
+  import { TITELEI } from '@core/project/paths'
   import { tick } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
+  import { formatNumber } from '../../lib/format'
   import { openDropdown } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
-  import { setLiteratureOrder, setLiteratureScope, ui } from '../../lib/ui.svelte'
+  import {
+    LIBRARY_FILTERS,
+    LITERATURE_VIEWS,
+    setLibraryFilter,
+    setLiteratureOrder,
+    setLiteratureScope,
+    setLiteratureView,
+    ui,
+  } from '../../lib/ui.svelte'
+  import type { Scope } from '../../lib/ui.svelte'
   import Icon from '../../ui/Icon.svelte'
+  import type { IconName } from '../../ui/Icon.svelte'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import Segmented from '../../ui/kit/Segmented.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
   import { scrollbar } from '../../ui/scrollbar'
-  import { bibliography } from '../bibliography/bibliography.svelte'
   import { settings } from '../settings/settings.svelte'
+  import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
+  import { finds } from '../zotero/finds.svelte'
+  import { zotero } from '../zotero/zotero.svelte'
+  import LibraryView from './LibraryView.svelte'
+  import { library } from './library.svelte'
   import { literature } from './literature.svelte'
   import OpenMarks from './OpenMarks.svelte'
+  import Switcher from './Switcher.svelte'
   import WorkEntry from './WorkEntry.svelte'
 
   /**
-   * The works cited in the open sheet, the group or the project. On top what is still open, then
-   * the works, each an entry that opens to the places it is cited at; they can be searched and put
-   * in another order. In the project the works of the bibliography that are not cited yet stand at
-   * the end, folded.
+   * The Literatur tab in two halves. Zitiert: the works cited in the open sheet, the group or the
+   * project, chosen in a menu over the list; on top what is still open, then the works, each an
+   * entry that opens to the places it is cited at. Bibliothek: every work of the literature, cited
+   * or not (`LibraryView`). Both can be searched and put in another order.
    */
-  const SCOPES = ['sheet', 'group', 'project'] as const
-  /** A library can hold thousands of works; more than this is found by the search. */
-  const UNCITED_SHOWN = 100
+  const SCOPES: readonly { scope: Scope; icon: IconName }[] = [
+    { scope: 'sheet', icon: 'file' },
+    { scope: 'group', icon: 'folder' },
+    { scope: 'project', icon: 'books' },
+  ]
+  $effect(() => void zotero.refresh())
+  finds.follow()
+  const inLibrary = $derived(ui.literatureView === 'library')
+  function swapView(view: (typeof LITERATURE_VIEWS)[number]): void {
+    query = null
+    setLiteratureView(view)
+  }
+
+  /** What each scope is called: the sheet as the app names it, the group, the project's title. */
+  const scopeName = (scope: Scope): string => {
+    const title = project.snapshot?.title ?? ''
+    if (scope === 'sheet') return editor.path ? project.sheetLabel(editor.path) : ''
+    if (scope === 'project') return title
+    if (project.selectedGroup === TITELEI) return title
+    return project.currentGroup?.name ?? title
+  }
+  const scopeItems = (): MenuItem[] =>
+    SCOPES.map(({ scope, icon }) => ({
+      label: i18n.t(`literature.scope.${scope}`),
+      name: scopeName(scope),
+      icon,
+      detail: formatNumber(literature.counts[scope], i18n.locale),
+      checked: ui.literatureScope === scope,
+      onselect: () => setLiteratureScope(scope),
+    }))
+  const scope = $derived(SCOPES.find((one) => one.scope === ui.literatureScope)!)
+
+  /** The filter of the Bibliothek: with Zotero four, without it two. */
+  const filterItems = (): MenuItem[] =>
+    LIBRARY_FILTERS.filter(
+      (filter) => library.zotero || filter === 'all' || filter === 'uncited',
+    ).map((filter) => ({
+      label: i18n.t(`library.filter.${filter}`),
+      checked: library.filter === filter,
+      onselect: () => setLibraryFilter(filter),
+    }))
 
   const summary = $derived(literature.summary)
   /** The works the bibliography has; a key it does not have is something open. */
@@ -68,22 +123,17 @@
     })).filter((part) => part.works.length > 0)
   })
 
-  /** The works of the bibliography that the project does not cite, by name. */
-  const uncited = $derived.by(() => {
-    if (ui.literatureScope !== 'project') return []
-    const cited = new Set(summary.works.map((work) => work.key))
-    return byName(bibliography.entries.filter((e) => !cited.has(e.key) && matches(e)))
-  })
-  let uncitedOpen = $state(false)
-
   /** The entry that is open, by its key: one at a time. */
   let openKey = $state<string | null>(null)
   const toggle = (key: string): void => void (openKey = openKey === key ? null : key)
 
+  /** In the Bibliothek there is no order of the text: most of it is not in the text. */
   const orderItems = (): MenuItem[] =>
-    WORK_ORDERS.map((order: WorkOrder) => ({
+    WORK_ORDERS.filter((order) => !inLibrary || order !== 'text').map((order: WorkOrder) => ({
       label: i18n.t(`literature.order.${order}`),
-      checked: ui.literatureOrder === order,
+      checked:
+        ui.literatureOrder === order ||
+        (inLibrary && order === 'name' && ui.literatureOrder === 'text'),
       onselect: () => setLiteratureOrder(order),
     }))
 
@@ -124,27 +174,40 @@
 <div class="literature" role="tabpanel" aria-label={i18n.t('literature.title')}>
   <header>
     <Segmented
-      label={i18n.t('literature.scope')}
+      label={i18n.t('literature.views')}
       size="sm"
       stretch
-      options={SCOPES.map((scope) => ({
-        value: scope,
-        label: i18n.t(`literature.scope.${scope}`),
+      options={LITERATURE_VIEWS.map((view) => ({
+        value: view,
+        label: i18n.t(`literature.view.${view}`),
       }))}
-      value={ui.literatureScope}
-      onchange={setLiteratureScope}
+      value={ui.literatureView}
+      onchange={swapView}
     />
-    <!-- How much is listed, and what finds and orders it; the search takes the place of the count. -->
+    <!-- How much is listed, and what chooses, finds and orders it; the search takes the place of the count. -->
     <div class="line">
       {#if query === null}
         <p class="summary">
-          {i18n.t('stats.works', { count: known.length })},
-          {i18n.t('literature.citations', { count: total })}
+          {#if inLibrary}
+            {library.line}
+          {:else}
+            {i18n.t('stats.works', { count: known.length })},
+            {i18n.t('literature.citations', { count: total })}
+          {/if}
         </p>
+        {#if inLibrary}
+          <IconButton
+            icon="filter"
+            size="sm"
+            label={i18n.t('library.filter')}
+            pressed={library.filter !== 'all'}
+            onclick={(event) => openDropdown(event.currentTarget as HTMLElement, filterItems())}
+          />
+        {/if}
         <IconButton
           icon="search"
           size="sm"
-          label={i18n.t('literature.search')}
+          label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
           onclick={() => void search()}
         />
       {:else}
@@ -152,8 +215,10 @@
           <TextField
             size="sm"
             value={query}
-            label={i18n.t('literature.search')}
-            placeholder={i18n.t('literature.searchHint')}
+            label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
+            placeholder={i18n.t(
+              inLibrary && library.zotero ? 'library.searchHint' : 'literature.searchHint',
+            )}
             onvalue={(value) => (query = value)}
             onkeydown={(event) => {
               if (event.key !== 'Escape') return
@@ -173,7 +238,7 @@
         icon="sort"
         size="sm"
         label={i18n.t('literature.order')}
-        pressed={ui.literatureOrder !== 'name'}
+        pressed={ui.literatureOrder !== 'name' && !(inLibrary && ui.literatureOrder === 'text')}
         onclick={(event) => openDropdown(event.currentTarget as HTMLElement, orderItems())}
       />
     </div>
@@ -181,69 +246,62 @@
   </header>
 
   <div class="body" use:scrollbar>
-    {#if isOpen && !searching}
-      <OpenMarks
-        missing={summary.missing}
-        checks={summary.checks}
-        unknown={unknown.flatMap((work) => work.uses)}
-        keys={unknown.map((work) => work.key).join(', ')}
-      />
-    {/if}
+    {#if inLibrary}
+      <LibraryView query={query ?? ''} />
+    {:else}
+      {#if !searching}
+        <Switcher
+          icon={scope.icon}
+          kind={i18n.t(`literature.scope.${scope.scope}`)}
+          name={scopeName(scope.scope)}
+          label={i18n.t('literature.scopeLabel', {
+            kind: i18n.t(`literature.scope.${scope.scope}`),
+            name: scopeName(scope.scope),
+          })}
+          items={scopeItems}
+        />
+      {/if}
+      {#if isOpen && !searching}
+        <OpenMarks
+          missing={summary.missing}
+          checks={summary.checks}
+          unknown={unknown.flatMap((work) => work.uses)}
+          keys={unknown.map((work) => work.key).join(', ')}
+        />
+      {/if}
 
-    {#each parts as part (part.title)}
-      {#if part.title}<h3>{part.title}</h3>{/if}
-      <ul class="works" aria-label={part.title ?? i18n.t('literature.works')}>
-        {#each part.works as work (work.key)}
-          <WorkEntry
-            entry={work.entry}
-            uses={work.uses}
-            open={openKey === work.key}
-            here={ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
-            sheets={ui.literatureScope !== 'sheet'}
-            ontoggle={() => toggle(work.key)}
-          />
-        {/each}
-      </ul>
-    {/each}
-    {#if works.length === 0 && (!searching || uncited.length === 0)}
-      <EmptyState
-        icon="book"
-        title={i18n.t(searching ? 'literature.noMatch' : 'literature.empty')}
-      />
-    {/if}
-
-    {#if uncited.length > 0}
-      <!-- What was read and is not cited yet. While something is searched for it is open, so the
-           search finds every work of the bibliography. -->
-      <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the name of a part of the list, which opens it -->
-      <button
-        type="button"
-        class="fold"
-        aria-expanded={uncitedOpen || searching}
-        disabled={searching}
-        onclick={() => (uncitedOpen = !uncitedOpen)}
-      >
-        {i18n.t('literature.uncited')}
-        <span class="number">{i18n.t('stats.works', { count: uncited.length })}</span>
-        {#if !searching}<Icon
-            name={uncitedOpen ? 'chevron-down' : 'chevron-right'}
-            size={12}
-          />{/if}
-      </button>
-      {#if uncitedOpen || searching}
-        <ul class="works" aria-label={i18n.t('literature.uncited')}>
-          {#each uncited.slice(0, UNCITED_SHOWN) as entry (entry.key)}
-            <WorkEntry {entry} open={openKey === entry.key} ontoggle={() => toggle(entry.key)} />
+      {#each parts as part (part.title)}
+        {#if part.title}<h3>{part.title}</h3>{/if}
+        <ul class="works" aria-label={part.title ?? i18n.t('literature.works')}>
+          {#each part.works as work (work.key)}
+            <WorkEntry
+              entry={work.entry}
+              work={finds.workOf(work.key)}
+              uses={work.uses}
+              scope={ui.literatureScope}
+              open={openKey === work.key}
+              here={ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
+              sheets={ui.literatureScope !== 'sheet'}
+              half="cited"
+              at="cited/{work.key}"
+              ontoggle={() => toggle(work.key)}
+            />
           {/each}
         </ul>
-        {#if uncited.length > UNCITED_SHOWN}
-          <p class="more">
-            {i18n.t('literature.more', { count: uncited.length - UNCITED_SHOWN })}
-          </p>
-        {/if}
+      {/each}
+      {#if works.length === 0}
+        <EmptyState
+          icon="book"
+          title={i18n.t(
+            searching
+              ? 'literature.noMatch'
+              : ui.literatureScope === 'sheet'
+                ? 'literature.emptySheet'
+                : 'literature.empty',
+          )}
+        />
       {/if}
     {/if}
-
     {#if !filesProblem && !searching}{@render filesLine()}{/if}
   </div>
 </div>
@@ -299,9 +357,7 @@
     padding: var(--sp-12) var(--sp-8) 0;
   }
   /* The names of the parts are quiet: the names that count are those of the works. */
-  h3,
-  .fold,
-  .more {
+  h3 {
     margin: 0;
     padding: var(--sp-8) var(--sp-8) var(--sp-4);
     color: var(--color-label-secondary);
@@ -314,28 +370,5 @@
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  .fold {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    width: 100%;
-    margin-top: var(--sp-8);
-    border: 0;
-    border-radius: var(--r-md);
-    background: none;
-    text-align: left;
-    cursor: default;
-  }
-  .fold:hover:not(:disabled) {
-    color: var(--color-label);
-  }
-  .fold:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px var(--color-focus);
-  }
-  .number {
-    flex: 1;
-    text-align: right;
   }
 </style>

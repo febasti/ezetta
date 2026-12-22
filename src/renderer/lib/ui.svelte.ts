@@ -62,6 +62,15 @@ export type RightTab = 'literature' | 'proof' | 'stats' | 'notes'
 
 /** What a list of the right sidebar looks at: the open sheet, the selected group, or the project. */
 export type Scope = 'sheet' | 'group' | 'project'
+/** The halves of the Literatur tab: what the text cites, and the works of the library. */
+export const LITERATURE_VIEWS = ['cited', 'library'] as const
+export type LiteratureView = (typeof LITERATURE_VIEWS)[number]
+/**
+ * The works the Bibliothek lists: all, those not cited yet, those with marks that are still open,
+ * and those with pictures. Without Zotero only the first two.
+ */
+export const LIBRARY_FILTERS = ['all', 'uncited', 'open', 'pictures'] as const
+export type LibraryFilter = (typeof LIBRARY_FILTERS)[number]
 const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
 
 /** What the Notizen tab lists. */
@@ -133,6 +142,12 @@ export const ui = $state({
   literatureScope: storedOf<Scope>('literatureScope', SCOPES, 'sheet'),
   /** The order of the works in it. */
   literatureOrder: storedOf<WorkOrder>('literatureOrder', WORK_ORDERS, 'name'),
+  // The view of the finds before is the Bibliothek now.
+  literatureView:
+    kept('ui.literatureView') === 'finds'
+      ? ('library' as LiteratureView)
+      : storedOf<LiteratureView>('literatureView', LITERATURE_VIEWS, 'cited'),
+  libraryFilter: storedOf<LibraryFilter>('libraryFilter', LIBRARY_FILTERS, 'all'),
   /** The scope of the Notizen tab: the open sheet, the selected group, or the project. */
   annotationScope: storedOf<Scope>('annotationScope', SCOPES, 'sheet'),
   /** What find and replace looks at: the open sheet, the selected group, or the project. */
@@ -339,6 +354,17 @@ export function setAnnotationFilter(filter: AnnotationFilter): void {
 export function setLiteratureOrder(order: WorkOrder): void {
   ui.literatureOrder = order
   persist('literatureOrder', order)
+}
+
+/** The Literatur tab shows what is cited, or what is marked in the writer's Zotero and could be. */
+export function setLiteratureView(view: LiteratureView): void {
+  ui.literatureView = view
+  persist('literatureView', view)
+}
+
+export function setLibraryFilter(filter: LibraryFilter): void {
+  ui.libraryFilter = filter
+  persist('libraryFilter', filter)
 }
 
 export function setLiteratureScope(scope: 'sheet' | 'group' | 'project'): void {
