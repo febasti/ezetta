@@ -248,7 +248,8 @@
   </div>
 
   <h2>The edge of a book</h2>
-  <!-- The colours are Zotero's own: they come with the marks and are none of the app's. -->
+  <!-- The colours are Zotero's own: they come with the marks and are none of the app's. Under the
+       edge a tick in the accent at each page the text cites. -->
   <div class="edges">
     <BookEdge
       ends={{ first: 185, last: 206 }}
@@ -273,6 +274,11 @@
           picture: true,
           title: 'Used picture',
         },
+      ]}
+      ticks={[
+        { place: 1, page: 186, title: 'Cited' },
+        { place: 20, page: 198, title: 'Cited' },
+        { place: 27, page: 201, title: 'Cited, not marked' },
       ]}
     />
     <BookEdge

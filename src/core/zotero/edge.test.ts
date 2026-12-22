@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { libraryMark } from '../testing/fakeMarks'
-import { colorOf, endsOf, flagsOf, nextOf } from './edge'
+import { colorOf, endsOf, flagsOf, nextOf, ticksOf } from './edge'
 
 const at = (key: string, page: number, more = {}) => libraryMark(key, 'Worte', page, more)
 const edge = (marks: ReturnType<typeof at>[], used: string[] = []) =>
@@ -43,4 +43,30 @@ it('knows what is printed at the ends from the marks whose page is sure', () => 
   // Sixteen pages before the first that is counted.
   expect(endsOf([at('A', 4, { at: 19 })], 200)).toEqual({ first: 1, last: 184 })
   expect(endsOf([libraryMark('A', 'Worte', null)], 22)).toBeNull()
+})
+
+it('puts a tick under each page that is cited, by the pages that are sure', () => {
+  // Printed 185 is the PDF's first page (at 0): the book begins on 185 and ends on 284.
+  const marks = [at('A', 186, { at: 1 }), at('B', 200, { at: 15 })]
+  const ticks = (cited: [number, number][]) => ticksOf(marks, { pages: 100, places: 10, cited })
+  expect(ticks([[190, 190]])).toEqual([{ place: 0, page: 190 }])
+  expect(ticks([[230, 231]])).toEqual([
+    { place: 4, page: 230 },
+    { place: 4, page: 231 },
+  ])
+  // Outside the file, or a range that is most of the book: none.
+  expect(
+    ticks([
+      [12, 12],
+      [400, 400],
+      [185, 284],
+    ]),
+  ).toEqual([])
+  expect(
+    ticksOf([at('C', 3, { page: { state: 'unknown', count: 3 } })], {
+      pages: 10,
+      places: 10,
+      cited: [[3, 3]],
+    }),
+  ).toEqual([])
 })
