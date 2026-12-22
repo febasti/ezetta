@@ -180,7 +180,7 @@ export const ui = $state({
     labels: { title: string; grid: string; size: (rows: number, columns: number) => string }
     pick: (rows: number, columns: number) => void
   },
-  /** The edit popover of a group (name, colour, symbol): which group. */
+  /** The card of a group's look (name, colour, symbol): which group; '' for all sheets. */
   groupEditor: null as null | { path: string },
   notice: null as Notice | null,
   /** Show raw Typst source everywhere instead of hiding syntax. */

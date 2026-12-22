@@ -192,13 +192,14 @@ export function createHandlers({
       },
       setItem: async ({ path, ...patch }) => {
         const settingsPatch: Partial<
-          Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color'>
+          Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color' | 'label'>
         > = {}
         if ('status' in patch) settingsPatch.status = patch.status ?? undefined
         if ('goal' in patch) settingsPatch.goal = patch.goal ?? undefined
         if ('export' in patch) settingsPatch.export = patch.export ?? undefined
         if ('icon' in patch) settingsPatch.icon = patch.icon ?? undefined
         if ('color' in patch) settingsPatch.color = patch.color ?? undefined
+        if ('label' in patch) settingsPatch.label = patch.label ?? undefined
         unwrap(await host.session().setItem(path, settingsPatch))
         return { snapshot: snapshotOrThrow() }
       },

@@ -1,6 +1,6 @@
 = The window <sec-layout>
 
-On the left are two columns. In the first, the *groups*, you arrange your project as in folders. Above them stands the *front matter*: there you enter the title, subtitle, authors, date and version and write the texts that come before the work, such as abstract, dedication and preface. The template later prints these on the title page.
+On the left are two columns. In the first, the *groups*, you arrange your project as in folders. With "Edit …" in the right-click menu a group gets another name, a colour and a symbol, and so does "All sheets". Above them stands the *front matter*: there you enter the title, subtitle, authors, date and version and write the texts that come before the work, such as abstract, dedication and preface. The template later prints these on the title page.
 
 #figure(
   image("assets/window.png", width: 100%),

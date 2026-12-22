@@ -32,8 +32,9 @@
   )
   const selected = $derived(project.selectedGroup === node.path)
   const isRoot = $derived(node.path === '')
-  // The top row stands for the whole project: all its sheets. The project is named in the menu above.
-  const label = $derived(isRoot ? i18n.t('sidebar.allSheets') : node.name)
+  // The top row stands for the whole project: all its sheets, unless the writer calls it something
+  // else. The project is named in the menu above.
+  const label = $derived(node.name || i18n.t('sidebar.allSheets'))
   const marked = $derived(dropTarget.path === node.path ? dropTarget.position : null)
 
   function menuItems() {
@@ -59,11 +60,10 @@
             },
             { separator: true },
           ]),
+      { label: i18n.t('menu.editGroup'), onselect: () => void edit() },
       ...(isRoot
         ? []
         : [
-            { label: i18n.t('menu.editGroup'), onselect: () => void edit() },
-            { label: i18n.t('menu.rename'), onselect: () => (project.renaming = node.path) },
             // Leaving a folder out of the export is a place: the material is where it goes.
             isMaterial(node.path) || !node.export
               ? {
@@ -84,7 +84,7 @@
     ]
   }
 
-  /** Opens the edit popover (name, colour, symbol) of the group. */
+  /** Opens the card of its look (name, colour, symbol) beside the row. */
   async function edit(): Promise<void> {
     await tick()
     ui.groupEditor = { path: node.path }
@@ -143,8 +143,11 @@
   }}
   onkeydown={(e) => {
     if (e.key === 'Enter') project.selectGroup(node.path)
-    else if (e.key === 'F2' && !isRoot) project.renaming = node.path
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && !isRoot)
+    // The row of all sheets has no folder to rename: its card has the name.
+    else if (e.key === 'F2') {
+      if (isRoot) void edit()
+      else project.renaming = node.path
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && !isRoot)
       void project.remove([node.path])
     else if (e.key === 'ArrowRight' && subgroups.length) open = true
     else if (e.key === 'ArrowLeft' && subgroups.length) open = false

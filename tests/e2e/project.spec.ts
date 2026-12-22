@@ -64,75 +64,122 @@ test('opens the last project with groups, sheets, status, counts, and export mar
   }
 })
 
-test('a group is edited in one popover: its symbol, the colour, and its name', async () => {
+test('the look of a group is edited in a card beside its row', async () => {
   const { app, page } = await launch(sandbox)
-  const popover = page.getByRole('dialog', { name: 'Gruppe bearbeiten' })
-  const symbol = (path: string) => group(page, path).locator('.folder svg')
-  const openEditor = async (path: string) => {
+  const card = page.getByRole('dialog', { name: 'Gruppe bearbeiten' })
+  const name = card.getByRole('textbox', { name: 'Name' })
+  const icon = (path: string) => group(page, path).locator('.folder svg')
+  const symbol = (called: string) => card.getByRole('button', { name: called, exact: true })
+  const edit = async (path: string) => {
     await group(page, path).click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Bearbeiten …' }).click()
-    await expect(popover).toBeVisible()
+    await expect(name).toBeFocused()
   }
   try {
-    await openEditor('methoden')
-    // It sits in the middle of the window, and the name is ready to type in.
-    const box = (await popover.boundingBox())!
-    const view =
-      page.viewportSize() ??
-      (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })))
-    expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThan(2)
-    expect(Math.abs(box.y + box.height / 2 - view.height / 2)).toBeLessThan(2)
-    await expect(popover.getByLabel('Name')).toBeFocused()
-    // Symbol and colour apply at once.
-    await popover.getByRole('button', { name: 'Experiment' }).click()
-    await expect(symbol('methoden')).toHaveClass(/tabler-icon-flask/)
-    await popover.getByRole('radio', { name: 'Blau' }).click()
-    await expect(popover.getByRole('radio', { name: 'Blau' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    // Renaming is in the card (and F2 in the row): the menu has one item for all of it.
+    await group(page, 'methoden').click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'Umbenennen' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await edit('methoden')
+    // It stands beside the row, which is not covered.
+    const [box, row_] = [
+      (await card.boundingBox())!,
+      (await group(page, 'methoden').boundingBox())!,
+    ]
+    expect(box.x).toBeGreaterThanOrEqual(row_.x + row_.width)
+    expect(Math.abs(box.y - row_.y)).toBeLessThan(20)
+    // A few symbols that fit are there at once: its number, what goes with its name, its letter.
+    await expect(symbol('Zahl 2')).toBeVisible()
+    await expect(symbol('Buchstabe M')).toBeVisible()
+    await symbol('Experiment').click()
+    await expect(icon('methoden')).toHaveClass(/tabler-icon-flask/)
+    await card.getByRole('radio', { name: 'Blau' }).click()
+    await expect(card.getByRole('radio', { name: 'Blau' })).toBeChecked()
     await expect(group(page, 'methoden').locator('.folder-icon')).toHaveAttribute(
       'style',
       /--color-tag-blue/,
     )
     await expect.poll(() => read('project.toml')).toMatch(/icon = "flask"\s+color = "blue"/)
+    // The suggestions follow the name as it is typed; nothing of it is applied yet.
+    await name.fill('Interviews')
+    await expect(symbol('Interview')).toBeVisible()
 
-    // Numbers and letters are there, and the search finds them; the name typed so far stays.
-    await popover.getByLabel('Name').fill('Methodik')
-    await popover.getByRole('searchbox').fill('Zahl 3')
-    await expect(popover.getByRole('button', { name: 'Zahl 3', exact: true })).toBeVisible()
-    await expect(popover.getByRole('button', { name: 'Experiment' })).toHaveCount(0)
-    await popover.getByRole('button', { name: 'Zahl 3', exact: true }).click()
-    await expect(symbol('methoden')).toHaveClass(/tabler-icon-square-number-3/)
-    await popover.getByRole('searchbox').fill('Buchstabe B')
-    await expect(popover.getByRole('button', { name: 'Buchstabe B' })).toBeVisible()
+    // All symbols, by kind, with the arrow keys, and searched.
+    await expect(symbol('Kompass')).toHaveCount(0)
+    await symbol('Alle Symbole').click()
+    await card.getByRole('radio', { name: 'Zahlen' }).click()
+    await symbol('Zahl 3').click()
+    await expect(icon('methoden')).toHaveClass(/tabler-icon-square-number-3/)
+    const grid = card.locator('.grid')
+    await grid.getByRole('button', { name: 'Zahl 3', exact: true }).press('ArrowRight')
+    await expect(grid.getByRole('button', { name: 'Zahl 4', exact: true })).toBeFocused()
+    await symbol('Symbol suchen').click()
+    await page.keyboard.type('Kompass')
+    await expect(grid.getByRole('button')).toHaveCount(1)
+    // Escape closes the search first, and the card stays.
+    await page.keyboard.press('Escape')
+    await expect(card.getByRole('radio', { name: 'Zahlen' })).toBeVisible()
+    await expect(symbol('Symbol suchen')).toBeFocused()
 
-    // The name applies with Enter: the folder is renamed, and keeps its symbol and colour.
-    await expect(popover.getByLabel('Name')).toHaveValue('Methodik')
-    await popover.getByLabel('Name').press('Enter')
-    await expect(popover).toBeHidden()
-    await expect(symbol('Methodik')).toHaveClass(/tabler-icon-square-number-3/)
+    // Return applies the name: the folder is renamed, and keeps its symbol and colour.
+    await name.fill('Methodik')
+    await name.press('Enter')
+    await expect(card).toHaveCount(0)
+    await expect(icon('Methodik')).toHaveClass(/tabler-icon-square-number-3/)
     await expect
       .poll(() => read('project.toml'))
       .toMatch(/\[items\.Methodik\]\s+icon = "square-number-3"\s+color = "blue"/)
 
     // Escape keeps the old name; the plain folder and grey go back to nothing stored.
-    await openEditor('Methodik')
-    await popover.getByLabel('Name').fill('Anders')
-    await popover.getByRole('button', { name: 'Ordner', exact: true }).click()
-    await popover.getByRole('radio', { name: 'Grau' }).click()
+    await edit('Methodik')
+    await name.fill('Anders')
+    await symbol('Ordner').click()
+    await card.getByRole('radio', { name: 'Grau' }).click()
     await page.keyboard.press('Escape')
-    await expect(popover).toBeHidden()
-    await expect(group(page, 'Methodik')).toBeVisible()
-    await expect(symbol('Methodik')).toHaveClass(/tabler-icon-folder\b/)
+    await expect(card).toHaveCount(0)
+    await expect(group(page, 'Methodik')).toBeFocused()
+    await expect(icon('Methodik')).toHaveClass(/tabler-icon-folder\b/)
     await expect.poll(() => read('project.toml')).not.toContain('[items.Methodik]')
 
-    // The × closes it like a click outside: the name typed applies.
-    await openEditor('Methodik')
-    await popover.getByLabel('Name').fill('Methode')
-    await popover.getByRole('button', { name: 'Schließen' }).click()
-    await expect(popover).toBeHidden()
+    // A press elsewhere applies the name that was typed.
+    await edit('Methodik')
+    await name.fill('Methode')
+    await group(page, 'einleitung').click()
+    await expect(card).toHaveCount(0)
     await expect(group(page, 'Methode')).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('„Alle Blätter“ has the same card, and a name that is not the project’s', async () => {
+  const { app, page } = await launch(sandbox)
+  const card = page.getByRole('dialog', { name: '„Alle Blätter“ bearbeiten' })
+  const name = card.getByRole('textbox', { name: 'Name' })
+  try {
+    const title = await page.locator('.project-name').textContent()
+    await group(page, '').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Bearbeiten …' }).click()
+    await expect(name).toBeFocused()
+    await expect(name).toHaveValue('')
+    await expect(name).toHaveAttribute('placeholder', 'Alle Blätter')
+    await expect(card.getByRole('button', { name: /^Zahl/ })).toHaveCount(0)
+    await card.getByRole('button', { name: 'Buch', exact: true }).click()
+    await card.getByRole('radio', { name: 'Türkis' }).click()
+    await name.fill('Manuskript')
+    await name.press('Enter')
+    await expect(group(page, '')).toContainText('Manuskript')
+    await expect(group(page, '').locator('.folder svg')).toHaveClass(/tabler-icon-book/)
+    await expect(page.locator('.project-name')).toHaveText(title!)
+    await expect
+      .poll(() => read('project.toml'))
+      .toMatch(/\[items\.""\]\s+icon = "book"\s+color = "teal"\s+label = "Manuskript"/)
+    // F2 leads to it; without a name the row says what it said.
+    await group(page, '').press('F2')
+    await expect(name).toHaveValue('Manuskript')
+    await name.fill('')
+    await name.press('Enter')
+    await expect(group(page, '')).toContainText('Alle Blätter')
   } finally {
     await app.close()
   }

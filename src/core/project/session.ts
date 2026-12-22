@@ -1256,10 +1256,14 @@ export class ProjectSession {
 
   async setItem(
     path: string,
-    patch: Partial<Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color'>>,
+    patch: Partial<Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color' | 'label'>>,
   ): Promise<Outcome<null>> {
     return this.mutate(async () => {
-      if (!isSafeRelativePath(path) || path === '' || path === MATERIAL)
+      if (!isSafeRelativePath(path) || path === MATERIAL) return fail('invalid_path', path)
+      // The row of all sheets has a look of its own and what it says; its goal is the project's.
+      // Every other folder is called what it is on disk.
+      const ofAll = ['icon', 'color', 'label']
+      if (path === '' ? Object.keys(patch).some((key) => !ofAll.includes(key)) : 'label' in patch)
         return fail('invalid_path', path)
       if (isTitelei(path) && slotOf(path) === null) return fail('invalid_path', path)
       this.manifest = patchItem(this.withEffectiveOrder(), path, patch)

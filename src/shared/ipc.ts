@@ -509,6 +509,8 @@ export const ipc = {
             .regex(/^[a-z]{1,16}$/)
             .nullable()
             .optional(),
+          /** What the row of all sheets (the empty path) says; null for "Alle Blätter". */
+          label: z.string().trim().min(1).max(100).nullable().optional(),
         })
         .strict(),
       withSnapshot,

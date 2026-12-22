@@ -28,9 +28,17 @@ export interface ItemSettings {
   icon?: string
   /** Colour of the folder icon (a name like `blue`). Default: the plain grey. */
   color?: string
+  /**
+   * What the row that stands for all sheets says in place of "Alle Blätter". Only the item of
+   * `content/` itself (the empty key) has one: every other folder is called what it is on disk.
+   */
+  label?: string
   /** Keys this version does not know. They are written back unchanged. */
   extra?: TomlTable
 }
+
+/** How long the label of all sheets can be. */
+export const LABEL_LENGTH = 100
 
 /** One author of the title page. */
 export interface Author {
@@ -428,12 +436,15 @@ export function parseManifest(
       else if (raw['icon'] !== undefined) warnings.push(`items."${path}".icon`)
       if (typeof raw['color'] === 'string' && COLOR_ID.test(raw['color'])) item.color = raw['color']
       else if (raw['color'] !== undefined) warnings.push(`items."${path}".color`)
+      if (path === '' && typeof raw['label'] === 'string' && raw['label'].trim() !== '')
+        item.label = raw['label'].trim().slice(0, LABEL_LENGTH)
       const extra = takeKnown(raw, [
         ...(laterStatus ? [] : ['status']),
         'goal',
         'export',
         'icon',
         'color',
+        ...(path === '' ? ['label'] : []),
       ])
       if (Object.keys(extra).length > 0) item.extra = extra
       put(manifest.items, path, item)
@@ -742,6 +753,7 @@ function itemTable(item: ItemSettings): TomlTable {
     ...(item.export === false ? { export: false } : {}),
     ...(item.icon !== undefined ? { icon: item.icon } : {}),
     ...(item.color !== undefined ? { color: item.color } : {}),
+    ...(item.label !== undefined ? { label: item.label } : {}),
     ...item.extra,
   }
 }

@@ -799,6 +799,14 @@ class ProjectStore {
     if (result) this.apply(result.snapshot)
   }
 
+  /** What the row of all sheets says. Nothing typed: "Alle Blätter". The project's title stays. */
+  async setAllLabel(typed: string): Promise<void> {
+    const label = typed.trim().slice(0, 100) || null
+    if (label === (this.tree?.name || null)) return
+    const result = await call(window.api.project.setItem({ path: '', label }))
+    if (result) this.apply(result.snapshot)
+  }
+
   /** Sets the colour of a folder's symbol. `null` goes back to the plain grey. */
   async setColor(path: string, color: string | null): Promise<void> {
     const result = await call(window.api.project.setItem({ path, color }))

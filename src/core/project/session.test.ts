@@ -438,6 +438,32 @@ describe('structure operations', () => {
     expect(findNode(session.snapshot().tree, 'notizen/ideen.typ')).toMatchObject({ export: true })
   })
 
+  it('gives the row of all sheets a look and a name, and nothing else', async () => {
+    const all = { icon: 'book', color: 'teal', label: 'Manuskript' }
+    expectOk(await session.setItem('', all))
+    expect(session.snapshot().tree).toMatchObject({
+      name: 'Manuskript',
+      icon: 'book',
+      color: 'teal',
+    })
+    expect(session.snapshot().title).not.toBe('Manuskript')
+    expect(fs.files.get('project.toml')).toMatch(
+      /\[items\.""\]\s+icon = "book"\s+color = "teal"\s+label = "Manuskript"/,
+    )
+    // It is read again, and no entry of the tree comes of it.
+    const again = await ProjectSession.open(fs)
+    if (!again.ok) throw new Error('not opened')
+    expect(again.value.snapshot().tree).toMatchObject({ name: 'Manuskript', icon: 'book' })
+    expect(again.value.snapshot().warnings).toEqual(session.snapshot().warnings)
+    // Its goal is the project's, its folder is not renamed, and no other folder has a label.
+    expect((await session.setItem('', { goal: 5 })).ok).toBe(false)
+    expect((await session.setItem('', { export: false })).ok).toBe(false)
+    expect((await session.setItem('notizen', { label: 'x' })).ok).toBe(false)
+    expectOk(await session.setItem('', { icon: undefined, color: undefined, label: undefined }))
+    expect(fs.files.get('project.toml')).not.toContain('items.""')
+    expect(session.snapshot().tree).toMatchObject({ name: '', icon: null, color: null })
+  })
+
   it('sets and resets a folder icon, and a folder keeps it when it is renamed', async () => {
     expectOk(await session.setItem('notizen', { icon: 'flask' }))
     expect(fs.files.get('project.toml')).toContain('icon = "flask"')

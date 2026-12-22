@@ -136,6 +136,10 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     'the language of a code block, which colours it',
     /(Liste der Sprachen|list of languages)[\s\S]*```python\n/,
   ],
+  [
+    'the name, the colour and the symbol of a group',
+    /(„Bearbeiten …“|"Edit …")[^\n]*(eine Farbe und ein Symbol|a colour and a symbol)/,
+  ],
   ['two sheets side by side, with the shortcut', /Cmd\+4 /],
   ['the export of a selection of sheets', /„Auswahl exportieren“|"Export selection"/],
   [

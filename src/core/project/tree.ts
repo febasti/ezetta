@@ -328,6 +328,11 @@ export function reconcile(
   }
 
   const root = build('', disk, true)
+  // The row of all sheets: what it says, when it is not to say "Alle Blätter", and its look.
+  const all = own(spelled.items, '')
+  root.name = all?.label ?? ''
+  root.icon = all?.icon ?? null
+  root.color = all?.color ?? null
   // A folder that is not on disk has no order of its own here. What the manifest lists for it stays.
   for (const [folder, entries] of Object.entries(spelled.order))
     if (!Object.hasOwn(order, folder)) put(order, folder, entries)

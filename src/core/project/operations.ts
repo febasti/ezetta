@@ -101,10 +101,10 @@ export function removeEntry(manifest: Manifest, path: string): Manifest {
 export function patchItem(
   manifest: Manifest,
   path: string,
-  patch: Partial<Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color'>>,
+  patch: Partial<Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color' | 'label'>>,
 ): Manifest {
   const next: ItemSettings = { ...own(manifest.items, path) }
-  for (const key of ['status', 'goal', 'export', 'icon', 'color'] as const) {
+  for (const key of ['status', 'goal', 'export', 'icon', 'color', 'label'] as const) {
     if (!(key in patch)) continue
     const value = patch[key]
     if (value === undefined) delete next[key]

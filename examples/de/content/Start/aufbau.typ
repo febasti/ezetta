@@ -1,6 +1,6 @@
 = Das Fenster <sec-aufbau>
 
-Links stehen zwei Spalten. In der ersten, den *Gruppen*, ordnest du dein Projekt wie in Ordnern. Darüber steht die *Titelei*: Dort trägst du Titel, Untertitel, Autoren, Datum und Version ein und schreibst Texte, die vor der Arbeit stehen, etwa Abstract, Widmung und Vorwort. Diese Angaben druckt später die Vorlage auf die Titelseite.
+Links stehen zwei Spalten. In der ersten, den *Gruppen*, ordnest du dein Projekt wie in Ordnern. Mit „Bearbeiten …“ im Menü der rechten Maustaste bekommt eine Gruppe einen anderen Namen, eine Farbe und ein Symbol, und „Alle Blätter“ auch. Darüber steht die *Titelei*: Dort trägst du Titel, Untertitel, Autoren, Datum und Version ein und schreibst Texte, die vor der Arbeit stehen, etwa Abstract, Widmung und Vorwort. Diese Angaben druckt später die Vorlage auf die Titelseite.
 
 #figure(
   image("assets/fenster.png", width: 100%),
