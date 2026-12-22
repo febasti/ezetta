@@ -1,19 +1,24 @@
 <script lang="ts">
-  import type { MarkedWork } from '@core/zotero/library'
-  import { colorOf, endsOf, flagsOf, nextOf } from '@core/zotero/edge'
+  import type { LibraryMark, MarkedWork } from '@core/zotero/library'
+  import { colorOf, endsOf, flagsOf, nextOf, ticksOf } from '@core/zotero/edge'
   import type { Flag } from '@core/zotero/edge'
   import { i18n } from '../../i18n/i18n.svelte'
   import BookEdge, { placesFor } from '../../ui/kit/BookEdge.svelte'
   import { finds } from './finds.svelte'
 
-  /** The edges of a work's files, with a flag for its marks. A press on one leads to its mark. */
+  /**
+   * The edges of a work's files, with a flag above for its marks and a tick below for each page the
+   * project cites. A press on a flag leads to its mark.
+   */
   interface Props {
     work: MarkedWork
     /** The place of the rows the flags lead to. */
     at: string
+    /** The marks that have a flag: all, or those a filter lets through. */
+    only?: (mark: LibraryMark) => boolean
     onmark: (key: string) => void
   }
-  let { work, at, onmark }: Props = $props()
+  let { work, at, only = () => true, onmark }: Props = $props()
 
   /** A work with its supplement has two files; one with a whole folder of them shows the first. */
   const FILES = 3
@@ -21,10 +26,16 @@
   const files = $derived(
     work.files.slice(0, FILES).map((file) => {
       const marks = work.marks.filter((mark) => mark.file === file.key)
+      const places = placesFor(width)
       return {
         ...file,
         ends: endsOf(marks, file.pages),
-        flags: flagsOf(marks, { pages: file.pages, places: placesFor(width), used: finds.used }),
+        flags: flagsOf(marks.filter(only), { pages: file.pages, places, used: finds.used }),
+        ticks: ticksOf(marks, {
+          pages: file.pages,
+          places,
+          cited: finds.citedPages(work.key),
+        }),
       }
     }),
   )
@@ -49,6 +60,7 @@
       picture: flag.marks.every((mark) => mark.picture),
       title: titleOf(flag),
     }))}
+    ticks={file.ticks.map((one) => ({ ...one, title: i18n.t('finds.tick', { page: one.page }) }))}
     onwidth={(value) => (width = value)}
     onpress={(place) => {
       const flag = file.flags.find((one) => one.place === place)

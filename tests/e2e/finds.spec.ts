@@ -107,12 +107,15 @@ test.afterEach(async () => {
   await rm(sandbox.base, { recursive: true, force: true })
 })
 
-async function open(options: { on?: boolean; ready?: boolean } = {}) {
-  await writeSettings(options.on ?? true)
+async function open(options: { on?: boolean; ready?: boolean; english?: boolean } = {}) {
+  await writeSettings(options.on ?? true, options.english ? { locale: 'en' } : undefined)
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
     env: { EZETTA_ZOTERO_PORT: String(server.port), EZETTA_ZOTERO_LOOK_MS: '300' },
   })
-  await page.locator('.toolbar').getByRole('button', { name: 'Seitenleiste', exact: true }).click()
+  await page
+    .locator('.toolbar')
+    .getByRole('button', { name: options.english ? 'Sidebar' : 'Seitenleiste', exact: true })
+    .click()
   // The pages are looked up in the background: a test begins when they are known.
   if ((options.on ?? true) && (options.ready ?? true))
     await expect
@@ -133,17 +136,21 @@ async function open(options: { on?: boolean; ready?: boolean } = {}) {
       .toBe(true)
   return { app, page }
 }
-async function writeSettings(on: boolean): Promise<void> {
+async function writeSettings(on: boolean, view?: Record<string, unknown>): Promise<void> {
   const { mkdir } = await import('node:fs/promises')
   await mkdir(sandbox.userData, { recursive: true })
-  await writeFile(join(sandbox.userData, 'settings.json'), JSON.stringify({ zotero: on }))
+  await writeFile(
+    join(sandbox.userData, 'settings.json'),
+    JSON.stringify({ zotero: on, ...(view ? { view } : {}) }),
+  )
 }
 
 const pane = (page: Page) => page.getByRole('complementary', { name: 'Seitenleiste' })
-const flag = (page: Page) => pane(page).getByRole('button', { name: 'Fundstellen aus Zotero' })
-/** A mark's row, among what is cited or in the tree. */
+/** The halves of the tab. */
+const half = (page: Page, name: 'Zitiert' | 'Bibliothek') => pane(page).getByRole('radio', { name })
+/** A mark's row, wherever it stands first. */
 const row = (page: Page, key: string) => pane(page).locator(`[data-mark="${key}"]`).first()
-/** A work, of the cited ones or of the tree; where it stands in two open collections, the first. */
+/** A work; where it stands in two open collections, the first. */
 const book = (page: Page, name: string) => pane(page).locator('.work', { hasText: name }).first()
 /** The switcher of the collections, and its menu. */
 const switcher = (page: Page) => pane(page).getByRole('button', { name: /^Sammlung: / })
@@ -151,6 +158,13 @@ const menu = (page: Page) => page.getByRole('menu', { name: /^Sammlung: / })
 const item = (page: Page, name: string) => menu(page).getByRole('menuitem', { name, exact: true })
 /** The ways to the collections over the works, as the list shows them. */
 const headings = (page: Page) => pane(page).locator('.parts h3')
+/** The works of the Bibliothek, by who and when. */
+const shelved = (page: Page) => pane(page).locator('.library .work > .head')
+/** Chooses what the Bibliothek lists. */
+async function filter(page: Page, name: string): Promise<void> {
+  await pane(page).getByRole('button', { name: 'Werke auswählen' }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
 /** Opens a work, wherever it stands first. */
 async function shelf(page: Page, name: string): Promise<void> {
   await book(page, name).locator('.head').click()
@@ -164,55 +178,89 @@ async function writeAt(page: Page, words: string): Promise<void> {
   await page.locator('.cm-content').getByText(words).click()
   await page.keyboard.press('End')
 }
+/** Opens a work in the Bibliothek, where its marks are unfolded. */
 async function finds(page: Page, name = 'Muster'): Promise<void> {
-  await flag(page).click()
+  await half(page, 'Bibliothek').click()
   await shelf(page, name)
 }
 
-test('without Zotero the tab is as it was', async () => {
+test('without Zotero the Bibliothek holds every work of the literature, in one list', async () => {
   const { app, page } = await open({ on: false })
   try {
     await expect(pane(page)).toContainText('1 Werk, 1 Beleg')
-    await expect(flag(page)).toHaveCount(0)
     await book(page, 'Anders').locator('.head').click()
     await expect(pane(page).getByRole('button', { name: 'Hier zitieren' })).toBeVisible()
+    await expect(pane(page).getByRole('button', { name: 'In Zotero zeigen' })).toHaveCount(0)
     await expect(pane(page).locator('.edge')).toHaveCount(0)
+
+    await half(page, 'Bibliothek').click()
+    await expect(pane(page)).toContainText('4 Werke, 1 zitiert')
+    await expect(switcher(page)).toHaveCount(0)
+    await expect(shelved(page)).toHaveText([/Alt, C\./, /Anders, B\./, /Leer, D\./, /Muster, A\./])
+    // The one cited has its number; the others none.
+    await expect(pane(page).locator('.library .count')).toHaveText(['1'])
+    // Only what has nothing to do with marks.
+    await pane(page).getByRole('button', { name: 'Werke auswählen' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Alle Werke', 'Noch nicht zitiert'])
+    await page.getByRole('menuitem', { name: 'Noch nicht zitiert' }).click()
+    await expect(pane(page)).toContainText('3 Werke noch nicht zitiert')
+    await expect(shelved(page)).toHaveCount(3)
+    await expect(pane(page).getByRole('button', { name: 'Werke auswählen' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(
+      pane(page).getByRole('button', { name: 'Markierungen aus Zotero zeigen …' }),
+    ).toBeVisible()
     expect(server.zotero.asked).toEqual([])
   } finally {
     await app.close()
   }
 })
 
-test('a cited work has the edge of its book, and a line that unfolds to its marks', async () => {
+test('a cited work has the edge of its book, also closed, and a line that unfolds to its marks', async () => {
   const { app, page } = await open()
   try {
-    await book(page, 'Anders').locator('.head').click()
+    // Closed: the edge, with a tick under the page that is cited.
+    const anders = book(page, 'Anders')
+    await expect(anders.locator('.book .flag')).toHaveCount(2)
+    await expect(anders.locator('.book .tick')).toHaveCount(1)
+    await anders.locator('.head').click()
     await expect(pane(page)).toContainText('S. 7')
-    // The page is cited, so the mark on it is used; the note beside it is still open.
+    // The page is cited, so the mark on it is used; the note beside it is still open. In Zitiert
+    // the marks are folded to begin with.
     const line = pane(page).getByRole('button', { name: '1 von 2 Markierungen offen' })
     await expect(line).toHaveAttribute('aria-expanded', 'false')
     await line.click()
     await expect(passage(page, M.wood)).toContainText('S. 7 Unter den Bäumen')
     await expect(row(page, M.wood)).toHaveClass(/used/)
+    // It says where: only its page is cited, in this sheet; that leads to the place.
+    await expect(row(page, M.wood).locator('.in-text')).toHaveText('Seite belegt in diesem Blatt')
+    await row(page, M.wood).getByRole('button', { name: 'diesem Blatt' }).click()
+    await expect(page.locator('.cm-content')).toBeFocused()
     await expect(passage(page, M.note)).toContainText('Hier weiterlesen')
+    await expect(row(page, M.note).locator('.in-text')).toHaveCount(0)
     // A note at a place has no words to quote.
     await passage(page, M.note).click()
     await expect(act(page, M.note, 'Nur Beleg')).toBeVisible()
     await expect(act(page, M.note, 'Zitat einfügen')).toHaveCount(0)
+    // The line stays as the writer left it: unfolded, the next time too.
+    await anders.locator('.head').click()
+    await anders.locator('.head').click()
+    await expect(line).toHaveAttribute('aria-expanded', 'true')
   } finally {
     await app.close()
   }
 })
 
-test('the flag leads to the finds: the works of a collection, chosen in a menu', async () => {
+test('the Bibliothek lists every work of a collection, chosen in a menu, and a filter narrows it', async () => {
   const { app, page } = await open()
   try {
-    await flag(page).click()
-    await expect(flag(page)).toHaveAttribute('aria-pressed', 'true')
-    // The used one is not among them, nor what cannot be cited.
-    await expect(pane(page)).toContainText('7 offene Markierungen')
-    // Without a choice, all collections: each under the way to it, those in none last. A work in
-    // two stands under both; a collection whose work is not in the literature is left out.
+    await half(page, 'Bibliothek').click()
+    await expect(pane(page)).toContainText('4 Werke, 1 zitiert')
+    // Without a choice, all collections: each under the way to it, those in none last, with the
+    // works Zotero does not have. A work in two stands under both; a collection whose work is
+    // not in the literature is left out.
     await expect(switcher(page)).toHaveText('Alle Sammlungen')
     await expect(headings(page)).toHaveText([
       'Dissertation › Großstadt',
@@ -220,24 +268,35 @@ test('the flag leads to the finds: the works of a collection, chosen in a menu',
       'Lektüre › Wald',
       'Ohne Sammlung',
     ])
-    await expect(pane(page).locator('.parts .work')).toHaveText([
-      /^\s*Muster, A\./,
-      /^\s*Muster, A\./,
-      /^\s*Anders, B\./,
-      /^\s*Alt, C\./,
+    await expect(shelved(page)).toHaveText([
+      /Muster, A\./,
+      /Muster, A\./,
+      /Anders, B\./,
+      /Alt, C\./,
+      /Leer, D\./,
     ])
-    await expect(pane(page)).toContainText(
-      '1 weiteres Werk mit Markierungen steht nicht in der Bibliografie.',
+    // One line of the reference; the edge also closed; the number of its citations in the project.
+    await expect(book(page, 'Anders').locator('.reference')).toHaveCSS('white-space', 'nowrap')
+    await expect(book(page, 'Anders').locator('.count')).toHaveText('1')
+    await expect(book(page, 'Anders').locator('.count')).toHaveAttribute(
+      'title',
+      'Einmal im Projekt zitiert',
     )
-    // The menu: all, then the collections at their depth, each with what it holds.
+    await expect(book(page, 'Leer').locator('.count, .edge')).toHaveCount(0)
+    // Cited in the open sheet: the dot, in the Bibliothek too.
+    await expect(book(page, 'Anders').locator('.dot.here')).toHaveCount(1)
+    await expect(pane(page)).toContainText(
+      '1 weiteres Werk in Zotero steht nicht in der Bibliografie.',
+    )
+    // The menu: all, then the collections at their depth, each with its works.
     await switcher(page).click()
     await expect(menu(page).getByRole('menuitem')).toHaveText([
-      /Alle Sammlungen\s*7/,
-      /Dissertation\s*5/,
-      /Großstadt\s*5/,
-      /Lektüre\s*6/,
+      /Alle Sammlungen\s*4/,
+      /Dissertation\s*1/,
+      /Großstadt\s*1/,
+      /Lektüre\s*2/,
       /Wald\s*1/,
-      /Ohne Sammlung\s*1/,
+      /Ohne Sammlung\s*2/,
     ])
     await item(page, 'Dissertation').click()
     // Its own works (none), then each below it under the way from it.
@@ -247,10 +306,26 @@ test('the flag leads to the finds: the works of a collection, chosen in a menu',
     await item(page, 'Großstadt').click()
     await expect(switcher(page)).toHaveText('Dissertation › Großstadt')
     await expect(headings(page)).toHaveCount(0)
-    await expect(pane(page).locator('.parts .work')).toHaveText([/^\s*Muster, A\./])
+    await expect(shelved(page)).toHaveText([/Muster, A\./])
+    await expect(pane(page)).toContainText('1 Werk, 0 zitiert')
 
-    // The numbers are those of the filter; what holds none of it is left out of the menu.
-    await pane(page).getByRole('radio', { name: 'Bilder' }).click()
+    // The filter: lit while it narrows, and the numbers in the menu are its own.
+    const button = pane(page).getByRole('button', { name: 'Werke auswählen' })
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+    await button.click()
+    await expect(page.getByRole('menuitem')).toHaveText([
+      'Alle Werke',
+      'Noch nicht zitiert',
+      'Mit offenen Markierungen',
+      'Mit Bildern',
+    ])
+    await page.getByRole('menuitem', { name: 'Mit Bildern' }).click()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(pane(page)).toContainText('1 Werk, 1 Bild')
+    // An opened work lists only its pictures, and only their flags stand on the edge.
+    await shelf(page, 'Muster')
+    await expect(book(page, 'Muster').locator('[data-mark]')).toHaveCount(1)
+    await expect(book(page, 'Muster').locator('.book .flag')).toHaveCount(1)
     await switcher(page).click()
     await expect(menu(page).getByRole('menuitem')).toHaveText([
       /Alle Sammlungen\s*1/,
@@ -258,14 +333,84 @@ test('the flag leads to the finds: the works of a collection, chosen in a menu',
       /Großstadt\s*1/,
       /Lektüre\s*1/,
     ])
-    await page.keyboard.press('Escape')
-    await pane(page).getByRole('radio', { name: 'Alle' }).click()
-    await expect(pane(page)).toContainText('8 Markierungen')
+    await item(page, 'Alle Sammlungen').click()
+    await filter(page, 'Mit offenen Markierungen')
+    await expect(pane(page)).toContainText('3 Werke, 7 offene Markierungen')
+    await expect(shelved(page)).toHaveText([
+      /Muster, A\./,
+      /Muster, A\./,
+      /Anders, B\./,
+      /Alt, C\./,
+    ])
+    await filter(page, 'Noch nicht zitiert')
+    await expect(pane(page)).toContainText('3 Werke noch nicht zitiert')
     await expect
       .poll(async () => (await settingsFile(sandbox)).view)
-      .toMatchObject({ 'ui.literatureView': 'finds', 'ui.findsFilter': 'all' })
-    await flag(page).click()
+      .toMatchObject({ 'ui.literatureView': 'library', 'ui.libraryFilter': 'uncited' })
+    await half(page, 'Zitiert').click()
     await expect(pane(page)).toContainText('1 Werk, 1 Beleg')
+    await expect(pane(page).getByRole('button', { name: 'Werke auswählen' })).toHaveCount(0)
+    // In the Bibliothek there is no order of the text.
+    await pane(page).getByRole('button', { name: 'Reihenfolge' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText([
+      'Nach Namen',
+      'Wie im Text',
+      'Nach Häufigkeit',
+    ])
+    await page.keyboard.press('Escape')
+    await half(page, 'Bibliothek').click()
+    await pane(page).getByRole('button', { name: 'Reihenfolge' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Nach Namen', 'Nach Häufigkeit'])
+  } finally {
+    await app.close()
+  }
+})
+
+test('both halves in English, by the keys', async () => {
+  const { app, page } = await open({ english: true })
+  try {
+    const side = page.getByRole('complementary', { name: 'Sidebar' })
+    const cited = side.getByRole('radio', { name: 'Cited' })
+    await expect(cited).toBeChecked()
+    await expect(side).toContainText('1 work, 1 citation')
+    // The scope's switcher, chosen with the keys.
+    const scope = side.getByRole('button', { name: /^Scope: / })
+    await expect(scope).toHaveText(/Sheet\s*Die Uhr der Stadt/)
+    await scope.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
+      /Sheet\s*Die Uhr der Stadt\s*1/,
+      /Group\s*methoden\s*1/,
+      /Project\s*.+\s*1/,
+    ])
+    await page.keyboard.press('Escape')
+    // The used mark says where.
+    await side.locator('.work', { hasText: 'Anders' }).locator('.head').click()
+    await side.getByRole('button', { name: '1 of 2 highlights open' }).click()
+    await expect(side.locator(`[data-mark="${M.wood}"] .in-text`)).toHaveText(
+      'Page cited in this sheet',
+    )
+    // The other half, by the arrow keys of the bar.
+    await cited.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(side.getByRole('radio', { name: 'Library' })).toBeChecked()
+    await expect(side).toContainText('4 works, 1 cited')
+    await expect(side.getByRole('button', { name: /^Collection: / })).toHaveText('All collections')
+    await expect(side.locator('.library')).toContainText(
+      '1 more work in Zotero is not in the bibliography.',
+    )
+    await side.getByRole('button', { name: 'Choose works' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
+      'All works',
+      'Not cited yet',
+      'With open highlights',
+      'With pictures',
+    ])
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(side).toContainText('3 works not cited yet')
   } finally {
     await app.close()
   }
@@ -274,7 +419,7 @@ test('the flag leads to the finds: the works of a collection, chosen in a menu',
 test('the menu of the collections is used with the keys', async () => {
   const { app, page } = await open()
   try {
-    await flag(page).click()
+    await half(page, 'Bibliothek').click()
     await switcher(page).focus()
     await page.keyboard.press('Enter')
     await expect(menu(page)).toBeFocused()
@@ -299,9 +444,7 @@ test('the menu of the collections is used with the keys', async () => {
     }
     // And a press beside it.
     await switcher(page).click()
-    await pane(page)
-      .getByRole('radio', { name: 'Alle' })
-      .click({ position: { x: 4, y: 4 } })
+    await half(page, 'Bibliothek').click({ position: { x: 4, y: 4 } })
     await expect(menu(page)).toHaveCount(0)
     await expect(switcher(page)).toHaveText('Dissertation › Großstadt')
     // The works are one stop of the Tab key.
@@ -317,7 +460,7 @@ test('the menu of the collections is used with the keys', async () => {
 test('the way to a collection stays over its works while they scroll', async () => {
   const { app, page } = await open()
   try {
-    await flag(page).click()
+    await half(page, 'Bibliothek').click()
     await expect(headings(page).first()).toHaveCSS('position', 'sticky')
     await expect(pane(page).locator('.switch')).toHaveCSS('position', 'sticky')
     // Scrolled to the end: the last heading stands under the switcher, not under it hidden.
@@ -335,7 +478,7 @@ test('the way to a collection stays over its works while they scroll', async () 
 test('what changes in the collections in Zotero changes here', async () => {
   const { app, page } = await open()
   try {
-    await flag(page).click()
+    await half(page, 'Bibliothek').click()
     server.zotero.putCollection('SAMM0003', 'Gelesen')
     server.zotero.delete('SAMM0001')
     // The subcollection of the one that is gone is at the top now.
@@ -347,6 +490,17 @@ test('what changes in the collections in Zotero changes here', async () => {
     ])
     server.zotero.put('WORK0002', { collections: [] })
     await expect(headings(page)).toHaveText(['Gelesen', 'Großstadt', 'Ohne Sammlung'])
+    // A work without marks that comes into a collection is listed there.
+    server.zotero.put('WORK0005', {
+      itemType: 'book',
+      title: 'Ohne Marken',
+      citationKey: 'leer1999',
+      collections: ['SAMM0003'],
+    })
+    await expect(pane(page).locator('.parts ul').first().locator('.work > .head')).toHaveText([
+      /Leer, D\./,
+      /Muster, A\./,
+    ])
   } finally {
     await app.close()
   }
@@ -355,7 +509,7 @@ test('what changes in the collections in Zotero changes here', async () => {
 test('each group shows its own collection, kept by the project on this computer', async () => {
   const { app, page } = await open()
   try {
-    await flag(page).click()
+    await half(page, 'Bibliothek').click()
     await switcher(page).click()
     await item(page, 'Großstadt').click()
     await expect
@@ -385,11 +539,62 @@ test('each group shows its own collection, kept by the project on this computer'
   }
 })
 
+test('the number of a work counts the scope in Zitiert, and the project in the Bibliothek', async () => {
+  await writeFile(
+    join(sandbox.projectDir, 'content/methoden/auswertung.typ'),
+    'Dort @anders2002[S. 12] und @anders2002.\n',
+  )
+  const { app, page } = await open()
+  try {
+    const count = () => book(page, 'Anders').locator('.count')
+    await expect(count()).toHaveText('1')
+    await expect(count()).toHaveAttribute('title', 'Einmal in diesem Blatt zitiert')
+    await pane(page)
+      .getByRole('button', { name: /^Bereich: / })
+      .click()
+    await page.getByRole('menuitem', { name: /^Gruppe / }).click()
+    await expect(count()).toHaveText('3')
+    await expect(count()).toHaveAttribute('title', '3-mal in dieser Gruppe zitiert')
+    // A work that is not cited has no number.
+    await half(page, 'Bibliothek').click()
+    await expect(count()).toHaveText('3')
+    await expect(book(page, 'Muster').locator('.count')).toHaveCount(0)
+    // Both pages that are cited have a tick, from all sheets.
+    await expect(book(page, 'Anders').locator('.book .tick')).toHaveCount(2)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a page that comes to be cited gets a tick, which grows out once', async () => {
+  const { app, page } = await open()
+  try {
+    await writeAt(page, 'In der Stadt stört')
+    await finds(page)
+    const ticks = book(page, 'Muster').locator('.book .tick')
+    await expect(ticks).toHaveCount(0)
+    await passage(page, M.clock).click()
+    await act(page, M.clock, 'Nur Beleg').click()
+    await expect(ticks).toHaveCount(1)
+    await expect(ticks).toHaveClass(/fresh/)
+    // Its flag sinks, and its row says where it is used.
+    await expect(row(page, M.clock).locator('.in-text')).toHaveText('Seite belegt in diesem Blatt')
+    // Without motion it is simply there.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect
+      .poll(() => ticks.evaluate((node) => getComputedStyle(node).animationDuration))
+      .toBe('0s')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a mark is put in as a quotation with its printed page, in one step', async () => {
   const { app, page } = await open()
   try {
     await writeAt(page, 'In der Stadt stört')
     await finds(page)
+    await filter(page, 'Mit offenen Markierungen')
     await passage(page, M.plan).click()
     await act(page, M.plan, 'Zitat einfügen').click()
     const written = `den Verkehr. "Der 'Fahrplan' ist ein \\*Versprechen\\* an alle." @muster2001[S. 190]\n`
@@ -397,8 +602,10 @@ test('a mark is put in as a quotation with its printed page, in one step', async
     // The caret is behind it, in the text: typing goes on there.
     await page.keyboard.type(' Weiter')
     await expect.poll(sheet).toContain('@muster2001[S. 190] Weiter\n')
-    // Its flag sinks, and it leaves the open ones; its neighbour on the page does not.
+    // Its flag sinks, and it leaves the open ones; its neighbour on the page does not. It says that
+    // its words stand in this sheet.
     await expect(row(page, M.plan)).toHaveClass(/used/)
+    await expect(row(page, M.plan).locator('.in-text')).toHaveText('Zitiert in diesem Blatt')
     await passage(page, M.clock).click()
     await expect(row(page, M.plan)).toHaveCount(0)
     await expect(row(page, M.clock)).not.toHaveClass(/used/)
@@ -586,7 +793,14 @@ test(
 test('a press on a flag opens the book at its mark, and the next press the next', async () => {
   const { app, page } = await open()
   try {
-    await flag(page).click()
+    // In Zitiert too: the closed work opens at its mark.
+    const anders = book(page, 'Anders').locator('.book')
+    const width = (await anders.boundingBox())!.width
+    // Page 7 of 30.
+    await anders.click({ position: { x: (width * 6.5) / 30, y: 12 } })
+    await expect(book(page, 'Anders')).toHaveClass(/open/)
+    await expect(pane(page).locator('.mark.open')).toHaveCount(1)
+    await half(page, 'Bibliothek').click()
     const edge = book(page, 'Muster').locator('.book')
     await expect(edge.locator('.flag')).toHaveCount(4)
     const box = (await edge.boundingBox())!
@@ -604,31 +818,42 @@ test('a press on a flag opens the book at its mark, and the next press the next'
   }
 })
 
-test('the search looks through the marks and what was noted at them', async () => {
+test('the search finds works by name, title and year, and by the words of their marks', async () => {
   const { app, page } = await open()
   try {
-    await flag(page).click()
-    await pane(page).getByRole('button', { name: 'Markierung suchen' }).click()
-    const list = pane(page).getByRole('list', { name: 'Markierungen' })
+    await half(page, 'Bibliothek').click()
+    await pane(page).getByRole('button', { name: 'Werk suchen' }).click()
+    await expect(pane(page).getByRole('textbox')).toHaveAttribute(
+      'placeholder',
+      'Name, Titel oder Wort aus einer Markierung',
+    )
     await page.keyboard.type('fahrplan')
-    await expect(list.locator('.passage')).toHaveCount(1)
-    await expect(list.locator('strong')).toHaveText('Fahrplan')
+    // A work, with what of it has the words under it; in every collection, the switcher away.
+    await expect(shelved(page)).toHaveText([/Muster, A\./])
+    await expect(switcher(page)).toHaveCount(0)
+    const found = pane(page).locator('.found')
+    await expect(found.locator('.passage')).toHaveCount(1)
+    await expect(found.locator('strong')).toHaveText('Fahrplan')
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('einleitung')
-    await expect(list).toContainText('Man kommt pünktlich')
-    await page.keyboard.press(`${MOD}+a`)
-    await page.keyboard.type('muster')
-    await expect(list.locator('.passage')).toHaveCount(5)
-    // Each says where its work is kept.
-    await expect(list.locator('.source').first()).toHaveText(
-      'Muster, A. 2001, in Dissertation › Großstadt und Lektüre',
-    )
+    await expect(found).toContainText('Man kommt pünktlich')
     await page.keyboard.press(`${MOD}+a`)
     await page.keyboard.type('weiterlesen')
-    await expect(list.locator('.source').first()).toHaveText('Anders, B. 2002, in Lektüre › Wald')
+    await expect(shelved(page)).toHaveText([/Anders, B\./])
+    // By its year: a work without marks too.
     await page.keyboard.press(`${MOD}+a`)
-    await page.keyboard.type('gibtesnicht')
-    await expect(pane(page)).toContainText('Keine Markierung passt dazu.')
+    await page.keyboard.type('1999')
+    await expect(shelved(page)).toHaveText([/Leer, D\./])
+    await expect(found).toHaveCount(0)
+    // A mark that was found opens its work at it.
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.type('fahrplan')
+    await found.locator('.passage').click()
+    await expect(book(page, 'Muster')).toHaveClass(/open/)
+    await expect(pane(page).locator(`.mark.open[data-mark="${M.plan}"]`)).toHaveCount(1)
+    await page.keyboard.press(`${MOD}+a`)
+    await page.locator('.literature input').fill('gibtesnicht')
+    await expect(pane(page)).toContainText('Nichts passt dazu.')
   } finally {
     await app.close()
   }
@@ -645,9 +870,10 @@ test('a mark of two paragraphs is found by words across them, put in, and seen a
   try {
     await writeAt(page, 'In der Stadt stört')
     await finds(page)
+    await filter(page, 'Mit offenen Markierungen')
     await expect(row(page, 'MARKZWEI')).toHaveCount(1)
-    await pane(page).getByRole('button', { name: 'Markierung suchen' }).click()
-    const list = pane(page).getByRole('list', { name: 'Markierungen' })
+    await pane(page).getByRole('button', { name: 'Werk suchen' }).click()
+    const list = pane(page).locator('.found')
     // Typed as it is read, then pasted as it was copied.
     await page.keyboard.type('die Pause. Danach beginnt')
     await expect(list.locator('.passage')).toHaveCount(1)
@@ -659,8 +885,9 @@ test('a mark of two paragraphs is found by words across them, put in, and seen a
     )
     await expect(list.locator('.passage')).toHaveCount(1)
 
-    const found = list.locator('[data-mark="MARKZWEI"]')
-    await found.locator('.passage').click()
+    await list.locator('[data-mark="MARKZWEI"] .passage').click()
+    const found = row(page, 'MARKZWEI')
+    await expect(found).toHaveClass(/open/)
     await found.getByRole('button', { name: 'Zitat einfügen', exact: true }).click()
     await expect
       .poll(sheet)
@@ -669,8 +896,10 @@ test('a mark of two paragraphs is found by words across them, put in, and seen a
       )
     await pane(page).getByRole('button', { name: 'Suche schließen' }).click()
     // It is used: it leaves the open ones, and is pushed in among all.
+    await shelf(page, 'Muster')
+    await expect(pane(page).locator('.mark')).not.toHaveCount(0)
     await expect(row(page, 'MARKZWEI')).toHaveCount(0)
-    await pane(page).getByRole('radio', { name: 'Alle' }).click()
+    await filter(page, 'Alle Werke')
     await expect(row(page, 'MARKZWEI')).toHaveClass(/used/)
   } finally {
     await app.close()
@@ -712,11 +941,17 @@ test('with Zotero closed the kept marks are shown, and that is said; a mark is s
     await expect(passage(page, M.clock)).toContainText('S. 190')
     await passage(page, M.clock).click()
     await act(page, M.clock, 'In Zotero zeigen').click()
+    // The work itself, from its own line.
+    await book(page, 'Muster')
+      .locator(':scope > .inside > .actions')
+      .getByRole('button', { name: 'In Zotero zeigen' })
+      .click()
     await pane(page).getByRole('button', { name: 'Zotero öffnen' }).click()
     await expect
       .poll(() => readFile(note, 'utf8').catch(() => ''))
       .toBe(
-        'open zotero://open-pdf/library/items/FILE0001?annotation=MARKUHR1\nopen zotero://select/library\n',
+        'open zotero://open-pdf/library/items/FILE0001?annotation=MARKUHR1\n' +
+          'open zotero://select/library/items/WORK0001\nopen zotero://select/library\n',
       )
   } finally {
     await app.close()
@@ -731,6 +966,14 @@ test('what another sheet uses is used', async () => {
   const { app, page } = await open()
   try {
     await finds(page)
+    // It says where: its words stand in the other sheet, which it leads to.
+    const where = row(page, M.clock).locator('.in-text')
+    await expect(where).toContainText('Zitiert in')
+    await expect(where).not.toContainText('diesem Blatt')
+    await where.getByRole('button').click()
+    await expect(page.locator('.cm-content')).toContainText('Dort heißt es')
+    await expect(where).toHaveText('Zitiert in diesem Blatt')
+    await filter(page, 'Mit offenen Markierungen')
     await expect(row(page, M.plan)).toHaveCount(1)
     await expect(row(page, M.clock)).toHaveCount(0)
     // In that sheet the citation is taken out: the mark is open again.

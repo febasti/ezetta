@@ -9,7 +9,6 @@ import { blockQuoteWords } from '@core/typst/quotes'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { notify, ui } from '../../lib/ui.svelte'
-import type { FindsFilter } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { quoteAround } from '../editor/citations'
 import { focusFigureCaption } from '../../editor/figureWidget'
@@ -23,12 +22,12 @@ import { zotero } from './zotero.svelte'
 /** What can be done with a mark: put into the text as words, or as the figure it is a picture of. */
 export type MarkAction = InsertKind | 'figure'
 
-/** What is counted under each of the filters. */
-export const FINDS_COUNTS = {
-  open: 'finds.open',
-  pictures: 'finds.pictures',
-  all: 'finds.count',
-} as const satisfies Record<FindsFilter, string>
+/** Where a mark is used: in which sheet, whether its words stand there or only its page, and where. */
+export interface UsedAt {
+  path: string
+  words: boolean
+  at: number
+}
 
 /** What the writer is asked before a mark is put in: which number is printed on its page. */
 export interface PageQuestion {
@@ -38,7 +37,7 @@ export interface PageQuestion {
   back: () => Promise<boolean>
 }
 
-const NOTHING: Found = { words: [], pages: [] }
+const NOTHING: Found = { words: [], pages: [], at: {}, cited: [] }
 /** While page numbers are being looked up the library changes with every file: it is not asked for each time. */
 const REFRESH_MS = 2500
 /** A pause in typing before the other sheets are asked again. */
@@ -57,8 +56,13 @@ class FindsStore {
    */
   chosen = $state<string | null>(null)
   chosenAt = $state('')
-  /** The book that is open in the tree, by its place: the way to it through the collections. */
+  /** The work that is open in the Bibliothek, by its place: the collection it stands under, and its key. */
   shelf = $state<string | null>(null)
+  /**
+   * Whether an opened work shows its marks or only the line that counts them, in each half: as
+   * the writer left it last.
+   */
+  unfolded = $state({ cited: false, library: true })
   /**
    * The collection each group of the project shows, by the group's path ('' for all sheets, and
    * the Titelei's own); a group without one shows all.
@@ -66,9 +70,9 @@ class FindsStore {
   collections = $state.raw<Readonly<Record<string, string>>>({})
   question = $state.raw<PageQuestion | null>(null)
 
-  /** What was found in the open sheet, and in all others. */
+  /** What was found in the open sheet, and in each of the others. */
   private here = $state.raw<Found>(NOTHING)
-  private others = $state.raw<Found>(NOTHING)
+  private others = $state.raw<readonly { path: string; found: Found }[]>([])
   private finder: MarkFinder | null = null
   private readAt = 0
 
@@ -83,7 +87,38 @@ class FindsStore {
       ),
     ),
   )
-  readonly used = $derived(usedMarks(this.library?.works ?? [], [this.here, this.others]))
+  /** The open sheet first, then the others in the order of the project. */
+  private readonly sheets = $derived([
+    ...(editor.path ? [{ path: editor.path, found: this.here }] : []),
+    ...this.others.filter((one) => one.path !== editor.path),
+  ])
+  readonly used = $derived(
+    usedMarks(
+      this.library?.works ?? [],
+      this.sheets.map((one) => one.found),
+    ),
+  )
+  /**
+   * Where each used mark is: the first sheet its words stand in, or else the first that cites its
+   * page. The open sheet comes first.
+   */
+  private readonly places = $derived.by(() => {
+    const places: Record<string, UsedAt> = {}
+    for (const words of [true, false])
+      for (const { path, found } of this.sheets)
+        for (const key of words ? found.words : found.pages)
+          if (this.used.has(key)) places[key] ??= { path, words, at: found.at[key] ?? 0 }
+    return places
+  })
+  /** The pages the project cites of each work, as ranges. */
+  private readonly pagesCited = $derived.by(() => {
+    const cited: Record<string, [number, number][]> = {}
+    for (const { found } of this.sheets)
+      for (const [key, from, to] of found.cited) (cited[key] ??= []).push([from, to])
+    return cited
+  })
+  citedPages = (key: string): readonly [number, number][] => this.pagesCited[key] ?? []
+  usedAt = (key: string): UsedAt | null => this.places[key] ?? null
 
   /** The marks of a work, or null when it has none (or the marks are not shown). */
   workOf = (key: string): MarkedWork | null => (this.on ? (this.byKey.get(key) ?? null) : null)
@@ -91,10 +126,11 @@ class FindsStore {
   openOf = (work: MarkedWork): LibraryMark[] =>
     work.marks.filter((mark) => !this.used.has(mark.key))
 
-  /** Whether the filter lets a mark through. */
+  /** Whether the Bibliothek's filter lets a mark through, in an opened work. */
   isListed = (mark: LibraryMark): boolean =>
-    ui.findsFilter === 'all' ||
-    (ui.findsFilter === 'pictures' ? mark.picture !== null : !this.used.has(mark.key))
+    ui.libraryFilter === 'pictures'
+      ? mark.picture !== null
+      : ui.libraryFilter !== 'open' || !this.used.has(mark.key)
 
   /** The effects that keep all this up to date; called by the tab while it is there. */
   follow(): void {
@@ -103,6 +139,8 @@ class FindsStore {
       void bibliography.version
       if (!this.on || !project.snapshot) {
         this.library = null
+        this.here = NOTHING
+        this.others = []
         return
       }
       const wait = zotero.status?.pages ? Math.max(0, this.readAt + REFRESH_MS - Date.now()) : 0
@@ -316,9 +354,13 @@ class FindsStore {
     })
   }
 
-  async show(mark: LibraryMark | null): Promise<void> {
+  /** Brings Zotero to the front, with a mark in its file, or a work, or as it is. */
+  async show(mark: LibraryMark | null, work: MarkedWork | null = null): Promise<void> {
     const answer = await call(
-      window.api.zotero.show({ mark: mark ? { file: mark.file, key: mark.key } : null }),
+      window.api.zotero.show({
+        mark: mark ? { file: mark.file, key: mark.key } : null,
+        ...(work ? { work: work.item } : {}),
+      }),
     )
     if (answer && !answer.shown) notify('info', i18n.t('finds.noZotero'))
   }

@@ -4,7 +4,7 @@
 
   /**
    * An entry of the lists of works, with the anatomy of a sheet's in the left sidebar: who and
-   * when with a number at the end, and the rest of the reference under it. Opened it is the white
+   * when with how often it is cited at the end, and the rest of the reference under it. Opened it is the white
    * one, and holds what belongs to it.
    */
   interface Props {
@@ -20,6 +20,8 @@
     short?: boolean
     /** A dot before it, with what it says. */
     dot?: string | undefined
+    /** Drawn only when it comes near the visible part of a long list. */
+    lazy?: boolean
     ontoggle: () => void
     /** What stands under the reference, whether it is open or not. */
     children?: Snippet
@@ -34,12 +36,13 @@
     label,
     short = false,
     dot,
+    lazy = false,
     ontoggle,
     children,
   }: Props = $props()
 </script>
 
-<li class="work" class:open>
+<li class="work" class:open class:lazy={lazy && !open}>
   {#if dot}<span class="dot here" title={dot}></span>{/if}
   <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the first line of an entry, which opens it -->
   <button
@@ -139,11 +142,30 @@
     color: var(--color-label-secondary);
     font-variant-numeric: tabular-nums;
   }
+  /* How often it is cited, on the ground a citation has in the text: only a work that is cited
+     has it. */
   .count {
     flex: none;
-    color: var(--color-label-secondary);
+    align-self: center;
+    min-width: 18px;
+    padding: 0 var(--sp-4);
+    border-radius: var(--r-sm);
+    background: color-mix(
+      in oklch,
+      var(--color-accent) calc(var(--selection-strength) * 1.25),
+      transparent
+    );
+    color: var(--color-accent);
     font: var(--type-caption);
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+  /* In a long list a row out of sight is not laid out: it keeps the room it had. */
+  .lazy {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 72px;
   }
   /* The rest of the reference: three lines hold nearly every one, and all of it is there
      once the entry is open. */

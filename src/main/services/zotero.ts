@@ -40,11 +40,11 @@ export interface ZoteroService {
   /** Asks Zotero now, and not only when it is time again. */
   look(): Promise<void>
   library(entries: readonly BibEntry[]): MarkedLibrary
-  /** Which marks are used in these sheets. */
+  /** Which marks are used in each of these sheets, and where. */
   used(
     entries: readonly BibEntry[],
     sheets: readonly { path: string; content: string }[],
-  ): Promise<Found>
+  ): Promise<{ path: string; found: Found }[]>
   /** A picture among the marks, as a PNG; null when it cannot be made now. */
   picture(key: string, use: PictureUse): Promise<Uint8Array | null>
   /** What the writer says is printed on a page of a file (see `pages.ts`); null takes it back. */
@@ -292,11 +292,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       }
       // Another library meanwhile: what was found is not of it.
       if (made?.finder === finder) sheetsSeen = seen
-      const all = [...seen.values()].map(({ found }) => found)
-      return {
-        words: [...new Set(all.flatMap(({ words }) => words))],
-        pages: [...new Set(all.flatMap(({ pages: on }) => on))],
-      }
+      return [...seen].map(([path, { found }]) => ({ path, found }))
     },
     picture: (key, use) => (state === 'off' ? Promise.resolve(null) : pictures.get(key, use)),
     async setPage(file, page) {

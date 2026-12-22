@@ -1,42 +1,79 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import type { BibEntry } from '@core/bib/bibtex'
   import type { Use } from '@core/bib/literature'
   import { asIndex, citedPlaces } from '@core/bib/places'
   import { referenceParts, referenceText } from '@core/bib/reference'
+  import type { LibraryMark, MarkedWork } from '@core/zotero/library'
   import { i18n } from '../../i18n/i18n.svelte'
   import { call } from '../../lib/api'
   import { formatNumber } from '../../lib/format'
   import { notify } from '../../lib/ui.svelte'
+  import type { LiteratureView, Scope } from '../../lib/ui.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
   import { finds } from '../zotero/finds.svelte'
+  import MarkRow from '../zotero/MarkRow.svelte'
+  import WorkEdge from '../zotero/WorkEdge.svelte'
   import WorkMarks from '../zotero/WorkMarks.svelte'
   import EntryFrame from './EntryFrame.svelte'
   import { goTo, textsOf } from './uses'
 
   /**
-   * A work as an entry of the list, with the anatomy of a sheet's in the left sidebar: who and when
-   * with the number of its citations at the end, and the rest of the reference under it. Opened it
-   * is the white one, and lists where it is cited: a line for each sheet with the pages named there,
-   * as in the index of a book, each the way to its place.
+   * A work as a row of the Literatur tab, the same in both halves: who and when, with the number of
+   * its citations at the end where it is cited, and the rest of the reference under it (three lines
+   * in Zitiert, one in the Bibliothek). A work marked in Zotero shows the edge of its book. Opened
+   * it is the white one, and lists where it is cited, a line for each sheet with the pages named
+   * there as in the index of a book, then what is marked in it, then what can be done with it.
    */
   interface Props {
     entry: BibEntry
-    uses?: Use[]
+    /** What Zotero has marked in it. */
+    work?: MarkedWork | null
+    /** Where it is cited, in what is looked at. */
+    uses?: readonly Use[]
+    /** How the number of citations is counted: in the chosen scope, or in the project. */
+    scope: Scope
     open: boolean
     /** The open sheet cites it, where that says something. */
     here?: boolean
     /** Several sheets are looked at: their names stand before the pages. */
     sheets?: boolean
+    /** The half it stands in. */
+    half: LiteratureView
+    /** Its place: the same work stands in several collections, and in the search. */
+    at: string
+    /** The marks an opened work lists. */
+    listed?: (mark: LibraryMark) => boolean
+    /** The marks that have a flag on the edge; all where it is not said. */
+    flagged?: ((mark: LibraryMark) => boolean) | undefined
+    /** Marks the search found in it, listed under it while it is closed. */
+    found?: readonly { mark: LibraryMark; bold: { from: number; to: number }[] }[]
+    /** Rows that are drawn only when they come near the visible part of the list. */
+    lazy?: boolean
     ontoggle: () => void
   }
-  let { entry, uses = [], open, here = false, sheets = true, ontoggle }: Props = $props()
+  let {
+    entry,
+    work = null,
+    uses = [],
+    scope,
+    open,
+    here = false,
+    sheets = true,
+    half,
+    at,
+    listed = () => true,
+    flagged,
+    found = [],
+    lazy = false,
+    ontoggle,
+  }: Props = $props()
 
   const language = $derived(project.snapshot?.language ?? 'de')
   const parts = $derived(referenceParts(entry, language))
-  /** What is marked in it in the writer's Zotero, when that is shown. */
-  const marked = $derived(finds.workOf(entry.key))
+  const marked = $derived(work && work.marks.length > 0 ? work : null)
 
   interface Line {
     path: string
@@ -104,6 +141,24 @@
     const done = await call(window.api.app.copyText({ text: referenceText(entry, language) }))
     if (done) notify('info', i18n.t('literature.copied'))
   }
+
+  let body = $state<HTMLElement>()
+  /** A flag, or a mark the search found, opens the work at its mark. */
+  async function lead(key: string): Promise<void> {
+    if (!open) ontoggle()
+    finds.unfolded[half] = true
+    if (finds.chosen !== key || finds.chosenAt !== at) finds.choose(key, at)
+    await tick()
+    body
+      ?.querySelector(`[data-marks] [data-mark="${CSS.escape(key)}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }
+  // A mark the search found is pressed: its work opens at it.
+  $effect(() => {
+    if (open || found.length === 0 || finds.chosenAt !== at) return
+    const key = finds.chosen
+    if (key && found.some(({ mark }) => mark.key === key)) void lead(key)
+  })
 </script>
 
 {#snippet page(text: string, uses: Use[], onclick: () => void, none = false)}
@@ -122,9 +177,11 @@
   name={parts.name}
   year={parts.year}
   rest={parts.rest}
+  short={half === 'library'}
   {open}
+  {lazy}
   count={uses.length > 0 ? formatNumber(uses.length, i18n.locale) : ''}
-  countTitle={i18n.t('literature.cited', { count: uses.length })}
+  countTitle={i18n.t(`literature.citedIn.${scope}`, { count: uses.length })}
   label={uses.length > 0
     ? i18n.t('literature.showPlaces', {
         name: `${parts.name} ${parts.year}`.trim(),
@@ -134,46 +191,74 @@
   dot={here ? i18n.t('literature.here') : undefined}
   {ontoggle}
 >
-  {#if open}
-    {#if uses.length > 0}
-      <ul class="places">
-        {#each lines as line (line.path)}
-          <li>
-            {#if sheets}<span class="sheet" title={project.sheetLabel(line.path)}
-                >{project.sheetLabel(line.path)}</span
-              >{/if}
-            <span class="pages" class:alone={!sheets}
-              >{#each line.places as place, i (idOf(place.use))}{i > 0 ? ', ' : ''}{@render page(
-                  place.text,
-                  [place.use],
-                  () => follow(place.use),
-                )}{/each}{#if line.bare.length > 0}{line.places.length > 0
-                  ? ', '
-                  : ''}{@render page(
-                  i18n.t('literature.noPage', { count: line.bare.length }),
-                  line.bare,
-                  () => followNext(line.bare),
-                  true,
-                )}{/if}</span
-            >
-          </li>
-        {/each}
+  <div class="inside" role="presentation" bind:this={body} onmousedown={finds.keepWriting}>
+    {#if marked}
+      <div class="edge">
+        <WorkEdge
+          work={marked}
+          {at}
+          {...flagged ? { only: flagged } : {}}
+          onmark={(key) => void lead(key)}
+        />
+      </div>
+    {/if}
+    {#if !open && found.length > 0}
+      <ul class="found" aria-label={i18n.t('finds.marks')}>
+        {#each found as { mark, bold } (mark.key)}<MarkRow {mark} {at} {bold} />{/each}
       </ul>
     {/if}
-    {#if marked}
-      <WorkMarks work={marked} />
-    {/if}
-    <!-- The press keeps the focus where it is: the citation goes where the writer is writing. -->
-    <div class="actions" role="presentation" onmousedown={(event) => event.preventDefault()}>
-      {#if editor.path && project.mode === 'editor'}
-        <Link onclick={() => editor.cite(entry.key)}>{i18n.t('literature.citeHere')}</Link>
+    {#if open}
+      {#if uses.length > 0}
+        <ul class="places">
+          {#each lines as line (line.path)}
+            <li>
+              {#if sheets}<span class="sheet" title={project.sheetLabel(line.path)}
+                  >{project.sheetLabel(line.path)}</span
+                >{/if}
+              <span class="pages" class:alone={!sheets}
+                >{#each line.places as place, i (idOf(place.use))}{i > 0 ? ', ' : ''}{@render page(
+                    place.text,
+                    [place.use],
+                    () => follow(place.use),
+                  )}{/each}{#if line.bare.length > 0}{line.places.length > 0
+                    ? ', '
+                    : ''}{@render page(
+                    i18n.t('literature.noPage', { count: line.bare.length }),
+                    line.bare,
+                    () => followNext(line.bare),
+                    true,
+                  )}{/if}</span
+              >
+            </li>
+          {/each}
+        </ul>
       {/if}
-      <Link onclick={() => void copy()}>{i18n.t('literature.copy')}</Link>
-    </div>
-  {/if}
+      {#if marked}
+        <WorkMarks work={marked} {at} {half} {listed} />
+      {/if}
+      <!-- The press keeps the focus where it is: the citation goes where the writer is writing. -->
+      <div class="actions" role="presentation" onmousedown={(event) => event.preventDefault()}>
+        {#if editor.path && project.mode === 'editor'}
+          <Link onclick={() => editor.cite(entry.key)}>{i18n.t('literature.citeHere')}</Link>
+        {/if}
+        <Link onclick={() => void copy()}>{i18n.t('literature.copy')}</Link>
+        {#if work && finds.on}
+          <Link onclick={() => void finds.show(null, work)}>{i18n.t('finds.show')}</Link>
+        {/if}
+      </div>
+    {/if}
+  </div>
 </EntryFrame>
 
 <style>
+  .edge {
+    margin-top: var(--sp-8);
+  }
+  .found {
+    margin: var(--sp-4) calc(-1 * var(--sp-8)) 0;
+    padding: 0;
+    list-style: none;
+  }
   .places {
     margin: var(--sp-8) 0 0;
     padding: 0;

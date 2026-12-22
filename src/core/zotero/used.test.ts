@@ -88,6 +88,21 @@ it('reads the pages a place names', () => {
   for (const none of ['', 'Kap. 3', 'passim']) expect(pagesOfPlace(none)).toEqual([])
 })
 
+it('says where each mark stands, and which pages are cited', () => {
+  const sheet =
+    'Erst @anders2002[S. 3]. "Wenn alle Uhren der Stadt auf einmal falsch gehen" @muster2001. Dann @muster2001[S. 38–41].'
+  const found = markFinder(works).find(sheet)
+  // The words at the first citation of their work, the page at the citation that names it.
+  expect(found.at).toEqual({
+    UHREN001: sheet.indexOf('@muster2001.'),
+    SPAET001: sheet.indexOf('@muster2001[S. 38'),
+  })
+  expect(found.cited).toEqual([
+    ['anders2002', 3, 3],
+    ['muster2001', 38, 41],
+  ])
+})
+
 it('knows a picture by its file, wherever it was put', () => {
   const picture = { kind: 'image' as const, picture: { width: 10, height: 10, id: null } }
   const works = [

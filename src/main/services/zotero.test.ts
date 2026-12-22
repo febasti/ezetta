@@ -251,12 +251,28 @@ describe('the marks from Zotero', () => {
         sheet('a.typ', 'Siehe @muster2001[S. 187].'),
         sheet('b.typ', 'Nichts.'),
       ]),
-    ).toEqual({ words: [], pages: ['MARK0001'] })
+    ).toEqual([
+      {
+        path: 'a.typ',
+        found: {
+          words: [],
+          pages: ['MARK0001'],
+          at: { MARK0001: 6 },
+          cited: [['muster2001', 187, 187]],
+        },
+      },
+      { path: 'b.typ', found: { words: [], pages: [], at: {}, cited: [] } },
+    ])
     expect(
       await service.used(entries, [
         sheet('b.typ', '"Sechs Worte, die man wiedererkennt, hoffentlich" @muster2001'),
       ]),
-    ).toEqual({ words: ['MARK0002'], pages: [] })
+    ).toEqual([
+      {
+        path: 'b.typ',
+        found: { words: ['MARK0002'], pages: [], at: { MARK0002: 50 }, cited: [] },
+      },
+    ])
   })
 
   it('stop when it is switched off while they are read', async () => {

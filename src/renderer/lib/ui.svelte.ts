@@ -62,11 +62,15 @@ export type RightTab = 'literature' | 'proof' | 'stats' | 'notes'
 
 /** What a list of the right sidebar looks at: the open sheet, the selected group, or the project. */
 export type Scope = 'sheet' | 'group' | 'project'
-export const LITERATURE_VIEWS = ['cited', 'finds'] as const
+/** The halves of the Literatur tab: what the text cites, and the works of the library. */
+export const LITERATURE_VIEWS = ['cited', 'library'] as const
 export type LiteratureView = (typeof LITERATURE_VIEWS)[number]
-/** The marks from Zotero that are listed: those not used in the text yet, the pictures, or all. */
-export const FINDS_FILTERS = ['open', 'pictures', 'all'] as const
-export type FindsFilter = (typeof FINDS_FILTERS)[number]
+/**
+ * The works the Bibliothek lists: all, those not cited yet, those with marks that are still open,
+ * and those with pictures. Without Zotero only the first two.
+ */
+export const LIBRARY_FILTERS = ['all', 'uncited', 'open', 'pictures'] as const
+export type LibraryFilter = (typeof LIBRARY_FILTERS)[number]
 const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
 
 /** What the Notizen tab lists. */
@@ -138,8 +142,12 @@ export const ui = $state({
   literatureScope: storedOf<Scope>('literatureScope', SCOPES, 'sheet'),
   /** The order of the works in it. */
   literatureOrder: storedOf<WorkOrder>('literatureOrder', WORK_ORDERS, 'name'),
-  literatureView: storedOf<LiteratureView>('literatureView', LITERATURE_VIEWS, 'cited'),
-  findsFilter: storedOf<FindsFilter>('findsFilter', FINDS_FILTERS, 'open'),
+  // The view of the finds before is the Bibliothek now.
+  literatureView:
+    kept('ui.literatureView') === 'finds'
+      ? ('library' as LiteratureView)
+      : storedOf<LiteratureView>('literatureView', LITERATURE_VIEWS, 'cited'),
+  libraryFilter: storedOf<LibraryFilter>('libraryFilter', LIBRARY_FILTERS, 'all'),
   /** The scope of the Notizen tab: the open sheet, the selected group, or the project. */
   annotationScope: storedOf<Scope>('annotationScope', SCOPES, 'sheet'),
   /** What find and replace looks at: the open sheet, the selected group, or the project. */
@@ -354,9 +362,9 @@ export function setLiteratureView(view: LiteratureView): void {
   persist('literatureView', view)
 }
 
-export function setFindsFilter(filter: FindsFilter): void {
-  ui.findsFilter = filter
-  persist('findsFilter', filter)
+export function setLibraryFilter(filter: LibraryFilter): void {
+  ui.libraryFilter = filter
+  persist('libraryFilter', filter)
 }
 
 export function setLiteratureScope(scope: 'sheet' | 'group' | 'project'): void {

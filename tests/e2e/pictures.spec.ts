@@ -144,7 +144,12 @@ async function open(count = 4, env: Record<string, string> = {}) {
 }
 
 const pane = (page: Page) => page.getByRole('complementary', { name: 'Seitenleiste' })
-const flag = (page: Page) => pane(page).getByRole('button', { name: 'Fundstellen aus Zotero' })
+const half = (page: Page, name: 'Zitiert' | 'Bibliothek') => pane(page).getByRole('radio', { name })
+/** Chooses what the Bibliothek lists. */
+async function filter(page: Page, name: string): Promise<void> {
+  await pane(page).getByRole('button', { name: 'Werke auswählen' }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
 /** The works of the made-up library are in no collection. */
 const book = (page: Page, name: string) => pane(page).locator('.parts .work', { hasText: name })
 const row = (page: Page, key: string) => pane(page).locator(`.parts [data-mark="${key}"]`)
@@ -166,7 +171,7 @@ async function writeAt(page: Page, words: string): Promise<void> {
   await page.keyboard.press('End')
 }
 async function finds(page: Page, name: string): Promise<void> {
-  await flag(page).click()
+  await half(page, 'Bibliothek').click()
   await book(page, name).locator('.head').click()
 }
 /** The color in the middle of a part of a picture, given by its share of the width and the height. */
@@ -194,7 +199,9 @@ const colorAt = (page: Page, key: string, x: number, y: number) =>
 test('pictures stand among the marks, cut out of their page, and have a filter', async () => {
   const { app, page } = await open()
   try {
-    await finds(page, 'Muster')
+    await half(page, 'Bibliothek').click()
+    await filter(page, 'Mit offenen Markierungen')
+    await book(page, 'Muster').locator('.head').click()
     await expect(pane(page)).toContainText('4 offene Markierungen')
     await expect(row(page, M.chart).locator('img')).toBeVisible()
     await expect(row(page, M.chart)).toContainText('Wagen je Tag [1890]')
@@ -208,7 +215,7 @@ test('pictures stand among the marks, cut out of their page, and have a filter',
     await expect(book(page, 'Anders').locator('.flag')).toHaveCount(2)
     await expect(book(page, 'Anders').locator('.window')).toHaveCount(1)
 
-    await pane(page).getByRole('radio', { name: 'Bilder' }).click()
+    await filter(page, 'Mit Bildern')
     await expect(pane(page)).toContainText('4 Bilder')
     await book(page, 'Anders').locator('.head').click()
     await expect(row(page, M.ink).locator('img')).toBeVisible()
@@ -217,10 +224,10 @@ test('pictures stand among the marks, cut out of their page, and have a filter',
     expect(await colorAt(page, M.ink, 65.5 / 191, 5.5 / 51)).toEqual([46, 168, 229])
     await expect
       .poll(async () => (await settingsFile(sandbox)).view)
-      .toMatchObject({ 'ui.findsFilter': 'pictures' })
+      .toMatchObject({ 'ui.libraryFilter': 'pictures' })
 
     // What is cited has them too.
-    await flag(page).click()
+    await half(page, 'Zitiert').click()
     await pane(page).locator('.work', { hasText: 'Anders' }).locator('.head').click()
     // The page of the drawing is cited: it is used.
     await pane(page).getByRole('button', { name: '1 von 2 Markierungen offen' }).click()
@@ -261,9 +268,9 @@ test('the words under a picture are found and quoted', async () => {
   try {
     await writeAt(page, 'In der Stadt fahren')
     await finds(page, 'Muster')
-    await pane(page).getByRole('button', { name: 'Markierung suchen' }).click()
+    await pane(page).getByRole('button', { name: 'Werk suchen' }).click()
     await page.keyboard.type('stadt anders gestellt')
-    const list = pane(page).getByRole('list', { name: 'Markierungen' })
+    const list = pane(page).locator('.found')
     await expect(list.locator('strong')).toHaveText('Stadt anders gestellt')
     await pane(page).getByRole('button', { name: 'Suche schließen' }).click()
 
@@ -336,6 +343,7 @@ test('the words of a scan are typed off, with its picture in sight', async () =>
   try {
     await writeAt(page, 'In der Stadt fahren')
     await finds(page, 'Alt, C.')
+    await filter(page, 'Mit offenen Markierungen')
     await passage(page, M.scan).click()
     await expect(actions(page, M.scan)).toHaveText([
       'Abbildung einfügen',
@@ -442,7 +450,7 @@ test('nothing is ever written to Zotero or to its files, whatever is done with t
 
     // The finds: every way to put in a picture, with a page that is asked for and one that is given.
     await finds(page, 'Muster')
-    await pane(page).getByRole('radio', { name: 'Alle' }).click()
+    await filter(page, 'Alle Werke')
     await passage(page, M.words).click()
     for (const name of ['Zitat einfügen', 'Nur Beleg', 'Abbildung einfügen', 'In Zotero zeigen'])
       await act(page, M.words, name).click()
@@ -458,9 +466,9 @@ test('nothing is ever written to Zotero or to its files, whatever is done with t
     await expect.poll(sheet).toContain('"" @scan1890[S. 8]')
     await act(page, M.scan, 'Abbildung einfügen').click()
     await expect.poll(sheet).toContain('BILDSCAN.png')
-    await pane(page).getByRole('button', { name: 'Markierung suchen' }).click()
+    await pane(page).getByRole('button', { name: 'Werk suchen' }).click()
     await page.keyboard.type('Fichten')
-    await expect(pane(page).getByRole('list', { name: 'Markierungen' })).toContainText('Fichten')
+    await expect(pane(page).locator('.found')).toContainText('Fichten')
 
     // The settings: off, which deletes the app's own pictures, and on again.
     await page.locator('.cm-content').click()

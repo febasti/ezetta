@@ -9,6 +9,7 @@
   import TextField from '../../ui/kit/TextField.svelte'
   import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
+  import { goTo } from '../literature/uses'
   import { finds } from './finds.svelte'
   import type { MarkAction } from './finds.svelte'
   import MarkPicture from './MarkPicture.svelte'
@@ -32,6 +33,8 @@
 
   const open = $derived(finds.chosen === mark.key && finds.chosenAt === at)
   const used = $derived(finds.used.has(mark.key))
+  /** Where it is used: its words, or only its page, in a sheet that leads to the place. */
+  const where = $derived(used ? finds.usedAt(mark.key) : null)
   const page = $derived(
     mark.page.state === 'unknown'
       ? mark.page.count === null
@@ -153,8 +156,20 @@
       </span>
     {/if}
   </button>
+  {#if where}
+    <p class="in-text">
+      <Icon name="check" size={12} />
+      <span
+        >{i18n.t(where.words ? 'finds.quotedIn' : 'finds.pageIn')}
+        <Link onclick={() => goTo({ path: where.path, at: where.at })}
+          >{where.path === editor.path
+            ? i18n.t('finds.thisSheet')
+            : project.sheetLabel(where.path)}</Link
+        ></span
+      >
+    </p>
+  {/if}
   {#if open}
-    {#if used}<p class="source">{i18n.t('finds.used')}</p>{/if}
     {#if mark.digits.length > 0}
       <Checkbox bind:checked={bare}>
         {i18n.t('finds.withoutDigits', { count: mark.digits.length, numbers })}
@@ -338,6 +353,23 @@
     flex-wrap: wrap;
     gap: 2px var(--sp-16);
   }
+  /* Where it stands in the text, with a small check in the accent: the sheet leads there. */
+  .in-text {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    margin: var(--sp-4) 0 0;
+    color: var(--color-label-secondary);
+    font: var(--type-caption);
+  }
+  .open .in-text {
+    margin: 0;
+  }
+  .in-text :global(svg) {
+    flex: none;
+    color: var(--color-accent);
+  }
+
   .question {
     display: flex;
     flex-direction: column;

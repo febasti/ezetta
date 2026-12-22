@@ -98,15 +98,27 @@ export const markedLibrarySchema = z
   })
   .strict()
 
-/** The marks whose words, and whose pages, were found in sheets (`core/zotero/used.ts`). */
-export const zoteroFoundSchema = z
-  .object({ words: z.array(z.string()), pages: z.array(z.string()) })
-  .strict()
+/** The marks whose words, and whose pages, were found in each sheet (`core/zotero/used.ts`). */
+export const zoteroFoundSchema = z.array(
+  z
+    .object({
+      path: z.string(),
+      found: z
+        .object({
+          words: z.array(z.string()),
+          pages: z.array(z.string()),
+          at: z.record(z.string(), z.number()),
+          cited: z.array(z.tuple([z.string(), z.number(), z.number()])),
+        })
+        .strict(),
+    })
+    .strict(),
+)
 
 const key = z.string().regex(/^[A-Z0-9]{8}$/)
-/** What Zotero shall show: a mark in its file, or nothing but itself. */
+/** What Zotero shall show: a mark in its file, a work, or nothing but itself. */
 export const zoteroShowSchema = z
-  .object({ mark: z.object({ file: key, key }).strict().nullable() })
+  .object({ mark: z.object({ file: key, key }).strict().nullable(), work: key.optional() })
   .strict()
 
 export const zoteroPictureRequestSchema = z.object({ key }).strict()
