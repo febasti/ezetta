@@ -33,9 +33,11 @@ export interface LibraryMark {
   at: number | null
 }
 
-/** A work of the project's literature that has marks in Zotero, by its citation key. */
+/** A work of the project's literature that is in Zotero, by its citation key, with its marks if it has any. */
 export interface MarkedWork {
   key: string
+  /** Zotero's key for it, to show it there. */
+  item: string
   marks: LibraryMark[]
   /** The files its marks are in, the one with the most of them first, and how many pages each has. */
   files: { key: string; pages: number }[]
@@ -47,8 +49,11 @@ export interface MarkedLibrary {
   works: MarkedWork[]
   /** The collections of the library, as the writer keeps the works in Zotero. */
   collections: { key: string; name: string; parent: string | null }[]
-  /** What is marked in works the project's literature does not have, and in files without a work. */
-  unmatched: { works: number; marks: number }
+  /**
+   * What is marked in works the project's literature does not have, and in files without a work;
+   * and the collections of every work of the library it does not have, one list for each.
+   */
+  unmatched: { works: number; marks: number; outside: string[][] }
 }
 
 /** The page of every mark of the copy, by the mark's key. */
@@ -139,8 +144,21 @@ export function markedLibrary(
   const { keys } = matchWorks([...copy.works.values()], entries)
   const pages = pagesOfCopy(copy, corrections)
   const works = new Map<string, LibraryMark[]>()
-  /** The collections of each work, by its citation key. */
-  const inCollections = new Map<string, Set<string>>()
+  /** Zotero's key and the collections of each work, by its citation key. */
+  const items = new Map<string, { item: string; collections: Set<string> }>()
+  const outside: string[][] = []
+  for (const work of copy.works.values()) {
+    const key = keys.get(work.key)
+    const known = (collections: readonly string[]): string[] =>
+      collections.filter((one) => copy.collections.has(one))
+    if (key === undefined) {
+      outside.push(known(work.collections))
+      continue
+    }
+    const kept = items.get(key) ?? { item: work.key, collections: new Set<string>() }
+    items.set(key, kept)
+    for (const collection of known(work.collections)) kept.collections.add(collection)
+  }
   const others = new Set<string>()
   let left = 0
   const inOrder = shown(copy).sort(
@@ -156,9 +174,6 @@ export function markedLibrary(
     }
     const area = mark.rect ? areaOf(copy, mark) : null
     const { text, joined, digits } = cleanText(area?.text ?? mark.text)
-    const kept = inCollections.get(key) ?? new Set<string>()
-    inCollections.set(key, kept)
-    for (const collection of copy.works.get(work!)?.collections ?? []) kept.add(collection)
     const list = works.get(key) ?? []
     works.set(key, list)
     list.push({
@@ -176,17 +191,15 @@ export function markedLibrary(
     })
   }
   return {
-    works: [...works].map(([key, marks]) => ({
-      key,
-      marks,
-      files: filesOf(marks, copy),
-      collections: [...(inCollections.get(key) ?? [])].filter((one) => copy.collections.has(one)),
-    })),
+    works: [...items].map(([key, { item, collections }]) => {
+      const marks = works.get(key) ?? []
+      return { key, item, marks, files: filesOf(marks, copy), collections: [...collections] }
+    }),
     collections: [...copy.collections.values()].map(({ key, name, parent }) => ({
       key,
       name,
       parent: parent !== null && copy.collections.has(parent) ? parent : null,
     })),
-    unmatched: { works: others.size, marks: left },
+    unmatched: { works: others.size, marks: left, outside },
   }
 }

@@ -18,9 +18,12 @@ export interface ZoteroCopy {
   marks: Map<string, ZoteroMark>
   /** Marks of a kind this version does not know, by key, so that they are not asked for each time. */
   passed: Map<string, number>
-  /** The files that have marks, and the works these files belong to. */
+  /** The files that have marks. */
   files: Map<string, ZoteroFile>
+  /** Every work of the library, marked or not: the Bibliothek lists them all. */
   works: Map<string, ZoteroWork>
+  /** Items at the top that are no works (a note by itself, a loose file), so that they are not asked for each time. */
+  skipped: Map<string, number>
   collections: Map<string, ZoteroCollection>
   /** What is printed on the pages around the marks, by the file, with the file's version then. */
   surveys: Map<string, { version: number; survey: PageSurvey }>
@@ -39,6 +42,7 @@ export const emptyCopy = (server: string | null = null): ZoteroCopy => ({
   passed: new Map(),
   files: new Map(),
   works: new Map(),
+  skipped: new Map(),
   collections: new Map(),
   surveys: new Map(),
   areas: new Map(),
@@ -71,6 +75,7 @@ export function writeCopy(copy: ZoteroCopy): string {
     passed: [...copy.passed],
     files: [...copy.files.values()],
     works: [...copy.works.values()],
+    skipped: [...copy.skipped],
     collections: [...copy.collections.values()],
     surveys: [...copy.surveys].map(([file, { version, survey }]) => [
       file,
@@ -113,9 +118,11 @@ export function readCopy(text: string): ZoteroCopy | null {
     if (!isTable(data) || data['format'] !== FORMAT || typeof data['server'] !== 'string')
       return null
     const surveys = data['surveys'] as [string, number, number, [number, number[]][]][]
+    // A copy from before every work was kept has only the marked ones: it is gone through again.
+    const complete = Array.isArray(data['skipped'])
     return {
       server: data['server'],
-      version: whole(data['version']) ? data['version'] : null,
+      version: complete && whole(data['version']) ? data['version'] : null,
       readAt: whole(data['readAt']) ? data['readAt'] : null,
       marks: byKey<ZoteroMark>(
         data['marks'],
@@ -138,6 +145,7 @@ export function readCopy(text: string): ZoteroCopy | null {
           Array.isArray(work.collections) ? work : { ...work, collections: [], version: -1 },
         ]),
       ),
+      skipped: new Map(complete ? (data['skipped'] as [string, number][]) : []),
       collections: byKey<ZoteroCollection>(
         data['collections'] ?? [],
         (collection) => typeof collection['name'] === 'string',

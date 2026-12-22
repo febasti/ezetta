@@ -70,6 +70,7 @@ export async function syncLibrary(
     passed: new Map(known.passed),
     files: new Map(known.files),
     works: new Map(known.works),
+    skipped: new Map(known.skipped),
     collections: new Map(known.collections),
     surveys: new Map(known.surveys),
     areas: new Map(known.areas),
@@ -146,18 +147,22 @@ export async function syncLibrary(
       }
     }
 
+    // Every work, marked or not: the Bibliothek shows what was read and not marked too.
     const works = await versionsOf('/items/top?format=versions')
-    const withFiles = new Set([...copy.files.values()].flatMap((file) => file.work ?? []))
-    prune(copy.works, (key) => withFiles.has(key) && works.has(key))
-    const newWorks = [...withFiles].filter(
-      (key) => works.has(key) && copy.works.get(key)?.version !== works.get(key),
-    )
+    prune(copy.works, (key) => works.has(key))
+    prune(copy.skipped, (key) => works.has(key))
+    const newWorks = [...works]
+      .filter(([key, at]) => (copy.works.get(key)?.version ?? copy.skipped.get(key)) !== at)
+      .map(([key]) => key)
     for (const keys of chunks(newWorks, BATCH.works)) {
       const asked = new Set(keys)
       for (const item of readItems(await ask(`/items/top?itemKey=${keys.join(',')}`))) {
-        const work = asked.has(item.key) ? readWork(item) : null
-        if (!work) continue
-        copy.works.set(work.key, work)
+        if (!asked.has(item.key)) continue
+        const work = readWork(item)
+        copy.works.delete(item.key)
+        copy.skipped.delete(item.key)
+        if (work) copy.works.set(work.key, work)
+        else copy.skipped.set(item.key, item.version)
         changed = true
       }
     }

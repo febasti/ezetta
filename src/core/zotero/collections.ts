@@ -1,4 +1,4 @@
-import type { MarkedLibrary } from './library'
+import type { MarkedLibrary, MarkedWork } from './library'
 
 /**
  * The collections of the library as a tree, as Zotero shows them in its left column: each with
@@ -25,7 +25,10 @@ const byName = (a: { name: string }, b: { name: string }): number =>
  * itself by a round of others, stands at the top.
  */
 export function collectionTree(
-  library: Pick<MarkedLibrary, 'collections' | 'works'>,
+  library: {
+    collections: MarkedLibrary['collections']
+    works: readonly Pick<MarkedWork, 'key' | 'collections'>[]
+  },
   loose: string,
 ): Collection[] {
   const nodes = new Map<string, Collection>(

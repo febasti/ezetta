@@ -75,13 +75,14 @@ const libraryMarkSchema = z
   })
   .strict()
 
-/** The works of the project's literature that have marks, by citation key; the others are counted. */
+/** The works of the project's literature that are in Zotero, by citation key; the others are counted. */
 export const markedLibrarySchema = z
   .object({
     works: z.array(
       z
         .object({
           key: z.string(),
+          item: z.string(),
           marks: z.array(libraryMarkSchema),
           files: z.array(z.object({ key: z.string(), pages: z.number() }).strict()),
           collections: z.array(z.string()),
@@ -91,7 +92,9 @@ export const markedLibrarySchema = z
     collections: z.array(
       z.object({ key: z.string(), name: z.string(), parent: z.string().nullable() }).strict(),
     ),
-    unmatched: z.object({ works: z.number(), marks: z.number() }).strict(),
+    unmatched: z
+      .object({ works: z.number(), marks: z.number(), outside: z.array(z.array(z.string())) })
+      .strict(),
   })
   .strict()
 

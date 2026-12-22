@@ -29,6 +29,7 @@ export const markedWork = (
   collections: string[] = [],
 ): MarkedWork => ({
   key,
+  item: 'WORK0001',
   marks,
   files: [{ key: 'FILE0001', pages }],
   collections,

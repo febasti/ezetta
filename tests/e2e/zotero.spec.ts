@@ -73,7 +73,8 @@ test('the marks from Zotero are read once they are switched on, with the printed
     expect(library?.works).toMatchObject([
       { key: 'muster2001', marks: [{ text: 'eine Öffentlichkeit', joined: ['Öffentlichkeit'] }] },
     ])
-    expect(library?.unmatched).toEqual({ works: 1, marks: 1 })
+    // The work that is not in the literature is counted, with the collections it is in (none).
+    expect(library?.unmatched).toEqual({ works: 1, marks: 1, outside: [[]] })
 
     // A mark made in Zotero meanwhile, and one deleted there.
     server.zotero.put('MARK0003', fakeMark('FILE0001', 4))

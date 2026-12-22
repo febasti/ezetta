@@ -32,12 +32,18 @@ beforeEach(() => {
 })
 
 describe('the copy of the library', () => {
-  it('holds the marks, their files and the works of these', async () => {
+  it('holds the marks, their files, and every work', async () => {
     const copy = await synced()
     expect([...copy.marks.keys()].sort()).toEqual(['MARK0001', 'MARK0002', 'MARK0003'])
     expect([...copy.files.keys()].sort()).toEqual(['FILE0001', 'FILE0002'])
-    expect([...copy.works.keys()]).toEqual(['WORK0001'])
+    // A work without marks too; a loose file is no work.
+    expect([...copy.works.keys()].sort()).toEqual(['WORK0001', 'WORK0002'])
+    expect([...copy.skipped.keys()]).toEqual(['FILE0002'])
     expect(countMarks(copy)).toEqual({ marks: 3, works: 2 })
+    zotero.asked = []
+    zotero.put('MARK0001', {})
+    await synced(copy)
+    expect(zotero.asked.filter((path) => path.includes('itemKey=FILE0002'))).toEqual([])
   })
 
   it('asks once while nothing changed', async () => {
@@ -86,7 +92,7 @@ describe('the copy of the library', () => {
     zotero.get = get
     zotero.asked = []
     const copy = await synced(broken.copy)
-    expect(copy.works.size).toBe(1)
+    expect(copy.works.size).toBe(2)
     expect(zotero.asked.filter((path) => path.includes('itemKey=MARK'))).toEqual([])
   })
 
@@ -174,7 +180,9 @@ describe('the numbers printed in the files', () => {
         ],
       ],
     ])
-    expect(library.unmatched).toEqual({ works: 1, marks: 1 })
+    // The work without marks, which the literature does not have, is counted by its collections.
+    expect(library.unmatched).toEqual({ works: 1, marks: 1, outside: [[]] })
+    expect(library.works[0]?.item).toBe('WORK0001')
     const said = markedLibrary(copy, entries, new Map([['FILE0001', [{ page: 0, offset: 10 }]]]))
     expect(said.works[0]?.marks[0]?.page).toMatchObject({ page: '13', by: 'writer' })
   })
@@ -241,6 +249,32 @@ it('keeps the collections, and follows where the works are put', async () => {
     ['Theorie der Stadt', 'SAMM0001'],
   ])
   expect(later.works.get('WORK0001')?.collections).toEqual([])
+})
+
+it('lists the works without marks of the literature too', async () => {
+  zotero.putCollection('SAMM0001', 'Dissertation')
+  zotero.put('WORK0002', { citationKey: 'leer1999', collections: ['SAMM0001'] })
+  zotero.put('WORK0003', { itemType: 'book', title: 'Fremd', collections: ['SAMM0001'] })
+  const copy = await synced()
+  const { entries } = readLibrary({
+    format: 'csl-json',
+    text: '[{"id":"muster2001","type":"book"},{"id":"leer1999","type":"book"}]',
+  })
+  const library = markedLibrary(copy, entries, new Map())
+  expect(
+    library.works.map(({ key, marks, collections }) => [key, marks.length, collections]),
+  ).toEqual([
+    ['muster2001', 2, []],
+    ['leer1999', 0, ['SAMM0001']],
+  ])
+  expect(library.unmatched.outside).toEqual([['SAMM0001']])
+})
+
+it('goes through a copy that has only the marked works again', () => {
+  const old = JSON.parse(writeCopy({ ...emptyCopy('S'), version: 7 }))
+  delete old.skipped
+  expect(readCopy(JSON.stringify(old))).toMatchObject({ version: null, skipped: new Map() })
+  expect(readCopy(writeCopy({ ...emptyCopy('S'), version: 7 }))?.version).toBe(7)
 })
 
 it('reads a copy from before the collections, and its works anew', () => {
