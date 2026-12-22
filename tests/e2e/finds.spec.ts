@@ -416,6 +416,70 @@ test('both halves in English, by the keys', async () => {
   }
 })
 
+/**
+ * What is painted in a part of the window, read off a picture of it: how many pixels wide the ink is
+ * that stands out from the first pixel, and how much it stands out at most (0 to 255).
+ */
+async function painted(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const shot = await page.screenshot({ clip })
+  return page.evaluate(
+    async ({ png, width }) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0)
+      const { data } = context.getImageData(0, 0, image.width, image.height)
+      const away = (i: number) =>
+        Math.max(...[0, 1, 2].map((c) => Math.abs(data[i + c]! - data[c]!)))
+      let most = 0
+      const columns = new Set<number>()
+      for (let y = 0; y < image.height; y += 1)
+        for (let x = 0; x < image.width; x += 1) {
+          const far = away((y * image.width + x) * 4)
+          most = Math.max(most, far)
+          if (far > 40) columns.add(x)
+        }
+      return { wide: columns.size / (image.width / width), most }
+    },
+    { png: shot.toString('base64'), width: clip.width },
+  )
+}
+
+test('the dot and the hairline of a row are painted whole, also in the long list', async () => {
+  const { app, page } = await open()
+  try {
+    await half(page, 'Bibliothek').click()
+    for (const theme of ['light', 'dark', 'sepia']) {
+      await page.evaluate(
+        (name) => document.documentElement.setAttribute('data-theme', name),
+        theme,
+      )
+      // The dot hangs in the pane's margin, outside its row: all five pixels of it.
+      const dot = (await book(page, 'Anders').locator('.dot.here').boundingBox())!
+      const { wide } = await painted(page, {
+        x: dot.x - 3,
+        y: dot.y - 2,
+        width: dot.width + 6,
+        height: dot.height + 4,
+      })
+      expect.soft(wide, theme).toBeGreaterThanOrEqual(4)
+      // The hairline under a row stands in the gap to the next.
+      const row = (await book(page, 'Alt, C.').boundingBox())!
+      const line = await painted(page, {
+        x: row.x + 16,
+        y: row.y + row.height - 1,
+        width: row.width - 32,
+        height: 5,
+      })
+      expect.soft(line.most, theme).toBeGreaterThan(8)
+    }
+  } finally {
+    await app.close()
+  }
+})
+
 test('the menu of the collections is used with the keys', async () => {
   const { app, page } = await open()
   try {

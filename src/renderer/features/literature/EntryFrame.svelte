@@ -162,10 +162,13 @@
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
-  /* In a long list a row out of sight is not laid out: it keeps the room it had. */
+  /* In a long list a row out of sight is not laid out: it keeps the room it had. That also clips
+     what it paints at its edge, where its dot and its hairline stand outside it: the clip is moved
+     out by as much. */
   .lazy {
     content-visibility: auto;
     contain-intrinsic-size: auto 72px;
+    overflow-clip-margin: var(--sp-4);
   }
   /* The rest of the reference: three lines hold nearly every one, and all of it is there
      once the entry is open. */
