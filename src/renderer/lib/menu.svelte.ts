@@ -30,6 +30,8 @@ export interface MenuItem {
   icon?: IconName
   /** How deep the item stands in a tree that the menu shows, such as the collections of a library. */
   depth?: number
+  /** What the label names, after it in a quieter colour: "Gruppe  Großstadt". */
+  name?: string
   /** A quiet word after the label: what the item stands at ("3.000", "Keine Sicherung"). */
   detail?: string
   /**
