@@ -2,6 +2,7 @@
  * Ports: what `core` needs from the outside world. The main process implements them; tests use
  * in-memory fakes. Add a port here when the first piece of core logic needs it, not before.
  */
+import type { PageText } from './passages/cut'
 import type { Rect } from './zotero/model'
 import type { PageSurvey } from './zotero/numbers'
 import type { PictureArea } from './zotero/picture'
@@ -82,4 +83,24 @@ export interface PdfPages {
     survey: PageSurvey
     areas: ReadonlyMap<string, PictureArea>
   } | null>
+}
+
+/** Reads the whole text of a PDF. */
+export interface PdfTexts {
+  /** Null when it cannot be read, or takes too long. */
+  readAll(
+    absPath: string,
+    stopped: () => boolean,
+  ): Promise<{ pages: PageText[]; survey: PageSurvey; labels: string[] | null } | null>
+}
+
+/** The model that says in numbers what a text is about. */
+export interface Embedder {
+  /**
+   * A vector for each text, one behind the other, each of the same length and `DIMENSIONS` numbers
+   * (`passages/store.ts`). Rejects when the model cannot be run, or was stopped.
+   */
+  embed(texts: readonly string[]): Promise<Float32Array>
+  /** Ends what is running and gives its memory back. The next question starts it anew. */
+  stop(): void
 }

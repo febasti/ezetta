@@ -8,6 +8,8 @@ import type { FileHandle } from 'node:fs/promises'
 import { parentPort } from 'node:worker_threads'
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
+import type { PageText } from '@core/passages/cut'
+import { pageText } from '@core/passages/pageText'
 import { wordsUnder } from '@core/zotero/lines'
 import { numbersOn, widePage } from '@core/zotero/numbers'
 import type { PrintedNumber, WidePage } from '@core/zotero/numbers'
@@ -37,7 +39,7 @@ class FileRange extends pdfjs.PDFDataRangeTransport {
   }
 }
 
-async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
+async function read({ path, pages, places, texts }: PdfJob): Promise<PdfJobAnswer> {
   const file = await open(path, 'r')
   try {
     const { size } = await file.stat()
@@ -57,8 +59,12 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
       const numbers: [number, PrintedNumber[]][] = []
       const wide: [number, WidePage][] = []
       const areas: [string, PictureArea][] = []
+      const read: PageText[] = []
       const asked = new Set(pages)
-      for (const index of [...new Set([...pages, ...places.map((place) => place.page)])]) {
+      if (texts)
+        for (let page = texts.from; page < Math.min(texts.to, document.numPages); page += 1)
+          asked.add(page)
+      for (const index of [...new Set([...asked, ...places.map((place) => place.page)])]) {
         if (index >= document.numPages) continue
         const page = await Promise.race([document.getPage(index + 1), failed])
         const view = page.getViewport({ scale: 1 })
@@ -77,6 +83,17 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
           height: view.height,
           matrix: [...view.transform] as unknown as PageFrame['matrix'],
         }
+        if (texts && index >= texts.from && index < texts.to) {
+          const runs = (content?.items ?? []).flatMap((item) => {
+            if (!('str' in item)) return []
+            const [x] = view.convertToViewportPoint(
+              item.transform[4] as number,
+              item.transform[5] as number,
+            ) as [number, number]
+            return [{ text: item.str, x, width: item.width, ends: item.hasEOL }]
+          })
+          read.push(...pageText(runs, index, view))
+        }
         if (asked.has(index)) {
           numbers.push([index, numbersOn(pieces, frame)])
           const open = widePage(pieces, frame)
@@ -88,7 +105,12 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
           areas.push([place.key, { frame, text: box ? wordsUnder(pieces, box) : '' }])
         }
       }
-      return { total: document.numPages, numbers, wide, areas }
+      // Some PDFs name their pages themselves. It is asked for once, with the first of them.
+      const labels =
+        texts?.from === 0
+          ? await Promise.race([document.getPageLabels(), failed]).catch(() => null)
+          : null
+      return { total: document.numPages, numbers, wide, areas, texts: read, labels }
     } finally {
       await task.destroy()
     }
