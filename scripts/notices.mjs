@@ -81,6 +81,9 @@ const CORRECTIONS = {
     spdx: 'CPAL-1.0 OR AGPL-3.0-or-later; used here under the AGPL',
     files: ['AGPLv3'],
   },
+  // Their packages leave out the license text of the repository they are from.
+  'onnxruntime-web': { text: 'licenses/ONNX-Runtime-MIT.txt' },
+  'onnxruntime-common': { text: 'licenses/ONNX-Runtime-MIT.txt' },
 }
 
 function licenseOf(name) {
@@ -90,7 +93,7 @@ function licenseOf(name) {
     correction?.spdx ??
     (typeof info.license === 'string' ? info.license : (info.license?.type ?? 'see the package'))
   const texts = readdirSync(packageDir(name))
-    .filter((file) => LICENSE_FILE.test(file) || correction?.files.includes(file))
+    .filter((file) => LICENSE_FILE.test(file) || correction?.files?.includes(file))
     .sort(
       (a, b) => Number(LICENSE_FILE.test(b)) - Number(LICENSE_FILE.test(a)) || a.localeCompare(b),
     )
@@ -99,6 +102,7 @@ function licenseOf(name) {
         .replace(/\r\n/g, '\n')
         .trim(),
     )
+  if (correction?.text) texts.push(read(correction.text).trim())
   const author = typeof info.author === 'string' ? info.author : (info.author?.name ?? '')
   return { name, version: info.version, spdx, author, texts }
 }
