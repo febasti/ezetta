@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { fakeMark } from '../../src/core/testing/fakeZotero'
-import { createSandbox, launchAt, MOD, settingsFile, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, MOD, settingsFile, TYPST, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 import type { ZoteroServer } from './zoteroServer'
@@ -197,6 +197,7 @@ const colorAt = (page: Page, key: string, x: number, y: number) =>
     )
 
 test('pictures stand among the marks, cut out of their page, and have a filter', async () => {
+  test.skip(!TYPST, 'needs the typst command')
   const { app, page } = await open()
   try {
     await half(page, 'Bibliothek').click()
@@ -238,6 +239,7 @@ test('pictures stand among the marks, cut out of their page, and have a filter',
 })
 
 test('a picture is upright and in its place on a page that is turned and shows only a part of itself', async () => {
+  test.skip(!TYPST, 'needs the typst command')
   server.zotero.put('BILDQUER', picture('FILE0001', 21, [200, 300, 300, 340]))
   const { app, page } = await open(5)
   try {
@@ -295,6 +297,7 @@ test('the words under a picture are found and quoted', async () => {
 })
 
 test('a picture becomes a figure of the project, with its note as the caption', async () => {
+  test.skip(!TYPST, 'needs the typst command')
   const { app, page } = await open()
   try {
     await writeAt(page, 'In der Stadt fahren')
@@ -339,6 +342,7 @@ test('a picture becomes a figure of the project, with its note as the caption', 
 })
 
 test('the words of a scan are typed off, with its picture in sight', async () => {
+  test.skip(!TYPST, 'needs the typst command')
   const { app, page } = await open()
   try {
     await writeAt(page, 'In der Stadt fahren')
@@ -369,6 +373,7 @@ test('the words of a scan are typed off, with its picture in sight', async () =>
 })
 
 test('a figure asks for a page that is not known, and stands behind the note or the table', async () => {
+  test.skip(!TYPST, 'needs the typst command')
   await writeFile(
     join(sandbox.projectDir, SHEET),
     'Ein Satz.#footnote[Eine Note.] Weiter.\n\n#table(\n  columns: 2,\n\n  [Eins], [Zwei],\n)\n\nEnde.\n',
@@ -401,6 +406,7 @@ test('a figure asks for a page that is not known, and stands behind the note or 
 })
 
 test('without its PDF a picture says so; what was made is there while Zotero is closed', async () => {
+  test.skip(!TYPST, 'needs the typst command')
   const first = await open()
   await finds(first.page, 'Muster')
   await expect(row(first.page, M.chart).locator('img')).toBeVisible()
@@ -432,6 +438,7 @@ const filesBeside = async (): Promise<string[]> =>
     .sort()
 
 test('nothing is ever written to Zotero or to its files, whatever is done with the marks', async () => {
+  test.skip(!TYPST, 'needs the typst command')
   const before = await Promise.all(
     pdfs.map(async (path) => ({ bytes: await readFile(path), at: (await stat(path)).mtimeMs })),
   )
