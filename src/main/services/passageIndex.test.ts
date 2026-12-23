@@ -191,6 +191,16 @@ describe('the index of passages', () => {
     expect(embedded).toBe(0)
   })
 
+  it('goes on when a file Zotero names is not on the disk', async () => {
+    await sync()
+    await rm(join(dir, '1.pdf'))
+    const passages = service()
+    await passages.choose(chosen)
+    await passages.look()
+    expect(passages.status()).toMatchObject({ state: 'done', unread: ['Werk 1'] })
+    expect(read).toEqual(['2.pdf'])
+  })
+
   it('says when there is no model, when none is chosen, and when it cannot be run', async () => {
     await sync()
     const without = service({ hasModel: () => false })

@@ -206,7 +206,13 @@ export function createPassages(deps: PassagesDeps): PassagesService {
       failed.add(file.key)
       return true
     }
-    const { size, mtimeMs: changed } = await stat(path)
+    const found = await stat(path).catch(() => null)
+    if (!found) {
+      // Zotero knows of it, and it is not there: not brought over yet, or on a drive not plugged in.
+      failed.add(file.key)
+      return true
+    }
+    const { size, mtimeMs: changed } = found
     const known = index.entries.get(file.key)
     // Zotero changed something about the file, and not the file.
     if (known && known.size === size && known.changed === changed) {
