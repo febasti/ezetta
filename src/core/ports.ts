@@ -3,6 +3,7 @@
  * in-memory fakes. Add a port here when the first piece of core logic needs it, not before.
  */
 import type { Rect } from './zotero/model'
+import type { PageSurvey } from './zotero/numbers'
 import type { PictureArea } from './zotero/picture'
 
 export interface DirEntry {
@@ -71,15 +72,14 @@ export interface PdfPlace {
 /** Reads single pages of a PDF. */
 export interface PdfPages {
   /**
-   * The lines of each of the pages (counted from 0) that the PDF has, what is at each of the
+   * The numbers of each of the pages (counted from 0) that the PDF has, what is at each of the
    * places, by its key, and how many pages there are; null when it cannot be read.
    */
   read(
     absPath: string,
     asked: { pages: readonly number[]; places: readonly PdfPlace[] },
   ): Promise<{
-    total: number
-    lines: ReadonlyMap<number, readonly string[]>
+    survey: PageSurvey
     areas: ReadonlyMap<string, PictureArea>
   } | null>
 }

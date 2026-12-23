@@ -1,6 +1,6 @@
 import { MARK_KINDS } from './model'
 import type { ZoteroCollection, ZoteroFile, ZoteroMark, ZoteroWork } from './model'
-import type { PageSurvey } from './pages'
+import type { PageSurvey, PrintedNumber, WidePage } from './numbers'
 import type { PictureArea } from './picture'
 
 /**
@@ -77,11 +77,12 @@ export function writeCopy(copy: ZoteroCopy): string {
     works: [...copy.works.values()],
     skipped: [...copy.skipped],
     collections: [...copy.collections.values()],
-    surveys: [...copy.surveys].map(([file, { version, survey }]) => [
+    printed: [...copy.surveys].map(([file, { version, survey }]) => [
       file,
       version,
       survey.total,
       [...survey.numbers],
+      [...survey.wide],
     ]),
     areas: [...copy.areas],
   })
@@ -117,12 +118,21 @@ export function readCopy(text: string): ZoteroCopy | null {
     const data: unknown = JSON.parse(text)
     if (!isTable(data) || data['format'] !== FORMAT || typeof data['server'] !== 'string')
       return null
-    const surveys = data['surveys'] as [string, number, number, [number, number[]][]][]
+    // An earlier version kept the numbers without their places, as `surveys`: they are read again.
+    const surveys = (data['printed'] ?? []) as [
+      file: string,
+      version: number,
+      total: number,
+      numbers: [number, PrintedNumber[]][],
+      wide: [number, WidePage][],
+    ][]
     // A copy from before every work was kept has only the marked ones: it is gone through again.
     const complete = Array.isArray(data['skipped'])
+    // One from before the places of the marks were kept is gone through again too.
+    const placed = data['printed'] !== undefined
     return {
       server: data['server'],
-      version: complete && whole(data['version']) ? data['version'] : null,
+      version: complete && placed && whole(data['version']) ? data['version'] : null,
       readAt: whole(data['readAt']) ? data['readAt'] : null,
       marks: byKey<ZoteroMark>(
         data['marks'],
@@ -151,9 +161,9 @@ export function readCopy(text: string): ZoteroCopy | null {
         (collection) => typeof collection['name'] === 'string',
       ),
       surveys: new Map(
-        surveys.map(([file, version, total, numbers]) => [
+        surveys.map(([file, version, total, numbers, wide]) => [
           file,
-          { version, survey: { total, numbers: new Map(numbers) } },
+          { version, survey: { total, numbers: new Map(numbers), wide: new Map(wide) } },
         ]),
       ),
       areas: new Map(

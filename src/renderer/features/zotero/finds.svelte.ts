@@ -254,7 +254,8 @@ class FindsStore {
     const { mark, kind, words, back } = question
     if (printed !== null && mark.page.state === 'unknown' && mark.page.count !== null) {
       const page = { count: mark.page.count, printed }
-      if (!(await call(window.api.zotero.setPage({ file: mark.file, page })))) return
+      if (!(await call(window.api.zotero.setPage({ file: mark.file, mark: mark.key, page }))))
+        return
       await this.refresh()
     }
     this.question = null

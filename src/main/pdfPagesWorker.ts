@@ -8,7 +8,9 @@ import type { FileHandle } from 'node:fs/promises'
 import { parentPort } from 'node:worker_threads'
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
-import { linesOf, wordsUnder } from '@core/zotero/lines'
+import { wordsUnder } from '@core/zotero/lines'
+import { numbersOn, widePage } from '@core/zotero/numbers'
+import type { PrintedNumber, WidePage } from '@core/zotero/numbers'
 import { boxOf } from '@core/zotero/picture'
 import type { PageFrame, PictureArea } from '@core/zotero/picture'
 import type { PdfJob, PdfJobAnswer } from './services/pdfPages'
@@ -52,7 +54,8 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
     })
     try {
       const document = await Promise.race([task.promise, failed])
-      const lines: [number, string[]][] = []
+      const numbers: [number, PrintedNumber[]][] = []
+      const wide: [number, WidePage][] = []
       const areas: [string, PictureArea][] = []
       const asked = new Set(pages)
       for (const index of [...new Set([...pages, ...places.map((place) => place.page)])]) {
@@ -69,11 +72,15 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
           ) as [number, number]
           return [{ text: item.str, x, y, width: item.width, height: item.height || 8 }]
         })
-        if (asked.has(index)) lines.push([index, linesOf(pieces)])
         const frame = {
           width: view.width,
           height: view.height,
           matrix: [...view.transform] as unknown as PageFrame['matrix'],
+        }
+        if (asked.has(index)) {
+          numbers.push([index, numbersOn(pieces, frame)])
+          const open = widePage(pieces, frame)
+          if (open) wide.push([index, open])
         }
         for (const place of places) {
           if (place.page !== index) continue
@@ -81,7 +88,7 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
           areas.push([place.key, { frame, text: box ? wordsUnder(pieces, box) : '' }])
         }
       }
-      return { total: document.numPages, lines, areas }
+      return { total: document.numPages, numbers, wide, areas }
     } finally {
       await task.destroy()
     }

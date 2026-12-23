@@ -8,6 +8,7 @@ import { countMarks, markedLibrary } from '@core/zotero/library'
 import type { MarkedLibrary } from '@core/zotero/library'
 import { markFinder } from '@core/zotero/used'
 import type { Found, MarkFinder } from '@core/zotero/used'
+import { isOnRight } from '@core/zotero/pages'
 import type { PageCorrection } from '@core/zotero/pages'
 import { surveyFiles, syncLibrary } from '@core/zotero/sync'
 import type { PictureUse } from '@core/zotero/picture'
@@ -48,7 +49,12 @@ export interface ZoteroService {
   /** A picture among the marks, as a PNG; null when it cannot be made now. */
   picture(key: string, use: PictureUse): Promise<Uint8Array | null>
   /** What the writer says is printed on a page of a file (see `pages.ts`); null takes it back. */
-  setPage(file: string, page: { count: number; printed: number } | null): Promise<void>
+  setPage(
+    file: string,
+    page: { count: number; printed: number } | null,
+    /** The mark it is said at: a scan can have two pages on one. */
+    mark?: string,
+  ): Promise<void>
   stop(): void
 }
 
@@ -61,7 +67,13 @@ function correctionsOf(data: unknown): Map<string, PageCorrection[]> {
     if (!Array.isArray(list)) continue
     const said = (list as (Partial<PageCorrection> | null)[]).flatMap((one) =>
       Number.isInteger(one?.page) && Number.isInteger(one?.offset)
-        ? [{ page: one!.page!, offset: one!.offset! }]
+        ? [
+            {
+              page: one!.page!,
+              offset: one!.offset!,
+              ...(one!.right === true ? { right: true } : {}),
+            },
+          ]
         : [],
     )
     if (said.length > 0) out.set(file, said)
@@ -295,11 +307,19 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       return [...seen].map(([path, { found }]) => ({ path, found }))
     },
     picture: (key, use) => (state === 'off' ? Promise.resolve(null) : pictures.get(key, use)),
-    async setPage(file, page) {
+    async setPage(file, page, key) {
       const said = (corrections.get(file) ?? []).filter(
         (one) => page !== null && one.page !== page.count - 1,
       )
-      if (page !== null) said.push({ page: page.count - 1, offset: page.printed - page.count })
+      if (page !== null) {
+        const mark = key === undefined ? undefined : copy.marks.get(key)
+        const right = mark !== undefined && isOnRight(mark, copy.surveys.get(file)?.survey ?? null)
+        said.push({
+          page: page.count - 1,
+          offset: page.printed - page.count,
+          ...(right ? { right } : {}),
+        })
+      }
       if (said.length > 0) corrections.set(file, said)
       else corrections.delete(file)
       revision += 1

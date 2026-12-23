@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linesOf, wordsUnder } from './lines'
+import { placedLines, wordsUnder } from './lines'
 import type { TextPiece } from './lines'
 
 const piece = (text: string, x: number, y: number, width = text.length * 5): TextPiece => ({
@@ -9,6 +9,8 @@ const piece = (text: string, x: number, y: number, width = text.length * 5): Tex
   width,
   height: 10,
 })
+
+const linesOf = (pieces: TextPiece[]): string[] => placedLines(pieces).map((line) => line.text)
 
 it('puts the pieces of a page together to lines, from top to bottom', () => {
   expect(

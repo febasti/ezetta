@@ -135,6 +135,8 @@ export const zoteroAddedPictureSchema = z.object({ path: z.string().nullable() }
 export const zoteroPageRequestSchema = z
   .object({
     file: key,
+    /** The mark it is said at. */
+    mark: key.optional(),
     /** Null takes back what was said of the file. */
     page: z
       .object({

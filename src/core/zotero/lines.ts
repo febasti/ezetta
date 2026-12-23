@@ -10,12 +10,22 @@ export interface TextPiece {
 /** A gap of this much of the letters' height is a space; less is only how the letters were set. */
 const SPACE = 0.2
 
+/** A line of a page: its words, where it stands, and the pieces it is made of, from left to right. */
+export interface PlacedLine {
+  text: string
+  y: number
+  start: number
+  end: number
+  height: number
+  pieces: readonly TextPiece[]
+}
+
 /**
  * The lines of a page from top to bottom. A PDF sets letters at places and knows no lines: pieces
  * at one height are a line, and pieces with hardly a gap between them one word. "38" is often set
- * as a 3 and an 8, which must not become page 8.
+ * as a 3 and an 8, which must not become page 8: such digits are one piece here.
  */
-export function linesOf(pieces: readonly TextPiece[]): string[] {
+export function placedLines(pieces: readonly TextPiece[]): PlacedLine[] {
   const lines: { y: number; pieces: TextPiece[] }[] = []
   const drawn = pieces.filter((piece) => piece.text.trim() !== '')
   for (const piece of [...drawn].sort((a, b) => a.y - b.y)) {
@@ -24,14 +34,31 @@ export function linesOf(pieces: readonly TextPiece[]): string[] {
     else lines.push({ y: piece.y, pieces: [piece] })
   }
   return lines.map((line) => {
-    let text = ''
-    let end = -Infinity
+    const words: TextPiece[] = []
     for (const piece of line.pieces.sort((a, b) => a.x - b.x)) {
-      if (text !== '' && piece.x - end > piece.height * SPACE) text += ' '
-      text += piece.text
-      end = Math.max(end, piece.x + piece.width)
+      const last = words.at(-1)
+      const end = last ? last.x + last.width : 0
+      if (last && piece.x - end <= piece.height * SPACE)
+        words[words.length - 1] = {
+          ...last,
+          text: last.text + piece.text,
+          width: Math.max(end, piece.x + piece.width) - last.x,
+          height: Math.max(last.height, piece.height),
+        }
+      else words.push({ ...piece })
     }
-    return text.replace(/\s+/g, ' ').trim()
+    return {
+      text: words
+        .map((word) => word.text)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      y: line.y,
+      start: words[0]!.x,
+      end: Math.max(...words.map((word) => word.x + word.width)),
+      height: Math.max(...words.map((word) => word.height)),
+      pieces: words,
+    }
   })
 }
 

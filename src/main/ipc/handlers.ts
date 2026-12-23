@@ -123,8 +123,8 @@ export function createHandlers({
         return zotero.used(host.session().library().entries, sheets)
       },
       show: async ({ mark, work }) => ({ shown: await showZotero(mark, work) }),
-      setPage: async ({ file, page }) => {
-        await zotero.setPage(file, page)
+      setPage: async ({ file, page, mark }) => {
+        await zotero.setPage(file, page, mark)
         return {}
       },
       collections: () => ({

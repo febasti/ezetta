@@ -11,6 +11,8 @@ export type MarkKind = (typeof MARK_KINDS)[number]
 /** Left, bottom, right, top, in the PDF's points from the corner of its coordinates. */
 export type Rect = readonly [left: number, bottom: number, right: number, top: number]
 
+export type Place = readonly [x: number, y: number]
+
 /** The lines a writer drew, each x and y by turns, in the PDF's coordinates. */
 export interface Strokes {
   width: number
@@ -34,6 +36,8 @@ export interface ZoteroMark {
   page: number | null
   /** The marked words run on to the next page of the PDF. */
   runsOn: boolean
+  /** The middle of its first and of its last line (or of all of it) on the page, in the PDF's coordinates. */
+  ends: readonly [first: Place, last: Place] | null
   /** Where a picture or a drawing is on its page. */
   rect: Rect | null
   /** The lines of a drawing. */
