@@ -93,6 +93,7 @@ const KNOWN = [
   'theme',
   'reopenLast',
   'zotero',
+  'passages',
   'computer',
   'view',
 ]
@@ -123,6 +124,25 @@ function zoteroCollectionsOf(stored: unknown): Map<string, Record<string, string
     if (Object.keys(kept).length > 0) out.set(root, kept)
   }
   return out
+}
+
+/** What the writer chose for the index of passages. */
+export interface PassagesKept {
+  on: boolean
+  collections: string[]
+  paused: boolean
+}
+
+function passagesOf(stored: unknown): PassagesKept {
+  const value = (stored ?? {}) as Partial<Record<keyof PassagesKept, unknown>>
+  return {
+    on: value.on === true,
+    collections: (Array.isArray(value.collections) ? (value.collections as unknown[]) : []).filter(
+      (key): key is string =>
+        typeof key === 'string' && (/^[A-Z0-9]{8}$/.test(key) || key === NO_COLLECTION),
+    ),
+    paused: value.paused === true,
+  }
 }
 
 /** The choices of the export as the file has them; what is none is left out. */
@@ -176,6 +196,8 @@ export class SettingsStore {
   private reopenLast = false
   /** Whether the marks from the writer's Zotero are shown (off: Zotero is not asked for anything). */
   private zotero = false
+  /** The index of passages in the PDFs from Zotero: whether there is one, and of which collections. */
+  private passages: PassagesKept = { on: false, collections: [], paused: false }
   /** What names this computer in the versions of a project (see `ProjectHistory`). */
   private computer: string | null = null
   /** What the window keeps. */
@@ -291,6 +313,7 @@ export class SettingsStore {
       this.theme = THEMES.includes(theme as AppTheme) ? (theme as AppTheme) : null
       this.reopenLast = (data as { reopenLast?: unknown }).reopenLast === true
       this.zotero = (data as { zotero?: unknown }).zotero === true
+      this.passages = passagesOf((data as { passages?: unknown }).passages)
       const computer = (data as { computer?: unknown }).computer
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
@@ -314,6 +337,7 @@ export class SettingsStore {
       this.theme = null
       this.reopenLast = false
       this.zotero = false
+      this.passages = passagesOf(null)
       this.computer = null
       this.view = {}
       this.extra = {}
@@ -431,6 +455,15 @@ export class SettingsStore {
   async setZoteroOn(on: boolean): Promise<void> {
     if (this.zotero === on) return
     this.zotero = on
+    await this.save()
+  }
+
+  passagesKept(): PassagesKept {
+    return this.passages
+  }
+
+  async setPassages(kept: PassagesKept): Promise<void> {
+    this.passages = kept
     await this.save()
   }
 
@@ -563,6 +596,7 @@ export class SettingsStore {
             theme: this.theme,
             reopenLast: this.reopenLast,
             zotero: this.zotero,
+            passages: this.passages,
             computer: this.computer,
             view: this.view,
           },

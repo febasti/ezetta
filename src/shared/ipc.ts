@@ -9,6 +9,7 @@
  * Node and Electron APIs.
  */
 import { z } from 'zod'
+import { chosenCollectionsSchema, collectionChoicesSchema, passagesStatusSchema } from './passages'
 import {
   exportInfoSchema,
   headingNumberingSchema,
@@ -1314,6 +1315,26 @@ export const ipc = {
       zoteroAddedPictureSchema,
     ),
   },
+  passages: {
+    /** How far the index of the passages in the PDFs from Zotero is. */
+    status: defineInvoke('passages:status', empty, passagesStatusSchema),
+    /** Has an index made, or deletes it. A setting of the app, off until the writer turns it on. */
+    setOn: defineInvoke(
+      'passages:set-on',
+      z.object({ on: z.boolean() }).strict(),
+      passagesStatusSchema,
+    ),
+    /** The collections that can be chosen. */
+    collections: defineInvoke('passages:collections', empty, collectionChoicesSchema),
+    /** Has the index hold the PDFs of these collections, with all below them. */
+    choose: defineInvoke('passages:choose', chosenCollectionsSchema, passagesStatusSchema),
+    /** Stops for now, or goes on (also after a failure). */
+    setPaused: defineInvoke(
+      'passages:set-paused',
+      z.object({ paused: z.boolean() }).strict(),
+      passagesStatusSchema,
+    ),
+  },
 } as const satisfies InvokeTree
 
 export const events = {
@@ -1352,6 +1373,10 @@ export const events = {
   zotero: {
     /** Zotero was opened or closed, or something in it changed. */
     changed: defineEvent('zotero:changed', zoteroStatusSchema),
+  },
+  passages: {
+    /** Another PDF was gone through, or it stopped, or went on. */
+    changed: defineEvent('passages:changed', passagesStatusSchema),
   },
   project: {
     /** The project changed on disk or in the main process. */

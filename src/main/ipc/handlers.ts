@@ -17,6 +17,7 @@ import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
 import { pictureName } from '@core/zotero/picture'
+import type { PassagesService } from '../services/passageIndex'
 import type { ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
@@ -29,6 +30,7 @@ export interface HandlerDeps {
   importer: ReturnType<typeof createImporter>
   templates: ReturnType<typeof createTemplateStore>
   zotero: ZoteroService
+  passages: PassagesService
   /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
   /** Brings Zotero to the front: with a mark in its file, or a work chosen, or as it is. */
   showZotero: (mark: { file: string; key: string } | null, work?: string) => Promise<boolean>
@@ -74,6 +76,7 @@ export function createHandlers({
   importer,
   templates,
   zotero,
+  passages,
   showZotero,
   synonyms,
   flushStarted,
@@ -105,11 +108,33 @@ export function createHandlers({
     project: host.root ? parseDictionary(await host.session().readDictionary()) : [],
   })
 
+  const choosePassages = async (
+    change: Partial<{ on: boolean; collections: string[]; paused: boolean }>,
+  ) => {
+    const kept = { ...settings.passagesKept(), ...change }
+    await settings.setPassages(kept)
+    await passages.choose(kept)
+    return passages.status()
+  }
+
   return {
+    passages: {
+      status: () => passages.status(),
+      setOn: ({ on }) => choosePassages({ on, paused: false }),
+      collections: () => passages.collections(),
+      choose: ({ collections }) => choosePassages({ collections }),
+      setPaused: async ({ paused }) => {
+        await choosePassages({ paused })
+        if (!paused) void passages.look(true)
+        return passages.status()
+      },
+    },
     zotero: {
       status: () => zotero.status(),
       setOn: async ({ on }) => {
         await settings.setZoteroOn(on)
+        // Its passages are of no use without the library they are from.
+        if (!on) await choosePassages({ on: false, paused: false })
         await zotero.switch(on)
         return zotero.status()
       },

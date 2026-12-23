@@ -2,7 +2,8 @@ import { appendFileSync, existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell } from 'electron'
+import { app, clipboard, dialog, nativeTheme, powerMonitor, shell } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { events } from '@shared/ipc'
 import { sendEvent } from './ipc/events'
 import { createLimitedSearch } from './services/limitedSearch'
@@ -33,6 +34,9 @@ import {
 import { createTemplateStore } from './services/templateStore'
 import { createPandocExporter } from './services/pandocExporter'
 import { createImporter } from './services/importer'
+import { createEmbedder } from './services/embedder'
+import { createPassages } from './services/passageIndex'
+import { isEngine, openEngine } from './engineWindow'
 import { createPdfPages } from './services/pdfPages'
 import { spawnCutter } from './services/pdfCutter'
 import { createZotero } from './services/zotero'
@@ -227,6 +231,8 @@ void app.whenReady().then(async () => {
   })
   app.on('render-process-gone', (_event, page, details) => {
     log(`page process gone: ${details.reason} (exit code ${details.exitCode})`)
+    // The page that runs the model is opened again by whoever asks for the next vector.
+    if (isEngine(page)) return
     // A page that was asked to write before its window closes will not answer any more.
     flushWait?.done(null)
     // The window would stay empty: its page is loaded again. What was typed is on disk up to the
@@ -457,19 +463,57 @@ void app.whenReady().then(async () => {
   // The writer's Zotero, while they want its marks. Development and tests can name the port of a
   // stand-in, and how often it is asked.
   const pdfPages = createPdfPages(join(__dirname, 'pdfPagesWorker.js'))
+  const zoteroApi = createZoteroApi({
+    fetch,
+    port: Number(devEnv('EZETTA_ZOTERO_PORT')) || undefined,
+  })
   const zotero = createZotero({
     dataDir: app.getPath('userData'),
-    api: createZoteroApi({ fetch, port: Number(devEnv('EZETTA_ZOTERO_PORT')) || undefined }),
+    api: zoteroApi,
     pdf: pdfPages,
     cut: spawnCutter(typstBinary),
-    emit: (status) => sendEvent(contents(), events.zotero.changed, status),
+    emit: (status) => {
+      sendEvent(contents(), events.zotero.changed, status)
+      void passages.look()
+    },
     log,
     lookMs: Number(devEnv('EZETTA_ZOTERO_LOOK_MS')) || undefined,
   })
+  // The passages in the PDFs of the writer's library, and the model that weighs them. The model is
+  // not in the app; a checkout has it beside the data of the spelling check.
+  const modelDir =
+    devEnv('EZETTA_PASSAGE_MODEL') ??
+    (app.isPackaged
+      ? join(app.getPath('userData'), 'models', 'passages')
+      : join(app.getAppPath(), '.dev', 'passages'))
+  const embedder = createEmbedder({
+    open: (desk, options) =>
+      openEngine(desk, options, {
+        rendererRoot: join(__dirname, '../renderer'),
+        devUrl,
+        modelDir,
+      }),
+    log,
+  })
+  const passages = createPassages({
+    dir: join(app.getPath('userData'), 'zotero', 'passages'),
+    api: zoteroApi,
+    library: () => ({ state: zotero.status().state, copy: zotero.copy() }),
+    texts: pdfPages,
+    embedder,
+    hasModel: () =>
+      ['model.onnx', 'tokenizer.json'].every((name) => existsSync(join(modelDir, name))),
+    // The tests run on a laptop that is not plugged in too.
+    onBattery: () => devEnv('EZETTA_IGNORE_BATTERY') !== '1' && powerMonitor.isOnBatteryPower(),
+    emit: (status) => sendEvent(contents(), events.passages.changed, status),
+    log,
+  })
+  await passages.choose(settings.passagesKept())
   if (settings.zoteroOn()) void zotero.switch(true)
   // Whoever comes back to the window may come from Zotero, with a new mark there.
   app.on('browser-window-focus', () => void zotero.look())
   app.on('will-quit', () => {
+    passages.stop()
     zotero.stop()
     pdfPages.stop()
   })
@@ -486,6 +530,7 @@ void app.whenReady().then(async () => {
       importer,
       templates,
       zotero,
+      passages,
       showZotero: async (mark, work) => {
         // Zotero's own addresses; the keys are eight capitals and digits (`shared/zotero.ts`).
         const url = mark
@@ -563,8 +608,8 @@ void app.whenReady().then(async () => {
   const lastTheme = settings.appTheme()
   if (lastTheme) nativeTheme.themeSource = themeSource(lastTheme)
 
-  const open = (): BrowserWindow =>
-    (mainWindow = createMainWindow(
+  const open = (): BrowserWindow => {
+    mainWindow = createMainWindow(
       devUrl,
       {
         requestFlush,
@@ -585,10 +630,14 @@ void app.whenReady().then(async () => {
         theme: settings.appTheme(),
         launcher: host.snapshot() === null,
       },
-    ))
+    )
+    // Where closing the window ends the app, the hidden one that runs the model must not keep it.
+    if (process.platform !== 'darwin') mainWindow.on('closed', () => passages.stop())
+    return mainWindow
+  }
   open()
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) open()
+    if (!dialogParent()) open()
   })
   // The app was started a second time: its window comes to the front instead.
   app.on('second-instance', () => {

@@ -36,6 +36,8 @@ export interface ZoteroDeps {
 
 export interface ZoteroService {
   status(): ZoteroStatus
+  /** What the app has of the library: read only, and another one after each change. */
+  copy(): ZoteroCopy
   /** Begins to read, or stops; switched off, the copy of the library is deleted. */
   switch(on: boolean): Promise<void>
   /** Asks Zotero now, and not only when it is time again. */
@@ -264,6 +266,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
 
   return {
     status,
+    copy: () => copy,
     look,
     async switch(on) {
       if (on === (state !== 'off')) return
