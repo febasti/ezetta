@@ -42,7 +42,13 @@ export default defineConfig({
       // A font is never inlined as a data: URL, which the Content Security Policy (`font-src
       // 'self'`) refuses; small ones (the low quote faces, `ui/lowQuote.css`) would be.
       assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
-      rollupOptions: { input: resolve('src/renderer/index.html') },
+      rollupOptions: {
+        // The page that runs the model for the passages has a window of its own, which is not shown.
+        input: {
+          index: resolve('src/renderer/index.html'),
+          engine: resolve('src/renderer/engine.html'),
+        },
+      },
     },
   },
 })

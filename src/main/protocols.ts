@@ -11,6 +11,8 @@ export const APP_HOST = 'renderer'
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`
 export const APP_INDEX_URL = `${APP_ORIGIN}/index.html`
 export const ASSET_SCHEME = 'project-asset'
+/** The page that runs the model for the passages (`engineWindow.ts`), in a session of its own. */
+export const ENGINE_SCHEME = 'engine'
 
 const IMAGE_TYPES = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'])
 
@@ -24,6 +26,10 @@ export function registerSchemes(): void {
     {
       scheme: ASSET_SCHEME,
       privileges: { standard: true, secure: true, supportFetchAPI: true },
+    },
+    {
+      scheme: ENGINE_SCHEME,
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
     },
   ])
 }
