@@ -69,7 +69,7 @@
     "citeproc": "https://codeload.github.com/Juris-M/citeproc-js/tar.gz/56e7ef310154748368665cc8a2be124e3c141832",
     "dependency-cruiser": "^18.5.0",
     "electron": "44.11.6",
-    "electron-builder": "26.16.1",
+    "electron-builder": "26.18.0",
     "electron-vite": "^5.0.0",
     "eslint": "^10.12.0",
     "eslint-config-prettier": "^10.1.8",
