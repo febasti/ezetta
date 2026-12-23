@@ -501,6 +501,8 @@ export const ipc = {
     ),
     /** Moves to the system trash. */
     remove: defineInvoke('project:remove', z.object({ path: relPath }).strict(), withSnapshot),
+    /** Shows a sheet's file or a group's folder in the system's file manager. */
+    reveal: defineInvoke('project:reveal', z.object({ path: relPath }).strict(), empty),
     /** `null` resets a value to its default. */
     setItem: defineInvoke(
       'project:set-item',

@@ -82,6 +82,10 @@
               label: i18n.t('split.openBeside'),
               onselect: () => void project.openBeside(node.path),
             },
+            {
+              label: i18n.t('menu.showInFolder'),
+              onselect: () => void project.showInFolder(node.path),
+            },
           ]
         : []),
       { separator: true },

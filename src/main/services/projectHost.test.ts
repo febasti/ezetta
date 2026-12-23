@@ -343,6 +343,26 @@ describe('ProjectHost', () => {
     expect(trashed).toEqual([join(projectDir, 'content', 'einleitung', 'einleitung.typ')])
   })
 
+  it('says where a sheet or a group is on disk, and nothing else', async () => {
+    const host = makeHost()
+    expect(() => host.itemPath('')).toThrow()
+    await mkdir(join(projectDir, 'material', 'Notizen'), { recursive: true })
+    await mkdir(join(projectDir, 'titelei'), { recursive: true })
+    await writeFile(join(projectDir, 'titelei', 'abstract.typ'), 'Kurz.\n')
+    await mkdir(join(projectDir, 'content', 'Kapitel'), { recursive: true })
+    await writeFile(join(projectDir, 'content', 'Kapitel', 'eins.typ'), 'Text.\n')
+    await host.openPath(projectDir)
+    expect(host.itemPath('')).toBe(join(projectDir, 'content'))
+    expect(host.itemPath('Kapitel')).toBe(join(projectDir, 'content', 'Kapitel'))
+    expect(host.itemPath('Kapitel/eins.typ')).toBe(
+      join(projectDir, 'content', 'Kapitel', 'eins.typ'),
+    )
+    expect(host.itemPath(':material/Notizen')).toBe(join(projectDir, 'material', 'Notizen'))
+    expect(host.itemPath(':titelei/abstract.typ')).toBe(join(projectDir, 'titelei', 'abstract.typ'))
+    for (const path of ['Kapitel/zwei.typ', '../project.toml', ':titelei/preface.typ', '/etc'])
+      expect(() => host.itemPath(path), path).toThrow()
+  })
+
   it('takes a bibliography file from outside the project where it is, and watches it', async () => {
     const host = makeHost()
     await host.pickAndOpen('Öffnen')

@@ -223,6 +223,13 @@ export class ProjectHost {
     return this.snapshot()
   }
 
+  /** Where a sheet or a group of the project is on disk. Any other path is refused. */
+  itemPath(path: string): string {
+    const open = this.open_
+    if (!open) throw new IpcFailure('no_project', 'No project is open')
+    return join(open.root, unwrap(open.session.fileOf(path)))
+  }
+
   /** Where a literature file of the project is on disk. Any other path is refused. */
   bibliographyPath(path: string): string {
     const open = this.open_

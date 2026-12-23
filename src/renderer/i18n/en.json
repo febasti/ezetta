@@ -1541,6 +1541,7 @@
   "color.purple": "Purple",
   "color.pink": "Pink",
   "menu.editGroup": "Edit …",
+  "menu.showInFolder": "Show in folder",
   "prompt.linkRemove": "Remove link",
   "settings.comments": "Comments",
   "settings.focus.typewriter": "Keep the line you write on in the middle",

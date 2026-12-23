@@ -973,6 +973,32 @@ test('a sheet that is left out of the export is a scrapsheet in its place, witho
   }
 })
 
+test('a sheet and a group are shown in the file manager from their menus', async () => {
+  const shown = join(sandbox.base, 'shown.txt')
+  const { app, page } = await launch(sandbox, { env: { EZETTA_TEST_SHOW: shown } })
+  try {
+    const show = page.getByRole('menuitem', { name: 'Im Ordner zeigen' })
+    await group(page, 'methoden').click({ button: 'right' })
+    await show.click()
+    await row(page, 'methoden/design.typ').click({ button: 'right' })
+    await show.click()
+    const lines = async (): Promise<string[]> =>
+      (await readFile(shown, 'utf8').catch(() => '')).split('\n').filter((line) => line !== '')
+    await expect.poll(async () => (await lines()).length).toBe(2)
+    const [folder, file] = await lines()
+    expect(folder).toMatch(/^reveal .*[\\/]content[\\/]methoden$/)
+    expect(file).toMatch(/^reveal .*[\\/]content[\\/]methoden[\\/]design\.typ$/)
+    // The file manager shows one place: several chosen sheets do not offer it.
+    await row(page, 'methoden/design.typ').click()
+    await row(page, 'methoden/auswertung.typ').click({ modifiers: ['ControlOrMeta'] })
+    await row(page, 'methoden/auswertung.typ').click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'In den Papierkorb legen' })).toBeVisible()
+    await expect(show).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the sheets of an excluded folder are listed with it and not under the whole project', async () => {
   const { app, page } = await launch(sandbox)
   try {

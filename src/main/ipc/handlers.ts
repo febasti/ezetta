@@ -238,6 +238,10 @@ export function createHandlers({
         unwrap(await host.session().remove(path))
         return { snapshot: snapshotOrThrow() }
       },
+      reveal: ({ path }) => {
+        reveal(host.itemPath(path))
+        return {}
+      },
       setItem: async ({ path, ...patch }) => {
         const settingsPatch: Partial<
           Pick<ItemSettings, 'status' | 'goal' | 'export' | 'icon' | 'color' | 'label'>

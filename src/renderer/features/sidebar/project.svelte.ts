@@ -905,6 +905,11 @@ class ProjectStore {
     if (result?.snapshot) this.apply(result.snapshot)
   }
 
+  /** Shows a sheet's file or a group's folder in the system's file manager. */
+  async showInFolder(path: string): Promise<void> {
+    await call(window.api.project.reveal({ path }))
+  }
+
   /** Shows a literature file in the system's file manager. */
   async revealBibliography(path: string): Promise<void> {
     await call(window.api.project.revealBibliography({ path }))
