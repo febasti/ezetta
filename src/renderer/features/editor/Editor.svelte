@@ -24,6 +24,8 @@
   import { commentInputRule, formatsAt, paragraphStyleAt, urlAt } from '@core/typst/edit'
   import { typeOnGap } from '@core/typst/paragraphs'
   import { onMount } from 'svelte'
+  import { askedParagraphs } from '../../editor/asked'
+  import { fits } from '../passages/fits.svelte'
   import { figureConfig, figureField, figureGridField } from '../../editor/figureState'
   import { citeConfig, citeField, missingField } from '../../editor/citeState'
   import { refConfig, refField } from '../../editor/refState'
@@ -607,6 +609,7 @@
       focus.of(focusSettings()),
       writingTheme,
       overlayScrollbars,
+      askedParagraphs((view) => fits.follow(view)),
       ...cspNonceExtension(),
       noBrowserProofing(lang, label),
       termInput(),

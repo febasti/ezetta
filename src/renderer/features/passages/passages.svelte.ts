@@ -12,8 +12,14 @@ class PassagesStore {
   /** The collections that can be chosen. */
   collections = $state.raw<CollectionChoices>([])
 
+  /** Whether there is an index to search, as far as it was made. */
+  readonly ready = $derived(
+    this.status !== null && this.status.state !== 'off' && this.status.state !== 'noModel',
+  )
+
   init(): void {
     window.api.on.passages.changed((status) => (this.status = status))
+    void call(window.api.passages.status({})).then((status) => this.take(status))
   }
 
   async refresh(): Promise<void> {

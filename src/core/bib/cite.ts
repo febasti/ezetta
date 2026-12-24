@@ -29,16 +29,27 @@ export function isParenthetical(form: string | null | undefined): boolean {
 
 /** The author part: one name, two with "and", three or more with "et al."; failing that the editors or the title. */
 export function authorText(entry: BibEntry, language: string): string {
-  const words = language.startsWith('de') ? WORDS.de : WORDS.en
   const names = entry.authors.length > 0 ? entry.authors : entry.editors
-  if (names.length === 0) {
-    const title = entry.title ?? entry.key
-    return title.length > 32 ? `${title.slice(0, 31).trimEnd()}…` : title
-  }
-  if (names.length === 1) return entry.etAl ? `${names[0]!.family} ${words.etAl}` : names[0]!.family
-  if (names.length === 2 && !entry.etAl)
-    return `${names[0]!.family} ${words.and} ${names[1]!.family}`
-  return `${names[0]!.family} ${words.etAl}`
+  return namesText(
+    names.map((name) => name.family),
+    entry.title ?? entry.key,
+    language,
+    entry.etAl,
+  )
+}
+
+/** Whose a work is, by the family names of its authors; without any, by its title. */
+export function namesText(
+  names: readonly string[],
+  title: string,
+  language: string,
+  etAl = false,
+): string {
+  const words = language.startsWith('de') ? WORDS.de : WORDS.en
+  if (names.length === 0) return title.length > 32 ? `${title.slice(0, 31).trimEnd()}…` : title
+  if (names.length === 1) return etAl ? `${names[0]} ${words.etAl}` : names[0]!
+  if (names.length === 2 && !etAl) return `${names[0]} ${words.and} ${names[1]}`
+  return `${names[0]} ${words.etAl}`
 }
 
 export function yearText(entry: BibEntry, language: string): string {

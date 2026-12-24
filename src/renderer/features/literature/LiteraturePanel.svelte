@@ -5,7 +5,7 @@
   import type { BibEntry } from '@core/bib/bibtex'
   import { PRINTED_LISTS } from '@core/bib/lists'
   import { TITELEI } from '@core/project/paths'
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber } from '../../lib/format'
   import { openDropdown } from '../../lib/menu.svelte'
@@ -30,6 +30,9 @@
   import { scrollbar } from '../../ui/scrollbar'
   import { settings } from '../settings/settings.svelte'
   import { editor } from '../editor/editorSession.svelte'
+  import FitsPanel from '../passages/FitsPanel.svelte'
+  import { fits } from '../passages/fits.svelte'
+  import { passages } from '../passages/passages.svelte'
   import { project } from '../sidebar/project.svelte'
   import { finds } from '../zotero/finds.svelte'
   import { zotero } from '../zotero/zotero.svelte'
@@ -53,6 +56,7 @@
   ]
   $effect(() => void zotero.refresh())
   finds.follow()
+  onMount(() => void passages.refresh())
   const inLibrary = $derived(ui.literatureView === 'library')
   function swapView(view: (typeof LITERATURE_VIEWS)[number]): void {
     query = null
@@ -171,140 +175,152 @@
   </p>
 {/snippet}
 
-<div class="literature" role="tabpanel" aria-label={i18n.t('literature.title')}>
-  <header>
-    <Segmented
-      label={i18n.t('literature.views')}
-      size="sm"
-      stretch
-      options={LITERATURE_VIEWS.map((view) => ({
-        value: view,
-        label: i18n.t(`literature.view.${view}`),
-      }))}
-      value={ui.literatureView}
-      onchange={swapView}
-    />
-    <!-- How much is listed, and what chooses, finds and orders it; the search takes the place of the count. -->
-    <div class="line">
-      {#if query === null}
-        <p class="summary">
+{#if fits.asked}
+  <FitsPanel />
+{:else}
+  <div class="literature" role="tabpanel" aria-label={i18n.t('literature.title')}>
+    <header>
+      <Segmented
+        label={i18n.t('literature.views')}
+        size="sm"
+        stretch
+        options={LITERATURE_VIEWS.map((view) => ({
+          value: view,
+          label: i18n.t(`literature.view.${view}`),
+        }))}
+        value={ui.literatureView}
+        onchange={swapView}
+      />
+      <!-- How much is listed, and what chooses, finds and orders it; the search takes the place of the count. -->
+      <div class="line" role="presentation" onmousedown={finds.keepWriting}>
+        {#if query === null}
+          <p class="summary">
+            {#if inLibrary}
+              {library.line}
+            {:else}
+              {i18n.t('stats.works', { count: known.length })},
+              {i18n.t('literature.citations', { count: total })}
+            {/if}
+          </p>
           {#if inLibrary}
-            {library.line}
-          {:else}
-            {i18n.t('stats.works', { count: known.length })},
-            {i18n.t('literature.citations', { count: total })}
+            <IconButton
+              icon="filter"
+              size="sm"
+              label={i18n.t('library.filter')}
+              pressed={library.filter !== 'all'}
+              onclick={(event) => openDropdown(event.currentTarget as HTMLElement, filterItems())}
+            />
           {/if}
-        </p>
-        {#if inLibrary}
+          {#if passages.ready && editor.path && project.mode === 'editor'}
+            <IconButton
+              icon="bulb"
+              size="sm"
+              label={i18n.t('fits.title')}
+              onclick={() => void fits.ask()}
+            />
+          {/if}
           <IconButton
-            icon="filter"
+            icon="search"
             size="sm"
-            label={i18n.t('library.filter')}
-            pressed={library.filter !== 'all'}
-            onclick={(event) => openDropdown(event.currentTarget as HTMLElement, filterItems())}
+            label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
+            onclick={() => void search()}
+          />
+        {:else}
+          <div class="field" bind:this={field}>
+            <TextField
+              size="sm"
+              value={query}
+              label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
+              placeholder={i18n.t(
+                inLibrary && library.zotero ? 'library.searchHint' : 'literature.searchHint',
+              )}
+              onvalue={(value) => (query = value)}
+              onkeydown={(event) => {
+                if (event.key !== 'Escape') return
+                event.stopPropagation()
+                query = null
+              }}
+            />
+          </div>
+          <IconButton
+            icon="x"
+            size="sm"
+            label={i18n.t('literature.searchClose')}
+            onclick={() => (query = null)}
           />
         {/if}
         <IconButton
-          icon="search"
+          icon="sort"
           size="sm"
-          label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
-          onclick={() => void search()}
+          label={i18n.t('literature.order')}
+          pressed={ui.literatureOrder !== 'name' && !(inLibrary && ui.literatureOrder === 'text')}
+          onclick={(event) => openDropdown(event.currentTarget as HTMLElement, orderItems())}
         />
+      </div>
+      {#if filesProblem}{@render filesLine()}{/if}
+    </header>
+
+    <div class="body" use:scrollbar>
+      {#if inLibrary}
+        <LibraryView query={query ?? ''} />
       {:else}
-        <div class="field" bind:this={field}>
-          <TextField
-            size="sm"
-            value={query}
-            label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
-            placeholder={i18n.t(
-              inLibrary && library.zotero ? 'library.searchHint' : 'literature.searchHint',
-            )}
-            onvalue={(value) => (query = value)}
-            onkeydown={(event) => {
-              if (event.key !== 'Escape') return
-              event.stopPropagation()
-              query = null
-            }}
+        {#if !searching}
+          <Switcher
+            icon={scope.icon}
+            kind={i18n.t(`literature.scope.${scope.scope}`)}
+            name={scopeName(scope.scope)}
+            label={i18n.t('literature.scopeLabel', {
+              kind: i18n.t(`literature.scope.${scope.scope}`),
+              name: scopeName(scope.scope),
+            })}
+            items={scopeItems}
           />
-        </div>
-        <IconButton
-          icon="x"
-          size="sm"
-          label={i18n.t('literature.searchClose')}
-          onclick={() => (query = null)}
-        />
+        {/if}
+        {#if isOpen && !searching}
+          <OpenMarks
+            missing={summary.missing}
+            checks={summary.checks}
+            unknown={unknown.flatMap((work) => work.uses)}
+            keys={unknown.map((work) => work.key).join(', ')}
+          />
+        {/if}
+
+        {#each parts as part (part.title)}
+          {#if part.title}<h3>{part.title}</h3>{/if}
+          <ul class="works" aria-label={part.title ?? i18n.t('literature.works')}>
+            {#each part.works as work (work.key)}
+              <WorkEntry
+                entry={work.entry}
+                work={finds.workOf(work.key)}
+                uses={work.uses}
+                scope={ui.literatureScope}
+                open={openKey === work.key}
+                here={ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
+                sheets={ui.literatureScope !== 'sheet'}
+                half="cited"
+                at="cited/{work.key}"
+                ontoggle={() => toggle(work.key)}
+              />
+            {/each}
+          </ul>
+        {/each}
+        {#if works.length === 0}
+          <EmptyState
+            icon="book"
+            title={i18n.t(
+              searching
+                ? 'literature.noMatch'
+                : ui.literatureScope === 'sheet'
+                  ? 'literature.emptySheet'
+                  : 'literature.empty',
+            )}
+          />
+        {/if}
       {/if}
-      <IconButton
-        icon="sort"
-        size="sm"
-        label={i18n.t('literature.order')}
-        pressed={ui.literatureOrder !== 'name' && !(inLibrary && ui.literatureOrder === 'text')}
-        onclick={(event) => openDropdown(event.currentTarget as HTMLElement, orderItems())}
-      />
+      {#if !filesProblem && !searching}{@render filesLine()}{/if}
     </div>
-    {#if filesProblem}{@render filesLine()}{/if}
-  </header>
-
-  <div class="body" use:scrollbar>
-    {#if inLibrary}
-      <LibraryView query={query ?? ''} />
-    {:else}
-      {#if !searching}
-        <Switcher
-          icon={scope.icon}
-          kind={i18n.t(`literature.scope.${scope.scope}`)}
-          name={scopeName(scope.scope)}
-          label={i18n.t('literature.scopeLabel', {
-            kind: i18n.t(`literature.scope.${scope.scope}`),
-            name: scopeName(scope.scope),
-          })}
-          items={scopeItems}
-        />
-      {/if}
-      {#if isOpen && !searching}
-        <OpenMarks
-          missing={summary.missing}
-          checks={summary.checks}
-          unknown={unknown.flatMap((work) => work.uses)}
-          keys={unknown.map((work) => work.key).join(', ')}
-        />
-      {/if}
-
-      {#each parts as part (part.title)}
-        {#if part.title}<h3>{part.title}</h3>{/if}
-        <ul class="works" aria-label={part.title ?? i18n.t('literature.works')}>
-          {#each part.works as work (work.key)}
-            <WorkEntry
-              entry={work.entry}
-              work={finds.workOf(work.key)}
-              uses={work.uses}
-              scope={ui.literatureScope}
-              open={openKey === work.key}
-              here={ui.literatureScope !== 'sheet' && literature.citedHere.has(work.key)}
-              sheets={ui.literatureScope !== 'sheet'}
-              half="cited"
-              at="cited/{work.key}"
-              ontoggle={() => toggle(work.key)}
-            />
-          {/each}
-        </ul>
-      {/each}
-      {#if works.length === 0}
-        <EmptyState
-          icon="book"
-          title={i18n.t(
-            searching
-              ? 'literature.noMatch'
-              : ui.literatureScope === 'sheet'
-                ? 'literature.emptySheet'
-                : 'literature.empty',
-          )}
-        />
-      {/if}
-    {/if}
-    {#if !filesProblem && !searching}{@render filesLine()}{/if}
   </div>
-</div>
+{/if}
 
 <style>
   .literature {

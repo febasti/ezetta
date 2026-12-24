@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import IconBooks from '@tabler/icons-svelte/icons/books'
+  import IconBulb from '@tabler/icons-svelte/icons/bulb'
   import IconBoxMargin from '@tabler/icons-svelte/icons/box-margin'
   import IconLayoutBottombar from '@tabler/icons-svelte/icons/layout-bottombar'
   import IconArticle from '@tabler/icons-svelte/icons/article'
@@ -128,6 +129,7 @@
    */
   const ICONS = {
     books: IconBooks,
+    bulb: IconBulb,
     'box-margin': IconBoxMargin,
     'layout-navbar': IconLayoutNavbar,
     'layout-bottombar': IconLayoutBottombar,

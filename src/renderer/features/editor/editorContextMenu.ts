@@ -8,6 +8,8 @@ import { i18n } from '../../i18n/i18n.svelte'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { popupContextMenu } from '../../lib/menu.svelte'
 import { setShowSource, ui } from '../../lib/ui.svelte'
+import { fits } from '../passages/fits.svelte'
+import { passages } from '../passages/passages.svelte'
 import { proof } from '../proof/proof.svelte'
 import { editorCommands, paragraphMenu, runEditorCommand } from './editorCommands'
 import type { EditorCommandId } from './editorCommands'
@@ -109,8 +111,10 @@ export function editorMenuItems(
   if (word)
     items.push(
       { label: i18n.t('thesaurus.menu'), onselect: () => synonymDialog.open(view, word) },
-      { separator: true },
+      ...(passages.ready ? [] : [{ separator: true as const }]),
     )
+  if (passages.ready)
+    items.push({ label: i18n.t('fits.menu'), onselect: () => void fits.ask() }, { separator: true })
 
   items.push(
     { ...command(view, 'undo'), disabled: !editor.canUndo },
