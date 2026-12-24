@@ -8,6 +8,7 @@ import { drawnField } from '../citeDrawn'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
 import { codeConfig, codeField } from '../codeState'
 import { activeCommentField, commentConfig, commentField, marginRoomField } from '../commentState'
+import { excerptConfig, excerptField } from '../excerptState'
 import { figureConfig, figureField, figureGridField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import { activeMathField, mathConfig, mathField } from '../mathState'
@@ -49,6 +50,8 @@ export type { MarkupLabels }
  *   edited with "Quelltext" on.
  * - Text the parser does not understand carries no decoration at all, so it is shown as written.
  *
+ * - The passages of an excerpt are blocks of their own (`excerpt.ts`), wherever they stand.
+ *
  * The parts: `build.ts` walks the syntax tree and hands each node to the part that draws its kind:
  * `text.ts` (the simple markup), `chips.ts` (citations and cross-references), `quotes.ts`, and
  * `embeds.ts` (formulas, tables, images, footnotes). `builder.ts` collects what they draw, and
@@ -79,6 +82,7 @@ const FIELDS: readonly StateField<unknown>[] = [
   activeCommentField,
   marginRoomField,
   codeField,
+  excerptField,
 ]
 
 /** Every facet `build` reads (a reconfiguration gives it a new value). */
@@ -94,6 +98,7 @@ const FACETS: readonly Facet<never, unknown>[] = [
   refConfig,
   commentConfig,
   codeConfig,
+  excerptConfig,
 ]
 
 const decorations = StateField.define<Built>({

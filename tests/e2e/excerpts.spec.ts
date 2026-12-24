@@ -1,0 +1,222 @@
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { fakeMark } from '../../src/core/testing/fakeZotero'
+import { createSandbox, fileText, launchAt, MOD, uncaughtErrors } from './helpers'
+import type { Sandbox } from './helpers'
+import { simplePdf, zoteroServer } from './zoteroServer'
+
+/** Excerpts: the passages of a work, locked, with the writer's notes between them. */
+
+const FIRST =
+  '#quote(block: true, attribution: [@simmel1903[S. 188]])[/*#around*/Der Satz davor. /*#end*/' +
+  '/*#marked blue AAAA1111*/Die Steigerung des Nervenlebens/*#end*/, die aus dem Wechsel kommt. ' +
+  '/*#around*/Der Satz danach./*#end*/]'
+const SECOND =
+  '#quote(block: true, attribution: [@simmel1903[S. 191]])[Er stellt ' +
+  '/*#marked yellow BBBB2222*/die Blasiertheit/*#end*/ an den Anfang.]'
+const EXCERPT = `/*#excerpt simmel1903*/\n\n${FIRST}\n\nDer Kern des Arguments.\n\n${SECOND}\n`
+const BIB =
+  '@book{simmel1903, title = {Das Geistesleben}, author = {Simmel, Georg}, year = {1903}}\n'
+
+let sandbox: Sandbox
+test.beforeEach(async () => {
+  sandbox = await createSandbox({ 'library.bib': BIB, 'excerpts/simmel1903.typ': EXCERPT })
+})
+test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
+
+const file = (): string => join(sandbox.projectDir, 'excerpts/simmel1903.typ')
+const text = () => fileText(file())
+const passages = (page: Page) => page.getByRole('group', { name: /^Stelle, S\. / })
+async function openExcerpt() {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  await page.getByRole('treeitem', { name: /^Exzerpte/ }).click()
+  await expect(page.getByRole('heading', { name: 'Das Geistesleben' })).toBeVisible()
+  await expect(passages(page)).toHaveCount(2)
+  return { app, page }
+}
+
+test('an excerpt shows its passages with more or less of what stands around them', async () => {
+  const { app, page } = await openExcerpt()
+  try {
+    await expect(page.locator('.row.open')).toContainText('Simmel 1903')
+    await expect(page.locator('.cm-excerpt-reference')).toHaveText('Simmel, G. (1903).')
+    const [first, second] = [passages(page).nth(0), passages(page).nth(1)]
+    await expect(first.locator('p')).toHaveText(
+      'Die Steigerung des Nervenlebens, die aus dem Wechsel kommt.',
+    )
+    await expect(first.locator('.cm-passage-page')).toHaveText('188')
+    await page.getByRole('radio', { name: 'Absatz' }).click()
+    await expect(first.locator('p')).toContainText('Der Satz danach.')
+    await page.getByRole('radio', { name: 'Markiertes' }).click()
+    await expect(first.locator('p')).toHaveText('Die Steigerung des Nervenlebens')
+    await expect(second.locator('p')).toHaveText('die Blasiertheit')
+    await page.getByRole('radio', { name: 'Markiertes' }).focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('radio', { name: 'Satz', exact: true })).toBeFocused()
+    await expect(second.locator('p')).toHaveText('Er stellt die Blasiertheit an den Anfang.')
+    await expect(page.getByRole('group', { name: 'Status und Wörter' })).toContainText(
+      '2 Stellen, 1 Notiz',
+    )
+    // None of it is a citation, a word of the project, or a change of the file.
+    await expect(page.locator('.cm-cite')).toHaveCount(0)
+    expect(await readFile(file(), 'utf8')).toBe(EXCERPT)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the words of a passage stay, and notes are written under it', async () => {
+  const { app, page } = await openExcerpt()
+  try {
+    // Typed at a chosen passage, it is a note under it.
+    await passages(page).nth(1).click()
+    await page.keyboard.type('Dagegen Weber.')
+    await expect.poll(text()).toBe(EXCERPT.replace(`${SECOND}\n`, `${SECOND}\n\nDagegen Weber.\n`))
+    await page.keyboard.press(`${MOD}+z`)
+    // Also where one stands there already.
+    await passages(page).nth(0).click()
+    await page.keyboard.type('Dazu.')
+    await expect.poll(text()).toBe(EXCERPT.replace('Der Kern', 'Dazu.\n\nDer Kern'))
+    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(text()).toBe(EXCERPT)
+
+    // The arrow keys go from note to passage to note.
+    await page.getByText('Der Kern des Arguments.').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('.cm-passage.chosen')).toHaveCount(1)
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('.cm-passage.chosen')).toHaveCount(0)
+    await page.keyboard.type('Unten.')
+    await expect.poll(text()).toBe(EXCERPT.replace(`${SECOND}\n`, `${SECOND}\nUnten.`))
+
+    // Everything chosen and typed over: only the notes go.
+    await page.keyboard.press(`${MOD}+a`)
+    await page.keyboard.press('Backspace')
+    await expect.poll(text()).not.toContain('Kern')
+    const left = await readFile(file(), 'utf8')
+    expect(left).toContain(FIRST)
+    expect(left).toContain(SECOND)
+    expect(left).not.toContain('Unten')
+    // A format does nothing at a passage.
+    await passages(page).nth(0).click()
+    await page.keyboard.press(`${MOD}+b`)
+    await expect(passages(page)).toHaveCount(2)
+    expect(await page.locator('.cm-content').innerText()).not.toContain('*')
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('a passage is taken out, remembered as such, and comes back with undo', async () => {
+  const { app, page } = await openExcerpt()
+  try {
+    await passages(page).nth(0).click()
+    await page.keyboard.press('Backspace')
+    await expect(passages(page)).toHaveCount(1)
+    await expect
+      .poll(text())
+      .toBe(
+        `/*#excerpt simmel1903*/\n/*#without AAAA1111*/\n\nDer Kern des Arguments.\n\n${SECOND}\n`,
+      )
+    await page.keyboard.press(`${MOD}+z`)
+    await expect(passages(page)).toHaveCount(2)
+    await expect.poll(text()).toBe(EXCERPT)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a replacement over the project leaves the source as it is', async () => {
+  await writeFile(file(), EXCERPT.replace('Der Kern', 'Die Blasiertheit, der Kern'))
+  const { app, page } = await openExcerpt()
+  try {
+    await page.keyboard.press(`${MOD}+f`)
+    const field = page.getByRole('textbox', { name: 'Suchen', exact: true })
+    await field.fill('Blasiertheit')
+    await expect(page.locator('.cm-passage .cm-search-match')).toHaveCount(1)
+    await expect(page.locator('.cm-search-match')).toHaveCount(2)
+    await page.keyboard.press(`${MOD}+Shift+r`)
+    await page.getByRole('textbox', { name: 'Ersetzen durch' }).fill('Kälte')
+    await page.getByRole('button', { name: 'Alle ersetzen' }).click()
+    await expect.poll(text()).toBe(EXCERPT.replace('Der Kern', 'Die Kälte, der Kern'))
+  } finally {
+    await app.close()
+  }
+})
+
+test('with the source shown an excerpt is read only', async () => {
+  const { app, page } = await openExcerpt()
+  try {
+    await page.getByRole('button', { name: 'Quelltext' }).click()
+    await expect(page.locator('.cm-content')).toContainText('#marked blue AAAA1111')
+    await page.getByText('Der Kern des Arguments.').click()
+    await page.keyboard.type('Nichts')
+    await expect(page.locator('.cm-content')).not.toContainText('Nichts')
+    await page.getByRole('button', { name: 'Quelltext' }).click()
+    await expect(passages(page)).toHaveCount(2)
+  } finally {
+    await app.close()
+  }
+})
+
+test('an excerpt is moved to the trash, and its list goes with the last one', async () => {
+  const { app, page } = await openExcerpt()
+  try {
+    await page.locator('.row.open').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'In den Papierkorb legen' }).click()
+    const question = page.getByRole('alertdialog')
+    await expect(question).toContainText('In Zotero ändert sich nichts.')
+    await question.getByRole('button', { name: 'In den Papierkorb' }).click()
+    await expect(page.getByRole('treeitem', { name: /^Exzerpte/ })).toHaveCount(0)
+    expect(await readdir(join(sandbox.projectDir, 'excerpts'))).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('an excerpt is made from the marks of a work in Zotero', async () => {
+  await rm(file())
+  const server = await zoteroServer()
+  const { zotero } = server
+  const book = join(sandbox.base, 'Buch.pdf')
+  await writeFile(book, simplePdf(Array.from({ length: 20 }, (_, i) => `${i + 185}   Ein Buch`)))
+  zotero.files.set('FILE0001', book)
+  zotero.put('WORK0001', { itemType: 'book', title: 'Das Geistesleben', citationKey: 'simmel1903' })
+  zotero.put('FILE0001', {
+    itemType: 'attachment',
+    contentType: 'application/pdf',
+    parentItem: 'WORK0001',
+  })
+  const words = { annotationText: 'Text der Seite.', annotationComment: 'Meine Notiz' }
+  zotero.put('MARK0001', fakeMark('FILE0001', 3, words))
+  zotero.put('MARK0002', fakeMark('FILE0001', 5, { annotationType: 'image' }))
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
+    env: { EZETTA_ZOTERO_PORT: String(server.port), EZETTA_ZOTERO_LOOK_MS: '200' },
+  })
+  try {
+    await page.evaluate(() => window.api.zotero.setOn({ on: true }))
+    const pane = page.getByRole('complementary', { name: 'Seitenleiste' })
+    await page
+      .locator('.toolbar')
+      .getByRole('button', { name: 'Seitenleiste', exact: true })
+      .click()
+    await pane.getByRole('radio', { name: 'Bibliothek' }).click()
+    await pane.locator('.work .head', { hasText: 'Simmel' }).click()
+    await expect(pane.locator('[data-mark="MARK0001"]')).toBeVisible()
+    await pane.getByRole('button', { name: 'Exzerpt anlegen' }).click()
+    await expect(passages(page)).toHaveCount(1)
+    await expect(passages(page).locator('.cm-passage-mark')).toHaveText('Text der Seite.')
+    await expect(passages(page).locator('.cm-passage-page')).toHaveText('188')
+    await expect(page.locator('.cm-content')).toContainText('Meine Notiz')
+    await expect(page.getByText('Eine Bildmarkierung ist nicht dabei')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Exzerpt öffnen' })).toBeVisible()
+  } finally {
+    await app.close()
+    await server.close().catch(() => {})
+  }
+})

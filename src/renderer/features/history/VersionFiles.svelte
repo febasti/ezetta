@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titleOf } from './place'
   import { isMaterial } from '@core/project/paths'
   import type { VersionFileDto } from '@shared/history'
   import { i18n } from '../../i18n/i18n.svelte'
@@ -39,9 +40,7 @@
       onpick={() => void history.selectFile(file.path)}
     >
       <span class="line">
-        <span class="title"
-          >{file.sheet === null ? file.path : file.title || i18n.t('history.noText')}</span
-        >
+        <span class="title">{file.sheet === null ? file.path : titleOf(file)}</span>
         <span class="count">{numbers(file)}</span>
       </span>
       {#if file.change === 'deleted'}

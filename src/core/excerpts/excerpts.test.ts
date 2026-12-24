@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { readLibrary } from '../bib/library'
 import { unclosedComment } from '../typst/comments'
 import { scanComments } from '../typst/comments'
 import type { TextChange } from '../typst/edit'
 import { parseTypst } from '../typst/parser'
 import type { Passage } from '../zotero/around'
+import { excerptHead } from './head'
 import { guard } from './lock'
-import { knownMarks, ownText, readExcerpt, shownRuns } from './read'
+import {
+  knownMarks,
+  noteCount,
+  ownText,
+  placeInPart,
+  plainPassage,
+  readExcerpt,
+  shownRuns,
+} from './read'
 import type { ExcerptPassage, PassageRun } from './read'
 import {
   colorName,
@@ -263,4 +273,52 @@ it('writes a colour by its name and shows an unknown one as yellow', () => {
   expect(colorName('url(x)')).toBe('yellow')
   expect(colorOf('blue')).toBe('#2ea8e5')
   expect(colorOf('constructor')).toBe('#ffd400')
+})
+
+describe('what is said of an excerpt', () => {
+  const passage =
+    '#quote(block: true, attribution: [@simmel1903[S. 188]])[/*#around*/Davor. /*#end*/' +
+    '/*#marked blue AAAA1111*/Der \\[eine\\]/*#end*/ und mehr. /*#around*/Danach./*#end*/]'
+  const doc = `/*#excerpt simmel1903*/\n\nOben.\n\n${passage}\n\n${passage}\n\nUnten.\n`
+  const excerpt = readExcerpt(parseTypst(doc), doc)
+
+  it('counts the notes, and has the writer’s words where they are', () => {
+    expect(noteCount(doc, excerpt)).toBe(2)
+    const own = ownText(doc, excerpt)
+    expect(own.trim().split(/\s+/)).toEqual(['Oben.', 'Unten.'])
+    expect(own.indexOf('Unten.')).toBe(doc.indexOf('Unten.'))
+  })
+
+  it('finds a place of the file in the words that are shown', () => {
+    const part = excerpt.passages[0]!.parts[1]!
+    expect(part.text).toBe('Der [eine]')
+    expect(placeInPart(doc, part, doc.indexOf('eine'))).toBe(5)
+    expect(placeInPart(doc, part, 0)).toBe(0)
+  })
+
+  it('gives a passage as a block quote without the signs, as much as is shown', () => {
+    const one = excerpt.passages[0]!
+    const start = '#quote(block: true, attribution: [@simmel1903[S. 188]])['
+    expect(plainPassage(doc, one, 'marks')).toBe(`${start}Der \\[eine\\]]`)
+    expect(plainPassage(doc, one, 'sentence')).toBe(`${start}Der \\[eine\\] und mehr.]`)
+    expect(plainPassage(doc, one, 'paragraph')).toBe(
+      `${start}Davor. Der \\[eine\\] und mehr. Danach.]`,
+    )
+  })
+
+  it('names its work, without its title said twice', () => {
+    const { entries } = readLibrary({
+      format: 'bibtex',
+      text: '@article{a, title = {Das Geistesleben}, author = {Simmel, Georg}, year = {1903}, journal = {Jahrbuch}, volume = {9}}\n@book{b, title = {Ohne Namen}, year = {1950}}',
+    })
+    const said = (key: string) => {
+      const { title, reference } = excerptHead(
+        entries.find((one) => one.key === key)!,
+        'de',
+      )
+      return [title, reference.map((piece) => piece.text).join('')]
+    }
+    expect(said('a')).toEqual(['Das Geistesleben', 'Simmel, G. (1903). Jahrbuch, 9.'])
+    expect(said('b')[0]).toBe('Ohne Namen')
+  })
 })

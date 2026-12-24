@@ -18,11 +18,14 @@
   } from '@codemirror/state'
   import type { Extension } from '@codemirror/state'
   import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view'
+  import { readExcerpt } from '@core/excerpts/read'
   import { citationOverview } from '@core/typst/citations'
   import { blockQuoteWords, quoteMarks } from '@core/typst/quotes'
   import { codeAt } from '@core/typst/code'
   import { commentInputRule, formatsAt, paragraphStyleAt, urlAt } from '@core/typst/edit'
   import { typeOnGap } from '@core/typst/paragraphs'
+  import { parseTypst } from '@core/typst/parser'
+  import { isExcerpt } from '@core/project/paths'
   import { onMount } from 'svelte'
   import { figureConfig, figureField, figureGridField } from '../../editor/figureState'
   import { citeConfig, citeField, missingField } from '../../editor/citeState'
@@ -34,6 +37,9 @@
   import { codeConfig } from '../../editor/codeState'
   import { codeSettings } from './codeSettings'
   import { footnoteConfig, footnoteField } from '../../editor/footnoteState'
+  import { excerptEditing, excerptConfig, excerptView, unlocked } from '../../editor/excerptState'
+  import { excerptTheme } from '../../editor/excerptWidget'
+  import { excerptSettings } from './excerptSettings'
   import { marginNotes } from '../../editor/marginNotes'
   import { commentConfig } from '../../editor/commentState'
   import { markupExtension } from '../../editor/markup'
@@ -46,7 +52,7 @@
   import { call } from '../../lib/api'
   import { markupLabels } from '../../lib/markupLabels'
   import { keybindings } from '../../lib/keybindings.svelte'
-  import { proofActive, ui } from '../../lib/ui.svelte'
+  import { proofActive, setExcerptContext, ui } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
   import { termInput } from './termInput'
   import {
@@ -135,6 +141,9 @@
     noteKeymapFacet.of(editorKeymap((_view, command) => editor.run(command.id))),
   ]
   const focus = new Compartment()
+  const excerpts = new Compartment()
+  /** An excerpt: its passages are locked, and with Quelltext on nothing of it is typed into. */
+  const isExcerptSheet = isExcerpt(editor.path ?? '')
   const labels = new Compartment()
 
   /**
@@ -281,6 +290,14 @@
         ui.column = layout === 'margin' ? { left, width } : null
       },
     })
+  }
+
+  function excerptExtension(): Extension {
+    if (!isExcerptSheet) return []
+    return [
+      excerptConfig.of({ ...excerptSettings(), setContext: setExcerptContext }),
+      EditorState.readOnly.of(ui.showSource),
+    ]
   }
 
   /** Where comments are shown here: in the text, or beside it in the margin. */
@@ -506,6 +523,12 @@
     () => markupExtension({ showSource: ui.showSource, labels: markupLabels }),
   )
 
+  reconfigureWhen(
+    excerpts,
+    () => [ui.excerptContext, ui.showSource, bibliography.version, project.snapshot?.language],
+    excerptExtension,
+  )
+
   reconfigureWhen(focus, () => ui.typewriter, focusSettings)
 
   reconfigureWhen(labels, () => null, labelSettings)
@@ -532,6 +555,8 @@
   let citationsTimer: ReturnType<typeof setTimeout> | undefined
   function syncCitations(target: EditorView, delay = 300): void {
     clearTimeout(citationsTimer)
+    // What an excerpt names is its own work, which is not cited by that.
+    if (isExcerptSheet) return
     citationsTimer = setTimeout(() => {
       editor.setCitations(citationOverview(target.state.doc.toString(), syntaxTree(target.state)))
     }, delay)
@@ -549,7 +574,14 @@
 
   /** Where the caret starts in a sheet opened afresh: before its first word, past the marks of a
    * heading on the first line (at 0 it would stand in front of the faint `=`, apart from the text). */
-  const startOf = (text: string): number => /^=+[ \t]+/.exec(text)?.[0].length ?? 0
+  const startOf = (text: string): number =>
+    /^=+[ \t]+/.exec(text)?.[0].length ?? (isExcerptSheet ? headEnd(text) : 0)
+
+  /** In an excerpt it is the line under what the file says of itself. */
+  function headEnd(text: string): number {
+    const head = readExcerpt(parseTypst(text), text).head
+    return head ? head.to + 1 : 0
+  }
 
   onMount(() => {
     const extensions: Extension[] = [
@@ -580,6 +612,8 @@
       cites.of(citeSettings()),
       citeEditor,
       editorCompletion,
+      isExcerptSheet ? [excerptView, excerptEditing, excerptTheme] : [],
+      excerpts.of(excerptExtension()),
       refField,
       refs.of(refSettings()),
       refEditor,
@@ -741,7 +775,7 @@
         created.dispatch({
           changes: { from: 0, to: created.state.doc.length, insert: text },
           effects: undoHistory.reconfigure([]),
-          annotations: [external.of(true), Transaction.addToHistory.of(false)],
+          annotations: [external.of(true), unlocked.of(true), Transaction.addToHistory.of(false)],
         })
         created.dispatch({ effects: undoHistory.reconfigure(history()) })
       },

@@ -47,6 +47,15 @@ describe('readLeftAt', () => {
     })
   })
 
+  it('gives of an excerpt what the writer wrote, not the passage above', async () => {
+    const passage =
+      '#quote(block: true, attribution: [@habermas1962[S. 1]])[/*#marked blue AAAA1111*/Ein Satz/*#end*/]'
+    const text = `/*#excerpt habermas1962*/\n\nOben steht das.\n\n${passage}\n`
+    const fs = project({ 'excerpts/habermas1962.typ': text })
+    const lines = await readLeftAt(fs, at(':excerpts/habermas1962.typ', text.length))
+    expect(lines).toEqual([{ kind: 'text', text: 'Oben steht das.' }])
+  })
+
   it('reads the sheets of the Titelei and the material where they are', async () => {
     const fs = project({ 'titelei/abstract.typ': 'Kurz.', 'material/a/b.typ': 'Notiz.' })
     expect(await readLeftAt(fs, at(':titelei/abstract.typ'))).toEqual([

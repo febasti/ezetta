@@ -12,6 +12,7 @@ import { notify, ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { quoteAround } from '../editor/citations'
 import { focusFigureCaption } from '../../editor/figureWidget'
+import { isExcerpt } from '@core/project/paths'
 import { figureField } from '../../editor/figureState'
 import { editor } from '../editor/editorSession.svelte'
 import { project } from '../sidebar/project.svelte'
@@ -171,7 +172,9 @@ class FindsStore {
       const { library } = this
       if (!library) return
       this.finder ??= markFinder(library.works)
-      this.here = editor.view ? this.finder.find(editor.view.state.doc.toString()) : NOTHING
+      // The passages of an excerpt are not used by standing there.
+      const text = editor.view && !isExcerpt(editor.path ?? '') ? editor.view.state.doc : null
+      this.here = text ? this.finder.find(text.toString()) : NOTHING
     })
     // The collections the groups of this project show: asked again with each project.
     const open = $derived(project.snapshot !== null)

@@ -2,14 +2,16 @@ import type { BibEntry } from '../bib/bibtex'
 import { chipText, isParenthetical } from '../bib/cite'
 import { readLibrary } from '../bib/library'
 import { formatOfPath } from '../bib/sources'
+import { ownText, readExcerpt } from '../excerpts/read'
 import type { FileSystem } from '../ports'
 import { lastLines } from '../typst/lastLines'
 import type { CitedWork, LinePiece } from '../typst/lastLines'
+import { parseTypst } from '../typst/parser'
 import { quoteMarks } from '../typst/quoteStyle'
 import { supplementsFor } from '../typst/targets'
 import type { TargetKind } from '../typst/targets'
 import { parseManifest } from './manifest'
-import { isSafeRelativePath, MANIFEST_FILE, projectFile } from './paths'
+import { isExcerpt, isSafeRelativePath, MANIFEST_FILE, projectFile } from './paths'
 import { isExternalPath } from './session'
 
 /**
@@ -37,8 +39,10 @@ export async function readLeftAt(
   const parsed = parseManifest(await fs.readFile(MANIFEST_FILE))
   if (!parsed.ok) return []
   const { project, quotes } = parsed.value.manifest
-  const text = await fs.readFile(file)
-  if (text.length > MOST_SHEET) return []
+  const read = await fs.readFile(file)
+  if (read.length > MOST_SHEET) return []
+  // In an excerpt the writer's own lines, not the passage above them.
+  const text = isExcerpt(place.sheet) ? ownText(read, readExcerpt(parseTypst(read), read)) : read
   const pieces = lastLines(text, place.caret, quoteMarks(project.language, quotes.style))
   const cited = new Set(
     pieces.flatMap((piece) => (piece.kind === 'cite' ? piece.works.map((work) => work.key) : [])),

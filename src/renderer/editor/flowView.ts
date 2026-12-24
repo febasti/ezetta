@@ -5,6 +5,9 @@ import { buildFlow, segmentAt } from './flowDoc'
 import type { FlowDoc, FlowSegment } from './flowDoc'
 import { codeConfig } from './codeState'
 import type { CodeConfig } from './codeState'
+import { excerptConfig, excerptView } from './excerptState'
+import type { ExcerptConfig } from './excerptState'
+import { excerptTheme } from './excerptWidget'
 import { figureConfig, figureField, figureGridField } from './figureState'
 import type { FigureConfig } from './figureState'
 import { footnoteConfig, footnoteField } from './footnoteState'
@@ -154,6 +157,8 @@ export function createFlowView(options: {
   quotes: Pick<QuoteConfig, 'marks' | 'blockFromWords' | 'blockMarks' | 'labels'>
   /** Formulas are drawn as in the sheet; opening one opens its sheet. */
   math: Pick<MathConfig, 'service' | 'labels'>
+  /** The one sheet is an excerpt: its passages are drawn as in the editor. */
+  excerpt?: ExcerptConfig | null
   handlers: FlowHandlers
   /** One sheet, without a separator above it: the pane read beside the editor. Its text can be
    * replaced (`setContent`), and a place in it is a place in the sheet. */
@@ -229,6 +234,7 @@ export function createFlowView(options: {
       mode: 'margin',
       onOpen: (_view, from) => openAt(from),
     }),
+    options.excerpt ? [excerptConfig.of(options.excerpt), excerptView, excerptTheme] : [],
     writingTheme,
     overlayScrollbars,
     flowTheme,

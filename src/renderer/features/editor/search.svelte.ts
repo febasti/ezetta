@@ -1,4 +1,4 @@
-import { TITELEI } from '@core/project/paths'
+import { EXCERPTS, TITELEI } from '@core/project/paths'
 import { flattenSheets } from '@core/project/tree'
 import { SLOW } from '@core/search/job'
 import type { SearchOptions } from '@core/search/search'
@@ -113,7 +113,7 @@ class SearchStore {
 
   /**
    * The sheets looked at, in the order of the project: every sheet of the selected group or of the
-   * project (the sheets of the Titelei first), also those left out of the export. The open sheet is
+   * project (the sheets of the Titelei first, the excerpts last), also those left out of the export. The open sheet is
    * always one of them.
    */
   get order(): string[] {
@@ -121,15 +121,18 @@ class SearchStore {
     const open = editor.path
     if (!snapshot || !this.wide) return open === null ? [] : [open]
     const slots = TITELEI_SLOTS.flatMap((slot) => snapshot.titelei.slots[slot]?.path ?? [])
+    const excerpts = snapshot.excerpts.map((one) => one.path)
     const all = [
       ...slots,
       ...flattenSheets(snapshot.tree).flatMap(({ node }) =>
         node.kind === 'sheet' ? [node.path] : [],
       ),
+      ...excerpts,
     ]
     if (this.scope === 'project') return all
     let chosen: Set<string>
     if (project.selectedGroup === TITELEI) chosen = new Set(slots)
+    else if (project.selectedGroup === EXCERPTS) chosen = new Set(excerpts)
     else {
       const group = project.node(project.selectedGroup)
       chosen = new Set(

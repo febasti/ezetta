@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { markAt, markChoices, setMark } from '@core/typst/quoteTyping'
 import type { MarkAt, MarkChoice } from '@core/typst/quoteTyping'
+import { chosenBlock } from '../../editor/excerptState'
 import { quoteConfig } from '../../editor/quoteState'
 import { sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -185,6 +186,10 @@ export function openEditorContextMenu(view: EditorView, event: MouseEvent): void
   const { from, to } = view.state.selection.main
   if (pos !== null && (pos < from || pos > to) && !view.state.readOnly)
     view.dispatch({ selection: { anchor: pos } })
+  if (chosenBlock(view.state) && !ui.showSource) {
+    void popupContextMenu(event.clientX, event.clientY, passageItems(view), view.contentDOM)
+    return
+  }
   const context = pos === null || view.state.readOnly ? null : wordInContext(view, pos)
   const under = drawn && pos !== null ? pos : charUnder(view, event, pos)
   const state = view.state
@@ -193,6 +198,21 @@ export function openEditorContextMenu(view: EditorView, event: MouseEvent): void
       ? null
       : markAt(syntaxTree(state), sourceText(state), under, state.facet(quoteConfig).marks)
   void showMenu(view, event, pos, context, quoteMark)
+}
+
+/** What can be done with a passage of an excerpt. Its words are the source's, so there is no cutting. */
+function passageItems(view: EditorView): MenuItem[] {
+  return [
+    clipboard(view, 'copy', i18n.t('edit.copy'), false, () => document.execCommand('copy')),
+    { separator: true },
+    {
+      label: i18n.t('excerpt.takeOut'),
+      onselect: () => {
+        view.dispatch({ changes: view.state.selection.main, userEvent: 'delete' })
+        view.focus()
+      },
+    },
+  ]
 }
 
 /** The character under the pointer: the one after `pos` or the one before it, or none. */

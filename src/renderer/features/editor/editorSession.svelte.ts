@@ -10,6 +10,8 @@ import { EditorView as CMEditorView } from '@codemirror/view'
 import { historyField } from '@codemirror/commands'
 import { activeNote, footnoteField, noteEditorOf, openNote } from '../../editor/footnoteState'
 import type { NotesLayout } from '../../editor/footnoteState'
+import { noteCount, ownText, readExcerpt } from '@core/excerpts/read'
+import { parseTypst } from '@core/typst/parser'
 import { analyzeSheet } from '@core/typst/text'
 import { Autosaver } from '../../editor/autosave'
 import type { SaveState } from '../../editor/autosave'
@@ -20,7 +22,7 @@ import { shownOffset, shownText } from '@core/lineEndings'
 import { contentHash } from '@core/project/contentHash'
 import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
-import { isSameOrBelow, rebase } from '@core/project/paths'
+import { isExcerpt, isSameOrBelow, rebase } from '@core/project/paths'
 import { paragraphMenu, promptLink, runEditorCommand } from './editorCommands'
 import { tableField } from '../../editor/tableState'
 import { editedCell } from '../../editor/tableWidget'
@@ -109,6 +111,8 @@ class EditorStore {
     spaces: 0,
     annotations: [],
   })
+  /** What the open sheet holds when it is an excerpt. */
+  excerpt = $state.raw<{ passages: number; notes: number } | null>(null)
   /** Paragraph style at the caret, for the status bar and the toolbar. */
   paragraph = $state<ParagraphStyle>({ kind: 'text' })
   /** Inline formats at the caret, for the pressed states in the toolbar. */
@@ -401,7 +405,17 @@ class EditorStore {
     this.saveFailure = null
     this.stopStats()
     // Of the text as the editor has it, as after every keystroke: its places are counted in that.
-    this.liveStats = analyzeSheet(shownText(content))
+    this.count(path, shownText(content))
+  }
+
+  /** Counts the open sheet. In an excerpt only the notes are the writer's words. */
+  private count(path: string, text: string): void {
+    const excerpt = isExcerpt(path) ? readExcerpt(parseTypst(text), text) : null
+    this.excerpt = excerpt && {
+      passages: excerpt.passages.length,
+      notes: noteCount(text, excerpt),
+    }
+    this.liveStats = analyzeSheet(excerpt ? ownText(text, excerpt) : text)
   }
 
   /** A count of the sheet that is still due goes: it would count the text that was left. */
@@ -736,7 +750,7 @@ class EditorStore {
       this.statsTimer = null
       // Counted only while this text is still the one in the editor.
       if (this.handle !== handle || this.path !== path) return
-      this.liveStats = analyzeSheet(handle.getContent())
+      this.count(path, handle.getContent())
     }, 250)
   }
 
@@ -764,7 +778,7 @@ class EditorStore {
     this.base = { path, hash: contentHash(result.content) }
     this.initial = result.content
     this.handle?.setContent(result.content)
-    this.liveStats = analyzeSheet(shownText(result.content))
+    this.count(path, shownText(result.content))
   }
 
   /** Keeps the text in the editor and writes it over the file on disk. */
