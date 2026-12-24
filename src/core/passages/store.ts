@@ -15,12 +15,12 @@ export interface IndexedText {
   labels: string[] | null
 }
 
-const FORMAT = 1
+const FORMAT = 2
 
 export const writeIndexed = ({ passages, survey, labels }: IndexedText): string =>
   JSON.stringify({
     format: FORMAT,
-    passages: passages.map(({ text, from, to }) => [from, to, text]),
+    passages: passages.map(({ text, from, to, turns }) => [from, to, text, turns]),
     printed: [survey.total, [...survey.numbers], [...survey.wide]],
     labels,
   })
@@ -30,20 +30,63 @@ export function readIndexed(text: string): IndexedText | null {
   try {
     const data = JSON.parse(text) as {
       format: number
-      passages: [from: number, to: number, text: string][]
+      passages: [from: number, to: number, text: string, turns: Passage['turns']][]
       printed: [total: number, numbers: [number, PrintedNumber[]][], wide: [number, WidePage][]]
       labels: string[] | null
     }
     if (data.format !== FORMAT) return null
     const [total, numbers, wide] = data.printed
     return {
-      passages: data.passages.map(([from, to, words]) => ({ from, to, text: words })),
+      passages: data.passages.map(([from, to, words, turns]) => ({ from, to, text: words, turns })),
       survey: { total, numbers: new Map(numbers), wide: new Map(wide) },
       labels: data.labels,
     }
   } catch {
     return null
   }
+}
+
+/**
+ * The file kept for a PDF: how long its first two parts are, then its texts (packed), the words
+ * that stand in them (`words.ts`), and the vectors. A search reads the last two and leaves the
+ * texts as they are until one is to be shown.
+ */
+export function joinParts(texts: Uint8Array, words: Uint8Array, vectors: Int8Array): Uint8Array {
+  const out = new Uint8Array(HEAD + texts.length + words.length + vectors.length)
+  const head = new DataView(out.buffer)
+  head.setUint32(0, texts.length, true)
+  head.setUint32(4, words.length, true)
+  out.set(texts, HEAD)
+  out.set(words, HEAD + texts.length)
+  out.set(
+    new Uint8Array(vectors.buffer, vectors.byteOffset, vectors.length),
+    HEAD + texts.length + words.length,
+  )
+  return out
+}
+const HEAD = 8
+
+/** Takes such a file apart; null when it is damaged. The parts are copies, so the file can go. */
+export function splitParts(
+  file: Uint8Array,
+): { texts: Uint8Array; words: Uint8Array; vectors: Int8Array } | null {
+  if (file.length < HEAD) return null
+  const head = new DataView(file.buffer, file.byteOffset, HEAD)
+  const texts = HEAD + head.getUint32(0, true)
+  const words = texts + head.getUint32(4, true)
+  if (words > file.length || (file.length - words) % DIMENSIONS !== 0) return null
+  return {
+    texts: copyOf(file, HEAD, texts),
+    words: copyOf(file, texts, words),
+    vectors: new Int8Array(copyOf(file, words, file.length).buffer),
+  }
+}
+
+/** Bytes in memory of their own. (`slice` of what Node reads from a file is no copy.) */
+export function copyOf(bytes: Uint8Array, from = 0, to = bytes.length): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(to - from)
+  out.set(bytes.subarray(from, to))
+  return out
 }
 
 /**

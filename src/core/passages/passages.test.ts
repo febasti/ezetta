@@ -32,6 +32,10 @@ describe('cutting a PDF into passages', () => {
     ])!
     expect(passages[0]).toMatchObject({ from: 0, to: 2 })
     expect(passages.at(-1)).toMatchObject({ to: 4 })
+    // Where in the first one the second page begins.
+    const turn = passages[0]!.text.length - passages[0]!.text.slice(sentences(10).length + 1).length
+    expect(passages[0]!.turns).toEqual([[turn, 2]])
+    expect(passages.at(-1)!.turns).toEqual([])
   })
 
   it('puts a word together that a line had divided', () => {
@@ -123,7 +127,7 @@ describe('the tokens of a text', () => {
 describe('what is kept of a PDF', () => {
   it('is read back as it was written', () => {
     const text = {
-      passages: [{ text: 'Ein Satz.', from: 2, to: 3 }],
+      passages: [{ text: 'Ein Satz.', from: 2, to: 3, turns: [[4, 3] as [number, number]] }],
       survey: { total: 2, numbers: new Map([[1, [[17, 0.5, 0.9] as const]]]), wide: new Map() },
       labels: ['i', '1'],
     }

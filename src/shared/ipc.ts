@@ -9,7 +9,13 @@
  * Node and Electron APIs.
  */
 import { z } from 'zod'
-import { chosenCollectionsSchema, collectionChoicesSchema, passagesStatusSchema } from './passages'
+import {
+  askPassagesSchema,
+  chosenCollectionsSchema,
+  collectionChoicesSchema,
+  foundWorksSchema,
+  passagesStatusSchema,
+} from './passages'
 import {
   exportInfoSchema,
   headingNumberingSchema,
@@ -1316,6 +1322,8 @@ export const ipc = {
     ),
   },
   passages: {
+    /** The works of the library that fit a paragraph. */
+    find: defineInvoke('passages:find', askPassagesSchema, foundWorksSchema),
     /** How far the index of the passages in the PDFs from Zotero is. */
     status: defineInvoke('passages:status', empty, passagesStatusSchema),
     /** Has an index made, or deletes it. A setting of the app, off until the writer turns it on. */

@@ -36,6 +36,7 @@ import { createPandocExporter } from './services/pandocExporter'
 import { createImporter } from './services/importer'
 import { createEmbedder } from './services/embedder'
 import { createPassages } from './services/passageIndex'
+import { createPassageSearch, passageThread } from './services/passageSearch'
 import { isEngine, openEngine } from './engineWindow'
 import { createPdfPages } from './services/pdfPages'
 import { spawnCutter } from './services/pdfCutter'
@@ -495,8 +496,9 @@ void app.whenReady().then(async () => {
       }),
     log,
   })
+  const passagesDir = join(app.getPath('userData'), 'zotero', 'passages')
   const passages = createPassages({
-    dir: join(app.getPath('userData'), 'zotero', 'passages'),
+    dir: passagesDir,
     api: zoteroApi,
     library: () => ({ state: zotero.status().state, copy: zotero.copy() }),
     texts: pdfPages,
@@ -508,12 +510,21 @@ void app.whenReady().then(async () => {
     emit: (status) => sendEvent(contents(), events.passages.changed, status),
     log,
   })
+  const passageSearch = createPassageSearch({
+    dir: passagesDir,
+    embedder,
+    indexed: () => passages.indexed(),
+    copy: () => zotero.copy(),
+    corrections: (file) => zotero.corrections(file),
+    thread: passageThread(join(__dirname, 'passageSearchWorker.js')),
+  })
   await passages.choose(settings.passagesKept())
   if (settings.zoteroOn()) void zotero.switch(true)
   // Whoever comes back to the window may come from Zotero, with a new mark there.
   app.on('browser-window-focus', () => void zotero.look())
   app.on('will-quit', () => {
     passages.stop()
+    passageSearch.stop()
     zotero.stop()
     pdfPages.stop()
   })
@@ -531,13 +542,16 @@ void app.whenReady().then(async () => {
       templates,
       zotero,
       passages,
-      showZotero: async (mark, work) => {
+      passageSearch,
+      showZotero: async (mark, work, page) => {
         // Zotero's own addresses; the keys are eight capitals and digits (`shared/zotero.ts`).
         const url = mark
           ? `zotero://open-pdf/library/items/${mark.file}?annotation=${mark.key}`
-          : work
-            ? `zotero://select/library/items/${work}`
-            : 'zotero://select/library'
+          : page
+            ? `zotero://open-pdf/library/items/${page.file}?page=${page.count}`
+            : work
+              ? `zotero://select/library/items/${work}`
+              : 'zotero://select/library'
         if (shownInstead('open', url)) return true
         return shell.openExternal(url).then(
           () => true,

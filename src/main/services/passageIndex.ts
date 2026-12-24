@@ -5,7 +5,8 @@ import { gzip } from 'node:zlib'
 import { CUT, cutPassages } from '@core/passages/cut'
 import { collectionChoices, emptyFileList, readFileList, wantedFiles } from '@core/passages/files'
 import type { CollectionChoice, FileList } from '@core/passages/files'
-import { toBytes, writeIndexed } from '@core/passages/store'
+import { joinParts, toBytes, writeIndexed } from '@core/passages/store'
+import { packWords } from '@core/passages/words'
 import type { Embedder, PdfTexts, ZoteroApi } from '@core/ports'
 import type { ZoteroCopy } from '@core/zotero/copy'
 import type { ZoteroFile } from '@core/zotero/model'
@@ -59,6 +60,8 @@ export interface PassagesService {
   look(anew?: boolean): Promise<void>
   /** The writer wants it to go on: after a failure, and on the battery too, until all is read. */
   goOn(): void
+  /** The files that can be searched, with a sign that changes when one was read anew. */
+  indexed(): { file: ZoteroFile; sign: string }[]
   stop(): void
 }
 
@@ -240,14 +243,13 @@ export function createPassages(deps: PassagesDeps): PassagesService {
       const vectors = await deps.embedder.embed(passages.map((passage) => passage.text))
       if (over()) return true
       const { survey, labels } = text
-      const words = await promisify(gzip)(writeIndexed({ passages, survey, labels }))
-      // How long the words are, the words, and behind them the vectors.
-      const head = Buffer.alloc(4)
-      head.writeUInt32LE(words.length)
+      const texts = await promisify(gzip)(writeIndexed({ passages, survey, labels }))
       if (over()) return true
       await writeFileAtomic(
         fileOf(file.key),
-        Buffer.concat([head, words, Buffer.from(toBytes(vectors).buffer)]),
+        Buffer.from(
+          joinParts(texts, packWords(passages.map((passage) => passage.text)), toBytes(vectors)),
+        ),
       )
     }
     if (over()) return true
@@ -343,6 +345,11 @@ export function createPassages(deps: PassagesDeps): PassagesService {
       anyway = true
       void look(true)
     },
+    indexed: () =>
+      wanted().flatMap((file) => {
+        const entry = index.entries.get(file.key)
+        return entry?.passages ? [{ file, sign: `${entry.size}-${entry.changed}` }] : []
+      }),
     async choose(next) {
       if (JSON.stringify(next) === JSON.stringify(choice)) return
       choice = { ...next, collections: [...next.collections] }

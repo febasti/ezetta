@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest'
+import { parseTypst } from '../typst/parser'
+import { pagesOfHalves } from '../zotero/pages'
+import { askedParagraph } from './query'
+import { chanceOf, fileVectors, nearestSentences, rankWorks } from './rank'
+import { sentencesOf } from './sentences'
+import { DIMENSIONS, joinParts, splitParts, toBytes } from './store'
+import { packWords, rareWords, readWords, stems } from './words'
+import { isMarked, sameWorks } from './works'
+
+const ask = (doc: string, at: string | number) =>
+  askedParagraph(parseTypst(doc), doc, typeof at === 'number' ? at : doc.indexOf(at))
+
+const long = (word: string): string => `${`${word} geht durch die alte Stadt am Fluss. `.repeat(5)}`
+
+describe('the paragraph that is asked for', () => {
+  it('is the one at the caret, as it reads, without citations and notes', () => {
+    const doc = `= Wege\n\nVorher.\n\n${long('Sie')}Das _Tempo_ der Stadt @kant[S. 7].#footnote[Dazu @arendt.] Und mehr.\n\nNachher.\n`
+    const asked = ask(doc, '_Tempo_')!
+    expect(asked.text).toMatch(/Das Tempo der Stadt\. Und mehr\.$/)
+    expect(asked.words).toBe(asked.text)
+    expect(doc.slice(asked.from, asked.to)).toMatch(/^Sie geht[^]*Und mehr\.$/)
+    // Also those cited in its notes need not be found.
+    expect(asked.cited.sort()).toEqual(['arendt', 'kant'])
+    // In the note is in the paragraph.
+    expect(ask(doc, 'Dazu')!.from).toBe(asked.from)
+  })
+
+  it('has the heading and its neighbours with it when it is short', () => {
+    const doc = `= Früher\n\nGanz woanders.\n\n= Wege\n\nEins vor ihm.\n\nDie Aura.\n\n${long('Hinter')}\n\n= Später\n\nAuch woanders.\n`
+    const asked = ask(doc, 'Die Aura')!
+    expect(asked.text).toBe('Die Aura.')
+    expect(asked.words).toMatch(/^Wege\. Eins vor ihm\. Die Aura\. Hinter geht/)
+    expect(asked.words).not.toContain('woanders')
+  })
+
+  it('is the nearest one from a heading, an empty line or the end', () => {
+    const doc = `= Wege\n\nErster.\n\n\nZweiter.\n\n`
+    expect(ask(doc, 0)!.text).toBe('Erster.')
+    expect(ask(doc, doc.indexOf('Zweiter') - 1)!.text).toBe('Zweiter.')
+    expect(ask(doc, doc.length)!.text).toBe('Zweiter.')
+    expect(ask('', 0)).toBeNull()
+    expect(ask('= Nur ein Titel\n', 0)).toBeNull()
+  })
+
+  it('stays whole when it is very long, and ends at a list', () => {
+    const doc = `${long('Lang').repeat(12)}\n- Ein Punkt der Liste\n`
+    expect(ask(doc, 5)!.to).toBeGreaterThan(2000)
+    expect(ask(doc, 5)!.text).not.toContain('Punkt')
+    expect(ask(doc, 'Punkt')!.text).toBe('Ein Punkt der Liste')
+  })
+})
+
+describe('sentences', () => {
+  const split = (text: string) => sentencesOf(text).map(({ from, to }) => text.slice(from, to))
+
+  it('end where a sentence does, and not at an abbreviation', () => {
+    expect(
+      split('Vgl. Assmann, S. 12. „So ist es.“ Das schrieb J. Urry (1990, pp. 3)! Und dann? ja.'),
+    ).toEqual([
+      'Vgl. Assmann, S. 12.',
+      '„So ist es.“',
+      'Das schrieb J. Urry (1990, pp. 3)!',
+      'Und dann? ja.',
+    ])
+    expect(split('  ')).toEqual([])
+  })
+})
+
+describe('rare words', () => {
+  it('are found without their endings, and read back as they were kept', () => {
+    expect(stems('Die Pilgerungen und der Pilgern')).toEqual(['pilger', 'pilg'])
+    const words = readWords(packWords(['Varallo Varallo Berg', 'Berg', '']))!
+    expect([...words.lengths]).toEqual([3, 1, 0])
+    expect(readWords(new Uint8Array(3))).toBeNull()
+    expect(readWords(packWords(['Varallo']).slice(1))).toBeNull()
+  })
+
+  it('count for the passage that shares them, and a common one for none', () => {
+    const texts = Array.from({ length: 300 }, (_, i) =>
+      i === 7 ? 'Kapellen am Berg von Varallo' : 'Kapellen am Berg',
+    )
+    const files = [texts.slice(0, 100), texts.slice(100)].map((own) => readWords(packWords(own))!)
+    const scores = rareWords(files, 'Die Kapellen in Varallo')
+    expect(scores[0]![7]).toBe(1)
+    expect(scores[0]![6]).toBe(0)
+    expect(scores[1]!.every((score) => score === 0)).toBe(true)
+    expect(rareWords(files, 'nichts davon')[0]!.every((score) => score === 0)).toBe(true)
+  })
+})
+
+describe('ranking', () => {
+  /** Vectors that point the way of single numbers. */
+  const vector = (...parts: [at: number, value: number][]): Float32Array => {
+    const out = new Float32Array(DIMENSIONS)
+    for (const [at, value] of parts) out[at] = value
+    const length = Math.hypot(...out)
+    return out.map((n) => n / length)
+  }
+  const file = (...vectors: Float32Array[]) =>
+    fileVectors(
+      toBytes(Float32Array.from(vectors.flatMap((one) => [...one]))),
+      readWords(packWords(vectors.map(() => 'Wort')))!,
+    )
+
+  it('puts the work first whose passages are nearest, and shows these', () => {
+    const files = [
+      file(vector([1, 1]), vector([0, 1], [1, 1]), vector([2, 1]), vector([0, 1])),
+      file(vector([3, 1]), vector([0, 1], [3, 2])),
+    ]
+    const works = new Map([
+      ['eins', [0]],
+      ['zwei', [1]],
+    ])
+    const query = { paragraph: vector([0, 1]), sentences: new Float32Array(), words: '' }
+    const ranked = rankWorks(files, works, new Map(), query, 8)
+    expect(ranked.map(({ work }) => work)).toEqual(['eins', 'zwei'])
+    expect(ranked[0]!.places.map(({ passage }) => passage).slice(0, 2)).toEqual([3, 1])
+    expect(rankWorks(files, works, new Map(), query, 1)).toHaveLength(1)
+    // A sentence of the paragraph can be what is near.
+    const other = { ...query, sentences: vector([3, 1]) }
+    expect(rankWorks(files, works, new Map(), other, 8)[0]!.places[0]).toEqual({
+      file: 1,
+      passage: 1,
+    })
+  })
+
+  it('takes off what a work is near to by chance', () => {
+    const general = file(...Array.from({ length: 3 }, () => vector([0, 1], [1, 1], [2, 1], [3, 1])))
+    const own = [1, 2, 3].map((at) => file(...Array.from({ length: 3 }, () => vector([at, 1]))))
+    const special = file(...Array.from({ length: 3 }, () => vector([0, 1], [9, 1.8])))
+    const files = [general, special, ...own]
+    const works = new Map(files.map((_, i) => [String(i), [i]]))
+    const query = { paragraph: vector([0, 1]), sentences: new Float32Array(), words: '' }
+    expect(rankWorks(files, works, new Map(), query, 1)[0]!.work).toBe('0')
+    expect(rankWorks(files, works, chanceOf(files, works), query, 1)[0]!.work).toBe('1')
+  })
+
+  it('shows the nearest sentence, with those beside it that say it too', () => {
+    const sentences = [
+      'of the end.',
+      'One two three four five six seven.',
+      'Two and more words that say the same.',
+      'Nothing near in this one at all.',
+    ]
+    expect(nearestSentences(sentences, [0.8, 0.7, 0.75, 0.3])).toEqual([0, 2])
+    expect(nearestSentences(sentences, [0.2, 0.75, 0.4, 0.3])).toEqual([1, 1])
+    expect(nearestSentences(['One.'], [0.1])).toEqual([0, 0])
+    const wide = Array.from({ length: 3 }, () => 'word '.repeat(40).trim())
+    expect(nearestSentences(wide, [0.5, 0.5, 0.5])).toEqual([1, 1])
+  })
+})
+
+describe('works', () => {
+  it('that are in the library twice are one, unless the title says too little', () => {
+    const names = sameWorks([
+      { key: 'A', title: 'The Tourist Gaze' },
+      { key: 'B', title: 'The tourist gaze.' },
+      { key: 'C', title: 'Ritual' },
+      { key: 'D', title: 'Ritual' },
+    ])
+    expect(names.get('A')).toBe(names.get('B'))
+    expect(names.get('C')).not.toBe(names.get('D'))
+  })
+
+  it('know a mark by six words of it in a row', () => {
+    const text = 'Wer reist, sucht das Heilige an einem Ort, den er nicht kennt.'
+    expect(isMarked(text, ['und sucht das Heilige an einem Ort hier'])).toBe(true)
+    expect(isMarked(text, ['sucht das Heilige und einem Ort'])).toBe(false)
+    expect(isMarked(text, ['Heilige an einem'])).toBe(true)
+    expect(isMarked(text, ['Heilige'])).toBe(false)
+  })
+})
+
+describe('the file of a PDF', () => {
+  it('is put together and taken apart again', () => {
+    const vectors = new Int8Array(DIMENSIONS).fill(-3)
+    const file = joinParts(Uint8Array.of(1, 2, 3), Uint8Array.of(4, 5), vectors)
+    expect(splitParts(file)).toEqual({
+      texts: Uint8Array.of(1, 2, 3),
+      words: Uint8Array.of(4, 5),
+      vectors,
+    })
+    expect(splitParts(file.slice(0, 100))).toBeNull()
+    expect(splitParts(new Uint8Array(2))).toBeNull()
+  })
+})
+
+describe('the printed page of a passage', () => {
+  it('is what the PDF names it, or what follows from the numbers and the work, or not known', () => {
+    const survey = { total: 22, numbers: new Map(), wide: new Map() }
+    const labels = Array.from({ length: 22 }, (_, i) => (i < 2 ? ['i', 'ii'][i]! : `${i + 99}`))
+    const asked = (labels: string[] | null, range: { from: number; to: number } | null) =>
+      pagesOfHalves([2, 8], labels, { survey, range })
+    expect(asked(labels, null).get(2)).toMatchObject({ page: 'ii' })
+    expect(asked(labels, null).get(8)).toMatchObject({ page: '103' })
+    expect(asked(null, { from: 185, to: 206 }).get(8)).toMatchObject({ page: '189' })
+    expect(asked(null, null).get(8)).toEqual({ state: 'unknown', count: 5 })
+  })
+})

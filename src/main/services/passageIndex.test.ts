@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DIMENSIONS, readIndexed } from '@core/passages/store'
+import { DIMENSIONS, readIndexed, splitParts } from '@core/passages/store'
+import { readWords } from '@core/passages/words'
 import type { Embedder, PdfTexts } from '@core/ports'
 import { fakeZotero } from '@core/testing/fakeZotero'
 import type { FakeZotero } from '@core/testing/fakeZotero'
@@ -93,10 +94,12 @@ describe('the index of passages', () => {
     expect(passages.status().passages).toBe(embedded)
 
     const bytes = await readFile(join(dir, 'index', 'FILE0001.passages'))
-    const end = 4 + bytes.readUInt32LE(0)
-    const text = readIndexed(gunzipSync(bytes.subarray(4, end)).toString())!
+    const parts = splitParts(bytes)!
+    const text = readIndexed(gunzipSync(parts.texts).toString())!
     expect(text.passages.length * 2).toBe(embedded)
-    expect(bytes.length - end).toBe(text.passages.length * DIMENSIONS)
+    expect(parts.vectors).toHaveLength(text.passages.length * DIMENSIONS)
+    expect(readWords(parts.words)!.lengths).toHaveLength(text.passages.length)
+    expect(passages.indexed().map(({ file }) => file.key)).toEqual(['FILE0001', 'FILE0002'])
   })
 
   it('goes on where it was, also after a new start, and reads only what is new', async () => {

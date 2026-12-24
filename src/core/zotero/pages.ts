@@ -98,6 +98,8 @@ export interface PageQuestion {
   range: PageRange | null
   /** What the writer said of this file. A second one takes over where the numbers shift. */
   corrections?: readonly PageCorrection[]
+  /** Whether a mark is on the right half of a wide page, where its place on the page is not known. */
+  onRight?: (mark: ZoteroMark) => boolean
 }
 
 /** Whether a place of the PDF is on the right half of its page. */
@@ -116,6 +118,7 @@ export function pagesOfMarks({
   survey,
   range,
   corrections = [],
+  onRight = (mark) => isOnRight(mark, survey),
 }: PageQuestion): Map<string, MarkPage> {
   const inRange = (page: number): boolean =>
     range === null || (page >= range.from && page <= range.to)
@@ -261,8 +264,45 @@ export function pagesOfMarks({
   }
   return new Map(
     marks.map((mark) => {
-      const half = 2 * (mark.page ?? 0) + (isOnRight(mark, survey) ? 1 : 0)
+      const half = 2 * (mark.page ?? 0) + (onRight(mark) ? 1 : 0)
       return [mark.key, withEnd(mark, pageOf(mark, half), half)]
     }),
   )
+}
+
+/**
+ * The printed pages of half pages of a file (2n: page n of the PDF, or the left one of an open book
+ * scanned as one; 2n + 1: its right one), by the same rules as for marks. `labels`: the names the
+ * PDF itself has for its pages.
+ */
+export function pagesOfHalves(
+  halves: readonly number[],
+  labels: readonly string[] | null,
+  question: Pick<PageQuestion, 'survey' | 'range' | 'corrections'>,
+): Map<number, MarkPage> {
+  const marks = halves.map((half): ZoteroMark => {
+    const page = half >> 1
+    return {
+      key: String(half),
+      version: 0,
+      file: '',
+      kind: 'highlight',
+      text: '',
+      comment: '',
+      color: '',
+      label: labels?.[page] ?? String(page + 1),
+      page,
+      runsOn: false,
+      ends: null,
+      rect: null,
+      strokes: null,
+      sort: '',
+    }
+  })
+  const pages = pagesOfMarks({
+    ...question,
+    marks,
+    onRight: ({ key }) => (Number(key) & 1) === 1,
+  })
+  return new Map(halves.map((half) => [half, pages.get(String(half))!]))
 }

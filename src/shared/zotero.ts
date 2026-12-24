@@ -116,9 +116,17 @@ export const zoteroFoundSchema = z.array(
 )
 
 const key = z.string().regex(/^[A-Z0-9]{8}$/)
-/** What Zotero shall show: a mark in its file, a work, or nothing but itself. */
+/** What Zotero shall show: a mark in its file, a page of a file, a work, or nothing but itself. */
 export const zoteroShowSchema = z
-  .object({ mark: z.object({ file: key, key }).strict().nullable(), work: key.optional() })
+  .object({
+    mark: z.object({ file: key, key }).strict().nullable(),
+    work: key.optional(),
+    /** The page of the PDF, counted from 1. */
+    page: z
+      .object({ file: key, count: z.number().int().min(1).max(99_999) })
+      .strict()
+      .optional(),
+  })
   .strict()
 
 export const zoteroPictureRequestSchema = z.object({ key }).strict()

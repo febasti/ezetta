@@ -62,3 +62,49 @@ export const chosenCollectionsSchema = z
     collections: z.array(z.string().regex(/^(?:[A-Z0-9]{8}|none)$/)).max(5000),
   })
   .strict()
+
+/** A paragraph that is asked for: what is searched for, and the keys of the works cited in it. */
+export const askPassagesSchema = z
+  .object({ words: z.string().max(100_000), cited: z.array(z.string()) })
+  .strict()
+
+/** The works of the library that fit a paragraph, the best first, each with its nearest places. */
+export const foundWorksSchema = z
+  .object({
+    /** How many works were looked through; 0 when there is nothing to look through yet. */
+    searched: z.number(),
+    works: z.array(
+      z
+        .object({
+          /** Zotero's key for it. */
+          item: z.string(),
+          /** Its citation key; null when the project's literature does not have it. */
+          key: z.string().nullable(),
+          title: z.string(),
+          names: z.array(z.string()),
+          year: z.string().nullable(),
+          /** How much of it is marked in Zotero. */
+          marks: z.number(),
+          places: z.array(
+            z
+              .object({
+                file: z.string(),
+                /** The page of the PDF, counted from 1. */
+                count: z.number(),
+                /** What is printed there; null when that is not sure, and so no page to cite. */
+                page: z.string().nullable(),
+                text: z.string(),
+                /** The sentences in it that are nearest to the paragraph. */
+                from: z.number(),
+                to: z.number(),
+                /** Marked by the writer in Zotero: these sentences, or others beside them. */
+                marked: z.enum(['here', 'beside']).nullable(),
+              })
+              .strict(),
+          ),
+        })
+        .strict(),
+    ),
+  })
+  .strict()
+export type FoundWorks = z.infer<typeof foundWorksSchema>

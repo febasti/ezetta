@@ -42,6 +42,8 @@ export interface ZoteroService {
   switch(on: boolean): Promise<void>
   /** Asks Zotero now, and not only when it is time again. */
   look(): Promise<void>
+  /** What the writer said of the printed pages of a file. */
+  corrections(file: string): readonly PageCorrection[]
   library(entries: readonly BibEntry[]): MarkedLibrary
   /** Which marks are used in each of these sheets, and where. */
   used(
@@ -292,6 +294,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       )
       await pictures.clear()
     },
+    corrections: (file) => corrections.get(file) ?? [],
     library: (entries) => libraryFor(entries).library,
     async used(entries, sheets) {
       const { finder } = libraryFor(entries)

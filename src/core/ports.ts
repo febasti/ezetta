@@ -98,9 +98,10 @@ export interface PdfTexts {
 export interface Embedder {
   /**
    * A vector for each text, one behind the other, each of the same length and `DIMENSIONS` numbers
-   * (`passages/store.ts`). Rejects when the model cannot be run, or was stopped.
+   * (`passages/store.ts`). Rejects when the model cannot be run, or was stopped. `ahead`: before
+   * what waits already, for a question the writer waits for while a library is being read.
    */
-  embed(texts: readonly string[]): Promise<Float32Array>
+  embed(texts: readonly string[], options?: { ahead?: boolean }): Promise<Float32Array>
   /** Ends what is running and gives its memory back. The next question starts it anew. */
   stop(): void
 }

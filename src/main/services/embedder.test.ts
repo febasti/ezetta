@@ -31,6 +31,18 @@ function work(desk: EngineDesk): void {
 const texts = (count: number) => Array.from({ length: count }, (_, i) => 'x'.repeat(i + 1))
 
 describe('the page that runs the model', () => {
+  it('answers a question before what waits already', async () => {
+    const page = pages()
+    const embedder = createEmbedder({ open: page.open, log: () => {} })
+    const order: string[] = []
+    await Promise.all([
+      embedder.embed(texts(4 * AT_ONCE)).then(() => order.push('a book')),
+      embedder.embed(['a'], { ahead: true }).then(() => order.push('a question')),
+      embedder.embed(['b'], { ahead: true }).then(() => order.push('another')),
+    ])
+    expect(order).toEqual(['a question', 'another', 'a book'])
+  })
+
   it('is given the texts in pieces, and their vectors come back in order', async () => {
     const page = pages()
     const embedder = createEmbedder({ open: page.open, log: () => {} })

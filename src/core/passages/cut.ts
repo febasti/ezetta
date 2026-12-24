@@ -19,10 +19,12 @@ export interface Passage {
   /** Where its first and its last word stand, in half pages. */
   from: number
   to: number
+  /** Where in the text another half page begins, and which: nothing where it stands on one. */
+  turns: [at: number, half: number][]
 }
 
 /** Counts up when passages are cut in another way: an index from before is made anew. */
-export const CUT = 1
+export const CUT = 2
 
 const WORDS = 200
 /** A passage ends with a sentence, when one ends within so many words before its full length. */
@@ -90,8 +92,15 @@ export function cutPassages(pages: readonly PageText[]): Passage[] | null {
         }
     const part = words.slice(start, end)
     const own = part.map(({ word }) => word)
-    if (part.length >= FEWEST && !isList(own))
-      passages.push({ text: own.join(' '), from: part[0]!.half, to: part.at(-1)!.half })
+    if (part.length >= FEWEST && !isList(own)) {
+      const turns: Passage['turns'] = []
+      let at = 0
+      for (const [i, { word, half }] of part.entries()) {
+        if (i > 0 && half !== part[i - 1]!.half) turns.push([at, half])
+        at += word.length + 1
+      }
+      passages.push({ text: own.join(' '), from: part[0]!.half, to: part.at(-1)!.half, turns })
+    }
     start = end
   }
   return passages

@@ -40,6 +40,7 @@ const IDLE_MS = 15_000
 interface Piece {
   id: number
   texts: readonly string[]
+  ahead: boolean
   resolve: (vectors: Float32Array) => void
   reject: (cause: unknown) => void
 }
@@ -157,13 +158,21 @@ export function createEmbedder({
   }
 
   return {
-    async embed(texts) {
+    async embed(texts, { ahead = false } = {}) {
       const pieces: Promise<Float32Array>[] = []
       for (let from = 0; from < texts.length; from += AT_ONCE)
         pieces.push(
           new Promise((resolve, reject) => {
             ids += 1
-            waiting.push({ id: ids, texts: texts.slice(from, from + AT_ONCE), resolve, reject })
+            const piece = {
+              id: ids,
+              texts: texts.slice(from, from + AT_ONCE),
+              ahead,
+              resolve,
+              reject,
+            }
+            const behind = ahead ? waiting.findIndex((one) => !one.ahead) : -1
+            waiting.splice(behind < 0 ? waiting.length : behind, 0, piece)
           }),
         )
       next()

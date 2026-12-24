@@ -18,6 +18,7 @@ import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
 import { pictureName } from '@core/zotero/picture'
 import type { PassagesService } from '../services/passageIndex'
+import type { PassageSearch } from '../services/passageSearch'
 import type { ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
@@ -31,9 +32,14 @@ export interface HandlerDeps {
   templates: ReturnType<typeof createTemplateStore>
   zotero: ZoteroService
   passages: PassagesService
+  passageSearch: PassageSearch
   /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
   /** Brings Zotero to the front: with a mark in its file, or a work chosen, or as it is. */
-  showZotero: (mark: { file: string; key: string } | null, work?: string) => Promise<boolean>
+  showZotero: (
+    mark: { file: string; key: string } | null,
+    work?: string,
+    page?: { file: string; count: number },
+  ) => Promise<boolean>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
   flushStarted: (pending: UnsavedQuestion | null) => void
@@ -77,6 +83,7 @@ export function createHandlers({
   templates,
   zotero,
   passages,
+  passageSearch,
   showZotero,
   synonyms,
   flushStarted,
@@ -119,6 +126,7 @@ export function createHandlers({
 
   return {
     passages: {
+      find: (asked) => passageSearch.find(asked, host.session().library().entries),
       status: () => passages.status(),
       setOn: ({ on }) => choosePassages({ on, paused: false }),
       collections: () => passages.collections(),
@@ -147,7 +155,7 @@ export function createHandlers({
         const sheets = unwrap(await host.session().readSheets(paths))
         return zotero.used(host.session().library().entries, sheets)
       },
-      show: async ({ mark, work }) => ({ shown: await showZotero(mark, work) }),
+      show: async ({ mark, work, page }) => ({ shown: await showZotero(mark, work, page) }),
       setPage: async ({ file, page, mark }) => {
         await zotero.setPage(file, page, mark)
         return {}
