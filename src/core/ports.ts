@@ -2,6 +2,7 @@
  * Ports: what `core` needs from the outside world. The main process implements them; tests use
  * in-memory fakes. Add a port here when the first piece of core logic needs it, not before.
  */
+import type { MarkPlace, Passage } from './zotero/around'
 import type { Rect } from './zotero/model'
 import type { PageSurvey } from './zotero/numbers'
 import type { PictureArea } from './zotero/picture'
@@ -82,4 +83,10 @@ export interface PdfPages {
     survey: PageSurvey
     areas: ReadonlyMap<string, PictureArea>
   } | null>
+}
+
+/** Reads what stands around marks in a PDF. */
+export interface PdfPassages {
+  /** The passages with these marks in them; null when the file cannot be read. */
+  around(absPath: string, marks: readonly MarkPlace[]): Promise<Passage[] | null>
 }

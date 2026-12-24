@@ -30,7 +30,7 @@ export interface Box {
   height: number
 }
 
-const onPage = ({ matrix: [a, b, c, d, e, f] }: PageFrame, x: number, y: number) =>
+export const onPage = ({ matrix: [a, b, c, d, e, f] }: PageFrame, x: number, y: number) =>
   [a * x + c * y + e, b * x + d * y + f] as const
 
 /** Where a rectangle of the PDF is on the page as it is looked at; null when it lies beside it. */
