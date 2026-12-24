@@ -1,8 +1,9 @@
 import { isSameOrBelow, rebase, dirname, basename } from '@core/project/paths'
-import { MATERIAL, slotOf, TITELEI } from '@core/project/paths'
+import { EXCERPTS, isExcerpt, MATERIAL, slotOf, TITELEI } from '@core/project/paths'
 import type { TiteleiSlot } from '@core/project/paths'
 import { findNode, flattenSheets, outsideGroups, structureSheets } from '@core/project/tree'
 import { offsetsAfter } from '@core/typst/footnotes'
+import { chipText } from '@core/bib/cite'
 import type { WorkList } from '@core/bib/lists'
 import type { QuoteStyle } from '@core/typst/quoteStyle'
 import { fromTuple } from '@core/typst/targets'
@@ -20,7 +21,7 @@ import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { flushSettings } from '../../lib/settings'
 import type { DropSlot } from '../../lib/dropSlot'
-import { confirmDialog, promptDialog } from '../../lib/ui.svelte'
+import { confirmDialog, notify, promptDialog } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import type { OpenOptions } from '../editor/editorSession.svelte'
@@ -30,6 +31,34 @@ import { split } from '../editor/split.svelte'
 const SETTINGS_AT_CLOSE_MS = 1000
 /** How long after the writer moved on the place in the project is told to the main process. */
 const PLACE_AFTER_MS = 1000
+
+/** The rest of a sheet's node for an excerpt, which is no part of the text and counts for nothing. */
+const NO_PART_OF_THE_TEXT = {
+  kind: 'sheet',
+  export: false,
+  inExport: false,
+  status: 'draft',
+  goal: null,
+  footnoteWords: 0,
+  chars: 0,
+  footnoteChars: 0,
+  spaces: 0,
+  footnotes: 0,
+  footnotesAfterChapter: null,
+  figures: 0,
+  tables: 0,
+  citations: [],
+  missingCitations: [],
+  citationChecks: [],
+  targets: [],
+  annotations: [],
+} satisfies Partial<SheetNodeDto>
+
+/** An excerpt in the list of them: a sheet by the name of its work. */
+export interface ExcerptNode extends SheetNodeDto {
+  work: string | null
+  passages: number
+}
 
 const asGroup = (node: TreeNodeDto | null): GroupNodeDto | null =>
   node?.kind === 'group' ? node : null
@@ -98,6 +127,32 @@ class ProjectStore {
   )
 
   /**
+   * The excerpts, by the names of their works ("Simmel 1903"), each with the title of its work as
+   * its text. One whose work is not in the bibliography any more goes by its citation key.
+   */
+  excerpts = $derived.by((): ExcerptNode[] => {
+    void bibliography.version
+    const { excerpts = [], language = 'de' } = this.snapshot ?? {}
+    return excerpts
+      .map(({ path, work, passages, words }) => {
+        const entry = work === null ? undefined : bibliography.lookup(work)
+        const name = basename(path).replace(/\.typ$/i, '')
+        const title = entry ? chipText(entry, { language }) : (work ?? name)
+        const preview: SheetNodeDto['preview'] = [[1, title]]
+        if (entry?.title) preview.push([0, entry.title])
+        return { ...NO_PART_OF_THE_TEXT, path, name, work, passages, words, title, preview }
+      })
+      .sort((a, b) => a.title.localeCompare(b.title, language) || (a.path < b.path ? -1 : 1))
+  })
+  /** The excerpt that was open last: the list of them opens on it. */
+  private lastExcerpt: string | null = null
+
+  /** The excerpt of a work, if it has one. */
+  excerptOf(work: string): ExcerptNode | null {
+    return this.excerpts.find((one) => one.work === work) ?? null
+  }
+
+  /**
    * What the sheets column lists: the group's own sheets and those of all groups below it, except
    * the folders that are excluded from the export, which stand outside (a chosen one lists all of its own).
    */
@@ -158,11 +213,12 @@ class ProjectStore {
     return this.snapshot?.titelei ?? null
   }
 
-  /** The sheet of a slot of the Titelei by its tree path (`:titelei/abstract.typ`), else the node of the tree. */
+  /** The sheet of a slot of the Titelei by its tree path (`:titelei/abstract.typ`), an excerpt by its own, else the node of the tree. */
   node(path: string): TreeNodeDto | null {
     if (!this.snapshot) return null
     const slot = slotOf(path)
     if (slot !== null) return this.snapshot.titelei.slots[slot]
+    if (isExcerpt(path)) return this.excerpts.find((one) => one.path === path) ?? null
     return findNode(this.snapshot.tree, path)
   }
 
@@ -272,14 +328,16 @@ class ProjectStore {
       const answer = await window.api.project.place({}).catch(() => null)
       const place = answer?.ok ? answer.value.place : null
       if (!place || !this.snapshot) return
-      const group =
-        place.group === TITELEI || asGroup(this.node(place.group)) !== null ? place.group : ''
+      const group = this.isListed(place.group) ? place.group : ''
       if (place.sheet !== null && this.node(place.sheet)?.kind === 'sheet') {
         this.selectedGroup = group
         await this.openSheet(place.sheet, place.caret ?? undefined, { shown: true })
       } else if (group === TITELEI) {
         this.selectedGroup = TITELEI
         await this.showTitelei()
+      } else if (group === EXCERPTS) {
+        this.selectedGroup = EXCERPTS
+        await this.showExcerpts()
       } else if (group !== '') {
         this.selectedGroup = group
         await this.enterFlow('group')
@@ -306,13 +364,18 @@ class ProjectStore {
     this.snapshot = { ...this.snapshot, tree: patch(this.snapshot.tree) as GroupNodeDto }
   }
 
+  /** Whether the groups' column has this row: a group, the Titelei, or the excerpts while there are any. */
+  private isListed(group: string): boolean {
+    if (group === EXCERPTS) return this.excerpts.length > 0
+    return group === TITELEI || asGroup(this.node(group)) !== null
+  }
+
   /** Takes a newer snapshot. A snapshot with a lower revision than the current one is stale. */
   apply(snapshot: SnapshotDto, replace = false): void {
     if (!replace && this.snapshot && snapshot.revision < this.snapshot.revision) return
     this.snapshot = snapshot
     void bibliography.sync(snapshot.bibliographyStamp)
-    if (this.selectedGroup !== TITELEI && !asGroup(this.node(this.selectedGroup)))
-      this.selectedGroup = ''
+    if (!this.isListed(this.selectedGroup)) this.selectedGroup = ''
     this.selection = this.selection.filter((p) => this.node(p) !== null)
     if (this.renaming !== null && this.node(this.renaming) === null) this.renaming = null
   }
@@ -423,7 +486,13 @@ class ProjectStore {
     this.selectedGroup = path
     this.selection = []
     this.anchor = null
-    void (path === TITELEI ? this.showTitelei() : this.enterFlow('group')).then((moved) => {
+    const shown =
+      path === TITELEI
+        ? this.showTitelei()
+        : path === EXCERPTS
+          ? this.showExcerpts()
+          : this.enterFlow('group')
+    void shown.then((moved) => {
       // The writer went back to text that could not be saved: the columns show its place again.
       if (moved || this.selectedGroup !== path) return
       this.selectedGroup = before.group
@@ -438,6 +507,33 @@ class ProjectStore {
     this.selection = []
     this.mode = 'titelei'
     return true
+  }
+
+  /**
+   * Shows an excerpt: the one that was open last, or the first. They are read one at a time, never
+   * as one text.
+   */
+  private async showExcerpts(): Promise<boolean> {
+    const path = (this.lastExcerpt && this.node(this.lastExcerpt)?.path) ?? this.excerpts[0]?.path
+    return path === undefined ? true : this.openSheet(path)
+  }
+
+  /**
+   * Makes the excerpt of a work from its marks in Zotero, or opens the one it has. Zotero has to
+   * be open for a new one, and reading the PDFs takes a moment.
+   */
+  async openExcerpt(work: string): Promise<void> {
+    const there = this.excerptOf(work)
+    if (there) {
+      await this.openSheet(there.path)
+      return
+    }
+    const made = await call(window.api.project.createExcerpt({ work }))
+    if (!made) return
+    this.apply(made.snapshot)
+    if (made.pictures > 0)
+      notify('info', i18n.t('excerpt.withoutPictures', { count: made.pictures }), 8000)
+    await this.openSheet(made.path)
   }
 
   /** Shows the continuous view. Unsaved text is written first and the editor is released, so the
@@ -509,10 +605,15 @@ class ProjectStore {
       this.selectedGroup = TITELEI
       return
     }
+    if (isExcerpt(path)) {
+      this.selectedGroup = EXCERPTS
+      this.lastExcerpt = path
+      return
+    }
     const tree = this.snapshot?.tree
     if (!tree) return
     const lists = (group: string): boolean => {
-      const node = group === TITELEI ? null : asGroup(findNode(tree, group))
+      const node = asGroup(findNode(tree, group))
       return node !== null && structureSheets(node).some((row) => row.node.path === path)
     }
     if (lists(this.selectedGroup)) return
@@ -585,20 +686,25 @@ class ProjectStore {
 
   /**
    * The sheet of the list the writer is at, for what is made next to it: the one in the editor, or
-   * the one chosen last. None in the Titelei (its sheets are fixed) and none that the list does
-   * not show.
+   * the one chosen last. None in the Titelei (its sheets are fixed) or among the excerpts, and none
+   * that the list does not show.
    */
   private sheetAt(): string | null {
-    if (this.selectedGroup === TITELEI) return null
+    if (this.isApart) return null
     const listed = this.flatRows.flatMap((r) => (r.node.kind === 'sheet' ? [r.node.path] : []))
     const open = this.mode === 'editor' ? editor.path : null
     if (open !== null && listed.includes(open)) return open
     return this.selection.findLast((path) => listed.includes(path)) ?? null
   }
 
-  /** Where a new sheet or group goes: the selected group; in the Titelei, the top of the document. */
+  /** The list shows what is no part of the document's tree: the Titelei, or the excerpts. */
+  private get isApart(): boolean {
+    return this.selectedGroup === TITELEI || this.selectedGroup === EXCERPTS
+  }
+
+  /** Where a new sheet or group goes: the selected group; beside the document, its top. */
   private groupForNew(): string {
-    return this.selectedGroup === TITELEI ? '' : this.selectedGroup
+    return this.isApart ? '' : this.selectedGroup
   }
 
   /** Makes the sheet of a slot of the Titelei and opens it, ready to type in. */
@@ -685,7 +791,7 @@ class ProjectStore {
         ? i18n.t('confirm.deleteMany', { count: nodes.length })
         : first.kind === 'group'
           ? i18n.t('confirm.deleteGroup', { count: first.sheetCount })
-          : i18n.t('confirm.deleteSheet')
+          : i18n.t(isExcerpt(first.path) ? 'confirm.deleteExcerpt' : 'confirm.deleteSheet')
     const confirmed = await confirmDialog({
       title:
         nodes.length > 1

@@ -21,6 +21,14 @@ export const TITELEI_DIR = 'titelei'
 export const TITELEI = ':titelei'
 export const TITELEI_SLOTS = ['abstract', 'dedication', 'preface', 'acknowledgements'] as const
 export type TiteleiSlot = (typeof TITELEI_SLOTS)[number]
+/** The folder next to `content/` that holds the excerpts, one for each work (`core/excerpts`). */
+export const EXCERPTS_DIR = 'excerpts'
+/**
+ * The tree path prefix of the excerpts, as `TITELEI` is the Titelei's: `:excerpts/simmel1903.typ`.
+ * An excerpt is a sheet of its own kind. It is not in the tree, so it is in no export, count,
+ * outline or list of cited works, and there is no way to move one into the document.
+ */
+export const EXCERPTS = ':excerpts'
 export const MANIFEST_FILE = 'project.toml'
 export const SHEET_EXT = '.typ'
 
@@ -50,6 +58,8 @@ export const isMaterial = (path: string): boolean =>
 
 export const isTitelei = (path: string): boolean => path.startsWith(`${TITELEI}/`)
 
+export const isExcerpt = (path: string): boolean => path.startsWith(`${EXCERPTS}/`)
+
 /** The tree path of a slot's sheet: `:titelei/abstract.typ`. */
 export const slotPath = (slot: TiteleiSlot): string => `${TITELEI}/${slot}${SHEET_EXT}`
 
@@ -61,6 +71,7 @@ export function slotOf(path: string): TiteleiSlot | null {
 /** The file or folder of the project (from its root) that a path of the tree is. */
 export function projectFile(path: string): string {
   if (isTitelei(path)) return join(TITELEI_DIR, path.slice(TITELEI.length + 1))
+  if (isExcerpt(path)) return join(EXCERPTS_DIR, path.slice(EXCERPTS.length + 1))
   return isMaterial(path)
     ? join(MATERIAL_DIR, path.slice(MATERIAL.length + 1))
     : join(CONTENT_DIR, path)
@@ -70,6 +81,8 @@ export function projectFile(path: string): string {
 export function treePathOf(file: string): string | null {
   if (file.startsWith(`${CONTENT_DIR}/`)) return file.slice(CONTENT_DIR.length + 1)
   if (file.startsWith(`${TITELEI_DIR}/`)) return join(TITELEI, file.slice(TITELEI_DIR.length + 1))
+  if (file.startsWith(`${EXCERPTS_DIR}/`))
+    return join(EXCERPTS, file.slice(EXCERPTS_DIR.length + 1))
   if (file.startsWith(`${MATERIAL_DIR}/`))
     return join(MATERIAL, file.slice(MATERIAL_DIR.length + 1))
   return null

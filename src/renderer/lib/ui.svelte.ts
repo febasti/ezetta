@@ -1,5 +1,6 @@
 import { WORK_ORDERS } from '@core/bib/literature'
 import type { WorkOrder } from '@core/bib/literature'
+import type { ExcerptContext } from '@core/excerpts/read'
 import { i18n } from '../i18n/i18n.svelte'
 import type { MessageKey } from '../i18n/translate'
 import { EDITOR_MIN, fitColumns, SPLIT_PANE_MIN } from './layout'
@@ -72,6 +73,9 @@ export type LiteratureView = (typeof LITERATURE_VIEWS)[number]
 export const LIBRARY_FILTERS = ['all', 'uncited', 'open', 'pictures'] as const
 export type LibraryFilter = (typeof LIBRARY_FILTERS)[number]
 const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
+
+/** How much of its passages an excerpt shows (`core/excerpts/read.ts`). */
+const CONTEXTS: readonly ExcerptContext[] = ['marks', 'sentence', 'paragraph']
 
 /** What the Notizen tab lists. */
 export type AnnotationFilter = 'all' | 'comments' | 'highlights'
@@ -200,6 +204,7 @@ export const ui = $state({
   notice: null as Notice | null,
   /** Show raw Typst source everywhere instead of hiding syntax. */
   showSource: stored('showSource', false),
+  excerptContext: storedOf<ExcerptContext>('excerptContext', CONTEXTS, 'sentence'),
   /** Typewriter scrolling (`editor/focus.ts`). */
   typewriter: stored('typewriter', false),
   /** The text in quotation marks has a colour of its own (`quotes.css`). */
@@ -291,6 +296,11 @@ export function setWelcomeLines(on: boolean): void {
 export function setShowSource(show: boolean): void {
   ui.showSource = show
   persist('showSource', show)
+}
+
+export function setExcerptContext(context: ExcerptContext): void {
+  ui.excerptContext = context
+  persist('excerptContext', context)
 }
 
 export function setFootnoteMode(mode: FootnoteMode): void {

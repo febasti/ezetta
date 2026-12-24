@@ -6,7 +6,7 @@
   import { formatNumber } from '../../lib/format'
   import { openContextMenu } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
-  import { isMaterial, slotOf } from '@core/project/paths'
+  import { isExcerpt, isMaterial, slotOf } from '@core/project/paths'
   import Icon from '../../ui/Icon.svelte'
   import StatusDot from '../../ui/kit/StatusDot.svelte'
   import { exporting } from '../export/export.svelte'
@@ -21,8 +21,14 @@
   const selected = $derived(project.selection.includes(node.path))
   /** The slot of the Titelei this sheet fills, or null for a sheet of the document. Such a sheet stays where it is: it is not dragged, and has no say in the export. */
   const slot = $derived(slotOf(node.path))
+  /** An excerpt is a sheet of its own kind: it has no status, stays where it is, and is chosen alone. */
+  const excerpt = $derived(isExcerpt(node.path))
   /** A sheet that is excluded from the export itself is a scrapsheet in its place: no status. */
-  const scratch = $derived(node.kind === 'sheet' && !node.export)
+  const scratch = $derived(node.kind === 'sheet' && !node.export && !excerpt)
+  /** Of an excerpt the number of its passages is said, not that of its words. */
+  const passages = $derived(
+    excerpt ? (project.excerpts.find((one) => one.path === node.path)?.passages ?? 0) : null,
+  )
   const isOpen = $derived(node.kind === 'sheet' && editor.path === node.path)
   /**
    * The ring of a chosen card. The sheet in the editor stands on the selection's ground already, so
@@ -61,6 +67,23 @@
         { label: i18n.t('menu.remove'), onselect: () => void project.removeMissing(node.path) },
       ]
     }
+    if (excerpt)
+      return [
+        {
+          label: i18n.t('split.openBeside'),
+          onselect: () => void project.openBeside(node.path),
+        },
+        {
+          label: i18n.t('menu.showInFolder'),
+          onselect: () => void project.showInFolder(node.path),
+        },
+        { separator: true },
+        {
+          label: i18n.t('menu.delete'),
+          danger: true,
+          onselect: () => void project.remove([node.path]),
+        },
+      ]
     const nodes = targets.map((p) => project.node(p))
     const onlySheets = nodes.every((n) => n?.kind === 'sheet')
     const allExcluded = nodes.every((n) => n !== null && n.kind !== 'missing' && !n.export)
@@ -127,9 +150,10 @@
     if (node.kind === 'missing') return project.select(node.path)
     // Option-click (Alt-click elsewhere) reads the sheet beside the one being written.
     if (event.altKey && node.kind === 'sheet') return void project.openBeside(node.path)
+    // Excerpts are read one at a time, never several as one text.
     void project.clickRow(node.path, {
-      extend: event.shiftKey,
-      toggle: event.metaKey || event.ctrlKey,
+      extend: event.shiftKey && !excerpt,
+      toggle: (event.metaKey || event.ctrlKey) && !excerpt,
     })
   }
 
@@ -152,7 +176,7 @@
   tabindex="0"
   data-row
   data-path={node.path}
-  draggable={node.kind !== 'missing' && slot === null}
+  draggable={node.kind !== 'missing' && slot === null && !excerpt}
   onclick={activate}
   oncontextmenu={(e) => {
     if (!selected) project.select(node.path)
@@ -178,13 +202,16 @@
   <!-- What the sheet is, in one place at the end of its first line: how long, and its status as a
        circle that fills. Both have their words for the tooltip and for screen readers. -->
   <div class="meta">
-    {#if node.kind !== 'missing' && !node.inExport && !scratch && !isMaterial(node.path)}
+    {#if node.kind !== 'missing' && !node.inExport && !scratch && !excerpt && !isMaterial(node.path)}
       <span class="sign" title={i18n.t('sidebar.notInExport')}
         ><Icon name="eye-off" size={13} /></span
       >
       <span class="sr-only">{i18n.t('sidebar.notInExport')}</span>
     {/if}
-    {#if node.kind === 'sheet'}
+    {#if passages !== null}
+      <span class="count" aria-hidden="true">{formatNumber(passages, i18n.locale)}</span>
+      <span class="sr-only">{i18n.t('excerpt.passages', { count: passages })}</span>
+    {:else if node.kind === 'sheet'}
       <span class="count">{formatNumber(node.words, i18n.locale)}</span>
       {#if scratch}
         <span class="sign" title={i18n.t('sidebar.scrapsheet')}><Icon name="note" size={13} /></span

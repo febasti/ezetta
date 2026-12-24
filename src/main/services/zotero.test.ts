@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readLibrary } from '@core/bib/library'
-import type { PdfPages } from '@core/ports'
+import type { PdfPages, PdfPassages } from '@core/ports'
+import type { MarkPlace } from '@core/zotero/around'
 import { fakeMark, fakeZotero } from '@core/testing/fakeZotero'
 import type { FakeZotero } from '@core/testing/fakeZotero'
 import type { ZoteroStatus } from '@shared/zotero'
@@ -21,9 +22,25 @@ const { entries } = readLibrary({
 })
 const FRAME = { width: 400, height: 600, matrix: [1, 0, 0, -1, 0, 600] as const }
 let under = ''
+let aroundAsked: MarkPlace[][] = []
 let cuts: { pdf: string; document: string; dots: number }[]
 /** Pages printed 184 higher than they are counted. */
-const pdf: PdfPages = {
+const pdf: PdfPages & PdfPassages = {
+  around: (_, marks) => {
+    aroundAsked.push([...marks])
+    return Promise.resolve(
+      marks.map(({ key, text }) => ({
+        text: `Davor. Hier ist es: ${text} Danach.`,
+        sentences: [
+          { from: 0, to: 6 },
+          { from: 7, to: 20 + text.length },
+          { from: 21 + text.length, to: 28 + text.length },
+        ],
+        marks: [{ key, from: 20, to: 20 + text.length }],
+        whole: true,
+      })),
+    )
+  },
   read: (_, { pages, places }) =>
     Promise.resolve({
       survey: {
@@ -55,6 +72,7 @@ beforeEach(async () => {
   told = []
   under = ''
   cuts = []
+  aroundAsked = []
   library = fakeZotero()
   library.put('WORK0001', { itemType: 'book', title: 'Ein Buch', citationKey: 'muster2001' })
   library.put('FILE0001', {
@@ -69,6 +87,51 @@ beforeEach(async () => {
 afterEach(async () => {
   service.stop()
   await rm(dir, { recursive: true, force: true })
+})
+
+describe('an excerpt', () => {
+  it('has the marks of a work with what stands around them, and their pages', async () => {
+    library.put('BILD0001', fakeMark('FILE0001', 3, { annotationType: 'image' }))
+    library.put('MARK0002', fakeMark('FILE0001', 5, { annotationComment: 'Dazu *mehr*.' }))
+    await service.switch(true)
+    await service.look()
+    const before = library.asked.length
+    const { text, pictures } = await service.excerpt(entries, 'muster2001', 'de')
+    expect(pictures).toBe(1)
+    expect(aroundAsked).toHaveLength(1)
+    expect(aroundAsked[0]?.map((mark) => mark.key)).toEqual(['MARK0001', 'MARK0002'])
+    expect(text).toBe(
+      '/*#excerpt muster2001*/\n\n' +
+        '#quote(block: true, attribution: [@muster2001[S. 187]])[/*#around*/Davor./*#end*/ ' +
+        'Hier ist es: /*#marked yellow MARK0001*/Ein Satz./*#end*/ /*#around*/Danach./*#end*/]\n\n' +
+        '#quote(block: true, attribution: [@muster2001[S. 190]])[/*#around*/Davor./*#end*/ ' +
+        'Hier ist es: /*#marked yellow MARK0002*/Ein Satz./*#end*/ /*#around*/Danach./*#end*/]\n\n' +
+        'Dazu \\*mehr\\*.\n',
+    )
+    // One small question whether Zotero is there; nothing is written, nothing read anew.
+    expect(library.asked.slice(before)).toEqual(['/items?limit=1&format=keys'])
+  })
+
+  it('has the words of the marks alone where the PDF is not on this computer', async () => {
+    library.files.clear()
+    await service.switch(true)
+    await service.look()
+    const { text } = await service.excerpt(entries, 'muster2001', 'de')
+    expect(aroundAsked).toEqual([])
+    expect(text).toContain('[/*#marked yellow MARK0001*/Ein Satz./*#end*/]')
+  })
+
+  it('is not made while Zotero is closed, or of a work it does not have', async () => {
+    await service.switch(true)
+    await service.look()
+    await expect(service.excerpt(entries, 'fehlt', 'de')).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    library.mode = 'closed'
+    await expect(service.excerpt(entries, 'muster2001', 'de')).rejects.toMatchObject({
+      code: 'zotero_closed',
+    })
+  })
 })
 
 describe('the pictures from Zotero', () => {

@@ -12,6 +12,8 @@ import { citeDocument } from '../cite/document'
 import { isNoteStyle } from '../cite/format'
 import { passageText } from '../cite/passage'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
+import { ownText, readExcerpt } from '../excerpts/read'
+import { excerptName } from '../excerpts/write'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
 import { selectionOptions } from '../export/selection'
@@ -44,6 +46,9 @@ import {
   dirname,
   isSafeRelativePath,
   isSameOrBelow,
+  EXCERPTS,
+  EXCERPTS_DIR,
+  isExcerpt,
   isMaterial,
   isSheetFile,
   join,
@@ -180,6 +185,8 @@ export interface ProjectSnapshot {
     disabledCategories: string[]
   }
   titelei: TiteleiSnapshot
+  /** The excerpts, in no order that says anything. */
+  excerpts: ExcerptSnapshot[]
   tree: GroupNode
   warnings: Warning[]
   /** The words of the sheets in the export: what the project's goal is measured against. */
@@ -236,6 +243,16 @@ export interface PandocSources {
   cited: DocumentCitations | null
   blockQuoteMarks: boolean
   quoteStyle: QuoteStyle
+}
+
+/** An excerpt in the list of them. */
+export interface ExcerptSnapshot {
+  path: string
+  /** The citation key of the work it is of; null when the file does not say it. */
+  work: string | null
+  /** The passages in it, and the words the writer wrote between them. */
+  passages: number
+  words: number
 }
 
 /** The Titelei: the title page fields, and the sheet of each slot (null while the slot is empty). */
@@ -343,10 +360,30 @@ function listSheets(dir: DiskDir, folder = ''): string[] {
   return out
 }
 
+/** A stretch of a file: replaced in, or, where it is a source's words, left as it is. */
+interface Piece {
+  text: string
+  locked: boolean
+}
+
+function excerptPieces(text: string): Piece[] {
+  const { head, passages } = readExcerpt(parseTypst(text), text)
+  const pieces: Piece[] = []
+  let at = 0
+  for (const lock of [...(head ? [head] : []), ...passages]) {
+    pieces.push({ text: text.slice(at, lock.from), locked: false })
+    pieces.push({ text: text.slice(lock.from, lock.to), locked: true })
+    at = lock.to
+  }
+  return [...pieces, { text: text.slice(at), locked: false }]
+}
+
 export class ProjectSession {
   private disk: DiskDir = { dirs: new Map(), files: [] }
   /** The slots of the Titelei that have a sheet on disk. */
   private slotFiles = new Set<TiteleiSlot>()
+  /** The excerpts on disk, by their tree paths, with what the list of them says. */
+  private excerpts = new Map<string, Omit<ExcerptSnapshot, 'path' | 'words'>>()
   private stats = new Map<string, SheetStats>()
   private hashes = new Map<string, number>()
   /** Counts the changes of `stats`, which is changed in place: the tree is built from it. */
@@ -458,6 +495,11 @@ export class ProjectSession {
         disabledCategories: this.manifest.proofing.disabledCategories,
       },
       titelei: this.titeleiSnapshot(),
+      excerpts: [...this.excerpts].map(([path, known]) => ({
+        path,
+        ...known,
+        words: this.stats.get(path)?.words ?? 0,
+      })),
       tree: root,
       warnings: all,
       totalWords: exportOrder(root).reduce((sum, sheet) => sum + sheet.words, 0),
@@ -620,12 +662,16 @@ export class ProjectSession {
       const replaced: { path: string; file: string; count: number }[] = []
       const failed: string[] = []
       if (compileSearch(options) === null) return ok({ replaced, failed, slow: false, skipped: 0 })
-      const sheets: { path: string; file: string; before: string }[] = []
+      // A sheet is replaced in as one text. Of an excerpt only what the writer wrote is: the texts
+      // between its passages are pieces of their own, and what a passage holds is only counted.
+      const sheets: { path: string; file: string; before: string; pieces: Piece[] }[] = []
       for (const path of new Set(paths)) {
         if (this.checkSheetPath(path)) continue
         const file = projectFile(path)
         try {
-          sheets.push({ path, file, before: await this.fs.readFile(file) })
+          const before = await this.fs.readFile(file)
+          const pieces = isExcerpt(path) ? excerptPieces(before) : [{ text: before, locked: false }]
+          sheets.push({ path, file, before, pieces })
         } catch {
           failed.push(path)
         }
@@ -638,7 +684,7 @@ export class ProjectSession {
       try {
         texts = await this.searchEngine(options).run({
           kind: 'replace',
-          texts: sheets.map((sheet) => sheet.before),
+          texts: sheets.flatMap((sheet) => sheet.pieces.map((piece) => piece.text)),
           options,
           replacement,
           wordsOnly,
@@ -649,13 +695,20 @@ export class ProjectSession {
       if (texts === SUPERSEDED) return fail('io', 'The search was stopped')
       if (texts === SLOW) return ok({ replaced, failed: [], slow: true, skipped: 0 })
       let skipped = 0
-      for (const [at, { path, file, before }] of sheets.entries()) {
-        const after = texts[at]
-        skipped += after?.skipped ?? 0
-        if (!after || after.count === 0 || after.text === before) continue
+      let at = 0
+      for (const { path, file, before, pieces } of sheets) {
+        let text = ''
+        let count = 0
+        for (const piece of pieces) {
+          const after = texts[at++]
+          skipped += (after?.skipped ?? 0) + (piece.locked ? (after?.count ?? 0) : 0)
+          text += piece.locked ? piece.text : (after?.text ?? piece.text)
+          if (!piece.locked) count += after?.count ?? 0
+        }
+        if (count === 0 || text === before) continue
         try {
-          await this.fs.writeFileAtomic(file, after.text)
-          replaced.push({ path, file, count: after.count })
+          await this.fs.writeFileAtomic(file, text)
+          replaced.push({ path, file, count })
         } catch {
           failed.push(path)
         }
@@ -909,6 +962,29 @@ export class ProjectSession {
     })
   }
 
+  /**
+   * Creates the excerpt of a work with its text (`core/excerpts/write.ts`). A work has one: when it
+   * is there already, it is named and nothing is written.
+   */
+  async createExcerpt(work: string, text: string): Promise<Outcome<{ path: string }>> {
+    return this.mutate(async () => {
+      const there = this.excerptOf(work)
+      if (there !== null) return ok({ path: there })
+      const listing = await this.fs.readDir(EXCERPTS_DIR).catch(() => [])
+      const taken = new Set(listing.map((entry) => nameKey(entry.name.replace(/\.typ$/i, ''))))
+      const path = join(EXCERPTS, `${excerptName(work, taken)}${SHEET_EXT}`)
+      await this.fs.mkdir(EXCERPTS_DIR)
+      await this.fs.writeFileAtomic(projectFile(path), text)
+      this.remember(path, text)
+      return ok({ path })
+    })
+  }
+
+  /** The excerpt of a work, or null while it has none. */
+  excerptOf(work: string): string | null {
+    return [...this.excerpts].find(([, excerpt]) => excerpt.work === work)?.[0] ?? null
+  }
+
   /** Changes the title page fields. Text is one line of up to 300 characters; a date is a day or empty. */
   async setTitelei(patch: TiteleiPatch): Promise<Outcome<null>> {
     return this.mutate(async () => {
@@ -982,8 +1058,9 @@ export class ProjectSession {
   /** Every label the project's sheets give a target, so an import makes new ones that are free. */
   targetLabels(): Set<string> {
     const labels = new Set<string>()
-    for (const stats of this.stats.values())
-      for (const [, label] of stats.targets) if (label !== '') labels.add(label)
+    for (const [path, stats] of this.stats)
+      for (const [, label] of isExcerpt(path) ? [] : stats.targets)
+        if (label !== '') labels.add(label)
     return labels
   }
 
@@ -1238,6 +1315,11 @@ export class ProjectSession {
   /** Moves to the system trash. The manifest entry and its settings go with it. */
   async remove(path: string): Promise<Outcome<null>> {
     return this.mutate(async () => {
+      if (this.excerpts.has(path)) {
+        await this.fs.trash(projectFile(path))
+        this.dropCaches(path)
+        return ok(null)
+      }
       const slot = slotOf(path)
       if (slot !== null && this.slotFiles.has(slot)) {
         await this.fs.trash(projectFile(path))
@@ -1266,6 +1348,8 @@ export class ProjectSession {
       if (path === '' ? Object.keys(patch).some((key) => !ofAll.includes(key)) : 'label' in patch)
         return fail('invalid_path', path)
       if (isTitelei(path) && slotOf(path) === null) return fail('invalid_path', path)
+      // An excerpt has no status, no goal and no say in the export: the project file knows none.
+      if (isExcerpt(path)) return fail('invalid_path', path)
       this.manifest = patchItem(this.withEffectiveOrder(), path, patch)
       return ok(null)
     })
@@ -1803,7 +1887,11 @@ export class ProjectSession {
     )
       await this.reloadBibliography()
     this.disk = await this.scanDisk()
-    const sheets = [...listSheets(this.disk), ...[...this.slotFiles].map(slotPath)]
+    const sheets = [
+      ...listSheets(this.disk),
+      ...[...this.slotFiles].map(slotPath),
+      ...(await this.scanExcerpts()),
+    ]
     const present = new Set(sheets)
     for (const known of [...this.stats.keys()]) if (!present.has(known)) this.dropCaches(known)
     const externallyChanged: string[] = []
@@ -2091,6 +2179,12 @@ export class ProjectSession {
     })
   }
 
+  /** The excerpts on disk. The files directly in their folder are ones; folders in it are not. */
+  private async scanExcerpts(): Promise<string[]> {
+    const { files } = await scanDir(this.fs, EXCERPTS_DIR)
+    return files.filter(isSheetFile).map((file) => join(EXCERPTS, file))
+  }
+
   /** What is on disk: the document in `content/`, and the material, which stands in the tree as a folder of its own. */
   private async scanDisk(): Promise<DiskDir> {
     const disk = await scanDir(this.fs, CONTENT_DIR)
@@ -2150,7 +2244,10 @@ export class ProjectSession {
     // The text the sheet had when it was last looked at: there is nothing to work out again.
     const known = this.stats.get(path)
     if (known && this.hashes.get(path) === hash) return known
-    const stats = analyzeSheet(content)
+    // Of an excerpt only the writer's own words are counted, not those of the source.
+    const excerpt = isExcerpt(path) ? readExcerpt(parseTypst(content), content) : null
+    if (excerpt) this.excerpts.set(path, { work: excerpt.work, passages: excerpt.passages.length })
+    const stats = analyzeSheet(excerpt ? ownText(content, excerpt) : content)
     this.stats.set(path, stats)
     this.hashes.set(path, hash)
     this.statsVersion += 1
@@ -2158,6 +2255,7 @@ export class ProjectSession {
   }
 
   private dropCaches(path: string): void {
+    this.excerpts.delete(path)
     for (const key of [...this.stats.keys()]) {
       if (isSameOrBelow(key, path)) {
         this.stats.delete(key)
@@ -2192,12 +2290,14 @@ export class ProjectSession {
    * showing it outside the app. The empty path is the folder of all sheets.
    */
   fileOf(path: string): Outcome<string> {
+    if (this.excerpts.has(path)) return ok(projectFile(path))
     const slot = slotOf(path)
     const known = slot !== null ? this.slotFiles.has(slot) : path === '' || this.nodeOnDisk(path)
     return known ? ok(projectFile(path)) : fail('not_found', path)
   }
 
   private checkSheetPath(path: string): Outcome<never> | null {
+    if (isExcerpt(path)) return this.excerpts.has(path) ? null : fail('not_found', path)
     if (isTitelei(path)) {
       const slot = slotOf(path)
       if (slot === null) return fail('invalid_path', path)

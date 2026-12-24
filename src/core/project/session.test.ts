@@ -1751,6 +1751,88 @@ describe('the Titelei', () => {
   })
 })
 
+describe('excerpts', () => {
+  const PASSAGE =
+    '#quote(block: true, attribution: [@smith2020[S. 3]])[/*#marked red AAAAAAAA*/Das Wort steht hier./*#end*/]'
+  const TEXT = `/*#excerpt smith2020*/\n\n= Notiz <sec-wort>\n\n${PASSAGE}\n\nEin Wort dazu.\n`
+  const PATH = ':excerpts/smith2020.typ'
+  const withExcerpt = async (): Promise<{ fs: MemoryFs; session: ProjectSession }> => {
+    const fs = project()
+    const session = await open(fs)
+    expect(expectOk(await session.createExcerpt('smith2020', TEXT))).toEqual({ path: PATH })
+    return { fs, session }
+  }
+
+  it('are sheets of their own, one for each work, outside the document', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const before = session.snapshot()
+    expectOk(await session.createExcerpt('smith2020', TEXT))
+    expect(fs.files.get('excerpts/smith2020.typ')).toBe(TEXT)
+    const { excerpts, revision, ...rest } = session.snapshot()
+    expect(excerpts).toEqual([{ path: PATH, work: 'smith2020', passages: 1, words: 4 }])
+    expect(rest).toEqual({ ...before, excerpts: undefined, revision: undefined })
+    expect(revision).toBeGreaterThan(before.revision)
+    expect(fs.files.get('project.toml')).not.toContain('excerpt')
+    expect(session.targetLabels()).not.toContain('sec-wort')
+    // Asked for again, it is the one that is there, and its text is not touched.
+    expect(expectOk(await session.createExcerpt('smith2020', 'neu'))).toEqual({ path: PATH })
+    expect(expectOk(await session.readSheet(PATH))).toBe(TEXT)
+    expect((await open(fs)).snapshot().excerpts).toEqual(excerpts)
+  })
+
+  it('are not in an export', async () => {
+    const plain = project()
+    const without = await exportFiles(await open(plain))
+    const { session } = await withExcerpt()
+    expect(await exportFiles(session)).toEqual(without)
+  })
+
+  it('are written like a sheet, found again after a change from outside, and go to the trash', async () => {
+    const { fs, session } = await withExcerpt()
+    expectOk(await session.writeSheet(PATH, `${TEXT}\nMehr.`))
+    expect(session.snapshot().excerpts[0]?.words).toBe(5)
+    fs.put('excerpts/smith2020.typ', TEXT)
+    const { externallyChanged } = await session.refresh(['excerpts/smith2020.typ'])
+    expect(externallyChanged).toEqual([PATH])
+    expect(session.fileOf(PATH)).toMatchObject({ ok: true, value: 'excerpts/smith2020.typ' })
+    expectOk(await session.remove(PATH))
+    expect(fs.trashed).toEqual(['excerpts/smith2020.typ'])
+    expect(session.snapshot().excerpts).toEqual([])
+    expect((await session.readSheet(PATH)).ok).toBe(false)
+  })
+
+  it('cannot be moved, renamed, given a status, or reached outside their folder', async () => {
+    const { session } = await withExcerpt()
+    expect((await session.move(PATH, '', 0)).ok).toBe(false)
+    expect((await session.rename(PATH, 'x')).ok).toBe(false)
+    expect((await session.setItem(PATH, { status: 'final' })).ok).toBe(false)
+    expect((await session.createSheet(':excerpts')).ok).toBe(false)
+    expect((await session.createGroup(':excerpts', 'x')).ok).toBe(false)
+    for (const path of [':excerpts/../project.typ', ':excerpts/none.typ', ':excerpts/'])
+      expect((await session.readSheet(path)).ok).toBe(false)
+  })
+
+  it('keep the words of the source in a replacement', async () => {
+    const { fs, session } = await withExcerpt()
+    const options = { query: 'Wort', caseSensitive: false, wholeWord: false, regexp: false }
+    const result = expectOk(await session.replaceInSheets([PATH], options, 'Satz'))
+    expect(result).toMatchObject({ replaced: [{ path: PATH, count: 2 }], skipped: 1 })
+    expect(fs.files.get('excerpts/smith2020.typ')).toBe(
+      `/*#excerpt smith2020*/\n\n= Notiz <sec-Satz>\n\n${PASSAGE}\n\nEin Satz dazu.\n`,
+    )
+  })
+
+  it('keep the quotes in them as they are when old ones are written anew', async () => {
+    const { fs, session } = await withExcerpt()
+    const own = `${TEXT}\n#quote[alt]\n`
+    fs.put('excerpts/smith2020.typ', own)
+    await session.refresh(null)
+    expectOk(await session.convertOldQuotes(() => Promise.resolve(true)))
+    expect(fs.files.get('excerpts/smith2020.typ')).toBe(own)
+  })
+})
+
 describe('search across sheets', () => {
   const query = (text: string, rest: Partial<SearchOptions> = {}): SearchOptions => ({
     query: text,

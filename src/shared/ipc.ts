@@ -104,6 +104,7 @@ export type IpcErrorCode =
   | 'unknown_base'
   | 'not_a_backup'
   | 'version_failed'
+  | 'zotero_closed'
   | 'linked_build'
   | 'link_outside'
   | 'io'
@@ -533,6 +534,15 @@ export const ipc = {
       'project:create-slot',
       z.object({ slot: titeleiSlotSchema }).strict(),
       withPathAndSnapshot,
+    ),
+    /**
+     * Makes the excerpt of a work of the literature from its marks in Zotero, or names the one it
+     * has. `pictures` counts the marks that are pictures: an excerpt does not take them yet.
+     */
+    createExcerpt: defineInvoke(
+      'project:create-excerpt',
+      z.object({ work: z.string().min(1).max(300) }).strict(),
+      withPathAndSnapshot.extend({ made: z.boolean(), pictures: z.number() }),
     ),
     /** Changes the title page fields; what is not given stays. */
     setTitelei: defineInvoke(

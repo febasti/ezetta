@@ -259,6 +259,19 @@ export function createHandlers({
         const { path } = unwrap(await host.session().createSlotSheet(slot))
         return { path, snapshot: snapshotOrThrow() }
       },
+      createExcerpt: async ({ work }) => {
+        const session = host.session()
+        const there = session.excerptOf(work)
+        if (there !== null)
+          return { path: there, snapshot: snapshotOrThrow(), made: false, pictures: 0 }
+        const { entries } = session.library()
+        const { language } = snapshotOrThrow()
+        const { text, pictures } = await zotero.excerpt(entries, work, language)
+        // Another project may have been opened meanwhile.
+        if (host.session() !== session) throw new IpcFailure('no_project', 'The project was closed')
+        const { path } = unwrap(await session.createExcerpt(work, text))
+        return { path, snapshot: snapshotOrThrow(), made: true, pictures }
+      },
       setTitelei: async (patch) => {
         unwrap(await host.session().setTitelei(patch))
         return { snapshot: snapshotOrThrow() }

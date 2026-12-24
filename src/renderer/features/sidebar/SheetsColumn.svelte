@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { TITELEI } from '@core/project/paths'
+  import { EXCERPTS, TITELEI } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
   import { clearDrag, drag, DROP_END, dropTarget } from '../../lib/dnd.svelte'
   import { slotAt } from '../../lib/dropSlot'
@@ -26,8 +26,14 @@
     const node = project.node(folder)
     return node?.kind === 'group' ? node : null
   }
+  /** The list of the excerpts: they are made at their work, and are neither moved nor grouped. */
+  const isExcerpts = $derived(project.selectedGroup === EXCERPTS)
   const title = $derived(
-    project.selectedGroup === '' ? (project.snapshot?.title ?? '') : (group?.name ?? ''),
+    isExcerpts
+      ? i18n.t('excerpt.title')
+      : project.selectedGroup === ''
+        ? (project.snapshot?.title ?? '')
+        : (group?.name ?? ''),
   )
 
   interface Section {
@@ -41,6 +47,7 @@
    * sheets at the very top need no heading. */
   const sections = $derived.by((): Section[] => {
     const base = project.selectedGroup
+    if (isExcerpts) return [{ folder: base, heading: null, rows: project.excerpts }]
     const out: Section[] = []
     for (const { node, folder } of project.flatRows) {
       const last = out.at(-1)
@@ -101,7 +108,7 @@
   }
 
   function onDragOver(event: DragEvent): void {
-    if (drag.paths.length === 0) return
+    if (drag.paths.length === 0 || isExcerpts) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
     const slot = slotOf(event)
@@ -152,11 +159,13 @@
           onclick={() => setOutlineVisible(true)}
         />
       {/if}
-      <IconButton
-        icon="plus"
-        label={i18n.t('sidebar.newSheet')}
-        onclick={() => void project.createSheet()}
-      />
+      {#if !isExcerpts}
+        <IconButton
+          icon="plus"
+          label={i18n.t('sidebar.newSheet')}
+          onclick={() => void project.createSheet()}
+        />
+      {/if}
     </header>
     <div
       class="rows"

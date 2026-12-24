@@ -1,7 +1,9 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BibEntry } from '@core/bib/bibtex'
-import type { PdfPages, ZoteroApi } from '@core/ports'
+import { makeExcerpt, marksForExcerpt } from '@core/excerpts/make'
+import type { PdfPages, PdfPassages, ZoteroApi } from '@core/ports'
+import type { MarkPlace, Passage } from '@core/zotero/around'
 import { emptyCopy, readCopy, writeCopy } from '@core/zotero/copy'
 import type { ZoteroCopy } from '@core/zotero/copy'
 import { countMarks, markedLibrary } from '@core/zotero/library'
@@ -13,6 +15,7 @@ import type { PageCorrection } from '@core/zotero/pages'
 import { surveyFiles, syncLibrary } from '@core/zotero/sync'
 import type { PictureUse } from '@core/zotero/picture'
 import type { ZoteroStatus } from '@shared/zotero'
+import { IpcFailure } from '@shared/ipc'
 import type { PdfCutter } from './pdfCutter'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
 import { createZoteroPictures } from './zoteroPictures'
@@ -26,7 +29,7 @@ export interface ZoteroDeps {
   /** The app's data folder. The copy belongs to the app and never lies in a project. */
   dataDir: string
   api: ZoteroApi
-  pdf: PdfPages
+  pdf: PdfPages & PdfPassages
   cut: PdfCutter
   emit: (status: ZoteroStatus) => void
   log: (message: string, cause?: unknown) => void
@@ -48,6 +51,16 @@ export interface ZoteroService {
   ): Promise<{ path: string; found: Found }[]>
   /** A picture among the marks, as a PNG; null when it cannot be made now. */
   picture(key: string, use: PictureUse): Promise<Uint8Array | null>
+  /**
+   * The text of an excerpt of a work: its marks with what stands around them in the PDFs. Zotero
+   * has to be open: only it says where the PDFs are, and an excerpt without them would have to be
+   * made again.
+   */
+  excerpt(
+    entries: readonly BibEntry[],
+    work: string,
+    language: string,
+  ): Promise<{ text: string; pictures: number }>
   /** What the writer says is printed on a page of a file (see `pages.ts`); null takes it back. */
   setPage(
     file: string,
@@ -307,6 +320,34 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       return [...seen].map(([path, { found }]) => ({ path, found }))
     },
     picture: (key, use) => (state === 'off' ? Promise.resolve(null) : pictures.get(key, use)),
+    async excerpt(entries, work, language) {
+      const answer = state === 'off' ? null : await deps.api.get('/items?limit=1&format=keys')
+      if (answer?.kind !== 'ok') throw new IpcFailure('zotero_closed', answer?.kind ?? state)
+      const workOf = () => libraryFor(entries).library.works.find((one) => one.key === work)
+      // The numbers printed in its files are still being looked up: without them no page is sure.
+      if (running && workOf()?.files.some((file) => !copy.surveys.has(file.key))) await running
+      const found = workOf()
+      if (!found) throw new IpcFailure('not_found', 'The work is not in Zotero')
+      const asked = new Map<string, MarkPlace[]>()
+      for (const { key, file } of marksForExcerpt(found)) {
+        const mark = copy.marks.get(key)
+        if (!mark || mark.page === null || copy.files.get(file)?.kind !== 'pdf') continue
+        const { page, text, runsOn, ends } = mark
+        asked.set(file, [
+          ...(asked.get(file) ?? []),
+          { key, page, text, runsOn, start: ends?.[0] ?? null },
+        ])
+      }
+      const passages: Passage[] = []
+      for (const [file, marks] of asked) {
+        const path = await deps.api.locate(file)
+        const read = path === null ? null : await deps.pdf.around(path, marks)
+        // A file that is not on this computer, or that cannot be read: its marks stand alone.
+        if (read) passages.push(...read)
+        else deps.log(`the PDF ${file} could not be read for an excerpt`)
+      }
+      return makeExcerpt(found, passages, language)
+    },
     async setPage(file, page, key) {
       const said = (corrections.get(file) ?? []).filter(
         (one) => page !== null && one.page !== page.count - 1,

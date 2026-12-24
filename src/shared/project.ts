@@ -193,6 +193,15 @@ export const snapshotSchema = z.object({
     disabledCategories: z.array(z.string()),
   }),
   titelei: titeleiSchema,
+  /** The excerpts of works: sheets of their own kind, outside the tree. */
+  excerpts: z.array(
+    z.object({
+      path: z.string(),
+      work: z.string().nullable(),
+      passages: z.number(),
+      words: z.number(),
+    }),
+  ),
   tree: groupNode,
   warnings: z.array(warningSchema),
   totalWords: z.number(),

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { MATERIAL, TITELEI } from '@core/project/paths'
+  import { EXCERPTS, MATERIAL, TITELEI } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import { clearDrag, drag, dropTarget } from '../../lib/dnd.svelte'
   import { openContextMenu, openDropdown } from '../../lib/menu.svelte'
   import { setOutlineVisible } from '../../lib/ui.svelte'
+  import { formatNumber } from '../../lib/format'
   import Icon from '../../ui/Icon.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
   import GroupRow from './GroupRow.svelte'
@@ -89,6 +90,33 @@
     </ListRow>
     {#if project.tree}
       <GroupRow node={project.tree} depth={0} />
+    {/if}
+    <!-- The excerpts of works: sheets of their own kind beside the document, there once one is made. -->
+    {#if project.excerpts.length}
+      <div class="excerpts">
+        <ListRow
+          title={i18n.t('excerpt.title')}
+          selected={project.selectedGroup === EXCERPTS}
+          style="padding-left: var(--sp-4)"
+          role="treeitem"
+          aria-selected={project.selectedGroup === EXCERPTS}
+          aria-level={1}
+          tabindex={0}
+          data-row
+          onclick={() => project.selectGroup(EXCERPTS)}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') project.selectGroup(EXCERPTS)
+          }}
+        >
+          {#snippet leading()}
+            <span class="spacer" aria-hidden="true"></span>
+            <Icon name="notebook" size={16} />
+          {/snippet}
+          {#snippet accessory()}
+            <span>{formatNumber(project.excerpts.length, i18n.locale)}</span>
+          {/snippet}
+        </ListRow>
+      </div>
     {/if}
     <!-- The material: folders outside the export, side by side under a heading, which is no folder
          of its own; a folder dropped on the heading takes its place among them. -->
@@ -197,6 +225,9 @@
   .spacer {
     flex: none;
     width: var(--sp-12);
+  }
+  .excerpts {
+    margin-top: var(--sp-8);
   }
   .outside {
     margin-top: var(--sp-16);

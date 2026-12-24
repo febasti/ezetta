@@ -3,6 +3,7 @@
   import type { BibEntry } from '@core/bib/bibtex'
   import type { Use } from '@core/bib/literature'
   import { asIndex, citedPlaces } from '@core/bib/places'
+  import { marksForExcerpt } from '@core/excerpts/make'
   import { referenceParts, referenceText } from '@core/bib/reference'
   import type { LibraryMark, MarkedWork } from '@core/zotero/library'
   import { i18n } from '../../i18n/i18n.svelte'
@@ -142,6 +143,16 @@
     if (done) notify('info', i18n.t('literature.copied'))
   }
 
+  const excerpt = $derived(project.excerptOf(entry.key))
+  /** What an excerpt is made of: marks with words, which Zotero has. */
+  const canExcerpt = $derived(marked !== null && marksForExcerpt(marked).length > 0)
+  let making = $state(false)
+  async function openExcerpt(): Promise<void> {
+    making = true
+    await project.openExcerpt(entry.key)
+    making = false
+  }
+
   let body = $state<HTMLElement>()
   /** A flag, or a mark the search found, opens the work at its mark. */
   async function lead(key: string): Promise<void> {
@@ -240,6 +251,13 @@
       <div class="actions" role="presentation" onmousedown={(event) => event.preventDefault()}>
         {#if editor.path && project.mode === 'editor'}
           <Link onclick={() => editor.cite(entry.key)}>{i18n.t('literature.citeHere')}</Link>
+        {/if}
+        {#if making}
+          <span role="status">{i18n.t('excerpt.making')}</span>
+        {:else if excerpt || canExcerpt}
+          <Link onclick={() => void openExcerpt()}
+            >{i18n.t(excerpt ? 'excerpt.open' : 'excerpt.make')}</Link
+          >
         {/if}
         <Link onclick={() => void copy()}>{i18n.t('literature.copy')}</Link>
         {#if work && finds.on}
