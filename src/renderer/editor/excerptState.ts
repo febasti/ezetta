@@ -55,6 +55,9 @@ export const excerptField = StateField.define<Excerpt | null>({
 /** A change that may touch the passages: the text read again from disk, or a passage's own tool. */
 export const unlocked = Annotation.define<boolean>()
 
+/** Whether this is the text of an excerpt: it is no part of the document, so it refers to nothing in it. */
+export const isExcerptText = (state: EditorState): boolean => state.facet(excerptConfig) !== null
+
 export const layoutOf = (state: EditorState): ExcerptLayout | null => {
   const excerpt = state.field(excerptField, false)
   return excerpt ? excerptLayout(state.doc, excerpt, state.selection.main.head) : null

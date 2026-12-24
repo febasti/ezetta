@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { markAt, markChoices, setMark } from '@core/typst/quoteTyping'
 import type { MarkAt, MarkChoice } from '@core/typst/quoteTyping'
-import { chosenBlock } from '../../editor/excerptState'
+import { chosenBlock, isExcerptText } from '../../editor/excerptState'
 import { quoteConfig } from '../../editor/quoteState'
 import { sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -133,7 +133,7 @@ export function editorMenuItems(
       submenu: [
         command(view, 'footnote'),
         command(view, 'citation'),
-        command(view, 'cross-reference'),
+        ...(isExcerptText(view.state) ? [] : [command(view, 'cross-reference')]),
         command(view, 'figure'),
         command(view, 'inline-image'),
         command(view, 'figure-grid'),

@@ -8,6 +8,7 @@ import type {
 import type { EditorView } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { insideOpaque } from '@core/typst/edit'
+import { isExcerptText } from '../../editor/excerptState'
 import type { IconName } from '../../editor/icons'
 import { i18n } from '../../i18n/i18n.svelte'
 import { keysText, shortcutText } from '../../lib/shortcutText'
@@ -261,7 +262,9 @@ export function slashSource(context: CompletionContext): CompletionResult | null
   if (context.state.sliceDoc(line.from, match.from).trim() !== '') return null
   if (insideOpaque(syntaxTree(context.state), match.from)) return null
   const query = match.text.slice(1)
+  const excerpt = isExcerptText(context.state)
   const options = SLASH_ITEMS.flatMap((item, index) => {
+    if (excerpt && item.command === 'cross-reference') return []
     const label = item.label()
     const rank = slashRank(item, query, label)
     return rank === null ? [] : [{ item, label, rank, index }]

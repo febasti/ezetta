@@ -220,3 +220,24 @@ test('an excerpt is made from the marks of a work in Zotero', async () => {
     await server.close().catch(() => {})
   }
 })
+
+test('an excerpt refers to nothing in the document, but cites works', async () => {
+  const { app, page } = await openExcerpt()
+  try {
+    const tool = page.locator('.toolbar').getByRole('button', { name: 'Querverweis', exact: true })
+    await expect(tool).toBeDisabled()
+    await page.locator('.cm-content').getByText('Der Kern des Arguments.').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    const menu = page.locator('.cm-tooltip-autocomplete')
+    await page.keyboard.type('/')
+    await expect(menu.getByRole('option', { name: /Beleg/ })).toBeVisible()
+    await expect(menu.getByRole('option', { name: /Querverweis/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.keyboard.type('@')
+    await expect(menu.locator('.cm-at-row.work').first()).toBeVisible()
+    await expect(menu.locator('.cm-at-row.target')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})

@@ -19,6 +19,7 @@ import { el } from '../../editor/dom'
 import { icon } from '../../editor/icons'
 import { showSourceFacet } from '../../editor/markup'
 import { marked, rangesOf } from '../../editor/marked'
+import { isExcerptText } from '../../editor/excerptState'
 import { activeRefField, openNewRefEffect, refConfig, refField } from '../../editor/refState'
 import { i18n } from '../../i18n/i18n.svelte'
 import { citeLabelsFacet } from './citeEditor'
@@ -205,8 +206,9 @@ function targetsFor(state: EditorState, query: string, at: number): Group {
     target,
     apply: (view, _option, from, to) => void writeTarget(view, target, from - 1, to),
   })
-  // A note and a cell have no card for references of their own.
-  const rows = state.field(activeRefField, false) === undefined ? [] : firstRows(found).map(row)
+  // A note and a cell have no card for references of their own, an excerpt no references.
+  const none = state.field(activeRefField, false) === undefined || isExcerptText(state)
+  const rows = none ? [] : firstRows(found).map(row)
   return {
     name: i18n.t(query ? 'at.targets' : 'at.near'),
     rows,
