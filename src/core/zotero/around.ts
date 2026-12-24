@@ -173,7 +173,8 @@ function furnitureOf(page: ReadPage, lines: readonly Line[], others: readonly Li
 
 /**
  * The notes at the foot of a page: the last lines of a column, in smaller letters, from the first
- * one on that begins with a note's sign. Without a sign it may be a quotation in small letters.
+ * one on that begins with a note's sign. Without a sign it may be a quotation in small letters,
+ * unless it stands within a sentence of the text, which then goes on over the page.
  */
 function notesOf(lines: readonly Line[], size: number): Set<Line> {
   const columns: Line[][] = []
@@ -187,7 +188,9 @@ function notesOf(lines: readonly Line[], size: number): Set<Line> {
       const lastOfText = column.findLastIndex((line) => line.height > size * 0.93)
       const small = column.slice(lastOfText + 1)
       const first = small.findIndex((line) => /^\s*(?:\d{1,3}(?!\d)|[*†‡])/.test(line.text))
-      return first < 0 ? [] : small.slice(first)
+      if (first >= 0) return small.slice(first)
+      const text = column[lastOfText]
+      return text && !ENDS_SENTENCE.test(text.text) ? small : []
     }),
   )
 }
@@ -203,7 +206,8 @@ const ENDS_SENTENCE = /[.!?:…]["”“»«’'›‹)\]]*\s*(?:\d{1,3}\s*)?["�
 const MAY_BEGIN = /^\s*["“„«»‚‘›‹'([¿¡•–—-]*\s*[\p{Lu}\d]/u
 
 function streamOf(lines: Line[], size: number): Stream {
-  const begins = lines.map((line, i): boolean | null => {
+  const begins: (boolean | null)[] = []
+  const beginsAt = (line: Line, i: number): boolean | null => {
     const last = lines[i - 1]
     if (!last) return null
     // Of the lines near by those in its own column say where that begins and ends.
@@ -230,26 +234,35 @@ function streamOf(lines: Line[], size: number): Stream {
       )
         return true
     }
-    // No paragraph begins within a sentence, however the page is set.
-    if (!ENDS_SENTENCE.test(last.text) || !MAY_BEGIN.test(line.text)) {
-      const gap = line.y - last.y
-      const steps = near.length > 0 ? middleOf(stepsOf(lines, line.page)) : 0
-      return (
-        last.page === line.page &&
-        gap > 0 &&
-        steps > 0 &&
-        gap > 1.9 * steps &&
-        MAY_BEGIN.test(line.text)
-      )
-    }
-    if (last.page !== line.page || line.y < last.y - size) return indented ? true : null
-    const step = middleOf(stepsOf(lines, line.page))
-    if (step > 0 && line.y - last.y > 1.35 * step) return true
-    if (indented && last.x - left < 0.7 * size) return true
     const rights = near.map((other) => other.end).sort((a, b) => a - b)
     const right = rights[Math.floor(rights.length * 0.7)] ?? line.end
-    return last.end < right - 4 * size
-  })
+    const isShort = last.end < right - 4 * size
+    const step = middleOf(stepsOf(lines, line.page))
+    const apart = last.page === line.page && step > 0 && line.y - last.y > 1.35 * step
+    if (MAY_BEGIN.test(line.text)) {
+      // Behind a heading in letters like those of the text.
+      if (apart && begins[i - 1] === true && last.end - last.x < 0.7 * (right - left)) return true
+      // A line that is not full, and the next one indented: also behind a semicolon.
+      if (
+        indented &&
+        isShort &&
+        last.x - left < 0.7 * size &&
+        !apart &&
+        /[;,–—-]\s*$/.test(last.text)
+      )
+        return true
+    }
+    // No paragraph begins within a sentence, however the page is set.
+    if (!ENDS_SENTENCE.test(last.text) || !MAY_BEGIN.test(line.text)) {
+      const far = near.length > 0 && apart && line.y - last.y > 1.9 * step
+      return far && MAY_BEGIN.test(line.text)
+    }
+    if (last.page !== line.page || line.y < last.y - size) return indented ? true : null
+    if (apart) return true
+    if (indented && last.x - left < 0.7 * size) return true
+    return isShort
+  }
+  for (const [i, line] of lines.entries()) begins.push(beginsAt(line, i))
   return { lines, begins }
 }
 
@@ -272,23 +285,30 @@ function stepsOf(lines: Line[], page: number): number[] {
 /** The streams of pages that follow one another: their text, and the notes of each page. */
 function streamsOf(pages: readonly ReadPage[]): Stream[] {
   const read = pages.map((page) => ({ page, lines: linesOf(page) }))
+  // Notes can fill the larger part of a page: its neighbours say how large the text is.
+  const usual = sizeOf(read.flatMap(({ lines }) => lines))
   const body: Line[] = []
+  const everything: Line[] = []
   const streams: Stream[] = []
   const sizes: number[] = []
   for (const { page, lines } of read) {
     const others = read.filter((other) => other.page !== page).map((other) => other.lines)
     const furniture = furnitureOf(page, lines, others)
     const rest = lines.filter((line) => !furniture.has(line))
-    const size = sizeOf(rest)
+    const hasUsual = rest.some((line) => line.height > usual * 0.93 && line.text.length > 40)
+    const size = hasUsual ? Math.max(usual, sizeOf(rest)) : sizeOf(rest)
     const notes = notesOf(rest, size)
     sizes.push(size)
+    everything.push(...lines)
     body.push(...rest.filter((line) => !notes.has(line)))
     if (notes.size > 0) {
       const own = rest.filter((line) => notes.has(line))
       streams.push(streamOf(own, sizeOf(own)))
     }
   }
-  return [streamOf(body, middleOf(sizes)), ...streams]
+  // Last the pages as they are, for a mark that goes from the text into a note or a head.
+  const size = middleOf(sizes)
+  return [streamOf(body, size), ...streams, streamOf(everything, size)]
 }
 
 interface Letters {

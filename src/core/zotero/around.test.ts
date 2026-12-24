@@ -86,6 +86,47 @@ describe('the text around a mark', () => {
     )
   })
 
+  it('goes on past small letters at the foot that belong to a picture', () => {
+    const first = page(1, [
+      '>Ein Satz davor. Dieser Satz aber beginnt auf der einen Seite und',
+      { text: 'Die Uhr am Bahnhof, um 1900', y: 540, height: 8 },
+    ])
+    const second = page(2, ['endet auf der anderen. Ein Satz danach.'])
+    const [passage] = passagesAround([first, second], [mark('beginnt auf der einen Seite')])
+    expect(sentence(passage!)).toBe(
+      'Dieser Satz aber beginnt auf der einen Seite und endet auf der anderen.',
+    )
+  })
+
+  it('has no notes in it where they fill most of a page', () => {
+    const notes = Array.from({ length: 12 }, (_, n) => ({
+      text: `${n + 1} Eine Note mit vielen Wörtern, die am Fuß der Seite steht, ${n}.`,
+      y: 400 + 10 * n,
+      height: 8,
+    }))
+    const text = 'Eine Zeile des Textes, die so breit ist wie alle anderen auch,'
+    const first = page(1, [
+      '>Dieser Satz aber beginnt auf der einen Seite des Buches und',
+      ...notes,
+    ])
+    const second = page(2, ['endet auf der anderen. Danach:', ...Array<string>(24).fill(text)])
+    const [passage] = passagesAround([first, second], [mark('beginnt auf der einen Seite')])
+    expect(sentence(passage!)).toMatch(/des Buches und endet auf der anderen\.$/)
+  })
+
+  it('leaves out a heading in letters of the same size', () => {
+    const own = page(1, [
+      'Der Absatz davor ist zu Ende, und seine Zeile ist ganz voll.',
+      { text: 'Eine Überschrift', y: 126 },
+      { text: 'Der Absatz beginnt hier mit einer Zeile von voller Länge, so', y: 147 },
+      'dass er zwei hat und dann aufhört.',
+      '>Und der nächste beginnt mit einem Einzug, wie es üblich war,',
+      'und hat noch eine Zeile, die auch von voller Länge sein soll.',
+    ])
+    const [passage] = passagesAround([own], [mark('dass er zwei hat')])
+    expect(passage!.text).toMatch(/^Der Absatz beginnt .* aufhört\.$/)
+  })
+
   it('is found in a note at the foot of the page too', () => {
     const own = page(1, [
       'Der Text steht oben und hat mehr Wörter als die Note da unten.',
@@ -93,6 +134,14 @@ describe('the text around a mark', () => {
     ])
     const [passage] = passagesAround([own], [mark('steht an anderer Stelle')])
     expect(sentence(passage!)).toBe('Sie steht an anderer Stelle.')
+  })
+
+  it('is found where it goes from the text into a note', () => {
+    const own = page(1, [
+      'Der Text steht oben und hat mehr Wörter als die Note da unten.',
+      { text: '3 Vgl. dazu die Note.', y: 540, height: 8 },
+    ])
+    expect(passagesAround([own], [mark('als die Note da unten.\n3 Vgl. dazu')])).toHaveLength(1)
   })
 
   it('takes of two equal places the one that was marked', () => {
