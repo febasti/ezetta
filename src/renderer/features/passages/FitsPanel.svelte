@@ -32,6 +32,7 @@
   $effect(() => {
     void editor.view
     void editor.path
+    void project.opened
     untrack(() => fits.locate())
   })
 

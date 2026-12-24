@@ -24,6 +24,8 @@ export type FoundPlace = FoundWork['places'][number]
 
 /** The paragraph the list is for. */
 interface Asked {
+  /** The project it is in (`project.opened`): another one has none of it. */
+  opened: number
   path: string
   /** Where it was last, as the pane shows the text. */
   at: number
@@ -77,7 +79,8 @@ class FitsStore {
     if (!asked) return notify('info', i18n.t('fits.noParagraph'))
     const { from, to, text, words, cited } = asked
     const source = doc.slice(from, to)
-    this.asked = { path, at: from, source, searched: source, text, words, cited }
+    const { opened } = project
+    this.asked = { opened, path, at: from, source, searched: source, text, words, cited }
     this.inside = true
     this.open = null
     showRightTab('literature')
@@ -119,7 +122,9 @@ class FitsStore {
   locate(): void {
     const { asked } = this
     const { view, path } = editor
-    if (!asked || !view) return
+    if (!asked) return
+    if (asked.opened !== project.opened) return this.close()
+    if (!view) return
     this.inside = false
     if (path !== asked.path) return
     if (!view.state.field(askedField, false)?.range) {

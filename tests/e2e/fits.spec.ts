@@ -150,6 +150,11 @@ test('the works that fit a paragraph are listed, and a place is put to use', asy
     await page.locator('.cm-content').press(`${MOD}+z`)
     await expect(bahn).not.toContainText('Gemerkt')
 
+    // Words chosen in the passage are what is put in, where the caret was before.
+    await bahn.locator('.near').dblclick({ position: { x: 60, y: 28 } })
+    await bahn.getByRole('button', { name: 'Auswahl einfügen' }).click()
+    await expect.poll(sheet).toMatch(/@bahn2001\[S\. 43\] "\S+" @bahn2001\[S\. 43\]/)
+
     // What the literature does not have cannot be cited.
     await factory.getByRole('button', { name: /^Fremd/ }).click()
     await expect(factory.getByRole('button', { name: 'Merken' })).toBeVisible()
@@ -171,8 +176,8 @@ test('the list stays with its paragraph, and is made anew only when asked', asyn
   const { app, page, pane, errors } = await open()
   try {
     const paragraph = page.locator('.cm-line', { hasText: 'Mit der Eisenbahn' })
-    await paragraph.click()
-    await ask(page)
+    await paragraph.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Was passt zu diesem Absatz?' }).click()
     const works = pane.getByRole('list', { name: 'Passende Werke' }).locator('> li')
     await expect(works.first()).toContainText('Muster', { timeout: 10_000 })
     const anew = pane.getByRole('button', { name: 'Noch einmal suchen' })
