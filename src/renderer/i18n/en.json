@@ -68,7 +68,7 @@
   "passages.goOn": "Resume",
   "passages.progress": "PDFs read",
   "passages.collections": "Collections",
-  "passages.scans": "{count, plural, one {# work is a scan without text.} other {# works are scans without text.}}",
+  "passages.scans": "{count, plural, one {# work has no readable text, mostly because it is a scan.} other {# works have no readable text, mostly because they are scans.}}",
   "passages.unread": "{count, plural, one {The PDF of # work could not be read.} other {The PDFs of # works could not be read.}}",
   "passages.show": "Show",
   "passages.hide": "Hide",

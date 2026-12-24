@@ -68,7 +68,7 @@
   "passages.goOn": "Weitermachen",
   "passages.progress": "Durchgelesene PDFs",
   "passages.collections": "Sammlungen",
-  "passages.scans": "{count, plural, one {# Werk ist ein Scan ohne Text.} other {# Werke sind Scans ohne Text.}}",
+  "passages.scans": "{count, plural, one {# Werk hat keinen lesbaren Text, meist weil es ein Scan ist.} other {# Werke haben keinen lesbaren Text, meist weil es Scans sind.}}",
   "passages.unread": "{count, plural, one {Die PDF von # Werk ließ sich nicht lesen.} other {Die PDFs von # Werken ließen sich nicht lesen.}}",
   "passages.show": "Zeigen",
   "passages.hide": "Ausblenden",

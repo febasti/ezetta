@@ -66,7 +66,15 @@ async function read({ path, pages, places, texts }: PdfJob): Promise<PdfJobAnswe
           asked.add(page)
       for (const index of [...new Set([...asked, ...places.map((place) => place.page)])]) {
         if (index >= document.numPages) continue
-        const page = await Promise.race([document.getPage(index + 1), failed])
+        const page = await Promise.race([
+          // One damaged page does not take the rest of a book with it.
+          document.getPage(index + 1).catch((cause: unknown) => {
+            if (texts) return null
+            throw cause
+          }),
+          failed,
+        ])
+        if (!page) continue
         const view = page.getViewport({ scale: 1 })
         const content = await Promise.race([page.getTextContent(), failed]).catch(() => null)
         page.cleanup()

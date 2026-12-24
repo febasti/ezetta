@@ -18,6 +18,14 @@ let server: ZoteroServer
 const lines = (text: string): string => `0 -20 Td (${text}) Tj `.repeat(12)
 const page = (text: string): string => `BT /F1 10 Tf 60 700 Td ${lines(text)} ET`
 
+/** Its second page is none: a number stands in its place. What is before it can be read all the same. */
+function damaged(pdf: Buffer): Buffer {
+  const text = pdf.toString('latin1')
+  const from = text.indexOf('\n6 0 obj\n') + '\n6 0 obj\n'.length
+  const to = text.indexOf('\nendobj', from)
+  return Buffer.from(text.slice(0, from) + '6'.padEnd(to - from) + text.slice(to), 'latin1')
+}
+
 test.beforeEach(async () => {
   sandbox = await createSandbox({})
   server = await zoteroServer()
@@ -28,8 +36,8 @@ test.beforeEach(async () => {
   const pdf = { itemType: 'attachment', contentType: 'application/pdf' }
   const add = async (i: number, title: string, collection: string, drawn: string | null) => {
     const path = join(sandbox.base, `${i}.pdf`)
-    const pages = drawn === null ? new Map() : new Map([0, 1, 2].map((at) => [at, drawn]))
-    await writeFile(path, simplePdf(['1', '2', '3'], pages as Map<number, string>))
+    const pages = drawn === null ? new Map() : new Map([0, 1, 2, 3].map((at) => [at, drawn]))
+    await writeFile(path, damaged(simplePdf(['1', '2', '3', '4'], pages as Map<number, string>)))
     zotero.put(`WORK000${i}`, { itemType: 'book', title, collections: [collection] })
     zotero.put(`FILE000${i}`, { ...pdf, parentItem: `WORK000${i}` })
     zotero.files.set(`FILE000${i}`, path)
@@ -96,8 +104,10 @@ test('the PDFs of the chosen collections are read through, and discarded only af
     // What is in a chosen collection is chosen with it.
     await expect(section.getByRole('checkbox', { name: 'Stadt' })).toBeChecked()
     await expect(section.getByRole('checkbox', { name: 'Stadt' })).toBeDisabled()
-    await expect(state).toHaveText('2 PDFs durchgelesen. 2 Textstellen.', { timeout: 30_000 })
-    await section.getByText('1 Werk ist ein Scan ohne Text.').waitFor()
+    await expect(state).toHaveText('2 PDFs durchgelesen. 1 Textstelle.', { timeout: 30_000 })
+    await section
+      .getByText('1 Werk hat keinen lesbaren Text, meist weil es ein Scan ist.')
+      .waitFor()
     await section.getByRole('button', { name: 'Zeigen' }).click()
     await expect(section.getByText('Ein Scan', { exact: true })).toBeVisible()
     const folder = join(sandbox.userData, 'zotero', 'passages')
