@@ -66,6 +66,7 @@
   "passages.paused": "Angehalten.",
   "passages.pause": "Anhalten",
   "passages.goOn": "Weitermachen",
+  "passages.goOnAnyway": "Trotzdem weitermachen",
   "passages.progress": "Durchgelesene PDFs",
   "passages.collections": "Sammlungen",
   "passages.scans": "{count, plural, one {# Werk hat keinen lesbaren Text, meist weil es ein Scan ist.} other {# Werke haben keinen lesbaren Text, meist weil es Scans sind.}}",

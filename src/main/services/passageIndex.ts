@@ -17,6 +17,11 @@ import { writeFileAtomic } from './rootedFs'
 const MADE_BY = `granite-97m-r2/${CUT}`
 /** While the computer runs on its battery, it is looked at this often. */
 const BATTERY_MS = 30_000
+/**
+ * So many files are read on the battery too: a work that was just added is found without waiting for
+ * a socket. A whole library waits, since it keeps the graphics card busy for a long time.
+ */
+const FEW = 5
 /** How long it will take is said after so many files. */
 const MEASURED = 5
 
@@ -52,6 +57,8 @@ export interface PassagesService {
    * again only when the writer asks for that (`anew`).
    */
   look(anew?: boolean): Promise<void>
+  /** The writer wants it to go on: after a failure, and on the battery too, until all is read. */
+  goOn(): void
   stop(): void
 }
 
@@ -116,6 +123,8 @@ export function createPassages(deps: PassagesDeps): PassagesService {
   let running: Promise<void> | null = null
   /** Something changed while it ran. */
   let again = false
+  /** Also on the battery. */
+  let anyway = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let told = ''
 
@@ -278,7 +287,7 @@ export function createPassages(deps: PassagesDeps): PassagesService {
       if (over()) return
       if (choice.paused) return be('paused')
       if (!isOpen) return be('waiting')
-      if (deps.onBattery()) {
+      if (open.length > FEW && !anyway && deps.onBattery()) {
         timer = setTimeout(() => void look(), deps.batteryMs ?? BATTERY_MS)
         timer.unref()
         return be('battery')
@@ -287,7 +296,9 @@ export function createPassages(deps: PassagesDeps): PassagesService {
       be('working')
       if (!(await readOne(file, over))) return over() ? undefined : be('waiting')
     }
-    if (!over()) be(isOpen || files.length > 0 ? 'done' : 'waiting')
+    if (over()) return
+    anyway = false
+    be(isOpen || files.length > 0 ? 'done' : 'waiting')
   }
 
   function look(anew = false): Promise<void> {
@@ -328,6 +339,10 @@ export function createPassages(deps: PassagesDeps): PassagesService {
     status,
     collections: () => collectionChoices(deps.library().copy),
     look,
+    goOn() {
+      anyway = true
+      void look(true)
+    },
     async choose(next) {
       if (JSON.stringify(next) === JSON.stringify(choice)) return
       choice = { ...next, collections: [...next.collections] }
@@ -342,7 +357,7 @@ export function createPassages(deps: PassagesDeps): PassagesService {
         return
       }
       index = emptyIndex()
-      loaded = pruned = false
+      loaded = pruned = anyway = false
       failed.clear()
       be('off')
       await rm(deps.dir, { force: true, recursive: true }).catch((cause: unknown) =>

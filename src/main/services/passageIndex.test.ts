@@ -146,10 +146,28 @@ describe('the index of passages', () => {
     expect(passages.status().state).toBe('waiting')
     zotero.mode = 'open'
     battery = true
+    for (const i of [4, 5, 6, 7]) await add(i, 'COLL0001')
+    await sync()
     await passages.look()
-    expect(passages.status()).toMatchObject({ state: 'battery', files: { done: 0, of: 2 } })
+    expect(passages.status()).toMatchObject({ state: 'battery', files: { done: 0, of: 6 } })
     battery = false
     await expect.poll(() => passages.status().state).toBe('done')
+  })
+
+  it('reads a few files on the battery too, and all when the writer says so', async () => {
+    battery = true
+    await sync()
+    const passages = service({ batteryMs: 60_000 })
+    await passages.choose(chosen)
+    await passages.look()
+    expect(passages.status()).toMatchObject({ state: 'done', files: { done: 2, of: 2 } })
+    for (const i of [4, 5, 6, 7, 8, 9]) await add(i, 'COLL0001')
+    await sync()
+    await passages.look()
+    expect(passages.status()).toMatchObject({ state: 'battery', files: { done: 2, of: 8 } })
+    passages.goOn()
+    await expect.poll(() => passages.status().state).toBe('done')
+    expect(passages.status().files).toEqual({ done: 8, of: 8 })
   })
 
   it('waits when Zotero is closed between two files', async () => {

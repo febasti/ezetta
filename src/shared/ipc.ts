@@ -1328,7 +1328,7 @@ export const ipc = {
     collections: defineInvoke('passages:collections', empty, collectionChoicesSchema),
     /** Has the index hold the PDFs of these collections, with all below them. */
     choose: defineInvoke('passages:choose', chosenCollectionsSchema, passagesStatusSchema),
-    /** Stops for now, or goes on (also after a failure). */
+    /** Stops for now, or goes on (also after a failure, and on the battery). */
     setPaused: defineInvoke(
       'passages:set-paused',
       z.object({ paused: z.boolean() }).strict(),

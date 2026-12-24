@@ -125,7 +125,7 @@ export function createHandlers({
       choose: ({ collections }) => choosePassages({ collections }),
       setPaused: async ({ paused }) => {
         await choosePassages({ paused })
-        if (!paused) void passages.look(true)
+        if (!paused) passages.goOn()
         return passages.status()
       },
     },

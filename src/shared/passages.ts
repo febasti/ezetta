@@ -15,7 +15,7 @@ export const passagesStateSchema = z.enum([
   'waiting',
   'working',
   'paused',
-  /** The computer runs on its battery: it goes on when it is plugged in. */
+  /** The computer runs on its battery, and there is much to read: it goes on when it is plugged in. */
   'battery',
   'done',
   /** The model cannot be run, or the index cannot be written. */

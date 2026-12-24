@@ -1,6 +1,7 @@
 <script lang="ts">
   import { withAllBelow } from '@core/passages/files'
   import { i18n } from '../../i18n/i18n.svelte'
+  import type { MessageKey } from '../../i18n/translate'
   import { formatNumber } from '../../lib/format'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
@@ -74,6 +75,11 @@
     return parts.join(' ')
   })
   const share = $derived(status && status.files.of > 0 ? status.files.done / status.files.of : 0)
+  /** Where the button has it go on; in all other states it stops. */
+  const GO_ON: Partial<Record<string, MessageKey>> = {
+    paused: 'passages.goOn',
+    battery: 'passages.goOnAnyway',
+  }
   const unfinished = $derived(
     status !== null && ['working', 'waiting', 'battery', 'paused'].includes(status.state),
   )
@@ -112,8 +118,8 @@
       </div>
     {:else if unfinished && status.files.of > 0}
       <div>
-        <Button onclick={() => void passages.setPaused(status.state !== 'paused')}>
-          {i18n.t(status.state === 'paused' ? 'passages.goOn' : 'passages.pause')}
+        <Button onclick={() => void passages.setPaused(!(status.state in GO_ON))}>
+          {i18n.t(GO_ON[status.state] ?? 'passages.pause')}
         </Button>
       </div>
     {/if}
