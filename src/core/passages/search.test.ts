@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { parseTypst } from '../typst/parser'
 import { pagesOfHalves } from '../zotero/pages'
-import { askedParagraph } from './query'
+import { askedIn, noteAt } from './query'
 import { chanceOf, fileVectors, nearestSentences, rankWorks } from './rank'
-import { sentencesOf } from './sentences'
+import { piecesOf, sentencesOf } from './sentences'
 import { DIMENSIONS, joinParts, splitParts, toBytes } from './store'
 import { packWords, rareWords, readWords, stems } from './words'
 import { isMarked, sameWorks } from './works'
 
-const ask = (doc: string, at: string | number) =>
-  askedParagraph(parseTypst(doc), doc, typeof at === 'number' ? at : doc.indexOf(at))
+const ask = (doc: string, at: string | number) => {
+  const place = typeof at === 'number' ? at : doc.indexOf(at)
+  return askedIn(parseTypst(doc), doc, { from: place, to: place })
+}
+/** Asked with the text chosen from the first words to the end of the last. */
+const choose = (doc: string, first: string, last = first) =>
+  askedIn(parseTypst(doc), doc, {
+    from: doc.indexOf(first),
+    to: doc.indexOf(last, doc.indexOf(first)) + last.length,
+  })!
 
 const long = (word: string): string => `${`${word} geht durch die alte Stadt am Fluss. `.repeat(5)}`
 
@@ -48,6 +56,70 @@ describe('the paragraph that is asked for', () => {
     expect(ask(doc, 5)!.to).toBeGreaterThan(2000)
     expect(ask(doc, 5)!.text).not.toContain('Punkt')
     expect(ask(doc, 'Punkt')!.text).toBe('Ein Punkt der Liste')
+  })
+})
+
+describe('the text the writer chose', () => {
+  const doc = `= Wege\n\n${long('Sie')}Das _Tempo_ der Stadt @kant[S. 7].#footnote[Dazu @arendt sagt mehr.] Und mehr.\n\n- Ein Punkt\n\nNachher.\n`
+
+  it('is searched for as it is, with its words whole', () => {
+    const asked = choose(doc, 'empo_ der Sta')
+    expect(asked).toMatchObject({ chosen: true, text: 'Tempo der Stadt', words: 'Tempo der Stadt' })
+    expect(doc.slice(asked.from, asked.to)).toBe('Tempo_ der Stadt')
+    // The citation right behind it is its own.
+    expect(asked.cited).toEqual(['kant'])
+    expect(choose(doc, 'durch die alte').cited).toEqual([])
+  })
+
+  it('has its paragraph with it when it is short', () => {
+    const paragraph = `${long('Sie')}Das Tempo der Stadt. Und mehr.`
+    expect(choose(doc, 'Und mehr').around).toBe(paragraph)
+    expect(choose(doc, 'sagt mehr').around).toBe(paragraph)
+    expect(choose(doc, 'Wege').around).toBe(paragraph)
+    // Not one that says enough, nor the whole paragraph itself.
+    expect(choose(doc, 'Wege', 'Nachher.').around).toBe('')
+    expect(choose('Ein Satz.', 'Ein Satz.').around).toBe('')
+    expect(ask(doc, 'Tempo')!.around).toBe('')
+  })
+
+  it('can go over paragraphs, whose notes and citations are left out', () => {
+    const asked = choose(doc, 'Wege', 'Nachher.')
+    expect(asked.words).toMatch(/^Wege\n\nSie geht/)
+    expect(asked.words).toMatch(/Das Tempo der Stadt\. Und mehr\.\n\nEin Punkt\n\nNachher\.$/)
+    expect(asked.text).not.toContain('\n')
+    expect(asked.cited.sort()).toEqual(['arendt', 'kant'])
+  })
+
+  it('can be a heading, or stand in a note', () => {
+    expect(choose(doc, 'Wege').words).toBe('Wege')
+    expect(choose(doc, 'sagt mehr').words).toBe('sagt mehr')
+  })
+
+  it('is noted at the end of its paragraph', () => {
+    const noted = (doc: string, words: string): string => {
+      const at = noteAt(parseTypst(doc), doc, doc.indexOf(words) + words.length)
+      return `${doc.slice(0, at)}|${doc.slice(at)}`
+    }
+    expect(noted('Eins zwei\ndrei. \n\nVier.', 'Eins')).toBe('Eins zwei\ndrei.| \n\nVier.')
+    expect(noted('Eins. /* da */\n', 'Eins')).toBe('Eins. /* da */|\n')
+    expect(noted('- Eins zwei\n- Drei', 'Eins')).toBe('- Eins zwei|\n- Drei')
+    expect(noted('Eins.#footnote[Zwei\n\ndrei.] Vier.', 'Zwei')).toBe(
+      'Eins.#footnote[Zwei\n\ndrei.] Vier.|',
+    )
+    expect(noted('```\na\n\nb\n```\n\nZwei', 'a')).toBe('```\na\n\nb\n```|\n\nZwei')
+  })
+
+  it('without a word is none: the paragraph is asked for', () => {
+    expect(choose(doc, '\n\nSie'.slice(0, 2))).toMatchObject({ chosen: false })
+  })
+
+  it('is weighed by its paragraphs, short ones together and very long ones in parts', () => {
+    const words = (count: number): string => `${'Wort '.repeat(count - 1)}Ende.`
+    const lengths = (text: string): number[] => piecesOf(text).map((one) => one.split(' ').length)
+    expect(lengths(words(5))).toEqual([5])
+    expect(lengths([words(2), words(100), words(120), words(10)].join('\n\n'))).toEqual([102, 130])
+    expect(lengths(words(280))).toEqual([280])
+    expect(lengths(Array.from({ length: 10 }, () => words(50)).join(' '))).toEqual([200, 200, 100])
   })
 })
 

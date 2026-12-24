@@ -4,6 +4,7 @@
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
+  import IconButton from '../../ui/kit/IconButton.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import { editor } from '../editor/editorSession.svelte'
@@ -19,7 +20,7 @@
   import { passages } from './passages.svelte'
 
   /**
-   * The works of the library that fit a paragraph, in place of the literature for as long as the
+   * The works of the library that fit what the writer chose, or their paragraph, in place of the literature for as long as the
    * writer looks at them. What is known of each is said, and never that it was read.
    */
   let pane = $state<HTMLElement>()
@@ -28,7 +29,7 @@
     if (document.activeElement === document.body) pane?.focus()
     return fits.show()
   })
-  // Another sheet is in the editor: the paragraph may be in it.
+  // Another sheet is in the editor: what the list is for may be in it.
   $effect(() => {
     void editor.view
     void editor.path
@@ -40,7 +41,7 @@
   const uses = (work: FoundWork) =>
     work.key === null ? [] : (literature.places.get(work.key) ?? [])
   const uncited = $derived(works.filter((work) => uses(work).length === 0).length)
-  const elsewhere = $derived(!fits.inside && editor.path !== null && project.mode === 'editor')
+  const writing = $derived(editor.path !== null && project.mode === 'editor')
   const status = $derived(passages.status)
   const reading = $derived(status !== null && status.files.done < status.files.of)
   /** The work whose further places are shown. */
@@ -67,21 +68,29 @@
   onmousedown={finds.keepWriting}
 >
   <header>
-    <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the pane's title, which leads back -->
-    <button type="button" class="back" title={i18n.t('fits.back')} onclick={() => fits.close()}>
-      <Icon name="chevron-left" size={14} />{i18n.t('fits.title')}
-    </button>
+    <div class="top">
+      <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the pane's title, which leads back -->
+      <button type="button" class="back" title={i18n.t('fits.back')} onclick={() => fits.close()}>
+        <Icon name="chevron-left" size={14} />{i18n.t('fits.title')}
+      </button>
+      {#if writing}
+        <IconButton
+          icon="bulb"
+          size="sm"
+          label={i18n.t(fits.choosing ? 'fits.again.selection' : 'fits.again')}
+          onclick={() => void fits.ask()}
+        />
+      {/if}
+    </div>
     {#if fits.asked}
-      <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the paragraph, which leads to its place -->
+      <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- what the list is for, which leads to its place -->
       <button
         type="button"
         class="about"
-        aria-label="{i18n.t('fits.about')}: {fits.asked.text}"
+        aria-label="{i18n.t(fits.asked.chosen ? 'fits.about.selection' : 'fits.about')}: {fits.asked
+          .text}"
         onclick={() => void fits.goBack()}>{fits.asked.text}</button
       >
-    {/if}
-    {#if elsewhere}
-      <Button size="sm" icon="bulb" onclick={() => void fits.ask()}>{i18n.t('fits.again')}</Button>
     {/if}
     {#if works.length > 0 || fits.changed}
       <p class="count">
@@ -91,8 +100,8 @@
               {i18n.t('fits.uncited', { count: uncited })}{/if}</span
           >
         {/if}
-        {#if fits.changed && !elsewhere}
-          <Link onclick={() => void fits.ask()}>{i18n.t('fits.anew')}</Link>
+        {#if fits.changed}
+          <Link onclick={() => void fits.askAnew()}>{i18n.t('fits.anew')}</Link>
         {/if}
       </p>
     {/if}
@@ -212,6 +221,12 @@
     align-items: flex-start;
     gap: var(--sp-8);
     padding: var(--sp-12) var(--inset-pane) var(--sp-8);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
   }
   .back {
     display: flex;

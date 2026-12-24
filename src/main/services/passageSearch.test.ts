@@ -110,7 +110,7 @@ describe('the works that fit a paragraph', () => {
     const result = await syncLibrary(zotero, copy, { now: () => 1 })
     if (result.state === 'done') copy = result.copy
     const found = await search().find(
-      { words: 'What does the gaze of photographs do?', cited: [] },
+      { words: 'What does the gaze of photographs do?', around: '', cited: [] },
       entries,
     )
     expect(found.searched).toBe(3)
@@ -135,7 +135,7 @@ describe('the works that fit a paragraph', () => {
   })
 
   it('are without those cited there, and a work the literature lacks has no key', async () => {
-    const asked = { words: 'Neue Straßen: The town built new roads.', cited: ['urry'] }
+    const asked = { words: 'Neue Straßen: The town built new roads.', around: '', cited: ['urry'] }
     const { works } = await search().find(asked, entries)
     expect(works.map(({ item }) => item)).not.toContain('URRY0001')
     expect(works[0]).toMatchObject({ item: 'ELSE0001', key: null })
@@ -143,13 +143,19 @@ describe('the works that fit a paragraph', () => {
     expect(works[0]!.places.map(({ page }) => page).sort()).toEqual(['185', '186'])
   })
 
+  it('are near to what stands around a few words, too', async () => {
+    const { works } = await search().find({ words: 'It does.', around: GAZE, cited: [] }, entries)
+    expect(works[0]).toMatchObject({ item: 'URRY0001' })
+    expect(works[0]!.places[0]!.text).toBe(GAZE)
+  })
+
   it('has a work that is in the library twice once', async () => {
     await add('ERRY0002', { title: 'The tourist gaze' }, 'Urry', [GAZE])
-    const { works, searched } = await search().find({ words: GAZE, cited: [] }, entries)
+    const { works, searched } = await search().find({ words: GAZE, around: '', cited: [] }, entries)
     expect(searched).toBe(3)
     expect(works.filter(({ title }) => /gaze/i.test(title))).toHaveLength(1)
     expect(works[0]).toMatchObject({ item: 'URRY0001', key: 'urry' })
-    const without = await search().find({ words: GAZE, cited: ['urry'] }, entries)
+    const without = await search().find({ words: GAZE, around: '', cited: ['urry'] }, entries)
     expect(without.works.some(({ title }) => /gaze/i.test(title))).toBe(false)
   })
 
@@ -157,7 +163,7 @@ describe('the works that fit a paragraph', () => {
     const one = search()
     await writeFile(join(dir, 'FRRY0001.passages'), 'kaputt')
     signs.set('FGONE001', { sign: '1', work: 'URRY0001' })
-    const asked = { words: GAZE, cited: [] }
+    const asked = { words: GAZE, around: '', cited: [] }
     expect((await one.find(asked, entries)).works.map(({ item }) => item)).not.toContain('URRY0001')
     await add('URRY0001', {}, 'Urry', [GAZE])
     signs.set('FRRY0001', { sign: '2', work: 'URRY0001' })
@@ -166,7 +172,7 @@ describe('the works that fit a paragraph', () => {
 
   it('are none before anything was read', async () => {
     signs.clear()
-    expect(await search().find({ words: GAZE, cited: [] }, entries)).toEqual({
+    expect(await search().find({ words: GAZE, around: '', cited: [] }, entries)).toEqual({
       searched: 0,
       works: [],
     })

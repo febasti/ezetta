@@ -4,12 +4,13 @@ import type { EditorView } from '@codemirror/view'
 import { tick } from 'svelte'
 import { namesText, yearText, authorText } from '@core/bib/cite'
 import { kindWord } from '@core/cite/locator'
-import { askedParagraph } from '@core/passages/query'
+import { askedIn, noteAt } from '@core/passages/query'
 import { commentSource } from '@core/typst/comments'
 import { blockQuoteWords } from '@core/typst/quotes'
 import { insertMark } from '@core/zotero/insert'
 import type { FoundWorks } from '@shared/passages'
 import { askedField, setAsked } from '../../editor/asked'
+import type { AskedRange } from '../../editor/asked'
 import { fullTree, sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
@@ -22,8 +23,9 @@ import { project } from '../sidebar/project.svelte'
 export type FoundWork = FoundWorks['works'][number]
 export type FoundPlace = FoundWork['places'][number]
 
-/** The paragraph the list is for. */
+/** What the list is for: the text the writer chose, or the paragraph they were in. */
 interface Asked {
+  chosen: boolean
   /** The project it is in (`project.opened`): another one has none of it. */
   opened: number
   path: string
@@ -33,15 +35,30 @@ interface Asked {
   source: string
   /** Its source as it was searched for. */
   searched: string
+  /** The same up to the end of its paragraph, where places are noted. */
+  noted: string
   text: string
   words: string
+  around: string
   cited: string[]
 }
 
+/** More than a long sheet; no more goes to the search. */
+const MOST = 100_000
+
 const withoutNotes = (source: string): string => source.replace(/\s*\/\*[^]*?\*\//g, '')
 
+/** Where some words stand in a sheet, the nearest to a place when they stand there often; or -1. */
+function nearestOf(doc: string, words: string, to: number): number {
+  let nearest = -1
+  if (words === '') return nearest
+  for (let at = doc.indexOf(words); at >= 0; at = doc.indexOf(words, at + 1))
+    if (nearest < 0 || Math.abs(at - to) < Math.abs(nearest - to)) nearest = at
+  return nearest
+}
+
 /**
- * The works that fit a paragraph. They are searched for when the writer asks, and stay as they
+ * The works that fit what the writer chose, or their paragraph. They are searched for when the writer asks, and stay as they
  * are while the text is written on.
  */
 class FitsStore {
@@ -50,9 +67,9 @@ class FitsStore {
   state = $state<'searching' | 'done' | 'failed'>('done')
   /** The work that is open, by its key in Zotero. */
   open = $state<string | null>(null)
-  /** Whether the caret is in the paragraph the list is for. */
-  inside = $state(true)
-  /** What the writer said does not fit, by paragraph; for as long as the app is open. */
+  /** Whether text is chosen in the sheet, which is what would be searched for next. */
+  choosing = $state(false)
+  /** What the writer said does not fit, by what was asked for; for as long as the app is open. */
   private dismissed = $state.raw<Readonly<Record<string, readonly string[]>>>({})
   private shown = false
   private run = 0
@@ -64,37 +81,59 @@ class FitsStore {
   readonly works = $derived(
     (this.found?.works ?? []).filter((work) => !this.hidden.includes(work.item)),
   )
-  /** Whether something else stands in the paragraph now; what was noted at it does not count. */
+  /** Whether something else stands there now; what was noted at it does not count. */
   readonly changed = $derived(
     this.asked !== null && withoutNotes(this.asked.source) !== withoutNotes(this.asked.searched),
   )
 
-  /** Searches for the paragraph the writer is in, and shows the list. */
+  /** Searches for the text the writer chose, or the paragraph they are in, and shows the list. */
   async ask(): Promise<void> {
-    const { view, path } = editor
-    if (!view || path === null) return
+    if (editor.view) await this.askFor(editor.view, editor.view.state.selection.main)
+  }
+
+  /** Searches once more for the same place, as it reads now. */
+  async askAnew(): Promise<void> {
+    if (!(await this.goBack())) return
+    const range = editor.view?.state.field(askedField, false)?.range
+    if (range) await this.askFor(editor.view!, range.chosen ? range : { ...range, to: range.from })
+  }
+
+  private async askFor(view: EditorView, selection: { from: number; to: number }): Promise<void> {
+    const { path } = editor
+    if (path === null) return
     const { state } = view
     const doc = sourceText(state)
-    const asked = askedParagraph(fullTree(state), doc, state.selection.main.head)
+    const tree = fullTree(state)
+    const asked = askedIn(tree, doc, selection)
     if (!asked) return notify('info', i18n.t('fits.noParagraph'))
-    const { from, to, text, words, cited } = asked
+    const { chosen, from, to, text, words, around, cited } = asked
     const source = doc.slice(from, to)
-    const { opened } = project
-    this.asked = { opened, path, at: from, source, searched: source, text, words, cited }
-    this.inside = true
+    this.asked = {
+      chosen,
+      opened: project.opened,
+      path,
+      at: from,
+      source,
+      searched: source,
+      noted: doc.slice(from, noteAt(tree, doc, to)),
+      text,
+      words: words.slice(0, MOST),
+      around: around.slice(0, MOST),
+      cited,
+    }
     this.open = null
     showRightTab('literature')
-    if (this.shown) view.dispatch({ effects: setAsked.of({ from, to }) })
+    if (this.shown) view.dispatch({ effects: setAsked.of({ chosen, from, to }) })
     await this.search()
   }
 
   async search(): Promise<void> {
     if (!this.asked) return
-    const { words, cited } = this.asked
+    const { words, around, cited } = this.asked
     const run = (this.run += 1)
     this.found = null
     this.state = 'searching'
-    const found = await call(window.api.passages.find({ words, cited }))
+    const found = await call(window.api.passages.find({ words, around, cited }))
     // The writer asked for another one meanwhile, or closed the list.
     if (run !== this.run) return
     this.found = found ?? null
@@ -109,7 +148,7 @@ class FitsStore {
     this.open = null
   }
 
-  /** The list is there: the line stands beside its paragraph, in whichever sheet is opened. */
+  /** The list is there: the line stands beside what it is for, in whichever sheet is opened. */
   show(): () => void {
     this.shown = true
     return () => {
@@ -118,24 +157,24 @@ class FitsStore {
     }
   }
 
-  /** Finds the paragraph in the sheet that was just opened. */
+  /** Finds what the list is for in the sheet that was just opened. */
   locate(): void {
     const { asked } = this
     const { view, path } = editor
     if (!asked) return
     if (asked.opened !== project.opened) return this.close()
     if (!view) return
-    this.inside = false
+    this.choosing = !view.state.selection.main.empty
     if (path !== asked.path) return
     if (!view.state.field(askedField, false)?.range) {
       const doc = sourceText(view.state)
-      const from = asked.source === '' ? -1 : doc.indexOf(asked.source)
-      if (from >= 0) this.mark({ from, to: from + asked.source.length })
+      const from = nearestOf(doc, asked.source, asked.at)
+      if (from >= 0) this.mark({ chosen: asked.chosen, from, to: from + asked.source.length })
     }
     this.follow(view)
   }
 
-  private mark(range: { from: number; to: number } | null): void {
+  private mark(range: AskedRange | null): void {
     const { view } = editor
     if (!view) return
     const now = view.state.field(askedField, false)
@@ -143,20 +182,22 @@ class FitsStore {
       view.dispatch({ effects: setAsked.of(range) })
   }
 
-  /** The text or the caret of the open sheet changed. */
+  /** The text or the selection of the open sheet changed. */
   follow(view: EditorView): void {
     const { asked } = this
-    if (!asked || editor.path !== asked.path) return
+    if (!asked) return
+    this.choosing = !view.state.selection.main.empty
+    if (editor.path !== asked.path) return
     const range = view.state.field(askedField, false)?.range
-    const { head } = view.state.selection.main
-    this.inside = !!range && range.from <= head && head <= range.to
     if (!range) return
-    const source = sourceText(view.state).slice(range.from, range.to)
-    if (source !== asked.source || range.from !== asked.at)
-      this.asked = { ...asked, source, at: range.from }
+    const doc = sourceText(view.state)
+    const source = doc.slice(range.from, range.to)
+    const noted = doc.slice(range.from, noteAt(syntaxTree(view.state), doc, range.to))
+    if (source !== asked.source || noted !== asked.noted || range.from !== asked.at)
+      this.asked = { ...asked, source, noted, at: range.from }
   }
 
-  /** Leads to the paragraph the list is for. */
+  /** Leads to what the list is for. */
   async goBack(): Promise<boolean> {
     const { asked } = this
     if (!asked) return false
@@ -241,19 +282,22 @@ class FitsStore {
   }
 
   isNoted = (work: FoundWork, place: FoundPlace): boolean =>
-    this.asked?.source.includes(this.noteOf(work, place)) ?? false
+    this.asked?.noted.includes(this.noteOf(work, place)) ?? false
 
-  /** Writes a place at the end of the paragraph, as a comment to come back to. */
+  /** Writes a place at the end of the paragraph that was asked for, or in which the choice ends, as a comment to come back to. */
   async note(work: FoundWork, place: FoundPlace): Promise<void> {
     if (editor.path !== this.asked?.path && !(await this.goBack())) return
     const { view } = editor
     const range = view?.state.field(askedField, false)?.range
     if (!view || !range) return
-    const { head } = view.state.selection.main
+    const { anchor, head } = view.state.selection.main
+    const at = noteAt(fullTree(view.state), sourceText(view.state), range.to)
+    const insert = ` ${this.noteOf(work, place)}`
+    const after = (pos: number): number => (pos > at ? pos + insert.length : pos)
     view.dispatch({
-      changes: { from: range.to, insert: ` ${this.noteOf(work, place)}` },
+      changes: { from: at, insert },
       // The writer goes on where they were, also at the end of the paragraph.
-      selection: { anchor: head },
+      selection: { anchor: after(anchor), head: after(head) },
       userEvent: 'input',
       annotations: isolateHistory.of('full'),
     })

@@ -24,3 +24,37 @@ export function sentencesOf(text: string): Span[] {
 }
 
 export const wordCount = (text: string): number => text.match(/\S+/g)?.length ?? 0
+
+/** The model weighs about so many words as one thought, and reads no more than some 300. */
+const PIECE = 200
+const LONGEST = 300
+/** A paragraph of fewer words (a heading, a list item) is put to what follows it. */
+const FEWEST = 60
+
+/**
+ * A text in pieces the model can weigh, each a paragraph or a few short ones; a very long paragraph
+ * is parted at its sentences. Paragraphs are apart by an empty line.
+ */
+export function piecesOf(text: string): string[] {
+  const parts = text.split('\n\n').flatMap((paragraph) => {
+    if (wordCount(paragraph) <= LONGEST) return [paragraph]
+    const out: string[] = []
+    for (const { from, to } of sentencesOf(paragraph)) {
+      const sentence = paragraph.slice(from, to)
+      const last = out.at(-1)
+      if (last !== undefined && wordCount(last) + wordCount(sentence) <= PIECE)
+        out[out.length - 1] = `${last} ${sentence}`
+      else out.push(sentence)
+    }
+    return out
+  })
+  const pieces: string[] = []
+  for (const part of parts) {
+    if (part === '') continue
+    const last = pieces.at(-1)
+    if (last !== undefined && (wordCount(last) < FEWEST || wordCount(part) < FEWEST))
+      pieces[pieces.length - 1] = `${last} ${part}`
+    else pieces.push(part)
+  }
+  return pieces
+}

@@ -63,12 +63,19 @@ export const chosenCollectionsSchema = z
   })
   .strict()
 
-/** A paragraph that is asked for: what is searched for, and the keys of the works cited in it. */
+/**
+ * What is asked for: the words that are searched for, the paragraph around them where they are few
+ * (or nothing), and the keys of the works cited there.
+ */
 export const askPassagesSchema = z
-  .object({ words: z.string().max(100_000), cited: z.array(z.string()) })
+  .object({
+    words: z.string().max(100_000),
+    around: z.string().max(100_000),
+    cited: z.array(z.string()),
+  })
   .strict()
 
-/** The works of the library that fit a paragraph, the best first, each with its nearest places. */
+/** The works of the library that fit, the best first, each with its nearest places. */
 export const foundWorksSchema = z
   .object({
     /** How many works were looked through; 0 when there is nothing to look through yet. */

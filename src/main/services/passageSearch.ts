@@ -2,7 +2,7 @@ import { Worker } from 'node:worker_threads'
 import { likeness, DIMENSIONS } from '@core/passages/store'
 import { nearestSentences } from '@core/passages/rank'
 import type { Query } from '@core/passages/rank'
-import { sentencesOf, wordCount } from '@core/passages/sentences'
+import { piecesOf, sentencesOf, wordCount } from '@core/passages/sentences'
 import type { Span } from '@core/passages/sentences'
 import { isMarked, sameWorks } from '@core/passages/works'
 import type { BibEntry } from '@core/bib/bibtex'
@@ -59,9 +59,12 @@ export interface PassageSearchDeps {
 }
 
 export interface PassageSearch {
-  /** The works that fit the words of a paragraph, those cited there (`cited`: their keys) left out. */
+  /**
+   * The works that fit the words, whose paragraphs are apart by an empty line. What stands around
+   * them (`around`, or nothing) counts for half. Those cited there (`cited`: their keys) are left out.
+   */
   find(
-    asked: { words: string; cited: readonly string[] },
+    asked: { words: string; around: string; cited: readonly string[] },
     entries: readonly BibEntry[],
   ): Promise<FoundWorks>
   stop(): void
@@ -71,6 +74,8 @@ export interface PassageSearch {
 const WORKS = 8
 /** A sentence of fewer words is searched for only as a part of its paragraph. */
 const SENTENCE = 6
+/** More sentences than these are not searched for one by one. */
+const SENTENCES = 60
 
 function put<T>(lists: Map<string, T[]>, name: string, one: T): void {
   const list = lists.get(name)
@@ -80,18 +85,33 @@ function put<T>(lists: Map<string, T[]>, name: string, one: T): void {
 
 export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
   return {
-    async find({ words, cited }, entries) {
+    async find({ words, around, cited }, entries) {
       const copy = deps.copy()
       const files = deps.indexed()
       if (files.length === 0 || words.trim() === '') return { searched: 0, works: [] }
       const same = sameWorks(copy.works.values())
       const { keys } = matchWorks([...copy.works.values()], entries)
 
-      const sentences = sentencesOf(words)
-        .map(({ from, to }) => words.slice(from, to))
+      const pieces = piecesOf(words)
+      const context = piecesOf(around)
+      const all = words
+        .split('\n\n')
+        .flatMap((part) => sentencesOf(part).map(({ from, to }) => part.slice(from, to)))
         .filter((sentence) => wordCount(sentence) >= SENTENCE)
-      const vectors = await deps.embedder.embed([words, ...sentences], { ahead: true })
-      const paragraph = vectors.slice(0, DIMENSIONS)
+      // Of pages of text the nearest paragraph says as much as the nearest sentence.
+      // A few words with what stands around them are weighed as one.
+      const single = around === '' && all.length <= SENTENCES ? all : []
+      const vectors = await deps.embedder.embed([...pieces, ...context, ...single], {
+        ahead: true,
+      })
+      // Near to a longer text is what is near to its paragraphs on average.
+      const paragraph = new Float32Array(DIMENSIONS)
+      const add = (first: number, count: number, weight: number): void => {
+        for (let i = 0; i < count * DIMENSIONS; i += 1)
+          paragraph[i % DIMENSIONS]! += (vectors[first * DIMENSIONS + i]! * weight) / count
+      }
+      add(0, pieces.length, context.length > 0 ? 0.5 : 1)
+      add(pieces.length, context.length, 0.5)
       const { count, works } = await deps.thread.run({
         dir: deps.dir,
         files: files.map(({ file, sign }) => ({
@@ -101,7 +121,16 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
           range: readRange(copy.works.get(file.work!)?.pages ?? null),
           corrections: deps.corrections(file.key),
         })),
-        query: { paragraph, sentences: vectors.slice(DIMENSIONS), words },
+        query: {
+          paragraph,
+          sentences:
+            single.length > 0
+              ? vectors.slice((pieces.length + context.length) * DIMENSIONS)
+              : around === ''
+                ? vectors.slice(0, pieces.length * DIMENSIONS)
+                : new Float32Array(0),
+          words,
+        },
         without: [...same].flatMap(([key, name]) =>
           cited.includes(keys.get(key) ?? '') ? [name] : [],
         ),

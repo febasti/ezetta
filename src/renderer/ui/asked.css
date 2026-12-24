@@ -1,4 +1,4 @@
-/* The paragraph the works in the sidebar are listed for (`editor/asked.ts`): a line beside it. */
+/* What the works in the sidebar are listed for (`editor/asked.ts`): a line beside paragraphs. */
 .cm-editor .cm-line.cm-asked {
   position: relative;
 }
@@ -18,4 +18,10 @@
 }
 .cm-editor .cm-line.cm-asked.cm-spaced + .cm-line.cm-asked.cm-spaced::after {
   top: 0;
+}
+/* And one under words that were chosen in a paragraph. */
+.cm-editor .cm-asked-words {
+  text-decoration: underline 2px var(--color-accent);
+  text-underline-offset: 0.25em;
+  text-decoration-skip-ink: none;
 }

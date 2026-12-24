@@ -182,17 +182,15 @@ test('the list stays with its paragraph, and is made anew only when asked', asyn
     await expect(works.first()).toContainText('Muster', { timeout: 10_000 })
     const anew = pane.getByRole('button', { name: 'Noch einmal suchen' })
     const again = pane.getByRole('button', { name: 'Für den Absatz suchen, in dem du bist' })
-    await expect(again).toHaveCount(0)
     await page.keyboard.type('Neu. ')
     await expect(anew).toBeVisible()
     await expect(works.first()).toContainText('Muster')
 
     // In another paragraph, and in another sheet and back.
     await page.locator('.cm-line', { hasText: 'Im Wald' }).click()
-    await expect(again).toBeVisible()
+    await expect(page.locator('.cm-asked')).toContainText('Mit der Eisenbahn')
     await openSheet(page, 'methoden/auswertung.typ')
     await expect(page.locator('.cm-asked')).toHaveCount(0)
-    await expect(again).toBeVisible()
     await pane.getByRole('button', { name: /^Zum Absatz/ }).click()
     await expect(page.locator('.cm-asked')).toContainText('Mit der Eisenbahn')
 
@@ -214,6 +212,67 @@ test('the list stays with its paragraph, and is made anew only when asked', asyn
     await expect(pane).toHaveCount(0)
     await expect(page.locator('.cm-asked')).toHaveCount(0)
     await expect(page.getByRole('tabpanel', { name: 'Bibliografie' })).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the text the writer chose is what is searched for', async () => {
+  test.setTimeout(120_000)
+  const { app, page, pane, errors } = await open()
+  try {
+    const paragraph = page.locator('.cm-line', { hasText: 'Mit der Eisenbahn' })
+    await paragraph.click()
+    await page.keyboard.press(`${MOD}+ArrowUp`)
+    await page.keyboard.press('ArrowDown')
+    await expect(paragraph).toBeVisible()
+    // The first four words of the paragraph.
+    const box = await page.evaluate(() => {
+      const line = Array.from(document.querySelectorAll('.cm-line')).find((one) =>
+        one.textContent.startsWith('Mit der Eisenbahn'),
+      )!
+      const range = document.createRange()
+      const text = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!
+      range.setStart(text, 0)
+      range.setEnd(text, 'Mit der Eisenbahn kam'.length)
+      const { left, right, top, height } = range.getBoundingClientRect()
+      return { left, right, y: top + height / 2 }
+    })
+    await page.mouse.move(box.left + 1, box.y)
+    await page.mouse.down()
+    await page.mouse.move(box.right, box.y, { steps: 4 })
+    await page.mouse.up()
+    await page.mouse.click(box.left + 30, box.y, { button: 'right' })
+    await page.getByRole('menuitem', { name: 'Was passt zu dieser Auswahl?' }).click()
+    const works = pane.getByRole('list', { name: 'Passende Werke' }).locator('> li')
+    const bahn = works.first()
+    await expect(bahn).toContainText('Muster', { timeout: 10_000 })
+    await expect(pane.getByRole('button', { name: /^Zur Auswahl/ })).toHaveText(
+      'Mit der Eisenbahn kam',
+    )
+    await expect(page.locator('.cm-asked-words')).toHaveText('Mit der Eisenbahn kam')
+    await expect(page.locator('.cm-asked')).toHaveCount(0)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/words.png` })
+
+    // Nothing that was chosen is lost: the quotation stands behind it, the note at the paragraph's end.
+    await bahn.locator('.head').click()
+    await bahn.getByRole('button', { name: 'Merken' }).click()
+    await expect(bahn).toContainText('Gemerkt')
+    await expect.poll(sheet).toMatch(/warteten\. \/\* Muster und Klein 2001, S\. 43: .* \*\/\n/)
+    await bahn.getByRole('button', { name: 'Zitat einfügen' }).click()
+    await expect
+      .poll(sheet)
+      .toMatch(/Mit der Eisenbahn kam ".*" @bahn2001\[S\. 43\] die gemeinsame/)
+    await expect(page.locator('.cm-asked-words')).toHaveText('Mit der Eisenbahn kam')
+
+    // Then all of the sheet, with what is cited in it left out.
+    await page.locator('.cm-content').press(`${MOD}+a`)
+    await pane.getByRole('button', { name: 'Für die Auswahl suchen' }).click()
+    await expect(pane.getByText('2 Werke')).toBeVisible({ timeout: 10_000 })
+    await expect(works.filter({ hasText: 'Der Wald' })).toHaveCount(0)
+    expect(await page.locator('.cm-asked').count()).toBeGreaterThan(2)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sheet.png` })
     expect(errors).toEqual([])
   } finally {
     await app.close()

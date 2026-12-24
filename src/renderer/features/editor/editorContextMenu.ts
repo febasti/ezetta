@@ -114,7 +114,13 @@ export function editorMenuItems(
       ...(passages.ready ? [] : [{ separator: true as const }]),
     )
   if (passages.ready)
-    items.push({ label: i18n.t('fits.menu'), onselect: () => void fits.ask() }, { separator: true })
+    items.push(
+      {
+        label: i18n.t(empty ? 'fits.menu' : 'fits.menu.selection'),
+        onselect: () => void fits.ask(),
+      },
+      { separator: true },
+    )
 
   items.push(
     { ...command(view, 'undo'), disabled: !editor.canUndo },
