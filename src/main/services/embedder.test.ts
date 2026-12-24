@@ -47,6 +47,9 @@ describe('the page that runs the model', () => {
     const page = pages()
     const embedder = createEmbedder({ open: page.open, log: () => {} })
     const vectors = await embedder.embed(texts(2 * AT_ONCE + 3))
+    const mixed = ['xxx', ...texts(AT_ONCE), 'x', 'xxxxx']
+    const both = await embedder.embed(mixed)
+    expect(mixed.map((_, i) => both[i * DIMENSIONS])).toEqual(mixed.map((text) => text.length))
     expect(vectors).toHaveLength((2 * AT_ONCE + 3) * DIMENSIONS)
     expect(texts(2 * AT_ONCE + 3).map((_, i) => vectors[i * DIMENSIONS])).toEqual(
       texts(2 * AT_ONCE + 3).map((text) => text.length),

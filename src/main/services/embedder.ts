@@ -159,6 +159,8 @@ export function createEmbedder({
 
   return {
     async embed(texts, { ahead = false } = {}) {
+      // Those of about one length go together: the model fills all of a piece up to its longest.
+      const order = texts.map((_, i) => i).sort((a, b) => texts[a]!.length - texts[b]!.length)
       const pieces: Promise<Float32Array>[] = []
       for (let from = 0; from < texts.length; from += AT_ONCE)
         pieces.push(
@@ -166,7 +168,7 @@ export function createEmbedder({
             ids += 1
             const piece = {
               id: ids,
-              texts: texts.slice(from, from + AT_ONCE),
+              texts: order.slice(from, from + AT_ONCE).map((i) => texts[i]!),
               ahead,
               resolve,
               reject,
@@ -178,7 +180,8 @@ export function createEmbedder({
       next()
       const vectors = new Float32Array(texts.length * DIMENSIONS)
       for (const [i, part] of (await Promise.all(pieces)).entries())
-        vectors.set(part, i * AT_ONCE * DIMENSIONS)
+        for (const [row, at] of order.slice(i * AT_ONCE, (i + 1) * AT_ONCE).entries())
+          vectors.set(part.subarray(row * DIMENSIONS, (row + 1) * DIMENSIONS), at * DIMENSIONS)
       return vectors
     },
     stop() {
