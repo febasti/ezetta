@@ -211,8 +211,12 @@ pub fn compile(
     info!("Creating tagger and morphological synthesizer.");
     let (tagger, synthesizer) = rayon::join(
         || {
+            // readings which LanguageTool makes from its lists of words
+            let expanded = paths.tag_paths[1].with_file_name("expanded.txt");
+            let mut tag_paths = paths.tag_paths.clone();
+            tag_paths.extend(Some(expanded).filter(|path| path.exists()));
             Tagger::from_dumps(
-                &paths.tag_paths,
+                &tag_paths,
                 &paths.tag_remove_paths,
                 &common_words,
                 tagger_lang_options,

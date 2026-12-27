@@ -227,13 +227,16 @@ impl Disambiguation {
 
                 let mut filter_mask: Vec<_> = filters.iter().map(|_| true).collect();
 
-                for (group, use_mask_val) in change.groups.iter().zip(mask) {
+                for ((group, element), use_mask_val) in change.groups.iter().zip(disambigs).zip(mask) {
                     for index in group {
                         if *use_mask_val {
                             let finalized: Token = (*tokens[*index]).clone().into_token();
 
                             for (mask_val, filter) in filter_mask.iter_mut().zip(filters.iter()) {
-                                *mask_val = *mask_val && PosFilter::and(filter, finalized.word());
+                                // only the readings the element asks for: "anderen" as a pronoun is a dative, as an
+                                // adjective it can be any case
+                                *mask_val =
+                                    *mask_val && PosFilter::and_restricted(filter, finalized.word(), element.as_ref());
                             }
                         }
                     }

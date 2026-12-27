@@ -64,6 +64,8 @@ for job in $jobs; do
 done
 # the category, the kind and the description of the rules
 java -cp "$classpath" "$build/RuleInfoExporter.java" "$work/data" $VARIANTS
+# the forms which LanguageTool makes from its lists of words
+java -cp "$classpath" "$build/ExpansionExporter.java" "$work/data/de/tags/expanded.txt"
 
 for language in $LANGUAGES; do
   "$compile" --unpacked --build-dir "$work/data/$language" --tokenizer-out "$work/$language.tokenizer.bin" \

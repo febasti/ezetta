@@ -326,6 +326,9 @@ const VERB_PREFIXES: &[&str] = &[
     "voran", "vorbei", "weg", "weiter", "wieder", "zer", "zu", "zurück", "zusammen", "über",
 ];
 
+/// Those of [VERB_PREFIXES] which never stand before a "zu"
+const INSEPARABLE_PREFIXES: &[&str] = &["be", "ent", "er", "ver", "zer"];
+
 /// They make an adjective stronger.
 const ELATIVE_STARTS: &[&str] = &[
     "bitter", "dunkel", "erz", "extra", "früh", "gemein", "hyper", "lau", "mega", "minder", "stock", "super", "tod",
@@ -340,6 +343,8 @@ pub struct TagIter<'a> {
     prefix: Option<String>,
     /// A compound like "Hausbau" is no verb although its last part is one
     skip_verbs: bool,
+    /// "umzufassen": the readings are those of "fassen", as an infinitive with "zu"
+    is_zu_infinitive: bool,
 }
 
 impl<'a> Iterator for TagIter<'a> {
@@ -347,19 +352,28 @@ impl<'a> Iterator for TagIter<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let skip_verbs = self.skip_verbs;
+        let is_zu_infinitive = self.is_zu_infinitive;
         let mut readings = self
             .tag_iter
             .by_ref()
-            .filter(|data| !(skip_verbs && data.pos().as_str().starts_with("VER")));
+            .filter(|data| !(skip_verbs && data.pos().as_str().starts_with("VER")))
+            .filter(|data| !is_zu_infinitive || data.pos().as_str().starts_with("VER:INF"));
         readings.next().map(|data| {
-            let lemma = if let Some(prefix) = &self.prefix {
+            let lemma = if let Some(prefix) = self.prefix.as_ref().filter(|prefix| prefix.ends_with('-')) {
+                self.tagger.id_word(format!("{}{}", prefix, data.lemma().as_str()).into())
+            } else if let Some(prefix) = &self.prefix {
                 self.tagger
                     .id_word(format!("{}{}", prefix, data.lemma().as_str().to_lowercase()).into())
             } else {
                 data.lemma().clone()
             };
 
-            WordData::new(lemma, *data.pos())
+            let pos = if is_zu_infinitive {
+                self.tagger.id_tag_stored(&data.pos().as_str().replacen("INF", "EIZ", 1))
+            } else {
+                *data.pos()
+            };
+            WordData::new(lemma, pos)
         })
     }
 }
@@ -618,6 +632,7 @@ impl Tagger {
             tag_iter: self.get_strict_tags(word, add_lower),
             prefix: None,
             skip_verbs: false,
+            is_zu_infinitive: false,
         };
 
         if let Some(words) = &self.esperanto {
@@ -690,6 +705,7 @@ impl Tagger {
                             tag_iter: next_tags,
                             prefix: Some(word[..i].to_string()),
                             skip_verbs: !is_verb_prefix,
+                            is_zu_infinitive: false,
                         };
                         break;
                     }
@@ -734,8 +750,22 @@ impl Tagger {
         let find = |part: &str, prefix: &str, skip_verbs: bool| {
             let tag_iter = self.get_strict_tags(part, add_lower);
             let prefix = Some(prefix.to_string());
-            Some(TagIter { tagger: self, tag_iter, prefix, skip_verbs }).filter(|tags| tags.tag_iter.len() != 0)
+            let tags = TagIter { tagger: self, tag_iter, prefix, skip_verbs, is_zu_infinitive: false };
+            Some(tags).filter(|tags| tags.tag_iter.len() != 0)
         };
+
+        // "umzufassen", from "umfassen"
+        let prefixes = word.char_indices().skip(2).map(|(position, _)| word.split_at(position));
+        let zu_infinitive = prefixes
+            .filter(|(prefix, _)| is_prefix(prefix) && !INSEPARABLE_PREFIXES.contains(&prefix.to_lowercase().as_str()))
+            .filter_map(|(prefix, rest)| rest.strip_prefix("zu").map(|verb| (prefix.to_lowercase(), verb)))
+            .filter_map(|(prefix, verb)| find(verb, &prefix, false))
+            .map(|tags| TagIter { is_zu_infinitive: true, ..tags })
+            .filter(|tags| tags.clone().next().is_some())
+            .last();
+        if zu_infinitive.is_some() {
+            return zu_infinitive;
+        }
 
         let parts = splitter.split(word, true);
         if let [first, middle @ .., last] = parts.as_slice() {
