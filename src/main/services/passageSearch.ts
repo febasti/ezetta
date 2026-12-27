@@ -28,8 +28,8 @@ export interface SearchPassages {
     corrections: readonly PageCorrection[]
   }[]
   query: Query
-  /** The works that are not looked for: they are cited in the paragraph. */
-  without: string[]
+  /** The works that are cited in what is asked for: they do not count among the `most`. */
+  cited: string[]
   most: number
 }
 
@@ -37,6 +37,8 @@ export interface FoundPlace {
   file: string
   text: string
   sentences: Span[]
+  /** The words of it that stand in what is asked for just so. */
+  same: Span | null
   /** The pages it stands on: from which letter on, which page of the PDF, and what is printed there. */
   pages: { at: number; count: number; page: MarkPage }[]
 }
@@ -61,7 +63,8 @@ export interface PassageSearchDeps {
 export interface PassageSearch {
   /**
    * The works that fit the words, whose paragraphs are apart by an empty line. What stands around
-   * them (`around`, or nothing) counts for half. Those cited there (`cited`: their keys) are left out.
+   * them (`around`, or nothing) counts for half. One that has the same words comes first. Those
+   * cited there (`cited`: their keys) are listed too, but take no place from the others.
    */
   find(
     asked: { words: string; around: string; cited: readonly string[] },
@@ -131,7 +134,7 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
                 : new Float32Array(0),
           words,
         },
-        without: [...same].flatMap(([key, name]) =>
+        cited: [...same].flatMap(([key, name]) =>
           cited.includes(keys.get(key) ?? '') ? [name] : [],
         ),
         most: WORKS,
@@ -153,7 +156,10 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
           ),
         )
         const [first, last] = nearestSentences(parts.slice(start, start + own.length), own)
-        shown.set(place, { from: place.sentences[first]!.from, to: place.sentences[last]!.to })
+        shown.set(place, {
+          from: place.same?.from ?? place.sentences[first]!.from,
+          to: place.same?.to ?? place.sentences[last]!.to,
+        })
         start += own.length
       }
 
@@ -188,6 +194,7 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
                   text: place.text,
                   from,
                   to,
+                  same: place.same !== null,
                   marked: isMarked(place.text.slice(from, to), marked)
                     ? ('here' as const)
                     : isMarked(place.text, marked)

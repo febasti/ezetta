@@ -3,11 +3,33 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { chanceOf, fileVectors, rankWorks } from '@core/passages/rank'
 import type { FileVectors } from '@core/passages/rank'
-import { sentencesOf } from '@core/passages/sentences'
+import { sentencesOf, wordCount } from '@core/passages/sentences'
+import type { Span } from '@core/passages/sentences'
 import { DIMENSIONS, readIndexed, splitParts } from '@core/passages/store'
+import { rowsIn, sameWords, SHORTEST_ROW } from '@core/passages/verbatim'
 import { readWords } from '@core/passages/words'
 import { pagesOfHalves } from '@core/zotero/pages'
 import type { FoundPlace, SearchPassages, SearchPassagesAnswer } from './passageSearch'
+
+/** So many passages are looked at for the same words, and so many works with them come first. */
+const LIKELY = 40
+const FIRST = 4
+/** So many works that are cited already are listed beside the others. */
+const CITED = 4
+
+interface Same extends Span {
+  file: number
+  passage: number
+  words: number
+}
+
+/** A stretch of a passage; a short one with the rest of its sentences. */
+const WHOLE = 60
+function wholeOf(text: string, { from, to }: Span): Span {
+  const sentences = sentencesOf(text).filter((one) => one.from < to && one.to > from)
+  const whole = { from: sentences[0]?.from ?? from, to: sentences.at(-1)?.to ?? to }
+  return wordCount(text.slice(whole.from, whole.to)) <= WHOLE ? whole : { from, to }
+}
 
 async function load(path: string): Promise<FileVectors | null> {
   const bytes = await readFile(path).catch(() => null)
@@ -44,10 +66,6 @@ export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesA
     }
     const sign = there.map((one) => `${one.key} ${one.sign} ${one.work}`).join('\n')
     if (chance?.sign !== sign) chance = { sign, of: chanceOf(files, works) }
-    const count = works.size
-    for (const work of job.without) works.delete(work)
-    const ranked = rankWorks(files, works, chance.of, job.query, job.most)
-
     const texts = new Map<string, ReturnType<typeof readIndexed>>()
     const textOf = async (key: string): Promise<ReturnType<typeof readIndexed>> => {
       let text = texts.get(key)
@@ -59,9 +77,53 @@ export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesA
       }
       return text
     }
+    // The passages that may have words of the text just so, and those that do.
+    const rows = rowsIn(
+      files.map((file) => file.words),
+      job.query.words,
+    )
+    const likely = rows
+      .flatMap((own, file) =>
+        [...own].flatMap((row, passage) => (row >= SHORTEST_ROW ? [{ file, passage, row }] : [])),
+      )
+      .sort((a, b) => b.row - a.row)
+      .slice(0, LIKELY)
+    const same = new Map<string, Same>()
+    for (const { file, passage } of likely) {
+      const { key, work } = there[file]!
+      const text = (await textOf(key))?.passages[passage]?.text
+      const words = text === undefined ? null : sameWords(job.query.words, text)
+      if (words && words.words > (same.get(work)?.words ?? 0))
+        same.set(work, { file, passage, ...words })
+    }
+
+    const ranked = rankWorks(files, works, chance.of, job.query, works.size)
+    const first = [...same.entries()]
+      .sort(([, a], [, b]) => b.words - a.words)
+      .slice(0, FIRST)
+      .map(([work]) => work)
+    let left = job.most
+    const chosen = [
+      ...first.flatMap((name) => ranked.filter(({ work }) => work === name)),
+      ...ranked.filter(({ work }) => !first.includes(work)),
+    ]
+      // Down to the last that is not cited; so many cited ones are more than enough.
+      .filter(({ work }, i) => {
+        if (left === 0 || i >= job.most + CITED) return false
+        if (!job.cited.includes(work)) left -= 1
+        return true
+      })
+
     const found: SearchPassagesAnswer['works'] = []
-    for (const { work, places } of ranked) {
+    for (const { work, places: near } of chosen) {
       const own: FoundPlace[] = []
+      const as = first.includes(work) ? same.get(work) : undefined
+      const places = as
+        ? [
+            as,
+            ...near.filter(({ file, passage }) => file !== as.file || passage !== as.passage),
+          ].slice(0, near.length)
+        : near
       for (const { file, passage } of places) {
         const { key, range, corrections } = there[file]!
         const text = await textOf(key)
@@ -77,6 +139,7 @@ export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesA
           file: key,
           text: at.text,
           sentences: sentencesOf(at.text),
+          same: as?.file === file && as.passage === passage ? wholeOf(at.text, as) : null,
           pages: turns.map(([start, half]) => ({
             at: start,
             count: (half >> 1) + 1,
@@ -86,6 +149,6 @@ export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesA
       }
       if (own.length > 0) found.push({ work, places: own })
     }
-    return { count, works: found }
+    return { count: works.size, works: found }
   }
 }

@@ -89,6 +89,7 @@
   "fits.count": "{count, plural, one {# work} other {# works}}",
   "fits.uncited": "{count, plural, one {# not cited yet} other {# not cited yet}}",
   "fits.works": "Works that fit",
+  "fits.same": "In the same words",
   "fits.marked": "Marked by you",
   "fits.beside": "Marked beside it",
   "fits.citedIn": "Cited in",

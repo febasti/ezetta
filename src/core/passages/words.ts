@@ -129,6 +129,12 @@ function find(signs: Uint32Array, sign: number): number {
   return -1
 }
 
+/** Where the places of a word are in a file's list, from the first to behind the last. */
+export function placesOf({ signs, starts }: FileWords, sign: number): [start: number, end: number] {
+  const at = find(signs, sign)
+  return at < 0 ? [0, 0] : [starts[at]!, starts[at + 1]!]
+}
+
 /** A word that stands in more of the passages than this is not rare. */
 const RARE = 0.01
 

@@ -144,6 +144,9 @@
               {/each}
             </ul>
             <p class="knows" class:apart={open}>
+              {#if !open && work.places[0]?.same}
+                <span class="marked"><Icon name="quote" size={12} />{i18n.t('fits.same')}</span>
+              {/if}
               {#if !open && work.places[0]?.marked}
                 <span class="marked"
                   ><Icon name="highlighter" size={12} />{i18n.t(

@@ -24,7 +24,7 @@ export interface Asked {
   words: string
   /** The paragraph a short choice stands in, which counts for half; otherwise empty. */
   around: string
-  /** The works that are cited in it, which need not be found. */
+  /** The works that are cited in it, which take no place from the others. */
   cited: string[]
 }
 

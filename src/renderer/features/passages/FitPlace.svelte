@@ -91,8 +91,9 @@
       {words}
     </button>
   {/if}
-  {#if open && (place.marked || fits.isNoted(work, place))}
+  {#if open && (place.same || place.marked || fits.isNoted(work, place))}
     <p class="knows">
+      {#if place.same}<span><Icon name="quote" size={12} />{i18n.t('fits.same')}</span>{/if}
       {#if place.marked}
         <span
           ><Icon name="highlighter" size={12} />{i18n.t(

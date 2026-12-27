@@ -194,12 +194,13 @@ test('the list stays with its paragraph, and is made anew only when asked', asyn
     await pane.getByRole('button', { name: /^Zum Absatz/ }).click()
     await expect(page.locator('.cm-asked')).toContainText('Mit der Eisenbahn')
 
-    // What is cited in the paragraph is not looked for.
+    // What is cited in the paragraph is listed too, and said to be.
     await page.locator('.cm-line', { hasText: 'Im Wald' }).click()
     await again.click()
     await expect(page.locator('.cm-asked')).toContainText('Im Wald')
-    await expect(pane.getByText('3 Werke')).toBeVisible({ timeout: 10_000 })
-    await expect(works.filter({ hasText: 'Der Wald' })).toHaveCount(0)
+    const forest = works.filter({ hasText: 'Der Wald' })
+    await expect(forest).toContainText('Zitiert in diesem Blatt', { timeout: 10_000 })
+    await expect(works).toHaveCount(4)
 
     // Escape closes the open work first, then the list, and the line goes with it.
     const head = works.first().locator('.head')
@@ -266,11 +267,12 @@ test('the text the writer chose is what is searched for', async () => {
       .toMatch(/Mit der Eisenbahn kam ".*" @bahn2001\[S\. 43\] die gemeinsame/)
     await expect(page.locator('.cm-asked-words')).toHaveText('Mit der Eisenbahn kam')
 
-    // Then all of the sheet, with what is cited in it left out.
+    // Then all of the sheet, with the quotation in it: its source comes first, and it is said why.
     await page.locator('.cm-content').press(`${MOD}+a`)
     await pane.getByRole('button', { name: 'Für die Auswahl suchen' }).click()
-    await expect(pane.getByText('2 Werke')).toBeVisible({ timeout: 10_000 })
-    await expect(works.filter({ hasText: 'Der Wald' })).toHaveCount(0)
+    await expect(bahn).toContainText('Steht dort wörtlich', { timeout: 10_000 })
+    await expect(bahn).toContainText('Muster')
+    await expect(works).toHaveCount(4)
     expect(await page.locator('.cm-asked').count()).toBeGreaterThan(2)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sheet.png` })
     expect(errors).toEqual([])

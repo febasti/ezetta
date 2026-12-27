@@ -134,10 +134,10 @@ describe('the works that fit a paragraph', () => {
     expect(first!.places[1]).toMatchObject({ count: 2, marked: null })
   })
 
-  it('are without those cited there, and a work the literature lacks has no key', async () => {
+  it('can be cited there already, and one the literature lacks has no key', async () => {
     const asked = { words: 'Neue Straßen: The town built new roads.', around: '', cited: ['urry'] }
     const { works } = await search().find(asked, entries)
-    expect(works.map(({ item }) => item)).not.toContain('URRY0001')
+    expect(works.map(({ item }) => item)).toContain('URRY0001')
     expect(works[0]).toMatchObject({ item: 'ELSE0001', key: null })
     // Its pages in the journal say what is printed on a PDF of just as many.
     expect(works[0]!.places.map(({ page }) => page).sort()).toEqual(['185', '186'])
@@ -149,14 +149,39 @@ describe('the works that fit a paragraph', () => {
     expect(works[0]!.places[0]!.text).toBe(GAZE)
   })
 
+  it('begin with the one that has the same words, which are what is shown', async () => {
+    const words = 'He writes that pilgrims come to the shrine with many meanings, as tourists do.'
+    const asked = { words, around: `${GAZE} ${GAZE}`, cited: ['eade'] }
+    const { works } = await search().find(asked, entries)
+    const [first, second] = works
+    expect(first).toMatchObject({ item: 'EADE0001', key: 'eade' })
+    const place = first!.places[0]!
+    expect(place).toMatchObject({ same: true, count: 2 })
+    expect(place.text.slice(place.from, place.to)).toBe(
+      'Pilgrims come to the shrine with many meanings.',
+    )
+    expect(second!.places[0]!.same).toBe(false)
+  })
+
+  it('that are cited there take no place from the others', async () => {
+    for (let i = 1; i <= 9; i += 1)
+      await add(`MORE000${i}`, { title: `Town number ${i}`, citationKey: `more${i}` }, 'Viel', [
+        TOWN,
+      ])
+    const words = 'Neue Straßen: roads and traffic.'
+    const all = await search().find({ words, around: '', cited: [] }, entries)
+    expect(all.works).toHaveLength(8)
+    const some = await search().find({ words, around: '', cited: ['urry', 'eade'] }, entries)
+    const others = some.works.filter(({ key }) => key !== 'urry' && key !== 'eade')
+    expect(others).toHaveLength(8)
+  })
+
   it('has a work that is in the library twice once', async () => {
     await add('ERRY0002', { title: 'The tourist gaze' }, 'Urry', [GAZE])
     const { works, searched } = await search().find({ words: GAZE, around: '', cited: [] }, entries)
     expect(searched).toBe(3)
     expect(works.filter(({ title }) => /gaze/i.test(title))).toHaveLength(1)
     expect(works[0]).toMatchObject({ item: 'URRY0001', key: 'urry' })
-    const without = await search().find({ words: GAZE, around: '', cited: ['urry'] }, entries)
-    expect(without.works.some(({ title }) => /gaze/i.test(title))).toBe(false)
   })
 
   it('leaves out a file that is damaged or gone, and reads one that is new', async () => {

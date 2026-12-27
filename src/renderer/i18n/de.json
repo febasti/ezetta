@@ -89,6 +89,7 @@
   "fits.count": "{count, plural, one {# Werk} other {# Werke}}",
   "fits.uncited": "{count, plural, one {# noch nicht zitiert} other {# noch nicht zitiert}}",
   "fits.works": "Passende Werke",
+  "fits.same": "Steht dort wörtlich",
   "fits.marked": "Von dir markiert",
   "fits.beside": "Daneben markiert",
   "fits.citedIn": "Zitiert in",

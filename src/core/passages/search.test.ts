@@ -5,6 +5,7 @@ import { askedIn, noteAt } from './query'
 import { chanceOf, fileVectors, nearestSentences, rankWorks } from './rank'
 import { piecesOf, sentencesOf } from './sentences'
 import { DIMENSIONS, joinParts, splitParts, toBytes } from './store'
+import { rowsIn, sameWords } from './verbatim'
 import { packWords, rareWords, readWords, stems } from './words'
 import { isMarked, sameWorks } from './works'
 
@@ -220,6 +221,35 @@ describe('ranking', () => {
     expect(nearestSentences(['One.'], [0.1])).toEqual([0, 0])
     const wide = Array.from({ length: 3 }, () => 'word '.repeat(40).trim())
     expect(nearestSentences(wide, [0.5, 0.5, 0.5])).toEqual([1, 1])
+  })
+})
+
+describe('the same words', () => {
+  const quoted = 'The Gaze is constructed through signs, and tourism involves'
+  const passage = `Before. When tourists see the city, the gaze is constructed through signs and tourism in-volves the collection of signs. After.`
+
+  it('are found as they stand, whatever the marks between them', () => {
+    const found = sameWords(`Urry says "${quoted}" more.`, passage)!
+    expect(passage.slice(found.from, found.to)).toBe(
+      'the gaze is constructed through signs and tourism',
+    )
+    expect(found.words).toBe(8)
+    // All of a few words, but not a part of a longer text.
+    expect(sameWords('the collection of signs', passage)).toMatchObject({ words: 4 })
+    expect(sameWords('Here is the collection of signs again', passage)).toBeNull()
+    expect(sameWords('of the', passage)).toBeNull()
+  })
+
+  it('that say nothing are none', () => {
+    const empty = 'and so it is not only that we have been in the'
+    expect(sameWords(`Aber ${empty} Stadt`, `Dass ${empty} Dorf`)).toBeNull()
+  })
+
+  it('are in the passages that have a long row of the telling ones', () => {
+    const words = readWords(packWords(['Signs and tourism, but of a city.', passage]))!
+    const [rows] = rowsIn([words], quoted)
+    expect(rows![1]).toBeGreaterThanOrEqual(4)
+    expect(rows![0]).toBe(2)
   })
 })
 

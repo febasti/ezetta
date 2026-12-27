@@ -104,6 +104,8 @@ export const foundWorksSchema = z
                 /** The sentences in it that are nearest to the paragraph. */
                 from: z.number(),
                 to: z.number(),
+                /** These words stand just so in what was asked for. */
+                same: z.boolean(),
                 /** Marked by the writer in Zotero: these sentences, or others beside them. */
                 marked: z.enum(['here', 'beside']).nullable(),
               })
