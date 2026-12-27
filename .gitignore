@@ -17,3 +17,4 @@ tools/ulysses2typst/
 
 # built by Rust
 native/proof/target/
+__pycache__/
