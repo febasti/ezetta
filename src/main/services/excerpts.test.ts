@@ -27,7 +27,18 @@ const TEXT = excerptSource('simmel1903', [
     ],
     note: 'Meine *Notiz*',
   }),
+  passageSource('simmel1903', {
+    place: null,
+    parts: [
+      { text: '', picture: 'assets/karte.png', mark: { color: '#ff6666', keys: ['BILD0001'] } },
+      { text: '\n\n' },
+      { text: '+ Abgetippt', mark: { color: '#ff6666', keys: ['BILD0001'] } },
+    ],
+  }),
 ])
+/** One grey dot. */
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
 
 let dir: string | null = null
 afterEach(async () => {
@@ -48,6 +59,8 @@ async function project(): Promise<string> {
   const work = { id: 'simmel1903', type: 'book', title: 'Das Geistesleben' }
   await writeFile(join(root, 'library.json'), JSON.stringify([work]))
   await mkdir(join(root, 'content'), { recursive: true })
+  await mkdir(join(root, 'assets'), { recursive: true })
+  await writeFile(join(root, 'assets', 'karte.png'), Buffer.from(PNG, 'base64'))
   await writeFile(join(root, 'content', 'eins.typ'), '= Eins\n\nEin Satz @simmel1903[S. 3].\n')
   return root
 }
