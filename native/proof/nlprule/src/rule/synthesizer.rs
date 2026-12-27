@@ -304,10 +304,8 @@ mod build {
                 .file_name()
                 .map_or(false, |name| name == "removed.txt" || name == "do-not-synthesize.txt");
             for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
-                let line = line.trim_start();
-                if line.starts_with('#') {
-                    continue;
-                }
+                // "Autore	Autor	SUB:DAT:SIN:MAS #alterDativ"
+                let line = line.split('#').next().unwrap_or_default().trim();
                 let mut parts = line.split('\t');
                 if let (Some(form), Some(lemma), Some(tag)) = (parts.next(), parts.next(), parts.next()) {
                     let entry = [lemma.to_string(), form.to_string(), tag.to_string()];

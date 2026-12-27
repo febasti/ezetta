@@ -211,7 +211,8 @@ impl<'a, 's> Checker<'a, 's> {
         Suggestion::new(
             RULE.to_string(),
             format!(
-                "Möglicherweise passen Subjekt und Prädikat ({}) in Person oder Numerus nicht zusammen.",
+                "Möglicherweise fehlende grammatische Übereinstimmung zwischen Subjekt und Prädikat ({}) bezüglich \
+                 Person oder Numerus (Einzahl, Mehrzahl - Beispiel: 'Max bist' statt 'Max ist').",
                 verb.text
             ),
             verb.span.clone(),
@@ -275,7 +276,8 @@ impl<'a, 's> Checker<'a, 's> {
         suggestions.push(Suggestion::new(
             RULE.to_string(),
             format!(
-                "Möglicherweise passen Subjekt ({}) und Prädikat ({}) in Person oder Numerus nicht zusammen.",
+                "Möglicherweise fehlende grammatische Übereinstimmung zwischen Subjekt ({}) und Prädikat ({}) \
+                 bezüglich Person oder Numerus (Einzahl, Mehrzahl - Beispiel: 'ich sind' statt 'ich bin').",
                 subject.text, verb.text
             ),
             Span::from_positions(first.span.start(), last.span.end()),

@@ -442,12 +442,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             // apply the rule's post-filter (LT `<filter>`) if any
             let (replacements, filter_message) = if let Some(filter) = &rule.post_filter {
                 let matched_text = sentence.slice(Span::from_positions(start, end)).to_string();
-                let message = rule
-                    .message
-                    .apply(sentence, &graph, rule.start, rule.end, synth)
-                    .into_iter()
-                    .next()
-                    .unwrap_or_default();
+                let message = rule.message.apply_message(sentence, &graph, rule.start, synth);
 
                 // indices of the sentence tokens covered by the WHOLE pattern
                 // (LT filter `\N` backreferences refer to all matched elements,
@@ -537,19 +532,19 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 .collect();
 
             // like in LanguageTool, there can be an error without replacements
-            let message = filter_message.unwrap_or_else(|| {
-                rule.message
-                    .apply(sentence, &graph, rule.start, rule.end, synth)
-                    .into_iter()
-                    .next()
-                    .unwrap_or_default()
-            });
-            Some(Suggestion::new(
-                rule.id.to_string(),
-                message,
-                Span::from_positions(start, end),
-                replacements,
-            ))
+            let message =
+                filter_message.unwrap_or_else(|| rule.message.apply_message(sentence, &graph, rule.start, synth));
+            let span = Span::from_positions(start, end);
+            let mut suggestion = Suggestion::new(rule.id.to_string(), message, span, replacements);
+            // a few of them name the word with this number
+            suggestion.set_short(rule.short.clone().map(|short| match short.contains("\\1") {
+                true => {
+                    let word = graph.find_index(GraphId(1)).and_then(|index| graph.groups()[index].tokens(sentence).next());
+                    short.replace("\\1", word.map_or("", |token| token.word().as_str()))
+                }
+                false => short,
+            }));
+            Some(suggestion)
         })
     }
 }

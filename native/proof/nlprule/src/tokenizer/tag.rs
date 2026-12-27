@@ -257,6 +257,7 @@ pub(crate) enum AddLower {
     Never,
 }
 
+#[derive(Clone)]
 pub(crate) struct RawTagIter<'a> {
     tagger: &'a Tagger,
     readings: std::vec::IntoIter<(String, PosIdInt)>,
@@ -282,6 +283,7 @@ impl<'a> ExactSizeIterator for RawTagIter<'a> {
     }
 }
 
+#[derive(Clone)]
 struct StrictTagIter<'a> {
     tag_iter: RawTagIter<'a>,
     lower_tag_iter: Option<RawTagIter<'a>>,
@@ -324,7 +326,14 @@ const VERB_PREFIXES: &[&str] = &[
     "voran", "vorbei", "weg", "weiter", "wieder", "zer", "zu", "zurück", "zusammen", "über",
 ];
 
+/// They make an adjective stronger.
+const ELATIVE_STARTS: &[&str] = &[
+    "bitter", "dunkel", "erz", "extra", "früh", "gemein", "hyper", "lau", "mega", "minder", "stock", "super", "tod",
+    "ultra", "un", "ur",
+];
+
 /// An iterator over [WordData].
+#[derive(Clone)]
 pub struct TagIter<'a> {
     tagger: &'a Tagger,
     tag_iter: StrictTagIter<'a>,
@@ -397,6 +406,10 @@ pub struct Tagger {
     pub(crate) ukrainian: Option<Box<UkrainianData>>,
     /// Only for Esperanto, whose words are not in the dictionary
     pub(crate) esperanto: Option<Box<EsperantoWords>>,
+    /// For the languages which skip English words
+    pub(crate) english: Option<Box<super::english::EnglishWords>>,
+    /// Only for German: finds the last part of a compound, which decides its readings
+    pub(crate) splitter: Option<Box<super::splitter::CompoundSplitter>>,
     /// Whether unknown words with "ss" have the readings of the word with "ß": `SwissGermanTagger`
     #[serde(skip)]
     pub(crate) is_swiss: bool,
@@ -584,6 +597,11 @@ impl Tagger {
         )
     }
 
+    /// Whether the dictionary has the word with its case
+    pub(crate) fn has_cased_tags(&self, word: &str) -> bool {
+        self.get_strict_tags(word, AddLower::Never).len() != 0
+    }
+
     /// The tags of a word or a compound without those of the lowercase word
     pub(crate) fn get_cased_tags<'a>(&'a self, word: &'a str) -> TagIter<'a> {
         self.find_tags(word, AddLower::Never, self.lang_options.use_compound_split_heuristic)
@@ -626,6 +644,10 @@ impl Tagger {
             if let Some(tag_iter) = found.find(|tag_iter| tag_iter.len() != 0) {
                 tags.tag_iter = tag_iter;
             }
+        }
+
+        if let Some(splitter) = self.splitter.as_ref().filter(|_| use_compound_split_heuristic && tags.tag_iter.len() == 0) {
+            return self.find_compound_tags(word, add_lower, splitter).unwrap_or(tags);
         }
 
         // compound splitting heuristic, seems to work reasonably well
@@ -676,6 +698,77 @@ impl Tagger {
         }
 
         tags
+    }
+
+    /// The start of a German compound and its last part, written as a word
+    pub(crate) fn compound_end<'w>(&self, word: &'w str) -> Option<(&'w str, String)> {
+        let parts = self.splitter.as_ref()?.split(word, true);
+        let end = match word.rfind('-') {
+            _ if parts.len() > 1 => parts.last()?.as_str(),
+            Some(position) => &word[position + 1..],
+            None => return None,
+        };
+        let start = word.get(..word.len().checked_sub(end.len())?)?;
+        let is_upper = word.starts_with(char::is_uppercase);
+        let end = if is_upper { crate::utils::apply_to_first(end, |c| c.to_uppercase().collect()) } else { end.to_string() };
+        Some((start, end))
+    }
+
+    /// The readings of an unknown German word from its last part, like in LanguageTool's `GermanTagger`
+    fn find_compound_tags<'a>(
+        &'a self,
+        word: &str,
+        add_lower: AddLower,
+        splitter: &super::splitter::CompoundSplitter,
+    ) -> Option<TagIter<'a>> {
+        let add_lower = if matches!(add_lower, AddLower::Always) { AddLower::Always } else { AddLower::Never };
+        let has_upper = word.chars().next().map_or(false, char::is_uppercase);
+        let as_word = |part: &str| {
+            if has_upper {
+                crate::utils::apply_to_first(part, |c| c.to_uppercase().collect())
+            } else {
+                part.to_string()
+            }
+        };
+        let is_prefix = |part: &str| VERB_PREFIXES.contains(&part.to_lowercase().as_str());
+        let find = |part: &str, prefix: &str, skip_verbs: bool| {
+            let tag_iter = self.get_strict_tags(part, add_lower);
+            let prefix = Some(prefix.to_string());
+            Some(TagIter { tagger: self, tag_iter, prefix, skip_verbs }).filter(|tags| tags.tag_iter.len() != 0)
+        };
+
+        let parts = splitter.split(word, true);
+        if let [first, middle @ .., last] = parts.as_slice() {
+            let middle: String = middle.iter().map(|part| part.to_lowercase()).collect();
+            return find(&as_word(last), &format!("{}{}", first, middle), !is_prefix(first));
+        }
+        // "ultraschnell"
+        for start in ELATIVE_STARTS.iter() {
+            let rest = word.strip_prefix(start).filter(|rest| rest.chars().count() > 3);
+            if let Some(tags) = rest.and_then(|rest| find(rest, start, start.len() == 2)) {
+                return Some(tags);
+            }
+        }
+        // "CDU-Politiker"
+        if let Some(position) = word.rfind('-').filter(|position| position + 1 < word.len()) {
+            let end = &word[position + 1..];
+            let parts = splitter.split(end, true);
+            let last = parts.last()?;
+            let last = if parts.len() > 1 { as_word(last) } else { last.to_string() };
+            let is_right = |tags: &TagIter| {
+                let first = tags.clone().next();
+                first.map_or(false, |data| ["SUB", "ADJ"].iter().any(|kind| data.pos().as_str().starts_with(kind)))
+            };
+            let start = &word[..word.len().saturating_sub(last.len())];
+            let lower = last.to_lowercase();
+            return find(&last, start, false).filter(is_right).or_else(|| find(&lower, start, false).filter(is_right));
+        }
+        // "heranzoomen"
+        let prefixes = word.char_indices().skip(2).map(|(position, _)| word.split_at(position));
+        prefixes
+            .filter(|(prefix, rest)| is_prefix(prefix) && rest.chars().count() > 2)
+            .filter_map(|(prefix, rest)| find(&as_word(rest), prefix, false))
+            .last()
     }
 
     /// Get the tags and lemmas (as [WordData][crate::types::WordData]) for the given word

@@ -5,7 +5,8 @@ Writes `filters/speller.txt` (word, tab, frequency from 0 to 25), `filters/repla
 `filters/prohibit.txt` (words which are wrong even if they look like a compound) to the build directory of each language.
 
 For German, the words also have flags for compounds ("e": can be the last part, "l": from a list of LanguageTool, so other
-words can be attached, "s": known by jWordSplitter, which LanguageTool splits compounds with), and `filters/compounds.txt` has the first parts and other lists of the speller.
+words can be attached), and `filters/compounds.txt` has the first parts and other lists of the speller.
+`filters/splitter.txt` has what jWordSplitter splits compounds with.
 `filters/speller_variants.txt` has what is only known in Austria or Switzerland: code of the variant, kind ("word", "part" or
 "correction") and the same columns as in the files with all others. Words which are missing in the dictionaries of these
 variants are still accepted, since nearly all of them are gaps ("Managementsystem").
@@ -288,6 +289,9 @@ def make_speller_lists(lt_dir, build_dir, language):
             lists[list_name] = {line.split(";")[0].strip() for line in read_lines(resources / name)}
         lines = [f"{name}\t{word}\n" for name, words in lists.items() for word in sorted(words)]
         (build_dir / "filters" / "compounds.txt").write_text("".join(lines), encoding="utf-8")
+        exporter = Path(__file__).resolve().parent / "SplitterExporter.java"
+        classpath = f"{lt_dir}/languagetool.jar:{lt_dir}/libs/*"
+        subprocess.run(["java", "-cp", classpath, exporter, build_dir / "filters" / "splitter.txt"], check=True)
         flags = {word[0].upper() + word[1:]: "e" for word in ends}
         listed = [line for name in GERMAN_LISTS for line in read_lines(resources / name) if not line.endswith("-*")]
         with ZipFile(lt_dir / "libs" / "languagetool-core.jar") as jar:
@@ -296,11 +300,6 @@ def make_speller_lists(lt_dir, build_dir, language):
         additional += global_words
         for word in [*(word for line in listed for word in expand(line)), *global_words]:
             flags[word] = flags.get(word, "").replace("l", "") + "l"
-        with ZipFile(lt_dir / "libs" / "jwordsplitter.jar") as jar:
-            splitter_words = jar.read("de/danielnaber/jwordsplitter/wordsGerman.txt").decode("utf-8").split()
-        # nouns are lowercase there
-        for word in {form for word in splitter_words for form in (word, word[0].upper() + word[1:])}:
-            flags[word] = flags.get(word, "") + "s"
         additional += read_german_stems(resources / "hunspell" / "de_DE.dic")
         # the parts of words with hyphens are checked on their own, phrases are not
         frequencies = {

@@ -465,7 +465,6 @@ fn has_digit(text: &str) -> bool {
     text.chars().any(|char| char.is_numeric())
 }
 
-/// `CommaWhitespaceRule`
 /// `CommaWhitespaceRule`, for the character which is used as comma
 fn comma_whitespace(
     parts: &[Part],
@@ -488,11 +487,11 @@ fn comma_whitespace(
         let is_exception = language == Some("uk") && matches!(part.text, "–" | "—");
 
         if part.is_whitespace && previous == "(" {
-            found = Some(("There should be no space after this.", previous.to_string()));
+            found = Some(("Don't put a space after the opening parenthesis.", previous.to_string()));
         } else if part.is_whitespace && is_quote(previous) && checks_quotes && before_previous == " " {
             matches.push(suggestion(
                 id,
-                "There should not be a space on both sides of a quote.",
+                "Don't put a space on both sides of a quote symbol.",
                 parts[i - 2].start,
                 part.end,
                 vec![format!("{} ", previous), format!(" {}", previous)],
@@ -508,7 +507,7 @@ fn comma_whitespace(
             found = Some(("Put a space after the comma.", format!("{} {}", comma, part.text)));
         } else if after_space {
             match part.text {
-                ")" => found = Some(("There should be no space before this.", ")".to_string())),
+                ")" => found = Some(("Don't put a space before the closing parenthesis.", ")".to_string())),
                 text if text == comma && next != comma => {
                     let is_glued = parts.get(i + 1).map_or(false, |next| !next.is_whitespace);
                     let replacement = format!("{}{}", comma, if is_glued { " " } else { "" });
@@ -570,15 +569,15 @@ fn double_punctuation(words: &[&Part], id: &str, comma: &str, matches: &mut Vec<
         }
         let next = text(Some(i + 1));
         let before_previous = text(i.checked_sub(2));
-        let replacements = if dots == 2
+        let (message, replacements) = if dots == 2
             && !matches!(next, "." | "…" | "/" | "\\")
             && !matches!(before_previous, "?" | "!" | "…" | ".")
         {
             dots = 0;
-            vec![".".to_string(), "…".to_string()]
+            ("Two consecutive dots", vec![".".to_string(), "…".to_string()])
         } else if commas == 2 && next != comma {
             commas = 0;
-            vec![comma.to_string()]
+            ("Two consecutive commas", vec![comma.to_string()])
         } else {
             continue;
         };
@@ -588,7 +587,7 @@ fn double_punctuation(words: &[&Part], id: &str, comma: &str, matches: &mut Vec<
             char: words[i - 1].end.char.max(word.start.char - 1),
         };
         let start = if start == word.start { words[i - 1].start } else { start };
-        matches.push(suggestion(id, "Double punctuation.", start, word.end, replacements));
+        matches.push(suggestion(id, message, start, word.end, replacements));
     }
 }
 
@@ -628,7 +627,7 @@ fn word_repeat(words: &[&Part], language: &str, matches: &mut Vec<Suggestion>) {
             }
             matches.push(suggestion(
                 crate::builtins::repeat_rule_id(Some(language)),
-                "Possible typo: you repeated a word",
+                "Possible typo: you repeated a word.",
                 previous.start,
                 word.end,
                 replacements,

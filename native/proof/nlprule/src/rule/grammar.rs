@@ -322,7 +322,7 @@ impl Match {
         let group = graph.by_id(self.id);
         let mut token_text = group.text(sentence).to_string();
         // the word itself has a straight apostrophe
-        let is_normalized = |token: &Token| token.chunks().iter().any(|chunk| chunk == "containsTypographicApostrophe");
+        let is_normalized = |token: &Token| token.word().as_str().contains('\'') || token.chunks().iter().any(|chunk| chunk == "containsTypographicApostrophe");
         if token_text.contains('’') && group.tokens(sentence).any(is_normalized) {
             token_text = token_text.replace('’', "'");
         }
@@ -460,7 +460,7 @@ impl Match {
                     PosTagSelector::Exact(tag) => {
                         let mut set: Vec<String> = synth_readings
                             .iter()
-                            .flat_map(|(lemma, _)| synth.lookup(lemma, tag))
+                            .flat_map(|(lemma, _)| with_compounds(synth, sentence, lemma, |lemma| synth.lookup(lemma, tag)))
                             .collect();
                         set.sort();
                         set.dedup();
@@ -478,7 +478,9 @@ impl Match {
                                 // mirroring synthesize(token, target, true)
                                 word_forms = synth_readings
                                     .iter()
-                                    .flat_map(|(lemma, tag)| synth.synthesize_reading(lemma, tag, &target))
+                                    .flat_map(|(lemma, tag)| {
+                                        with_compounds(synth, sentence, lemma, |lemma| synth.synthesize_reading(lemma, tag, &target))
+                                    })
                                     .collect();
                                 word_forms.sort();
                                 word_forms.dedup();
@@ -525,6 +527,26 @@ impl Match {
     pub(crate) fn has_conversion(&self) -> bool {
         !matches!(self.conversion, Conversion::Nop)
     }
+}
+
+/// The forms of a word; those of a German compound which the dictionary does not have come from its last part.
+fn with_compounds(
+    synth: &MorphSynthesizer,
+    sentence: &MatchSentence,
+    lemma: &str,
+    forms: impl Fn(&str) -> Vec<String>,
+) -> Vec<String> {
+    let known = forms(lemma);
+    if !known.is_empty() || synth.kind() != SynthesizerKind::German {
+        return known;
+    }
+    let (start, end) = match sentence.tagger().compound_end(lemma) {
+        Some(parts) => parts,
+        None => return known,
+    };
+    let is_joined = !start.ends_with('-');
+    let join = |form: String| format!("{}{}", start, if is_joined { avsan::lowercase_first_pub(&form) } else { form });
+    forms(&end).into_iter().map(join).collect()
 }
 
 fn sorted(mut forms: Vec<String>) -> Vec<String> {
@@ -599,11 +621,51 @@ impl Synthesizer {
         _end: GraphId,
         synth: Option<&MorphSynthesizer>,
     ) -> Vec<String> {
+        self.finish(self.combine(&self.parts, sentence, graph, synth), sentence, graph, start)
+    }
+
+    /// The text of a message. All forms of a correction in it are named, each between the marks for one.
+    pub fn apply_message(
+        &self,
+        sentence: &MatchSentence,
+        graph: &MatchGraph,
+        start: GraphId,
+        synth: Option<&MorphSynthesizer>,
+    ) -> String {
+        use super::message::{END, START};
+        let is_mark = |part: &SynthesizerPart, mark: char| match part {
+            SynthesizerPart::Text(text) => text.len() == mark.len_utf8() && text.starts_with(mark),
+            SynthesizerPart::Match(_) => false,
+        };
+        let mut message = String::new();
+        let mut rest = &self.parts[..];
+        while !rest.is_empty() {
+            let opening = rest.iter().position(|part| is_mark(part, START)).unwrap_or(rest.len());
+            message.push_str(self.combine(&rest[..opening], sentence, graph, synth).first().map_or("", String::as_str));
+            rest = rest.get(opening + 1..).unwrap_or(&[]);
+            if let Some(closing) = rest.iter().position(|part| is_mark(part, END)) {
+                let forms = self.combine(&rest[..closing], sentence, graph, synth);
+                let forms: Vec<String> = forms.iter().map(|form| format!("{}{}{}", START, form.trim(), END)).collect();
+                message.push_str(&forms.join(", "));
+                rest = &rest[closing + 1..];
+            }
+        }
+        self.finish(vec![message], sentence, graph, start).pop().unwrap_or_default()
+    }
+
+    /// All combinations of the forms of the parts.
+    fn combine(
+        &self,
+        parts: &[SynthesizerPart],
+        sentence: &MatchSentence,
+        graph: &MatchGraph,
+        synth: Option<&MorphSynthesizer>,
+    ) -> Vec<String> {
         let mut outputs: Vec<String> = vec![String::new()];
         // the space after a missing optional token at the start is dropped
         let mut drops_space = false;
 
-        for (index, part) in self.parts.iter().enumerate() {
+        for (index, part) in parts.iter().enumerate() {
             match part {
                 SynthesizerPart::Text(t) => {
                     let text = match t.strip_prefix(' ') {
@@ -626,7 +688,7 @@ impl Synthesizer {
 
                     // like `PatternRuleMatcher.concatWithoutExtraSpace`
                     if forms.len() == 1 && forms[0].is_empty() {
-                        let drops_space_before = match self.parts.get(index + 1) {
+                        let drops_space_before = match parts.get(index + 1) {
                             None => true,
                             Some(SynthesizerPart::Text(text)) => {
                                 text.starts_with(|c: char| c.is_whitespace() || ",:;.!?".contains(c))
@@ -666,6 +728,17 @@ impl Synthesizer {
             // forms which could not be synthesized are in parentheses
             outputs.retain(|output| output.find('(').map_or(true, |start| !output[start..].contains(')')));
         }
+        outputs
+    }
+
+    /// Adapts the case to the replaced words.
+    fn finish(
+        &self,
+        outputs: Vec<String>,
+        sentence: &MatchSentence,
+        graph: &MatchGraph,
+        start: GraphId,
+    ) -> Vec<String> {
         let outputs = outputs.into_iter().map(|x| utils::normalize_whitespace(&x));
 
         let start_span = graph.by_id(start).span.char().clone();
@@ -722,7 +795,7 @@ fn is_uppercase_text(words: &[&str]) -> bool {
         && words.iter().any(|word| word.chars().any(char::is_alphabetic))
 }
 
-fn is_mixed_case(word: &str) -> bool {
+pub(crate) fn is_mixed_case(word: &str) -> bool {
     let mut chars = word.chars();
     let starts_uppercase = chars.next().map_or(false, char::is_uppercase);
     let has_uppercase = |mut chars: std::str::Chars| chars.any(|c| c.is_alphabetic() && !c.is_lowercase());

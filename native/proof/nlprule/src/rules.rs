@@ -714,7 +714,6 @@ impl Rules {
                 let matches: Vec<Suggestion> = guard::run_named(|| rule.id().to_string(), || apply().collect());
                 matches.into_iter().map(move |mut suggestion| {
                     suggestion.set_picky(rule.is_picky);
-                    suggestion.set_short(rule.short.clone());
                     (i, suggestion)
                 })
             })
@@ -751,7 +750,9 @@ impl Rules {
         }
 
         for (_, suggestion) in output.iter_mut() {
-            suggestion.set_message(crate::rule::message::finish(suggestion.message(), self.builtin_lang.as_deref()));
+            let finish = |text: &str| crate::rule::message::finish(text, self.builtin_lang.as_deref());
+            suggestion.set_message(finish(suggestion.message()));
+            suggestion.set_short(suggestion.short().map(finish));
         }
 
         if self.filter_data.speller.as_ref().map_or(false, |speller| speller.is_swiss()) {

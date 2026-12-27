@@ -34,15 +34,23 @@ pub(crate) fn readings<'t>(
     if !readings.is_empty() || !starts_uppercase(word) {
         return readings;
     }
-    // "Er sagte: Früher war es besser."
-    let is_start = before
-        .rev()
-        .find(|word| *word == ":" || word.contains(char::is_alphanumeric))
-        .map_or(true, |word| word == ":");
-    if is_start {
+    if is_like_start(tagger, before) {
         return tagger.get_tags(word).collect();
     }
     noun_from_adjective(tagger, word, after)
+}
+
+/// Whether a word with an uppercase letter may be a lowercase one after these texts, which include the spaces.
+/// LanguageTool treats the first word of a sentence like this that it does not know ("Ich Arbeite hier"), and words at
+/// the start of direct speech.
+fn is_like_start<'t>(tagger: &Tagger, before: impl DoubleEndedIterator<Item = &'t str> + Clone) -> bool {
+    let mut last = before.clone().rev();
+    let last = [last.next(), last.next(), last.next()];
+    if last[0] == Some(":") || (last[0] == Some("„") && last[2] == Some(":")) {
+        return true;
+    }
+    let is_unknown = |word: &str| word.chars().all(char::is_alphanumeric) && !tagger.has_cased_tags(word);
+    !before.clone().any(is_unknown)
 }
 
 /// The last part of a word like "Jurist:innenausbildung" or "Student:innen-Gruppe" from the texts after "Jurist"

@@ -1,3 +1,4 @@
+use crate::tokenizer::english::EnglishKind;
 use crate::rule::{engine::composition::GraphId, MatchGraph, MatchSentence};
 use crate::utils::regex::Regex;
 use enum_dispatch::enum_dispatch;
@@ -7,8 +8,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum Filter {
     NoDisambiguationEnglishPartialPosTagFilter,
-    /// `IsEnglishWordFilter`: keep the match if all referenced forms are
-    /// (approximated) English words.
+    /// `IsEnglishWordFilter`: keep the match if all referenced forms are English words
     IsEnglishWordFilter(IsEnglishWordFilter),
 }
 
@@ -30,24 +30,19 @@ pub struct NoDisambiguationEnglishPartialPosTagFilter {
 pub struct IsEnglishWordFilter {
     /// Graph ids of the pattern positions given in `formPositions`.
     pub(crate) ids: Vec<GraphId>,
+    /// `postags`: the kind of each word if only verbs are meant
+    pub(crate) kinds: Vec<EnglishKind>,
 }
 
-/// LT tags the forms with the *English* tagger and keeps the match if all are
-/// known English words. We approximate "known to the English tagger" with a
-/// frequency list of the ~20k most common English words.
 impl Filterable for IsEnglishWordFilter {
     fn keep(&self, sentence: &MatchSentence, graph: &MatchGraph) -> bool {
-        use once_cell::sync::Lazy;
-        static ENGLISH_WORDS: Lazy<std::collections::HashSet<&'static str>> = Lazy::new(|| {
-            include_str!("../../configs/en_common_words.txt")
-                .lines()
-                .collect()
-        });
-        self.ids.iter().all(|id| {
-            graph
-                .by_id(*id)
-                .tokens(sentence)
-                .all(|token| ENGLISH_WORDS.contains(token.word().as_str()))
+        let words = match &sentence.tagger().english {
+            Some(words) => words,
+            None => return false,
+        };
+        self.ids.iter().enumerate().all(|(index, id)| {
+            let kind = self.kinds.get(index).copied().unwrap_or(EnglishKind::Any);
+            graph.by_id(*id).tokens(sentence).all(|token| words.contains(token.word().as_str(), kind))
         })
     }
 }

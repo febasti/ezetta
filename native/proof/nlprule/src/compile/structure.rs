@@ -1801,10 +1801,6 @@ pub fn extract_regex_rule_defs(raw_xml: &str) -> Vec<crate::rule::regex_rule::Re
         }
         // those outside of the message
         suggestions.extend(rule.children().filter(|child| child.has_tag_name("suggestion")).map(parse_suggestion));
-        if suggestions.is_empty() {
-            // no suggestion: LT still flags with no replacement
-            suggestions.push(Vec::new());
-        }
 
         Some(RegexRuleDef {
             source,

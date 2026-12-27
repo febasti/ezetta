@@ -631,8 +631,12 @@ impl TableRule {
                     origin.byte + start..origin.byte + start + length,
                     origin.char + char_start..origin.char + char_end,
                 );
-                let replacements = value.split('|').map(str::to_string).collect();
-                suggestions.push(Suggestion::new(self.id.clone(), self.messages[0].clone(), span, replacements));
+                let replacements: Vec<String> = value.split('|').map(str::to_string).collect();
+                let mut message = self.messages[0].clone();
+                if replacements[0].replacen("ss", "ß", 1) == text[start..start + length] {
+                    message += " Das Wort wird mit 'ss' geschrieben, wenn davor eine kurz gesprochene Silbe steht.";
+                }
+                suggestions.push(Suggestion::new(self.id.clone(), message, span, replacements));
             }
         }
         suggestions

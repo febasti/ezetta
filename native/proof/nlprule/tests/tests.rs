@@ -1,29 +1,36 @@
-use std::convert::TryInto;
+use std::{convert::TryInto, path::PathBuf};
 
 use lazy_static::lazy_static;
 use nlprule::{rule::id::Category, types::Position, Rules, Tokenizer};
 use quickcheck_macros::quickcheck;
 
-const TOKENIZER_PATH: &str = "../storage/en_tokenizer.bin";
-const RULES_PATH: &str = "../storage/en_rules.bin";
+// These need the data of English: `EZETTA_PROOF_DATA` names the folder with it. Without it they do nothing.
+fn path(name: &str) -> Option<PathBuf> {
+    std::env::var_os("EZETTA_PROOF_DATA").map(|folder| PathBuf::from(folder).join(name))
+}
+
+fn rules() -> Option<Rules> {
+    path("en.rules.bin").map(|path| Rules::new(path).unwrap())
+}
 
 lazy_static! {
-    static ref TOKENIZER: Tokenizer = Tokenizer::new(TOKENIZER_PATH).unwrap();
-    static ref RULES: Rules = Rules::new(RULES_PATH).unwrap();
+    static ref TOKENIZER: Option<Tokenizer> = path("en.tokenizer.bin").map(|path| Tokenizer::new(path).unwrap());
 }
 
 #[test]
 fn can_tokenize_empty_text() {
-    let sentences: Vec<_> = TOKENIZER.pipe("").collect();
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return };
+    let sentences: Vec<_> = tokenizer.pipe("").collect();
     assert!(sentences.is_empty());
 }
 
 #[test]
 fn handles_whitespace_correctly() {
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return };
     // preceding whitespace has to be included, trailing whitespace behavior is unspecified
     let text = "  hello.\ttest.\t\t";
 
-    let mut sentences = TOKENIZER.pipe(text);
+    let mut sentences = tokenizer.pipe(text);
     assert_eq!(
         &text[sentences.next().unwrap().span().byte().clone()],
         "  hello.\t"
@@ -37,15 +44,17 @@ fn handles_whitespace_correctly() {
 
 #[quickcheck]
 fn can_tokenize_anything(text: String) -> bool {
-    let _: Vec<_> = TOKENIZER.pipe(&text).collect();
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return true };
+    let _: Vec<_> = tokenizer.pipe(&text).collect();
     true
 }
 
 #[test]
 fn suggest_indices_are_relative_to_input_text() {
-    let suggestions = RULES.suggest(
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return };
+    let suggestions = rules().unwrap().suggest(
         "I can due his homework for 10€. I can due his homework.",
-        &*TOKENIZER,
+        tokenizer,
     );
 
     assert_eq!(*suggestions[0].span().char(), 6..9);
@@ -65,9 +74,10 @@ fn suggest_indices_are_relative_to_input_text() {
 
 #[test]
 fn sentence_spans_correct() {
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return };
     let text = "A short test. A test with emoji 😊.";
 
-    let sentences: Vec<_> = TOKENIZER.pipe(text).collect();
+    let sentences: Vec<_> = tokenizer.pipe(text).collect();
     assert_eq!(sentences.len(), 2);
 
     assert_eq!(*sentences[0].span().char(), 0..14);
@@ -79,9 +89,10 @@ fn sentence_spans_correct() {
 
 #[test]
 fn token_spans_correct() {
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return };
     let text = "A short test. A test with emoji 😊.";
 
-    let tokens: Vec<_> = TOKENIZER
+    let tokens: Vec<_> = tokenizer
         .pipe(text)
         .map(|x| x.into_iter())
         .flatten()
@@ -101,10 +112,11 @@ fn token_spans_correct() {
 
 #[quickcheck]
 fn no_gaps_between_sentences(text: String) {
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return };
     let mut prev_pos = Position::default();
     let mut contains_sentence = false;
 
-    for sentence in TOKENIZER.pipe(&text) {
+    for sentence in tokenizer.pipe(&text) {
         assert_eq!(sentence.span().start(), prev_pos);
         prev_pos += sentence.span().len();
 
@@ -116,11 +128,12 @@ fn no_gaps_between_sentences(text: String) {
 
 #[test]
 fn rules_can_be_disabled_enabled() {
-    let mut rules = Rules::new(RULES_PATH).unwrap();
+    let Some(tokenizer) = TOKENIZER.as_ref() else { return };
+    let mut rules = rules().unwrap();
 
     // enabled by default
     assert!(!rules
-        .suggest("I can due his homework", &*TOKENIZER)
+        .suggest("I can due his homework", tokenizer)
         .is_empty());
 
     rules
@@ -133,16 +146,16 @@ fn rules_can_be_disabled_enabled() {
 
     // disabled now
     assert!(rules
-        .suggest("I can due his homework", &*TOKENIZER)
+        .suggest("I can due his homework", tokenizer)
         .is_empty());
 
     // disabled by default
-    assert!(rules.suggest("I can not go", &*TOKENIZER).is_empty());
+    assert!(rules.suggest("I can not go", tokenizer).is_empty());
 
     rules
         .select_mut(&"typos/can_not".try_into().unwrap())
         .for_each(|x| x.enable());
 
     // enabled now
-    assert!(!rules.suggest("I can not go", &*TOKENIZER).is_empty());
+    assert!(!rules.suggest("I can not go", tokenizer).is_empty());
 }

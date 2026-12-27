@@ -204,7 +204,7 @@ pub(super) fn clean<'t>(word: &'t str, language: &str) -> Cow<'t, str> {
         _ => false,
     };
     let is_other_apostrophe = |char| match char {
-        '\u{2019}' => matches!(language, "be" | "uk"),
+        '\u{2019}' => matches!(language, "be" | "en" | "uk"),
         '\u{2BC}' => language == "uk",
         _ => false,
     };

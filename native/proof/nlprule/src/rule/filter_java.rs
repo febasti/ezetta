@@ -223,10 +223,11 @@ impl<'a, 't> FilterCtx<'a, 't> {
                     num = num * 10 + (chars[j] as usize - '0' as usize);
                     j += 1;
                 }
-                if num >= 1 {
-                    if let Some(&idx) = self.matched_tokens.get(num - 1) {
-                        out.push_str(self.sentence.index(idx).word().as_str());
-                    }
+                // for an element which matched nothing, LanguageTool takes the token before it
+                let matched = (1..=num).rev().find_map(|element| self.element(element));
+                let matched = if self.positions.is_empty() { num.checked_sub(1) } else { matched };
+                if let Some(token) = matched.and_then(|matched| self.token_at_matched(matched)) {
+                    out.push_str(token);
                 }
                 i = j;
             } else {
@@ -4145,44 +4146,25 @@ fn potential_compound_de(ctx: &mut FilterCtx, replacements: Vec<String>) -> Opti
     let part1 = ctx.arg("part1")?;
     let part2 = ctx.arg("part2")?;
 
-    let is_mixed = |s: &str| s.chars().any(char::is_uppercase) && s.chars().any(char::is_lowercase);
-    let part2lowercase = if !is_mixed(&part2) && !is_all_uppercase(&part2) {
-        part2.to_lowercase()
+    // "BMW" and "iPhone" stay as they are
+    let is_word = |part: &str| !super::grammar::is_mixed_case(part) && !is_all_uppercase(part);
+    let start = if is_word(&part1) { uppercase_first(&part1.to_lowercase()) } else { part1 };
+    let (end, end_noun) = if is_word(&part2) {
+        (part2.to_lowercase(), uppercase_first(&part2.to_lowercase()))
     } else {
-        part2.clone()
+        (part2.clone(), part2)
     };
-    let part2cap = if !is_mixed(&part2) && !is_all_uppercase(&part2) {
-        uppercase_first(&part2.to_lowercase())
-    } else {
-        part2.clone()
-    };
-    let part1cap = if !is_mixed(&part1) && !is_all_uppercase(&part1) {
-        uppercase_first(&part1.to_lowercase())
-    } else {
-        part1.clone()
-    };
+    let joined = format!("{}{}", start, end);
+    let hyphenated = format!("{}-{}", start, end_noun);
 
-    let joined = format!("{}{}", part1cap, part2lowercase);
-    let hyphenated = format!("{}-{}", part1cap, part2cap);
-
-    let joined_known = ctx
-        .tagger
-        .get_tags_with_options(&joined, Some(false), Some(false))
-        .next()
-        .is_some()
-        || is_known_word_ctx(ctx, &joined);
-
-    let mut out = Vec::new();
-    if !joined_known {
-        // LT asks the spelling rule; a known analyzed word is accepted
-        if joined.chars().count() > 20 {
-            out.push(hyphenated.clone());
-        }
-        out.push(joined);
+    let is_right = is_known_word_ctx(ctx, &joined) || ctx.tagger.get_tags(&joined).next().is_some();
+    if is_right && joined.chars().count() <= 20 {
+        keep(ctx, vec![joined])
+    } else if is_right {
+        keep(ctx, vec![hyphenated, joined])
     } else {
-        out.push(hyphenated);
+        keep(ctx, vec![hyphenated])
     }
-    keep(ctx, out)
 }
 
 // ---------------------------------------------------------------------------

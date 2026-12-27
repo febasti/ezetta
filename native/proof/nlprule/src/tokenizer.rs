@@ -24,7 +24,9 @@ use std::{
 pub mod ar_stem;
 pub mod chunk;
 pub(crate) mod dutch;
+pub(crate) mod english;
 pub(crate) mod esperanto;
+pub(crate) mod splitter;
 pub(crate) mod german;
 pub mod cjk;
 pub(crate) mod french;

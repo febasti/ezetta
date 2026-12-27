@@ -43,8 +43,45 @@ static DOUBLE: Lazy<Vec<Replacement>> =
     Lazy::new(|| all(&[(r#"([ (])""#, "$1<"), ("\"([\u{202f}\u{a0} !?,.;:)])", ">$1")]));
 static GERMAN_ABBREVIATION: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b([a-zA-Z]\.)([a-zA-Z]\.)".to_string()));
 
+/// The messages of the rules for all languages, for texts in German.
+fn translate(message: &str) -> Option<String> {
+    let german = match message {
+        "This sentence does not start with an uppercase letter." => {
+            "Dieser Satz fängt nicht mit einem großgeschriebenen Wort an."
+        }
+        "Put a space after the comma." => "Hinter einem Komma sollte ein Leerzeichen stehen.",
+        "Put a space after the comma, but not before the comma." => {
+            "Nur hinter einem Komma steht ein Leerzeichen, aber nicht davor."
+        }
+        "Don't put a space before the full stop." => "Vor dem Punkt sollte kein Leerzeichen stehen.",
+        "Don't put a space after the opening parenthesis." => {
+            "Hinter einer öffnenden Klammer wird kein Leerzeichen eingefügt."
+        }
+        "Don't put a space before the closing parenthesis." => {
+            "Vor einer schließenden Klammer wird kein Leerzeichen eingefügt."
+        }
+        "Don't put a space on both sides of a quote symbol." => {
+            "Ein Leerzeichen sollte nicht auf beiden Seiten eines Anführungszeichens stehen."
+        }
+        "Two consecutive commas" => "Zwei aufeinanderfolgende Kommas",
+        "Two consecutive dots" => {
+            "Zwei aufeinander folgende Punkte. Auch wenn ein Satz mit einer Abkürzung endet, endet er nur mit einem Punkt \
+             (§103 Regelwerk)."
+        }
+        "Possible typo: you repeated a whitespace" => "Möglicher Tippfehler: mehr als ein Leerzeichen hintereinander",
+        "Add a space between sentences." => "Fügen Sie zwischen Sätzen ein Leerzeichen ein.",
+        _ => {
+            let symbol = message.strip_prefix("Unpaired symbol: ")?.strip_suffix(" seems to be missing")?;
+            return Some(format!("Zeichen ohne sein Gegenstück: {} scheint zu fehlen", symbol));
+        }
+    };
+    Some(german.to_string())
+}
+
 /// The message as it is shown.
 pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
+    let translated = translate(message).filter(|_| language == Some("de"));
+    let message = translated.as_deref().unwrap_or(message);
     let has_corrections = message.contains(START);
     if !has_corrections && !message.contains(|char| matches!(char, '\'' | '"' | '.')) {
         return message.to_string();
@@ -112,5 +149,7 @@ mod tests {
         assert_eq!(english("Don't write 'so', but \"this\" ..."), "Don’t write ‘so’, but “this” …");
         assert_eq!(finish("Meinten Sie \u{E000}das\u{E001}, z.B. 'dass'?", Some("de")), "Meinten Sie „das“, z.\u{a0}B.\u{a0}‚dass‘?");
         assert_eq!(finish("\u{E000}a\u{E001}?", Some("nl")), "“a”?");
+        let unpaired = "Unpaired symbol: ')' seems to be missing";
+        assert_eq!(finish(unpaired, Some("de")), "Zeichen ohne sein Gegenstück: ‚)‘ scheint zu fehlen");
     }
 }

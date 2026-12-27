@@ -82,9 +82,6 @@ LANGUAGES = {
             ("MORFOLOGIK_RULE_EN_CA", "en/hunspell/en_CA"),
             ("MORFOLOGIK_RULE_EN_AU", "en/hunspell/en_AU"),
         ],
-        # The dictionary of Australia only has "organise", but "organize" is also correct there: variant to add words to,
-        # and the variant whose dictionary has both
-        "ize_words": (3, 1),
         # for each dictionary, more words of this variant
         "variant_words": [f"en/hunspell/spelling_en-{country}.txt" for country in ("US", "GB", "CA", "AU")],
         **default_files("en"),
@@ -346,7 +343,6 @@ def make_spelling(lt_dir, resources, build_dir, code):
     variants = []
     count = 0
     with tempfile.TemporaryDirectory(dir=build_dir) as work_dir, (filters / "spelling.txt").open("wb") as output:
-        dictionaries = {}
         streams = [((word, None, flag) for word, flag in sorted(flags.items()))]
         for variant, (rule_id, name) in enumerate(settings["dictionaries"]):
             if resources.read(name + ".dict"):
@@ -356,18 +352,10 @@ def make_spelling(lt_dir, resources, build_dir, code):
             else:
                 words, options, hunspell = hunspell_words(resources, name, build_dir / "tags" / "output.dump")
             variants.append({"id": rule_id, "options": options, "hunspell": hunspell})
-            if variant in settings.get("ize_words", ()):
-                words = list(words)
-                dictionaries[variant] = dict(words)
             streams.append(with_variant(words, variant))
             if "variant_words" in settings:
                 words = {line.encode("utf-8"): PLAIN for line in resources.lines(settings["variant_words"][variant])}
                 streams.append(with_variant(sorted(words.items()), variant))
-
-        if "ize_words" in settings:
-            variant, source = settings["ize_words"]
-            words = ize_words(dictionaries[variant], dictionaries[source])
-            streams.append(with_variant(sorted(words.items()), variant))
 
         previous, values = None, None
         merged = heapq.merge(*streams, key=lambda entry: entry[0])
@@ -428,14 +416,6 @@ def english_corrections(lt_dir, build_dir):
         subprocess.run(["java", "-cp", classpath, program, path], check=True)
         lines = [line.split("\t", 1) for line in path.read_text(encoding="utf-8").splitlines()]
     return sorted((line[0], line[1] if len(line) > 1 else "") for line in lines)
-
-
-def ize_words(words, source):
-    """The words like "organize" and "organization" of a dictionary which are "organise" and "organisation" in another one."""
-    endings = "e|ed|es|ers?|ings?|able|ably|abilit(?:y|ies)|ations?|ational|ationally|edly|ingly"
-    ending = re.compile(f"iz(?=(?:{endings})(?:$|'))".encode())
-    missing = {word: value for word, value in source.items() if word not in words and ending.search(word)}
-    return {word: value for word, value in missing.items() if ending.sub(b"is", word) in words}
 
 
 def with_variant(words, variant):

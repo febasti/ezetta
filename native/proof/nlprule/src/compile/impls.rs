@@ -194,6 +194,8 @@ impl Tagger {
             lang_options,
             ukrainian: None,
             esperanto: None,
+            english: None,
+            splitter: None,
             is_swiss: false,
         };
         Ok((tagger, words))
@@ -1045,8 +1047,16 @@ pub(in crate::compile) mod filters {
                         Error::Unexpected("invalid formPositions in IsEnglishWordFilter".into())
                     })?)?);
                 }
+                let kinds = args.get("postags").map_or(Ok(Vec::new()), |tags| {
+                    let kind = |tag: &str| match tag.trim() {
+                        "VB" => Ok(crate::tokenizer::english::EnglishKind::Verb),
+                        "VB[PD]" => Ok(crate::tokenizer::english::EnglishKind::FiniteVerb),
+                        _ => Err(Error::Unexpected(format!("unknown tag in IsEnglishWordFilter: {}", tag))),
+                    };
+                    tags.split(',').map(kind).collect()
+                })?;
                 Ok(crate::filter::Filter::IsEnglishWordFilter(
-                    crate::filter::IsEnglishWordFilter { ids },
+                    crate::filter::IsEnglishWordFilter { ids, kinds },
                 ))
             }
             _ => Err(Error::Unexpected(format!("unsupported filter {}", name))),

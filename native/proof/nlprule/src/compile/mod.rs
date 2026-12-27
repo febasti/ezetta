@@ -240,6 +240,12 @@ pub fn compile(
     );
     let (mut tagger, words) = tagger?;
     tagger.esperanto = esperanto.map(Box::new);
+    if let Ok(words) = fs::read_to_string(paths.speller_wordlist_path.with_file_name("splitter.txt")) {
+        tagger.splitter = Some(Box::new(crate::tokenizer::splitter::CompoundSplitter::from_text(&words)));
+    }
+    if let Ok(words) = fs::read_to_string(paths.speller_wordlist_path.with_file_name("english_words.txt")) {
+        tagger.english = Some(Box::new(crate::tokenizer::english::EnglishWords::from_text(&words)));
+    }
     if lang_code.trim() == "uk" {
         tagger.ukrainian = Some(Box::new(UkrainianData::from_dir(&paths.java_data_path)?));
     }
@@ -373,7 +379,7 @@ fn build_filter_data(
         compound::{MIDDLE, START},
         filter_data::*,
     };
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
 
     let mut data = FilterData {
         multitoken_speller_check: matches!(lang_code, "en" | "de" | "pt" | "nl"),
@@ -403,7 +409,6 @@ fn build_filter_data(
             let flags = fields.next().unwrap_or_default().chars().map(|flag| match flag {
                 'e' => COMPOUND_END,
                 'l' => LISTED,
-                's' => SPLIT_PART,
                 _ => panic!("unknown flag of {}", word),
             });
             Some((word, frequency, flags.fold(0, |all, flag| all | flag)))
@@ -465,7 +470,7 @@ fn build_filter_data(
     // confusion pairs: wrong;correct;POSTAG
     if paths.confusion_pairs_path.exists() {
         let text = fs::read_to_string(&paths.confusion_pairs_path).unwrap_or_default();
-        let mut map: HashMap<String, Vec<(String, String)>> = HashMap::new();
+        let mut map: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -485,7 +490,7 @@ fn build_filter_data(
     // German added compounds: part1;part2
     if paths.added_compound_path.exists() {
         let text = fs::read_to_string(&paths.added_compound_path).unwrap_or_default();
-        let mut map: HashMap<String, Vec<String>> = HashMap::new();
+        let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for line in text.lines() {
             let line = line.split('#').next().unwrap_or("").trim();
             if line.is_empty() {

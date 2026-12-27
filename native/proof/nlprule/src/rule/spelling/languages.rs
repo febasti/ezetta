@@ -225,8 +225,15 @@ impl Spelling {
             forms.retain(|form| {
                 !self.is_misspelled(form) && form != word && !matches!(form.as_str(), "badder" | "baddest" | "spake")
             });
-            let message =
-                format!("Possible spelling mistake. Did you mean {}, the {} '{}'?", forms.first()?, name, base);
+            use crate::rule::message::{END, START};
+            let message = format!(
+                "Possible spelling mistake. Did you mean {}{}{}, the {} '{}'?",
+                START,
+                forms.first()?,
+                END,
+                name,
+                base
+            );
             Some((forms, message))
         })
     }

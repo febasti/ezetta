@@ -18,7 +18,7 @@ pub(crate) fn short_message(language: Option<&str>, suggestion: &Suggestion) -> 
             // not for the message about compounds
             "DE_AGREEMENT" if suggestion.message().starts_with("Mög") => "Evtl. passen Wörter grammatisch nicht zusammen.",
             "DE_AGREEMENT2" => "Möglicherweise keine Übereinstimmung bezüglich Kasus, Numerus oder Genus",
-            "DE_DOUBLE_PUNCTUATION" if suggestion.message().contains("Komma") => "Zwei aufeinanderfolgende Kommas",
+            "DE_DOUBLE_PUNCTUATION" if suggestion.message().contains("comma") => "Zwei aufeinanderfolgende Kommas",
             "DE_DOUBLE_PUNCTUATION" => "Zwei aufeinanderfolgende Punkte",
             "DE_DASH" => "Fehlendes ‚und‘ oder Komma oder überflüssiges Leerzeichen?",
             _ => return None,

@@ -41,9 +41,16 @@ pub struct SubTransform {
     pub replace: Option<String>,
     /// `startlower` / `startupper` case conversion
     pub case: Option<String>,
+    /// Whether the base forms of the verb are meant instead of its text (`postag="VB"` in English)
+    pub is_verb_base: bool,
 }
 
 impl SubTransform {
+    fn verb_bases<'t>(&self, token: &'t Token) -> impl Iterator<Item = &'t str> {
+        let tags = token.word().tags().iter();
+        tags.filter(|data| data.pos().as_str().starts_with("VB")).map(|data| data.lemma().as_str())
+    }
+
     pub fn apply(&self, text: &str) -> String {
         let mut out = text.to_string();
         if let (Some(regex), Some(replace)) = (&self.regex, &self.replace) {
@@ -103,16 +110,10 @@ impl Matcher {
         let matches = match &self.matcher {
             either::Left(string_or_idx) => match string_or_idx {
                 either::Left(string) => {
-                    // the typographic apostrophe is the same as the ASCII one ("were’re" ~ "were're")
-                    fn normalized(text: &str) -> impl Iterator<Item = char> + '_ {
-                        text.chars().map(|c| if c == '\u{2019}' { '\'' } else { c })
-                    }
                     if case_sensitive {
-                        normalized(string).eq(normalized(input))
+                        string == input
                     } else {
-                        normalized(string)
-                            .flat_map(char::to_lowercase)
-                            .eq(normalized(input).flat_map(char::to_lowercase))
+                        string.chars().flat_map(char::to_lowercase).eq(input.chars().flat_map(char::to_lowercase))
                     }
                 }
                 either::Right(id) => {
@@ -124,6 +125,9 @@ impl Matcher {
                         .tokens(sentence)
                         .next()
                         .map_or(false, |token| {
+                            if let Some(transform) = self.sub_transform.as_ref().filter(|transform| transform.is_verb_base) {
+                                return transform.verb_bases(token).any(|base| UniCase::new(base) == UniCase::new(input));
+                            }
                             let reference: std::borrow::Cow<str> = match &self.sub_transform {
                                 Some(transform) => transform.apply(token.word().as_str()).into(),
                                 None => std::borrow::Cow::Borrowed(token.word().as_str()),
@@ -782,6 +786,7 @@ mod rt_tests {
                 regex: None,
                 replace: Some("y".into()),
                 case: Some("startlower".into()),
+                is_verb_base: false,
             }),
             ..m_none.clone()
         };

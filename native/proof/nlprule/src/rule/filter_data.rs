@@ -23,9 +23,7 @@ const FREQUENCY: u8 = 0x1f;
 pub(crate) const COMPOUND_END: u8 = 1;
 /// The word is from one of LanguageTool's lists, so other words can be attached to it.
 pub(crate) const LISTED: u8 = 2;
-/// The word can be a part if an unknown compound is split.
-pub(crate) const SPLIT_PART: u8 = 4;
-const ALL_FLAGS: u8 = COMPOUND_END | LISTED | SPLIT_PART;
+const ALL_FLAGS: u8 = COMPOUND_END | LISTED;
 
 /// A speller vocabulary. Approximates LT's `MorfologikSpeller`.
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -138,7 +136,6 @@ impl SpellerDict {
                 .iter()
                 .filter(|(word, entry)| {
                     entry.value == FIRST_UPPER
-                        && entry.flags & SPLIT_PART == 0
                         && compound::is_compound(
                             word,
                             |part| compound_parts.get(part).copied().unwrap_or(0),
@@ -315,11 +312,6 @@ impl SpellerDict {
 
     fn is_compound_end(&self, part: &str) -> bool {
         self.has_flag(part, COMPOUND_END)
-    }
-
-    /// Whether unknown compounds can have this lowercased part.
-    pub(crate) fn is_split_part(&self, part: &str) -> bool {
-        self.has_flag(part, SPLIT_PART)
     }
 
     fn has_flag(&self, lower: &str, flag: u8) -> bool {
@@ -737,9 +729,9 @@ pub struct FilterData {
     pub(crate) hunspell: Option<super::hunspell::HunspellRule>,
     pub multitoken: Option<MultitokenSuggester>,
     /// `wrong-form` (lowercased) -> `[(correct form, postag)]`
-    pub confusion_pairs: Option<HashMap<String, Vec<(String, String)>>>,
+    pub confusion_pairs: Option<std::collections::BTreeMap<String, Vec<(String, String)>>>,
     /// German `addedCompound.txt`: part1 (lowercase) -> [part2 (lowercase)]
-    pub added_compound: Option<HashMap<String, Vec<String>>>,
+    pub added_compound: Option<std::collections::BTreeMap<String, Vec<String>>>,
     /// Whether the MultitokenSpellerFilter should additionally check the
     /// plain speller (LT does this for en/de/pt/nl).
     #[serde(default)]
@@ -764,7 +756,7 @@ pub struct SimpleReplaceTable {
     #[serde(default = "default_true")]
     pub sub_ids: bool,
     /// first word of the wrong phrase -> [(wrong phrase, correct phrases)]
-    pub by_first_word: HashMap<String, Vec<(String, Vec<String>)>>,
+    pub by_first_word: std::collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
 }
 
 #[cfg(test)]

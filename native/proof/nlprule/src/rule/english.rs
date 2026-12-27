@@ -129,7 +129,10 @@ pub(super) fn a_or_an(words: &[&Part], matches: &mut Vec<Suggestion>) {
             let lowercase = if index == 0 { used.to_lowercase() } else { used.to_string() };
             let right = article(word.text).filter(|right| matches!(lowercase.as_str(), "a" | "an") && lowercase != *right);
             if let Some(right) = right {
-                let sound = if right == "an" { "starts" } else { "doesn't start" };
+                let (sound, examples) = match right {
+                    "an" => ("starts", "'an article', 'an hour'"),
+                    _ => ("doesn't start", "'a sentence', 'a university'"),
+                };
                 let is_uppercase = used.starts_with(char::is_uppercase);
                 let replacement = match (is_uppercase, right) {
                     (true, "an") => "An",
@@ -137,8 +140,13 @@ pub(super) fn a_or_an(words: &[&Part], matches: &mut Vec<Suggestion>) {
                     _ => right,
                 };
                 let message = format!(
-                    "Use {} instead of '{}' if the following word {} with a vowel sound.",
-                    replacement, used, sound
+                    "Use {}{}{} instead of '{}' if the following word {} with a vowel sound, e.g. {}.",
+                    crate::rule::message::START,
+                    replacement,
+                    crate::rule::message::END,
+                    used,
+                    sound,
+                    examples
                 );
                 let replacements = vec![replacement.to_string()];
                 matches.push(super::text::suggestion(

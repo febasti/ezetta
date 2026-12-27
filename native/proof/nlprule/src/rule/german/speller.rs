@@ -2,9 +2,21 @@
 //! (`CompoundAwareHunspellRule`, `HunspellRule`).
 
 use super::*;
-use crate::rule::compound::START;
+use crate::rule::compound::{MIDDLE, START};
 use crate::utils::regex::Regex;
 use lazy_static::lazy_static;
+
+/// Says when "ß" is written, if this is the only mistake.
+fn eszett_message(word: &str, correction: &str) -> Option<String> {
+    let is_vowel = |char: &char| "aeiouyäöüAEIOUYÄÖÜ".contains(*char);
+    let before = &word[..word.find("ss").filter(|_| word.replacen("ss", "ß", 1) == correction)?];
+    let mut letters = before.chars().rev();
+    let (last, before_last) = (letters.next()?, letters.next()?);
+    Some(match is_vowel(&last) && is_vowel(&before_last) {
+        true => format!("Nach einer Silbe aus zwei Vokalen (hier: {}{}) schreibt man 'ß' statt 'ss'.", before_last, last),
+        false => format!("Nach einer lang gesprochenen Silbe (hier: {}) schreibt man 'ß' statt 'ss'.", last),
+    })
+}
 
 const RULE: &str = "GERMAN_SPELLER_RULE";
 const AUSTRIAN_RULE: &str = "AUSTRIAN_GERMAN_SPELLER_RULE";
@@ -80,7 +92,7 @@ lazy_static! {
 
 pub(super) fn apply(sentence: &Sentence, words: &[Word], resources: Resources) -> Vec<Suggestion> {
     let text = SpellerText::new(sentence, words);
-    let speller = Speller { sentence, resources };
+    let speller = Speller::new(sentence, resources);
     let mut suggestions: Vec<Suggestion> = Vec::new();
     for index in 0..text.words.len() {
         if text.words[index].is_empty() {
@@ -112,8 +124,20 @@ impl SpellerText {
         let text = sentence.slice(start.byte, sentence.span().end().byte);
         let mut ignored = words
             .iter()
-            .filter(|word| word.immunized || word.ignored_by_speller || is_address(&word.text))
-            .map(|word| word.span.char().clone())
+            .enumerate()
+            .filter_map(|(index, word)| {
+                let span = word.span.char().clone();
+                let is_ignored = word.immunized
+                    || word.ignored_by_speller
+                    || word.has_tag("_english_ignore_")
+                    || is_address(&word.text);
+                if is_quoted_compound(&words[..=index]) {
+                    // only the hyphen
+                    Some(span.start..span.start + 1)
+                } else {
+                    Some(span).filter(|_| is_ignored)
+                }
+            })
             .peekable();
         for char in text.chars() {
             while ignored.peek().map_or(false, |span| span.end <= position.char) {
@@ -154,6 +178,21 @@ impl SpellerText {
     /// The span of a part of a word, in characters.
     fn span(&self, word: usize, start: usize, end: usize) -> Span {
         Span::from_positions(self.positions[word][start], self.positions[word][end])
+    }
+}
+
+/// Whether the last word belongs to a word in quotation marks: "„Spiegel“-Leser"
+fn is_quoted_compound(words: &[Word]) -> bool {
+    match words {
+        [.., open, quoted, close, word] => {
+            word.text.starts_with('-')
+                && matches!(open.text.as_str(), "„" | "\"")
+                && matches!(close.text.as_str(), "“" | "\"")
+                && [(open, quoted), (quoted, close), (close, word)]
+                    .iter()
+                    .all(|(word, next)| word.span.char().end == next.span.char().start)
+        }
+        _ => false,
     }
 }
 
@@ -224,15 +263,21 @@ pub(super) struct Speller<'a, 's> {
 }
 
 impl<'a, 's> Speller<'a, 's> {
+    pub(super) fn new(sentence: &'a Sentence<'s>, resources: Resources<'a>) -> Self {
+        Speller { sentence, resources }
+    }
+
+    /// Whether the word is right wherever it stands: known, or a compound of known words
+    pub(super) fn is_accepted(&self, word: &str) -> bool {
+        !self.has_wrong_eszett(word) && (!self.is_misspelled(word) || super::compounds::is_probable_compound(self, word))
+    }
+
     fn check(&self, text: &SpellerText, index: usize, suggestions: &mut Vec<Suggestion>) -> Option<Suggestion> {
         let word = text.words[index].as_str();
         // the vocabulary also has the words with "ß"
-        let is_accepted = || {
-            self.is_ignored_in_context(&text.words, index) && !self.is_prohibited(without_dot(word))
-                || !self.is_misspelled(word)
-                || super::compounds::is_probable_compound(self, word)
-        };
-        if !self.has_wrong_eszett(word) && is_accepted() {
+        let is_ignored =
+            || self.is_ignored_in_context(&text.words, index) && !self.is_prohibited(without_dot(word));
+        if self.is_accepted(word) || !self.has_wrong_eszett(word) && is_ignored() {
             return None;
         }
         let clean = without_dot(word);
@@ -258,7 +303,12 @@ impl<'a, 's> Speller<'a, 's> {
                 *replacement = uppercase_first(replacement);
             }
         }
-        Some(self.suggestion(text.span(index, start, end), replacements))
+        let message = eszett_message(word, replacements.first().map_or("", String::as_str));
+        let mut suggestion = self.suggestion(text.span(index, start, end), replacements);
+        if let Some(message) = message {
+            suggestion.set_message(message);
+        }
+        Some(suggestion)
     }
 
     fn suggestion(&self, span: Span, replacements: Vec<String>) -> Suggestion {
@@ -319,7 +369,12 @@ impl<'a, 's> Speller<'a, 's> {
         }
         word.char_indices()
             .filter(|(position, char)| matches!(char, '-' | '.') && *position > 0 && position + 1 < word.len())
-            .any(|(position, _)| speller.is_known(&word[..position]) && self.is_known(&word[position + 1..]))
+            .any(|(position, char)| {
+                let (start, end) = (&word[..position], &word[position + 1..]);
+                // "Forschungs-Institut"
+                let is_start = char == '-' && starts_uppercase(start) && starts_uppercase(end) && self.is_first_part(start);
+                (is_start || speller.is_known(start)) && self.is_known(end)
+            })
     }
 
     pub(super) fn is_similar_to_compound_part(&self, word: &str) -> bool {
@@ -331,8 +386,10 @@ impl<'a, 's> Speller<'a, 's> {
         self.resources.speller.compound_flags(&word.to_lowercase()) & START != 0 || self.is_known(word)
     }
 
-    pub(super) fn is_split_part(&self, part: &str) -> bool {
-        self.resources.speller.is_split_part(part)
+    /// The parts of a compound
+    pub(super) fn split(&self, word: &str, is_strict: bool) -> Vec<String> {
+        let splitter = self.sentence.tagger().splitter.as_ref();
+        splitter.map_or_else(|| vec![word.to_string()], |splitter| splitter.split(word, is_strict))
     }
 
     pub(super) fn is_prohibited(&self, word: &str) -> bool {
@@ -386,7 +443,7 @@ impl<'a, 's> Speller<'a, 's> {
             }
         }
         if word.ends_with('-') {
-            return self.is_hanging(word);
+            return self.is_hanging(word, &words[index + 1..]);
         }
         if let Some(start) = word.strip_suffix("mitarbeitende").or_else(|| word.strip_suffix("mitarbeitenden")) {
             if self.is_known(&format!("{}mitarbeiter", start)) {
@@ -399,18 +456,33 @@ impl<'a, 's> Speller<'a, 's> {
             || !self.is_known(word) && super::streets::is_street(self, words, index)
     }
 
-    /// "Stil- und Grammatikprüfung"
-    fn is_hanging(&self, word: &str) -> bool {
-        let word = word.trim_end_matches('-');
-        let is_part = |word: &str| {
-            self.is_known(word)
-                || self.resources.speller.compound_flags(&word.to_lowercase()) & START != 0
+    /// "Stil- und Grammatikprüfung", not "Um- und Zustände"
+    fn is_hanging(&self, word: &str, following: &[String]) -> bool {
+        const BETWEEN: &[&str] = &["", "und", "oder", "bzw.", "beziehungsweise", "sowie", "statt"];
+        let next = following.iter().find(|word| !word.ends_with('-') && !BETWEEN.contains(&word.as_str()));
+        let is_compound = next.map(|next| next.strip_suffix('.').unwrap_or(next)).map_or(false, |next| {
+            super::compounds::has_parts(self, next)
+                || next.find('-').map_or(false, |position| position > 0)
+                || char_count(next) >= 5
+                    && starts_uppercase(next)
+                    && next.chars().skip(1).all(char::is_lowercase)
+                    && (next.ends_with("ei") || next.ends_with("öl"))
+        });
+        let word = word.strip_suffix('-').unwrap_or(word);
+        self.is_first_part(word)
+            || is_compound
+            && (self.is_known(word)
                 || self.is_in_list("before_hyphen", word)
-        };
-        word.is_empty()
-            || is_part(word)
-            || is_part(&uppercase_first(word))
-            || word.strip_suffix('s').map_or(false, |word| needs_interfix(word) && is_part(word))
+                || word.strip_suffix('s').map_or(false, |word| needs_interfix(word) && self.is_known(word)))
+    }
+
+    /// Whether hunspell knows the word with a hyphen at its end: "Haus-", "Forschungs-", "kurz-", but not "Forschung-"
+    fn is_first_part(&self, word: &str) -> bool {
+        let lower = word.to_lowercase();
+        let flags = |part: &str| self.resources.speller.compound_flags(part);
+        flags(&lower) & START != 0
+            || starts_uppercase(word)
+                && crate::rule::compound::is_compound(&lower, flags, |part| flags(part) & (START | MIDDLE) != 0)
     }
 
     /// "stocknüchtern"
@@ -433,8 +505,8 @@ impl<'a, 's> Speller<'a, 's> {
         let is_allowed = |noun: &str| {
             !self.is_misspelled(noun) && self.has_only_tags(noun, "SUB:")
         };
-        let has_wrong_interfix = self.is_known(&format!("{}test", noun));
-        !has_wrong_interfix
+        // with the interfix as in other compounds
+        self.is_known(&format!("{}test", noun))
             && (is_allowed(&noun) && !has_end(&noun)
                 || noun.strip_suffix('s').map_or(false, |noun| has_end(noun) && is_allowed(noun)))
     }

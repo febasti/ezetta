@@ -403,7 +403,8 @@ fn parse_token(
                         // `<match no="N" postag="..."/>`: the current token
                         // must also match the match element's postag (the
                         // text comes from the referenced token)
-                        if sub.postag.is_some() {
+                        let is_verb_base = sub.postag.as_deref() == Some("VB");
+                        if sub.postag.is_some() && !is_verb_base {
                             token.postag = sub.postag.clone();
                         }
                         if sub.postag_regexp.is_some() {
@@ -412,7 +413,7 @@ fn parse_token(
                         // `<match no="N" regexp_match="..." regexp_replace="..."
                         // case_conversion="..."/>`: transform the referenced
                         // token's text before comparing
-                        if (sub.regexp_match.is_some() || sub.case_conversion.is_some())
+                        if (sub.regexp_match.is_some() || sub.case_conversion.is_some() || is_verb_base)
                             && std::env::var("NLPRULE_NO_SUBTRANSFORM").is_err()
                         {
                             let regex = match &sub.regexp_match {
@@ -430,6 +431,7 @@ fn parse_token(
                                     regex,
                                     replace: sub.regexp_replace.clone(),
                                     case: sub.case_conversion.clone(),
+                                    is_verb_base,
                                 },
                             );
                         }
@@ -575,7 +577,7 @@ fn parse_match(m: structure::Match, engine: &Engine, info: &mut BuildInfo) -> Re
 
 fn parse_synthesizer_text(text: &str, engine: &Engine) -> Result<Vec<SynthesizerPart>, Error> {
     lazy_static! {
-        static ref MATCH_REGEX: Regex = Regex::new(r"\\(\d)".into());
+        static ref MATCH_REGEX: Regex = Regex::new(r"\\(\d+)".into());
     }
 
     let mut parts = Vec::new();

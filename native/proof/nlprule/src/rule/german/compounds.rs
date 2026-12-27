@@ -1,7 +1,5 @@
 //! Compounds of nouns which hunspell does not know: which ones are probably right, and how to correct their parts. Port
 //! of the methods for compounds in LanguageTool's `GermanSpellerRule`.
-//!
-//! LanguageTool splits words with jWordSplitter. Here, all splits into words of its list are tried.
 
 use super::speller::Speller;
 use super::*;
@@ -30,6 +28,7 @@ const AFTER_SINGULAR_OBJECT: &[&str] = &["putzen", "rauchen", "sein", "spielen"]
 lazy_static! {
     static ref TYPO: Regex =
         Regex::new("^(?:(?:[Ee]mail|[Ii]reland|[Kk]reissaal|[Mm]akeup|[Ss]tandart).*|.*(?:gruße|schaf(?:s|en)?))$".to_string());
+    static ref CAMEL_CASE: Regex = Regex::new(".*(?:\\p{Ll}\\p{Lu}|\\p{Lu}{2}\\p{Ll}).*".to_string());
     static ref NEEDS_INTERFIX: Regex =
         Regex::new("^.*(?:heit|(?:s|[^c]t|x)ion|ität|keit|ling|ung|schaft|tum)$".to_string());
     static ref WORKER: Regex = Regex::new("^(?:gebe|nehme)(?:r(?:s|n|innen|in)?|nde[mnr]?)$".to_string());
@@ -48,6 +47,31 @@ fn splits(word: &str) -> impl Iterator<Item = (&str, &str)> {
         .filter(|(_, rest)| rest.chars().count() >= MIN_PART_LENGTH)
 }
 
+/// Whether the word can be split into known parts.
+pub(super) fn has_parts(speller: &Speller, word: &str) -> bool {
+    speller.split(word, true).len() > 1
+}
+
+/// The parts of a word. A hyphen stays at the end of the part before it.
+fn parts(speller: &Speller, word: &str) -> Vec<String> {
+    let mut parts = speller.split(word, true);
+    if parts.len() == 1 {
+        parts = speller.split(word, false);
+    }
+    if !word.contains('-') {
+        return parts;
+    }
+    let mut end = 0;
+    let mut with_hyphens = Vec::new();
+    for part in parts.iter().flat_map(|part| part.split('-')) {
+        end += part.len();
+        let has_hyphen = word.get(end..).map_or(false, |rest| rest.starts_with('-'));
+        end += has_hyphen as usize;
+        with_hyphens.push(format!("{}{}", part, if has_hyphen { "-" } else { "" }));
+    }
+    with_hyphens
+}
+
 /// Whether the unknown word is probably a right compound of nouns.
 pub(super) fn is_probable_compound(speller: &Speller, word: &str) -> bool {
     let word = word.strip_suffix('.').unwrap_or(word);
@@ -56,42 +80,63 @@ pub(super) fn is_probable_compound(speller: &Speller, word: &str) -> bool {
         return false;
     }
     // "ExpertInnen"
-    let word = word.replacen("Innen", "innen", 1);
-    let word = word.as_str();
-    let has_wrong_casing = word
-        .split('-')
-        .any(|part| part.chars().skip(1).any(char::is_uppercase) && part.chars().any(char::is_lowercase));
-    if has_wrong_casing {
+    let original = word;
+    let word = original.replacen("In", "in", 1);
+    let is_gendered = word != original && !original.starts_with("In");
+    let word = if is_gendered { word.as_str() } else { original };
+    if CAMEL_CASE.is_match(word) {
         return false;
     }
 
-    let hyphenated: Vec<&str> = word.split('-').collect();
-    match hyphenated.as_slice() {
-        [_] => {}
-        [first, second] => {
-            let is_right = |part: &str| {
-                !speller.is_misspelled(part)
-                    || part.strip_suffix('s').map_or(false, |part| !speller.is_misspelled(part))
-            };
-            // "Implementierungs-pflicht"
-            let is_lowercase_noun = !speller.has_tag(second, "SUB:") && speller.has_tag(&uppercase_first(second), "SUB:");
-            return !is_lowercase_noun && is_right(first) && is_right(second) && is_pair(speller, first, second);
+    if word.contains('-') {
+        let last = word.rsplit('-').next().unwrap_or_default();
+        // "Implementierungs-pflicht"
+        if !speller.has_tag(last, "SUB:") && speller.has_tag(&uppercase_first(last), "SUB:") {
+            return false;
         }
-        _ => return false,
+        let is_wrong = |part: &str| speller.is_misspelled(part) && speller.is_misspelled(part.strip_suffix('s').unwrap_or(part));
+        if word.split('-').any(is_wrong) {
+            return false;
+        }
     }
+    let parts = parts(speller, word);
+    let count = |part: &String| part.chars().count();
+    if parts.len() < 2 || count(&parts[0]) < MIN_FIRST_LENGTH || parts[1..].iter().any(|part| count(part) < MIN_PART_LENGTH) {
+        return false;
+    }
+    if parts.iter().any(|part| is_old_spelling(speller, without_hyphen(part))) {
+        return false;
+    }
+    if is_gendered {
+        // only at the end of a part, not "AktienIndex"
+        let place = original.find("In").unwrap_or_default();
+        let mut start = 0;
+        for part in parts.iter() {
+            let end = start + part.len();
+            let is_right = || {
+                let person = &original[start..end];
+                (person.ends_with("In") || person.ends_with("Innen")) && !speller.is_misspelled(without_hyphen(part))
+            };
+            if place == start || (start..end).contains(&place) && !is_right() {
+                return false;
+            }
+            start = end;
+        }
+    }
+    match parts.as_slice() {
+        [first, second] => is_pair(speller, first, second),
+        [first, second, third] => is_triple(speller, first, second, third),
+        _ => false,
+    }
+}
 
-    let is_part = |part: &str| {
-        let part = part.to_lowercase();
-        speller.is_split_part(&part) || part.strip_suffix('s').map_or(false, |part| speller.is_split_part(part))
-    };
-    let is_compound = splits(word).filter(|(first, _)| is_part(first)).any(|(first, rest)| {
-        is_part(rest) && is_pair(speller, first, rest)
-            || splits(rest)
-                .filter(|(second, third)| is_part(second) && is_part(third))
-                .filter(|(second, _)| second.chars().count() >= MIN_PART_LENGTH)
-                .any(|(second, third)| is_triple(speller, first, second, third))
-    });
-    is_compound
+fn without_hyphen(part: &str) -> &str {
+    part.strip_suffix('-').unwrap_or(part)
+}
+
+fn without_ending(part: &str) -> &str {
+    let part = without_hyphen(part);
+    part.strip_suffix('s').unwrap_or(part)
 }
 
 fn is_old_spelling(speller: &Speller, part: &str) -> bool {
@@ -139,9 +184,7 @@ fn is_pair(speller: &Speller, first: &str, second: &str) -> bool {
     if !speller.has_tag(&second_noun, "SUB:")
         || speller.is_misspelled(&second_noun)
         || second.to_lowercase() == "kamp"
-        || INVALID_FIRST_PARTS.contains(&first.to_lowercase().as_str())
-        || is_old_spelling(speller, first)
-        || is_old_spelling(speller, second)
+        || INVALID_FIRST_PARTS.contains(&without_hyphen(first).to_lowercase().as_str())
     {
         return false;
     }
@@ -154,8 +197,8 @@ fn is_pair(speller: &Speller, first: &str, second: &str) -> bool {
             reading.tag.starts_with("EIG:NOM:SIN") && ["COU", "GEB", "STD", "WAT"].iter().any(|kind| reading.tag.contains(kind))
         })
     };
-    let stem = first_noun.strip_suffix('s');
-    let lemma = noun_lemma(speller, first).unwrap_or_default();
+    let stem = without_hyphen(&first_noun).strip_suffix('s');
+    let lemma = noun_lemma(speller, without_hyphen(first)).unwrap_or_default();
     let without_interfix = match stem {
         Some(stem) if !speller.has_tag(&first_noun, "SUB") => stem,
         _ => &first_noun,
@@ -228,7 +271,7 @@ fn is_pair(speller: &Speller, first: &str, second: &str) -> bool {
         None => can_be_first(&first_noun) && !needs_interfix(speller, &first_noun),
     };
     let is_abbreviation = {
-        let first = first.strip_suffix('s').unwrap_or(first);
+        let first = without_ending(first);
         !first.chars().any(char::is_lowercase) && !speller.is_misspelled(first)
     };
     is_joined
@@ -239,27 +282,21 @@ fn is_pair(speller: &Speller, first: &str, second: &str) -> bool {
 }
 
 fn is_triple(speller: &Speller, first: &str, second: &str, third: &str) -> bool {
-    if [first, second, third].iter().any(|part| is_old_spelling(speller, part)) {
-        return false;
-    }
-    let is_noun = |noun: &str| speller.has_tag(noun, "SUB:");
-    let end = format!("{}{}", uppercase_first(second), third);
+    let has_tag = |noun: &str, tag: &str| speller.has_tag(noun, tag);
     let start = format!("{}{}", first, second);
-    if is_noun(&start) && is_noun(&end) {
-        return is_pair(speller, first, second) && is_pair(speller, second, third);
+    let end = format!("{}{}", uppercase_first(second), third);
+    let is_end_noun = has_tag(&end, "SUB:");
+    if is_end_noun && has_tag(&start, "SUB:") {
+        return is_pair(speller, first, without_hyphen(second)) && is_pair(speller, second, third);
     }
-    if let Some(stem) = second.strip_suffix('s') {
-        return is_pair(speller, first, stem) && is_pair(speller, &uppercase_first(second), third);
+    if without_hyphen(&start).ends_with('s') {
+        return is_pair(speller, first, without_ending(second)) && is_pair(speller, second, third);
     }
-    if !is_noun(&end) {
-        return false;
-    }
-    let first_noun = uppercase_first(first);
-    is_verb_stem(speller, second)
-        && (first.to_lowercase() == "aus"
-            || speller.has_tag(&first_noun, "SUB:NOM:SIN")
-            || is_other_prefix(speller, first))
-        || speller.has_tag(&first_noun, "SUB:NOM") && is_other_prefix(speller, second)
+    let is_prefix = |list: &str| speller.is_in_list(list, &lowercase_first(first));
+    is_end_noun
+        && (is_verb_stem(speller, second)
+            && (is_prefix("verb_prefixes") || is_prefix("other_prefixes") || has_tag(first, "SUB:NOM:SIN"))
+            || is_other_prefix(speller, second) && has_tag(first, "SUB:NOM"))
 }
 
 /// Corrections of a compound in which one part is wrong, or an interfix is missing: "Einzahlungschein".

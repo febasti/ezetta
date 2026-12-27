@@ -23,7 +23,7 @@ pub(super) fn apply(words: &[Word]) -> Vec<Suggestion> {
         suggestions.push(Suggestion::new(
             "DE_DASH".to_string(),
             "Möglicherweise fehlt ein 'und' oder ein Komma, oder es wurde nach dem Wort ein überflüssiges Leerzeichen \
-             eingefügt."
+             eingefügt. Eventuell haben Sie auch versehentlich einen Bindestrich statt eines Punktes eingefügt."
                 .to_string(),
             Span::from_positions(first.span.start(), second.span.end()),
             replacements,

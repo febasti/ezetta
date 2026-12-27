@@ -169,3 +169,241 @@ impl Checker {
         Ok(request.units.iter().map(check).collect())
     }
 }
+
+/// These need the data of the languages: `EZETTA_PROOF_DATA` names the folder with it. Without it they do nothing.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn checker() -> Option<Checker> {
+        let folder = std::env::var_os("EZETTA_PROOF_DATA");
+        if folder.is_none() {
+            eprintln!("skipped: EZETTA_PROOF_DATA names no folder");
+        }
+        folder.map(|folder| Checker::new(folder.into()))
+    }
+
+    fn request(language: &str, texts: &[&str]) -> CheckRequest {
+        CheckRequest {
+            language: language.to_string(),
+            level: Level::Default,
+            disabled_rules: Vec::new(),
+            disabled_categories: Vec::new(),
+            units: texts.iter().map(|text| vec![Part::Text { text: text.to_string() }]).collect(),
+        }
+    }
+
+    fn check(checker: &mut Checker, request: &CheckRequest) -> Vec<Vec<Match>> {
+        checker.check(request).unwrap().into_iter().map(|unit| unit.expect("the unit was checked")).collect()
+    }
+
+    /// The rule, the place and the first correction of each hit in one text.
+    fn hits(checker: &mut Checker, language: &str, text: &str) -> Vec<(String, usize, usize, String)> {
+        let first = |found: &Match| found.replacements.first().map_or(String::new(), |first| first.value.clone());
+        let matches = check(checker, &request(language, &[text])).remove(0);
+        matches.iter().map(|found| (found.rule.id.clone(), found.offset, found.length, first(found))).collect()
+    }
+
+    fn hit(rule: &str, offset: usize, length: usize, correction: &str) -> (String, usize, usize, String) {
+        (rule.to_string(), offset, length, correction.to_string())
+    }
+
+    #[test]
+    fn answers_as_language_tool_does() {
+        let Some(mut checker) = checker() else { return };
+        let answer = check(&mut checker, &request("de-DE", &["Das ist ein Tset."])).remove(0);
+        assert_eq!(answer.len(), 1);
+        let found = &answer[0];
+        assert_eq!((found.offset, found.length), (12, 4));
+        assert_eq!(found.message, "Möglicher Tippfehler gefunden.");
+        assert_eq!(found.short_message, "Rechtschreibfehler");
+        assert_eq!(found.replacements[0].value, "Test");
+        assert_eq!(found.rule.id, "GERMAN_SPELLER_RULE");
+        assert_eq!(found.rule.issue_type, "misspelling");
+        assert_eq!(found.rule.category.id, "TYPOS");
+        assert_eq!(found.rule.category.name, "Mögliche Tippfehler");
+    }
+
+    #[test]
+    fn the_variant_decides() {
+        let Some(mut checker) = checker() else { return };
+        assert_eq!(hits(&mut checker, "en-US", "I like this color."), []);
+        assert_eq!(
+            hits(&mut checker, "en-GB", "I like this color."),
+            [hit("MORFOLOGIK_RULE_EN_GB", 12, 5, "colour")]
+        );
+        assert_eq!(hits(&mut checker, "de-CH", "Die Strasse ist lang."), []);
+        assert_eq!(hits(&mut checker, "de-DE", "Die Strasse ist lang.")[0].3, "Straße");
+        assert!(checker.check(&request("de-XX", &["Ein Wort."])).is_err());
+        assert!(checker.check(&request("../de", &["Ein Wort."])).is_err());
+    }
+
+    #[test]
+    fn finds_the_place_behind_markup() {
+        let Some(mut checker) = checker() else { return };
+        let text = |text: &str| Part::Text { text: text.to_string() };
+        let markup = |markup: &str, interpret_as: &str| Part::Markup {
+            markup: markup.to_string(),
+            interpret_as: interpret_as.to_string(),
+        };
+        let mut request = request("de-DE", &[]);
+        // 🎉 Das *ist* nach @smith[S. 3] ein *Tset*.
+        request.units.push(vec![
+            text("🎉 Das "),
+            markup("*", ""),
+            text("ist"),
+            markup("*", ""),
+            text(" nach "),
+            markup("@smith[S. 3]", "Smith 2020, S. 3"),
+            text(" ein "),
+            markup("*", ""),
+            text("Tset"),
+            markup("*", ""),
+            text("."),
+        ]);
+        let answer = check(&mut checker, &request).remove(0);
+        assert_eq!(answer.iter().map(|found| (found.offset, found.length)).collect::<Vec<_>>(), [(36, 4)]);
+    }
+
+    #[test]
+    fn a_curly_apostrophe_is_the_same_as_a_straight_one() {
+        let Some(mut checker) = checker() else { return };
+        for text in ["I don't now about it.", "He's you're best bet.", "Tom said he's not going go there."] {
+            let straight = hits(&mut checker, "en-GB", text);
+            assert_eq!(straight.len(), 1, "{text}");
+            assert_eq!(hits(&mut checker, "en-GB", &text.replace('\'', "’")), straight, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_part_of_a_compound_with_a_hyphen_is_a_word() {
+        let Some(mut checker) = checker() else { return };
+        for text in [
+            "Es gibt kurz- und langfristige Ziele.",
+            "Die kultur- und sozialwissenschaftliche Forschung.",
+            "Haus- und Wohnungstüren.",
+        ] {
+            assert_eq!(hits(&mut checker, "de-DE", text), [], "{text}");
+        }
+        assert_eq!(hits(&mut checker, "de-DE", "Es gibt kurtz- und langfristige Ziele.").len(), 1);
+    }
+
+    #[test]
+    fn a_verb_with_a_capital_letter_is_known_after_the_first_word() {
+        let Some(mut checker) = checker() else { return };
+        let found = hits(&mut checker, "de-DE", "Aber ich Lebe hier gern.");
+        assert_eq!(found, [hit("ICH_VERB_GROSS", 9, 4, "lebe")]);
+    }
+
+    #[test]
+    fn a_rule_or_a_category_which_is_off_leaves_its_place_to_the_others() {
+        let Some(mut checker) = checker() else { return };
+        let text = "Das ist ein Tset und der Haus.";
+        let rules = |answer: Vec<Vec<Match>>| -> Vec<String> {
+            answer[0].iter().map(|found| found.rule.id.clone()).collect()
+        };
+        let mut request = request("de-DE", &[text]);
+        assert_eq!(rules(check(&mut checker, &request)), ["GERMAN_SPELLER_RULE", "DE_AGREEMENT"]);
+        request.disabled_rules = vec!["DE_AGREEMENT".to_string()];
+        assert_eq!(rules(check(&mut checker, &request)), ["GERMAN_SPELLER_RULE"]);
+        request.disabled_categories = vec!["TYPOS".to_string()];
+        assert_eq!(rules(check(&mut checker, &request)), Vec::<String>::new());
+        // and back again, although the sentence is in the cache
+        request.disabled_rules.clear();
+        request.disabled_categories.clear();
+        assert_eq!(rules(check(&mut checker, &request)), ["GERMAN_SPELLER_RULE", "DE_AGREEMENT"]);
+    }
+
+    #[test]
+    fn the_picky_level_finds_more() {
+        let Some(mut checker) = checker() else { return };
+        let long = "Der alte Mann ging am frühen Morgen mit seinem kleinen Hund durch den stillen Wald und über die \
+                    nasse Wiese bis zu dem kleinen See und setzte sich dort auf eine Bank und sah lange den Enten auf dem \
+                    dunklen Wasser zu und dachte an seine Kinder in der Stadt.";
+        for (language, text, rule) in [
+            ("de-DE", long, "TOO_LONG_SENTENCE_DE"),
+            ("en-US", "The road was 5 miles long.", "METRIC_UNITS_EN_US"),
+        ] {
+            let mut request = request(language, &[text]);
+            assert_eq!(check(&mut checker, &request)[0], []);
+            request.level = Level::Picky;
+            let answer = check(&mut checker, &request).remove(0);
+            assert!(answer.iter().any(|found| found.rule.id == rule), "{answer:?}");
+            request.level = Level::Default;
+            assert_eq!(check(&mut checker, &request)[0], []);
+        }
+    }
+
+    #[test]
+    fn what_is_in_the_cache_does_not_change_the_answer() {
+        let Some(mut checker) = checker() else { return };
+        let paragraph = "Ich weis das nicht. Er hat ein Tset gemacht. Das Haus, dass dort steht, ist alt. \
+                         Wegen dem Regen bleiben wir zuhause. Die Kinder spielt im Garten.";
+        let whole = check(&mut checker, &request("de-DE", &[paragraph]));
+        assert!(whole[0].len() >= 4, "{whole:?}");
+        assert_eq!(check(&mut checker, &request("de-DE", &[paragraph])), whole);
+        // the same sentences at other places, after another one
+        let later = check(&mut checker, &request("de-DE", &[&format!("Nun denn. {paragraph}")])).remove(0);
+        let moved: Vec<_> = later.iter().map(|found| (&found.rule.id, found.offset - 10, &found.replacements)).collect();
+        let first: Vec<_> = whole[0].iter().map(|found| (&found.rule.id, found.offset, &found.replacements)).collect();
+        assert_eq!(moved, first);
+    }
+
+    #[test]
+    fn a_sentence_in_the_cache_is_quick() {
+        let Some(mut checker) = checker() else { return };
+        // no sentence is there twice, as in a text
+        let words = ["Haus", "Buch", "Dorf", "Bild", "Feld", "Kind", "Land", "Tier"];
+        let sentence = |i: usize| {
+            format!("Im Jahr {} sah er das {} hinter dem alten {} noch einmal.", 1900 + i, words[i % 8], words[i / 8 % 8])
+        };
+        let mut sentences: Vec<String> = (0..60).map(sentence).collect();
+        check(&mut checker, &request("de-DE", &["Ein erster Satz, für den alles geladen wird."]));
+        let mut time = |sentences: &[String]| {
+            let text = sentences.join(" ");
+            let start = Instant::now();
+            check(&mut checker, &request("de-DE", &[&text]));
+            start.elapsed()
+        };
+        let cold = time(&sentences);
+        sentences[30] = "Hier steht nun etwas ganz anderes.".to_string();
+        let warm = (0..3).map(|_| time(&sentences)).min().unwrap_or(Duration::MAX);
+        eprintln!("60 sentences: {cold:?}, with one changed {warm:?}");
+        assert!(warm < cold / 2, "{warm:?} against {cold:?}");
+    }
+
+    #[test]
+    fn knows_the_words_of_all_languages() {
+        let Some(mut checker) = checker() else { return };
+        // in LanguageTool's `spelling_global.txt` only
+        assert_eq!(hits(&mut checker, "de-DE", "Wir haben Dribbble und Engadget verglichen."), []);
+    }
+
+    #[test]
+    fn counts_the_elements_of_a_pattern_which_matched_nothing() {
+        let Some(mut checker) = checker() else { return };
+        // the pattern has "dem" as an optional element between the day and the date
+        assert_eq!(
+            hits(&mut checker, "de-DE", "Das Fest ist am Montag, 7. Oktober 2014."),
+            [hit("DE_DATE_WEEKDAY", 16, 9, "Dienstag, 7")]
+        );
+        assert_eq!(
+            hits(&mut checker, "de-DE", "Das Fest ist am Montag, dem 7. Oktober 2014."),
+            [hit("DE_DATE_WEEKDAY", 16, 13, "Dienstag, dem 7")]
+        );
+    }
+
+    #[test]
+    fn a_date_in_a_later_sentence_has_its_place() {
+        let Some(mut checker) = checker() else { return };
+        assert_eq!(
+            hits(&mut checker, "de-DE", "Wir kommen später. Das Fest ist am Montag, dem 7. Oktober 2014."),
+            [hit("DE_DATE_WEEKDAY", 35, 13, "Dienstag, dem 7")]
+        );
+        assert_eq!(
+            hits(&mut checker, "en-US", "We come later. The party is on Monday, October 7th 2014."),
+            [hit("EN_DATE_WEEKDAY", 31, 19, "Tuesday, October 7th")]
+        );
+    }
+}

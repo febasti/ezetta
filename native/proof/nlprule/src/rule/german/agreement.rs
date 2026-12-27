@@ -2,6 +2,7 @@
 //! Frau", "ein kleiner Haus"). Port of LanguageTool's `AgreementRule`, `AgreementRule2`, `AgreementTools` and
 //! `AgreementSuggestor2`.
 
+use super::speller::Speller;
 use super::*;
 use crate::rule::filter_data::levenshtein;
 use crate::utils::regex::Regex;
@@ -491,7 +492,7 @@ impl<'a, 's> Checker<'a, 's> {
     ) -> Option<Suggestion> {
         let next = self.words.get(noun + 1)?;
         let noun_text = &self.words[noun].text;
-        if !next.starts_uppercase() || !next.is_tagged() || !starts_uppercase(noun_text) {
+        if !next.starts_uppercase() || !next.is_tagged() || (adjectives.len() > 1 && !starts_uppercase(noun_text)) {
             return None;
         }
         if !next.has_tag_starting_with("SUB") {
@@ -507,6 +508,7 @@ impl<'a, 's> Checker<'a, 's> {
             format!("{}{}", noun_text, lowercase_first(&next.text)),
             format!("{}-{}", noun_text, next.text),
         ];
+        let speller = Speller::new(self.sentence, self.resources);
         let replacements: Vec<String> = compounds
             .iter()
             .filter(|compound| {
@@ -515,13 +517,7 @@ impl<'a, 's> Checker<'a, 's> {
                     text: compound.to_string(),
                     ..next.clone()
                 };
-                let parts = [noun_text.as_str(), next.text.as_str()];
-                let is_known = if compound.contains('-') {
-                    parts.iter().all(|part| self.resources.speller.is_known(part))
-                } else {
-                    self.resources.speller.is_known(compound)
-                };
-                is_known && agree(&self.words[i], &adjective_words, &compound_word)
+                speller.is_accepted(compound) && agree(&self.words[i], &adjective_words, &compound_word)
             })
             .map(|compound| format!("{} {}", start, compound))
             .collect();
@@ -575,8 +571,8 @@ impl<'a> Suggestor<'a> {
         original.extend(self.adjectives.iter().map(|word| word.text.as_str()));
         original.push(&self.noun.text);
 
-        // number of changed words, whether case and number are changed, number of changed characters, phrase
-        let mut phrases: Vec<(usize, bool, usize, String)> = Vec::new();
+        // number of changed words, number of changed characters, phrase
+        let mut phrases: Vec<(usize, usize, String)> = Vec::new();
         for number in ["SIN", "PLU"] {
             for noun_gender in ["MAS", "FEM", "NEU", "NOG"] {
                 // "meinem Eltern"
@@ -586,12 +582,6 @@ impl<'a> Suggestor<'a> {
                     if nouns.is_empty() {
                         continue;
                     }
-                    // for "den Frau" rather "die Frau" than "der Frau"
-                    // and for "den Auto" not "den Autos", as "Auto" is no plural
-                    let is_other_case = !(self
-                        .determiner
-                        .has_tag_containing(&format!(":{}:{}", case, number))
-                        && self.noun.has_tag_containing(&format!(":{}", number)));
                     for reading in &self.determiner.readings {
                         let mut candidates: Vec<Vec<String>> = self
                             .determiner_forms(reading, case, number, gender)
@@ -617,16 +607,15 @@ impl<'a> Suggestor<'a> {
                             } else {
                                 format!("{} {} {}", words[0], self.skipped, words[1..].join(" "))
                             };
-                            match phrases.iter_mut().find(|other| other.3 == phrase) {
-                                Some(other) => other.1 &= is_other_case,
-                                None => phrases.push((changes, is_other_case, distance, phrase)),
+                            if !phrases.iter().any(|other| other.2 == phrase) {
+                                phrases.push((changes, distance, phrase));
                             }
                         }
                     }
                 }
             }
         }
-        phrases.sort_by_key(|(changes, is_other_case, distance, _)| (*changes, *is_other_case, *distance));
+        phrases.sort_by_key(|(changes, distance, _)| (*changes, *distance));
         let fewest_changes = phrases.first().map_or(0, |phrase| phrase.0);
         phrases
             .into_iter()
@@ -874,7 +863,9 @@ pub(super) fn sentence_start(
     }
     Some(Suggestion::new(
         RULE_SENTENCE_START.to_string(),
-        "Möglicherweise passen Adjektiv und Nomen in Kasus, Numerus oder Genus nicht zusammen.".to_string(),
+        "Möglicherweise fehlende grammatikalische Übereinstimmung zwischen Adjektiv und Nomen bezüglich Kasus, Numerus oder \
+         Genus. Beispiel: 'kleiner Haus' statt 'kleines Haus'"
+            .to_string(),
         Span::from_positions(adjective.span.start(), noun.span.end()),
         replacements,
     ))

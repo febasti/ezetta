@@ -15,6 +15,7 @@ minutes and up to 11 GB of memory).
 """
 
 from argparse import ArgumentParser
+from collections import defaultdict
 from pathlib import Path
 from shutil import copyfile
 from subprocess import run
@@ -776,6 +777,28 @@ UKRAINIAN_LISTS = ["case_government", "dash_follower", "dash_left_master", "dash
 UKRAINIAN_LISTS += ["derivats", "disambig_dups", "disambig_remove", "entities"]
 
 
+def write_english_words(java, classpath, lt_dir, path):
+    """The words of the English tagger, for the languages whose speller skips English words. Each with "v" if it is the
+    base form of a verb and "f" if it is another form without an ending of a participle."""
+    jar_path = lt_dir / "libs" / DICT_SOURCES["en"][1]
+    resource_dir = lt_dir / "org" / "languagetool" / "resource" / "en"
+    readings = defaultdict(set)
+    with TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        extracted = extract_dict(jar_path, DICT_SOURCES["en"][2], resource_dir, tmp)
+        dump_dictionary(java, classpath, extracted[".dict"], extracted[".info"], tmp / "dump")
+        texts = [(tmp / "dump").read_text(encoding="utf-8"), (resource_dir / "added.txt").read_text(encoding="utf-8")]
+    for text in texts:
+        for line in text.splitlines():
+            fields = line.split("#")[0].strip().split("\t")
+            if len(fields) == 3 and " " not in fields[0]:
+                readings[fields[0]].add(fields[2])
+    with open(path, "w", encoding="utf-8") as file:
+        for word, tags in sorted(readings.items()):
+            kinds = "v" * ("VB" in tags) + "f" * bool(tags & {"VBP", "VBD"})
+            file.write(f"{word}\t{kinds}".strip() + "\n")
+
+
 def add_general_data(langs, lt_dir, out_root, java):
     """Data which is created in the same way for several languages, each by its own script."""
     scripts = Path(__file__).resolve().parent
@@ -796,6 +819,9 @@ def add_general_data(langs, lt_dir, out_root, java):
     run_script(python("hunspell_dictionaries.py"), hunspell_dictionaries.LANGUAGES)
     classpath = os.pathsep.join([str(lt_dir / "languagetool.jar"), str(lt_dir), str(lt_dir / "libs" / "*")])
     for lang in langs:
+        disambiguation = out_root / lang / "disambiguation.xml"
+        if disambiguation.exists() and "IsEnglishWordFilter" in disambiguation.read_text(encoding="utf-8"):
+            write_english_words(java, classpath, lt_dir, out_root / lang / "filters" / "english_words.txt")
         exporters = ["JavaRuleExporter"] * (lang not in GITHUB_ONLY) + ["TableRuleExporter"] * (lang in TABLE_LANGUAGES)
         for exporter in exporters:
             program = str(scripts / f"{exporter}.java")
