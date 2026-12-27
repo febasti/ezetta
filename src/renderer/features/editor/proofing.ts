@@ -9,6 +9,7 @@ import {
 } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import { chipText } from '@core/bib/cite'
+import { lockedParts } from '@core/excerpts/read'
 import { proofUnits } from '@core/proof/extract'
 import type { ProofUnit, StandIns } from '@core/proof/extract'
 import { issuesOf, keepIssue } from '@core/proof/issues'
@@ -100,8 +101,9 @@ const CACHE_LIMIT = 4000
 
 /** The paragraphs the writer wrote: the words of a source in an excerpt are not the writer's to correct. */
 export function ownUnits(state: EditorState, units: ProofUnit[]): ProofUnit[] {
-  const passages = state.field(excerptField, false)?.passages
-  if (!passages) return units
+  const excerpt = state.field(excerptField, false)
+  if (!excerpt) return units
+  const passages = lockedParts(excerpt)
   return units.filter((unit) => !passages.some((one) => one.from < unit.to && unit.from < one.to))
 }
 

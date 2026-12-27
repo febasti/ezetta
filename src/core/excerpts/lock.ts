@@ -1,7 +1,6 @@
 import type { TextChange } from '../typst/edit'
-import { marksOf } from './read'
+import { lockedParts } from './read'
 import type { Excerpt, ExcerptPassage } from './read'
-import { addWithout } from './write'
 
 /**
  * The words of a source are not the writer's to change by typing. Every change of an excerpt goes
@@ -30,17 +29,26 @@ export const passageAt = (
       doc.slice(one.to, to).trim() === '',
   ) ?? null
 
-/** The change that takes a passage out, with the empty line it leaves, and names its marks. */
-export function takeOut(excerpt: Excerpt, doc: string, passage: ExcerptPassage): TextChange[] {
-  let { from, to } = passage
-  while (/\s/.test(doc[to] ?? '')) to += 1
-  if (to >= doc.length) {
-    while (/\s/.test(doc[from - 1] ?? '')) from -= 1
-    to = Math.max(passage.to, doc.trimEnd().length)
-  }
-  const named = addWithout(excerpt, marksOf(passage))
-  const gone = { from, to, insert: '' }
-  return named ? [named, gone] : [gone]
+/** Takes a passage out: it stays where it is, with a sign behind it that says so. */
+export const takeOut = ({ to }: ExcerptPassage): TextChange => ({
+  from: to,
+  to,
+  insert: ' /*#out*/',
+})
+
+/** Brings a passage back that was taken out: it is there again as it was. */
+export const bringBack = ({ out }: ExcerptPassage): TextChange[] =>
+  out ? [{ ...out, insert: '' }] : []
+
+/**
+ * Where the caret goes when a passage is taken out: to the note under it, or to the line there is
+ * for one, or, at the end of the file, to the line above.
+ */
+function besideGone(excerpt: Excerpt, doc: string, { from, to }: ExcerptPassage): number {
+  const next = lockedParts(excerpt).find((one) => one.from >= to)?.from ?? doc.length
+  const note = /\S/.exec(doc.slice(to, next))
+  if (note) return to + note.index
+  return doc[to] === '\n' ? to + 1 : Math.max(0, from - 1)
 }
 
 /** Null when the changes touch nothing that is locked: they are done as they are. */
@@ -49,8 +57,8 @@ export function guard(
   doc: string,
   changes: readonly TextChange[],
 ): Guarded | null {
-  const { head, passages } = excerpt
-  const locks = [...(head ? [head] : []), ...passages]
+  const { head } = excerpt
+  const locks = lockedParts(excerpt)
   /** The line breaks that keep a passage on lines of its own are not taken either. */
   const kept = locks.map(({ from, to }) => ({
     from: doc[from - 1] === '\n' ? from - 1 : from,
@@ -91,8 +99,13 @@ export function guard(
     }
     const chosen = passageAt(excerpt, doc, from, to)
     if (chosen) {
-      if (insert === '') for (const one of takeOut(excerpt, doc, chosen)) add(one)
-      else behind(chosen.to, insert)
+      if (insert !== '') behind(chosen.to, insert)
+      else {
+        const beside = besideGone(excerpt, doc, chosen)
+        const above = beside <= chosen.to ? shift : null
+        add(takeOut(chosen))
+        caret = beside + (above ?? shift)
+      }
       continue
     }
     // Of a longer change what lies between the passages is done.

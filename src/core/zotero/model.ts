@@ -38,6 +38,11 @@ export interface ZoteroMark {
   runsOn: boolean
   /** The middle of its first and of its last line (or of all of it) on the page, in the PDF's coordinates. */
   ends: readonly [first: Place, last: Place] | null
+  /**
+   * Where each of its lines is: on its page, and on the next one where it runs on to that. A copy
+   * from an earlier version of the app does not have them until it is read again.
+   */
+  lines?: { here: readonly Rect[]; next: readonly Rect[] }
   /** Where a picture or a drawing is on its page. */
   rect: Rect | null
   /** The lines of a drawing. */

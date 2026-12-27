@@ -155,13 +155,36 @@ describe('an excerpt', () => {
   })
 
   it('shows the page of a mark, and the pages beside it', async () => {
+    const place = (more: object): Record<string, unknown> => ({
+      annotationPosition: JSON.stringify({ pageIndex: 2, rects: [[40, 540, 240, 552]], ...more }),
+    })
+    const next = { nextPageRects: [[40, 588, 140, 600]] }
+    library.put('MARK0001', fakeMark('FILE0001', 2, place(next)))
+    const picture = place({ rects: [[100, 300, 300, 450]] })
+    library.put('BILD0001', fakeMark('FILE0001', 2, { annotationType: 'image', ...picture }))
+    library.put('NOTE0001', fakeMark('FILE0001', 2, { annotationType: 'note', annotationText: '' }))
     await service.switch(true)
     await service.look()
     const page = await service.page(['MARK0001'], 0)
     expect(page).toMatchObject({ width: 400, height: 600, index: 2, total: 40, wide: false })
-    // Its one line is at 606 of 600 points from the foot.
-    expect(page!.marked).toEqual({ from: 0, to: 0 })
-    expect(await service.page(['MARK0001'], 1)).toMatchObject({ index: 3, marked: null })
+    // The marks that are on it, as shares from its top left; a note marks nothing.
+    const color = '#ffd400'
+    const near = (value: number): unknown => expect.closeTo(value, 6)
+    const box = (...[x, y, width, height]: number[]): unknown[] => [
+      { x: near(x!), y: near(y!), width: near(width!), height: near(height!) },
+    ]
+    expect(page!.marks).toHaveLength(2)
+    expect(page!.marks).toEqual(
+      expect.arrayContaining([
+        { key: 'MARK0001', color, picture: false, boxes: box(0.1, 0.08, 0.5, 0.02) },
+        { key: 'BILD0001', color, picture: true, boxes: box(0.25, 0.25, 0.5, 0.25) },
+      ]),
+    )
+    // The rest of a mark that runs on.
+    expect(await service.page(['MARK0001'], 1)).toMatchObject({
+      index: 3,
+      marks: [{ key: 'MARK0001', color, picture: false, boxes: box(0.1, 0, 0.25, 0.02) }],
+    })
     await service.page(['MARK0001'], 0)
     expect(cuts).toHaveLength(2)
     expect(await service.page(['MARK0001'], -3)).toBeNull()

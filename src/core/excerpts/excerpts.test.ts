@@ -6,7 +6,7 @@ import type { TextChange } from '../typst/edit'
 import { parseTypst } from '../typst/parser'
 import type { Passage } from '../zotero/around'
 import { excerptHead } from './head'
-import { guard } from './lock'
+import { bringBack, guard } from './lock'
 import {
   knownMarks,
   noteCount,
@@ -219,15 +219,51 @@ describe('the lock', () => {
     expect(before.caret).toBe(first.from + 3)
   })
 
-  it('takes a chosen passage out and names its mark', () => {
-    const text = done({ from: first.from, to: first.to, insert: '' })
-    expect(text).toBe(
-      '/*#excerpt simmel1903*/\n/*#without EF56GH78*/\n\n' + DOC.slice(DOC.indexOf('Meine')),
+  it('takes a chosen passage out, where it stays with a sign, and brings it back', () => {
+    const guarded = guard(excerpt, DOC, [{ from: first.from, to: first.to, insert: '' }])!
+    const text = apply(DOC, guarded.changes)
+    expect(text).toBe(DOC.replace(ONE, `${ONE} /*#out*/`))
+    // The caret goes to the note under it.
+    expect(text.slice(guarded.caret!)).toMatch(/^Meine/)
+    const after = readDoc(text)
+    expect(after.passages.map((one) => one.from)).toEqual([second.from + 9])
+    expect(after.out).toHaveLength(1)
+    expect(knownMarks(after)).toContain('EF56GH78')
+    expect(ownText(text, after).trim().split(/\s+/)).toEqual(
+      ownText(DOC, excerpt).trim().split(/\s+/),
     )
-    // One that was typed in by hand has no mark to name, and its note stays.
-    expect(done({ from: second.from, to: second.to, insert: '' })).toBe(
-      DOC.replace(`${TWO}\n\n`, ''),
-    )
+    expect(noteCount(text, after)).toBe(noteCount(DOC, excerpt))
+    expect(apply(text, bringBack(after.out[0]!))).toBe(DOC)
+    // One that was typed in by hand too.
+    const hand = done({ from: second.from, to: second.to, insert: '' })
+    expect(hand).toBe(DOC.replace(TWO, `${TWO} /*#out*/`))
+    expect(apply(hand, bringBack(readDoc(hand).out[0]!))).toBe(DOC)
+    expect(bringBack(first)).toEqual([])
+  })
+
+  it('keeps that a passage was put right when it is taken out, and locks it there', () => {
+    const put = DOC.replace(ONE, `${ONE} /*#corrected*/`)
+    const [passage] = readDoc(put).passages as [ExcerptPassage]
+    const { changes } = guard(readDoc(put), put, [
+      { from: passage.from, to: passage.to, insert: '' },
+    ])!
+    const text = apply(put, changes)
+    expect(text).toBe(DOC.replace(ONE, `${ONE} /*#corrected*/ /*#out*/`))
+    const after = readDoc(text)
+    expect(after.out[0]).toMatchObject({ corrected: true, from: first.from })
+    expect(apply(text, bringBack(after.out[0]!))).toBe(put)
+    const all = guard(after, text, [{ from: 0, to: text.length, insert: '' }])!
+    expect(readDoc(apply(text, all.changes)).out).toHaveLength(1)
+  })
+
+  it('has a place for the caret where no note is', () => {
+    const one = excerptSource('simmel1903', [ONE])
+    const { passages } = readDoc(one)
+    const { changes, caret } = guard(readDoc(one), one, [
+      { from: passages[0]!.from, to: passages[0]!.to, insert: '' },
+    ])!
+    const text = apply(one, changes)
+    expect(caret).toBe(text.length)
   })
 
   it('holds against any change', () => {
@@ -246,8 +282,9 @@ describe('the lock', () => {
       const text = apply(DOC, guarded?.changes ?? [change])
       const after = readDoc(text)
       const sources = after.passages.map((passage) => text.slice(passage.from, passage.to))
-      const gone = change.insert === '' ? 1 : 0
-      expect(sources.length).toBeGreaterThanOrEqual(2 - gone)
+      // One that was chosen and deleted is only out.
+      expect(after.out.length).toBeLessThanOrEqual(change.insert === '' ? 1 : 0)
+      expect(sources.length + after.out.length).toBe(2)
       for (const source of sources) expect([ONE, TWO]).toContain(source)
       expect(after.work).toBe('simmel1903')
       // A passage stands on lines of its own.

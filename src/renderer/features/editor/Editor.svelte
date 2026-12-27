@@ -26,7 +26,7 @@
   import { typeOnGap } from '@core/typst/paragraphs'
   import { parseTypst } from '@core/typst/parser'
   import { isExcerpt } from '@core/project/paths'
-  import { onMount } from 'svelte'
+  import { mount, onMount, unmount } from 'svelte'
   import { figureConfig, figureField, figureGridField } from '../../editor/figureState'
   import { citeConfig, citeField, missingField } from '../../editor/citeState'
   import { refConfig, refField } from '../../editor/refState'
@@ -40,6 +40,7 @@
   import { excerptEditing, excerptConfig, excerptView, unlocked } from '../../editor/excerptState'
   import { excerptTheme } from '../../editor/excerptWidget'
   import { excerptDesk } from './excerptDesk.svelte'
+  import ExcerptOverview from './ExcerptOverview.svelte'
   import { excerptSettings, excerptTools } from './excerptSettings'
   import { excerptToolKeys } from '../../editor/excerptTools'
   import { marginNotes } from '../../editor/marginNotes'
@@ -54,7 +55,7 @@
   import { call } from '../../lib/api'
   import { markupLabels } from '../../lib/markupLabels'
   import { keybindings } from '../../lib/keybindings.svelte'
-  import { proofActive, setExcerptContext, ui } from '../../lib/ui.svelte'
+  import { proofActive, ui } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
   import { termInput } from './termInput'
   import {
@@ -147,6 +148,8 @@
   /** An excerpt: its passages are locked, and with Quelltext on nothing of it is typed into. */
   const isExcerptSheet = isExcerpt(editor.path ?? '')
   if (isExcerptSheet) excerptDesk.follow()
+  /** What stands under an excerpt's title: a part of the page that its text only makes room for. */
+  const overview = document.createElement('div')
   const labels = new Compartment()
 
   /**
@@ -300,8 +303,7 @@
     return [
       excerptConfig.of({
         ...excerptSettings(),
-        setContext: setExcerptContext,
-        tools: excerptTools(),
+        tools: excerptTools(overview),
       }),
       EditorState.readOnly.of(ui.showSource),
     ]
@@ -803,6 +805,7 @@
     syncCitations(created, 0)
     // A sheet that was just created is being named; the name field keeps the focus.
     if (project.renaming === null) created.focus()
+    const mounted = isExcerptSheet ? mount(ExcerptOverview, { target: overview }) : null
     if (isExcerptSheet && editor.path) excerptDesk.attach(created, editor.path)
     const scroll = editor.initialScroll
     if (scroll === undefined && cursor === undefined && kept) {
@@ -826,7 +829,10 @@
       editor.setCitations(null)
       ui.column = null
       editor.detach(handle)
-      if (isExcerptSheet) excerptDesk.detach()
+      if (mounted) {
+        excerptDesk.detach()
+        void unmount(mounted)
+      }
       view = undefined
       created.destroy()
     }

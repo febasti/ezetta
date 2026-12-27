@@ -4,7 +4,8 @@ import type { Excerpt } from '@core/excerpts/read'
 /**
  * Where the lines of an excerpt go. A passage is a block of its own, and between two of them there
  * is one line to write a note on, however many empty lines the file has there: the others belong to
- * the block they touch, so they take no room and the caret does not stop on them.
+ * the block they touch, so they take no room and the caret does not stop on them. The lines of a
+ * passage that was taken out count as empty ones, and are never the line for a note.
  */
 export interface Block {
   /** Which passage it is, or -1 for the head. */
@@ -20,22 +21,35 @@ export interface ExcerptLayout {
   blocks: Block[]
   /** The lines without a note yet, by where they start; the first of all is for the whole work. */
   slots: { from: number; intro: boolean }[]
+  /** The lines of taken-out passages that no block covers: they are not drawn. */
+  hidden: { from: number; to: number }[]
 }
 
 export function excerptLayout(doc: Text, excerpt: Excerpt, caret: number | null): ExcerptLayout {
   const { head, passages } = excerpt
   const blocks: Block[] = []
-  const add = ({ from, to }: { from: number; to: number }, passage: number): void => {
+  /** Something else on its lines, by hand: that stays to be seen, and this is no block. */
+  const linesOf = ({ from, to }: { from: number; to: number }) => {
     const [first, last] = [doc.lineAt(from), doc.lineAt(to)]
-    // Something else on its lines, by hand: that stays to be seen, and this is no block.
     const alone =
       doc.sliceString(first.from, from).trim() === '' && doc.sliceString(to, last.to).trim() === ''
-    if (alone) blocks.push({ passage, from, to, coverFrom: first.from, coverTo: last.to })
+    return alone ? { first, last } : null
+  }
+  const add = ({ from, to }: { from: number; to: number }, passage: number): void => {
+    const lines = linesOf({ from, to })
+    if (!lines) return
+    const { first, last } = lines
+    blocks.push({ passage, from, to, coverFrom: first.from, coverTo: last.to })
   }
   if (head) add(head, -1)
   passages.forEach((passage, i) => add(passage, i))
 
-  const isEmpty = (n: number): boolean => doc.line(n).text.trim() === ''
+  const gone = new Set<number>()
+  for (const passage of excerpt.out) {
+    const lines = linesOf(passage)
+    if (lines) for (let n = lines.first.number; n <= lines.last.number; n += 1) gone.add(n)
+  }
+  const isEmpty = (n: number): boolean => gone.has(n) || doc.line(n).text.trim() === ''
   const caretLine = caret === null ? 0 : doc.lineAt(caret).number
   const slots: ExcerptLayout['slots'] = []
   blocks.forEach((block, i) => {
@@ -47,7 +61,12 @@ export function excerptLayout(doc: Text, excerpt: Excerpt, caret: number | null)
     let start = first
     while (start <= last && isEmpty(start)) start += 1
     if (start > last) {
-      const slot = caretLine >= first && caretLine <= last ? caretLine : first
+      let slot = caretLine >= first && caretLine <= last && !gone.has(caretLine) ? caretLine : first
+      while (slot <= last && gone.has(slot)) slot += 1
+      if (slot > last) {
+        block.coverTo = doc.line(last).to
+        return
+      }
       slots.push({ from: doc.line(slot).from, intro: block.passage < 0 })
       if (slot > first) block.coverTo = doc.line(slot - 1).to
       if (next && slot < last) next.coverFrom = doc.line(slot + 1).from
@@ -61,7 +80,22 @@ export function excerptLayout(doc: Text, excerpt: Excerpt, caret: number | null)
     const covered = Math.max(end + 2, caretLine <= last ? caretLine + 1 : 0)
     if (covered <= last) next.coverFrom = doc.line(covered).from
   })
-  return { blocks, slots }
+
+  // Between two notes, or under the last one: with the empty lines behind it, of which one before
+  // it is there already.
+  const hidden: ExcerptLayout['hidden'] = []
+  let done = 0
+  for (const n of [...gone].sort((a, b) => a - b)) {
+    const { from } = doc.line(n)
+    if (n <= done || blocks.some((one) => one.coverFrom <= from && from <= one.coverTo)) continue
+    const hasGap = n === 1 || doc.line(n - 1).text.trim() === ''
+    const isGone = (line: number): boolean =>
+      gone.has(line) || (hasGap && line !== caretLine && isEmpty(line))
+    done = n
+    while (done < doc.lines && isGone(done + 1)) done += 1
+    hidden.push({ from, to: doc.line(done).to })
+  }
+  return { blocks, slots, hidden }
 }
 
 /** Where the caret goes from a block: to the note under it or over it, or to the line for one. */

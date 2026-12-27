@@ -250,11 +250,11 @@ test('new marks are offered, and taken in at their pages or left out', async () 
   try {
     const { zotero } = server
     await expect(passages(page)).toHaveCount(2)
-    await expect(page.locator('.cm-excerpt-news')).toHaveCount(0)
+    await expect(page.locator('.overview .news')).toHaveCount(0)
     const annotationPosition = JSON.stringify({ pageIndex: 4, rects: [[60, 500, 260, 600]] })
     const area = { annotationType: 'image', annotationText: '', annotationPosition }
     zotero.put('MARK0002', fakeMark('FILE0001', 4, { ...area, annotationComment: 'Die Karte' }))
-    const news = page.locator('.cm-excerpt-news')
+    const news = page.locator('.overview .news')
     await expect(news).toContainText('Eine neue Markierung in Zotero, S. 189', { timeout: 15_000 })
     expect(await readFile(file(), 'utf8')).toBe(EXCERPT)
     await news.getByRole('button', { name: 'Aufnehmen' }).click()
@@ -296,6 +296,116 @@ test('new marks are offered, and taken in at their pages or left out', async () 
     await expect(passages(page)).toHaveCount(4)
     await expect.poll(text()).not.toContain('#without')
     await expect(pane.getByRole('button', { name: 'Ins Exzerpt' })).toHaveCount(0)
+    expect(uncaughtErrors(page)).toEqual([])
+    expect(server.others).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('what is not in the excerpt has an empty flag and comes back as it was', async () => {
+  const PUT_RIGHT = SECOND.replace('Blasiertheit.', 'Blasiertheit selbst.')
+  await writeFile(
+    file(),
+    EXCERPT.replace('1903*/\n', '1903*/\n/*#without MARK0002*/\n').replace(
+      SECOND,
+      `${PUT_RIGHT} /*#corrected*/`,
+    ),
+  )
+  const before = await readFile(file(), 'utf8')
+  server.zotero.put('MARK0002', fakeMark('FILE0001', 4, { annotationText: 'Die Uhren.' }))
+  server.zotero.put('NOTE0001', fakeMark('FILE0001', 9, { annotationText: 'Neu.' }))
+  const { app, page } = await openExcerpt()
+  try {
+    const flags = page.locator('.overview rect.flag')
+    const empty = page.locator('.overview rect.empty')
+    const count = page.getByRole('button', { name: /nicht im Exzerpt$/ })
+    const list = page.getByRole('list', { name: 'Nicht im Exzerpt' })
+    await expect(flags).toHaveCount(2, { timeout: 15_000 })
+    await expect(empty).toHaveCount(2)
+    await expect(count).toHaveText('1 nicht im Exzerpt')
+
+    // A flag leads to its passage; one that is taken out leaves an empty flag and is counted.
+    await flags.last().click()
+    await expect(passages(page).nth(1)).toHaveClass(/chosen/)
+    await tool(page, 'Stelle aus dem Exzerpt nehmen').click()
+    await expect(passages(page)).toHaveCount(1)
+    await expect(flags).toHaveCount(1)
+    await expect(empty).toHaveCount(3)
+    await expect(count).toHaveText('2 nicht im Exzerpt')
+    await expect.poll(text()).toBe(before.replace('/*#corrected*/', '/*#corrected*/ /*#out*/'))
+
+    // The list has them in the order of the book, and the empty flag shows its own alone.
+    await count.click()
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await expect(list.getByRole('listitem').first()).toContainText('Die Uhren.')
+    await expect(list.getByRole('listitem').last()).toContainText('Die Blasiertheit selbst.')
+    await expect(list).toContainText('Mit deiner Berichtigung')
+    await empty.nth(1).click()
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await list.getByRole('button', { name: 'Zurückholen' }).click()
+    await expect(passages(page).nth(1)).toHaveClass(/chosen/)
+    await expect(passages(page).nth(1)).toContainText('Die Blasiertheit selbst.')
+    await expect(list).toHaveCount(0)
+    await expect(empty).toHaveCount(2)
+    await expect.poll(text()).toBe(before)
+
+    // The search finds nothing in one that is out, and Escape closes the list.
+    await page.keyboard.press('Backspace')
+    await expect(passages(page)).toHaveCount(1)
+    await page.keyboard.press(`${MOD}+f`)
+    await page.keyboard.type('Blasiertheit')
+    await expect(page.locator('.cm-search-match')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await count.press('Enter')
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await page.keyboard.press('Escape')
+    await expect(list).toHaveCount(0)
+    expect(uncaughtErrors(page)).toEqual([])
+    expect(server.others).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the page has every mark on it, and offers what is not in the excerpt', async () => {
+  test.skip(!TYPST, 'the page is cut out of the PDF with Typst')
+  await putBook()
+  const THIRD = quote('S. 188', '/*#marked green MARK0002*/Die Uhren./*#end*/')
+  const at = (...rects: number[][]) => JSON.stringify({ pageIndex: 3, rects })
+  server.zotero.put(
+    'MARK0001',
+    fakeMark('FILE0001', 3, {
+      annotationText: 'Text der Seite.',
+      annotationPosition: at([60, 500, 300, 512], [60, 484, 200, 496]),
+    }),
+  )
+  server.zotero.put(
+    'MARK0002',
+    fakeMark('FILE0001', 3, {
+      annotationText: 'Die Uhren.',
+      annotationPosition: at([60, 300, 300, 312]),
+    }),
+  )
+  await writeFile(file(), EXCERPT.replace(SECOND, `${THIRD} /*#out*/\n\n${SECOND}`))
+  const { app, page } = await openExcerpt()
+  try {
+    const first = passages(page).first()
+    await first.getByRole('button', { name: '188' }).click()
+    await expect(first.locator('.cm-page-mark.own')).toHaveCount(2, { timeout: 20_000 })
+    await expect(first.locator('.cm-page-mark.absent')).toHaveCount(1)
+    await expect(first).toContainText('Eine Markierung auf dieser Seite ist nicht im Exzerpt.')
+    // Beside words that are put right the marks are there, and nothing is offered.
+    await tool(page, 'Wortlaut berichtigen').click()
+    await expect(first.locator('.cm-page-mark.own')).toHaveCount(2, { timeout: 20_000 })
+    await expect(first.locator('.cm-page-card')).not.toContainText('nicht im Exzerpt')
+    await page.keyboard.press('Escape')
+    await first.getByRole('button', { name: '188' }).click()
+    await first.getByRole('button', { name: 'Zurückholen' }).click()
+    await expect(passages(page)).toHaveCount(3)
+    await expect(passages(page).nth(1)).toHaveClass(/chosen/)
+    await expect.poll(text()).not.toContain('#out')
+    await expect(page.locator('.cm-page-card')).toHaveCount(0)
     expect(uncaughtErrors(page)).toEqual([])
     expect(server.others).toEqual([])
   } finally {

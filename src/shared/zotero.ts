@@ -168,8 +168,21 @@ export const zoteroPagePictureSchema = z
         /** Which page of the PDF, counted from 0, of how many. */
         index: z.number(),
         total: z.number(),
-        /** Where the marks are on it, as shares of its height from the top. */
-        marked: z.object({ from: z.number(), to: z.number() }).strict().nullable(),
+        /** Every mark on it, with its lines (or its picture) as shares of the page from its top left. */
+        marks: z.array(
+          z
+            .object({
+              key: z.string(),
+              color: z.string(),
+              picture: z.boolean(),
+              boxes: z.array(
+                z
+                  .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+                  .strict(),
+              ),
+            })
+            .strict(),
+        ),
         wide: z.boolean(),
       })
       .strict()

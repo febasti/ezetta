@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import type { PdfPages, ZoteroApi } from '@core/ports'
 import { areaOf, pictureId } from '@core/zotero/copy'
 import type { ZoteroCopy } from '@core/zotero/copy'
-import { boxOf, dotsFor, onPage, pictureDocument } from '@core/zotero/picture'
-import type { Place } from '@core/zotero/model'
-import type { PageFrame, PictureUse } from '@core/zotero/picture'
+import { boxOf, dotsFor, pictureDocument } from '@core/zotero/picture'
+import type { Rect } from '@core/zotero/model'
+import type { Box, PageFrame, PictureUse } from '@core/zotero/picture'
 import type { PdfCutter } from './pdfCutter'
 import { writeFileAtomic } from './rootedFs'
 
@@ -21,10 +21,18 @@ export interface ShownPage {
   /** Which page of the PDF it is, counted from 0, and how many there are. */
   index: number
   total: number
-  /** Where the marks are on it, from the top, as shares of its height; null on another page. */
-  marked: { from: number; to: number } | null
+  /** Every mark on it, those that were asked for and the others. */
+  marks: PageMark[]
   /** Two pages of the book are on it. */
   wide: boolean
+}
+
+/** A mark on a page: its lines, or its picture, as shares of the page from its top left. */
+export interface PageMark {
+  key: string
+  color: string
+  picture: boolean
+  boxes: Box[]
 }
 
 /** So many pages are kept while the writer turns them. */
@@ -114,7 +122,7 @@ export function createZoteroPictures(deps: {
     })
   }
 
-  const pages = new Map<string, Omit<ShownPage, 'marked'> & { frame: PageFrame }>()
+  const pages = new Map<string, Omit<ShownPage, 'marks'> & { frame: PageFrame }>()
 
   async function cutPage(file: string, index: number) {
     const id = `${file} ${deps.copy().files.get(file)?.version} ${index}`
@@ -157,15 +165,27 @@ export function createZoteroPictures(deps: {
     const cut = index < 0 ? null : await cutPage(first.file, index)
     if (!cut) return null
     const { frame, ...shown } = cut
-    const heightOf = ([x, y]: Place): number =>
-      Math.min(1, Math.max(0, onPage(frame, x, y)[1] / frame.height))
-    const lines = marks.flatMap(({ file, page, ends, rect, runsOn }) => {
-      if (file !== first.file || page !== index) return []
-      if (rect) return [heightOf([rect[0], rect[1]]), heightOf([rect[2], rect[3]])]
-      return ends ? [heightOf(ends[0]), runsOn ? 1 : heightOf(ends[1])] : []
+    const shareOf = (rect: Rect): Box[] => {
+      const box = boxOf(rect, frame)
+      if (!box) return []
+      const { width, height } = frame
+      return [
+        {
+          x: box.x / width,
+          y: box.y / height,
+          width: box.width / width,
+          height: box.height / height,
+        },
+      ]
+    }
+    const onIt = [...copy.marks.values()].flatMap((mark): PageMark[] => {
+      const { key, file, page, color, rect, lines } = mark
+      if (file !== first.file || page === null || (mark.text === '' && !rect)) return []
+      const rects = page === index ? (rect ? [rect] : lines?.here) : null
+      const boxes = (rects ?? (page === index - 1 ? lines?.next : null) ?? []).flatMap(shareOf)
+      return boxes.length > 0 ? [{ key, color, picture: rect !== null, boxes }] : []
     })
-    const marked = lines.length > 0 ? { from: Math.min(...lines), to: Math.max(...lines) } : null
-    return { ...shown, marked }
+    return { ...shown, marks: onIt }
   }
 
   return {

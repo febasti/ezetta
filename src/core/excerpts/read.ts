@@ -21,8 +21,9 @@ import { scanQuotes } from '../typst/quotes'
  * A passage is a block quote with at least one `#marked` in it. `#marked` holds the colour of the
  * mark and its key in Zotero (`hand` for one that was typed in); `#around` is what stands around
  * the marked sentences. `#corrected` right behind a passage says that its wording was put right by
- * hand. `#without` names the marks that stand in no passage and are not offered as new ones: those
- * the writer took out, and notes on a page, whose words are the writer's own text here. The words of a passage are the source's:
+ * hand, and `#out` that the writer took it out: it stays where it was, unseen, until it is brought
+ * back. `#without` names the marks that stand in no passage and are not offered as new ones: those
+ * the writer left out, and notes on a page, whose words are the writer's own text here. The words of a passage are the source's:
  * nothing but the passage's own tools changes them (`lock.ts`).
  */
 
@@ -59,16 +60,20 @@ export interface ExcerptPassage {
   inner: { from: number; to: number }
   parts: PassagePart[]
   corrected: boolean
+  /** The sign that it was taken out, with the space before it; null for one that is in the excerpt. */
+  out: { from: number; to: number } | null
 }
 
 export interface Excerpt {
   /** The citation key in the first line. */
   work: string | null
-  /** Marks that were taken out, by their keys in Zotero. */
+  /** Marks that were left out, by their keys in Zotero. */
   without: string[]
   /** The extent of the signs at the start of the file, or null without them. */
   head: { from: number; to: number } | null
   passages: ExcerptPassage[]
+  /** The passages that were taken out: they are in the file, and nowhere to be seen. */
+  out: ExcerptPassage[]
 }
 
 interface Sign {
@@ -152,7 +157,7 @@ export function readExcerpt(tree: Tree, doc: string): Excerpt {
   }
 
   const citations = scanCitations(tree, doc)
-  const passages = scanQuotes(tree, doc).flatMap((quote): ExcerptPassage[] => {
+  const all = scanQuotes(tree, doc).flatMap((quote): ExcerptPassage[] => {
     if (!quote.block) return []
     const inside = signs.filter((sign) => sign.from >= quote.openTo && sign.to <= quote.closeFrom)
     const parts = partsBetween(doc, quote.openTo, quote.closeFrom, inside)
@@ -161,31 +166,45 @@ export function readExcerpt(tree: Tree, doc: string): Excerpt {
     const cited = attribution
       ? citations.find((one) => one.from >= attribution.innerFrom && one.to <= attribution.innerTo)
       : undefined
-    const corrected = signs.find(
-      (sign) =>
-        sign.words[0] === 'corrected' &&
-        sign.from >= quote.end &&
-        /^[ \t]*$/.test(doc.slice(quote.end, sign.from)),
-    )
+    let end = quote.end
+    let corrected = false
+    let out: ExcerptPassage['out'] = null
+    for (const sign of signs) {
+      if (sign.from < end) continue
+      if (!/^[ \t]*$/.test(doc.slice(end, sign.from))) break
+      if (sign.words[0] === 'corrected') corrected = true
+      else if (sign.words[0] === 'out') out = { from: end, to: sign.to }
+      else break
+      end = sign.to
+    }
     return [
       {
         from: quote.from,
-        to: corrected?.to ?? quote.end,
+        to: end,
         work: cited?.key ?? null,
         place: cited?.supplement ?? null,
         cite: cited ? { from: cited.from, to: cited.to } : null,
         inner: { from: quote.openTo, to: quote.closeFrom },
         parts,
-        corrected: corrected !== undefined,
+        corrected,
+        out,
       },
     ]
   })
-  return { work: work ?? passages[0]?.work ?? null, without, head, passages }
+  const passages = all.filter((passage) => !passage.out)
+  const out = all.filter((passage) => passage.out)
+  return { work: work ?? all[0]?.work ?? null, without, head, passages, out }
 }
 
-/** All marks of Zotero an excerpt knows: those in it, and those that were taken out. */
-export const knownMarks = ({ passages, without }: Excerpt): Set<string> =>
-  new Set([...without, ...passages.flatMap((passage) => marksOf(passage))])
+/** What of an excerpt is not the writer's text, in the order of the file: its signs and all passages. */
+export const lockedParts = ({ head, passages, out }: Excerpt): { from: number; to: number }[] => [
+  ...(head ? [head] : []),
+  ...[...passages, ...out].sort((a, b) => a.from - b.from),
+]
+
+/** All marks of Zotero an excerpt knows: those in it, and those that were taken or left out. */
+export const knownMarks = ({ passages, out, without }: Excerpt): Set<string> =>
+  new Set([...without, ...[...passages, ...out].flatMap(marksOf)])
 
 export const marksOf = ({ parts }: ExcerptPassage): string[] =>
   parts.flatMap((part) => part.mark?.keys ?? [])
@@ -240,10 +259,12 @@ export const placeInPart = (doc: string, part: PassagePart, at: number): number 
   read(doc.slice(part.from, Math.min(Math.max(at, part.from), part.to))).length
 
 /** What stands in an excerpt between the passages and the signs: the writer's own. */
-function ownStretches(doc: string, { head, passages }: Excerpt): { from: number; to: number }[] {
+function ownStretches(doc: string, excerpt: Excerpt): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = []
-  let at = head?.to ?? 0
-  for (const { from, to } of passages) {
+  let at = excerpt.head?.to ?? 0
+  for (const { from, to } of lockedParts(excerpt)) {
+    // The signs of the file themselves, with which it begins.
+    if (to <= at) continue
     out.push({ from: at, to: from })
     at = to
   }

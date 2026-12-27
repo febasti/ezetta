@@ -249,7 +249,8 @@
 
   <h2>The edge of a book</h2>
   <!-- The colours are Zotero's own: they come with the marks and are none of the app's. Under the
-       edge a tick in the accent at each page the text cites. -->
+       edge a tick in the accent at each page the text cites, or in an excerpt an empty flag for each
+       mark that is not in it. -->
   <div class="edges">
     <BookEdge
       ends={{ first: 185, last: 206 }}
@@ -283,6 +284,25 @@
     />
     <BookEdge
       flags={[{ place: 11, color: '#a28ae5', sunk: false, chosen: false, title: 'Open' }]}
+    />
+    <BookEdge
+      ends={{ first: 185, last: 206 }}
+      flags={[
+        { place: 3, color: '#ffd400', sunk: false, chosen: false, title: 'In the excerpt' },
+        { place: 12, color: '#5fb236', sunk: false, chosen: true, title: 'Chosen' },
+      ]}
+      absent={[
+        { place: 3, color: '#2ea8e5', sunk: false, chosen: false, title: 'Not in it' },
+        { place: 17, color: '#ff6666', sunk: false, chosen: true, title: 'Not in it, listed' },
+        {
+          place: 24,
+          color: '#ffd400',
+          sunk: false,
+          chosen: false,
+          picture: true,
+          title: 'A picture not in it',
+        },
+      ]}
     />
   </div>
 

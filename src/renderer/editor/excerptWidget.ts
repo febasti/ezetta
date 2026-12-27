@@ -2,14 +2,14 @@ import { EditorView, WidgetType } from '@codemirror/view'
 import type { Piece } from '@core/bib/reference'
 import { pageOf } from '@core/excerpts/edit'
 import { placeInPart } from '@core/excerpts/read'
-import type { ExcerptContext, ExcerptPassage, PassageRun } from '@core/excerpts/read'
+import type { ExcerptPassage, PassageRun } from '@core/excerpts/read'
 import { colorOf, HAND } from '@core/excerpts/write'
 import type { TextMatch } from '@core/search/search'
 import { el } from './dom'
-import { button, iconButton } from './excerptForms'
+import { iconButton } from './excerptForms'
 import { choose, excerptField, layoutOf } from './excerptState'
 import type { ExcerptConfig, ExcerptForm } from './excerptState'
-import { askPlace, byHand, leaveOut, runPassageTool, togglePage } from './excerptTools'
+import { askPlace, runPassageTool, togglePage } from './excerptTools'
 import type { PassageTool } from './excerptTools'
 import type { Block } from './excerptLayout'
 import { icon } from './icons'
@@ -275,42 +275,30 @@ function blockAt(view: EditorView, root: HTMLElement): Block | undefined {
 interface HeadLook {
   title: string
   reference: readonly Piece[]
-  /** Null while there is no passage to show more or less of. */
-  context: ExcerptContext | null
-  config: ExcerptConfig
-  /** Marks made in Zotero that the excerpt has not got, and their pages. */
-  news: { keys: readonly string[]; pages: string } | null
+  /** What stands under them while the excerpt is worked on; it has an element of its own. */
+  overview: HTMLElement | null
   /** The fields of a passage that is typed in. */
   form: ExcerptForm | null
 }
 
-const CONTEXTS: readonly ExcerptContext[] = ['marks', 'sentence', 'paragraph']
-
-/** What stands over an excerpt: its work, and how much of the passages is shown. */
+/** What stands over an excerpt: its work, and what there is of it. */
 export class ExcerptHead extends WidgetType {
   constructor(private readonly look: HeadLook) {
     super()
   }
 
   override eq({ look }: ExcerptHead): boolean {
-    return look.context === this.look.context && this.sameBut(look)
-  }
-
-  /** The same but for how much of the passages is shown. */
-  private sameBut(look: HeadLook): boolean {
-    const { title, reference, config, news, form, context } = this.look
+    const { title, reference, overview, form } = this.look
     return (
       look.title === title &&
+      look.overview === overview &&
       look.form === form &&
-      (look.context === null) === (context === null) &&
-      (look.config.tools === undefined) === (config.tools === undefined) &&
-      look.config.labels.context === config.labels.context &&
-      JSON.stringify([look.reference, look.news]) === JSON.stringify([reference, news])
+      JSON.stringify(look.reference) === JSON.stringify(reference)
     )
   }
 
-  override toDOM(view: EditorView): HTMLElement {
-    const { title, reference, form } = this.look
+  override toDOM(): HTMLElement {
+    const { title, reference, overview, form } = this.look
     const root = el('div', 'cm-excerpt-head')
     const heading = root.appendChild(el('div', 'cm-excerpt-title', title))
     heading.setAttribute('role', 'heading')
@@ -319,102 +307,13 @@ export class ExcerptHead extends WidgetType {
       const line = root.appendChild(el('div', 'cm-excerpt-reference'))
       for (const { text, italic } of reference) line.append(el(italic ? 'em' : 'span', '', text))
     }
-    const row = el('div', 'cm-excerpt-row')
-    const segments = this.contexts()
-    if (segments) row.append(segments)
-    const { tools } = this.look.config
-    if (tools) {
-      const { byHand: name, byHandTitle } = tools.labels
-      const add = button(name, () => byHand(view), 'cm-excerpt-add')
-      add.title = byHandTitle
-      add.prepend(icon('plus', 14))
-      add.addEventListener('mousedown', (event) => event.preventDefault())
-      row.append(add)
-    }
-    if (row.childElementCount > 0) root.append(row)
-    const news = this.newMarks(view)
-    if (news) root.append(news)
+    if (overview) root.append(overview)
     if (form) root.append(form.dom)
     return root
   }
 
-  /** The line that offers marks made in Zotero since; nothing is taken in before a press. */
-  private newMarks(view: EditorView): HTMLElement | null {
-    const { news } = this.look
-    const { tools } = this.look.config
-    if (!news || !tools) return null
-    const { labels } = tools
-    const line = el('div', 'cm-excerpt-news')
-    line.setAttribute('role', 'status')
-    line.append(el('span', '', labels.news(news.keys.length, news.pages)))
-    const take = button(labels.take, () => {
-      take.disabled = true
-      void tools.take(view, news.keys).finally(() => (take.disabled = false))
-    })
-    const both = line.appendChild(el('div', 'cm-form-buttons'))
-    both.append(
-      take,
-      button(labels.leaveOut, () => leaveOut(view, news.keys), 'k-button-plain'),
-    )
-    for (const one of line.querySelectorAll('button'))
-      one.addEventListener('mousedown', (event) => event.preventDefault())
-    return line
-  }
-
-  private contexts(): HTMLElement | null {
-    const { context, config } = this.look
-    const { setContext, labels } = config
-    if (context === null || !setContext) return null
-    const group = el('div', 'k-segmented k-segmented-sm')
-    group.setAttribute('role', 'radiogroup')
-    group.setAttribute('aria-label', labels.context)
-    const buttons = CONTEXTS.map((one) => {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.textContent = labels.contexts[one]
-      button.setAttribute('role', 'radio')
-      button.addEventListener('mousedown', (event) => event.preventDefault())
-      button.addEventListener('click', () => pick(one))
-      return group.appendChild(button)
-    })
-    const mark = (chosen: ExcerptContext): void =>
-      buttons.forEach((button, i) => {
-        button.setAttribute('aria-checked', String(CONTEXTS[i] === chosen))
-        button.tabIndex = CONTEXTS[i] === chosen ? 0 : -1
-      })
-    const pick = (one: ExcerptContext): void => {
-      mark(one)
-      setContext(one)
-    }
-    group.addEventListener('keydown', (event) => {
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
-      if (step === undefined) return
-      event.preventDefault()
-      const at = buttons.findIndex((button) => button.tabIndex === 0)
-      const next = CONTEXTS[(at + step + CONTEXTS.length) % CONTEXTS.length]!
-      pick(next)
-      buttons[CONTEXTS.indexOf(next)]!.focus()
-    })
-    mark(context)
-    return group
-  }
-
-  /** The buttons stay the same ones when another is pressed, so the focus stays where it is. */
-  override updateDOM(dom: HTMLElement, _view: EditorView, from: WidgetType): boolean {
-    if (!(from instanceof ExcerptHead)) return false
-    const { context } = this.look
-    if (context === null || !this.sameBut(from.look)) return false
-    const buttons = dom.querySelectorAll<HTMLElement>('[role="radio"]')
-    if (buttons.length === 0) return false
-    buttons.forEach((button, i) => {
-      button.setAttribute('aria-checked', String(CONTEXTS[i] === context))
-      button.tabIndex = CONTEXTS[i] === context ? 0 : -1
-    })
-    return true
-  }
-
   override get estimatedHeight(): number {
-    return 130
+    return 160
   }
 
   override ignoreEvent(): boolean {

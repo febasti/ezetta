@@ -120,7 +120,9 @@ export function readMark(item: { key: string; version: number; data: Table }): Z
       : strokes
         ? around(rectsOfStrokes(strokes))
         : null
-  const parts = strokes ? rectsOfStrokes(strokes) : rectsOf(place['rects'])
+  const here = rectsOf(place['rects'])
+  const next = rectsOf(place['nextPageRects'])
+  const parts = strokes ? rectsOfStrokes(strokes) : here
   const middle = ([left, bottom, right, top]: Rect): Place => [
     (left + right) / 2,
     (bottom + top) / 2,
@@ -137,8 +139,9 @@ export function readMark(item: { key: string; version: number; data: Table }): Z
       : '#ffd400',
     label: orNull(data['annotationPageLabel']),
     page,
-    runsOn: rectsOf(place['nextPageRects']).length > 0,
+    runsOn: next.length > 0,
     ends: parts.length > 0 ? [middle(parts[0]!), middle(parts.at(-1)!)] : null,
+    lines: { here, next },
     rect,
     strokes,
     sort: text(data['annotationSortIndex']),

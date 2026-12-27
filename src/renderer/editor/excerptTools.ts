@@ -4,10 +4,11 @@ import type { ChangeDesc, EditorState, Extension, StateEffect } from '@codemirro
 import { EditorView, keymap } from '@codemirror/view'
 import { moveEdge, sentenceSteps, typedOff } from '@core/excerpts/edit'
 import type { Side } from '@core/excerpts/edit'
-import { addWithout } from '@core/excerpts/write'
-import { fillPlaces, missingMarks } from '@core/excerpts/make'
-import { knownMarks, marksOf } from '@core/excerpts/read'
+import { bringBack } from '@core/excerpts/lock'
+import { fillPlaces } from '@core/excerpts/make'
+import { marksOf } from '@core/excerpts/read'
 import type { ExcerptPassage } from '@core/excerpts/read'
+import { addWithout } from '@core/excerpts/write'
 import type { TextChange } from '@core/typst/edit'
 import type { LibraryMark } from '@core/zotero/library'
 import { handForm, pageForm, placeForm, typedForm, wordingForm } from './excerptForms'
@@ -199,18 +200,23 @@ export function byHand(view: EditorView): void {
   if (work) openForm(view, null, (host) => handForm(host, work, null, true))
 }
 
-/* ---- marks made in Zotero since ---- */
-
-export function newMarks(state: EditorState): LibraryMark[] {
-  const work = toolsOf(state)?.work
-  const excerpt = state.field(excerptField, false)
-  return work && excerpt ? missingMarks(work, knownMarks(excerpt)) : []
-}
+/* ---- what is not in it ---- */
 
 /** Does something with the text that brings new passages, and chooses the first of them. */
 export function putIn(view: EditorView, changes: readonly TextChange[]): void {
   const before = passagesOf(view)
   chooseNew(view, before, change(view, changes))
+}
+
+/** Brings passages back that were taken out, as they were. */
+export const putBack = (view: EditorView, passages: readonly ExcerptPassage[]): void =>
+  putIn(view, passages.flatMap(bringBack))
+
+/** Leads to the passage that has a mark. */
+export function chooseMark(view: EditorView, key: string): void {
+  const passage = passagesOf(view).find((one) => marksOf(one).includes(key))
+  if (passage) choose(view, passage)
+  view.focus()
 }
 
 /** Leaves marks out of the excerpt: they are not offered again. */

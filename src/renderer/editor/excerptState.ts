@@ -28,12 +28,9 @@ import { fullTree, sourceText } from './source'
  */
 export interface ExcerptConfig {
   context: ExcerptContext
-  setContext?: (context: ExcerptContext) => void
   /** What stands over it: the title of the work and the rest of its reference. */
   head: (work: string | null) => { title: string; reference: readonly Piece[] }
   labels: {
-    context: string
-    contexts: Record<ExcerptContext, string>
     passage: (place: string | null) => string
     /** What stands on the line for a note, and on the first one, for the whole work. */
     note: string
@@ -45,6 +42,14 @@ export interface ExcerptConfig {
   tools?: ExcerptTools
 }
 
+/** A mark on a page: its lines, or its picture, as shares of the page from its top left. */
+export interface PageMark {
+  key: string
+  color: string
+  picture: boolean
+  boxes: readonly { x: number; y: number; width: number; height: number }[]
+}
+
 /** A page of a PDF as it is printed. */
 export interface ShownPage {
   url: string
@@ -53,8 +58,8 @@ export interface ShownPage {
   /** Which page of the PDF it is, counted from 0, and how many there are. */
   index: number
   total: number
-  /** Where the marks are on it, as shares of its height from the top. */
-  marked: { from: number; to: number } | null
+  /** Every mark on it, those of the passage and the others. */
+  marks: readonly PageMark[]
 }
 
 /** What the passages' tools need from outside the text, and what they are called. */
@@ -62,9 +67,11 @@ export interface ExcerptTools {
   language: string
   /** The work with its marks in Zotero, while they are known. */
   work: MarkedWork | null
+  /** What stands under the title: the edge of the book, and what is not in the excerpt. */
+  overview: HTMLElement
   page: (keys: readonly string[], step: number) => Promise<ShownPage | null>
   show: (mark: LibraryMark) => void
-  /** Puts marks into the excerpt, each at its place. */
+  /** Puts marks into the excerpt, each at its place; one that was taken out comes back as it was. */
   take: (view: EditorView, keys: readonly string[]) => Promise<void>
   /** Says which number is printed on the page of a mark, and gives the work as it is then. */
   setPrinted: (mark: LibraryMark, printed: number) => Promise<MarkedWork | null>
@@ -88,7 +95,6 @@ export interface ExcerptToolLabels {
   wording: string
   wordingHint: string
   pictureHint: string
-  byHand: string
   byHandTitle: string
   page: string
   openPage: string
@@ -108,8 +114,8 @@ export interface ExcerptToolLabels {
   pageLoading: string
   noPage: string
   show: string
-  news: (count: number, pages: string) => string
-  leaveOut: string
+  absentHere: (count: number) => string
+  bringBack: string
 }
 
 export const excerptConfig = Facet.define<ExcerptConfig, ExcerptConfig | null>({

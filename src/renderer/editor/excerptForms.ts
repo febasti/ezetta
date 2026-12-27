@@ -13,14 +13,14 @@ import {
   typeOff,
   withPlace,
 } from '@core/excerpts/edit'
-import { shownRuns } from '@core/excerpts/read'
+import { marksOf, shownRuns } from '@core/excerpts/read'
 import type { ExcerptContext, ExcerptPassage } from '@core/excerpts/read'
 import { colorOf, HAND, passageSource } from '@core/excerpts/write'
 import type { TextChange } from '@core/typst/edit'
 import type { LibraryMark } from '@core/zotero/library'
 import { el } from './dom'
 import { excerptField, formPassage } from './excerptState'
-import type { ExcerptForm, ExcerptTools, ShownPage } from './excerptState'
+import type { ExcerptForm, ExcerptTools, PageMark, ShownPage } from './excerptState'
 import { icon } from './icons'
 import type { IconName } from './icons'
 import { cspNonceExtension } from './theme'
@@ -171,10 +171,11 @@ class WordsField {
 
 /* ---- the page ---- */
 
-/** Half the height of a line, as a share of a page. */
-const HALF_LINE = 0.009
-
-/** The page of the PDF a passage is on, under its words; the pages beside it can be turned to. */
+/**
+ * The page of the PDF a passage is on, under its words, with the marks where Zotero has them: those
+ * of the passage strongest, the others of the excerpt fainter, and a line under those that are not
+ * in it. The pages beside it can be turned to.
+ */
 class PageCard {
   readonly dom = el('div', 'cm-page-card')
   private readonly frame = el('div', 'cm-page-frame')
@@ -182,6 +183,8 @@ class PageCard {
   private readonly back: HTMLButtonElement
   private readonly on: HTMLButtonElement
   private readonly whole: HTMLButtonElement
+  private readonly absent: HTMLElement | null
+  private readonly own: ReadonlySet<string>
   private step = 0
   private asked = 0
 
@@ -192,6 +195,7 @@ class PageCard {
     onClose: (() => void) | null,
   ) {
     const { labels, show } = host.tools
+    this.own = new Set(marks.map((mark) => mark.key))
     this.frame.tabIndex = 0
     this.frame.setAttribute('role', 'group')
     this.back = iconButton('chevron-left', labels.pageBefore, () => void this.turn(-1))
@@ -202,6 +206,8 @@ class PageCard {
     row.append(button(labels.show, () => show(marks[0]!)))
     if (onClose) row.append(iconButton('x', labels.closePage, onClose))
     this.dom.append(this.frame, row)
+    // Beside words that are being put right there is nothing else to do.
+    this.absent = onClose ? this.dom.appendChild(el('div', 'cm-page-absent')) : null
     for (const one of row.querySelectorAll('button'))
       one.addEventListener('mousedown', (event) => event.preventDefault())
     void this.turn(0)
@@ -218,9 +224,41 @@ class PageCard {
   private shown: ShownPage | null = null
   private scroll(): void {
     const { frame, shown } = this
-    const from = shown?.marked?.from ?? 0
+    const own = shown?.marks.filter((mark) => this.own.has(mark.key)) ?? []
+    const from = Math.min(1, ...own.flatMap((mark) => mark.boxes.map((box) => box.y)))
     // The place with a few lines over it.
-    frame.scrollTop = Math.max(0, from * frame.scrollHeight - frame.clientHeight / 4)
+    const place = from * frame.scrollHeight - frame.clientHeight / 4
+    frame.scrollTop = own.length > 0 ? Math.max(0, place) : 0
+  }
+
+  /** The marks of the page over its picture. */
+  private drawMarks(sheet: HTMLElement, marks: readonly PageMark[]): void {
+    const excerpt = this.host.view.state.field(excerptField)
+    const inIt = new Set(excerpt?.passages.flatMap(marksOf))
+    const out = new Set(excerpt?.out.flatMap(marksOf))
+    const missing = marks.filter((mark) => !inIt.has(mark.key)).map((mark) => mark.key)
+    for (const { key, color, picture, boxes } of marks) {
+      const look = this.own.has(key) ? ' own' : inIt.has(key) ? '' : ' absent'
+      for (const { x, y, width, height } of boxes) {
+        const box = sheet.appendChild(el('div', `cm-page-mark${picture ? ' area' : ''}${look}`))
+        box.style.setProperty('--flag', color)
+        box.style.left = `${x * 100}%`
+        box.style.top = `${y * 100}%`
+        box.style.width = `${width * 100}%`
+        box.style.height = `${height * 100}%`
+      }
+    }
+    if (!this.absent) return
+    this.absent.replaceChildren()
+    if (missing.length === 0) return
+    const { labels, take } = this.host.tools
+    const again = missing.every((key) => out.has(key))
+    const bring = button(again ? labels.bringBack : labels.take, () => {
+      bring.disabled = true
+      void take(this.host.view, missing).finally(() => (bring.disabled = false))
+    })
+    bring.addEventListener('mousedown', (event) => event.preventDefault())
+    this.absent.append(el('span', '', labels.absentHere(missing.length)), bring)
   }
 
   private async turn(by: number): Promise<void> {
@@ -254,13 +292,7 @@ class PageCard {
     const image = sheet.appendChild(el('img', ''))
     image.src = shown.url
     image.alt = name
-    if (shown.marked) {
-      const { from, to } = shown.marked
-      const beside = sheet.appendChild(el('div', 'cm-page-place'))
-      // Both are the middle of a line.
-      beside.style.top = `${(from - HALF_LINE) * 100}%`
-      beside.style.height = `${(to - from + 2 * HALF_LINE) * 100}%`
-    }
+    this.drawMarks(sheet, shown.marks)
     this.frame.setAttribute('aria-label', name)
     this.frame.replaceChildren(sheet)
     this.scroll()

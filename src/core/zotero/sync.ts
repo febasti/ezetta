@@ -106,8 +106,8 @@ export async function syncLibrary(
     const wanted = [...marks]
       .filter(([key, at]) => {
         const held = copy.marks.get(key)
-        // One from an earlier version of the app does not say where it is on its page.
-        return held ? held.version !== at || held.ends === undefined : copy.passed.get(key) !== at
+        // One from an earlier version of the app does not say where its lines are on the page.
+        return held ? held.version !== at || held.lines === undefined : copy.passed.get(key) !== at
       })
       .map(([key]) => key)
     let done = marks.size - wanted.length

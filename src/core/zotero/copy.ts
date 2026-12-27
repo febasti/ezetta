@@ -129,18 +129,20 @@ export function readCopy(text: string): ZoteroCopy | null {
     // A copy from before every work was kept has only the marked ones: it is gone through again.
     const complete = Array.isArray(data['skipped'])
     // One from before the places of the marks were kept is gone through again too.
-    const placed = data['printed'] !== undefined
+    const marks = byKey<ZoteroMark>(
+      data['marks'],
+      (mark) =>
+        typeof mark['file'] === 'string' &&
+        typeof mark['text'] === 'string' &&
+        MARK_KINDS.some((kind) => kind === mark['kind']),
+    )
+    const placed =
+      data['printed'] !== undefined && [...marks.values()].every((mark) => mark.lines !== undefined)
     return {
       server: data['server'],
       version: complete && placed && whole(data['version']) ? data['version'] : null,
       readAt: whole(data['readAt']) ? data['readAt'] : null,
-      marks: byKey<ZoteroMark>(
-        data['marks'],
-        (mark) =>
-          typeof mark['file'] === 'string' &&
-          typeof mark['text'] === 'string' &&
-          MARK_KINDS.some((kind) => kind === mark['kind']),
-      ),
+      marks,
       passed: new Map(data['passed'] as [string, number][]),
       files: byKey<ZoteroFile>(data['files'], (file) => typeof file['kind'] === 'string'),
       works: new Map(

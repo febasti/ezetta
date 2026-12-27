@@ -12,7 +12,7 @@ import { citeDocument } from '../cite/document'
 import { isNoteStyle } from '../cite/format'
 import { passageText } from '../cite/passage'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
-import { ownText, readExcerpt } from '../excerpts/read'
+import { lockedParts, ownText, readExcerpt } from '../excerpts/read'
 import { excerptName } from '../excerpts/write'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
@@ -367,10 +367,9 @@ interface Piece {
 }
 
 function excerptPieces(text: string): Piece[] {
-  const { head, passages } = readExcerpt(parseTypst(text), text)
   const pieces: Piece[] = []
   let at = 0
-  for (const lock of [...(head ? [head] : []), ...passages]) {
+  for (const lock of lockedParts(readExcerpt(parseTypst(text), text))) {
     pieces.push({ text: text.slice(at, lock.from), locked: false })
     pieces.push({ text: text.slice(lock.from, lock.to), locked: true })
     at = lock.to

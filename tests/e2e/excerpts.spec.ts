@@ -118,11 +118,9 @@ test('a passage is taken out, remembered as such, and comes back with undo', asy
     await passages(page).nth(0).click()
     await page.keyboard.press('Backspace')
     await expect(passages(page)).toHaveCount(1)
-    await expect
-      .poll(text())
-      .toBe(
-        `/*#excerpt simmel1903*/\n/*#without AAAA1111*/\n\nDer Kern des Arguments.\n\n${SECOND}\n`,
-      )
+    await expect.poll(text()).toBe(EXCERPT.replace(FIRST, `${FIRST} /*#out*/`))
+    await expect(page.getByText('Der Kern des Arguments.')).toBeVisible()
+    expect(await page.locator('.cm-content').innerText()).not.toContain('#')
     await page.keyboard.press(`${MOD}+z`)
     await expect(passages(page)).toHaveCount(2)
     await expect.poll(text()).toBe(EXCERPT)

@@ -2,7 +2,6 @@ import { Decoration } from '@codemirror/view'
 import { marksOf, shownRuns } from '@core/excerpts/read'
 import type { ExcerptContext, ExcerptPassage } from '@core/excerpts/read'
 import type { TextMatch } from '@core/search/search'
-import type { LibraryMark } from '@core/zotero/library'
 import type { AtomicUnit } from '../atomicKeys'
 import {
   chosenBlock,
@@ -12,7 +11,7 @@ import {
   formPassage,
   layoutOf,
 } from '../excerptState'
-import { newMarks, passageTools } from '../excerptTools'
+import { passageTools } from '../excerptTools'
 import { ExcerptHead, PassageWidget, wordsOf } from '../excerptWidget'
 import { searchField } from '../search'
 import { sourceText } from '../source'
@@ -32,9 +31,10 @@ export class ExcerptMarkup {
     const config = state.facet(excerptConfig)
     const layout = layoutOf(state)
     if (!excerpt || !config || !layout || b.showSource) return
-    const { blocks, slots } = layout
+    const { blocks, slots, hidden } = layout
     const inBlock = ({ from }: { from: number }): boolean =>
-      blocks.some((one) => one.coverFrom <= from && from <= one.coverTo)
+      blocks.some((one) => one.coverFrom <= from && from <= one.coverTo) ||
+      hidden.some((one) => one.from <= from && from <= one.to)
     for (const list of [b.ranges, b.atomic]) {
       const kept = list.filter((range) => !inBlock(range))
       list.length = 0
@@ -49,7 +49,11 @@ export class ExcerptMarkup {
     const readOnly = state.readOnly
     const open = state.field(formField, false)
     const atForm = formPassage(state, open)
-    const news = newMarks(state)
+    for (const { from, to } of hidden) {
+      const unit: AtomicUnit = { from, to, block: true, silent: true }
+      b.ranges.push(Decoration.replace({ block: true }).range(from, to))
+      b.atomic.push(Decoration.mark({ unit }).range(from, to))
+    }
     for (const block of blocks) {
       const unit: AtomicUnit = { from: block.from, to: block.to, block: true }
       const passage = excerpt.passages[block.passage]
@@ -83,10 +87,7 @@ export class ExcerptMarkup {
         widget = new ExcerptHead({
           title,
           reference,
-          context: excerpt.passages.length > 0 ? config.context : null,
-          config,
-          news:
-            news.length > 0 ? { keys: news.map((mark) => mark.key), pages: pagesOf(news) } : null,
+          overview: config.tools?.overview ?? null,
           form: open?.at === null ? open.form : null,
         })
       }
@@ -109,13 +110,6 @@ export class ExcerptMarkup {
       )
     }
   }
-}
-
-/** The first pages of some marks, as a list to be read. */
-function pagesOf(marks: readonly LibraryMark[]): string {
-  const pages = marks.flatMap(({ page }) => (page.state === 'unknown' ? [] : [page.page]))
-  const all = [...new Set(pages)]
-  return all.slice(0, 4).join(', ') + (all.length > 4 ? ', …' : '')
 }
 
 /** A match the search points at is shown, also in the words that are left out. */

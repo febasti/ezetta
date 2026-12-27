@@ -6,6 +6,7 @@
  * them: "figure" replaced in `#figure(` leaves raw source where a figure was.
  */
 import type { Tree } from '@lezer/common'
+import { readExcerpt } from '../excerpts/read'
 import { argumentContents } from '../typst/argumentContents'
 import { RESERVED } from '../typst/comments'
 import { parseTypst } from '../typst/parser'
@@ -125,6 +126,9 @@ export function hiddenRanges(text: string): Range[] {
     const inner = text.slice(piece.from, piece.to)
     if (/[#@<]|:\/\//.test(inner)) hide(inner, parseTypst(inner), piece.from, paint)
   }
+  // A passage that was taken out of an excerpt is nowhere to be seen.
+  if (text.includes('/*#out*/'))
+    for (const { from, to } of readExcerpt(tree, text).out) paint.fill(1, from, to)
   const out: Range[] = []
   for (let at = 0; at < paint.length; at += 1) {
     if (paint[at] !== 1) continue

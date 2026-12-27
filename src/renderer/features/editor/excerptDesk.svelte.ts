@@ -1,10 +1,12 @@
+import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { takeIn } from '@core/excerpts/edit'
 import { inOrder } from '@core/excerpts/make'
 import { marksOf } from '@core/excerpts/read'
+import type { Excerpt, ExcerptPassage } from '@core/excerpts/read'
 import type { LibraryMark, MarkedWork } from '@core/zotero/library'
-import { excerptField } from '../../editor/excerptState'
-import { byHand, putIn } from '../../editor/excerptTools'
+import { chosenBlock, excerptField } from '../../editor/excerptState'
+import { byHand, putBack, putIn } from '../../editor/excerptTools'
 import { sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
@@ -23,35 +25,47 @@ class ExcerptDesk {
   /** The work of the open excerpt, by its citation key; null while none is open. */
   private key = $state<string | null>(null)
   work = $state.raw<MarkedWork | null>(null)
-  /** The marks that stand in a passage, and those that were left out. */
-  private taken = $state.raw<ReadonlySet<string>>(new Set())
-  private without = $state.raw<ReadonlySet<string>>(new Set())
+  /** What the open excerpt holds, and the passage of it that is chosen. */
+  excerpt = $state.raw<Excerpt | null>(null)
+  chosen = $state.raw<ExcerptPassage | null>(null)
+  /** Its editor. */
+  view: EditorView | null = null
+  /** The marks that stand in a passage. */
+  readonly taken: ReadonlySet<string> = $derived(new Set(this.excerpt?.passages.flatMap(marksOf)))
   /** An excerpt that was just made of a work without marks: it opens with the fields for a passage. */
   firstByHand: string | null = null
 
   /** Follows the open excerpt's text. */
   readonly listener = EditorView.updateListener.of(({ state, startState }) => {
-    const excerpt = state.field(excerptField)
-    if (excerpt !== startState.field(excerptField)) this.read(excerpt)
+    if (
+      state.field(excerptField) !== startState.field(excerptField) ||
+      state.selection !== startState.selection
+    )
+      this.read(state)
   })
-  private read(excerpt: ReturnType<typeof this.excerptOf>): void {
+  private read(state: EditorState): void {
+    const excerpt = state.field(excerptField)
     const key = excerpt?.work ?? null
     if (key !== this.key) this.work = null
     this.key = key
-    this.taken = new Set(excerpt?.passages.flatMap(marksOf))
-    this.without = new Set(excerpt?.without)
+    this.excerpt = excerpt
+    this.chosen = excerpt?.passages[chosenBlock(state)?.passage ?? -1] ?? null
   }
   private excerptOf = (view: EditorView) => view.state.field(excerptField)
 
   /** The editor of an excerpt is there. */
   attach(view: EditorView, path: string): void {
-    this.read(this.excerptOf(view))
+    this.view = view
+    this.read(view.state)
     if (this.firstByHand === path) byHand(view)
     this.firstByHand = null
   }
   detach(): void {
+    this.view = null
     this.key = null
     this.work = null
+    this.excerpt = null
+    this.chosen = null
   }
 
   /** Follows the marks in Zotero while an excerpt is open; called by its editor. */
@@ -78,13 +92,22 @@ class ExcerptDesk {
     this.key === work &&
     !this.taken.has(mark.key) &&
     // The words of a note on a page are the writer's own since it was taken in.
-    !(mark.text === '' && !mark.picture && this.without.has(mark.key))
+    !(mark.text === '' && !mark.picture && this.excerpt?.without.includes(mark.key))
 
-  /** Puts marks into the excerpt, each at its place among the others. */
-  async take(view: EditorView, keys: readonly string[]): Promise<void> {
-    const work = this.excerptOf(view)?.work
+  /**
+   * Puts marks into the excerpt, each at its place among the others. A passage that was taken out is
+   * in the file still: it comes back as it was, and the others are fetched.
+   */
+  async take(view: EditorView, wanted: readonly string[]): Promise<void> {
+    const before = this.excerptOf(view)
+    const work = before?.work
     if (!work) return
-    const made = await call(window.api.zotero.passages({ work, keys: [...keys] }))
+    const out = before.out.filter((one) => marksOf(one).some((key) => wanted.includes(key)))
+    if (out.length > 0) putBack(view, out)
+    const back = new Set(out.flatMap(marksOf))
+    const keys = wanted.filter((key) => !back.has(key))
+    if (keys.length === 0) return
+    const made = await call(window.api.zotero.passages({ work, keys }))
     // It took a moment: the text may have changed, or the sheet was left.
     const excerpt = view.dom.isConnected ? this.excerptOf(view) : null
     if (!made || !excerpt) return

@@ -21,7 +21,7 @@ export interface Comment {
  * signs of an excerpt (`core/excerpts/read.ts`).
  */
 export const RESERVED =
-  /^#\s*(cite-needed|check(:[^]*)?|layout:[^]*|(?:excerpt|without|marked)\s[^]*|around|end|corrected)$/
+  /^#\s*(cite-needed|check(:[^]*)?|layout:[^]*|(?:excerpt|without|marked)\s[^]*|around|end|corrected|out)$/
 
 /** The words of a block comment, given its source. */
 export function commentWords(source: string): string {

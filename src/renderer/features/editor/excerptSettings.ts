@@ -20,12 +20,6 @@ export function excerptSettings(): ExcerptConfig {
       return { title: work ?? '', reference: [{ text: i18n.t('excerpt.unknownWork') }] }
     },
     labels: {
-      context: i18n.t('excerpt.context'),
-      contexts: {
-        marks: i18n.t('excerpt.context.marks'),
-        sentence: i18n.t('excerpt.context.sentence'),
-        paragraph: i18n.t('excerpt.context.paragraph'),
-      },
       passage: (place) =>
         place === null ? i18n.t('excerpt.passageBare') : i18n.t('excerpt.passage', { place }),
       note: i18n.t('excerpt.noteHint'),
@@ -35,8 +29,9 @@ export function excerptSettings(): ExcerptConfig {
 }
 
 /** What can be done with the passages of the open excerpt. */
-export function excerptTools(): ExcerptTools {
+export function excerptTools(overview: HTMLElement): ExcerptTools {
   return {
+    overview,
     language: project.snapshot?.language ?? 'de',
     work: excerptDesk.work,
     page: async (keys, step) =>
@@ -61,7 +56,6 @@ export function excerptTools(): ExcerptTools {
       wording: i18n.t('excerpt.wording'),
       wordingHint: i18n.t('excerpt.wordingHint'),
       pictureHint: i18n.t('excerpt.pictureHint'),
-      byHand: i18n.t('excerpt.byHand'),
       byHandTitle: i18n.t('excerpt.byHandTitle'),
       page: i18n.t('excerpt.page'),
       openPage: i18n.t('excerpt.openPage'),
@@ -80,9 +74,8 @@ export function excerptTools(): ExcerptTools {
       pageLoading: i18n.t('excerpt.pageLoading'),
       noPage: i18n.t('excerpt.noPage'),
       show: i18n.t('finds.show'),
-      news: (count, pages) =>
-        i18n.t('excerpt.news', { count }) + (pages && `, ${i18n.t('finds.page', { page: pages })}`),
-      leaveOut: i18n.t('excerpt.leaveOut'),
+      absentHere: (count) => i18n.t('excerpt.absentHere', { count }),
+      bringBack: i18n.t('excerpt.bringBack'),
     },
   }
 }
