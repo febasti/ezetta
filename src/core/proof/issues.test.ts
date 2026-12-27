@@ -139,6 +139,14 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('de', 'de-AT')).toBe('de-AT')
     expect(checkerLanguage('de-ch')).toBe('de-CH')
     expect(checkerLanguage('de', 'nonsense!')).toBe('de-DE')
+    expect(checkerLanguage('fr-ca')).toBe('fr-CA')
+    expect(checkerLanguage('fr')).toBe('fr')
+  })
+
+  it('takes the usual variant for one the checker does not know', () => {
+    expect(checkerLanguage('en-nz')).toBe('en-GB')
+    expect(checkerLanguage('de', 'de-LU')).toBe('de-DE')
+    expect(checkerLanguage('en', 'en')).toBe('en-GB')
   })
 })
 

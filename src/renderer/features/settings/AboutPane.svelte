@@ -11,8 +11,8 @@
 
   /**
    * What the app is: its name and version, the license it is released under, and the notices of the
-   * software that ships with it (Typst, LanguageTool, the Java runtime, the thesaurus files, the
-   * libraries and fonts). The text is the file THIRD-PARTY-NOTICES.txt, read by the main process.
+   * software that ships with it (Typst, LanguageTool's rules and dictionaries, the thesaurus files,
+   * the libraries and fonts). The text is the file THIRD-PARTY-NOTICES.txt, read by the main process.
    */
   /** Where the source code is, as the licence promises it. */
   const SOURCE_URL = 'https://github.com/febasti/ezetta'

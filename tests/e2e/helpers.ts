@@ -1,6 +1,5 @@
-import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -272,59 +271,19 @@ export function makePng(
   ])
 }
 
-/** Where the development copy of LanguageTool is (`npm run fetch:dev-data`), or null. */
-export const LANGUAGETOOL: string | null = (() => {
-  const base = resolve('.dev/languagetool')
-  if (!existsSync(base)) return null
-  const name = readdirSync(base).find((n) => existsSync(join(base, n, 'languagetool-server.jar')))
-  return name ? join(base, name) : null
-})()
-
 /**
- * One LanguageTool server for the tests of a file, so that each start of the app does not wait
- * for Java: the app uses it through `EZETTA_LANGUAGETOOL_PORT`. `ready` resolves with that
- * environment once the server answers.
+ * The program that checks spelling and grammar (`npm run build:proof`), when its data are there too
+ * (`npm run fetch:dev-data`): the tests that need it are skipped without.
  */
-export function startLanguageTool(home: string): {
-  ready: Promise<Record<string, string>>
-  stop: () => void
-} {
-  let child: ReturnType<typeof spawn> | undefined
-  const ready = (async () => {
-    const port = await new Promise<number>((done, fail) => {
-      const server = createServer()
-      server.once('error', fail)
-      server.listen(0, '127.0.0.1', () => {
-        const address = server.address()
-        server.close(() => done(typeof address === 'object' && address ? address.port : 0))
-      })
-    })
-    child = spawn(
-      process.env['EZETTA_JAVA'] ?? 'java',
-      [
-        '-Xmx768m',
-        '-cp',
-        'languagetool-server.jar',
-        'org.languagetool.server.HTTPServer',
-        '--port',
-        String(port),
-        // With the settings the app starts its own server with.
-        '--config',
-        resolve('tools/languagetool/server.properties'),
-      ],
-      { cwd: home, stdio: 'ignore' },
+export const PROOF: string | null = (() => {
+  const program =
+    process.env['EZETTA_PROOF'] ??
+    resolve(
+      'native/proof/target/release',
+      process.platform === 'win32' ? 'ezetta-proof.exe' : 'ezetta-proof',
     )
-    await expect
-      .poll(
-        () =>
-          fetch(`http://127.0.0.1:${port}/v2/languages`).then(
-            (r) => r.ok,
-            () => false,
-          ),
-        { timeout: 60_000, intervals: [250] },
-      )
-      .toBe(true)
-    return { EZETTA_LANGUAGETOOL_PORT: String(port) }
-  })()
-  return { ready, stop: () => void child?.kill() }
-}
+  const data = process.env['EZETTA_PROOF_DATA'] ?? resolve('.dev/proof')
+  return [program, join(data, 'de.rules.bin'), join(data, 'en.rules.bin')].every(existsSync)
+    ? program
+    : null
+})()

@@ -9,7 +9,7 @@ export interface ProcessRow {
 
 const mb = (kb: number): number => Math.round((kb / 1024) * 10) / 10
 
-/** Every process of the app (the main process, renderers, GPU, helpers, and the Java of the checker) with its resident memory. */
+/** Every process of the app (the main process, renderers, GPU, helpers, and the checker) with its resident memory. */
 export function processTree(rootPid: number): ProcessRow[] {
   const out = execFileSync('ps', ['-ax', '-o', 'pid=,ppid=,rss=,command='], { encoding: 'utf8' })
   const rows = out
@@ -36,8 +36,8 @@ export function processTree(rootPid: number): ProcessRow[] {
           ? 'gpu'
           : /--type=utility/.test(row.command)
             ? 'utility'
-            : /java/.test(row.command)
-              ? 'java (checker)'
+            : /ezetta-proof /.test(row.command)
+              ? 'checker'
               : row.pid === rootPid
                 ? 'main'
                 : 'other',
@@ -50,7 +50,7 @@ export function memorySummary(app: ElectronApplication): {
   renderer: number
   gpu: number
   utility: number
-  java: number
+  checker: number
   other: number
   total: number
 } {
@@ -63,7 +63,7 @@ export function memorySummary(app: ElectronApplication): {
     renderer: sum('renderer'),
     gpu: sum('gpu'),
     utility: sum('utility'),
-    java: sum('java (checker)'),
+    checker: sum('checker'),
     other: sum('other'),
     total,
   }

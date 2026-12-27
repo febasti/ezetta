@@ -1,7 +1,8 @@
 # ezetta-proof
 
-Spelling and grammar checking without Java: LanguageTool's rules and dictionaries for German and English, applied by a
-program in Rust. It is being tried on this branch and is not part of the app yet.
+Checks spelling and grammar for Ezetta, and knows the forms of words for its synonyms: LanguageTool's rules and
+dictionaries for German and English, applied by a program in Rust. The app starts it as a child process
+(`src/main/services/proofProgram.ts`). `npm run build:proof` builds it.
 
 ## The program
 
@@ -14,6 +15,7 @@ of rules and categories, the messages and the kinds are LanguageTool's.
 - What is off is taken out before the engine chooses between two hits at one place, so another rule can take the place.
 - A bug in a rule loses that rule's hits in the sentence, not the check; the program writes the rule's id to its error
   output, never the text.
+- A hit has at most twenty suggestions.
 - Sentences which were checked are kept in memory, so a paragraph with one changed sentence is quick.
 
 For the synonyms it answers two more questions. `analyze` gives the readings of one word in its sentence, each a base
@@ -22,19 +24,22 @@ case and the number and has its own gender. The forms come in LanguageTool's ord
 
 ## The data
 
+`npm run fetch:dev-data` downloads them to `.dev/proof`: four files (30 MB) and the licenses of what is in them. They are
+made from LanguageTool 6.6 with
+
 ```bash
-native/proof/build/build_data.sh .dev/languagetool/LanguageTool-6.6 <folder for the data>
+native/proof/build/build_data.sh <folder for the data>
 ```
 
-This makes four files (30 MB) from LanguageTool 6.6, which `npm run fetch:dev-data` downloads. It is done once for a
-version of LanguageTool; the comment at the top of the script says what it needs. The same input always gives the same
-files, so that they can be pinned with a checksum.
+This is done once for a version of LanguageTool, and again when a change of the engine changes their form; the comment at
+the top of the script says what it needs (Java and Python among other things, which nobody else needs) and how new data
+come into the app. The same input always gives the same files, which are pinned with a checksum.
 
 ## Tests
 
 ```bash
 cd native/proof
-EZETTA_PROOF_DATA=<folder with the data> cargo test --profile quick --features nlprule/compile,nlprule/bin
+EZETTA_PROOF_DATA="$PWD/../../.dev/proof" cargo test --profile quick --features nlprule/compile,nlprule/bin
 ```
 
 Without `EZETTA_PROOF_DATA`, the tests which need the data do nothing.

@@ -202,7 +202,7 @@ export function cspNonceExtension(): Extension[] {
   return value && !value.startsWith('__') ? [EditorView.cspNonce.of(value)] : []
 }
 
-/** Spell-check is LanguageTool's job; the browser's is off. */
+/** The app has a checker of its own; the browser's is off. */
 export const noBrowserProofing = (lang: string, label: string): Extension =>
   EditorView.contentAttributes.of({
     spellcheck: 'false',

@@ -1,21 +1,28 @@
 // Writes THIRD-PARTY-NOTICES.txt: the licenses of everything Ezetta ships that is not its own code.
 //
-//   1. The programs and data the package carries besides the app (Typst, LanguageTool, the Java
-//      runtime, the thesaurus files, Marginalia, Electron), described below by hand.
+//   1. The programs and data the package carries besides the app (Typst, the checker with
+//      LanguageTool's rules and dictionaries, the thesaurus files, Marginalia, Electron), described
+//      below by hand.
 //   2. The libraries and fonts bundled into the app's code (out/), found by reading the source:
 //      a package counts when the app's code imports it, with everything it depends on. Each
 //      one's license text comes from its own folder in node_modules.
+//   3. The libraries built into the checker, which is written in Rust. `--proof` writes them to
+//      native/proof/THIRD-PARTY-NOTICES.txt (that needs Rust, and its packages fetched); the file
+//      names the Cargo.lock it was made from, so an update of a library is not forgotten.
 //
 // The file is committed so that it can be read in a checkout and is shown by the About tab in
 // development; the package ships it as well. `node scripts/notices.mjs` writes it, and
 // `--check` (run by `npm run check`) fails when it is out of date, for example after a dependency
 // was added or updated.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 const OUTPUT = join(root, 'THIRD-PARTY-NOTICES.txt')
+const PROOF = join(root, 'native', 'proof')
+const PROOF_OUTPUT = join(PROOF, 'THIRD-PARTY-NOTICES.txt')
 const read = (path) => readFileSync(join(root, path), 'utf8')
 
 /** Declared packages that are build tools, shipped separately, or covered by hand below. */
@@ -131,19 +138,27 @@ Typst 0.15.1 (the typesetting compiler; resources/typst/typst)
   (listed in the repository above), and the fonts Libertinus Serif and New Computer Modern (SIL
   Open Font License 1.1) and DejaVu Sans Mono (Bitstream Vera license / public domain additions).
 
-LanguageTool 6.6 (spelling and grammar; resources/languagetool)
-  GNU Lesser General Public License 2.1 or later. The license text is in
-  resources/languagetool/COPYING.txt, and the licenses of the libraries it uses are in
-  resources/languagetool/third-party-licenses/.
-  Source code: https://github.com/languagetool-org/languagetool and https://languagetool.org
-  It is run as a separate program (a local server on this computer), unmodified apart from the
-  removal of the data of languages other than German and English.
+ezetta-proof (spelling, grammar and the forms of words; resources/proof)
+  A program of the app's own, run separately, with the source code in native/proof of the
+  repository named above. Its engine is nlprule, changed for Ezetta:
+  Copyright (c) 2021 Benjamin Minixhofer and the contributors of its fork by Tear4Pixelation.
+  (MIT OR Apache-2.0) AND LGPL-2.1-or-later.
+  https://github.com/bminixhofer/nlprule and https://github.com/Tear4Pixelation/nlprule
+  The way it takes German compounds apart follows jWordSplitter by Daniel Naber and others, Apache
+  License 2.0. https://github.com/danielnaber/jwordsplitter
+  The libraries built into it are in section 3.
 
-Java runtime 17 (resources/java)
-  Eclipse Temurin 17, a build of OpenJDK, reduced to the modules LanguageTool needs.
-  GNU General Public License 2 with the Classpath Exception. The license texts are in
-  resources/java/legal/.
-  Source code: https://openjdk.org and https://github.com/adoptium/jdk17u
+LanguageTool 6.6, the rules and dictionaries of the checker (resources/proof/data)
+  Copyright (C) 2005-2025 the LanguageTool community and Daniel Naber. GNU Lesser General Public
+  License 2.1 or later. The rules, messages and words for German and English, in the form
+  ezetta-proof reads; the scripts that make it are in native/proof/build.
+  https://github.com/languagetool-org/languagetool and https://languagetool.org
+  They include the German spelling dictionary igerman98 with the words of frami (GNU General Public
+  License, version 2 or 3; used here under version 3), the German forms and tags of german-pos-dict
+  (Creative Commons Attribution-ShareAlike 4.0), the English word lists of Kevin Atkinson and Alan
+  Beale, the words of jWordSplitter (Apache License 2.0), and the word frequencies of wordfreq
+  (Apache License 2.0 and Creative Commons Attribution-ShareAlike 4.0).
+  resources/proof/data/licenses/ says for each who made it and has the license texts.
 
 OpenThesaurus, the German thesaurus (resources/thesaurus/th_de_DE_v2.dat)
   Copyright (C) 2003-2017 Daniel Naber. GNU Lesser General Public License 2.1 or later, or
@@ -347,13 +362,90 @@ Source code and further notices of each package are on https://www.npmjs.com/pac
   )
 }
 
+/** What a library of the checker is under: the shorter text where it leaves the choice. */
+function crateLicense(folder) {
+  const files = readdirSync(folder)
+  const pick = (pattern) =>
+    files.filter((file) => pattern.test(file)).map((file) => join(folder, file))
+  const nested = existsSync(join(folder, 'LICENSES', 'MIT.txt'))
+    ? [join(folder, 'LICENSES', 'MIT.txt')]
+    : []
+  const mit = [...pick(/^licen[cs]e[-_]mit/i), ...nested]
+  const texts = mit.length > 0 ? mit : pick(/^(licen[cs]e|copying)(\.|$)/i)
+  // Oniguruma, the C library in onig_sys.
+  const inside = join(folder, 'oniguruma', 'COPYING')
+  const all = [
+    ...texts,
+    ...pick(/^licen[cs]e[-_]unicode/i),
+    ...(existsSync(inside) ? [inside] : []),
+  ]
+  if (texts.length === 0) throw new Error(`No license text in ${folder}`)
+  return all.map((path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n').trim())
+}
+
+const lockHash = () =>
+  createHash('sha256')
+    .update(readFileSync(join(PROOF, 'Cargo.lock'), 'utf8').replace(/\r\n/g, '\n'))
+    .digest('hex')
+
+/** The libraries built into the checker on any system; those that only help to build it are not. */
+function proofLibraries() {
+  const cargo = (...args) =>
+    execFileSync('cargo', args, { cwd: PROOF, encoding: 'utf8', maxBuffer: 1e8 })
+  const used = new Set(
+    cargo(
+      ...['tree', '-p', 'ezetta-proof', '-e', 'normal,no-proc-macro', '--target', 'all'],
+      ...['--prefix', 'none', '--locked', '-f', '{p}'],
+    )
+      .split('\n')
+      .map((line) => line.split(' ').slice(0, 2).join(' ')),
+  )
+  const entries = JSON.parse(cargo('metadata', '--format-version', '1', '--locked'))
+    .packages.filter((info) => info.source !== null && used.has(`${info.name} v${info.version}`))
+    .map((info) => ({
+      label: `${info.name} ${info.version} (${info.license})`,
+      text: crateLicense(join(info.manifest_path, '..')).join(`\n\n${THIN}\n\n`),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'en'))
+  const groups = Map.groupBy(entries, (entry) => entry.text)
+  const blocks = [...groups].map(
+    ([text, members]) => `${members.map((entry) => entry.label).join('\n')}\n\n${text}`,
+  )
+  return `${LOCK}${lockHash()}\n\n${blocks.join(`\n\n${THIN}\n\n`)}\n`
+}
+const LOCK = 'Made by scripts/notices.mjs --proof from the Cargo.lock with the SHA-256 '
+
+/** The text of the file above, without its first line; it has to be of the libraries used now. */
+function proofNotices() {
+  const [first, ...rest] = readFileSync(PROOF_OUTPUT, 'utf8').split('\n')
+  if (first !== `${LOCK}${lockHash()}`) {
+    console.error(
+      'native/proof/THIRD-PARTY-NOTICES.txt is out of date. Run `npm run notices:proof`, then `npm run notices`, and commit the results.',
+    )
+    process.exit(1)
+  }
+  return rest.join('\n').trim()
+}
+
 function build() {
   return [
     HEADER,
     PROGRAMS,
     libraries(),
-    `${section('3. Apache License 2.0 (Typst)')}\n${read('licenses/Apache-2.0.txt').trim()}\n`,
+    `${section('3. Libraries built into ezetta-proof')}
+The packages are on https://crates.io/crates/<name>, with their source code. Where a package leaves
+the choice between licenses, the MIT License is taken.
+
+${proofNotices()}
+`,
+    `${section('4. Apache License 2.0 (Typst, jWordSplitter, wordfreq)')}\n${read('licenses/Apache-2.0.txt').trim()}\n`,
   ].join('\n')
+}
+
+if (process.argv.includes('--proof')) {
+  writeFileSync(PROOF_OUTPUT, proofLibraries())
+  console.log(`Wrote ${PROOF_OUTPUT}.`)
+  process.exit(0)
 }
 
 const text = build()

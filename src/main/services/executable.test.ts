@@ -5,6 +5,6 @@ describe('executable', () => {
   it('adds .exe on Windows only', () => {
     expect(executable('typst', 'win32')).toBe('typst.exe')
     expect(executable('typst', 'darwin')).toBe('typst')
-    expect(executable('java', 'linux')).toBe('java')
+    expect(executable('typst', 'linux')).toBe('typst')
   })
 })

@@ -8,7 +8,7 @@ import type { ProofUnit } from './extract'
 
 export type ProofCategory = 'spelling' | 'grammar' | 'style' | 'typography'
 
-/** One match of LanguageTool's `/v2/check`, as far as the app reads it. */
+/** One match of the checker, named as LanguageTool names it, as far as the app reads it. */
 export interface CheckerMatch {
   offset: number
   length: number
@@ -231,15 +231,18 @@ export const LANGUAGE_VARIANTS = [
   'en-CA',
 ] as const
 
-/** The checker's language: the proofing setting, or the project language with its usual variant. */
+/**
+ * The checker's language: the proofing setting, or the project language. A German or English
+ * without a variant the checker knows ("en-NZ") gets the usual one, and is so checked all the same.
+ */
 export function checkerLanguage(projectLanguage: string, override?: string): string {
-  if (override && /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/.test(override)) return override
-  const base = projectLanguage.toLowerCase()
-  if (/^[a-z]{2,3}-[a-z]{2}$/.test(base)) {
-    const [lang, region] = base.split('-')
-    return `${lang}-${region!.toUpperCase()}`
-  }
-  if (base.startsWith('de')) return 'de-DE'
-  if (base.startsWith('en')) return 'en-GB'
-  return base
+  const [language, region] = (
+    override && /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/.test(override) ? override : projectLanguage
+  )
+    .toLowerCase()
+    .split('-')
+  const code = region ? `${language}-${region.toUpperCase()}` : language!
+  if (language !== 'de' && language !== 'en') return code
+  if ((LANGUAGE_VARIANTS as readonly string[]).includes(code)) return code
+  return language === 'de' ? 'de-DE' : 'en-GB'
 }
