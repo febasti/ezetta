@@ -38,6 +38,7 @@
   import { codeSettings } from './codeSettings'
   import { footnoteConfig, footnoteField } from '../../editor/footnoteState'
   import { excerptEditing, excerptConfig, excerptView, unlocked } from '../../editor/excerptState'
+  import { justPut } from '../../editor/justPut'
   import { excerptTheme } from '../../editor/excerptWidget'
   import { excerptDesk } from './excerptDesk.svelte'
   import ExcerptOverview from './ExcerptOverview.svelte'
@@ -303,7 +304,11 @@
     return [
       excerptConfig.of({
         ...excerptSettings(),
-        tools: excerptTools(overview),
+        tools: excerptTools(overview, {
+          work: excerptDesk.work,
+          take: (view, keys) => excerptDesk.take(view, keys),
+          setPrinted: (mark, printed) => excerptDesk.setPrinted(mark, printed),
+        }),
       }),
       EditorState.readOnly.of(ui.showSource),
     ]
@@ -656,6 +661,7 @@
       comments.of(commentSettings()),
       marginNotes,
       footnoteEditor,
+      justPut,
       focus.of(focusSettings()),
       writingTheme,
       overlayScrollbars,

@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { basename } from '@core/project/paths'
+  import { basename, isExcerpt } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
   import { ui } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import Callout from '../../ui/kit/Callout.svelte'
   import Editor from './Editor.svelte'
+  import ExcerptPane from './ExcerptPane.svelte'
   import FlowView from './FlowView.svelte'
   import NotesPanel from './NotesPanel.svelte'
   import SearchBar from './SearchBar.svelte'
@@ -93,7 +94,14 @@
     </div>
     {#if beside !== null}
       <div class="column read">
-        {#key beside}<SidePane path={beside} />{/key}
+        {#key beside}
+          <!-- Two excerpts have nothing to give to each other: the other one is read like a sheet. -->
+          {#if isExcerpt(beside) && !isExcerpt(editor.path ?? '')}
+            <ExcerptPane path={beside} />
+          {:else}
+            <SidePane path={beside} />
+          {/if}
+        {/key}
       </div>
     {/if}
   </div>
@@ -131,6 +139,12 @@
   }
   .split.reversed .read {
     border-right: 1px solid var(--color-separator);
+  }
+  /* The caret stays in sight while the other pane has the focus: there the words go that are taken. */
+  .split
+    .column:not(.read)
+    :global(.cm-editor > .cm-scroller > .cm-cursorLayer .cm-cursor-primary) {
+    display: block;
   }
   /* A message about the sheet above the text: a callout with its buttons (the main one last). */
   .banner {

@@ -5,8 +5,10 @@ import { buildFlow, segmentAt } from './flowDoc'
 import type { FlowDoc, FlowSegment } from './flowDoc'
 import { codeConfig } from './codeState'
 import type { CodeConfig } from './codeState'
+import { excerptReading } from './excerptBeside'
 import { excerptConfig, excerptView } from './excerptState'
 import type { ExcerptConfig } from './excerptState'
+import { excerptToolKeys } from './excerptTools'
 import { excerptTheme } from './excerptWidget'
 import { figureConfig, figureField, figureGridField } from './figureState'
 import type { FigureConfig } from './figureState'
@@ -124,6 +126,8 @@ export interface FlowView {
   view: EditorView
   flow: FlowDoc
   setShowSource(show: boolean): void
+  /** An excerpt: how it is drawn from now on. */
+  setExcerpt(config: ExcerptConfig): void
   /** One sheet only (`single`): shows new text for it, keeping the place scrolled to. */
   setContent(text: string): void
   destroy(): void
@@ -167,6 +171,7 @@ export function createFlowView(options: {
   const flow = buildFlow(options.sources)
   const single = options.single === true && options.sources.length === 1
   const markup = new Compartment()
+  const excerpt = new Compartment()
   const builder = new RangeSetBuilder<Decoration>()
   /** Opens the sheet at a place of the view. */
   const openAt = (from: number): void => {
@@ -234,7 +239,10 @@ export function createFlowView(options: {
       mode: 'margin',
       onOpen: (_view, from) => openAt(from),
     }),
-    options.excerpt ? [excerptConfig.of(options.excerpt), excerptView, excerptTheme] : [],
+    options.excerpt
+      ? [excerpt.of(excerptConfig.of(options.excerpt)), excerptView, excerptTheme]
+      : [],
+    options.excerpt?.beside ? [excerptToolKeys, excerptReading] : [],
     writingTheme,
     overlayScrollbars,
     flowTheme,
@@ -275,6 +283,8 @@ export function createFlowView(options: {
           markupExtension({ showSource: show, labels: options.markupLabels }),
         ),
       }),
+    setExcerpt: (config) =>
+      view.dispatch({ effects: excerpt.reconfigure(excerptConfig.of(config)) }),
     setContent: (raw) => {
       if (!single) return
       // As the view holds it: every line ending one character (see `buildFlow`).

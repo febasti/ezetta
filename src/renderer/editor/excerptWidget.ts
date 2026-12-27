@@ -6,11 +6,12 @@ import type { ExcerptPassage, PassageRun } from '@core/excerpts/read'
 import { colorOf, HAND } from '@core/excerpts/write'
 import type { TextMatch } from '@core/search/search'
 import { el } from './dom'
-import { iconButton } from './excerptForms'
+import { pressPassage } from './excerptBeside'
+import { button, iconButton } from './excerptForms'
 import { choose, excerptField, layoutOf } from './excerptState'
 import type { ExcerptConfig, ExcerptForm } from './excerptState'
 import { askPlace, runPassageTool, togglePage } from './excerptTools'
-import type { PassageTool } from './excerptTools'
+import type { PassageTool } from './excerptTaken'
 import type { Block } from './excerptLayout'
 import { icon } from './icons'
 
@@ -70,6 +71,10 @@ interface PassageLook {
   corrected: boolean
   /** Its page can be shown. */
   hasPage: boolean
+  /** Where it stands in the text already, for an excerpt beside a sheet. */
+  use: { said: string; name: string } | null
+  /** The words of it that are chosen, counted in what is shown; null for all. */
+  picked: { from: number; to: number } | null
   /** What can be done with it; empty while it is not chosen, or something is open that is typed in. */
   tools: readonly PassageTool[]
 }
@@ -101,6 +106,8 @@ export class PassageWidget extends WidgetType {
     const { label, chosen, readOnly } = this.look
     const { form } = this
     const root = el('div', chosen ? 'cm-passage chosen' : 'cm-passage')
+    if (this.look.use) root.classList.add('used')
+    if (this.look.picked) root.classList.add('picked')
     root.setAttribute('role', 'group')
     root.setAttribute('aria-label', label)
     const body = root.appendChild(el('div', 'cm-passage-body'))
@@ -110,17 +117,39 @@ export class PassageWidget extends WidgetType {
       form.dom.classList.toggle('in-words', form.kind !== 'page' && form.kind !== 'place')
       body.append(form.dom)
     }
+    if (this.look.use) body.append(this.usedLine(view, root, this.look.use))
     if (this.look.tools.length > 0) root.append(this.rail(view))
-    if (!readOnly)
+    const { beside } = this.config
+    if (!readOnly || beside)
       root.addEventListener('mousedown', (event) => {
         const target = event.target as Element
         if (event.button !== 0 || form?.dom.contains(target) || target.closest('button')) return
         event.preventDefault()
         const block = blockAt(view, root)
+        // Beside a sheet the focus stays there, where the words go.
+        if (block && beside) return pressPassage(view, root, block, event)
         if (block) choose(view, block)
         view.focus()
       })
     return root
+  }
+
+  /** Says that it stands in the text, and leads there. */
+  private usedLine(
+    view: EditorView,
+    root: HTMLElement,
+    { said, name }: { said: string; name: string },
+  ): HTMLElement {
+    const line = el('div', 'cm-passage-use')
+    const link = el('button', 'cm-passage-link', name)
+    link.type = 'button'
+    link.addEventListener('mousedown', (event) => event.preventDefault())
+    link.addEventListener('click', () => {
+      const block = blockAt(view, root)
+      if (block) this.config.beside?.openUse(block.passage)
+    })
+    line.append(icon('check', 14), `${said} `, link)
+    return line
   }
 
   /** Beside the words: the page, which opens it, or the way to name it; and that it was corrected. */
@@ -166,16 +195,22 @@ export class PassageWidget extends WidgetType {
   }
 
   private drawWords(body: HTMLElement): void {
-    const { words, label } = this.look
+    const { words, label, picked } = this.look
     const { tools } = this.config
     let paragraph: HTMLElement | null = null
+    /** Where in the words that are shown the next one stands (`shownText`). */
+    let at = 0
     const add = (span: HTMLElement): void => {
       paragraph ??= body.appendChild(el('p', ''))
       paragraph.append(span)
     }
     for (const run of words) {
       if (run === 'gap') {
-        add(el('span', 'cm-passage-around', ' […] '))
+        const gap = el('span', 'cm-passage-around', ' […] ')
+        gap.dataset['at'] = String(at)
+        if (picked && picked.from <= at && at < picked.to) gap.classList.add('cm-passage-picked')
+        at += gap.textContent!.length
+        add(gap)
         continue
       }
       if ('picture' in run) {
@@ -189,10 +224,16 @@ export class PassageWidget extends WidgetType {
       }
       // What is being typed off a picture stands in its field.
       if (this.form?.kind === 'typed') continue
-      run.text.split('\n\n').forEach((text, i) => {
-        if (i > 0) paragraph = null
-        if (text === '') return
-        const span = el('span', '', text)
+      const first = at
+      at += run.text.length
+      let from = 0
+      for (const { text, isPicked, isNew } of cutAt(run.text, first, picked)) {
+        const start = first + from
+        from += text.length + (isNew ? 2 : 0)
+        if (isNew) paragraph = null
+        if (text === '') continue
+        const span = el('span', isPicked ? 'cm-passage-picked' : '', text)
+        span.dataset['at'] = String(start + (isNew ? 2 : 0))
         if (run.around || run.color === null) span.classList.add('cm-passage-around')
         if (run.color !== null) {
           span.classList.add('cm-passage-mark')
@@ -202,7 +243,7 @@ export class PassageWidget extends WidgetType {
         if (run.match) span.classList.add('cm-search-match')
         if (run.match === 'current') span.classList.add('cm-search-current')
         add(span)
-      })
+      }
     }
   }
 
@@ -213,12 +254,14 @@ export class PassageWidget extends WidgetType {
     bar.setAttribute('role', 'toolbar')
     bar.setAttribute('aria-label', this.config.tools!.labels.tools)
     let group = bar.appendChild(el('div', 'k-bar-group'))
-    this.look.tools.forEach(({ id, label, icon: name, disabled, apart }, i) => {
+    this.look.tools.forEach(({ id, label, icon: name, disabled, apart, named }, i) => {
       if (apart && i > 0) group = bar.appendChild(el('div', 'k-bar-group'))
-      const tool = iconButton(name, label, () => {
+      const act = (): void => {
         const hadFocus = document.activeElement === tool
         runPassageTool(view, id)
-        if (!hadFocus) return
+        if (id === 'copy') sayCopied(tool, this.config.tools!.labels)
+        // What goes into the text takes the writer there.
+        if (!hadFocus || id === 'copy' || this.config.beside) return
         // The passage was drawn anew: the focus goes to the same tool of it, or into the text.
         const again = view.contentDOM.querySelector<HTMLElement>(
           `.cm-passage.chosen [data-tool="${id}"]:not(:disabled)`,
@@ -228,7 +271,9 @@ export class PassageWidget extends WidgetType {
           !view.contentDOM.querySelector('.cm-excerpt-form')?.contains(document.activeElement)
         )
           view.focus()
-      })
+      }
+      const tool = named ? button(label, act, 'k-button-primary') : iconButton(name, label, act)
+      if (named) tool.addEventListener('mousedown', (event) => event.preventDefault())
       tool.dataset['tool'] = id
       tool.disabled = disabled
       group.append(tool)
@@ -264,6 +309,40 @@ export class PassageWidget extends WidgetType {
   override ignoreEvent(): boolean {
     return true
   }
+}
+
+/** The pieces of a run: a new one begins with each paragraph, and where the chosen words begin and end. */
+function cutAt(
+  run: string,
+  at: number,
+  picked: { from: number; to: number } | null,
+): { text: string; isPicked: boolean; isNew: boolean }[] {
+  const out: { text: string; isPicked: boolean; isNew: boolean }[] = []
+  let start = at
+  run.split('\n\n').forEach((text, i) => {
+    const edges = [0, text.length]
+    for (const edge of picked ? [picked.from, picked.to] : [])
+      if (edge > start && edge < start + text.length) edges.push(edge - start)
+    edges.sort((a, b) => a - b)
+    for (let n = 0; n + 1 < edges.length; n += 1) {
+      const from = start + edges[n]!
+      const isPicked = picked !== null && picked.from <= from && from < picked.to
+      out.push({ text: text.slice(edges[n], edges[n + 1]), isPicked, isNew: i > 0 && n === 0 })
+    }
+    start += text.length + 2
+  })
+  return out
+}
+
+/** The symbol of the tool says for a moment that something is on the clipboard. */
+function sayCopied(tool: HTMLElement, labels: { copy: string; copied: string }): void {
+  const say = (name: 'check' | 'copy', label: string): void => {
+    tool.replaceChildren(icon(name, 16))
+    tool.title = label
+    tool.setAttribute('aria-label', label)
+  }
+  say('check', labels.copied)
+  setTimeout(() => say('copy', labels.copy), 1600)
 }
 
 /** Where a passage's element stands now: it may have moved since it was made. */
@@ -321,7 +400,8 @@ export class ExcerptHead extends WidgetType {
   }
 }
 
-const GUTTER = '(var(--sp-32) * 2 + var(--sp-12))'
+/** It is narrower where the excerpt stands beside a sheet (`excerpts.css`). */
+const GUTTER = '(var(--excerpt-gutter, calc(var(--sp-32) * 2 + var(--sp-12))))'
 
 /** The look of an excerpt, from design tokens only. */
 export const excerptTheme = EditorView.theme({

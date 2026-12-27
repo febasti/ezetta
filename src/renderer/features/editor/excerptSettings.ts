@@ -1,13 +1,18 @@
+import { chipText } from '@core/bib/cite'
 import { excerptHead } from '@core/excerpts/head'
+import { quotationText } from '@core/excerpts/quote'
+import type { Quotation } from '@core/excerpts/quote'
+import type { ExcerptPassage } from '@core/excerpts/read'
+import { quoteMarks } from '@core/typst/quotes'
 import type { ExcerptConfig, ExcerptTools } from '../../editor/excerptState'
 import { assetUrl } from '../../editor/figureState'
+import { rememberCopy } from '../../editor/ownCopy'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { project } from '../sidebar/project.svelte'
 import { finds } from '../zotero/finds.svelte'
-import { excerptDesk } from './excerptDesk.svelte'
 
 /** How an excerpt is drawn: how much of its passages, what stands over it, and its words. */
 export function excerptSettings(): ExcerptConfig {
@@ -28,17 +33,39 @@ export function excerptSettings(): ExcerptConfig {
   }
 }
 
-/** What can be done with the passages of the open excerpt. */
-export function excerptTools(overview: HTMLElement): ExcerptTools {
+/** What a passage says of where it is from, and the file of its picture. */
+export function sourceOf({ work, place, parts }: ExcerptPassage): Omit<Quotation, 'words'> {
+  const picture = parts.find((part) => part.picture)?.picture ?? null
+  return { work: work ?? '', place, picture }
+}
+
+/** Puts a passage on the clipboard: plain text with its source, which comes into a sheet as a quotation. */
+function copyPassage(passage: ExcerptPassage, words: string): void {
+  const quotation = { words, ...sourceOf(passage) }
+  const { work, place } = quotation
+  const { language = 'de', quoteStyle } = project.snapshot ?? {}
+  const entry = bibliography.lookup(work)
+  const cited = entry
+    ? chipText(entry, { language, supplement: place })
+    : [work, place].filter(Boolean).join(', ')
+  const text = quotationText(quotation, { cited, marks: quoteMarks(language, quoteStyle) })
+  rememberCopy(text, quotation)
+  void call(window.api.app.copyText({ text }))
+}
+
+/** What can be done with the passages of an excerpt. */
+export function excerptTools(
+  overview: HTMLElement,
+  desk: Pick<ExcerptTools, 'work' | 'take' | 'setPrinted'>,
+): ExcerptTools {
   return {
     overview,
     language: project.snapshot?.language ?? 'de',
-    work: excerptDesk.work,
+    ...desk,
     page: async (keys, step) =>
       (await call(window.api.zotero.page({ keys: [...keys], step })))?.page ?? null,
     show: (mark) => void finds.show(mark),
-    take: (view, keys) => excerptDesk.take(view, keys),
-    setPrinted: (mark, printed) => excerptDesk.setPrinted(mark, printed),
+    copy: copyPassage,
     labels: {
       tools: i18n.t('excerpt.tools'),
       moreBefore: i18n.t('excerpt.moreBefore'),
@@ -76,6 +103,9 @@ export function excerptTools(overview: HTMLElement): ExcerptTools {
       show: i18n.t('finds.show'),
       absentHere: (count) => i18n.t('excerpt.absentHere', { count }),
       bringBack: i18n.t('excerpt.bringBack'),
+      copy: i18n.t('excerpt.copy'),
+      copied: i18n.t('excerpt.copied'),
+      withoutPage: i18n.t('finds.noPage'),
     },
   }
 }

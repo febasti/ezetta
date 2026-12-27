@@ -206,8 +206,9 @@ class PageCard {
     row.append(button(labels.show, () => show(marks[0]!)))
     if (onClose) row.append(iconButton('x', labels.closePage, onClose))
     this.dom.append(this.frame, row)
-    // Beside words that are being put right there is nothing else to do.
-    this.absent = onClose ? this.dom.appendChild(el('div', 'cm-page-absent')) : null
+    // Beside words that are being put right there is nothing else to do, nor where it is only read.
+    this.absent =
+      onClose && host.tools.take ? this.dom.appendChild(el('div', 'cm-page-absent')) : null
     for (const one of row.querySelectorAll('button'))
       one.addEventListener('mousedown', (event) => event.preventDefault())
     void this.turn(0)
@@ -248,10 +249,10 @@ class PageCard {
         box.style.height = `${height * 100}%`
       }
     }
-    if (!this.absent) return
+    const { labels, take } = this.host.tools
+    if (!this.absent || !take) return
     this.absent.replaceChildren()
     if (missing.length === 0) return
-    const { labels, take } = this.host.tools
     const again = missing.every((key) => out.has(key))
     const bring = button(again ? labels.bringBack : labels.take, () => {
       bring.disabled = true
@@ -522,6 +523,8 @@ export function placeForm(
   /** The mark whose page is not known, and which page of the PDF it is on. */
   asked: { mark: LibraryMark; count: number } | null,
   answer: (printed: number) => void,
+  /** The citation goes without a page, where that is an answer. */
+  without?: () => void,
 ): ExcerptForm {
   const { labels, language } = host.tools
   const question = asked ? labels.askPage(asked.count) : labels.setPage
@@ -548,7 +551,9 @@ export function placeForm(
     event.preventDefault()
     event.stopPropagation()
   })
-  row.append(take, button(labels.cancel, host.cancel))
+  row.append(take)
+  if (without) row.append(button(labels.withoutPage, without))
+  row.append(button(labels.cancel, host.cancel))
   if (asked) dom.append(el('p', 'cm-form-aside', labels.forAll))
   const isAnswer = asked === null
   return {

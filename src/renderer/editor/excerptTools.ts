@@ -11,6 +11,8 @@ import type { ExcerptPassage } from '@core/excerpts/read'
 import { addWithout } from '@core/excerpts/write'
 import type { TextChange } from '@core/typst/edit'
 import type { LibraryMark } from '@core/zotero/library'
+import { besideTools, wordsToTake } from './excerptTaken'
+import type { PassageTool, PassageToolId } from './excerptTaken'
 import { handForm, pageForm, placeForm, typedForm, wordingForm } from './excerptForms'
 import type { FormHost } from './excerptForms'
 import {
@@ -23,6 +25,8 @@ import {
   formPassage,
   layoutOf,
   setForm,
+  setTaken,
+  takenField,
   unlocked,
 } from './excerptState'
 import type { ExcerptForm, ExcerptTools } from './excerptState'
@@ -36,8 +40,10 @@ import { sourceText } from './source'
  * only changes of an excerpt that go past its lock, one step of the undo history each.
  */
 
-const toolsOf = (state: EditorState): ExcerptTools | null =>
-  state.readOnly ? null : (state.facet(excerptConfig)?.tools ?? null)
+const toolsOf = (state: EditorState): ExcerptTools | null => {
+  const config = state.facet(excerptConfig)
+  return state.readOnly && !config?.beside ? null : (config?.tools ?? null)
+}
 
 /** Changes the sheet past the lock, in one step, and says how its places have moved. */
 function change(
@@ -125,11 +131,15 @@ function openForm(
     },
     now,
   )
-  view.dispatch({
-    effects: setForm.of(now ? atPassage(form, now) : { form, at: null, keys: '' }),
-    ...(now ? { selection: EditorSelection.range(now.from, now.to), userEvent: 'select' } : {}),
-    scrollIntoView: true,
-  })
+  const opened = setForm.of(now ? atPassage(form, now) : { form, at: null, keys: '' })
+  if (view.state.facet(excerptConfig)?.beside)
+    view.dispatch({ effects: now ? [opened, setTaken.of({ at: now.from, words: null })] : opened })
+  else
+    view.dispatch({
+      effects: opened,
+      ...(now ? { selection: EditorSelection.range(now.from, now.to), userEvent: 'select' } : {}),
+      scrollIntoView: true,
+    })
   form.focus()
 }
 
@@ -189,6 +199,23 @@ export function askPlace(view: EditorView, passage: ExcerptPassage): void {
   )
 }
 
+/**
+ * Asks for the number that is printed on the page of a mark before its passage goes into the text;
+ * null stands for a citation without a page. Nothing is written into the excerpt.
+ */
+export function askPrinted(
+  view: EditorView,
+  passage: ExcerptPassage,
+  asked: { mark: LibraryMark; count: number },
+  answer: (printed: number | null) => void,
+): void {
+  const say = (printed: number | null): void => {
+    closeForm(view, false)
+    answer(printed)
+  }
+  openForm(view, passage, (host, now) => placeForm(host, now!, asked, say, () => say(null)))
+}
+
 /** Opens the fields for a passage that is typed in, or closes them when nothing was typed. */
 export function byHand(view: EditorView): void {
   const open = view.state.field(formField, false)
@@ -228,18 +255,6 @@ export function leaveOut(view: EditorView, keys: readonly string[]): void {
 
 /* ---- the tools of a chosen passage ---- */
 
-export type PassageToolId =
-  'moreBefore' | 'lessBefore' | 'moreAfter' | 'lessAfter' | 'page' | 'correct' | 'takeOut'
-
-export interface PassageTool {
-  id: PassageToolId
-  label: string
-  icon: IconName
-  disabled: boolean
-  /** The first of a group. */
-  apart?: boolean
-}
-
 const EDGES: Partial<Record<PassageToolId, [Side, boolean]>> = {
   moreBefore: ['before', true],
   lessBefore: ['before', false],
@@ -252,6 +267,11 @@ export function passageTools(state: EditorState, passage: ExcerptPassage): Passa
   const config = state.facet(excerptConfig)
   if (!tools || !config) return []
   const { labels } = tools
+  const hasPage = marksIn(tools, passage).length > 0
+  if (config.beside) {
+    const { copy, correct, typeOff, openPage: page } = labels
+    return besideTools(passage, config.beside, { copy, page, correct, typeOff }, hasPage)
+  }
   const out: PassageTool[] = []
   const picture = typedOff(passage) !== null
   // Only this view shows how far a passage goes.
@@ -266,8 +286,9 @@ export function passageTools(state: EditorState, passage: ExcerptPassage): Passa
     add('moreAfter', 'row-insert-bottom', steps.after.more)
     if (steps.after.less) add('lessAfter', 'chevron-up', true)
   }
-  if (marksIn(tools, passage).length > 0)
-    out.push({ id: 'page', label: labels.openPage, icon: 'book', disabled: false, apart: true })
+  out.push({ id: 'copy', label: labels.copy, icon: 'copy', disabled: false, apart: true })
+  if (hasPage)
+    out.push({ id: 'page', label: labels.openPage, icon: 'book-2', disabled: false, apart: true })
   const correct = picture ? labels.typeOff : labels.correct
   out.push(
     { id: 'correct', label: correct, icon: 'pencil', disabled: false, apart: true },
@@ -281,8 +302,13 @@ export function runPassageTool(view: EditorView, id: PassageToolId): void {
   const block = chosenBlock(state)
   const passage = block && state.field(excerptField)?.passages[block.passage]
   if (!passage) return
+  const { beside, tools } = state.facet(excerptConfig)!
   const edge = EDGES[id]
-  if (edge) {
+  if (id === 'copy') tools?.copy(passage, wordsToTake(state, passage))
+  else if (id === 'quote' || id === 'block' || id === 'cite' || id === 'figure')
+    beside?.take(view, block.passage, id, wordsToTake(state, passage))
+  else if (id === 'correct' && beside) beside.correct(block.passage)
+  else if (edge) {
     change(view, moveEdge(sourceText(state), passage, ...edge))
     chooseAgain(view, block.passage)
   } else if (id === 'page') togglePage(view, passage)
@@ -315,7 +341,8 @@ const following = EditorView.updateListener.of(({ state, startState, view }) => 
     open.at !== null &&
     chosen !== null &&
     chosen.passage >= 0 &&
-    state.selection !== startState.selection &&
+    (state.selection !== startState.selection ||
+      state.field(takenField) !== startState.field(takenField)) &&
     chosen.from !== passage?.from
   if (!isGone && !isLeft && !state.facet(showSourceFacet)) return
   setTimeout(() => {
@@ -323,7 +350,23 @@ const following = EditorView.updateListener.of(({ state, startState, view }) => 
   })
 })
 
+/** A passage that is chosen alone is copied as a quotation with its citation. */
+const copyChosen = Prec.highest(
+  EditorView.domEventHandlers({
+    copy: (event, view) => {
+      const { state } = view
+      if (state.facet(showSourceFacet) || (event.target as Element).closest('.cm-excerpt-form'))
+        return false
+      if ((chosenBlock(state)?.passage ?? -1) < 0) return false
+      event.preventDefault()
+      runPassageTool(view, 'copy')
+      return true
+    },
+  }),
+)
+
 export const excerptToolKeys: Extension = [
   following,
+  copyChosen,
   Prec.highest(keymap.of([{ key: 'Tab', run: toTools }])),
 ]

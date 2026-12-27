@@ -8,7 +8,7 @@ import { drawnField } from '../citeDrawn'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
 import { codeConfig, codeField } from '../codeState'
 import { activeCommentField, commentConfig, commentField, marginRoomField } from '../commentState'
-import { excerptConfig, excerptField, formField } from '../excerptState'
+import { excerptConfig, excerptField, formField, takenField } from '../excerptState'
 import { figureConfig, figureField, figureGridField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import { activeMathField, mathConfig, mathField } from '../mathState'
@@ -84,6 +84,7 @@ const FIELDS: readonly StateField<unknown>[] = [
   codeField,
   excerptField,
   formField,
+  takenField,
 ]
 
 /** Every facet `build` reads (a reconfiguration gives it a new value). */

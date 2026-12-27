@@ -193,3 +193,61 @@
   padding: 0 var(--sp-8) var(--sp-8);
   color: var(--color-label-secondary);
 }
+
+/* An excerpt beside a sheet. What goes into the text stands first over the passage, with its name. */
+.beside .cm-editor {
+  --excerpt-gutter: calc(var(--sp-32) + var(--sp-24));
+  background: var(--color-sidebar);
+}
+.beside .cm-editor .cm-content {
+  padding-top: var(--sp-16);
+  padding-right: var(--sp-16);
+}
+.cm-passage-rail .k-button-primary {
+  margin-right: var(--sp-4);
+}
+.cm-passage-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: var(--sp-4);
+  color: var(--color-label-secondary);
+  white-space: pre-wrap;
+  font: var(--type-body);
+}
+.cm-passage-use > svg {
+  margin-right: var(--sp-4);
+  color: var(--color-accent);
+}
+.cm-passage-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+}
+.cm-passage-link:hover {
+  text-decoration: underline;
+}
+.cm-passage-link:focus-visible {
+  border-radius: var(--r-sm);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+/* Once it is quoted its colour drains: what is bright is still to be used. So it does while only
+ * some of the words are chosen. */
+.cm-passage.used,
+.cm-passage.picked {
+  --flag-strength: 14%;
+}
+.cm-passage .cm-passage-picked {
+  background-color: var(--color-selection);
+  box-shadow: inset 0 -2px var(--color-accent);
+  color: var(--color-label);
+}
+.cm-passages-hidden {
+  padding: var(--sp-24) 0;
+  color: var(--color-label-secondary);
+  font: var(--type-body);
+}

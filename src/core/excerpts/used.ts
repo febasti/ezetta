@@ -116,7 +116,9 @@ export function usesIn(
 ): (PassageUse | null)[] {
   const uses: (PassageUse | null)[] = passages.map(({ parts }) => {
     const picture = parts.find((part) => part.picture)?.picture
-    const at = picture ? sheet.doc.indexOf(`/${picture}"`) : -1
+    const at = picture
+      ? Math.max(sheet.doc.indexOf(`"${picture}"`), sheet.doc.indexOf(`"/${picture}"`))
+      : -1
     return at < 0 ? null : { words: true, at }
   })
   const known = passages.map((passage) => ({

@@ -147,6 +147,8 @@ class ProjectStore {
   })
   /** The excerpt that was open last: the list of them opens on it. */
   private lastExcerpt: string | null = null
+  /** The sheet of the text that was open last: an excerpt goes beside it. */
+  private lastSheet: string | null = null
 
   /** The excerpt of a work, if it has one. */
   excerptOf(work: string): ExcerptNode | null {
@@ -613,6 +615,7 @@ class ProjectStore {
       this.lastExcerpt = path
       return
     }
+    this.lastSheet = path
     const tree = this.snapshot?.tree
     if (!tree) return
     const lists = (group: string): boolean => {
@@ -634,11 +637,19 @@ class ProjectStore {
 
   /**
    * Shows a sheet read-only beside the one in the editor. Without a sheet in the editor there is
-   * nothing to stand beside: it opens in the editor.
+   * nothing to stand beside: it opens in the editor. An excerpt serves the sheet beside it: with one
+   * in the editor the sheet takes the editor, and the excerpt goes beside it. Asked to be put beside
+   * itself, it goes beside the sheet that was open last.
    */
   async openBeside(path: string): Promise<void> {
-    if (this.mode !== 'editor' || editor.path === null) {
+    const open = this.mode === 'editor' ? editor.path : null
+    if (open === null) {
       await this.openSheet(path)
+      return
+    }
+    const sheet = path === open ? this.lastSheet : path
+    if (isExcerpt(open) && sheet && !isExcerpt(sheet) && this.node(sheet)?.kind === 'sheet') {
+      if ((await this.openSheet(sheet)) && editor.path === sheet) split.openBeside(open)
       return
     }
     split.openBeside(path)

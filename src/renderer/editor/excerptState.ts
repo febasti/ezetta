@@ -40,6 +40,33 @@ export interface ExcerptConfig {
   assetUrl: (path: string) => string | null
   /** What can be done with the passages; not where an excerpt is only shown. */
   tools?: ExcerptTools
+  /** It stands beside a sheet that is written in: it is only read, and its passages go into that. */
+  beside?: ExcerptBeside
+}
+
+/** What a passage gives to the text: a quotation in it or as a block, its citation, or its picture. */
+export type TakeKind = 'quote' | 'block' | 'cite' | 'figure'
+
+/** What an excerpt needs that stands beside a sheet. Passages are named by their number. */
+export interface ExcerptBeside {
+  /** Where a passage stands in the text already: "Zitiert in", "Das Tempo der Stadt". */
+  use: (passage: number) => { said: string; name: string } | null
+  openUse: (passage: number) => void
+  isHidden: (passage: number) => boolean
+  /** Whether only some of the passages are shown: the word about the whole is hidden with them. */
+  narrowed: boolean
+  showAll: () => void
+  /** Another passage was chosen, or none. */
+  onChoose: (passage: number | null) => void
+  take: (view: EditorView, passage: number, kind: TakeKind, words: string) => void
+  /** Moves the editor over to put the wording right there. */
+  correct: (passage: number) => void
+  /** Goes back to the text. */
+  leave: () => void
+  labels: Record<TakeKind, string> & {
+    hidden: (count: number) => string
+    showAll: string
+  }
 }
 
 /** A mark on a page: its lines, or its picture, as shares of the page from its top left. */
@@ -71,8 +98,10 @@ export interface ExcerptTools {
   overview: HTMLElement
   page: (keys: readonly string[], step: number) => Promise<ShownPage | null>
   show: (mark: LibraryMark) => void
-  /** Puts marks into the excerpt, each at its place; one that was taken out comes back as it was. */
-  take: (view: EditorView, keys: readonly string[]) => Promise<void>
+  /** Puts marks into the excerpt, each at its place; one that was taken out comes back as it was. Null where it is only read. */
+  take: ((view: EditorView, keys: readonly string[]) => Promise<void>) | null
+  /** Puts words of a passage on the clipboard, with their citation. */
+  copy: (passage: ExcerptPassage, words: string) => void
   /** Says which number is printed on the page of a mark, and gives the work as it is then. */
   setPrinted: (mark: LibraryMark, printed: number) => Promise<MarkedWork | null>
   labels: ExcerptToolLabels
@@ -116,6 +145,9 @@ export interface ExcerptToolLabels {
   show: string
   absentHere: (count: number) => string
   bringBack: string
+  copy: string
+  copied: string
+  withoutPage: string
 }
 
 export const excerptConfig = Facet.define<ExcerptConfig, ExcerptConfig | null>({
@@ -185,17 +217,41 @@ export function formPassage(
   )
 }
 
+/** The passage that is chosen in an excerpt beside a sheet, and which of its words are, if only some. */
+interface Taken {
+  /** Where the passage begins; null without one. */
+  at: number | null
+  /** Counted in its words as they are shown (`shownText`). */
+  words: { from: number; to: number } | null
+}
+export const setTaken = StateEffect.define<Taken>()
+export const takenField = StateField.define<Taken>({
+  create: () => ({ at: null, words: null }),
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setTaken)) return effect.value
+    if (value.at === null || !tr.docChanged) return value
+    return { at: tr.changes.mapPos(value.at, 1), words: null }
+  },
+})
+const isBeside = (state: EditorState): boolean => state.facet(excerptConfig)?.beside !== undefined
+
 /** Whether this is the text of an excerpt: it is no part of the document, so it refers to nothing in it. */
 export const isExcerptText = (state: EditorState): boolean => state.facet(excerptConfig) !== null
 
 export const layoutOf = (state: EditorState): ExcerptLayout | null => {
   const excerpt = state.field(excerptField, false)
-  return excerpt ? excerptLayout(state.doc, excerpt, state.selection.main.head) : null
+  if (!excerpt) return null
+  // Beside a sheet it has no caret.
+  return excerptLayout(state.doc, excerpt, isBeside(state) ? null : state.selection.main.head)
 }
 
 /** The passage (or the head) that is chosen: the selection holds it alone, or the caret is at it. */
 export function chosenBlock(state: EditorState, layout = layoutOf(state)): Block | null {
   const { from, to } = state.selection.main
+  if (isBeside(state)) {
+    const at = state.field(takenField, false)?.at
+    return layout?.blocks.find((one) => one.passage >= 0 && one.from === at) ?? null
+  }
   return (
     layout?.blocks.find((one) =>
       from === to
@@ -282,6 +338,12 @@ const toPassage =
   }
 
 export function choose(view: EditorView, { from, to }: { from: number; to: number }): void {
+  if (isBeside(view.state)) {
+    view.dispatch({
+      effects: [setTaken.of({ at: from, words: null }), EditorView.scrollIntoView(from)],
+    })
+    return
+  }
   view.dispatch({
     selection: EditorSelection.range(from, to),
     scrollIntoView: true,
@@ -336,7 +398,6 @@ const typeNote = EditorView.inputHandler.of((view, _from, _to, insert) => {
 export const excerptEditing: Extension = [
   lock,
   Prec.highest(typeNote),
-  EditorView.clipboardOutputFilter.of(copied),
   Prec.highest(
     keymap.of([
       { key: 'ArrowDown', run: (view) => leave(true)(view) || toPassage(true)(view) },
@@ -352,8 +413,13 @@ export const excerptEditing: Extension = [
 export const excerptView: Extension = [
   excerptField,
   formField,
-  EditorView.editorAttributes.compute(['selection', excerptField, showSourceFacet], (state) => {
-    const drawn = state.facet(showSourceFacet) ? '' : 'cm-excerpt'
-    return { class: drawn && chosenBlock(state) ? 'cm-excerpt cm-at-passage' : drawn }
-  }),
+  takenField,
+  EditorView.clipboardOutputFilter.of(copied),
+  EditorView.editorAttributes.compute(
+    ['selection', excerptField, takenField, excerptConfig, showSourceFacet],
+    (state) => {
+      const drawn = state.facet(showSourceFacet) ? '' : 'cm-excerpt'
+      return { class: drawn && chosenBlock(state) ? 'cm-excerpt cm-at-passage' : drawn }
+    },
+  ),
 ]

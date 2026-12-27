@@ -6,7 +6,8 @@ import { marksOf } from '@core/excerpts/read'
 import type { Excerpt, ExcerptPassage } from '@core/excerpts/read'
 import type { LibraryMark, MarkedWork } from '@core/zotero/library'
 import { chosenBlock, excerptField } from '../../editor/excerptState'
-import { byHand, putBack, putIn } from '../../editor/excerptTools'
+import { untrack } from 'svelte'
+import { byHand, correct, putBack, putIn } from '../../editor/excerptTools'
 import { sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
@@ -34,6 +35,8 @@ class ExcerptDesk {
   readonly taken: ReadonlySet<string> = $derived(new Set(this.excerpt?.passages.flatMap(marksOf)))
   /** An excerpt that was just made of a work without marks: it opens with the fields for a passage. */
   firstByHand: string | null = null
+  /** Where the passage begins whose wording is to be put right as soon as the excerpt is open. */
+  correctAt: number | null = null
 
   /** Follows the open excerpt's text. */
   readonly listener = EditorView.updateListener.of(({ state, startState }) => {
@@ -59,6 +62,9 @@ class ExcerptDesk {
     this.read(view.state)
     if (this.firstByHand === path) byHand(view)
     this.firstByHand = null
+    const wanted = this.excerpt?.passages.find((one) => one.from === this.correctAt)
+    this.correctAt = null
+    if (wanted) correct(view, wanted)
   }
   detach(): void {
     this.view = null
@@ -76,7 +82,8 @@ class ExcerptDesk {
       void bibliography.version
       const { key } = this
       if (key === null) return
-      const timer = setTimeout(() => void this.load(key), this.work ? PAUSE_MS : 0)
+      // What it loads must not make it load again.
+      const timer = setTimeout(() => void this.load(key), untrack(() => this.work) ? PAUSE_MS : 0)
       return () => clearTimeout(timer)
     })
   }

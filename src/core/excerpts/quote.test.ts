@@ -173,6 +173,7 @@ describe('the passages that are used', () => {
     expect(uses('#figure(image("/assets/simmel-195-DDDD4444.png"), caption: [@simmel1903])')).toBe(
       '- - - words',
     )
+    expect(uses('#image("assets/simmel-195-DDDD4444.png") @simmel1903')).toBe('- - - words')
   })
 
   it('are shown at the first sheet that has the words', () => {

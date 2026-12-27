@@ -1,12 +1,13 @@
 import { syntaxTree } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import type { EditorState } from '@codemirror/state'
+import { pasteQuotation } from '@core/excerpts/quote'
 import { insideOpaque } from '@core/typst/edit'
 import { typeOnGap } from '@core/typst/paragraphs'
 import { escapeMarkup, pastedText } from '@core/typst/paste'
 import { intoTerm } from '@core/typst/terms'
 import { showSourceFacet } from '../../editor/markup'
-import { isOwnCopy, rememberCopy } from '../../editor/ownCopy'
+import { copiedQuotation, isOwnCopy, rememberCopy } from '../../editor/ownCopy'
 
 /**
  * Text pasted into the sheet, as paragraphs Typst reads the same way (`core/typst/paste.ts`): from
@@ -17,15 +18,18 @@ import { isOwnCopy, rememberCopy } from '../../editor/ownCopy'
  * the editor pastes as it always does.
  */
 
-/** What CodeMirror copies: the selected text, or with only a caret the whole lines. */
+/** What CodeMirror copies: the selected text, or with only a caret the whole lines, as its filters leave it. */
 function copiedText(state: EditorState): string {
   const { ranges } = state.selection
-  if (ranges.every((r) => r.empty))
-    return ranges.map((r) => state.doc.lineAt(r.head).text).join(state.lineBreak)
-  return ranges
-    .filter((r) => !r.empty)
-    .map((r) => state.sliceDoc(r.from, r.to))
-    .join(state.lineBreak)
+  const text = ranges.every((r) => r.empty)
+    ? ranges.map((r) => state.doc.lineAt(r.head).text).join(state.lineBreak)
+    : ranges
+        .filter((r) => !r.empty)
+        .map((r) => state.sliceDoc(r.from, r.to))
+        .join(state.lineBreak)
+  return state
+    .facet(EditorView.clipboardOutputFilter)
+    .reduce((left, filter) => filter(left, state), text)
 }
 
 export const rememberCopies = EditorView.domEventHandlers({
@@ -39,6 +43,24 @@ export const rememberCopies = EditorView.domEventHandlers({
   },
 })
 
+/** Pastes a quotation that was copied from an excerpt, with its citation; false for any other text. */
+function pasteOwnQuotation(plain: string, view: EditorView, inline: boolean): boolean {
+  const quotation = copiedQuotation(plain)
+  if (!quotation) return false
+  const { state } = view
+  const { from, to } = state.selection.main
+  const input = { doc: state.doc.toString(), tree: syntaxTree(state), from, to }
+  const { changes, anchor } = pasteQuotation(input, quotation, inline)
+  if (changes.length === 0) return false
+  view.dispatch({
+    changes,
+    selection: { anchor },
+    scrollIntoView: true,
+    userEvent: 'input.paste',
+  })
+  return true
+}
+
 /** Handles a paste of text; false leaves it to the editor. */
 export function pasteText(event: ClipboardEvent, view: EditorView): boolean {
   const data = event.clipboardData
@@ -50,6 +72,10 @@ export function pasteText(event: ClipboardEvent, view: EditorView): boolean {
   const tree = syntaxTree(state)
   if (insideOpaque(tree, from) || insideOpaque(tree, to)) return false
   const plain = data.getData('text/plain')
+  if (pasteOwnQuotation(plain, view, false)) {
+    event.preventDefault()
+    return true
+  }
   const own = isOwnCopy(plain)
   const html = data.types.includes('text/html') ? data.getData('text/html') : null
   const lineStart = state.doc.lineAt(from).from
@@ -93,6 +119,10 @@ export function pasteIntoPiece(event: ClipboardEvent, view: EditorView): boolean
   if (insideOpaque(tree, from) || insideOpaque(tree, to)) return false
   const plain = data.getData('text/plain')
   if (plain === '' || isOwnCopy(plain)) return false
+  if (pasteOwnQuotation(plain, view, true)) {
+    event.preventDefault()
+    return true
+  }
   const atLineStart = state.sliceDoc(state.doc.lineAt(from).from, from).trim() === ''
   const text = escapeMarkup(plain, atLineStart)
   if (text === plain) return false

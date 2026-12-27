@@ -206,15 +206,11 @@ function passageItems(view: EditorView): MenuItem[] {
   const block = chosenBlock(view.state)
   const passage = block && view.state.field(excerptField)?.passages[block.passage]
   if (!passage) return []
-  return [
-    clipboard(view, 'copy', i18n.t('edit.copy'), false, () => document.execCommand('copy')),
-    { separator: true },
-    ...passageTools(view.state, passage).map(({ id, label, disabled }): MenuItem => ({
-      label,
-      disabled,
-      onselect: () => runPassageTool(view, id),
-    })),
-  ]
+  return passageTools(view.state, passage).map(({ id, label, disabled }): MenuItem => ({
+    label,
+    disabled,
+    onselect: () => runPassageTool(view, id),
+  }))
 }
 
 /** The character under the pointer: the one after `pos` or the one before it, or none. */

@@ -10,7 +10,9 @@ import {
   formField,
   formPassage,
   layoutOf,
+  takenField,
 } from '../excerptState'
+import { hiddenStretches, HiddenPassages } from '../excerptBeside'
 import { passageTools } from '../excerptTools'
 import { ExcerptHead, PassageWidget, wordsOf } from '../excerptWidget'
 import { searchField } from '../search'
@@ -31,7 +33,12 @@ export class ExcerptMarkup {
     const config = state.facet(excerptConfig)
     const layout = layoutOf(state)
     if (!excerpt || !config || !layout || b.showSource) return
-    const { blocks, slots, hidden } = layout
+    const { slots } = layout
+    // Beside a sheet some passages can be hidden, with the notes under them.
+    const away = hiddenStretches(state)
+    const isAway = (at: number): boolean => away.some((one) => one.from <= at && at <= one.to)
+    const blocks = layout.blocks.filter((one) => !isAway(one.coverFrom))
+    const hidden = [...layout.hidden.filter((one) => !isAway(one.from)), ...away]
     const inBlock = ({ from }: { from: number }): boolean =>
       blocks.some((one) => one.coverFrom <= from && from <= one.coverTo) ||
       hidden.some((one) => one.from <= from && from <= one.to)
@@ -72,6 +79,8 @@ export class ExcerptMarkup {
             chosen: isChosen || form !== null,
             readOnly,
             corrected: passage.corrected,
+            use: config.beside?.use(block.passage) ?? null,
+            picked: chosen === block ? (state.field(takenField, false)?.words ?? null) : null,
             hasPage: config.tools?.work?.marks.some((mark) => keys.includes(mark.key)) ?? false,
             tools:
               chosen === block && (form === null || form.kind === 'page')
@@ -95,6 +104,16 @@ export class ExcerptMarkup {
         Decoration.replace({ widget, block: true }).range(block.coverFrom, block.coverTo),
       )
       b.atomic.push(Decoration.mark({ unit }).range(block.coverFrom, block.coverTo))
+    }
+    const count =
+      away.length === 0
+        ? 0
+        : layout.blocks.filter((one) => one.passage >= 0 && isAway(one.coverFrom)).length
+    if (config.beside && count > 0) {
+      const { labels } = config.beside
+      const widget = new HiddenPassages(labels.hidden(count), labels.showAll)
+      const end = state.doc.length
+      b.ranges.push(Decoration.widget({ widget, block: true, side: 1 }).range(end))
     }
     if (readOnly) return
     const { head } = state.selection.main
