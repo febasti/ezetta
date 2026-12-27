@@ -1,6 +1,7 @@
 //! Checks units of text with the rules of a language.
 
 use crate::annotated::{Annotated, Part};
+use crate::words::{self, AnalyzeRequest, Inflected, InflectRequest, Reading};
 use nlprule::rules::{CheckOptions, SentenceCache};
 use nlprule::types::Suggestion;
 use nlprule::{Rules, Tokenizer};
@@ -168,6 +169,22 @@ impl Checker {
         };
         Ok(request.units.iter().map(check).collect())
     }
+
+    /// The readings of a word in its sentence.
+    pub fn analyze(&mut self, request: &AnalyzeRequest) -> Result<Vec<Reading>, String> {
+        let language = self.language(&request.language)?;
+        catch_unwind(AssertUnwindSafe(|| words::analyze(&language.tokenizer, request)))
+            .map_err(|_| "a mistake in the program".to_string())
+    }
+
+    /// The forms of words for the tags of a reading.
+    pub fn inflect(&mut self, request: &InflectRequest) -> Result<Vec<Inflected>, String> {
+        let language = self.language(&request.language)?;
+        let synthesizer = language.rules.synthesizer().ok_or("no forms for this language")?;
+        let tagger = language.tokenizer.tagger();
+        catch_unwind(AssertUnwindSafe(|| words::inflect(synthesizer, tagger, request)))
+            .map_err(|_| "a mistake in the program".to_string())
+    }
 }
 
 /// These need the data of the languages: `EZETTA_PROOF_DATA` names the folder with it. Without it they do nothing.
@@ -207,6 +224,67 @@ mod tests {
 
     fn hit(rule: &str, offset: usize, length: usize, correction: &str) -> (String, usize, usize, String) {
         (rule.to_string(), offset, length, correction.to_string())
+    }
+
+    /// The readings of the first place where the word stands in the text.
+    fn readings(checker: &mut Checker, language: &str, text: &str, word: &str) -> Vec<String> {
+        let start = text.find(word).expect("the word is in the text");
+        let from = text[..start].encode_utf16().count();
+        let to = from + word.encode_utf16().count();
+        let request = AnalyzeRequest { language: language.to_string(), text: text.to_string(), from, to };
+        let found = checker.analyze(&request).unwrap();
+        found.iter().map(|reading| format!("{}/{}", reading.lemma, reading.tag)).collect()
+    }
+
+    /// The forms of a word for a tag, with the gender of a German noun.
+    fn forms(checker: &mut Checker, language: &str, word: &str, tag: &str) -> Vec<String> {
+        let (tags, words) = (vec![tag.to_string()], vec![word.to_string()]);
+        let request = InflectRequest { language: language.to_string(), tags, words };
+        let found = checker.inflect(&request).unwrap().remove(0);
+        let shown = |form: &words::Form| format!("{}{}", form.form, form.gender.map_or(String::new(), |gender| format!(" {gender}")));
+        found.by_tag[tag].iter().map(shown).collect()
+    }
+
+    #[test]
+    fn reads_a_word_in_its_sentence() {
+        let Some(mut checker) = checker() else { return };
+        // the preposition decides the case, also behind a letter of two units in UTF-16
+        let dative = ["Studie/SUB:DAT:PLU:FEM"];
+        assert_eq!(readings(&mut checker, "de-DE", "Bei anderen Studien ist das so.", "Studien"), dative);
+        assert_eq!(readings(&mut checker, "de-DE", "𝔄 steht in den Studien.", "Studien"), dative);
+        // words which the dictionary does not have
+        let infinitive = ["umfassen/VER:EIZ:SFT"];
+        assert_eq!(readings(&mut checker, "de-DE", "Es ist schwer, das umzufassen.", "umzufassen"), infinitive);
+        let hyphen = readings(&mut checker, "de-DE", "Der Windows-Rechner läuft.", "Windows-Rechner");
+        assert!(hyphen.contains(&"Windows-Rechner/SUB:NOM:SIN:MAS".to_string()), "{hyphen:?}");
+        assert_eq!(readings(&mut checker, "en-GB", "She walked home.", "walked"), ["walk/VBD"]);
+        // no word, or not the whole one
+        assert!(readings(&mut checker, "de-DE", "Das ist Qwrtzk hier.", "Qwrtzk").is_empty());
+        assert!(readings(&mut checker, "de-DE", "Das ist ein Haus.", "Hau").is_empty());
+        let beyond = AnalyzeRequest { language: "de-DE".into(), text: "Haus".into(), from: 7, to: 90 };
+        assert!(checker.analyze(&beyond).unwrap().is_empty());
+    }
+
+    #[test]
+    fn gives_the_forms_of_other_words() {
+        let Some(mut checker) = checker() else { return };
+        let mut of = |word: &str, tag: &str| forms(&mut checker, "de-DE", word, tag);
+        // a noun keeps its own gender, and the usual form is the first
+        assert_eq!(of("Resultat", "SUB:NOM:PLU:FEM"), ["Resultate NEU"]);
+        assert_eq!(of("Standpunkt", "SUB:DAT:SIN:FEM")[0], "Standpunkt MAS");
+        assert_eq!(of("erklären", "VER:3:SIN:PRT:SFT"), ["erklärte"]);
+        // the end of the tag may be another one
+        assert_eq!(of("rufen", "VER:3:SIN:PRT:SFT"), ["rief"]);
+        // compounds have the forms of their last part
+        assert_eq!(of("praxisnah", "ADJ:DAT:PLU:FEM:GRU:DEF"), ["praxisnahen"]);
+        assert_eq!(of("WWW-Seite", "SUB:NOM:PLU:MAS"), ["WWW-Seiten FEM"]);
+        // not where that would be wrong or is not known
+        assert!(of("nachgerade", "ADJ:DAT:PLU:FEM:GRU:DEF").is_empty());
+        assert!(of("durchleiden", "VER:PA2:SFT").iter().all(|form| form != "durchgelitten"));
+        assert!(of("Qwrtzk", "SUB:NOM:PLU:NEU").is_empty());
+        assert_eq!(forms(&mut checker, "en-US", "child", "NNS"), ["children"]);
+        assert_eq!(forms(&mut checker, "en-GB", "begin", "VBD"), ["began"]);
+        assert!(checker.inflect(&InflectRequest { language: "xx".into(), tags: vec![], words: vec![] }).is_err());
     }
 
     #[test]

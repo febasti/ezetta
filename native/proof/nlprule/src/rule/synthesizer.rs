@@ -7,7 +7,9 @@
 //! (Portuguese has ~17M) stay small.
 
 use crate::rule::filter_java::{ar_correct_stem, ar_correct_tag};
+use crate::tokenizer::tag::Tagger;
 use crate::utils::{
+    apply_to_first,
     dictionary::Inflections,
     regex::Regex,
 };
@@ -40,11 +42,20 @@ impl Default for SynthesizerKind {
     }
 }
 
+/// Forms of the dictionary which are not used: another way to write "unser", and the spelling before 1996
+const NO_GERMAN_FORMS: [&str; 29] = [
+    "unsren", "unsrem", "unsres", "unsre", "unsern", "unserm", "unsrer", "angepaßt", "beschloß", "biß", "entschloß",
+    "ergoß", "faßt", "genoß", "paßt", "paßte", "preßt", "preßte", "riß", "schloß", "streßtest", "vergißt", "verlaß",
+    "verläßt", "vermiß", "vermißt", "wißt", "wußtest", "wüßtest",
+];
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Synthesizer {
     /// Lemma -> forms with the index of their POS tag
     forms: Inflections,
     tags: Vec<String>,
+    /// The number of tags which a pattern can find; those behind them have to be named
+    listed_tags: usize,
     kind: SynthesizerKind,
 }
 
@@ -53,6 +64,7 @@ impl Synthesizer {
         Synthesizer {
             forms: Inflections::default(),
             tags: Vec::new(),
+            listed_tags: 0,
             kind,
         }
     }
@@ -86,7 +98,7 @@ impl Synthesizer {
             );
         }
 
-        results.retain(|form| !self.is_exception(form));
+        results.retain(|form| !self.is_exception(lemma, form));
         results
     }
 
@@ -131,6 +143,68 @@ impl Synthesizer {
         forms.into_iter().map(|form| format!("nie{}", form)).collect()
     }
 
+    /// The forms of a word with one tag, or with each tag a pattern finds, in the order of the tags.
+    pub fn synthesize(&self, tagger: &Tagger, lemma: &str, tag: &str, is_pattern: bool) -> Vec<String> {
+        let forms = |lemma: &str| {
+            if is_pattern {
+                self.synthesize_reading(lemma, tag, tag)
+            } else {
+                self.lookup(lemma, tag)
+            }
+        };
+        if self.is_like_last_part(tagger, lemma, tag) {
+            self.with_compounds(tagger, lemma, forms)
+        } else {
+            forms(lemma)
+        }
+    }
+
+    /// Whether a German word has the forms of its last part for a tag.
+    fn is_like_last_part(&self, tagger: &Tagger, lemma: &str, tag: &str) -> bool {
+        // with these a verb can have other forms than without: "durchlitten", not "durchgelitten"
+        const UNCLEAR_STARTS: [&str; 9] = ["durch", "hinter", "miss", "um", "unter", "voll", "wider", "wieder", "über"];
+        if self.kind != SynthesizerKind::German || self.contains(lemma) {
+            return false;
+        }
+        let kinds: &[&str] = match tag.split(':').next() {
+            Some("SUB") => &["SUB"],
+            Some("VER") => &["VER"],
+            Some("ADJ") => &["ADJ", "PA1", "PA2"],
+            Some("ADV") => &["ADV", "ADJ", "PA1", "PA2"],
+            _ => return false,
+        };
+        let is_unclear = match kinds[0] {
+            "VER" => UNCLEAR_STARTS.iter().any(|start| lemma.starts_with(start)),
+            // an adverb, not made of "gerade"
+            "ADJ" | "ADV" if lemma == "nachgerade" => true,
+            // "massenweise" has no degrees
+            "ADJ" => lemma.ends_with("weise") && (tag.contains(":KOM") || tag.contains(":SUP")),
+            _ => false,
+        };
+        let has_kind = |tag: &str| kinds.iter().any(|kind| tag.starts_with(kind));
+        !is_unclear && tagger.get_tags(lemma).any(|data| has_kind(data.pos().as_str()))
+    }
+
+    /// The forms of a word; those of a German compound which the dictionary does not have come from its last part.
+    pub(crate) fn with_compounds(
+        &self,
+        tagger: &Tagger,
+        lemma: &str,
+        forms: impl Fn(&str) -> Vec<String>,
+    ) -> Vec<String> {
+        let known = forms(lemma);
+        if !known.is_empty() || self.kind != SynthesizerKind::German {
+            return known;
+        }
+        let (start, end) = match tagger.compound_end(lemma) {
+            Some(parts) => parts,
+            None => return known,
+        };
+        let is_joined = !start.ends_with('-');
+        let join = |form: String| format!("{}{}", start, if is_joined { apply_to_first(&form, |char| char.to_lowercase().collect()) } else { form });
+        forms(&end).into_iter().map(join).collect()
+    }
+
     /// A number in words, `None` for languages without them, `getSpelledNumber`
     pub fn spell_number(&self, number: &str) -> Option<String> {
         match self.kind {
@@ -140,12 +214,17 @@ impl Synthesizer {
         }
     }
 
-    /// Whether a form of the dictionary must not be used, `isException` of the French synthesizer
-    fn is_exception(&self, form: &str) -> bool {
+    /// Whether a form of the dictionary must not be used, `isException` and `lookup` of the synthesizers
+    fn is_exception(&self, lemma: &str, form: &str) -> bool {
         let is_correct = ["burkinabè", "koinè", "épistémè"].contains(&form.to_lowercase().as_str());
         const NO_ENGLISH_FORMS: [&str; 7] = ["ne'er", "e'er", "o'er", "ol'", "ma'am", "n't", "informations"];
         match self.kind {
             SynthesizerKind::French => form.starts_with("qq") || form.ends_with('è') && !is_correct,
+            SynthesizerKind::German => {
+                let is_lowercase = |word: &str| word.starts_with(char::is_lowercase);
+                let has_case = is_lowercase(lemma) == is_lowercase(form) || lemma == "mein" || lemma == "ich";
+                !has_case || NO_GERMAN_FORMS.contains(&form)
+            }
             SynthesizerKind::English => form.starts_with('\'') || NO_ENGLISH_FORMS.contains(&form),
             _ => false,
         }
@@ -207,7 +286,7 @@ impl Synthesizer {
         for (form, tag) in self.forms.get(lemma) {
             let is_match = match last_match {
                 Some((last_tag, is_match)) if last_tag == tag => is_match,
-                _ => pos_regex.is_match(&self.tags[tag as usize]),
+                _ => (tag as usize) < self.listed_tags && pos_regex.is_match(&self.tags[tag as usize]),
             };
             last_match = Some((tag, is_match));
             if is_match {
@@ -216,7 +295,7 @@ impl Synthesizer {
         }
 
         let mut seen = HashSet::new();
-        results.retain(|form| !self.is_exception(form) && seen.insert(form.clone()));
+        results.retain(|form| !self.is_exception(lemma, form) && seen.insert(form.clone()));
         results
     }
 
@@ -339,25 +418,41 @@ mod build {
             };
             lines = lines.into_par_iter().filter(|line| !is_removed(line)).collect();
         }
-        // the forms of a lemma have to keep their order
-        lines.par_sort_by(|(lemma, _, _), (other_lemma, _, _)| lemma.cmp(other_lemma));
-
-        let mut tag_ids: HashMap<&str, u16> = HashMap::new();
-        let mut entries = Vec::with_capacity(lines.len());
+        // the tags of `synth_tags.txt` come first, in its order: it is the order of the forms
+        let listed = std::fs::read_to_string(synth_dump.with_file_name("synth_tags.txt")).unwrap_or_default();
+        let mut tags: Vec<&str> = listed.lines().filter(|tag| !tag.is_empty()).collect();
         if has_paradigms {
-            let mut tags: Vec<&str> = lines.iter().map(|(_, _, tag)| *tag).collect::<HashSet<_>>().into_iter().collect();
-            tags.sort_unstable();
-            tag_ids = (0..).zip(&tags).map(|(i, tag)| (*tag, i)).collect();
-            synthesizer.tags = tags.into_iter().map(str::to_string).collect();
+            let others: HashSet<&str> = lines.iter().map(|(_, _, tag)| *tag).collect();
+            let mut others: Vec<&str> = others.into_iter().filter(|tag| !tags.contains(tag)).collect();
+            others.sort_unstable();
+            tags.extend(others);
         }
+        let mut tag_ids: HashMap<&str, u16> = HashMap::new();
+        for tag in tags {
+            let next_id = u16::try_from(tag_ids.len()).expect("there are less than 65536 tags");
+            tag_ids.entry(tag).or_insert(next_id);
+        }
+        let listed_tags = if listed.is_empty() { usize::MAX } else { tag_ids.len() };
+        // without the list, the forms of a lemma have to keep their order
+        if !listed.is_empty() {
+            for (_, _, tag) in &lines {
+                let next_id = u16::try_from(tag_ids.len()).expect("there are less than 65536 tags");
+                tag_ids.entry(*tag).or_insert(next_id);
+            }
+            lines.par_sort_by_key(|(lemma, _, tag)| (*lemma, tag_ids[tag]));
+        } else {
+            lines.par_sort_by(|(lemma, _, _), (other_lemma, _, _)| lemma.cmp(other_lemma));
+        }
+
+        let mut entries = Vec::with_capacity(lines.len());
         for (lemma, form, tag) in lines {
             let next_id = u16::try_from(tag_ids.len()).expect("there are less than 65536 tags");
-            let tag_id = *tag_ids.entry(tag).or_insert(next_id);
-            if next_id == tag_id {
-                synthesizer.tags.push(tag.to_string());
-            }
-            entries.push((lemma, form, tag_id));
+            entries.push((lemma, form, *tag_ids.entry(tag).or_insert(next_id)));
         }
+        let mut tags: Vec<_> = tag_ids.iter().collect();
+        tags.sort_unstable_by_key(|(_, id)| **id);
+        synthesizer.tags = tags.into_iter().map(|(tag, _)| tag.to_string()).collect();
+        synthesizer.listed_tags = listed_tags;
         synthesizer.forms = if has_paradigms {
             Inflections::with_paradigms(&entries, Direction::LemmasToForms)
         } else {

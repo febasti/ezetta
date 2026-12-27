@@ -10,17 +10,29 @@
 //! {"id":1,"result":[[{"offset":12,"length":4,"message":"…","rule":{…},"replacements":[{"value":"Test"}]}]]}
 //! ```
 //!
+//! For the synonyms, it says what a word is in its sentence, and has the forms of other words for the tags of such a
+//! reading (`gender` only for German nouns, which keep their own):
+//!
+//! ```json
+//! {"id":2,"analyze":{"language":"de-DE","text":"Die Ergebnisse sind da.","from":4,"to":14}}
+//! {"id":2,"result":[{"lemma":"Ergebnis","tag":"SUB:NOM:PLU:NEU"}]}
+//! {"id":3,"inflect":{"language":"de-DE","tags":["SUB:NOM:PLU:NEU"],"words":["Resultat"]}}
+//! {"id":3,"result":[{"word":"Resultat","byTag":{"SUB:NOM:PLU:NEU":[{"form":"Resultate","gender":"NEU"}]}}]}
+//! ```
+//!
 //! A unit which could not be checked is `null` in the answer, a request which could not be answered has an `error` in
 //! place of the `result`. The program ends when its input is closed. What goes wrong is written to the standard error,
 //! never with the text of the writer.
 
 mod annotated;
 mod checker;
+mod words;
 
 use checker::{CheckRequest, Checker};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufWriter, Write};
+use words::{AnalyzeRequest, InflectRequest};
 
 #[derive(Deserialize)]
 struct Request {
@@ -33,6 +45,8 @@ struct Request {
 #[serde(rename_all = "camelCase")]
 enum Task {
     Check(CheckRequest),
+    Analyze(AnalyzeRequest),
+    Inflect(InflectRequest),
 }
 
 /// The answer to a line of the input.
@@ -47,8 +61,12 @@ fn answer(line: &str, checker: &mut Checker) -> Value {
             return json!({ "id": id, "error": place });
         }
     };
-    let Task::Check(check) = request.task;
-    match checker.check(&check) {
+    let result = match request.task {
+        Task::Check(task) => checker.check(&task).map(|result| json!(result)),
+        Task::Analyze(task) => checker.analyze(&task).map(|result| json!(result)),
+        Task::Inflect(task) => checker.inflect(&task).map(|result| json!(result)),
+    };
+    match result {
         Ok(result) => json!({ "id": request.id, "result": result }),
         Err(error) => json!({ "id": request.id, "error": error }),
     }

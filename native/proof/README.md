@@ -16,6 +16,10 @@ of rules and categories, the messages and the kinds are LanguageTool's.
   output, never the text.
 - Sentences which were checked are kept in memory, so a paragraph with one changed sentence is quick.
 
+For the synonyms it answers two more questions. `analyze` gives the readings of one word in its sentence, each a base
+form and LanguageTool's tag. `inflect` gives the forms which other words have for such tags; a German noun keeps the
+case and the number and has its own gender. The forms come in LanguageTool's order, the usual one first.
+
 ## The data
 
 ```bash
@@ -40,6 +44,8 @@ Without `EZETTA_PROOF_DATA`, the tests which need the data do nothing.
 - The rule `OXFORD_SPELLING_Z_NOT_S`, which asks for "organize" in place of "organise" in British English, is left out
   (`LEFT_OUT` in `build/variant_rules.py`): most people in Britain write "organise", and both are correct.
 - The suggestions for misspelled German words are chosen and ordered in another way.
+- German compounds which are not in the dictionary also have forms when they are adjectives or verbs ("praxisnahen",
+  "losgehakt"); LanguageTool has them only for nouns.
 - Where two rules find the same mistake, the other one is sometimes named, e.g. `JAEHRIG` for `XJAEHRIG` or
   `KOMMA_ZWISCHEN_HAUPT_UND_NEBENSATZ_2` for `SUBJUNKTION_KOMMA`. LanguageTool names that one too as soon as its first
   choice is switched off, so this needs no list of names.

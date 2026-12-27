@@ -687,10 +687,12 @@ def make_build_dir(lang, lt_dir, out_root, java, classpath, keep_going):
                     ok = dump_dictionary(java, classpath, synth_pair[".dict"], synth_pair[".info"], synth_dump)
                     if ok:
                         # sort by key (column 1) so the FST can be built streaming;
-                        # large dumps must not be loaded into memory at once
+                        # large dumps must not be loaded into memory at once. The
+                        # forms of a key stay in the order of the dictionary
                         sh(
                             [
                                 "sort",
+                                "-s",
                                 "-t",
                                 "\t",
                                 "-k1,1",

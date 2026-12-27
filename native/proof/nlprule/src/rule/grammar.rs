@@ -460,7 +460,7 @@ impl Match {
                     PosTagSelector::Exact(tag) => {
                         let mut set: Vec<String> = synth_readings
                             .iter()
-                            .flat_map(|(lemma, _)| with_compounds(synth, sentence, lemma, |lemma| synth.lookup(lemma, tag)))
+                            .flat_map(|(lemma, _)| synth.with_compounds(sentence.tagger(), lemma, |lemma| synth.lookup(lemma, tag)))
                             .collect();
                         set.sort();
                         set.dedup();
@@ -479,7 +479,7 @@ impl Match {
                                 word_forms = synth_readings
                                     .iter()
                                     .flat_map(|(lemma, tag)| {
-                                        with_compounds(synth, sentence, lemma, |lemma| synth.synthesize_reading(lemma, tag, &target))
+                                        synth.with_compounds(sentence.tagger(), lemma, |lemma| synth.synthesize_reading(lemma, tag, &target))
                                     })
                                     .collect();
                                 word_forms.sort();
@@ -527,26 +527,6 @@ impl Match {
     pub(crate) fn has_conversion(&self) -> bool {
         !matches!(self.conversion, Conversion::Nop)
     }
-}
-
-/// The forms of a word; those of a German compound which the dictionary does not have come from its last part.
-fn with_compounds(
-    synth: &MorphSynthesizer,
-    sentence: &MatchSentence,
-    lemma: &str,
-    forms: impl Fn(&str) -> Vec<String>,
-) -> Vec<String> {
-    let known = forms(lemma);
-    if !known.is_empty() || synth.kind() != SynthesizerKind::German {
-        return known;
-    }
-    let (start, end) = match sentence.tagger().compound_end(lemma) {
-        Some(parts) => parts,
-        None => return known,
-    };
-    let is_joined = !start.ends_with('-');
-    let join = |form: String| format!("{}{}", start, if is_joined { avsan::lowercase_first_pub(&form) } else { form });
-    forms(&end).into_iter().map(join).collect()
 }
 
 fn sorted(mut forms: Vec<String>) -> Vec<String> {

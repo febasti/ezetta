@@ -64,6 +64,8 @@ for job in $jobs; do
 done
 # the category, the kind and the description of the rules
 java -cp "$classpath" "$build/RuleInfoExporter.java" "$work/data" $VARIANTS
+# the order of the forms of a word
+java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US
 # the forms which LanguageTool makes from its lists of words
 java -cp "$classpath" "$build/ExpansionExporter.java" "$work/data/de/tags/expanded.txt"
 
