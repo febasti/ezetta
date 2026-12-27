@@ -17,7 +17,7 @@ import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
 import { pictureName } from '@core/zotero/picture'
-import type { ZoteroService } from '../services/zotero'
+import type { SavePicture, ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
   host: ProjectHost
@@ -64,6 +64,9 @@ export interface HandlerDeps {
 }
 
 /** Thin adapters: map validated requests onto core and services. No business rules here. */
+const dataUrl = (png: Uint8Array): string =>
+  `data:image/png;base64,${Buffer.from(png).toString('base64')}`
+
 export function createHandlers({
   host,
   settings,
@@ -105,6 +108,16 @@ export function createHandlers({
     project: host.root ? parseDictionary(await host.session().readDictionary()) : [],
   })
 
+  /** Puts a picture from Zotero into `assets/`; the project it belongs to has to be open still. */
+  const savePicture =
+    (session: ReturnType<typeof host.session>, work: string): SavePicture =>
+    async (mark, png) => {
+      const page = mark.page.state === 'unknown' ? null : mark.page.page
+      if (host.session() !== session) return null
+      const added = await session.addAsset(pictureName(work, page, mark.key), png)
+      return added.ok ? added.value.path : null
+    }
+
   return {
     zotero: {
       status: () => zotero.status(),
@@ -136,14 +149,28 @@ export function createHandlers({
       },
       picture: async ({ key }) => {
         const bytes = await zotero.picture(key, 'row')
-        return {
-          url: bytes && `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`,
-        }
+        return { url: bytes && dataUrl(bytes) }
       },
       addPicture: async ({ key, work, page }) => {
         const bytes = await zotero.picture(key, 'print')
         if (!bytes) return { path: null }
         return unwrap(await host.session().addAsset(pictureName(work, page, key), bytes))
+      },
+      work: ({ work }) => {
+        const { works } = zotero.library(host.session().library().entries)
+        return { work: works.find((one) => one.key === work) ?? null }
+      },
+      passages: async ({ work, keys }) => {
+        const session = host.session()
+        const { entries } = session.library()
+        const { language } = snapshotOrThrow()
+        return zotero.passages(entries, work, keys, language, savePicture(session, work))
+      },
+      page: async ({ keys, step }) => {
+        const shown = await zotero.page(keys, step)
+        if (!shown) return { page: null }
+        const { png, ...page } = shown
+        return { page: { ...page, url: dataUrl(png) } }
       },
     },
     app: {
@@ -266,11 +293,12 @@ export function createHandlers({
           return { path: there, snapshot: snapshotOrThrow(), made: false, pictures: 0 }
         const { entries } = session.library()
         const { language } = snapshotOrThrow()
-        const { text, pictures } = await zotero.excerpt(entries, work, language)
+        const save = savePicture(session, work)
+        const { text, left } = await zotero.excerpt(entries, work, language, save)
         // Another project may have been opened meanwhile.
         if (host.session() !== session) throw new IpcFailure('no_project', 'The project was closed')
         const { path } = unwrap(await session.createExcerpt(work, text))
-        return { path, snapshot: snapshotOrThrow(), made: true, pictures }
+        return { path, snapshot: snapshotOrThrow(), made: true, pictures: left }
       },
       setTitelei: async (patch) => {
         unwrap(await host.session().setTitelei(patch))

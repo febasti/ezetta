@@ -10,7 +10,7 @@ import type { FakeZotero } from '@core/testing/fakeZotero'
 import type { ZoteroStatus } from '@shared/zotero'
 import { markedLibrarySchema, zoteroStatusSchema } from '@shared/zotero'
 import { createZotero } from './zotero'
-import type { ZoteroService } from './zotero'
+import type { SavePicture, ZoteroService } from './zotero'
 
 let dir: string
 let library: FakeZotero
@@ -89,21 +89,27 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+const save: SavePicture = (mark) => Promise.resolve(`assets/${mark.key}.png`)
+
 describe('an excerpt', () => {
   it('has the marks of a work with what stands around them, and their pages', async () => {
-    library.put('BILD0001', fakeMark('FILE0001', 3, { annotationType: 'image' }))
+    const annotationPosition = JSON.stringify({ pageIndex: 3, rects: [[50, 100, 250, 200]] })
+    const picture = { annotationType: 'image', annotationPosition }
+    library.put('BILD0001', fakeMark('FILE0001', 3, picture))
     library.put('MARK0002', fakeMark('FILE0001', 5, { annotationComment: 'Dazu *mehr*.' }))
     await service.switch(true)
     await service.look()
     const before = library.asked.length
-    const { text, pictures } = await service.excerpt(entries, 'muster2001', 'de')
-    expect(pictures).toBe(1)
+    const { text, left } = await service.excerpt(entries, 'muster2001', 'de', save)
+    expect(left).toBe(0)
     expect(aroundAsked).toHaveLength(1)
     expect(aroundAsked[0]?.map((mark) => mark.key)).toEqual(['MARK0001', 'MARK0002'])
     expect(text).toBe(
       '/*#excerpt muster2001*/\n\n' +
         '#quote(block: true, attribution: [@muster2001[S. 187]])[/*#around*/Davor./*#end*/ ' +
         'Hier ist es: /*#marked yellow MARK0001*/Ein Satz./*#end*/ /*#around*/Danach./*#end*/]\n\n' +
+        '#quote(block: true, attribution: [@muster2001[S. 188]])[' +
+        '/*#marked yellow BILD0001*/#image("/assets/BILD0001.png")/*#end*/]\n\n' +
         '#quote(block: true, attribution: [@muster2001[S. 190]])[/*#around*/Davor./*#end*/ ' +
         'Hier ist es: /*#marked yellow MARK0002*/Ein Satz./*#end*/ /*#around*/Danach./*#end*/]\n\n' +
         'Dazu \\*mehr\\*.\n',
@@ -116,21 +122,51 @@ describe('an excerpt', () => {
     library.files.clear()
     await service.switch(true)
     await service.look()
-    const { text } = await service.excerpt(entries, 'muster2001', 'de')
+    const { text } = await service.excerpt(entries, 'muster2001', 'de', save)
     expect(aroundAsked).toEqual([])
     expect(text).toContain('[/*#marked yellow MARK0001*/Ein Satz./*#end*/]')
   })
 
-  it('is not made while Zotero is closed, or of a work it does not have', async () => {
+  it('is not made of marks while Zotero is closed, and is empty for a work without any', async () => {
+    const empty = { text: '/*#excerpt fehlt*/\n', left: 0 }
+    expect(await service.excerpt(entries, 'fehlt', 'de', save)).toEqual(empty)
     await service.switch(true)
     await service.look()
-    await expect(service.excerpt(entries, 'fehlt', 'de')).rejects.toMatchObject({
-      code: 'not_found',
-    })
     library.mode = 'closed'
-    await expect(service.excerpt(entries, 'muster2001', 'de')).rejects.toMatchObject({
-      code: 'zotero_closed',
-    })
+    expect(await service.excerpt(entries, 'fehlt', 'de', save)).toEqual(empty)
+    const closed = { code: 'zotero_closed' }
+    await expect(service.excerpt(entries, 'muster2001', 'de', save)).rejects.toMatchObject(closed)
+    await expect(
+      service.passages(entries, 'muster2001', ['MARK0001'], 'de', save),
+    ).rejects.toMatchObject(closed)
+  })
+
+  it('gets the passages of single marks, and says which pictures there are none of', async () => {
+    library.put('BILD0001', fakeMark('FILE0001', 3, { annotationType: 'image' }))
+    library.put('MARK0002', fakeMark('FILE0001', 5))
+    await service.switch(true)
+    await service.look()
+    const keys = ['MARK0002', 'BILD0001']
+    const nowhere = () => Promise.resolve(null)
+    const made = await service.passages(entries, 'muster2001', keys, 'de', nowhere)
+    expect(made.left).toBe(1)
+    expect(made.blocks).toMatchObject([{ keys: ['MARK0002'], place: 'S. 190' }])
+    expect(aroundAsked.at(-1)?.map((mark) => mark.key)).toEqual(['MARK0002'])
+  })
+
+  it('shows the page of a mark, and the pages beside it', async () => {
+    await service.switch(true)
+    await service.look()
+    const page = await service.page(['MARK0001'], 0)
+    expect(page).toMatchObject({ width: 400, height: 600, index: 2, total: 40, wide: false })
+    // Its one line is at 606 of 600 points from the foot.
+    expect(page!.marked).toEqual({ from: 0, to: 0 })
+    expect(await service.page(['MARK0001'], 1)).toMatchObject({ index: 3, marked: null })
+    await service.page(['MARK0001'], 0)
+    expect(cuts).toHaveLength(2)
+    expect(await service.page(['MARK0001'], -3)).toBeNull()
+    await service.switch(false)
+    expect(await service.page(['MARK0001'], 0)).toBeNull()
   })
 })
 

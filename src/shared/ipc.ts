@@ -66,7 +66,13 @@ import {
   zoteroAddedPictureSchema,
   zoteroAddPictureSchema,
   zoteroFoundSchema,
+  zoteroPagePictureRequestSchema,
+  zoteroPagePictureSchema,
   zoteroPageRequestSchema,
+  zoteroPassagesRequestSchema,
+  zoteroPassagesSchema,
+  zoteroWorkRequestSchema,
+  zoteroWorkSchema,
   zoteroPictureRequestSchema,
   zoteroPictureSchema,
   zoteroShowSchema,
@@ -536,8 +542,8 @@ export const ipc = {
       withPathAndSnapshot,
     ),
     /**
-     * Makes the excerpt of a work of the literature from its marks in Zotero, or names the one it
-     * has. `pictures` counts the marks that are pictures: an excerpt does not take them yet.
+     * Makes the excerpt of a work of the literature, from its marks in Zotero if it has any, or
+     * names the one it has. `pictures` counts the pictures that could not be taken.
      */
     createExcerpt: defineInvoke(
       'project:create-excerpt',
@@ -1285,6 +1291,12 @@ export const ipc = {
     look: defineInvoke('zotero:look', empty, zoteroStatusSchema),
     /** The marks in the works of the open project's literature. */
     library: defineInvoke('zotero:library', empty, markedLibrarySchema),
+    /** One of these works. */
+    work: defineInvoke('zotero:work', zoteroWorkRequestSchema, zoteroWorkSchema),
+    /** Marks of a work as passages for its excerpt; their pictures become files in `assets/`. */
+    passages: defineInvoke('zotero:passages', zoteroPassagesRequestSchema, zoteroPassagesSchema),
+    /** The page of a mark as it is printed, to be compared with the words that were read from it. */
+    page: defineInvoke('zotero:page', zoteroPagePictureRequestSchema, zoteroPagePictureSchema),
     /** Which marks are used in these sheets, as they are on disk. */
     used: defineInvoke(
       'zotero:used',

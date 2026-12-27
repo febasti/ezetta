@@ -1,19 +1,40 @@
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ZoteroApi } from '@core/ports'
+import type { PdfPages, ZoteroApi } from '@core/ports'
 import { areaOf, pictureId } from '@core/zotero/copy'
 import type { ZoteroCopy } from '@core/zotero/copy'
-import { boxOf, dotsFor, pictureDocument } from '@core/zotero/picture'
-import type { PictureUse } from '@core/zotero/picture'
+import { boxOf, dotsFor, onPage, pictureDocument } from '@core/zotero/picture'
+import type { Place } from '@core/zotero/model'
+import type { PageFrame, PictureUse } from '@core/zotero/picture'
 import type { PdfCutter } from './pdfCutter'
 import { writeFileAtomic } from './rootedFs'
 
 /** So many are cut at a time. */
 const AT_ONCE = 2
 
+/** A page of a PDF, to be read beside its words. */
+export interface ShownPage {
+  png: Uint8Array
+  /** In points. */
+  width: number
+  height: number
+  /** Which page of the PDF it is, counted from 0, and how many there are. */
+  index: number
+  total: number
+  /** Where the marks are on it, from the top, as shares of its height; null on another page. */
+  marked: { from: number; to: number } | null
+  /** Two pages of the book are on it. */
+  wide: boolean
+}
+
+/** So many pages are kept while the writer turns them. */
+const PAGES = 8
+
 export interface ZoteroPictures {
   /** A picture as a PNG; null when it cannot be made now (its PDF is not here, or Zotero is closed). */
   get(key: string, use: PictureUse): Promise<Uint8Array | null>
+  /** The page some marks are on, or one further on or back; null when it cannot be shown now. */
+  page(keys: readonly string[], step: number): Promise<ShownPage | null>
   /** Deletes those of marks that are gone, or are others since. */
   prune(): Promise<void>
   /** Deletes all of them, and makes no more of those that were asked for. */
@@ -30,6 +51,7 @@ export function createZoteroPictures(deps: {
   /** The copy as it is now. */
   copy: () => ZoteroCopy
   api: ZoteroApi
+  pdf: PdfPages
   cut: PdfCutter
   log: (message: string, cause?: unknown) => void
 }): ZoteroPictures {
@@ -92,7 +114,62 @@ export function createZoteroPictures(deps: {
     })
   }
 
+  const pages = new Map<string, Omit<ShownPage, 'marked'> & { frame: PageFrame }>()
+
+  async function cutPage(file: string, index: number) {
+    const id = `${file} ${deps.copy().files.get(file)?.version} ${index}`
+    const kept = pages.get(id)
+    if (kept) return kept
+    const mine = turn
+    const path = (await deps.api.locate(file)) ?? paths.get(file)
+    if (path === undefined) return null
+    paths.set(file, path)
+    const place = { key: 'page', page: index, rect: [0, 0, 1, 1] as const }
+    const read = await deps.pdf.read(path, { pages: [index], places: [place] })
+    const frame = read?.areas.get('page')?.frame
+    if (!read || !frame) return null
+    const { width, height } = frame
+    const box = { x: 0, y: 0, width, height }
+    const png = await inTurn(() =>
+      deps.cut(
+        path,
+        (name) => pictureDocument({ file: name, page: index, frame, box, strokes: null }),
+        dotsFor(box, 'page'),
+      ),
+    )
+    if (!png || turn !== mine) return null
+    const { total, wide } = read.survey
+    const made = { png, width, height, index, total, wide: wide.has(index), frame }
+    pages.set(id, made)
+    for (const old of pages.keys()) {
+      if (pages.size <= PAGES) break
+      pages.delete(old)
+    }
+    return made
+  }
+
+  async function page(keys: readonly string[], step: number): Promise<ShownPage | null> {
+    const copy = deps.copy()
+    const marks = keys.flatMap((key) => copy.marks.get(key) ?? [])
+    const first = marks[0]
+    if (!first || first.page === null || copy.files.get(first.file)?.kind !== 'pdf') return null
+    const index = first.page + step
+    const cut = index < 0 ? null : await cutPage(first.file, index)
+    if (!cut) return null
+    const { frame, ...shown } = cut
+    const heightOf = ([x, y]: Place): number =>
+      Math.min(1, Math.max(0, onPage(frame, x, y)[1] / frame.height))
+    const lines = marks.flatMap(({ file, page, ends, rect, runsOn }) => {
+      if (file !== first.file || page !== index) return []
+      if (rect) return [heightOf([rect[0], rect[1]]), heightOf([rect[2], rect[3]])]
+      return ends ? [heightOf(ends[0]), runsOn ? 1 : heightOf(ends[1])] : []
+    })
+    const marked = lines.length > 0 ? { from: Math.min(...lines), to: Math.max(...lines) } : null
+    return { ...shown, marked }
+  }
+
   return {
+    page,
     get(key, use) {
       const id = `${use} ${key}`
       const known = running.get(id)
@@ -111,6 +188,7 @@ export function createZoteroPictures(deps: {
     async clear() {
       turn += 1
       paths.clear()
+      pages.clear()
       await Promise.allSettled(running.values())
       await rm(deps.dir, { recursive: true, force: true }).catch((cause: unknown) =>
         deps.log('the pictures from Zotero could not be deleted', cause),

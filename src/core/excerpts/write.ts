@@ -1,5 +1,6 @@
 import { nameKey, validateName } from '../project/paths'
 import { citationSource } from '../typst/citations'
+import { typstString } from '../typst/args'
 import { escapeMarkup } from '../typst/paste'
 import type { Passage } from '../zotero/around'
 import type { Excerpt } from './read'
@@ -16,6 +17,9 @@ export const MARK_COLORS: Readonly<Record<string, string>> = {
   gray: '#aaaaaa',
 }
 
+/** Stands in a file in the place of a colour, at words that were typed in by hand. */
+export const HAND = 'hand'
+
 const HEX = /^#[0-9a-f]{6}$/i
 
 /** How a colour is written; one that is none is Zotero's first. */
@@ -27,6 +31,7 @@ export function colorName(hex: string): string {
 /** The colour a name in a file stands for; an unknown name is shown as Zotero's first colour. */
 export function colorOf(name: string): string {
   if (HEX.test(name)) return name.toLowerCase()
+  if (name === HAND) return MARK_COLORS['gray']!
   return (Object.hasOwn(MARK_COLORS, name) ? MARK_COLORS[name] : undefined) ?? MARK_COLORS.yellow!
 }
 
@@ -34,6 +39,10 @@ export interface NewPart {
   text: string
   around?: boolean
   mark?: { color: string; keys: readonly string[] }
+  /** The file of a picture, relative to the project, in place of a text. */
+  picture?: string
+  /** Words out of a file, as they are written there: they are not written anew. */
+  source?: string
 }
 
 export interface NewPassage {
@@ -60,17 +69,24 @@ function escaped(text: string, atLineStart: boolean): string {
     .replaceAll(APART, '')
 }
 
-export function passageSource(work: string, { place, parts, note }: NewPassage): string {
+/** The words of a passage with their signs, as they stand between its brackets. */
+export function wordsSource(parts: readonly NewPart[]): string {
   let words = ''
   for (const part of parts) {
-    if (part.text === '') continue
-    const text = escaped(part.text, words === '' || /\n\s*$/.test(words))
+    const text = part.picture
+      ? `#image(${typstString(`/${part.picture}`)})`
+      : (part.source ?? escaped(part.text, words === '' || /\n\s*$/.test(words)))
+    if (text === '') continue
     if (part.mark)
       words += `/*#${['marked', part.mark.color, ...part.mark.keys].join(' ')}*/${text}/*#end*/`
     else words += part.around ? `/*#around*/${text}/*#end*/` : text
   }
+  return words
+}
+
+export function passageSource(work: string, { place, parts, note }: NewPassage): string {
   const cited = citationSource({ key: work, supplement: place, following: ']' })
-  const quote = `#quote(block: true, attribution: [${cited}])[${words}]`
+  const quote = `#quote(block: true, attribution: [${cited}])[${wordsSource(parts)}]`
   const own = note?.trim() ?? ''
   return own === '' ? quote : `${quote}\n\n${ownNote(own)}`
 }
@@ -88,9 +104,16 @@ export const ownNote = (note: string): string =>
     )
     .join('\n\n')
 
+/** What the file says of itself: whose excerpt it is, and which marks stand in no passage. */
+export const headSource = (work: string, without: readonly string[] = []): string =>
+  `/*#excerpt ${work}*/${without.length > 0 ? `\n/*#without ${without.join(' ')}*/` : ''}`
+
 /** A new excerpt. After its first line an empty paragraph waits for a word about the whole. */
-export const excerptSource = (work: string, blocks: readonly string[]): string =>
-  [`/*#excerpt ${work}*/`, ...blocks].join('\n\n') + '\n'
+export const excerptSource = (
+  work: string,
+  blocks: readonly string[],
+  without: readonly string[] = [],
+): string => [headSource(work, without), ...blocks].join('\n\n') + '\n'
 
 /**
  * The parts of what was read around some marks (`zotero/around.ts`): the marked words, the rest of

@@ -88,11 +88,13 @@ export function pictureDocument(options: {
   return `${lines.join('\n')}\n`
 }
 
-/** What a picture is made for: a row in the sidebar, or the printed page. */
-export type PictureUse = 'row' | 'print'
+/** What a picture is made for: a row in the sidebar, the printed page, or a whole page to be read. */
+export type PictureUse = 'row' | 'print' | 'page'
 
 /** The widest row there is, on a screen with two dots to a point. */
 const ROW_DOTS = 720
+/** A page is laid under a passage in the text's width, on such a screen. */
+const PAGE_DOTS = 1440
 /** A figure is put in at three quarters of the text's width, about 12 cm: that at 300 dots to the inch. */
 const PRINT_DOTS = 1500
 const MOST_DOTS = 30_000_000
@@ -103,7 +105,9 @@ export function dotsFor(box: Box, use: PictureUse): number {
   const wanted =
     use === 'row'
       ? Math.min(300, Math.max(48, toWidth(ROW_DOTS)))
-      : Math.min(600, Math.max(300, toWidth(PRINT_DOTS)))
+      : use === 'page'
+        ? toWidth(PAGE_DOTS)
+        : Math.min(600, Math.max(300, toWidth(PRINT_DOTS)))
   // However large the page is, the picture stays one that can be handled.
   const most = Math.sqrt(MOST_DOTS / (box.width * box.height)) * 72
   return Math.max(1, Math.round(Math.min(wanted, most)))

@@ -15,10 +15,14 @@ import { scanQuotes } from '../typst/quotes'
  *
  *   A note, ordinary text.
  *
+ * A picture among the marks is an image between the same signs. What was typed off it stands in a
+ * paragraph behind it, marked with the same key.
+ *
  * A passage is a block quote with at least one `#marked` in it. `#marked` holds the colour of the
  * mark and its key in Zotero (`hand` for one that was typed in); `#around` is what stands around
  * the marked sentences. `#corrected` right behind a passage says that its wording was put right by
- * hand. `#without` names the marks the writer took out. The words of a passage are the source's:
+ * hand. `#without` names the marks that stand in no passage and are not offered as new ones: those
+ * the writer took out, and notes on a page, whose words are the writer's own text here. The words of a passage are the source's:
  * nothing but the passage's own tools changes them (`lock.ts`).
  */
 
@@ -31,6 +35,8 @@ export interface PassagePart {
   to: number
   around: boolean
   mark: PassageMark | null
+  /** The file of a picture, relative to the project; its text is empty then. */
+  picture: string | null
 }
 
 export interface PassageMark {
@@ -47,6 +53,10 @@ export interface ExcerptPassage {
   /** The citation key of its source, and the place as it is written ("S. 188"). */
   work: string | null
   place: string | null
+  /** Its citation, or null without one. */
+  cite: { from: number; to: number } | null
+  /** Between the brackets that hold its words. */
+  inner: { from: number; to: number }
   parts: PassagePart[]
   corrected: boolean
 }
@@ -68,13 +78,14 @@ interface Sign {
 }
 
 /** The text of a source as it is read: without the backslash of an escape, its lines as spaces. */
-const read = (source: string): string =>
+export const read = (source: string): string =>
   source
     .replace(/\\([^\p{L}\p{N}\s])/gu, '$1')
     .replace(/\n[ \t]*\n\s*/g, '\n\n')
     .replace(/(?<!\n)\n(?!\n)/g, ' ')
 
 const KEY = /^[A-Z0-9]{8}$/
+const PICTURE = /^#image\("\/?(assets\/[^"\\]+)"\)$/
 
 /** The parts of a passage's text, or null when its signs are not as the app writes them. */
 function partsBetween(
@@ -88,7 +99,10 @@ function partsBetween(
   let open: Pick<PassagePart, 'around' | 'mark'> | null = null
   let marked = false
   const add = (end: number, kind: Pick<PassagePart, 'around' | 'mark'>): void => {
-    if (end > at) parts.push({ text: read(doc.slice(at, end)), from: at, to: end, ...kind })
+    if (end <= at) return
+    const source = doc.slice(at, end)
+    const picture = (kind.mark && PICTURE.exec(source)?.[1]) ?? null
+    parts.push({ text: picture ? '' : read(source), from: at, to: end, picture, ...kind })
   }
   for (const sign of signs) {
     const [name, color, ...keys] = sign.words
@@ -159,6 +173,8 @@ export function readExcerpt(tree: Tree, doc: string): Excerpt {
         to: corrected?.to ?? quote.end,
         work: cited?.key ?? null,
         place: cited?.supplement ?? null,
+        cite: cited ? { from: cited.from, to: cited.to } : null,
+        inner: { from: quote.openTo, to: quote.closeFrom },
         parts,
         corrected: corrected !== undefined,
       },
@@ -202,7 +218,7 @@ export function shownRuns({ parts }: ExcerptPassage, context: ExcerptContext): P
       continue
     }
     // A space between two parts says nothing by itself.
-    if (part.text.trim() === '' && (runs.length === 0 || left)) continue
+    if (!part.picture && part.text.trim() === '' && (runs.length === 0 || left)) continue
     if (left && runs.length > 0) out.push({ gap: true })
     left = false
     const { text, around } = part

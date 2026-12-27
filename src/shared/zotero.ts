@@ -75,20 +75,22 @@ const libraryMarkSchema = z
   })
   .strict()
 
+const markedWorkSchema = z
+  .object({
+    key: z.string(),
+    item: z.string(),
+    marks: z.array(libraryMarkSchema),
+    files: z.array(z.object({ key: z.string(), pages: z.number() }).strict()),
+    collections: z.array(z.string()),
+  })
+  .strict()
+/** One work of the project's literature with its marks; null when Zotero has none of it. */
+export const zoteroWorkSchema = z.object({ work: markedWorkSchema.nullable() }).strict()
+
 /** The works of the project's literature that are in Zotero, by citation key; the others are counted. */
 export const markedLibrarySchema = z
   .object({
-    works: z.array(
-      z
-        .object({
-          key: z.string(),
-          item: z.string(),
-          marks: z.array(libraryMarkSchema),
-          files: z.array(z.object({ key: z.string(), pages: z.number() }).strict()),
-          collections: z.array(z.string()),
-        })
-        .strict(),
-    ),
+    works: z.array(markedWorkSchema),
     collections: z.array(
       z.object({ key: z.string(), name: z.string(), parent: z.string().nullable() }).strict(),
     ),
@@ -130,6 +132,50 @@ export const zoteroAddPictureSchema = z
   .object({ key, work: z.string().max(300), page: z.string().max(100).nullable() })
   .strict()
 export const zoteroAddedPictureSchema = z.object({ path: z.string().nullable() }).strict()
+
+const citationKey = z.string().min(1).max(300)
+export const zoteroWorkRequestSchema = z.object({ work: citationKey }).strict()
+
+/** Marks of a work that shall become passages of its excerpt (`core/excerpts/make.ts`). */
+export const zoteroPassagesRequestSchema = z
+  .object({ work: citationKey, keys: z.array(key).min(1).max(5000) })
+  .strict()
+export const zoteroPassagesSchema = z
+  .object({
+    blocks: z.array(
+      z
+        .object({ source: z.string(), keys: z.array(z.string()), place: z.string().nullable() })
+        .strict(),
+    ),
+    notes: z.array(z.string()),
+    /** Pictures that could not be made now. */
+    left: z.number(),
+  })
+  .strict()
+
+/** The page these marks are on, or one `step` pages further on or back. */
+export const zoteroPagePictureRequestSchema = z
+  .object({ keys: z.array(key).min(1).max(500), step: z.number().int().min(-9999).max(9999) })
+  .strict()
+/** A page to be read beside its words (`main/services/zoteroPictures.ts`); null when it cannot be shown now. */
+export const zoteroPagePictureSchema = z
+  .object({
+    page: z
+      .object({
+        url: z.string(),
+        width: z.number(),
+        height: z.number(),
+        /** Which page of the PDF, counted from 0, of how many. */
+        index: z.number(),
+        total: z.number(),
+        /** Where the marks are on it, as shares of its height from the top. */
+        marked: z.object({ from: z.number(), to: z.number() }).strict().nullable(),
+        wide: z.boolean(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict()
 
 /** What the writer says of a file: on this page of the PDF, counted from 1, this number is printed. */
 export const zoteroPageRequestSchema = z

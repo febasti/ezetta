@@ -1,13 +1,15 @@
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BibEntry } from '@core/bib/bibtex'
-import { makeExcerpt, marksForExcerpt } from '@core/excerpts/make'
+import { blocksOf, inOrder, makeExcerpt } from '@core/excerpts/make'
+import type { MadeBlocks } from '@core/excerpts/make'
+import { excerptSource } from '@core/excerpts/write'
 import type { PdfPages, PdfPassages, ZoteroApi } from '@core/ports'
 import type { MarkPlace, Passage } from '@core/zotero/around'
 import { emptyCopy, readCopy, writeCopy } from '@core/zotero/copy'
 import type { ZoteroCopy } from '@core/zotero/copy'
 import { countMarks, markedLibrary } from '@core/zotero/library'
-import type { MarkedLibrary } from '@core/zotero/library'
+import type { LibraryMark, MarkedLibrary, MarkedWork } from '@core/zotero/library'
 import { markFinder } from '@core/zotero/used'
 import type { Found, MarkFinder } from '@core/zotero/used'
 import { isOnRight } from '@core/zotero/pages'
@@ -19,6 +21,7 @@ import { IpcFailure } from '@shared/ipc'
 import type { PdfCutter } from './pdfCutter'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
 import { createZoteroPictures } from './zoteroPictures'
+import type { ShownPage } from './zoteroPictures'
 
 /** Zotero is asked this often whether something changed: one small question. */
 const LOOK_MS = 15_000
@@ -52,15 +55,29 @@ export interface ZoteroService {
   /** A picture among the marks, as a PNG; null when it cannot be made now. */
   picture(key: string, use: PictureUse): Promise<Uint8Array | null>
   /**
-   * The text of an excerpt of a work: its marks with what stands around them in the PDFs. Zotero
-   * has to be open: only it says where the PDFs are, and an excerpt without them would have to be
-   * made again.
+   * The text of an excerpt of a work: its marks with what stands around them in the PDFs, or
+   * nothing but its head for a work without marks. Where there are marks Zotero has to be open:
+   * only it says where the PDFs are, and an excerpt without them would have to be made again.
    */
   excerpt(
     entries: readonly BibEntry[],
     work: string,
     language: string,
-  ): Promise<{ text: string; pictures: number }>
+    save: SavePicture,
+  ): Promise<{ text: string; left: number }>
+  /** The passages of some marks of a work, to be put into its excerpt. Zotero has to be open. */
+  passages(
+    entries: readonly BibEntry[],
+    work: string,
+    keys: readonly string[],
+    language: string,
+    save: SavePicture,
+  ): Promise<MadeBlocks>
+  /**
+   * The page some marks are on, or one `step` pages further, as it is printed; null when it cannot
+   * be shown now.
+   */
+  page(keys: readonly string[], step: number): Promise<ShownPage | null>
   /** What the writer says is printed on a page of a file (see `pages.ts`); null takes it back. */
   setPage(
     file: string,
@@ -70,6 +87,9 @@ export interface ZoteroService {
   ): Promise<void>
   stop(): void
 }
+
+/** Makes a file of the project of a picture, and says where it is; null when it could not. */
+export type SavePicture = (mark: LibraryMark, png: Uint8Array) => Promise<string | null>
 
 /** Reads the corrections back; what is none is left out. */
 function correctionsOf(data: unknown): Map<string, PageCorrection[]> {
@@ -107,6 +127,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     dir: join(deps.dataDir, 'zotero', 'pictures'),
     copy: () => copy,
     api: deps.api,
+    pdf: deps.pdf,
     cut: deps.cut,
     log: deps.log,
   })
@@ -267,6 +288,60 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     return run
   }
 
+  /** The work's marks as they are now, with their pages looked up; only while Zotero answers. */
+  async function workNow(entries: readonly BibEntry[], key: string): Promise<MarkedWork> {
+    const answer = state === 'off' ? null : await deps.api.get('/items?limit=1&format=keys')
+    if (answer?.kind !== 'ok') throw new IpcFailure('zotero_closed', answer?.kind ?? state)
+    const workOf = () => libraryFor(entries).library.works.find((one) => one.key === key)
+    // The numbers printed in its files are still being looked up: without them no page is sure.
+    if (running && workOf()?.files.some((file) => !copy.surveys.has(file.key))) await running
+    const found = workOf()
+    if (!found) throw new IpcFailure('not_found', 'The work is not in Zotero')
+    return found
+  }
+
+  /** What stands around these marks in their PDFs. */
+  async function textAround(marks: readonly LibraryMark[]): Promise<Passage[]> {
+    const asked = new Map<string, MarkPlace[]>()
+    for (const { key, file, text: words, picture } of marks) {
+      const mark = copy.marks.get(key)
+      if (picture || words === '' || !mark || mark.page === null) continue
+      if (copy.files.get(file)?.kind !== 'pdf') continue
+      const { page, text, runsOn, ends } = mark
+      asked.set(file, [
+        ...(asked.get(file) ?? []),
+        { key, page, text, runsOn, start: ends?.[0] ?? null },
+      ])
+    }
+    const passages: Passage[] = []
+    for (const [file, places] of asked) {
+      const path = await deps.api.locate(file)
+      const read = path === null ? null : await deps.pdf.around(path, places)
+      // A file that is not on this computer, or that cannot be read: its marks stand alone.
+      if (read) passages.push(...read)
+      else deps.log(`the PDF ${file} could not be read for an excerpt`)
+    }
+    return passages
+  }
+
+  /** The pictures among these marks as files of the project, by their keys. */
+  async function picturesFor(
+    marks: readonly LibraryMark[],
+    save: SavePicture,
+  ): Promise<Map<string, string>> {
+    const files = new Map<string, string>()
+    await Promise.all(
+      marks
+        .filter((mark) => mark.picture)
+        .map(async (mark) => {
+          const png = await pictures.get(mark.key, 'print')
+          const path = png && (await save(mark, png))
+          if (path) files.set(mark.key, path)
+        }),
+    )
+    return files
+  }
+
   function halt(): void {
     turn += 1
     running = null
@@ -320,34 +395,21 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       return [...seen].map(([path, { found }]) => ({ path, found }))
     },
     picture: (key, use) => (state === 'off' ? Promise.resolve(null) : pictures.get(key, use)),
-    async excerpt(entries, work, language) {
-      const answer = state === 'off' ? null : await deps.api.get('/items?limit=1&format=keys')
-      if (answer?.kind !== 'ok') throw new IpcFailure('zotero_closed', answer?.kind ?? state)
-      const workOf = () => libraryFor(entries).library.works.find((one) => one.key === work)
-      // The numbers printed in its files are still being looked up: without them no page is sure.
-      if (running && workOf()?.files.some((file) => !copy.surveys.has(file.key))) await running
-      const found = workOf()
-      if (!found) throw new IpcFailure('not_found', 'The work is not in Zotero')
-      const asked = new Map<string, MarkPlace[]>()
-      for (const { key, file } of marksForExcerpt(found)) {
-        const mark = copy.marks.get(key)
-        if (!mark || mark.page === null || copy.files.get(file)?.kind !== 'pdf') continue
-        const { page, text, runsOn, ends } = mark
-        asked.set(file, [
-          ...(asked.get(file) ?? []),
-          { key, page, text, runsOn, start: ends?.[0] ?? null },
-        ])
-      }
-      const passages: Passage[] = []
-      for (const [file, marks] of asked) {
-        const path = await deps.api.locate(file)
-        const read = path === null ? null : await deps.pdf.around(path, marks)
-        // A file that is not on this computer, or that cannot be read: its marks stand alone.
-        if (read) passages.push(...read)
-        else deps.log(`the PDF ${file} could not be read for an excerpt`)
-      }
-      return makeExcerpt(found, passages, language)
+    async excerpt(entries, work, language, save) {
+      const known = libraryFor(entries).library.works.find((one) => one.key === work)
+      if (!known || inOrder(known).length === 0) return { text: excerptSource(work, []), left: 0 }
+      const found = await workNow(entries, work)
+      const marks = inOrder(found)
+      const around = await textAround(marks)
+      return makeExcerpt(found, around, await picturesFor(marks, save), language)
     },
+    async passages(entries, work, keys, language, save) {
+      const found = await workNow(entries, work)
+      const marks = inOrder(found).filter((mark) => keys.includes(mark.key))
+      const around = await textAround(marks)
+      return blocksOf(found, marks, around, await picturesFor(marks, save), language)
+    },
+    page: (keys, step) => (state === 'off' ? Promise.resolve(null) : pictures.page(keys, step)),
     async setPage(file, page, key) {
       const said = (corrections.get(file) ?? []).filter(
         (one) => page !== null && one.page !== page.count - 1,
