@@ -23,6 +23,7 @@ import { flushSettings } from '../../lib/settings'
 import type { DropSlot } from '../../lib/dropSlot'
 import { confirmDialog, notify, promptDialog } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
+import { excerptDesk } from '../editor/excerptDesk.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import type { OpenOptions } from '../editor/editorSession.svelte'
 import { split } from '../editor/split.svelte'
@@ -519,8 +520,8 @@ class ProjectStore {
   }
 
   /**
-   * Makes the excerpt of a work from its marks in Zotero, or opens the one it has. Zotero has to
-   * be open for a new one, and reading the PDFs takes a moment.
+   * Makes the excerpt of a work, or opens the one it has. Where the work has marks in Zotero they
+   * are its passages: Zotero has to be open then, and reading the PDFs takes a moment.
    */
   async openExcerpt(work: string): Promise<void> {
     const there = this.excerptOf(work)
@@ -533,6 +534,8 @@ class ProjectStore {
     this.apply(made.snapshot)
     if (made.pictures > 0)
       notify('info', i18n.t('excerpt.withoutPictures', { count: made.pictures }), 8000)
+    // Of a work without marks there is nothing in it yet: it opens with the fields for a passage.
+    if (made.empty) excerptDesk.firstByHand = made.path
     await this.openSheet(made.path)
   }
 

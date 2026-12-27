@@ -3,7 +3,6 @@
   import type { BibEntry } from '@core/bib/bibtex'
   import type { Use } from '@core/bib/literature'
   import { asIndex, citedPlaces } from '@core/bib/places'
-  import { marksForExcerpt } from '@core/excerpts/make'
   import { referenceParts, referenceText } from '@core/bib/reference'
   import type { LibraryMark, MarkedWork } from '@core/zotero/library'
   import { i18n } from '../../i18n/i18n.svelte'
@@ -144,8 +143,6 @@
   }
 
   const excerpt = $derived(project.excerptOf(entry.key))
-  /** What an excerpt is made of: marks with words, which Zotero has. */
-  const canExcerpt = $derived(marked !== null && marksForExcerpt(marked).length > 0)
   let making = $state(false)
   async function openExcerpt(): Promise<void> {
     making = true
@@ -254,7 +251,7 @@
         {/if}
         {#if making}
           <span role="status">{i18n.t('excerpt.making')}</span>
-        {:else if excerpt || canExcerpt}
+        {:else}
           <Link onclick={() => void openExcerpt()}
             >{i18n.t(excerpt ? 'excerpt.open' : 'excerpt.make')}</Link
           >

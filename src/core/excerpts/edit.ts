@@ -326,13 +326,15 @@ export function placeAmong(
 
 /**
  * Puts new passages into an excerpt, each at its place, and takes their marks off the list of
- * those that stand in none. What the writer noted under a passage stays with it.
+ * those that stand in none. `notes` are marks without a passage, whose words are among the new
+ * ones as the writer's own. What the writer noted under a passage stays with it.
  */
 export function takeIn(
   doc: string,
   excerpt: Excerpt,
   blocks: readonly NewBlock[],
   order: readonly string[] = [],
+  notes: readonly string[] = [],
 ): TextChange[] {
   const { head, passages, work, without } = excerpt
   const behind = new Map<number, string[]>()
@@ -342,8 +344,8 @@ export function takeIn(
   }
   const changes: TextChange[] = []
   const taken = new Set(blocks.flatMap((block) => block.keys))
-  const left = without.filter((key) => !taken.has(key))
-  if (head && work !== null && left.length < without.length)
+  const left = [...new Set([...without.filter((key) => !taken.has(key)), ...notes])]
+  if (head && work !== null && left.join() !== without.join())
     changes.push({ ...head, insert: headSource(work, left) })
   for (const [at, sources] of [...behind].sort(([a], [b]) => a - b)) {
     const next = passages[at + 1]

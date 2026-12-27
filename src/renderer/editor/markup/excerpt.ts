@@ -1,9 +1,18 @@
 import { Decoration } from '@codemirror/view'
-import { shownRuns } from '@core/excerpts/read'
+import { marksOf, shownRuns } from '@core/excerpts/read'
 import type { ExcerptContext, ExcerptPassage } from '@core/excerpts/read'
 import type { TextMatch } from '@core/search/search'
+import type { LibraryMark } from '@core/zotero/library'
 import type { AtomicUnit } from '../atomicKeys'
-import { chosenBlock, excerptConfig, excerptField, layoutOf } from '../excerptState'
+import {
+  chosenBlock,
+  excerptConfig,
+  excerptField,
+  formField,
+  formPassage,
+  layoutOf,
+} from '../excerptState'
+import { newMarks, passageTools } from '../excerptTools'
 import { ExcerptHead, PassageWidget, wordsOf } from '../excerptWidget'
 import { searchField } from '../search'
 import { sourceText } from '../source'
@@ -38,6 +47,9 @@ export class ExcerptMarkup {
     const matches = search?.matches ?? []
     const current = search?.matches[search.current]
     const readOnly = state.readOnly
+    const open = state.field(formField, false)
+    const atForm = formPassage(state, open)
+    const news = newMarks(state)
     for (const block of blocks) {
       const unit: AtomicUnit = { from: block.from, to: block.to, block: true }
       const passage = excerpt.passages[block.passage]
@@ -45,13 +57,26 @@ export class ExcerptMarkup {
       if (passage) {
         const inside = matches.filter((m) => m.from < passage.to && m.to > passage.from)
         const context = shownFor(passage, config.context, current)
-        widget = new PassageWidget({
-          words: wordsOf(doc, shownRuns(passage, context), inside, current),
-          place: passage.place,
-          label: config.labels.passage(passage.place),
-          chosen: chosen === block || b.selected(block.from, block.to),
-          readOnly,
-        })
+        const isChosen = chosen === block || b.selected(block.from, block.to)
+        const form = atForm === passage ? open!.form : null
+        const keys = marksOf(passage)
+        widget = new PassageWidget(
+          {
+            words: wordsOf(doc, shownRuns(passage, context), inside, current),
+            place: passage.place,
+            label: config.labels.passage(passage.place),
+            chosen: isChosen || form !== null,
+            readOnly,
+            corrected: passage.corrected,
+            hasPage: config.tools?.work?.marks.some((mark) => keys.includes(mark.key)) ?? false,
+            tools:
+              chosen === block && (form === null || form.kind === 'page')
+                ? passageTools(state, passage)
+                : [],
+          },
+          config,
+          form,
+        )
       } else {
         unit.silent = true
         const { title, reference } = config.head(excerpt.work)
@@ -60,6 +85,9 @@ export class ExcerptMarkup {
           reference,
           context: excerpt.passages.length > 0 ? config.context : null,
           config,
+          news:
+            news.length > 0 ? { keys: news.map((mark) => mark.key), pages: pagesOf(news) } : null,
+          form: open?.at === null ? open.form : null,
         })
       }
       b.ranges.push(
@@ -81,6 +109,13 @@ export class ExcerptMarkup {
       )
     }
   }
+}
+
+/** The first pages of some marks, as a list to be read. */
+function pagesOf(marks: readonly LibraryMark[]): string {
+  const pages = marks.flatMap(({ page }) => (page.state === 'unknown' ? [] : [page.page]))
+  const all = [...new Set(pages)]
+  return all.slice(0, 4).join(', ') + (all.length > 4 ? ', …' : '')
 }
 
 /** A match the search points at is shown, also in the words that are left out. */

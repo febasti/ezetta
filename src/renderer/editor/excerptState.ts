@@ -5,15 +5,17 @@ import {
   EditorState,
   Facet,
   Prec,
+  StateEffect,
   StateField,
 } from '@codemirror/state'
 import type { Extension, TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import type { Piece } from '@core/bib/reference'
 import { guard } from '@core/excerpts/lock'
-import { plainPassage, readExcerpt } from '@core/excerpts/read'
-import type { Excerpt, ExcerptContext } from '@core/excerpts/read'
+import { marksOf, plainPassage, readExcerpt } from '@core/excerpts/read'
+import type { Excerpt, ExcerptContext, ExcerptPassage } from '@core/excerpts/read'
 import type { TextChange } from '@core/typst/edit'
+import type { LibraryMark, MarkedWork } from '@core/zotero/library'
 import { besideBlock, excerptLayout } from './excerptLayout'
 import type { Block, ExcerptLayout } from './excerptLayout'
 import { showSourceFacet } from './markup/facets'
@@ -37,6 +39,77 @@ export interface ExcerptConfig {
     note: string
     intro: string
   }
+  /** Where a picture of the project is loaded from. */
+  assetUrl: (path: string) => string | null
+  /** What can be done with the passages; not where an excerpt is only shown. */
+  tools?: ExcerptTools
+}
+
+/** A page of a PDF as it is printed. */
+export interface ShownPage {
+  url: string
+  width: number
+  height: number
+  /** Which page of the PDF it is, counted from 0, and how many there are. */
+  index: number
+  total: number
+  /** Where the marks are on it, as shares of its height from the top. */
+  marked: { from: number; to: number } | null
+}
+
+/** What the passages' tools need from outside the text, and what they are called. */
+export interface ExcerptTools {
+  language: string
+  /** The work with its marks in Zotero, while they are known. */
+  work: MarkedWork | null
+  page: (keys: readonly string[], step: number) => Promise<ShownPage | null>
+  show: (mark: LibraryMark) => void
+  /** Puts marks into the excerpt, each at its place. */
+  take: (view: EditorView, keys: readonly string[]) => Promise<void>
+  /** Says which number is printed on the page of a mark, and gives the work as it is then. */
+  setPrinted: (mark: LibraryMark, printed: number) => Promise<MarkedWork | null>
+  labels: ExcerptToolLabels
+}
+
+export interface ExcerptToolLabels {
+  tools: string
+  moreBefore: string
+  lessBefore: string
+  moreAfter: string
+  lessAfter: string
+  correct: string
+  typeOff: string
+  takeOut: string
+  corrected: string
+  picture: string
+  done: string
+  take: string
+  cancel: string
+  wording: string
+  wordingHint: string
+  pictureHint: string
+  byHand: string
+  byHandTitle: string
+  page: string
+  openPage: string
+  noNumber: string
+  setPage: string
+  /** `count`: which page of the PDF, from 1. */
+  askPage: (count: number) => string
+  printed: string
+  takePage: string
+  forAll: string
+  pdfPage: (count: number) => string
+  pageBefore: string
+  pageAfter: string
+  wholePage: string
+  onlyPlace: string
+  closePage: string
+  pageLoading: string
+  noPage: string
+  show: string
+  news: (count: number, pages: string) => string
+  leaveOut: string
 }
 
 export const excerptConfig = Facet.define<ExcerptConfig, ExcerptConfig | null>({
@@ -54,6 +127,57 @@ export const excerptField = StateField.define<Excerpt | null>({
 
 /** A change that may touch the passages: the text read again from disk, or a passage's own tool. */
 export const unlocked = Annotation.define<boolean>()
+
+/**
+ * What is open at a passage, or for a new one: its wording to be put right, a page, a question. It
+ * keeps its own element, so that it stays as it is when the passage around it is drawn anew.
+ */
+export interface ExcerptForm {
+  kind: 'wording' | 'typed' | 'page' | 'place' | 'hand'
+  dom: HTMLElement
+  /** What was typed as a change of the sheet: nothing when all is as it was, null when it cannot be. */
+  changes: (state: EditorState) => TextChange[] | null
+  focus: () => void
+  destroy: () => void
+}
+export interface OpenForm {
+  form: ExcerptForm
+  /** Where its passage begins, and which marks it has; null for a passage that is typed in. */
+  at: number | null
+  keys: string
+}
+
+export const setForm = StateEffect.define<OpenForm | null>()
+
+export const formField = StateField.define<OpenForm | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setForm)) return effect.value
+    if (!value || value.at === null || !tr.docChanged) return value
+    return { ...value, at: tr.changes.mapPos(value.at, 1) }
+  },
+})
+
+const keysOf = (passage: ExcerptPassage): string => marksOf(passage).join(' ')
+export const atPassage = (form: ExcerptForm, passage: ExcerptPassage): OpenForm => ({
+  form,
+  at: passage.from,
+  keys: keysOf(passage),
+})
+
+/** The passage a form is open at, also when the whole text was read anew meanwhile. */
+export function formPassage(
+  state: EditorState,
+  open = state.field(formField, false),
+): ExcerptPassage | null {
+  const passages = state.field(excerptField, false)?.passages ?? []
+  if (!open || open.at === null) return null
+  return (
+    passages.find((one) => one.from === open.at) ??
+    (open.keys === '' ? undefined : passages.find((one) => keysOf(one) === open.keys)) ??
+    null
+  )
+}
 
 /** Whether this is the text of an excerpt: it is no part of the document, so it refers to nothing in it. */
 export const isExcerptText = (state: EditorState): boolean => state.facet(excerptConfig) !== null
@@ -221,6 +345,7 @@ export const excerptEditing: Extension = [
 /** What makes a view an excerpt's; `config` in a compartment where it changes. */
 export const excerptView: Extension = [
   excerptField,
+  formField,
   EditorView.editorAttributes.compute(['selection', excerptField, showSourceFacet], (state) => {
     const drawn = state.facet(showSourceFacet) ? '' : 'cm-excerpt'
     return { class: drawn && chosenBlock(state) ? 'cm-excerpt cm-at-passage' : drawn }

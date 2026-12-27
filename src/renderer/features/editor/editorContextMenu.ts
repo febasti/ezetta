@@ -2,7 +2,8 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { markAt, markChoices, setMark } from '@core/typst/quoteTyping'
 import type { MarkAt, MarkChoice } from '@core/typst/quoteTyping'
-import { chosenBlock, isExcerptText } from '../../editor/excerptState'
+import { chosenBlock, excerptField, isExcerptText } from '../../editor/excerptState'
+import { passageTools, runPassageTool } from '../../editor/excerptTools'
 import { quoteConfig } from '../../editor/quoteState'
 import { sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -202,16 +203,17 @@ export function openEditorContextMenu(view: EditorView, event: MouseEvent): void
 
 /** What can be done with a passage of an excerpt. Its words are the source's, so there is no cutting. */
 function passageItems(view: EditorView): MenuItem[] {
+  const block = chosenBlock(view.state)
+  const passage = block && view.state.field(excerptField)?.passages[block.passage]
+  if (!passage) return []
   return [
     clipboard(view, 'copy', i18n.t('edit.copy'), false, () => document.execCommand('copy')),
     { separator: true },
-    {
-      label: i18n.t('excerpt.takeOut'),
-      onselect: () => {
-        view.dispatch({ changes: view.state.selection.main, userEvent: 'delete' })
-        view.focus()
-      },
-    },
+    ...passageTools(view.state, passage).map(({ id, label, disabled }): MenuItem => ({
+      label,
+      disabled,
+      onselect: () => runPassageTool(view, id),
+    })),
   ]
 }
 

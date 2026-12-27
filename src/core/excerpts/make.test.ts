@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseTypst } from '../typst/parser'
 import type { Passage } from '../zotero/around'
 import type { LibraryMark, MarkedWork } from '../zotero/library'
-import { makeExcerpt, missingMarks } from './make'
+import { fillPlaces, makeExcerpt, missingMarks } from './make'
 import { knownMarks, marksOf, readExcerpt } from './read'
 
 const mark = (key: string, more: Partial<LibraryMark> = {}): LibraryMark => ({
@@ -90,6 +90,20 @@ describe('an excerpt made of a work', () => {
     // Its words are the writer's own now, so the first lines keep that it was taken in.
     expect(text).toBe('/*#excerpt a2001*/\n/*#without AAAAAAAA*/\n\nPrüfen \\#1 (S. 12)\n')
     expect(missingMarks(note, knownMarks(read(text)))).toEqual([])
+  })
+
+  it('gets its missing pages once they are known, and keeps those it has', () => {
+    const unknown = { page: { state: 'unknown', count: 4 } } as const
+    const marks = [mark('AAAAAAAA', unknown), mark('BBBBBBBB'), mark('CCCCCCCC', unknown)]
+    const { text } = makeExcerpt(work(marks), [], new Map(), 'de')
+    const now = work([
+      mark('AAAAAAAA', { page: { state: 'printed', page: '4' } }),
+      mark('BBBBBBBB', { page: { state: 'printed', page: '99' } }),
+      mark('CCCCCCCC', unknown),
+    ])
+    const changes = fillPlaces(read(text), now, 'de')
+    expect(changes).toHaveLength(1)
+    expect(changes[0]!.insert).toBe('@a2001[S. 4]')
   })
 
   it('knows which marks it has not got', () => {

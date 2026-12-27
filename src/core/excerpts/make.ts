@@ -2,7 +2,11 @@ import { kindWord } from '../cite/locator'
 import type { Passage } from '../zotero/around'
 import { withoutDigits } from '../zotero/insert'
 import type { LibraryMark, MarkedWork } from '../zotero/library'
+import type { TextChange } from '../typst/edit'
+import { withPlace } from './edit'
 import type { NewBlock } from './edit'
+import { marksOf } from './read'
+import type { Excerpt } from './read'
 import {
   colorName,
   excerptSource,
@@ -13,7 +17,7 @@ import {
 } from './write'
 
 /** What the page of a passage is: that of its first mark to that of its last, if both are sure. */
-function placeOf(marks: readonly LibraryMark[], language: string): string | null {
+export function placeOf(marks: readonly LibraryMark[], language: string): string | null {
   const [first, last] = [marks[0]?.page, marks.at(-1)?.page]
   if (!first || !last || first.state === 'unknown' || last.state === 'unknown') return null
   const to = last.to ?? last.page
@@ -122,4 +126,18 @@ export function makeExcerpt(
   const { blocks, notes, left } = blocksOf(work, inOrder(work), passages, pictures, language)
   const sources = blocks.map((block) => block.source)
   return { text: excerptSource(work.key, sources, notes), left }
+}
+
+/** Names the page of every passage that has none, where the marks it is made of have one by now. */
+export function fillPlaces(
+  { passages }: Pick<Excerpt, 'passages'>,
+  work: MarkedWork,
+  language: string,
+): TextChange[] {
+  const byKey = new Map(work.marks.map((mark) => [mark.key, mark]))
+  return passages.flatMap((passage) => {
+    if (passage.place !== null) return []
+    const own = marksOf(passage).flatMap((key) => byKey.get(key) ?? [])
+    return withPlace(passage, placeOf(own, language))
+  })
 }

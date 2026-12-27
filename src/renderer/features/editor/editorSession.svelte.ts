@@ -8,6 +8,7 @@ import type { EditorView } from '@codemirror/view'
 import type { InlineKind, ParagraphStyle } from '@core/typst/edit'
 import { EditorView as CMEditorView } from '@codemirror/view'
 import { historyField } from '@codemirror/commands'
+import { leaveForm } from '../../editor/excerptTools'
 import { activeNote, footnoteField, noteEditorOf, openNote } from '../../editor/footnoteState'
 import type { NotesLayout } from '../../editor/footnoteState'
 import { noteCount, ownText, readExcerpt } from '@core/excerpts/read'
@@ -512,6 +513,8 @@ class EditorStore {
    * while a conflict is open, which this settles for the writer's text (see `write`).
    */
   async flushLeaving(): Promise<void> {
+    // What is being typed into a passage of an excerpt is not in the text yet.
+    if (this.handle) leaveForm(this.handle.view)
     await this.saver.flush()
   }
 

@@ -543,12 +543,12 @@ export const ipc = {
     ),
     /**
      * Makes the excerpt of a work of the literature, from its marks in Zotero if it has any, or
-     * names the one it has. `pictures` counts the pictures that could not be taken.
+     * names the one it has. `empty`: it has nothing in it yet. `pictures` counts the pictures that could not be taken.
      */
     createExcerpt: defineInvoke(
       'project:create-excerpt',
       z.object({ work: z.string().min(1).max(300) }).strict(),
-      withPathAndSnapshot.extend({ made: z.boolean(), pictures: z.number() }),
+      withPathAndSnapshot.extend({ made: z.boolean(), empty: z.boolean(), pictures: z.number() }),
     ),
     /** Changes the title page fields; what is not given stays. */
     setTitelei: defineInvoke(

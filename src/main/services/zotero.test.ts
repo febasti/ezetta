@@ -128,7 +128,7 @@ describe('an excerpt', () => {
   })
 
   it('is not made of marks while Zotero is closed, and is empty for a work without any', async () => {
-    const empty = { text: '/*#excerpt fehlt*/\n', left: 0 }
+    const empty = { text: '/*#excerpt fehlt*/\n', left: 0, empty: true }
     expect(await service.excerpt(entries, 'fehlt', 'de', save)).toEqual(empty)
     await service.switch(true)
     await service.look()

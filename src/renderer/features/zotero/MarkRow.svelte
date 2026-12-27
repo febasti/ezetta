@@ -7,6 +7,7 @@
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
+  import { excerptDesk } from '../editor/excerptDesk.svelte'
   import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
   import { goTo } from '../literature/uses'
@@ -46,6 +47,14 @@
   )
   const canWrite = $derived(editor.path !== null && project.mode === 'editor')
   const question = $derived(open && finds.question?.mark.key === mark.key ? finds.question : null)
+
+  /** The open sheet is the excerpt of this work, and has not got this mark. */
+  const forExcerpt = $derived(
+    open && canWrite && excerptDesk.canTake(finds.markOf(mark.key)?.work ?? '', mark),
+  )
+  async function takeIn(): Promise<void> {
+    if (editor.view) await excerptDesk.take(editor.view, [mark.key])
+  }
 
   type Piece = { text: string; bold: boolean; digit: boolean }
   /** A text in pieces: bold where words are shared, marked where a number sticks to a word. */
@@ -215,6 +224,9 @@
               >{i18n.t(`finds.insert.${kind}`)}</Link
             >
           {/each}
+        {/if}
+        {#if forExcerpt}
+          <Link onclick={() => void takeIn()}>{i18n.t('excerpt.takeMark')}</Link>
         {/if}
         <Link onclick={() => void finds.show(mark)}>{i18n.t('finds.show')}</Link>
       </div>

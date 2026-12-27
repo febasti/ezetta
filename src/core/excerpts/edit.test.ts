@@ -228,6 +228,18 @@ describe('new passages', () => {
     )
   })
 
+  it('may be notes of the writer, whose marks are named as taken', () => {
+    const note = { source: 'Prüfen. (S. 15)', keys: ['XXXXXXXX'], place: 'S. 15' }
+    const doc = apply(DOC, takeIn(DOC, read(DOC), [note], [], note.keys))
+    expect(doc).toBe(
+      excerptSource(
+        'a2001',
+        [A.source, 'Zu A.', note.source, C.source, 'Zu C.'],
+        ['BBBBBBBB', 'XXXXXXXX'],
+      ),
+    )
+  })
+
   it('go by their pages when they are no marks', () => {
     const at = (place: string | null): number => placeAmong(read(DOC), { keys: [], place })
     expect(['S. 9', 'S. ix', 'S. 10', 'S. 15', 'S. 20', 'S. 99', null].map(at)).toEqual([

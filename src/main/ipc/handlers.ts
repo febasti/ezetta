@@ -290,15 +290,21 @@ export function createHandlers({
         const session = host.session()
         const there = session.excerptOf(work)
         if (there !== null)
-          return { path: there, snapshot: snapshotOrThrow(), made: false, pictures: 0 }
+          return {
+            path: there,
+            snapshot: snapshotOrThrow(),
+            made: false,
+            empty: false,
+            pictures: 0,
+          }
         const { entries } = session.library()
         const { language } = snapshotOrThrow()
         const save = savePicture(session, work)
-        const { text, left } = await zotero.excerpt(entries, work, language, save)
+        const { text, left, empty } = await zotero.excerpt(entries, work, language, save)
         // Another project may have been opened meanwhile.
         if (host.session() !== session) throw new IpcFailure('no_project', 'The project was closed')
         const { path } = unwrap(await session.createExcerpt(work, text))
-        return { path, snapshot: snapshotOrThrow(), made: true, pictures: left }
+        return { path, snapshot: snapshotOrThrow(), made: true, empty, pictures: left }
       },
       setTitelei: async (patch) => {
         unwrap(await host.session().setTitelei(patch))

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { fakeMark } from '../../src/core/testing/fakeZotero'
-import { createSandbox, fileText, launchAt, MOD, uncaughtErrors } from './helpers'
+import { createSandbox, fileText, launchAt, MOD, TYPST, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 
@@ -209,11 +209,14 @@ test('an excerpt is made from the marks of a work in Zotero', async () => {
     await pane.locator('.work .head', { hasText: 'Simmel' }).click()
     await expect(pane.locator('[data-mark="MARK0001"]')).toBeVisible()
     await pane.getByRole('button', { name: 'Exzerpt anlegen' }).click()
-    await expect(passages(page)).toHaveCount(1)
-    await expect(passages(page).locator('.cm-passage-mark')).toHaveText('Text der Seite.')
-    await expect(passages(page).locator('.cm-passage-page')).toHaveText('188')
+    // The picture is cut out of the page with Typst; without it, it is said that it is missing.
+    await expect(passages(page)).toHaveCount(TYPST ? 2 : 1)
+    const first = passages(page).first()
+    await expect(first.locator('.cm-passage-mark')).toHaveText('Text der Seite.')
+    await expect(first.locator('.cm-passage-page')).toHaveText('188')
     await expect(page.locator('.cm-content')).toContainText('Meine Notiz')
-    await expect(page.getByText('Eine Bildmarkierung ist nicht dabei')).toBeVisible()
+    if (TYPST) await expect(passages(page).last().locator('img')).toBeVisible()
+    else await expect(page.getByText('Eine Bildmarkierung ließ sich nicht holen')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Exzerpt öffnen' })).toBeVisible()
   } finally {
     await app.close()

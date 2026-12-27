@@ -64,7 +64,7 @@ export interface ZoteroService {
     work: string,
     language: string,
     save: SavePicture,
-  ): Promise<{ text: string; left: number }>
+  ): Promise<{ text: string; left: number; empty: boolean }>
   /** The passages of some marks of a work, to be put into its excerpt. Zotero has to be open. */
   passages(
     entries: readonly BibEntry[],
@@ -397,11 +397,15 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     picture: (key, use) => (state === 'off' ? Promise.resolve(null) : pictures.get(key, use)),
     async excerpt(entries, work, language, save) {
       const known = libraryFor(entries).library.works.find((one) => one.key === work)
-      if (!known || inOrder(known).length === 0) return { text: excerptSource(work, []), left: 0 }
+      if (!known || inOrder(known).length === 0)
+        return { text: excerptSource(work, []), left: 0, empty: true }
       const found = await workNow(entries, work)
       const marks = inOrder(found)
       const around = await textAround(marks)
-      return makeExcerpt(found, around, await picturesFor(marks, save), language)
+      return {
+        ...makeExcerpt(found, around, await picturesFor(marks, save), language),
+        empty: false,
+      }
     },
     async passages(entries, work, keys, language, save) {
       const found = await workNow(entries, work)

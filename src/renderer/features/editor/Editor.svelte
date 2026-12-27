@@ -39,7 +39,9 @@
   import { footnoteConfig, footnoteField } from '../../editor/footnoteState'
   import { excerptEditing, excerptConfig, excerptView, unlocked } from '../../editor/excerptState'
   import { excerptTheme } from '../../editor/excerptWidget'
-  import { excerptSettings } from './excerptSettings'
+  import { excerptDesk } from './excerptDesk.svelte'
+  import { excerptSettings, excerptTools } from './excerptSettings'
+  import { excerptToolKeys } from '../../editor/excerptTools'
   import { marginNotes } from '../../editor/marginNotes'
   import { commentConfig } from '../../editor/commentState'
   import { markupExtension } from '../../editor/markup'
@@ -144,6 +146,7 @@
   const excerpts = new Compartment()
   /** An excerpt: its passages are locked, and with Quelltext on nothing of it is typed into. */
   const isExcerptSheet = isExcerpt(editor.path ?? '')
+  if (isExcerptSheet) excerptDesk.follow()
   const labels = new Compartment()
 
   /**
@@ -295,7 +298,11 @@
   function excerptExtension(): Extension {
     if (!isExcerptSheet) return []
     return [
-      excerptConfig.of({ ...excerptSettings(), setContext: setExcerptContext }),
+      excerptConfig.of({
+        ...excerptSettings(),
+        setContext: setExcerptContext,
+        tools: excerptTools(),
+      }),
       EditorState.readOnly.of(ui.showSource),
     ]
   }
@@ -525,7 +532,14 @@
 
   reconfigureWhen(
     excerpts,
-    () => [ui.excerptContext, ui.showSource, bibliography.version, project.snapshot?.language],
+    () => [
+      ui.excerptContext,
+      ui.showSource,
+      bibliography.version,
+      project.snapshot?.language,
+      excerptDesk.work,
+      i18n.locale,
+    ],
     excerptExtension,
   )
 
@@ -612,7 +626,9 @@
       cites.of(citeSettings()),
       citeEditor,
       editorCompletion,
-      isExcerptSheet ? [excerptView, excerptEditing, excerptTheme] : [],
+      isExcerptSheet
+        ? [excerptView, excerptEditing, excerptToolKeys, excerptTheme, excerptDesk.listener]
+        : [],
       excerpts.of(excerptExtension()),
       refField,
       refs.of(refSettings()),
@@ -787,6 +803,7 @@
     syncCitations(created, 0)
     // A sheet that was just created is being named; the name field keeps the focus.
     if (project.renaming === null) created.focus()
+    if (isExcerptSheet && editor.path) excerptDesk.attach(created, editor.path)
     const scroll = editor.initialScroll
     if (scroll === undefined && cursor === undefined && kept) {
       // Back in a sheet that was left: it shows what it showed then.
@@ -809,6 +826,7 @@
       editor.setCitations(null)
       ui.column = null
       editor.detach(handle)
+      if (isExcerptSheet) excerptDesk.detach()
       view = undefined
       created.destroy()
     }
