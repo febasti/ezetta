@@ -101,13 +101,16 @@ impl Language {
         suggestions.iter().map(|suggestion| self.read_match(suggestion, &text)).collect()
     }
 
+    /// More suggestions than anyone reads: an English word of a few letters has some thousands of neighbours
+    const SUGGESTIONS: usize = 20;
+
     fn read_match(&self, suggestion: &Suggestion, text: &Annotated) -> Match {
         // the source is `<category>/<rule>/<number>`, or the ID of a rule which is implemented in code
         let id = suggestion.source().split('/').nth(1).unwrap_or(suggestion.source());
         let info = self.rules.info(id).cloned().unwrap_or_default();
         let span = suggestion.span().char();
         let (offset, length) = text.source_range(span.start, span.end);
-        let replacements = suggestion.replacements().iter();
+        let replacements = suggestion.replacements().iter().take(Self::SUGGESTIONS);
         Match {
             offset,
             length,
@@ -301,6 +304,13 @@ mod tests {
         assert_eq!(found.rule.issue_type, "misspelling");
         assert_eq!(found.rule.category.id, "TYPOS");
         assert_eq!(found.rule.category.name, "Mögliche Tippfehler");
+    }
+
+    #[test]
+    fn gives_no_more_suggestions_than_can_be_read() {
+        let Some(mut checker) = checker() else { return };
+        let matches = check(&mut checker, &request("en-GB", &["He said aude."]));
+        assert_eq!(matches[0][0].replacements.len(), Language::SUGGESTIONS);
     }
 
     #[test]

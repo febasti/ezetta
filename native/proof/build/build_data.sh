@@ -1,35 +1,54 @@
 #!/bin/bash
 # Makes the data of the checker: `<language>.tokenizer.bin` and `<language>.rules.bin` for German and English.
 #
-#   build_data.sh <folder of LanguageTool 6.6> <folder for the result>
+#   build_data.sh <folder for the result>
 #
-# This is done once for a version of LanguageTool, on the computer of a developer. Everything comes from the package that
-# `npm run fetch:dev-data` unpacks to `.dev/languagetool/LanguageTool-6.6` and checks, and from one file of the same
-# version's source (`GermanSpellerRule.java`, for corrections which are only in the code), checked here. Nothing is read
-# from LanguageTool's master branch. Needed: Java 17 or newer (JAVA_HOME, or on the PATH), Rust, and Python 3.12 or newer
-# with `requirements.txt`. It takes about three minutes.
+# This is done once for a version of LanguageTool, on the computer of a developer; the app and whoever builds it need none
+# of what it uses. Everything comes from LanguageTool's package, from one file of the same version's source
+# (`GermanSpellerRule.java`, for corrections which are only in the code), and from the packages in `requirements.txt`.
+# Both downloads are checked here, and nothing is read from LanguageTool's master branch. LANGUAGETOOL can name the
+# folder of an unpacked package, else it is fetched to `.dev/languagetool` (250 MB). Needed: Java 17 or newer (JAVA_HOME,
+# or on the PATH), Rust, and Python 3.12 or newer with `requirements.txt` (PYTHON names it). It takes about three minutes.
+#
+# At the end the data are packed with their licenses into `<folder>/ezetta-proof-data-<version>.tar.gz`. To use new data,
+# raise DATA_VERSION here and in `scripts/fetch-dev-data.sh`, put the archive's checksum there, and attach the archive to
+# a release named `proof-data-<version>`.
 set -euo pipefail
 
 VERSION=6.6
+PACKAGE_SHA256=53600506b399bb5ffe1e4c8dec794fd378212f14aaf38ccef9b6f89314d11631
+# LanguageTool's version and which data made from it
+DATA_VERSION=6.6-1
 SPELLER=languagetool-language-modules/de/src/main/java/org/languagetool/rules/de/GermanSpellerRule.java
 SPELLER_SHA256=dc892e2d6e29f041d323096a5f766589c19c7d78b8e8698f630f55e1100ac279
 LANGUAGES="de en"
 VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU"
 
-if [ $# -ne 2 ]; then
-  sed -n '2,5p' "$0" >&2
+if [ $# -ne 1 ]; then
+  sed -n '2,4p' "$0" >&2
   exit 1
 fi
 build=$(cd "$(dirname "$0")" && pwd)
-languagetool=$(cd "$1" && pwd)
-mkdir -p "$2"
-result=$(cd "$2" && pwd)
+mkdir -p "$1"
+result=$(cd "$1" && pwd)
 if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; fi
 python=${PYTHON:-python3}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+
+languagetool=${LANGUAGETOOL:-$build/../../../.dev/languagetool/LanguageTool-$VERSION}
+if [ ! -f "$languagetool/languagetool.jar" ]; then
+  curl -fsSL -o "$work/package.zip" "https://languagetool.org/download/LanguageTool-$VERSION.zip"
+  if [ "$(sha256 "$work/package.zip")" != "$PACKAGE_SHA256" ]; then
+    echo "LanguageTool $VERSION does not match its checksum." >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "$languagetool")"
+  unzip -q "$work/package.zip" -d "$(dirname "$languagetool")"
+fi
+languagetool=$(cd "$languagetool" && pwd)
 
 classpath="$languagetool/languagetool.jar:$languagetool:$languagetool/libs/*"
 found=$(java -cp "$languagetool/languagetool-commandline.jar:$classpath" org.languagetool.commandline.Main --version | grep -oE 'version [0-9.]+' | cut -d' ' -f2)
@@ -77,4 +96,20 @@ for language in $LANGUAGES; do
 done
 # to look at what the data are made from
 if [ -n "${KEEP_DATA:-}" ]; then mv -n "$work/data" "$KEEP_DATA"; fi
-(cd "$result" && for file in *.bin; do echo "$(sha256 "$file")  $file"; done) | tee "$result/SHA256SUMS.txt"
+
+licenses="$result/licenses"
+mkdir -p "$licenses"
+cp "$build/data-licenses.md" "$licenses/README.md"
+cp "$languagetool/COPYING.txt" "$licenses/LGPL-2.1.txt"
+cp "$languagetool/third-party-licenses/CC-Attr-SA-4.0.txt" "$licenses/CC-BY-SA-4.0.txt"
+cp "$languagetool/third-party-licenses/Apache-License.txt" "$licenses/Apache-2.0.txt"
+resources="$languagetool/org/languagetool/resource"
+cp "$resources/de/hunspell/COPYING_GPLv3.txt" "$licenses/GPL-3.0.txt"
+cp "$resources"/de/hunspell/*_frami_README.txt "$resources"/en/{12dicts-readme.html,agid-readme.txt,pos-readme.txt} "$licenses/"
+"$python" -c 'import importlib.metadata as m; t = m.metadata("wordfreq").get_payload(); print(t[t.index("## License"):].strip())' >"$licenses/wordfreq.txt"
+echo "$DATA_VERSION" >"$result/VERSION"
+rm -f "$result"/ezetta-proof-data-*.tar.gz
+archive="ezetta-proof-data-$DATA_VERSION.tar.gz"
+"$python" "$build/pack_data.py" "$result" "$work/$archive"
+mv "$work/$archive" "$result/"
+(cd "$result" && for file in *.bin "$archive"; do echo "$(sha256 "$file")  $file"; done)
