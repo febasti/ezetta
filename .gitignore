@@ -14,3 +14,6 @@ dist-resources/
 
 # a personal helper, not part of the app
 tools/ulysses2typst/
+
+# built by Rust
+native/proof/target/
