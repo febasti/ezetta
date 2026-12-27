@@ -200,6 +200,29 @@ export const snapshotSchema = z.object({
 })
 export type SnapshotDto = z.infer<typeof snapshotSchema>
 
+/** A project of the welcome page's list. */
+export const recentSchema = z.object({
+  path: z.string(),
+  title: z.string(),
+  /** When it was last open here, its words then, and its goal, as far as they are known. */
+  at: z.number().optional(),
+  words: z.number().optional(),
+  goal: z.number().nullable().optional(),
+  /** Its symbol and the colour of it, as the writer chose them for all of its sheets. */
+  icon: z.string().nullable().optional(),
+  color: z.string().nullable().optional(),
+  /** Where it lies, in the names a file manager shows (`core/project/whereabouts.ts`). */
+  place: z
+    .object({
+      kind: z.enum(['computer', 'cloud', 'drive', 'app']),
+      name: z.string().optional(),
+      known: z.enum(['documents', 'desktop', 'downloads']).optional(),
+      folders: z.array(z.string()),
+    })
+    .strict(),
+})
+export type RecentDto = z.infer<typeof recentSchema>
+
 export const projectChangedSchema = z.object({
   snapshot: snapshotSchema,
   /** Sheets whose content on disk changed behind the app's back. */

@@ -10,6 +10,7 @@ import type { SheetTargets } from '@core/typst/targets'
 import type { FootnoteOffsets, FootnoteSummary } from '@core/typst/footnotes'
 import type {
   GroupNodeDto,
+  RecentDto,
   SheetNodeDto,
   SnapshotDto,
   StatusDto,
@@ -54,9 +55,7 @@ class ProjectStore {
   selection = $state<string[]>([])
   /** The row being renamed inline. */
   renaming = $state<string | null>(null)
-  recent = $state<
-    { path: string; title: string; at?: number; words?: number; goal?: number | null }[]
-  >([])
+  recent = $state<RecentDto[]>([])
   ready = $state(false)
   /**
    * Counts the times a project was opened or closed in this window. What belongs to one project

@@ -7,7 +7,7 @@ Was zum Programm gehört und nicht zum Projekt, stellst du in den Einstellungen 
   caption: [Die Einstellungen, Seite „Text und Ansicht“],
 ) <fig-einstellungen>
 
-Unter „Allgemein“ wählst du die Sprache der Oberfläche und was beim Start geschieht: die Willkommensseite oder das letzte Projekt. Die Willkommensseite zeigt die Zeilen, die du zuletzt geschrieben hast; auch das lässt sich hier ausschalten. Die Sprache des Textes gehört dagegen zum Projekt, denn nach ihr richten sich Prüfung, Silbentrennung und Anführungszeichen.
+Unter „Allgemein“ wählst du die Sprache der Oberfläche und was beim Start geschieht: die Willkommensseite oder das letzte Projekt. Die Willkommensseite zeigt deine Projekte mit ihren Wörtern, ihrem Ordner und dem Tag, an dem du sie zuletzt geöffnet hattest. Die Sprache des Textes gehört dagegen zum Projekt, denn nach ihr richten sich Prüfung, Silbentrennung und Anführungszeichen.
 
 „Text und Ansicht“ bestimmt, wie der Text beim Schreiben aussieht (@fig-einstellungen): das Design (Hell, Dunkel oder wie das System), die Schrift, ihre Größe, den Zeilen- und Absatzabstand und die Breite des Textes. Das Stück Text darüber zeigt jede Wahl sofort. Hier legst du auch fest, wo Fußnoten und Kommentare stehen. Ein *Schreibfokus* hält auf Wunsch die Zeile, in der du schreibst, in der Mitte des Fensters, wie in einer Schreibmaschine. Auch der Text in Anführungszeichen kann eine eigene Farbe haben, sodass Zitate und wörtliche Rede sofort auffallen. Nichts davon ändert das PDF; das macht die Vorlage.
 

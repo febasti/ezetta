@@ -27,6 +27,8 @@
   import IconSelector from '@tabler/icons-svelte/icons/selector'
   import IconChevronDown from '@tabler/icons-svelte/icons/chevron-down'
   import IconChevronLeft from '@tabler/icons-svelte/icons/chevron-left'
+  import IconCloud from '@tabler/icons-svelte/icons/cloud'
+  import IconDeviceUsb from '@tabler/icons-svelte/icons/device-usb'
   import IconChevronRight from '@tabler/icons-svelte/icons/chevron-right'
   import IconCode from '@tabler/icons-svelte/icons/code'
   import IconSourceCode from '@tabler/icons-svelte/icons/source-code'
@@ -149,6 +151,8 @@
     'zoom-in': IconZoomIn,
     'zoom-out': IconZoomOut,
     folder: IconFolder,
+    cloud: IconCloud,
+    drive: IconDeviceUsb,
     file: IconFileText,
     'eye-off': IconEyeOff,
     warning: IconAlertTriangle,

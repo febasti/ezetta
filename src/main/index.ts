@@ -504,6 +504,13 @@ void app.whenReady().then(async () => {
       flushDone: (unsaved) => flushWait?.done(unsaved),
       openExternal: (url) => shell.openExternal(url),
       copyText: (text) => clipboard.writeText(text),
+      computerFolders: () => ({
+        home: app.getPath('home'),
+        documents: app.getPath('documents'),
+        desktop: app.getPath('desktop'),
+        downloads: app.getPath('downloads'),
+        appData: app.getPath('userData'),
+      }),
       reveal: (absPath) => {
         if (!shownInstead('reveal', absPath)) shell.showItemInFolder(absPath)
       },

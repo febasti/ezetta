@@ -1,4 +1,6 @@
 import type { ItemSettings } from '@core/project/manifest'
+import { whereabouts } from '@core/project/whereabouts'
+import type { ComputerFolders } from '@core/project/whereabouts'
 import type { Handlers } from '@shared/ipc'
 import type { AppMenu, MenuSpecItem } from '@shared/menu'
 import type { LookupRequest, LookupResult } from '@core/thesaurus/lookup'
@@ -40,6 +42,8 @@ export interface HandlerDeps {
   openExternal: (url: string) => Promise<void>
   /** Puts a text on the system's clipboard. */
   copyText: (text: string) => Promise<void>
+  /** The folders of this computer by which the place of a project is told. */
+  computerFolders: () => ComputerFolders
   /** Shows a file in the system's file manager. */
   reveal: (absPath: string) => void
   /** Opens a file with the program the system has for it; false when it could not. */
@@ -80,6 +84,7 @@ export function createHandlers({
   flushDone,
   openExternal,
   copyText,
+  computerFolders,
   reveal,
   openFile,
   popupMenu,
@@ -211,8 +216,14 @@ export function createHandlers({
         return {}
       },
       openExample: ({ language, choice }) => host.openExample(language, choice),
-      recent: () => ({ projects: [...settings.recentProjects()] }),
-      leftAt: async ({ path }) => ({ pieces: await host.leftAt(path) }),
+      recent: () => {
+        const folders = computerFolders()
+        return {
+          projects: settings
+            .recentProjects()
+            .map((recent) => ({ ...recent, place: whereabouts(recent.path, folders) })),
+        }
+      },
       place: () => ({ place: host.root === null ? null : settings.projectPlace(host.root) }),
       setPlace: async (place) => {
         if (host.root !== null) await settings.setProjectPlace(host.root, place)

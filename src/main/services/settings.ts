@@ -12,10 +12,16 @@ export interface RecentProject {
   at?: number
   words?: number
   goal?: number | null
+  /** The symbol and its colour the writer gave all of its sheets (null: none). */
+  icon?: string | null
+  color?: string | null
 }
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
+
+const isName = (value: unknown): value is string | null =>
+  value === null || typeof value === 'string'
 
 /** Where and when a project was last backed up. Machine-specific, so it is not in the project file. */
 export interface BackupConfig {
@@ -225,12 +231,14 @@ export class SettingsStore {
             (e): e is RecentProject => typeof e?.path === 'string' && typeof e?.title === 'string',
           )
           .slice(0, MAX_RECENT)
-          // The file can be edited by hand: what is no number is as good as not known.
-          .map(({ at, words, goal, ...rest }) => ({
+          // The file can be edited by hand: what is no number, or no name, is as good as not known.
+          .map(({ at, words, goal, icon, color, ...rest }) => ({
             ...rest,
             ...(isCount(at) ? { at } : {}),
             ...(isCount(words) ? { words } : {}),
             ...(isCount(goal) || goal === null ? { goal } : {}),
+            ...(isName(icon) ? { icon } : {}),
+            ...(isName(color) ? { color } : {}),
           }))
       }
       const backups = (data as { backups?: unknown }).backups

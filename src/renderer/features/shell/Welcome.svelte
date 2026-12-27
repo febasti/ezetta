@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { ShownPiece } from '@core/project/leftAt'
   import { i18n } from '../../i18n/i18n.svelte'
   import { dayAgo, formatNumber } from '../../lib/format'
-  import { ui } from '../../lib/ui.svelte'
+  import { roving } from '../../lib/roving'
+  import FolderIcon, { folderColor } from '../../ui/FolderIcon.svelte'
+  import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import LogoCover from '../../ui/LogoCover.svelte'
   import logoLight from '../../assets/logo-light.png'
@@ -14,53 +15,40 @@
 
   type Recent = (typeof project.recent)[number]
 
-  /** The project left last is the page; the others are listed under it. */
-  const last = $derived(project.recent[0])
-  const others = $derived(project.recent.slice(1))
+  /** The project the keys are at: the one left last, until the writer goes to another. */
+  let current = $state<string | null>(null)
+  const chosen = $derived(
+    project.recent.find((recent) => recent.path === current) ?? project.recent[0],
+  )
 
-  /** A title longer than this is set smaller, so that it takes no more than three lines. */
-  const LONG_TITLE = 34
+  /** So Return opens the project left last. */
+  const focusFirst = (list: HTMLElement): void => list.querySelector('button')?.focus()
+  /** That focus is not the writer's doing: its ring shows once they use the keys, or come back to it. */
+  let untouched = $state(true)
+  const touched = (): void => void (untouched = false)
 
   const words = (recent: Recent): string =>
     recent.words === undefined
       ? ''
       : i18n.t('statusbar.words', { count: formatNumber(recent.words, i18n.locale) })
-  const when = (recent: Recent): string =>
-    recent.at === undefined ? '' : dayAgo(recent.at, Date.now(), i18n.locale)
 
-  /** When the project was last open, and how far it is: "Gestern, 48.210 von 80.000 Wörtern". */
-  const facts = $derived.by(() => {
-    if (!last) return ''
-    const day = when(last)
-    const count =
-      last.words !== undefined && last.goal
-        ? i18n.t('statusbar.wordsOfGoal', {
-            count: formatNumber(last.words, i18n.locale),
-            goal: formatNumber(last.goal, i18n.locale),
-          })
-        : words(last)
-    return [day.charAt(0).toLocaleUpperCase(i18n.locale) + day.slice(1), count]
-      .filter((part) => part !== '')
-      .join(', ')
-  })
+  /** "Heute", "Vor 4 Tagen", "2. November". */
+  const when = (recent: Recent): string => {
+    if (recent.at === undefined) return ''
+    const day = dayAgo(recent.at, Date.now(), i18n.locale)
+    return day.charAt(0).toLocaleUpperCase(i18n.locale) + day.slice(1)
+  }
 
-  /** The last lines written there. Null while they are read: their room is kept free. */
-  let lines = $state<ShownPiece[] | null>([])
-  const path = $derived(last?.path)
-  $effect(() => {
-    const of = path
-    if (of === undefined || !ui.welcomeLines) {
-      lines = []
-      return
-    }
-    lines = null
-    void window.api.project
-      .leftAt({ path: of })
-      .catch(() => null)
-      .then((answer) => {
-        if (of === path) lines = answer?.ok ? answer.value.pieces : []
-      })
-  })
+  /** The way to the project; of a long one the start and the last two folders. */
+  const way = ({ place }: Recent): string[] => {
+    if (place.kind === 'app') return [i18n.t('welcome.place.app')]
+    const all = [
+      ...(place.name ? [place.name] : []),
+      ...(place.known ? [i18n.t(`welcome.place.${place.known}`)] : []),
+      ...place.folders,
+    ]
+    return all.length > 4 ? [all[0]!, '…', ...all.slice(-2)] : all
+  }
 </script>
 
 {#snippet openers()}
@@ -80,10 +68,10 @@
   </Button>
 {/snippet}
 
-<!-- The writer's own work is the title page: the project left last with the lines written last, and
-  the others as a table of contents. Before the first project the page is the app's. -->
+<!-- The writer's projects, the one left last on top. Before the first project the page is the
+  app's cover. -->
 <main class="welcome">
-  {#if last}
+  {#if project.recent.length}
     <div class="side">
       <div class="brand">
         <img class="light" src={logoLight} alt="" width="40" height="40" />
@@ -99,44 +87,49 @@
       </Button>
       <div class="end">{@render toSettings()}</div>
     </div>
-    <nav class="page" aria-label={i18n.t('welcome.recent')}>
-      <h1 class:long={last.title.length > LONG_TITLE} title={last.path}>{last.title}</h1>
-      {#if lines === null || lines.length > 0}
-        <div class="lines">
-          {#if lines}
-            <!-- Written on one line: a break between the pieces would be a space in the text. -->
-            <!-- prettier-ignore -->
-            <p>{#each lines as piece, index (index)}{#if piece.kind === 'text'}<span class:italic={piece.italic} class:bold={piece.bold}>{piece.text}</span>{:else}<span class={piece.kind}>{piece.text}</span>{/if}{/each}<span class="caret" aria-hidden="true"></span></p>
-          {/if}
-        </div>
-      {/if}
-      <div class="go">
-        <Button variant="primary" size="lg" onclick={() => void project.openRecent(last.path)}>
-          {i18n.t('welcome.continue')}
-        </Button>
-        <span class="facts">{facts}</span>
-      </div>
-      {#if others.length}
-        <ul class="others" use:scrollbar>
-          {#each others as recent (recent.path)}
-            <li>
-              <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a line of a table of contents: title, leader, words, day -->
-              <button title={recent.path} onclick={() => void project.openRecent(recent.path)}>
-                <span class="entry">
-                  <span class="name">{recent.title}</span>
-                  <span class="leader" aria-hidden="true"></span>
-                </span>
-                <span class="count">{words(recent)}</span>
-                <span class="day">{when(recent)}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
+    <nav class="projects" aria-label={i18n.t('welcome.recent')}>
+      <ul
+        class:untouched
+        use:scrollbar
+        use:roving={{ items: 'button', direction: 'vertical', chosen: ['[data-current]'] }}
+        use:focusFirst
+      >
+        {#each project.recent as recent (recent.path)}
+          <li>
+            <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a row of two lines: symbol, title, words, place, day -->
+            <button
+              class="project"
+              class:chosen={recent === chosen}
+              data-current={recent === chosen ? '' : undefined}
+              title={`${recent.title}\n${recent.path}`}
+              onfocus={() => (current = recent.path)}
+              onkeydown={touched}
+              onblur={touched}
+              onclick={() => void project.openRecent(recent.path)}
+            >
+              <span class="sign" style:--sign={folderColor(recent.color ?? null)}>
+                <FolderIcon icon={recent.icon ?? 'notebook'} size={20} />
+              </span>
+              <span class="name">{recent.title}</span>
+              <span class="fact">{words(recent)}</span>
+              <span class="place">
+                {#if recent.place.kind === 'cloud' || recent.place.kind === 'drive'}
+                  <Icon name={recent.place.kind} size={14} />
+                {/if}
+                {#each way(recent) as folder, index (index)}
+                  {#if index > 0}<Icon name="chevron-right" size={10} />{/if}
+                  <span class="folder">{folder}</span>
+                {/each}
+              </span>
+              <span class="fact">{when(recent)}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
     </nav>
   {:else}
     <div class="cover"><LogoCover /></div>
-    <div class="page first">
+    <div class="first">
       <h1>{i18n.t('app.title')}</h1>
       <p>{i18n.t('welcome.about')}</p>
       <div class="start">
@@ -196,165 +189,93 @@
   .end {
     margin-top: auto;
   }
-  .page {
+  .projects {
     display: flex;
     flex: 1;
-    flex-direction: column;
     min-width: 0;
-    padding: calc(var(--sp-32) + var(--sp-8)) var(--sp-32) 0;
+    padding-top: var(--titlebar-height);
   }
-  h1 {
-    display: -webkit-box;
-    flex: none;
-    margin: 0;
-    overflow: hidden;
-    font: var(--type-work);
-    overflow-wrap: anywhere;
-    hyphens: auto;
-    text-wrap: balance;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-  }
-  h1.long {
-    font: var(--type-work-long);
-  }
-  /* The lines written last, four at most: those further up fade out, the caret stands at the end. */
-  .lines {
-    display: flex;
-    flex: none;
-    align-items: flex-end;
-    max-height: 104px;
-    margin-top: var(--sp-16);
-    overflow: hidden;
-    font: var(--type-lines);
-  }
-  /* Lines of text that fill the room are cut at the top; fewer are whole, and do not fade. */
-  .lines:has(p) {
-    mask: linear-gradient(to top, black calc(100% - 52px), transparent);
-    mask-size: 100% 104px;
-    mask-position: bottom;
-  }
-  .lines:not(:has(p)) {
-    height: 104px;
-  }
-  .lines p {
+  .projects ul {
+    flex: 1;
     min-width: 0;
     margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .italic {
-    font-style: italic;
-  }
-  .bold {
-    font-weight: 700;
-  }
-  /* As the editor draws a citation and a cross-reference (`ui/cite.css`). */
-  .cite {
-    display: inline-block;
-    max-width: 100%;
-    line-height: 1.2;
-    padding: 1px var(--sp-4) 0;
-    border-radius: var(--r-sm);
-    background: color-mix(
-      in oklch,
-      var(--color-accent) calc(var(--selection-strength) * 0.55),
-      var(--color-window)
-    );
-    color: var(--color-accent);
-  }
-  .ref {
-    color: var(--color-accent);
-  }
-  .caret {
-    display: inline-block;
-    width: 2px;
-    height: 1.2em;
-    margin-left: 1px;
-    background: var(--color-accent);
-    vertical-align: -0.25em;
-  }
-  .go {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--sp-12);
-    margin-top: var(--sp-16);
-  }
-  .facts {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--color-label-secondary);
-    font-variant-numeric: tabular-nums;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* The other projects as a table of contents: the words and the days each in a column. */
-  .others {
-    display: grid;
-    flex: 0 1 auto;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-content: start;
-    min-height: 0;
-    margin: var(--sp-24) 0 0;
-    padding: var(--sp-12) 0;
-    border-top: 1px solid var(--color-separator);
+    padding: 0 var(--sp-12) var(--sp-12);
     overflow-y: auto;
     list-style: none;
   }
-  .others li,
-  .others button {
+  /* A project: its symbol beside two lines, what it is and where it lies, with its length and the
+     day it was last open at the end of each. */
+  .project {
     display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-  }
-  .others button {
-    align-items: baseline;
-    padding: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--sp-12);
+    width: 100%;
+    padding: var(--sp-12);
     border: 0;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
     background: transparent;
-    color: inherit;
+    color: var(--color-label);
     font: var(--type-body);
     text-align: left;
     cursor: default;
   }
-  .others button:hover .name {
-    color: var(--color-accent);
+  .project:hover {
+    background: var(--color-control);
   }
-  .others button:focus-visible {
+  .project.chosen {
+    background: var(--color-selection);
+  }
+  .project:focus-visible {
     outline: none;
     box-shadow: inset 0 0 0 2px var(--color-focus);
   }
-  .entry {
-    display: flex;
-    align-items: baseline;
-    min-width: 0;
+  .untouched .project:focus-visible {
+    box-shadow: none;
   }
-  .name {
+  .sign {
+    display: inline-flex;
+    grid-row: 1 / 3;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-md);
+    background: color-mix(
+      in oklch,
+      var(--sign, var(--color-label-secondary)) 13%,
+      var(--color-window)
+    );
+    color: var(--sign, var(--color-label-secondary));
+  }
+  .name,
+  .folder {
     min-width: 0;
     overflow: hidden;
-    font: var(--type-entry);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Dots on the line of the words, as a table of contents has them. */
-  .leader {
-    flex: 1;
-    min-width: var(--sp-24);
-    height: 2px;
-    margin: 0 var(--sp-8);
-    background: radial-gradient(circle, var(--color-label-tertiary) 0.8px, transparent 1px) right
-      0 / 6px 2px repeat-x;
+  .name {
+    font: var(--type-emphasis);
   }
-  .count {
+  .fact,
+  .place {
+    color: var(--color-label-secondary);
+    font: var(--type-caption);
+  }
+  .fact {
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
-  .day {
-    margin-left: var(--sp-16);
-    color: var(--color-label-secondary);
-    text-align: right;
+  .place {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    min-width: 0;
+  }
+  .place :global(svg) {
+    flex: none;
+    color: var(--color-label-tertiary);
   }
   /* Before the first project: the app's own cover and title. */
   .cover {
@@ -364,10 +285,15 @@
     overflow: hidden;
   }
   .first {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     justify-content: center;
-    padding-top: 0;
+    min-width: 0;
+    padding: 0 var(--sp-32);
   }
   .first h1 {
+    margin: 0;
     font: var(--type-cover);
   }
   .first p {

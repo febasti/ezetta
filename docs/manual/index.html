@@ -737,16 +737,18 @@
             <h3 id="welcome-screen">The welcome screen</h3>
             <p>
               When no project is open, Ezetta shows the welcome screen. Before your first project it
-              is Ezetta's own page. After that it is yours: the project you left last, with the
-              lines you wrote last, how many words it has and when you had it open.
-              <span class="ui">Continue writing</span> opens it where you stopped. Under it are your
-              other projects, with their words and the day; a click opens one. At the left are the
-              other ways in:
+              is Ezetta's own page. After that it lists your projects, the one you left last on top.
+              Each shows its symbol, how many words it has, the folder it lies in and the day you
+              last had it open. A click opens a project where you stopped; <kbd>↑</kbd>,
+              <kbd>↓</kbd> and <kbd>Return</kbd> do the same. The symbol is the one you gave
+              <span class="ui">All sheets</span> in the project, and a small cloud or drive before
+              the folder marks a project in a cloud folder or on another drive. The whole path shows
+              when the pointer rests on a project. At the left are the other ways in:
             </p>
             <figure class="wide">
               <img
                 src="images/welcome.png"
-                alt="The welcome screen with a project and the lines written last in it"
+                alt="The welcome screen with a list of projects, each with its symbol, words, folder and day"
                 loading="lazy"
               />
               <figcaption>The welcome screen</figcaption>
@@ -769,9 +771,7 @@
             </dl>
             <p>
               In the settings (<span class="ui">General</span>) you can choose that Ezetta opens the
-              last project at the start instead of this screen, and whether the screen shows the
-              lines you wrote last. They are read from your project each time and are kept nowhere
-              else.
+              last project at the start instead of this screen.
             </p>
 
             <h3 id="example">The example project</h3>
@@ -3429,9 +3429,8 @@
             <dl>
               <dt>General</dt>
               <dd>
-                The language of the interface (English or German), what happens at the start (the
-                welcome page or the last project), and whether the welcome page shows the lines you
-                wrote last.
+                The language of the interface (English or German), and what happens at the start
+                (the welcome page or the last project).
               </dd>
               <dt>Text and view</dt>
               <dd>
