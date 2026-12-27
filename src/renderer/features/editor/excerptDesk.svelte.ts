@@ -35,7 +35,9 @@ class ExcerptDesk {
     if (excerpt !== startState.field(excerptField)) this.read(excerpt)
   })
   private read(excerpt: ReturnType<typeof this.excerptOf>): void {
-    this.key = excerpt?.work ?? null
+    const key = excerpt?.work ?? null
+    if (key !== this.key) this.work = null
+    this.key = key
     this.taken = new Set(excerpt?.passages.flatMap(marksOf))
     this.without = new Set(excerpt?.without)
   }

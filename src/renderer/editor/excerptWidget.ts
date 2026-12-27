@@ -351,7 +351,8 @@ export class ExcerptHead extends WidgetType {
       take.disabled = true
       void tools.take(view, news.keys).finally(() => (take.disabled = false))
     })
-    line.append(
+    const both = line.appendChild(el('div', 'cm-form-buttons'))
+    both.append(
       take,
       button(labels.leaveOut, () => leaveOut(view, news.keys), 'k-button-plain'),
     )

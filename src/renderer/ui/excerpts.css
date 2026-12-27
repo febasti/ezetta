@@ -55,6 +55,10 @@
   border-radius: var(--r-sm);
   background: var(--color-selection);
 }
+/* The marks stand out from that ground as they do from the page. */
+[data-theme='dark'] .cm-excerpt-field {
+  --flag-strength: 54%;
+}
 .cm-excerpt .cm-excerpt-field .cm-editor {
   height: auto;
   outline: none;
@@ -83,6 +87,10 @@
   align-items: center;
   gap: var(--sp-8);
   padding-top: var(--sp-8);
+}
+.cm-excerpt-news .cm-form-buttons {
+  flex: none;
+  padding-top: 0;
 }
 .cm-place-form {
   padding-top: var(--sp-8);
@@ -156,7 +164,8 @@
   left: var(--sp-8);
   width: 3px;
   border-radius: var(--r-sm);
-  background: var(--color-accent);
+  /* The page is paper in every theme. */
+  background: var(--color-paper-heading);
 }
 .cm-passage .cm-page-note {
   padding: var(--sp-16);
