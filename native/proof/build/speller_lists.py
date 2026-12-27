@@ -53,6 +53,8 @@ PROHIBITED_LISTS = ["prohibit.txt", "hunspell/prohibit.txt", "hunspell/prohibit_
 GERMAN_PART_FLAGS = set("ohd")
 # files with words which can be attached to other words
 GERMAN_LISTS = [f"hunspell/{name}.txt" for name in ("spelling", "ignore", "spelling_custom")]
+# names and terms for all languages; its phrases are read by the disambiguator
+GLOBAL_WORDS = "org/languagetool/resource/spelling_global.txt"
 # phrases which are ignored
 GERMAN_PHRASES = ["multitoken-ignore.txt", "multitoken-suggest.txt"]
 # code of the variant -> country in the names of its files
@@ -288,7 +290,11 @@ def make_speller_lists(lt_dir, build_dir, language):
         (build_dir / "filters" / "compounds.txt").write_text("".join(lines), encoding="utf-8")
         flags = {word[0].upper() + word[1:]: "e" for word in ends}
         listed = [line for name in GERMAN_LISTS for line in read_lines(resources / name) if not line.endswith("-*")]
-        for word in (word for line in listed for word in expand(line)):
+        with ZipFile(lt_dir / "libs" / "languagetool-core.jar") as jar:
+            lines = (line.split("#")[0].strip() for line in jar.read(GLOBAL_WORDS).decode("utf-8").splitlines())
+            global_words = [line for line in lines if line and " " not in line]
+        additional += global_words
+        for word in [*(word for line in listed for word in expand(line)), *global_words]:
             flags[word] = flags.get(word, "").replace("l", "") + "l"
         with ZipFile(lt_dir / "libs" / "jwordsplitter.jar") as jar:
             splitter_words = jar.read("de/danielnaber/jwordsplitter/wordsGerman.txt").decode("utf-8").split()

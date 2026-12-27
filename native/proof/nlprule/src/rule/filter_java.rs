@@ -171,6 +171,8 @@ pub struct FilterCtx<'a, 't> {
     pub matched_text: String,
     /// Indices (into the sentence) of the tokens matched by the pattern.
     pub matched_tokens: Vec<usize>,
+    /// For each element of the pattern, counted from 1, the index of its token in `matched_tokens`.
+    pub positions: Vec<Option<usize>>,
     /// Args of the currently applied filter (raw; `\N` unresolved).
     pub(crate) filter_args: Option<Vec<(String, String)>>,
     /// Regex args of the currently applied filter (already Java-translated).
@@ -245,6 +247,11 @@ impl<'a, 't> FilterCtx<'a, 't> {
     fn token_span_at_matched(&self, n: usize) -> Option<Span> {
         let &idx = self.matched_tokens.get(n)?;
         Some(self.sentence.index(idx).span().clone())
+    }
+
+    /// The index in `matched_tokens` of an element of the pattern, counted from 1 as in the arguments of filters.
+    fn element(&self, n: usize) -> Option<usize> {
+        self.positions.get(n).copied().flatten()
     }
 
     fn token_has_space_before_at_matched(&self, n: usize) -> bool {
@@ -1728,7 +1735,7 @@ mod date {
         lang: DateLang,
         input: DateInput,
     ) -> Option<JavaOutcome> {
-        let weekday_pos: usize = ctx.arg("weekDay")?.parse().ok()?;
+        let weekday_pos: usize = ctx.element(ctx.arg("weekDay")?.parse().ok()?)?;
         let date_pos: Option<usize> = ctx
             .arg("date")
             .and_then(|x| x.parse::<i64>().ok())
@@ -1736,6 +1743,7 @@ mod date {
 
         let (day_pos, month_pos, year_pos, day_str, month_str, year_str, full_date) =
             if let Some(dp) = date_pos {
+                let dp = ctx.element(dp)?;
                 let token = ctx.token_at_matched(dp)?;
                 let parts: Vec<&str> = token.split('-').collect();
                 if parts.len() != 3 {
@@ -1756,15 +1764,15 @@ mod date {
                 let d = iter.next()?.to_string();
                 let m = iter.next()?.to_string();
                 let y = iter.next()?.to_string();
-                let dp: usize = ctx.args_get("date").and_then(|x| x.parse().ok())?;
+                let dp: usize = ctx.element(ctx.args_get("date").and_then(|x| x.parse().ok())?)?;
                 (dp, dp, Some(dp), d, m, Some(y), true)
             } else {
-                let day_pos: usize = ctx.arg("day")?.parse().ok()?;
-                let month_pos: usize = ctx.arg("month")?.parse().ok()?;
+                let day_pos: usize = ctx.element(ctx.arg("day")?.parse().ok()?)?;
+                let month_pos: usize = ctx.element(ctx.arg("month")?.parse().ok()?)?;
                 let year_pos: Option<usize> = ctx
                     .arg("year")
                     .and_then(|x| x.parse::<i64>().ok())
-                    .and_then(|x| if x >= 0 { Some(x as usize) } else { None });
+                    .and_then(|x| if x >= 0 { ctx.element(x as usize) } else { None });
                 let day_str = ctx.token_at_matched(day_pos)?.to_string();
                 let month_str = ctx.token_at_matched(month_pos)?.to_string();
                 let year_str = match year_pos {

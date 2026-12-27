@@ -20,8 +20,13 @@ pub struct RegexRuleDef {
     pub(crate) antipatterns: Vec<Regex>,
     /// Replacement alternatives: the parts of each `<suggestion>`.
     pub suggestions: Vec<Vec<RegexSugPart>>,
-    pub message: String,
+    /// The parts of the message, like those of a suggestion
+    pub message: Vec<RegexSugPart>,
+    /// A few words about the mistake
+    pub short: Option<String>,
     pub enabled: bool,
+    /// Whether the rule is only for the picky mode.
+    pub is_picky: bool,
     /// The group which is reported, 0 for the whole match.
     pub mark: usize,
     /// See [Rules::variants](crate::Rules::variants), `None` for all variants.
@@ -74,7 +79,7 @@ impl RegexRuleDef {
                 |n: usize| caps.get(n).map(|m| m.as_str()).unwrap_or_default().to_string();
 
             let mut replacements = Vec::with_capacity(self.suggestions.len());
-            for parts in &self.suggestions {
+            let render = |parts: &[RegexSugPart]| {
                 let mut rendered = String::new();
                 for part in parts {
                     match part {
@@ -106,6 +111,10 @@ impl RegexRuleDef {
                         }
                     }
                 }
+                rendered
+            };
+            for parts in &self.suggestions {
+                let mut rendered = render(parts);
                 // LanguageTool keeps the uppercase letter at the start of a sentence
                 if whole.start() == 0 && text.starts_with(char::is_uppercase) {
                     rendered = crate::utils::apply_to_first(&rendered, |first| first.to_uppercase().collect());
@@ -132,12 +141,9 @@ impl RegexRuleDef {
                 },
             )
             .rshift(offset);
-            out.push(Suggestion::new(
-                self.source.clone(),
-                self.message.clone(),
-                span,
-                replacements,
-            ));
+            let mut suggestion = Suggestion::new(self.source.clone(), render(&self.message), span, replacements);
+            suggestion.set_short(self.short.clone());
+            out.push(suggestion);
         }
         out
     }

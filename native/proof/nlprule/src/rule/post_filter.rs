@@ -70,6 +70,7 @@ impl PostFilter {
         matched_text: &str,
         message: &str,
         matched_tokens: &[usize],
+        positions: &[Option<usize>],
         synth: Option<&Synthesizer>,
         filter_data: &FilterData,
     ) -> Option<FilteredMatch> {
@@ -84,6 +85,7 @@ impl PostFilter {
                 replacements,
                 matched_text: matched_text.to_string(),
                 matched_tokens: matched_tokens.to_vec(),
+                positions: positions.to_vec(),
                 filter_args: None,
                 filter_regex_args: None,
             };
@@ -96,9 +98,11 @@ impl PostFilter {
 
         match self {
             PostFilter::UnderlineSpaces { mode } => {
+                // the text is the one of the sentence, the span counts from the start of the whole text
+                let offset = sentence.span().start();
                 let text = sentence.text();
-                let mut start = span.byte().start;
-                let mut end = span.byte().end;
+                let mut start = span.byte().start - offset.byte;
+                let mut end = span.byte().end - offset.byte;
 
                 if matches!(mode, UnderlineMode::Before | UnderlineMode::Both) {
                     while start > 0
@@ -122,7 +126,7 @@ impl PostFilter {
                 );
 
                 Some(FilteredMatch {
-                    span: out,
+                    span: out.rshift(offset),
                     replacements,
                     message: None,
                 })
@@ -143,7 +147,8 @@ impl PostFilter {
             }
             PostFilter::RegexAntiPattern { regexes } => {
                 let text = sentence.text();
-                let (from, to) = (span.byte().start, span.byte().end);
+                let offset = sentence.span().start().byte;
+                let (from, to) = (span.byte().start - offset, span.byte().end - offset);
 
                 for regex in regexes {
                     for mat in regex.find_iter(text) {

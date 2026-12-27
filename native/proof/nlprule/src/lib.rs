@@ -75,6 +75,7 @@ use thiserror::Error;
 pub mod compile;
 pub(crate) mod builtins;
 mod filter;
+pub(crate) mod guard;
 pub mod rule;
 pub mod rules;
 #[doc(hidden)]

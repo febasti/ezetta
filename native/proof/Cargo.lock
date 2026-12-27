@@ -440,6 +440,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ezetta-proof"
+version = "0.1.0"
+dependencies = [
+ "nlprule",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fancy-regex"
 version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -3,9 +3,11 @@
 //! `build/TableRuleExporter.java` writes the lists and options of all such rules of a language into `java_tables.txt` in
 //! its build directory, from where they get into the rules file. The logic is a port of LanguageTool's
 //! `AbstractSimpleReplaceRule2`, `AbstractSimpleReplaceRule`, `AbstractCompoundRule`, `WrongWordInContextRule`,
-//! `AbstractWordCoherencyRule`, `AbstractSpecificCaseRule` and `OldSpellingRule` (LGPL 2.1 or later).
+//! `AbstractWordCoherencyRule`, `AbstractSpecificCaseRule`, `OldSpellingRule`, `AbstractRepeatedWordsRule` and
+//! `AbstractDashRule` (LGPL 2.1 or later).
 
 use crate::builtins::parts_known;
+use crate::guard;
 use crate::rule::filter_data::SpellerDict;
 use crate::rule::german::Immunization;
 use crate::rule::spelling::Spelling;
@@ -33,6 +35,11 @@ enum Kind {
     Case,
     /// Parts of the text between other characters than letters: `OldSpellingRule`
     Texts,
+    /// Words with synonyms, which are better if the word is already in one of the last sentences:
+    /// `AbstractRepeatedWordsRule`
+    Repeated,
+    /// Words with a dash in place of a hyphen: `AbstractDashRule`
+    Dashes,
 }
 
 /// Two similar words with the words around them.
@@ -53,6 +60,8 @@ pub(crate) struct TableRule {
     /// Names of options, see `TableRuleExporter.java`
     options: Vec<String>,
     messages: Vec<String>,
+    /// A few words about all matches
+    short: Option<String>,
     /// Words or phrases with the correct ones, which are separated by "|". For phrases, their own message can follow after a
     /// tab. For compounds, the value has the spellings in [JOINED] etc.
     entries: Dictionary,
@@ -173,14 +182,15 @@ impl TableRule {
         }
     }
 
-    /// Applies the rule to a sentence. Does nothing for [Kind::Coherency], which needs the whole text.
+    /// Applies the rule to a sentence. Does nothing for the kinds which need the whole text.
     fn apply(&self, sentence: &Sentence, tokens: &[&Token], resources: Resources) -> Vec<Suggestion> {
         match self.kind {
             Kind::Phrases => self.phrases(sentence, tokens, resources),
             Kind::Words => tokens.iter().filter_map(|token| self.word(token, resources)).collect(),
             Kind::Compounds => self.compounds(sentence, tokens, resources),
             Kind::Contexts => self.contexts.iter().filter_map(|context| self.context(context, tokens, resources)).collect(),
-            Kind::Coherency => Vec::new(),
+            Kind::Coherency | Kind::Repeated => Vec::new(),
+            Kind::Dashes => self.dashes(sentence),
             Kind::Case => self.case(tokens),
             Kind::Texts => self.texts(sentence),
         }
@@ -677,6 +687,128 @@ impl TableRule {
     }
 }
 
+/// The most words between two occurrences of the same word
+const MAX_DISTANCE: usize = 150;
+
+impl TableRule {
+    /// Words which are already in one of the last sentences.
+    fn repeated(&self, sentences: &[Sentence], resources: Resources) -> Vec<Suggestion> {
+        let mut suggestions = Vec::new();
+        let mut position = 0;
+        // lemma -> position of the last occurrence
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for sentence in sentences {
+            let tokens = sentence.tokens();
+            if !tokens.last().map_or(false, |token| matches!(text_of(token), "." | "!" | "?")) {
+                continue;
+            }
+            let immunization = Immunization::with_exceptions(sentence, resources.exceptions, &self.id);
+            let mut is_start = true;
+            let mut of_sentence: Vec<&str> = Vec::new();
+            for (i, token) in tokens.iter().enumerate() {
+                if immunization.contains(i + 1) {
+                    continue;
+                }
+                position += 1;
+                let text = text_of(token);
+                let has_case = text.chars().any(|char| char.is_uppercase() || char.is_lowercase());
+                let is_exception = is_all_uppercase(text)
+                    || is_capitalized(text) && !is_start
+                    || token.word().tags().iter().any(|data| {
+                        data.pos().as_str().starts_with(if resources.language == "de" { "EIG:" } else { "NNP" })
+                    });
+                is_start &= text.chars().count() == 1 && !has_case && !text.chars().all(char::is_alphanumeric);
+                if is_exception {
+                    continue;
+                }
+                for data in token.word().tags().iter() {
+                    let (lemma, tag) = (data.lemma().as_str(), data.pos().as_str());
+                    let last = seen.get(lemma).filter(|last| position - **last <= MAX_DISTANCE);
+                    if last.is_none() || of_sentence.contains(&lemma) {
+                        continue;
+                    }
+                    let entry = self.get(lemma).unwrap_or_default();
+                    let (condition, synonyms) = entry.split_once('\t').unwrap_or(("", &entry));
+                    let mut conditions = condition.split('/').filter(|pattern| !pattern.is_empty());
+                    let is_match = |pattern: &str, text: &str| Regex::new(format!("^(?:{})$", pattern)).is_match(text);
+                    if !conditions.next().map_or(true, |pattern| is_match(pattern, tag))
+                        || !conditions.next().map_or(true, |chunk| token.chunks().iter().any(|other| is_match(chunk, other)))
+                    {
+                        continue;
+                    }
+                    let mut replacements: Vec<String> = Vec::new();
+                    for synonym in synonyms.split('|') {
+                        let forms = resources.synthesizer.map(|synthesizer| synthesizer.synthesize_reading(synonym, tag, tag));
+                        let forms = forms.filter(|forms| !forms.is_empty()).unwrap_or_else(|| vec![synonym.to_string()]);
+                        let forms = forms.into_iter().map(|form| if is_capitalized(text) { uppercase_first(&form) } else { form });
+                        for form in forms {
+                            if !replacements.contains(&form) {
+                                replacements.push(form);
+                            }
+                        }
+                    }
+                    let id = to_id(&format!("{}_{}", self.id, lemma), resources.language);
+                    suggestions.push(Suggestion::new(id, self.messages[0].clone(), token.span().clone(), replacements));
+                    break;
+                }
+                for data in token.word().tags().iter() {
+                    let lemma = data.lemma().as_str();
+                    if self.entries.get(lemma).is_some() {
+                        seen.insert(lemma.to_string(), position);
+                        of_sentence.push(lemma);
+                    }
+                }
+            }
+        }
+        suggestions
+    }
+
+    /// Words with one of the dashes in place of a hyphen, with spaces around it or not.
+    fn dashes(&self, sentence: &Sentence) -> Vec<Suggestion> {
+        let text = sentence.text();
+        let mut suggestions = Vec::new();
+        for dash in ["–", "—", " – ", " — "].iter().filter(|dash| text.contains(**dash)) {
+            let is_letter = |char: Option<char>| char.map_or(false, |char| char.is_ascii_alphabetic());
+            for (start, _) in text.char_indices().filter(|(start, _)| !is_letter(text[..*start].chars().next_back())) {
+                let mut node = self.entries.root();
+                let mut end = start;
+                let mut found = None;
+                while let Some(current) = node {
+                    let rest = &text[end..];
+                    let next = match rest.chars().next() {
+                        Some(next) => next,
+                        None => break,
+                    };
+                    let (length, letter) = match rest.starts_with(dash) {
+                        true => (dash.len(), "-"),
+                        false => (next.len_utf8(), &rest[..next.len_utf8()]),
+                    };
+                    node = current.follow(letter.as_bytes());
+                    end += length;
+                    if node.map_or(false, |node| value_at(node).is_some()) && !is_letter(text[end..].chars().next()) {
+                        found = Some(end);
+                    }
+                }
+                if let Some(end) = found.filter(|end| text[start..*end].contains(dash)) {
+                    let place = |byte: usize| {
+                        let origin = sentence.span().start();
+                        Position { byte: origin.byte + byte, char: origin.char + text[..byte].chars().count() }
+                    };
+                    let span = Span::from_positions(place(start), place(end));
+                    let replacement = text[start..end].replace(dash, "-");
+                    suggestions.push(Suggestion::new(self.id.clone(), self.messages[0].clone(), span, vec![replacement]));
+                }
+            }
+        }
+        suggestions
+    }
+
+    fn with_short(&self, mut suggestions: Vec<Suggestion>) -> Vec<Suggestion> {
+        suggestions.iter_mut().for_each(|suggestion| suggestion.set_short(self.short.clone()));
+        suggestions
+    }
+}
+
 /// Replaces the first occurrence of `part`.
 fn replace_ignoring_case(text: &str, part: &str, replacement: &str) -> String {
     let (lower_text, lower_part) = (text.to_lowercase(), part.to_lowercase());
@@ -695,13 +827,20 @@ pub(crate) fn apply(rules: &[TableRule], sentence: &Sentence, resources: Resourc
         return Vec::new();
     }
     let tokens: Vec<&Token> = sentence.iter().collect();
-    rules.iter().flat_map(|rule| rule.apply(sentence, &tokens, resources)).collect()
+    let apply = |rule: &TableRule| guard::run(&rule.id, || rule.with_short(rule.apply(sentence, &tokens, resources)));
+    rules.iter().flat_map(apply).collect()
 }
 
 /// Applies the rules which need the whole text.
-pub(crate) fn apply_to_text(rules: &[TableRule], sentences: &[Sentence]) -> Vec<Suggestion> {
-    let rules = rules.iter().filter(|rule| rule.kind == Kind::Coherency);
-    rules.flat_map(|rule| rule.coherency(sentences)).collect()
+pub(crate) fn apply_to_text(rules: &[TableRule], sentences: &[Sentence], resources: Resources) -> Vec<Suggestion> {
+    let apply = |rule: &TableRule| {
+        guard::run(&rule.id, || match rule.kind {
+            Kind::Coherency => rule.with_short(rule.coherency(sentences)),
+            Kind::Repeated => rule.with_short(rule.repeated(sentences, resources)),
+            _ => Vec::new(),
+        })
+    };
+    rules.iter().flat_map(apply).collect()
 }
 
 #[cfg(feature = "compile")]
@@ -729,6 +868,8 @@ mod build {
                             "coherency" => Kind::Coherency,
                             "case" => Kind::Case,
                             "texts" => Kind::Texts,
+                            "repeated" => Kind::Repeated,
+                            "dashes" => Kind::Dashes,
                             other => panic!("unknown kind of rule: {}", other),
                         };
                         rules.push(TableRule {
@@ -736,6 +877,7 @@ mod build {
                             id: columns[2].to_string(),
                             options: columns[3].split_whitespace().map(str::to_string).collect(),
                             messages: Vec::new(),
+                            short: None,
                             entries: Dictionary::default(),
                             contexts: Vec::new(),
                             exceptions: Vec::new(),
@@ -744,6 +886,7 @@ mod build {
                         entries.push(Vec::new());
                     }
                     ("#message", Some(rule)) => rule.messages.push(columns[1].to_string()),
+                    ("#short", Some(rule)) => rule.short = Some(columns[1].to_string()),
                     (_, Some(rule)) if rule.kind == Kind::Contexts => rule.contexts.push(Context::read(&columns)),
                     (key, Some(rule)) => {
                         let value = &line[key.len() + 1..];

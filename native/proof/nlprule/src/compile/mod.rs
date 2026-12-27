@@ -307,6 +307,11 @@ pub fn compile(
         let words = paths.speller_wordlist_path.with_file_name("speller_words.txt");
         rules.read_word_lists(&fs::read_to_string(words)?);
     }
+    if let Ok(lines) = fs::read_to_string(paths.grammar_path.with_file_name("rule_info.txt")) {
+        let priorities = fs::read_to_string(paths.grammar_path.with_file_name("rule_priorities.txt"))?;
+        rules.info = crate::rule::info::RuleInfos::from_lines(&lines, &priorities);
+        rules.read_short_messages(&lines);
+    }
     if let Ok(lines) = fs::read_to_string(paths.grammar_path.with_file_name("priorities.txt")) {
         rules.priorities = crate::rule::priorities::Priorities::from_lines(&lines);
     }

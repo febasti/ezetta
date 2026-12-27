@@ -1,5 +1,5 @@
 [workspace]
-members = ["nlprule"]
+members = ["nlprule", "ezetta-proof"]
 resolver = "2"
 
 # without optimisation the engine is too slow to test

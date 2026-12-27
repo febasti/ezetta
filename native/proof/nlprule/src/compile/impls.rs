@@ -400,6 +400,10 @@ impl Rules {
                 Ok((rule_structure, group, category)) => {
                     let category = category.expect("grammar rules must have category");
                     let is_enabled = !super::structure::is_off(&rule_structure, group.as_ref(), &category);
+                    let repetition = super::structure::repetition(&rule_structure, group.as_ref());
+                    // LanguageTool forgets the tags of rules for repeated phrases
+                    let is_picky =
+                        repetition.is_none() && super::structure::is_picky(&rule_structure, group.as_ref(), &category);
                     if !is_enabled && !is_main_file {
                         return None;
                     }
@@ -446,6 +450,8 @@ impl Rules {
                                 rule.category_name = category.name;
                                 rule.category_type = category.kind;
                                 rule.enabled = is_enabled;
+                                rule.is_picky = is_picky;
+                                rule.repetition = repetition;
                                 rule.variant = variant;
                                 Some(rule)
                             } else {
@@ -501,6 +507,7 @@ impl Rules {
             word_lists: Default::default(),
             tables: Default::default(),
             priorities: Default::default(),
+            info: Default::default(),
             index: Default::default(),
             case_phrases: Default::default(),
         }
@@ -519,6 +526,30 @@ impl Rules {
     }
 
     /// Reads the word lists of the rules which are implemented in code, written by `build/JavaRuleExporter.java`.
+    /// Adds the short messages of the rules in XML from `rule_info.txt`. Those of a group are the same for its rules, and
+    /// the ones of rules without any come from LanguageTool.
+    pub(in crate::compile) fn read_short_messages(&mut self, lines: &str) {
+        let mut messages: HashMap<(&str, &str), &str> = HashMap::new();
+        for columns in lines.lines().map(|line| line.split('\t').collect::<Vec<_>>()) {
+            for number in [columns[1], ""] {
+                messages.entry((columns[0], number)).or_insert(columns[9]);
+            }
+        }
+        let find = |source: &str| {
+            let mut parts = source.split('/').skip(1);
+            let (id, index) = (parts.next()?, parts.next()?.parse::<usize>().ok()?);
+            let number = (index + 1).to_string();
+            let message = messages.get(&(id, number.as_str())).or_else(|| messages.get(&(id, "")))?;
+            Some(message.to_string()).filter(|message| !message.is_empty())
+        };
+        for rule in &mut self.rules {
+            rule.short = find(&rule.id.to_string());
+        }
+        for rule in &mut self.regex_rules {
+            rule.short = find(&rule.source);
+        }
+    }
+
     pub(in crate::compile) fn read_word_lists(&mut self, lines: &str) {
         for (name, word) in lines.lines().filter_map(|line| line.split_once('\t')) {
             let list = self.word_lists.entry(name.to_string()).or_default();

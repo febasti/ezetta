@@ -22,6 +22,7 @@ use super::engine::composition::MatchSentence;
 use super::engine::AntiPattern;
 use super::synthesizer::Synthesizer;
 use super::{Exceptions, WordLists};
+use crate::guard;
 use crate::rule::filter_data::SpellerDict;
 use crate::types::*;
 use crate::utils::codec::Shared;
@@ -41,17 +42,18 @@ pub(crate) struct Resources<'a> {
 pub(crate) fn apply(sentence: &Sentence, resources: Resources) -> Vec<Suggestion> {
     let words = read_words(sentence);
     // the speller first, so that other rules win for the same words
-    let mut suggestions = speller::apply(sentence, &words, resources);
-    suggestions.extend(agreement::noun_phrases(sentence, &words, resources));
-    suggestions.extend(agreement::sentence_start(sentence, &words, resources));
-    suggestions.extend(verb_agreement::apply(sentence, &words, resources));
-    suggestions.extend(subject_verb_agreement::apply(sentence, &words, resources));
-    suggestions.extend(case::apply(sentence, &words, resources));
-    suggestions.extend(dash::apply(&words));
-    suggestions.extend(relative_clause::apply(sentence, &words, resources));
-    suggestions.extend(words::word_repeat(sentence, &words, resources));
-    suggestions.extend(words::wieder_or_wider(&words));
-    suggestions.extend(words::compound_infinitive(sentence, &words, resources));
+    let mut suggestions = guard::run("GERMAN_SPELLER_RULE", || speller::apply(sentence, &words, resources));
+    let mut add = |id, rule: &dyn Fn() -> Vec<Suggestion>| suggestions.extend(guard::run(id, rule));
+    add("DE_AGREEMENT", &|| agreement::noun_phrases(sentence, &words, resources));
+    add("DE_AGREEMENT2", &|| agreement::sentence_start(sentence, &words, resources).into_iter().collect());
+    add("DE_VERBAGREEMENT", &|| verb_agreement::apply(sentence, &words, resources));
+    add("DE_SUBJECT_VERB_AGREEMENT", &|| subject_verb_agreement::apply(sentence, &words, resources));
+    add("DE_CASE", &|| case::apply(sentence, &words, resources));
+    add("DE_DASH", &|| dash::apply(&words));
+    add("COMMA_IN_FRONT_RELATIVE_CLAUSE", &|| relative_clause::apply(sentence, &words, resources));
+    add("GERMAN_WORD_REPEAT_RULE", &|| words::word_repeat(sentence, &words, resources));
+    add("DE_WIEDER_VS_WIDER", &|| words::wieder_or_wider(&words));
+    add("COMPOUND_INFINITIV_RULE", &|| words::compound_infinitive(sentence, &words, resources));
     suggestions
 }
 

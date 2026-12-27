@@ -673,6 +673,12 @@ pub struct Suggestion {
     message: String,
     span: Span,
     replacements: Vec<String>,
+    /// Whether the rule is only for the picky mode.
+    #[serde(default)]
+    is_picky: bool,
+    /// What is wrong in a few words, if the rule says it.
+    #[serde(default)]
+    short: Option<String>,
 }
 
 impl std::cmp::PartialEq for Suggestion {
@@ -696,7 +702,31 @@ impl Suggestion {
             message,
             span,
             replacements,
+            is_picky: false,
+            short: None,
         }
+    }
+
+    /// Whether the rule is only for the picky mode.
+    pub fn is_picky(&self) -> bool {
+        self.is_picky
+    }
+
+    /// What is wrong in a few words, e.g. "Possible typo", if the rule says it.
+    pub fn short(&self) -> Option<&str> {
+        self.short.as_deref()
+    }
+
+    pub(crate) fn set_message(&mut self, message: String) {
+        self.message = message;
+    }
+
+    pub(crate) fn set_short(&mut self, short: Option<String>) {
+        self.short = short;
+    }
+
+    pub(crate) fn set_picky(&mut self, is_picky: bool) {
+        self.is_picky = is_picky;
     }
 
     /// Returns an identifier of the source of this suggestion.

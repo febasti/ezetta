@@ -15,20 +15,22 @@ import java.util.TreeSet;
 import org.languagetool.JLanguageTool;
 import org.languagetool.Language;
 import org.languagetool.Languages;
-import org.languagetool.Tag;
 import org.languagetool.rules.AbstractCompoundRule;
+import org.languagetool.rules.AbstractDashRule;
+import org.languagetool.rules.AbstractRepeatedWordsRule;
 import org.languagetool.rules.AbstractSimpleReplaceRule;
 import org.languagetool.rules.AbstractSimpleReplaceRule2;
 import org.languagetool.rules.AbstractSpecificCaseRule;
 import org.languagetool.rules.AbstractWordCoherencyRule;
 import org.languagetool.rules.CompoundRuleData;
 import org.languagetool.rules.Rule;
+import org.languagetool.rules.SynonymsData;
 import org.languagetool.rules.WrongWordInContextRule;
 import org.languagetool.rules.patterns.AbstractPatternRule;
 
 /**
  * Exports the rules of LanguageTool which only consist of a word list and one of its general classes, for
- * `nlprule/src/rule/tables.rs`. Rules which are off by default or only for the picky mode are left out.
+ * `nlprule/src/rule/tables.rs`. Rules which are off by default are left out.
  *
  * Usage: java -cp (classpath of LanguageTool) TableRuleExporter.java (output directory) (language code)...
  * For a language with variants, their codes are one argument, separated by commas, with the default one first. Rules
@@ -52,8 +54,7 @@ public class TableRuleExporter {
             Map<String, List<String>> rulesOfVariants = new LinkedHashMap<>();
             for (String code : codes) {
                 for (Rule rule : new JLanguageTool(Languages.getLanguageForShortCode(code)).getAllRules()) {
-                    if (!rule.isDefaultOff() && !rule.getTags().contains(Tag.picky)
-                            && !(rule instanceof AbstractPatternRule)) {
+                    if (!rule.isDefaultOff() && !(rule instanceof AbstractPatternRule)) {
                         rules.putIfAbsent(rule.getId(), rule);
                         rulesOfVariants.computeIfAbsent(rule.getId(), id -> new ArrayList<>()).add("variant=" + code);
                     }
@@ -73,8 +74,10 @@ public class TableRuleExporter {
         List<String> messages = new ArrayList<>();
         List<String> options = new ArrayList<>(variants);
         String kind;
+        String shortMessage = "";
         if (rule instanceof AbstractSimpleReplaceRule2) {
             kind = "phrases";
+            shortMessage = ((AbstractSimpleReplaceRule2) rule).getShort();
             addOption(options, "sub_ids", field(rule, "subRuleSpecificIds"));
             addOption(options, "checks_case", call(rule, "isCheckingCase"));
             addOption(options, "ignores_short_uppercase", field(rule, "ignoreShortUppercaseWords"));
@@ -93,6 +96,7 @@ public class TableRuleExporter {
         } else if (rule instanceof AbstractSimpleReplaceRule) {
             AbstractSimpleReplaceRule replaceRule = (AbstractSimpleReplaceRule) rule;
             kind = "words";
+            shortMessage = replaceRule.getShort();
             addOption(options, "sub_ids", field(rule, "subRuleSpecificIds"));
             addOption(options, "case_sensitive", replaceRule.isCaseSensitive());
             addOption(options, "lemmas", replaceRule.isCheckLemmas());
@@ -104,6 +108,7 @@ public class TableRuleExporter {
         } else if (rule instanceof AbstractCompoundRule) {
             CompoundRuleData data = ((AbstractCompoundRule) rule).getCompoundRuleData();
             kind = "compounds";
+            shortMessage = (String) field(rule, "shortDesc");
             addOption(options, "sub_ids", field(rule, "subRuleSpecificIds"));
             addOption(options, "lowercase_start", field(rule, "sentenceStartsWithUpperCase"));
             addOption(options, "checks_spelling", overrides(rule, "isMisspelled", AbstractCompoundRule.class));
@@ -117,18 +122,21 @@ public class TableRuleExporter {
             }
         } else if (rule instanceof AbstractWordCoherencyRule) {
             kind = "coherency";
+            shortMessage = (String) call(rule, "getShortMessage");
             messages.add((String) call(rule, "getMessage", "$match", "$suggestions"));
             new TreeMap<>((Map<String, Set<String>>) call(rule, "getWordMap")).forEach((word, others) ->
                 entries.add(word + "\t" + String.join("|", new TreeSet<>(others))));
         } else if (rule instanceof AbstractSpecificCaseRule) {
             AbstractSpecificCaseRule caseRule = (AbstractSpecificCaseRule) rule;
             kind = "case";
+            shortMessage = caseRule.getShortMessage();
             messages.add(caseRule.getInitialCapitalMessage());
             messages.add(caseRule.getOtherCapitalizationMessage());
             Map<Class<?>, Map<String, String>> phrases = (Map<Class<?>, Map<String, String>>) field(rule, "lcToProperSpelling");
             new TreeMap<>(phrases.get(rule.getClass())).forEach((lower, phrase) -> entries.add(lower + "\t" + phrase));
         } else if (rule instanceof WrongWordInContextRule) {
             kind = "contexts";
+            shortMessage = (String) call(rule, "getShortMessageString");
             addOption(options, "lemmas", field(rule, "matchLemmas"));
             messages.add((String) call(rule, "getMessageString"));
             messages.add((String) call(rule, "getLongMessageString"));
@@ -143,6 +151,7 @@ public class TableRuleExporter {
             }
         } else if (rule.getClass().getSimpleName().equals("OldSpellingRule")) {
             kind = "texts";
+            shortMessage = "Alte Rechtschreibung";
             messages.add("Diese Schreibweise war nur in der alten Rechtschreibung korrekt.");
             Method read = Class.forName("org.languagetool.rules.de.SpellingData")
                 .getDeclaredMethod("getCoherencyMap", String.class, boolean.class);
@@ -152,11 +161,36 @@ public class TableRuleExporter {
             for (String exception : (List<String>) field(rule, "EXCEPTIONS")) {
                 entries.add(exception + "\t");
             }
+        } else if (rule instanceof AbstractRepeatedWordsRule) {
+            kind = "repeated";
+            shortMessage = (String) call(rule, "getShortMessage");
+            messages.add((String) call(rule, "getMessage"));
+            new TreeMap<>((Map<String, SynonymsData>) call(rule, "getWordsToCheck")).forEach((word, data) -> {
+                List<String> conditions = new ArrayList<>();
+                conditions.add(data.getPostag() == null ? "" : data.getPostag());
+                if (data.getChunk() != null) {
+                    conditions.add(data.getChunk());
+                }
+                entries.add(word + "\t" + String.join("/", conditions) + "\t" + String.join("|", data.getSynonyms()));
+            });
+        } else if (rule instanceof AbstractDashRule) {
+            kind = "dashes";
+            messages.add(((AbstractDashRule) rule).getMessage());
+            String path = "/" + rule.getId().substring(0, 2).toLowerCase() + "/compounds.txt";
+            for (String line : new TreeSet<>(JLanguageTool.getDataBroker().getFromResourceDirAsLines(path))) {
+                // what is written together is no word with a hyphen
+                if (!line.isEmpty() && !line.startsWith("#") && !line.endsWith("+") && !line.endsWith("?")) {
+                    entries.add(line.replaceFirst("[*$]$", "") + "\t-");
+                }
+            }
         } else {
             return;
         }
         lines.add("#rule\t" + kind + "\t" + rule.getId() + "\t" + String.join(" ", options));
         messages.forEach(message -> lines.add("#message\t" + message));
+        if (shortMessage != null && !shortMessage.isEmpty()) {
+            lines.add("#short\t" + shortMessage);
+        }
         lines.addAll(entries);
         List<String> overridden = new ArrayList<>();
         for (String hook : HOOKS) {

@@ -997,7 +997,9 @@ impl Rule {
                 structure::MessagePart::Suggestion(suggestion) => {
                     let suggester = parse_suggestion(suggestion.clone(), needs_correction, &engine, info)?;
                     // simpler to just parse a second time than cloning the result
+                    message_parts.push(SynthesizerPart::Text(crate::rule::message::START.to_string()));
                     message_parts.extend(parse_suggestion(suggestion, needs_correction, &engine, info)?.parts);
+                    message_parts.push(SynthesizerPart::Text(crate::rule::message::END.to_string()));
                     suggesters.push(suggester);
                 }
                 structure::MessagePart::Text(text) => {
@@ -1139,6 +1141,8 @@ impl Rule {
             category_name: String::new(),
             category_type: None,
             enabled: true,
+            is_picky: false,
+            repetition: None,
         })
     }
 }

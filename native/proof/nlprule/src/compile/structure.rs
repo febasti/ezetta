@@ -232,6 +232,7 @@ pub struct Group {
     pub tags: Option<String>,
     pub is_goal_specific: Option<String>,
     pub min_prev_matches: Option<String>,
+    pub distance_tokens: Option<String>,
     pub n: usize,
 }
 
@@ -247,21 +248,12 @@ pub struct Category {
 }
 
 /// Whether a rule only runs if it is requested, by the attributes of the rule, its group and its category. Rules for
-/// texts with a specific goal, and rules which need several matches in the whole text are off, too.
+/// texts with a specific goal are off, too.
 pub fn is_off(rule: &Rule, group: Option<&Group>, category: &Category) -> bool {
     let defaults = [
         rule.default.as_deref(),
         group.and_then(|group| group.default.as_deref()),
         category.default.as_deref(),
-    ];
-    let tags = [
-        rule.tags.as_deref(),
-        group.and_then(|group| group.tags.as_deref()),
-        category.tags.as_deref(),
-    ];
-    let min_previous_matches = [
-        rule.min_prev_matches.as_deref(),
-        group.and_then(|group| group.min_prev_matches.as_deref()),
     ];
     // the innermost element decides
     let is_goal_specific = rule
@@ -273,9 +265,27 @@ pub fn is_off(rule: &Rule, group: Option<&Group>, category: &Category) -> bool {
         Some("off") | Some("temp_off") => true,
         Some("on") | None => false,
         Some(default) => panic!("unknown `default` value: {}", default),
-    }) || tags.iter().flatten().any(|tags| tags.split_whitespace().any(|tag| tag == "picky"))
-        || min_previous_matches.iter().flatten().any(|count| *count != "0")
+    })
         || is_goal_specific == Some("true")
+}
+
+/// How often a phrase must have been in the text before the rule reports it, if this is a rule for repeated phrases.
+pub fn repetition(rule: &Rule, group: Option<&Group>) -> Option<crate::rule::style::Repetition> {
+    let of_group = group.and_then(|group| group.min_prev_matches.as_ref());
+    let number = |text: &String| text.parse().expect("a number of matches or tokens");
+    let previous = rule.min_prev_matches.as_ref().or(of_group).map(number).filter(|count| *count > 0)?;
+    let distance = rule.distance_tokens.as_ref().or_else(|| group?.distance_tokens.as_ref()).map(number);
+    Some(crate::rule::style::Repetition { previous, distance: distance.unwrap_or(60 * previous) })
+}
+
+/// Whether a rule is only for the picky mode, by the attributes of the rule, its group and its category.
+pub fn is_picky(rule: &Rule, group: Option<&Group>, category: &Category) -> bool {
+    let tags = [
+        rule.tags.as_deref(),
+        group.and_then(|group| group.tags.as_deref()),
+        category.tags.as_deref(),
+    ];
+    tags.iter().flatten().any(|tags| tags.split_whitespace().any(|tag| tag == "picky"))
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -676,6 +686,8 @@ pub struct RuleGroup {
     pub tone_tags: Option<String>,
     #[serde(default, rename = "min_prev_matches")]
     pub min_prev_matches: Option<String>,
+    #[serde(default, rename = "distance_tokens")]
+    pub distance_tokens: Option<String>,
     #[serde(default)]
     pub is_goal_specific: Option<String>,
     #[serde(rename = "rule")]
@@ -788,6 +800,8 @@ pub struct DisambiguationRuleGroup {
     pub is_goal_specific: Option<String>,
     #[serde(default)]
     pub min_prev_matches: Option<String>,
+    #[serde(default)]
+    pub distance_tokens: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -838,6 +852,7 @@ macro_rules! flatten_group {
             tags: $rulegroup.tags,
             is_goal_specific: $rulegroup.is_goal_specific,
             min_prev_matches: $rulegroup.min_prev_matches,
+            distance_tokens: $rulegroup.distance_tokens,
             n: 0,
         };
 
@@ -1761,13 +1776,26 @@ pub fn extract_regex_rule_defs(raw_xml: &str) -> Vec<crate::rule::regex_rule::Re
         };
 
         let mut suggestions = Vec::new();
-        let mut message = String::new();
+        let mut message = Vec::new();
+        let mut text = String::new();
         if let Some(node) = rule.children().find(|child| child.has_tag_name("message")) {
             for child in node.children() {
                 if child.is_text() {
-                    message.push_str(child.text().unwrap_or_default().trim());
+                    text.push_str(child.text().unwrap_or_default());
+                    let spaced = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let start = if text.starts_with(char::is_whitespace) && !message.is_empty() { " " } else { "" };
+                    let end = if text.ends_with(char::is_whitespace) && child.next_sibling().is_some() { " " } else { "" };
+                    message.extend(lit_with_backrefs(&format!("{}{}{}", start, spaced, end)));
+                    text.clear();
                 } else if child.has_tag_name("suggestion") {
-                    suggestions.push(parse_suggestion(child));
+                    let suggestion = parse_suggestion(child);
+                    message.push(RegexSugPart::Lit(crate::rule::message::START.to_string()));
+                    message.extend(suggestion.iter().cloned());
+                    message.push(RegexSugPart::Lit(crate::rule::message::END.to_string()));
+                    suggestions.push(suggestion);
+                } else if child.has_tag_name("match") {
+                    let group = child.attribute("no").and_then(|number| number.parse().ok()).unwrap_or(1);
+                    message.push(RegexSugPart::Group(group));
                 }
             }
         }
@@ -1784,7 +1812,9 @@ pub fn extract_regex_rule_defs(raw_xml: &str) -> Vec<crate::rule::regex_rule::Re
             antipatterns,
             suggestions,
             message,
+            short: None,
             enabled,
+            is_picky: false,
             mark: regexp.attribute("mark").and_then(|mark| mark.parse().ok()).unwrap_or(0),
             variant: None,
         })
@@ -1798,7 +1828,7 @@ pub fn extract_regex_rule_defs(raw_xml: &str) -> Vec<crate::rule::regex_rule::Re
         .filter(|c| c.is_element() && c.tag_name().name() == "category")
     {
         let category_id = node.attribute("id").unwrap_or("MISC").to_string();
-        let category_on = default_on(node) && !has_picky(node);
+        let category_on = default_on(node);
 
         for group_or_rule in node
             .children()
@@ -1818,17 +1848,17 @@ pub fn extract_regex_rule_defs(raw_xml: &str) -> Vec<crate::rule::regex_rule::Re
                 };
                 let enabled = category_on
                     && default_on(group_or_rule)
-                    && !has_picky(group_or_rule)
                     && !needs_request(group_or_rule);
                 let source = format!("{}/{}/{}", category_id, rule_id, 0);
-                if let Some(def) = def_from_rule(group_or_rule, regexp, source, enabled) {
+                if let Some(mut def) = def_from_rule(group_or_rule, regexp, source, enabled) {
+                    def.is_picky = has_picky(node) || has_picky(group_or_rule);
                     defs.push(def);
                 }
             } else {
                 // rulegroup
                 let group_id = group_or_rule.attribute("id").unwrap_or_default().to_string();
                 let group_on = category_on && default_on(group_or_rule) && !needs_request(group_or_rule);
-                let group_picky = has_picky(group_or_rule);
+                let group_picky = has_picky(node) || has_picky(group_or_rule);
                 let mut n = 0usize;
                 for child in group_or_rule
                     .children()
@@ -1845,12 +1875,13 @@ pub fn extract_regex_rule_defs(raw_xml: &str) -> Vec<crate::rule::regex_rule::Re
                     };
                     let sub_id = child.attribute("id").map(|x| x.to_string());
                     let enabled =
-                        default_on(child) && group_on && !group_picky && !has_picky(child) && !needs_request(child);
+                        default_on(child) && group_on && !needs_request(child);
                     let source = match &sub_id {
                         Some(sub) => format!("{}/{}/{}", category_id, sub, 0),
                         None => format!("{}/{}/{}", category_id, group_id, idx),
                     };
-                    if let Some(def) = def_from_rule(child, regexp, source, enabled) {
+                    if let Some(mut def) = def_from_rule(child, regexp, source, enabled) {
+                        def.is_picky = group_picky || has_picky(child);
                         defs.push(def);
                     }
                 }

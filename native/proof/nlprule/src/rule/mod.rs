@@ -23,17 +23,21 @@ pub(crate) mod german;
 pub(crate) mod grammar;
 pub(crate) mod hunspell;
 pub mod id;
+pub mod info;
 pub(crate) mod index;
+pub(crate) mod message;
 pub(crate) mod post_filter;
 pub(crate) mod priorities;
 pub mod regex_rule;
 pub(crate) mod replace;
 pub(crate) mod russian;
 pub(crate) mod spelling;
+pub(crate) mod style;
 pub mod synthesizer;
 pub(crate) mod tables;
 pub(crate) mod text;
 pub(crate) mod ukrainian;
+pub(crate) mod units;
 
 use engine::{Engine, ExceptionMode};
 
@@ -488,6 +492,16 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                     .filter(|idx| seen.insert(*idx))
                     .collect();
 
+                // LT counts the elements of the pattern, also optional ones which matched nothing
+                // (`RuleFilter.getSkipCorrectedReference`)
+                let positions: Vec<Option<usize>> = (0..)
+                    .map_while(|id| graph.find_index(GraphId(id)))
+                    .map(|index| {
+                        let token = graph.groups().get(index)?.tokens(sentence).next()?;
+                        matched_tokens.iter().position(|i| std::ptr::eq(sentence.index(*i), token))
+                    })
+                    .collect();
+
                 let empty_data = crate::rule::filter_data::FilterData::default();
                 let data = filter_data.unwrap_or(&empty_data);
 
@@ -498,6 +512,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                     &matched_text,
                     &message,
                     &matched_tokens,
+                    &positions,
                     synth,
                     data,
                 ) {
@@ -576,6 +591,10 @@ pub struct Rule {
     /// Runtime post-filter applied to fired matches (LT `<filter>` element).
     pub(crate) post_filter: Option<post_filter::PostFilter>,
     pub(crate) enabled: bool,
+    /// Whether the rule is only for the picky mode.
+    pub(crate) is_picky: bool,
+    /// Only for rules which report a phrase when it is repeated
+    pub(crate) repetition: Option<style::Repetition>,
 }
 
 impl fmt::Display for Rule {
