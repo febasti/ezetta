@@ -34,7 +34,7 @@ const NOT_BUNDLED = new Set(['electron'])
 const NOT_SHIPPED = /^@napi-rs\/canvas/
 /** Where the app's own code lives; tests and the component gallery are not part of the package. */
 const SOURCE = 'src'
-const SKIPPED = /(\.test\.ts|\.spec\.ts|\/testing\/|\/gallery\/|gallery\.html|\.d\.ts)$/
+const SKIPPED = /\/(testing|gallery)\/|(\.test\.ts|\.spec\.ts|gallery\.html|\.d\.ts)$/
 
 function* sourceFiles(dir) {
   for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
