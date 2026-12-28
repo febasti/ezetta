@@ -23,7 +23,7 @@ A click on a cross-reference opens it under its line, with the table of contents
 
 == Tables <sec-tables>
 
-You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted. A column is as wide as its content. With "Stretch column" it takes the room the others leave, and the table is as wide as the text, like the first column here. A new table is chosen in its size from a small grid in the bar. You write in a cell as in the text: citations, cross-references, footnotes, formulas, quotes and code are inserted with the bar, and they look and behave as they do there. The spelling and grammar check reads the cells too.
+You write tables straight into the cells; you add rows and columns with the bar, and cells from a spreadsheet can be pasted. A column is as wide as its content. With "Stretch column" in the menu "Column" it takes the room the others leave, and the table is as wide as the text, like the first column here. A new table is chosen in its size from a small grid in the bar. You write in a cell as in the text: citations, cross-references, footnotes, formulas, quotes and code are inserted with the bar, and they look and behave as they do there. The spelling and grammar check reads the cells too.
 
 #figure(
   table(
@@ -39,7 +39,7 @@ You write tables straight into the cells; you add rows and columns with the bar,
   caption: [The figures of this project],
 ) <tbl-pictures>
 
-Cells can be merged: choose several by dragging over them or by clicking with Shift held down, and click "Merge cells" in the bar. A row above the header row is a second header row. A "Subheading" names the rows that follow it, and "Footer row" makes the last row the close of the table, for a sum, say, as in @tbl-scores. Which lines go with them is the template's. A table that is longer than a page goes on over the pages in the PDF, with its header row at the top and its footer row at the foot of each.
+Cells can be merged: choose several by dragging over them or by clicking with Shift held down, and click "Merge" in the bar. A row above the header row is a second header row. A subheading, in the menu "Row", names the rows that follow it, and "Footer" makes the last row the close of the table, for a sum, say, as in @tbl-scores. Which lines go with them is the template's. A table that is longer than a page goes on over the pages in the PDF, with its header row at the top and its footer row at the foot of each.
 
 #figure(
   table(

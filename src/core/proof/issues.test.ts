@@ -82,15 +82,18 @@ describe('issuesOf', () => {
 
 describe('categoryOf', () => {
   it('sorts the checker’s types into four categories', () => {
-    const type = (issueType: string, id = 'X') => ({
-      ...match(0, 1, 'R', issueType),
-      rule: { id: 'R', description: '', issueType, category: { id, name: '' } },
+    const type = (issueType: string, id = 'X', rule = 'R') => ({
+      ...match(0, 1, rule, issueType),
+      rule: { id: rule, description: '', issueType, category: { id, name: '' } },
     })
     expect(categoryOf(type('misspelling'))).toBe('spelling')
     expect(categoryOf(type('typographical'))).toBe('typography')
     expect(categoryOf(type('style'))).toBe('style')
     expect(categoryOf(type('uncategorized', 'CASING'))).toBe('grammar')
     expect(categoryOf(type('grammar'))).toBe('grammar')
+    // French rules that have no type
+    expect(categoryOf(type('uncategorized', 'CAT_TOURS_CRITIQUES'))).toBe('style')
+    expect(categoryOf(type('uncategorized', 'MISC', 'FRENCH_WHITESPACE'))).toBe('typography')
   })
 })
 
@@ -141,14 +144,16 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('de', 'de-AT')).toBe('de-AT')
     expect(checkerLanguage('de-ch')).toBe('de-CH')
     expect(checkerLanguage('de', 'nonsense!')).toBe('de-DE')
-    expect(checkerLanguage('fr-ca')).toBe('fr-CA')
-    expect(checkerLanguage('fr')).toBe('fr')
+    expect(checkerLanguage('es-mx')).toBe('es-MX')
+    expect(checkerLanguage('es')).toBe('es')
   })
 
   it('takes the usual variant for one the checker does not know', () => {
     expect(checkerLanguage('en-nz')).toBe('en-GB')
     expect(checkerLanguage('de', 'de-LU')).toBe('de-DE')
     expect(checkerLanguage('en', 'en')).toBe('en-GB')
+    expect(checkerLanguage('fr-ca')).toBe('fr')
+    expect(checkerLanguage('de', 'fr')).toBe('fr')
   })
 })
 
@@ -162,13 +167,14 @@ describe('languageChoices', () => {
       'de-DE',
     ])
     expect(languageChoices('de')[0]).toBe('de-DE')
-    expect(languageChoices('fr')).toHaveLength(languageChoices('de').length)
+    expect(languageChoices('fr')[0]).toBe('fr')
+    expect(languageChoices('es')).toHaveLength(languageChoices('de').length)
     expect(languageChoices('de').every(isCheckedLanguage)).toBe(true)
   })
 
   it('knows a language that is not checked', () => {
-    expect(isCheckedLanguage(checkerLanguage('fr'))).toBe(false)
-    expect(isCheckedLanguage(checkerLanguage('fr', 'en-GB'))).toBe(true)
+    expect(isCheckedLanguage(checkerLanguage('es'))).toBe(false)
+    expect(isCheckedLanguage(checkerLanguage('es', 'en-GB'))).toBe(true)
   })
 })
 

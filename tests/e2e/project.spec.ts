@@ -872,11 +872,15 @@ test('asks before closing when text could not be saved, and stays open on "back 
         return { response: (globalThis as { answer?: number }).answer ?? 0, checkboxChecked: false }
       }) as typeof dialog.showMessageBox
     })
+    const logged: string[] = []
+    page.on('console', (message) => logged.push(message.text()))
     await openSheet(page, 'methoden', 'methoden/auswertung.typ')
     await chmod(folder, 0o555) // nothing can be written in the folder now
     await page.locator('.cm-content').click()
     await page.keyboard.type('Verloren? ')
     await expect(page.locator('.save')).toContainText('fehlgeschlagen')
+    // The system's reason is in the log.
+    expect(logged.some((text) => text.startsWith('[io] EACCES'))).toBe(true)
 
     const close = () =>
       app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())

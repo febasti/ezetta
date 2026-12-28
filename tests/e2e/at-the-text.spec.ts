@@ -99,8 +99,8 @@ test('the search lists the lines as they are read, and finds nothing in a hidden
     await page.keyboard.press(`${MOD}+f`)
     const bar = page.getByRole('search')
     await bar.getByRole('textbox', { name: 'Suchen', exact: true }).fill('Beleg')
-    await bar.getByRole('button', { name: /^Suchen in:/ }).click()
-    await page.getByRole('menuitem', { name: 'Projekt', exact: true }).click()
+    await bar.getByRole('button', { name: /^Suche:/ }).click()
+    await page.getByRole('menuitem', { name: 'Im Projekt', exact: true }).click()
     const rows = bar
       .locator('.list section')
       .filter({ hasText: 'Belege und mehr' })

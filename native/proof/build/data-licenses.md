@@ -1,7 +1,7 @@
 # Where the data of the checker come from
 
-The files `de.tokenizer.bin`, `de.rules.bin`, `en.tokenizer.bin` and `en.rules.bin` are made from the sources below by
-`native/proof/build/build_data.sh` in the source code of Ezetta (https://github.com/febasti/ezetta). They hold the same
+The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`), English (`en`) and French (`fr`) are made
+from the sources below by `native/proof/build/build_data.sh` in the source code of Ezetta (https://github.com/febasti/ezetta). They hold the same
 rules and words in another form; what is changed or left out is said in that folder.
 
 - **LanguageTool 6.6**: the rules, their messages and the lists of words. Copyright (C) 2005-2025 the LanguageTool
@@ -17,6 +17,10 @@ rules and words in another form; what is changed or left out is said in that fol
 - **english-pos-dict**: the forms and tags of English words, and the English spelling dictionaries. From the word lists
   of Kevin Atkinson (AGID, `agid-readme.txt`; the Part Of Speech Database, `pos-readme.txt`) and Alan Beale
   (`12dicts-readme.html`), which say how they may be used. https://github.com/languagetool-org/english-pos-dict
+- **Dicollecte 6.4.1, french-pos-dict 0.7**: the forms and tags of French words, and the French spelling dictionary. By
+  Olivier R. and the contributors of Dicollecte (https://grammalecte.net). Mozilla Public License 2.0 (`MPL-2.0.txt`);
+  `README_lexique.txt`, `README_fr.txt`. In the version of LanguageTool, by Jaume Ortolà, Creative Commons
+  Attribution-ShareAlike 4.0 (`CC-BY-SA-4.0.txt`). https://github.com/languagetool-org/french-pos-dict
 - **jWordSplitter 4.5**: the words German compounds are made of. By Daniel Naber and others. Apache License 2.0
   (`Apache-2.0.txt`). https://github.com/danielnaber/jwordsplitter
 - **wordfreq 3.1.1**: which words are common. By Robyn Speer. Apache License 2.0, its data Creative Commons

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
@@ -182,6 +182,22 @@ test('the search looks up another word in the same place, and its synonyms repla
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)
     expect(await read()).toContain('Die Ergebnisse zeigten')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a text checked in French offers no synonyms, since there is no thesaurus for it', async () => {
+  const toml = join(sandbox.projectDir, 'project.toml')
+  const text = await readFile(toml, 'utf8')
+  await writeFile(toml, text.replace('language = "de"', 'language = "fr"'))
+  const { app, page } = await open()
+  try {
+    const { x, y } = await centerOf(page, 'Ergebnisse')
+    await page.mouse.click(x, y, { button: 'right' })
+    const labels = async () => (await lastMenu(app)).map((item) => item.label)
+    await expect.poll(labels).toContain('Rückgängig')
+    expect(await labels()).not.toContain('Synonyme …')
   } finally {
     await app.close()
   }

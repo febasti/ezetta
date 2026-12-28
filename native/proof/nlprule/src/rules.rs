@@ -633,6 +633,16 @@ impl Rules {
             }
         }
         repeated.sort_by_key(|(_, _, suggestion)| suggestion.span().char().start);
+        // two rules of a group which match at the same place are one match
+        let mut ends: HashMap<String, usize> = HashMap::new();
+        repeated.retain(|(_, _, suggestion)| {
+            let span = suggestion.span().char();
+            let is_other = ends.get(rule_id(suggestion.source())).map_or(true, |end| span.start > *end);
+            if is_other {
+                ends.insert(rule_id(suggestion.source()).to_string(), span.end);
+            }
+            is_other
+        });
         repeated.retain(|(_, repetition, suggestion)| {
             repetitions.add(rule_id(suggestion.source()), *repetition, sentence, suggestion)
         });
@@ -698,6 +708,10 @@ impl Rules {
     ) -> Vec<(usize, Suggestion)> {
         let plain_sentence = sentence;
         let sentence = MatchSentence::new(sentence);
+        let raw_sentence = once_cell::unsync::OnceCell::new();
+        let raw_match_sentence = once_cell::unsync::OnceCell::new();
+        let get_raw_sentence =
+            || raw_match_sentence.get_or_init(|| MatchSentence::new(raw_sentence.get_or_init(|| plain_sentence.before_disambiguation())));
 
         let index = self.index.get_or_init(|| {
             crate::rule::index::RuleIndex::new(self.rules.iter().map(|rule| &rule.engine), false)
@@ -710,7 +724,8 @@ impl Rules {
             .map(|i| (*i as usize, &self.rules[*i as usize]))
             .filter(|(_, rule)| rule.enabled() && (is_picky || !rule.is_picky))
             .flat_map(|(i, rule)| {
-                let apply = || rule.apply_with_synth(&sentence, self.synth.as_deref(), Some(&self.filter_data));
+                let sentence = if rule.uses_raw_tags { get_raw_sentence() } else { &sentence };
+                let apply = || rule.apply_with_synth(sentence, self.synth.as_deref(), Some(&self.filter_data));
                 let matches: Vec<Suggestion> = guard::run_named(|| rule.id().to_string(), || apply().collect());
                 matches.into_iter().map(move |mut suggestion| {
                     suggestion.set_picky(rule.is_picky);

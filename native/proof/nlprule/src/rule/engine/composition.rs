@@ -43,6 +43,8 @@ pub struct SubTransform {
     pub case: Option<String>,
     /// Whether the base forms of the verb are meant instead of its text (`postag="VB"` in English)
     pub is_verb_base: bool,
+    /// The letters which follow the reference: `<match no="0"/>es`
+    pub suffix: String,
 }
 
 impl SubTransform {
@@ -60,6 +62,7 @@ impl SubTransform {
                 out = regex.replace_all(&out, replace);
             }
         }
+        out.push_str(&self.suffix);
         match self.case.as_deref() {
             Some("startlower") => {
                 let mut chars = out.chars();
@@ -238,6 +241,11 @@ pub struct Quantifier {
 #[enum_dispatch]
 pub trait Atomable: Send + Sync {
     fn is_match(&self, context: Context, position: usize) -> bool;
+
+    /// Whether the word matches by its first reading, the only one LanguageTool looks at in some places
+    fn is_first_reading_match(&self, context: Context, position: usize) -> bool {
+        self.is_match(context, position)
+    }
 }
 
 #[enum_dispatch(Atomable)]
@@ -315,6 +323,16 @@ pub mod concrete {
             self.matcher
                 .is_match(&tags, Some(context), Some(self.case_sensitive))
         }
+
+        fn is_first_reading_match(&self, context: Context, position: usize) -> bool {
+            let (sentence, _) = context;
+            let tags = sentence.index(position).word().tags();
+            // a word without readings has two entries which say so
+            let is_unknown = tags.get(1).map_or(false, |reading| reading.pos().as_str() == "UNKNOWN");
+            let n_first = if is_unknown { 2 } else { tags.len().min(1) };
+
+            self.matcher.is_match(&tags[..n_first], Some(context), Some(self.case_sensitive))
+        }
     }
 }
 
@@ -345,6 +363,10 @@ impl Atomable for AndAtom {
     fn is_match(&self, context: Context, position: usize) -> bool {
         self.atoms.iter().all(|x| x.is_match(context, position))
     }
+
+    fn is_first_reading_match(&self, context: Context, position: usize) -> bool {
+        self.atoms.iter().all(|x| x.is_first_reading_match(context, position))
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -355,6 +377,10 @@ pub struct OrAtom {
 impl Atomable for OrAtom {
     fn is_match(&self, context: Context, position: usize) -> bool {
         self.atoms.iter().any(|x| x.is_match(context, position))
+    }
+
+    fn is_first_reading_match(&self, context: Context, position: usize) -> bool {
+        self.atoms.iter().any(|x| x.is_first_reading_match(context, position))
     }
 }
 
@@ -618,8 +644,11 @@ impl<'t> MatchGraph<'t> {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Part {
     pub atom: Atom,
+    /// The exceptions for the word before
+    pub previous: Option<Atom>,
+    /// The exceptions for the word after or, if words can be skipped there, for each of them and the word which matches
+    pub next: Option<Atom>,
     pub quantifier: Quantifier,
-    pub greedy: bool,
     pub visible: bool,
     pub unify: Option<bool>,
 }
@@ -628,103 +657,113 @@ pub struct Part {
 pub struct Composition {
     pub(crate) parts: Vec<Shared<Part>>,
     pub(crate) id_to_idx: GraphIndices,
-    pub(crate) can_stop_mask: Vec<bool>,
 }
 
 impl Composition {
     /// Whether the part matches the word. Immunized words can only be skipped.
     fn part_matches(&self, part: usize, context: Context, position: usize, immunized: &[bool]) -> bool {
         let part = &self.parts[part];
-        !(part.visible && immunized.get(position).map_or(false, |is_immunized| *is_immunized))
+        !immunized.get(position).map_or(false, |is_immunized| *is_immunized)
             && part.atom.is_match(context, position)
+            && !matches!(&part.previous, Some(exception) if position > 0 && exception.is_match(context, position - 1))
     }
 
-    fn next_can_match(&self, context: Context, position: usize, index: usize, immunized: &[bool]) -> bool {
-        let next_required_pos = match self.parts[index + 1..]
-            .iter()
-            .position(|x| x.quantifier.min > 0)
-        {
-            Some(pos) => index + 1 + pos + 1,
-            None => self.parts.len(),
-        };
-
-        (index + 1..next_required_pos).any(|part| self.part_matches(part, context, position, immunized))
+    /// The part of an element, by its number from 0
+    fn part_of(&self, element: usize) -> usize {
+        self.id_to_idx.0[element + 1] - 1
     }
 
-    fn apply_recursive<'t>(
+    /// The gap after a part, if words can be skipped there
+    fn gap_after(&self, part: usize) -> Option<usize> {
+        self.parts.get(part + 1).filter(|next| !next.visible).map(|_| part + 1)
+    }
+
+    /// Port of `matchFrom` of `AbstractPatternRulePerformer`: an element which can be there several times takes as many
+    /// words as it can and never gives one back, an optional one is only left out if one of the next elements matches,
+    /// and a gap ends at the first word which matches.
+    fn match_from<'t>(
         &'t self,
         sentence: &MatchSentence,
-        mut position: usize,
-        mut cur_atom_idx: usize,
+        start: usize,
         mut graph: MatchGraph<'t>,
         immunized: &[bool],
     ) -> Option<MatchGraph<'t>> {
-        let mut cur_count = 0;
-        let is_match = loop {
-            if cur_atom_idx >= self.parts.len() {
-                break true;
-            }
+        let n_elements = self.id_to_idx.0.len() - 1;
+        let n_optional = self.parts.iter().filter(|part| part.visible && part.quantifier.min == 0).count();
+        let mut position = start;
+        // the gap before the current element, and how many words it can have
+        let mut gap: Option<usize> = None;
 
-            let part = &self.parts[cur_atom_idx];
+        for element in 0..n_elements {
+            let index = self.part_of(element);
+            let previous = element.checked_sub(1).map(|previous| self.part_of(previous));
+            let skip = gap.map_or(0, |gap| self.parts[gap].quantifier.max).min(sentence.len().checked_sub(position + 1)?);
+            // some words have to be left for the elements which follow
+            let bound = (sentence.len() + n_optional).checked_sub(n_elements - element)?;
+            let last = (position + skip).min(bound);
 
-            if cur_count >= part.quantifier.max {
-                cur_atom_idx += 1;
-                cur_count = 0;
-                if cur_atom_idx >= self.parts.len() {
-                    break false;
+            // once an exception for the next words matches, nothing does from there on
+            let is_forbidden = std::cell::Cell::new(false);
+            let matches = |part: usize, previous: Option<usize>, position: usize| {
+                let context = (sentence, &graph);
+                let is_exception = if skip > 0 {
+                    let next = previous.and_then(|previous| self.parts[previous].next.as_ref());
+                    next.map_or(false, |next| next.is_match(context, position))
+                } else {
+                    let next = self.parts[part].next.as_ref().filter(|_| position + 1 < sentence.len());
+                    next.map_or(false, |next| next.is_first_reading_match(context, position + 1))
+                };
+                is_forbidden.set(is_forbidden.get() || is_exception);
+                !is_forbidden.get() && self.part_matches(part, context, position, immunized)
+            };
+
+            let mut found = None;
+            for candidate in position..=last {
+                let is_match = matches(index, previous, candidate);
+                let is_left_out = self.parts[index].quantifier.min == 0
+                    && (element + 1..n_elements)
+                        .scan(true, |is_reachable, next| {
+                            let part = self.part_of(next);
+                            let was_reachable = *is_reachable;
+                            *is_reachable = self.parts[part].quantifier.min == 0;
+                            Some(was_reachable).filter(|is_reachable| *is_reachable).map(|_| part)
+                        })
+                        .any(|part| matches(part, Some(index), candidate));
+                if is_left_out {
+                    found = Some(None);
+                    break;
                 }
-                continue;
-            }
-
-            if position >= sentence.len() {
-                break false;
-            }
-
-            if cur_count >= part.quantifier.min && cur_atom_idx + 1 < self.parts.len() {
-                if !part.greedy && self.next_can_match((sentence, &graph), position, cur_atom_idx, immunized) {
-                    cur_atom_idx += 1;
-                    cur_count = 0;
-                    continue;
-                }
-                if part.greedy {
-                    if let Some(graph) =
-                        self.apply_recursive(sentence, position, cur_atom_idx + 1, graph.clone(), immunized)
-                    {
-                        return Some(graph);
+                if is_match {
+                    let remaining = n_elements - element - 1;
+                    let more = (1..self.parts[index].quantifier.max)
+                        .take_while(|more| candidate + more + remaining < sentence.len())
+                        .take_while(|more| matches(index, previous, candidate + more))
+                        .count();
+                    if more + 1 < self.parts[index].quantifier.min {
+                        return None;
                     }
+                    found = Some(Some((candidate, candidate + more)));
+                    break;
                 }
             }
 
-            if self.part_matches(cur_atom_idx, (sentence, &graph), position, immunized) {
-                let group = &mut graph.groups[cur_atom_idx + 1];
-
-                // set the group beginning if the char end was zero (i. e. the group was empty)
-                if group.span.char().end == 0 {
-                    group
-                        .span
-                        .set_start(sentence.index(position).span().start());
+            if let Some((first, last)) = found? {
+                let mut set_group = |part: usize, first: usize, last: usize| {
+                    let group = &mut graph.groups[part + 1];
+                    group.span.set_start(sentence.index(first).span().start());
+                    group.span.set_end(sentence.index(last).span().end());
+                };
+                if let Some(gap) = gap.filter(|_| first > position) {
+                    set_group(gap, position, first - 1);
                 }
-                group.span.set_end(sentence.index(position).span().end());
-
-                position += 1;
-                cur_count += 1;
-            } else {
-                break false;
+                set_group(index, first, last);
+                position = last + 1;
+                gap = self.gap_after(index);
             }
-        };
-
-        // edge case if the last atom is quantified and the minimum has been exceeded
-        // TODO to avoid further such undetected edge cases: revisit the entire composition logic
-        if cur_atom_idx < self.parts.len() && cur_count >= self.parts[cur_atom_idx].quantifier.min {
-            cur_atom_idx += 1;
         }
 
-        if is_match || cur_atom_idx == self.parts.len() || self.can_stop_mask[cur_atom_idx] {
-            graph.fill_empty(sentence);
-            Some(graph)
-        } else {
-            None
-        }
+        graph.fill_empty(sentence);
+        Some(graph)
     }
 
     pub fn apply<'t>(
@@ -757,14 +796,12 @@ impl Composition {
             return None;
         }
 
-        let position = start;
-
         let graph = MatchGraph::new(
             vec![Group::default(); self.parts.len() + 1],
             &self.id_to_idx,
         );
 
-        self.apply_recursive(sentence, position, 0, graph, immunized)
+        self.match_from(sentence, start, graph, immunized)
     }
 }
 
@@ -787,6 +824,7 @@ mod rt_tests {
                 replace: Some("y".into()),
                 case: Some("startlower".into()),
                 is_verb_base: false,
+                suffix: String::new(),
             }),
             ..m_none.clone()
         };

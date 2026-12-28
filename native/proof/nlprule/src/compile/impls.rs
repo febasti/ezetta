@@ -374,18 +374,30 @@ impl Rules {
         let variants = variants(path);
         // the rules of all variants of the language, then those of each variant, like LanguageTool
         let mut files = vec![(path.to_path_buf(), None)];
-        files.push((path.with_file_name("style.xml"), None));
-        for (i, variant) in variants.iter().enumerate() {
+        // what is read from another file, as the exceptions of Java's rules, stands alone
+        let has_more_files = path.ends_with("grammar.xml");
+        if has_more_files {
+            files.push((path.with_file_name("style.xml"), None));
+        }
+        for (i, variant) in variants.iter().enumerate().filter(|_| has_more_files) {
             for name in &["grammar.xml", "style.xml"] {
                 files.push((path.with_file_name("variants").join(variant).join(name), Some(i as u8)));
             }
         }
         let mut rules = Vec::new();
         let mut regex_rules: Vec<crate::rule::regex_rule::RegexRuleDef> = Vec::new();
+        let mut unifications = None;
         for (i, (file, variant)) in files.iter().enumerate().filter(|(_, (file, _))| file.exists()) {
             // of the other files, only the rules which are on by default are used
             let is_main_file = i == 0;
-            let (file_rules, file_regex_rules) = super::parse_structure::read_rules(file);
+            let (mut file_rules, file_regex_rules) = super::parse_structure::read_rules(file);
+            // the kinds of agreement are defined once for a language, in its first file
+            for (rule, _, _) in file_rules.iter_mut().flatten() {
+                match &rule.unifications {
+                    Some(own) if !own.is_empty() => unifications = rule.unifications.clone(),
+                    _ => rule.unifications = unifications.clone(),
+                }
+            }
             rules.extend(file_rules.into_iter().map(|rule| (rule, *variant, is_main_file)));
             let used = file_regex_rules.into_iter().filter(|rule| is_main_file || rule.enabled);
             regex_rules.extend(used.map(|rule| crate::rule::regex_rule::RegexRuleDef { variant: *variant, ..rule }));
@@ -941,12 +953,9 @@ mod composition {
                 }
             }
 
-            let can_stop_mask = (0..parts.len())
-                .map(|i| parts[i..].iter().all(|x| x.quantifier.min == 0))
-                .collect();
-
             for (i, part) in parts.iter_mut().enumerate() {
-                for id in part.atom.mut_graph_ids() {
+                let exceptions = part.previous.iter_mut().chain(&mut part.next);
+                for id in exceptions.chain(Some(&mut part.atom)).flat_map(|atom| atom.mut_graph_ids()) {
                     loop {
                         let index = id_to_idx.get(*id).ok_or_else(|| {
                             Error::Unexpected(format!("id must exist in graph: {:?}", id))
@@ -965,7 +974,6 @@ mod composition {
             Ok(Composition {
                 parts: parts.into_iter().map(Shared::new).collect(),
                 id_to_idx,
-                can_stop_mask,
             })
         }
     }
@@ -1061,5 +1069,106 @@ pub(in crate::compile) mod filters {
             }
             _ => Err(Error::Unexpected(format!("unsupported filter {}", name))),
         }
+    }
+}
+
+#[cfg(test)]
+mod matching_tests {
+    use super::*;
+    use crate::{rule::MatchSentence, tokenizer::sentences::SentenceSplitter};
+    use std::sync::Arc;
+
+    /// What a pattern matches in the text, in a language without a dictionary.
+    fn matches(pattern: &str, text: &str) -> Vec<String> {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("ezetta-proof-test-{}-{}", std::process::id(), number));
+        fs_err::create_dir_all(&folder).unwrap();
+        let pattern = if pattern.contains("<pattern") { pattern.into() } else { format!("<pattern>{}</pattern>", pattern) };
+        let rules = format!(
+            "<rules lang=\"xx\"><category id=\"C\" name=\"c\"><rule id=\"R\" name=\"r\">{}<message>m</message>\
+             <example correction=\"\"><marker>a</marker></example></rule></category></rules>",
+            pattern
+        );
+        fs_err::write(folder.join("grammar.xml"), rules).unwrap();
+        fs_err::write(folder.join("disambiguation.xml"), "<rules lang=\"xx\"></rules>").unwrap();
+
+        let words = WordList::new(vec!["a", "b", "c", "d", "x", "y"]);
+        let mut info = BuildInfo::new(Arc::new(Tagger::default()), words);
+        let options = RulesLangOptions::default();
+        let rules = Rules::from_xml(folder.join("grammar.xml"), &mut info, options, Default::default());
+        let sentences = SentenceSplitter::default();
+        let options = TokenizerLangOptions::default();
+        let path = folder.join("disambiguation.xml");
+        let tokenizer = Tokenizer::from_xml(path, &mut info, None, None, sentences, options).unwrap();
+        fs_err::remove_dir_all(&folder).unwrap();
+
+        assert_eq!(rules.rules.len(), 1);
+        let sentence = tokenizer.pipe(text).next().unwrap();
+        let sentence = MatchSentence::new(&sentence);
+        let found = rules.rules[0].apply(&sentence);
+        found.map(|suggestion| text[suggestion.span().byte().clone()].to_string()).collect()
+    }
+
+    /// The answers are those of LanguageTool.
+    #[track_caller]
+    fn check(pattern: &str, answers: &[(&str, &str)]) {
+        for (text, expected) in answers {
+            assert_eq!(matches(pattern, text).join("|"), *expected, "{} in {}", pattern, text);
+        }
+    }
+
+    #[test]
+    fn words_which_can_be_left_out() {
+        let optional = "<token>a</token><token min=\"0\">b</token>";
+        check(optional, &[("a b", "a b"), ("a c", ""), ("a", "")]);
+        check("<token min=\"0\">b</token><token>a</token>", &[("c a", "a"), ("b a", "b a")]);
+        let two = "<token>a</token><token min=\"0\">b</token><token min=\"0\">d</token>";
+        check(two, &[("a", ""), ("a b", ""), ("a d", "a d"), ("a b d", "a b d")]);
+        let with_gap = "<token>a</token><token min=\"0\" skip=\"2\">b</token><token>c</token>";
+        check(with_gap, &[("a x c", ""), ("a c", "a c"), ("a b x c", "a b x c")]);
+    }
+
+    #[test]
+    fn words_which_can_be_there_several_times() {
+        // as many as there are, none is given back
+        let before_the_same = "<token>a</token><token min=\"0\" max=\"2\">b</token><token>b</token>";
+        check(before_the_same, &[("a b", "a b"), ("a b b", "a b"), ("a b b b", "a b")]);
+        let any = "<token>a</token><token min=\"1\" max=\"3\"/><token>c</token>";
+        check(any, &[("a x c", "a x c"), ("a x x x c", "a x x x c"), ("a x c x", "")]);
+        // the token is there `min` times, and the last one of them up to `max` times
+        let at_least = "<token>a</token><token min=\"3\">b</token>";
+        check(at_least, &[("a b b", ""), ("a b b b", "a b b b"), ("a b b b b", "a b b b")]);
+        let between = "<token>a</token><token min=\"2\" max=\"3\">b</token><token>c</token>";
+        check(between, &[("a b c", ""), ("a b b c", "a b b c"), ("a b b b b c", "a b b b b c")]);
+    }
+
+    #[test]
+    fn exceptions_for_the_next_word() {
+        let gap = "<token skip=\"-1\">a<exception scope=\"next\">x</exception></token><token>c</token>";
+        check(gap, &[("a y c", "a y c"), ("a x c", ""), ("a c x", "a c")]);
+        let no_gap = "<token>a</token><token>b<exception scope=\"next\">x</exception></token>";
+        check(no_gap, &[("a b x", ""), ("a b y", "a b")]);
+        // while a gap is open, only the exceptions of the word before it count
+        let behind_a_gap = "<token skip=\"2\">a</token><token>b<exception scope=\"next\">x</exception></token>";
+        check(behind_a_gap, &[("a b x", "a b"), ("a y b x", "a y b")]);
+    }
+
+    #[test]
+    fn the_first_of_several_conditions_has_the_exceptions_and_the_gap() {
+        let first = "<token>a</token><and><token>b<exception scope=\"next\">x</exception></token><token>b</token></and>";
+        check(first, &[("a b x", ""), ("a b y", "a b")]);
+        let second = "<token>a</token><and><token>b</token><token>b<exception scope=\"next\">x</exception></token></and>";
+        check(second, &[("a b x", "a b"), ("a b y", "a b")]);
+        let gap = "<token>a</token><and><token skip=\"2\">b</token><token>b</token></and><token>c</token>";
+        check(gap, &[("a b c", "a b c"), ("a b x c", "a b x c")]);
+    }
+
+    #[test]
+    fn a_reference_can_have_an_ending() {
+        let pattern = "<token regexp=\"yes\">[ab]</token><token>c</token><token><match no=\"0\"/>x</token>";
+        check(pattern, &[("a c ax", "a c ax"), ("b c ax", ""), ("a c a", "")]);
+        let except = format!("<antipattern>{}</antipattern><pattern><token>c</token></pattern>", pattern);
+        check(&except, &[("a c ax", ""), ("b c ax", "c")]);
     }
 }

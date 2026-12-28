@@ -74,9 +74,11 @@ describe('findInstallation', () => {
   const files = (...folders: string[]) => {
     const there = new Set(
       folders.flatMap((folder) =>
-        ['de.tokenizer.bin', 'de.rules.bin', 'en.tokenizer.bin', 'en.rules.bin'].map((file) =>
-          join(folder, file),
-        ),
+        // written out: a language that is offered and has no data must be noticed
+        ['de', 'en', 'fr'].flatMap((code) => [
+          join(folder, `${code}.tokenizer.bin`),
+          join(folder, `${code}.rules.bin`),
+        ]),
       ),
     )
     return (path: string) => there.has(path) || path.includes('ezetta-proof')

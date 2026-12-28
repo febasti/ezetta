@@ -280,13 +280,13 @@
         >
       </div>
 
-      <div class="k-popover k-bar k-bar-flat" role="toolbar" aria-label="Tabelle">
+      <div class="cm-table-toolbar k-popover k-bar k-bar-flat" role="toolbar" aria-label="Tabelle">
         <div class="k-bar-group">
-          <button type="button" class="k-icon-button" aria-label="Zeile"
-            ><Icon name="plus" size={16} /></button
+          <button type="button" class="k-button k-button-plain cm-table-menu"
+            >Zeile<Icon name="chevron-down" size={12} /></button
           >
-          <button type="button" class="k-icon-button" aria-label="Löschen"
-            ><Icon name="trash" size={16} /></button
+          <button type="button" class="k-button k-button-plain cm-table-menu"
+            >2 Spalten<Icon name="chevron-down" size={12} /></button
           >
         </div>
         <div class="k-bar-group" role="radiogroup" aria-label="Ausrichtung">
@@ -313,8 +313,8 @@
           >
         </div>
         <div class="k-bar-group">
-          <button type="button" class="k-icon-button" aria-pressed="true" aria-label="Kopfzeile"
-            ><Icon name="table" size={16} /></button
+          <button type="button" class="k-button k-button-plain" aria-pressed="true"
+            >Kopfzeile</button
           >
           <span class="k-number k-number-sm">
             <input type="text" inputmode="numeric" value="2" aria-label="Anzahl der Kopfzeilen" />

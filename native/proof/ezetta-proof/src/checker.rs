@@ -494,4 +494,46 @@ mod tests {
             [hit("EN_DATE_WEEKDAY", 31, 19, "Tuesday, October 7th")]
         );
     }
+
+    #[test]
+    fn checks_french() {
+        let Some(mut checker) = checker() else { return };
+        // the answers are those of LanguageTool
+        for (text, expected) in [
+            ("Les résultat montrent une nette augmentation.", hit("D_N", 0, 12, "Le résultat")),
+            ("La méthode qualitatif permet de saisir le sens.", hit("AGREEMENT_POSTPONED_ADJ", 11, 10, "qualitative")),
+            ("Il faut que l’historien fait preuve de prudence.", hit("SUBJ_SUBOR", 24, 4, "fasse")),
+            ("J’habite au rez de chaussée.", hit("FR_COMPOUNDS_REZ_DE_CHAUSSÉE", 12, 15, "rez-de-chaussée")),
+            // an exception of this rule has a range of letters, whose other case is no other letter
+            ("Que prend il ?", hit("TRAIT_UNION_INVERSION", 4, 8, "prend-il")),
+        ] {
+            assert_eq!(hits(&mut checker, "fr", text), [expected], "{text}");
+        }
+        for text in [
+            // Roman numerals are known words without a class
+            "Louis XIII et Henri IV régnaient au XVIe siècle.",
+            // an exception refers to a word and adds an ending
+            "Elle n’avait ni ami ni amie.",
+            // no new sentence before a small p
+            "Je vous le demande. provoque la colère de son peuple.",
+            "La réac\u{AD}tion mas\u{AD}sive des élèves.",
+            "Kant écrit dans la préface que « la raison humaine a cette destinée singulière ».",
+        ] {
+            assert_eq!(hits(&mut checker, "fr", text), [], "{text}");
+        }
+        // "la" before a word which is not in the dictionary
+        let found = hits(&mut checker, "fr", "Il a lu la Hermeneutik.");
+        assert_eq!(found.iter().map(|found| found.0.as_str()).collect::<Vec<_>>(), ["FR_SPELLING_RULE"]);
+        // what it says is in French too
+        let found = check(&mut checker, &request("fr", &["les habitants arrivent. Cependent, Il à raison."])).remove(0);
+        let said: Vec<_> = found.iter().map(|found| (found.message.as_str(), found.short_message.as_str())).collect();
+        assert_eq!(said[0], ("Cette phrase ne commence pas par une majuscule.", "Majuscules"));
+        assert_eq!(said[1], ("Faute de frappe possible trouvée.", "Faute de frappe"));
+        // the variants of French have the same rules
+        assert_eq!(hits(&mut checker, "fr-CA", "Les résultat montrent cela.").len(), 1);
+        let mut request = request("fr", &["Il viendra..."]);
+        assert_eq!(check(&mut checker, &request)[0], []);
+        request.level = Level::Picky;
+        assert_eq!(check(&mut checker, &request)[0][0].rule.id, "POINTS_SUSPENSION");
+    }
 }

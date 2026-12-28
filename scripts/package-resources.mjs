@@ -97,13 +97,13 @@ function proof() {
     throw new Error("The checker's data are missing: run `npm run fetch:dev-data`")
   const data = join(out, 'proof', 'data')
   mkdirSync(data, { recursive: true })
-  for (const name of ['de', 'en'].flatMap((code) => [`${code}.tokenizer.bin`, `${code}.rules.bin`]))
-    copyFileSync(join(from, name), join(data, name))
+  const files = readdirSync(from).filter((name) => name.endsWith('.bin'))
+  for (const name of files) copyFileSync(join(from, name), join(data, name))
   cpSync(join(from, 'licenses'), join(data, 'licenses'), { recursive: true })
   const target = join(out, 'proof', foreign ? 'ezetta-proof' : exe('ezetta-proof'))
   copyFileSync(binary, target)
   chmodSync(target, 0o755)
-  step(`Checker: ${relative(root, binary)}, with the data of German and English`)
+  step(`Checker: ${relative(root, binary)}, with ${files.join(', ')}`)
 }
 
 function thesaurus() {
@@ -135,8 +135,9 @@ function smokeTest() {
   const questions = [
     check(1, 'de-DE', 'Das ist ein Tesst.'),
     check(2, 'en-US', 'This is a tset.'),
+    check(3, 'fr', 'Cependent, la ville dort.'),
     {
-      id: 3,
+      id: 4,
       analyze: { language: 'de-DE', text: 'Die Ergebnisse sind gut.', from: 4, to: 14 },
     },
   ]
@@ -145,19 +146,20 @@ function smokeTest() {
     stdio: ['pipe', 'pipe', 'inherit'],
     timeout: 60_000,
   })
-  const [german, english, forms] = answers
+  const [german, english, french, forms] = answers
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
   for (const [answer, at, length] of [
     [german, 12, 5],
     [english, 10, 4],
+    [french, 0, 9],
   ])
     if (!answer.result?.[0]?.some((match) => match.offset === at && match.length === length))
       throw new Error(`The checker did not find a typo: ${JSON.stringify(answer)}`)
   if (!forms.result?.some((reading) => reading.lemma === 'Ergebnis'))
     throw new Error(`The checker did not find a base form: ${JSON.stringify(forms)}`)
-  step('Checked: the checker finds a German and an English typo, and the base form of a word')
+  step('Checked: the checker finds a typo in each language, and the base form of a word')
 }
 
 rmSync(out, { recursive: true, force: true })

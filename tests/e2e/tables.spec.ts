@@ -52,6 +52,16 @@ const cell = (page: Page, row: number, column: number): Locator =>
 const field = (page: Page, row: number, column: number): Locator =>
   cell(page, row, column).locator('.cm-table-field .cm-content')
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Tabelle bearbeiten' })
+/** The toolbar's two menus; with several rows or columns chosen they say how many. */
+const MENUS = { row: /^(\d+ )?Zeilen?$/, column: /^(\d+ )?Spalten?$/ }
+const menuButton = (page: Page, menu: keyof typeof MENUS) =>
+  toolbar(page).getByRole('button', { name: MENUS[menu] })
+const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true })
+/** Opens one of the menus and chooses in it. */
+async function choose(page: Page, menu: keyof typeof MENUS, name: string): Promise<void> {
+  await menuButton(page, menu).click()
+  await item(page, name).click()
+}
 
 test('draws the table with its number and caption, and the source stays out of sight', async () => {
   const { app, page } = await open()
@@ -315,13 +325,13 @@ test('the toolbar changes the structure while a cell is being edited, and the ed
   try {
     await cell(page, 1, 1).click()
     await expect(toolbar(page)).toBeVisible()
-    await toolbar(page).getByRole('button', { name: 'Zeile unterhalb' }).click()
+    await choose(page, 'row', 'Unterhalb einfügen')
     await expect(block(page).locator('tbody tr')).toHaveCount(3)
     await expect(field(page, 2, 1)).toBeFocused() // the new row
     await page.keyboard.type('neu')
     await expect.poll(read).toContain('[], [neu], [],')
 
-    await toolbar(page).getByRole('button', { name: 'Spalte rechts' }).click()
+    await choose(page, 'column', 'Rechts einfügen')
     await expect(block(page).locator('th')).toHaveCount(4)
     await expect.poll(read).toContain('columns: 4,')
     await expect.poll(read).toContain('align: (left, right, auto, right)')
@@ -344,11 +354,14 @@ test('the toolbar changes the structure while a cell is being edited, and the ed
     const red = await page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--color-danger').trim(),
     )
-    for (const name of ['Zeile löschen', 'Spalte löschen', 'Tabelle entfernen'])
-      await expect(toolbar(page).getByRole('button', { name })).toHaveClass(/danger/)
-    const color = await toolbar(page)
-      .getByRole('button', { name: 'Spalte löschen' })
-      .evaluate((b) => getComputedStyle(b).color)
+    await expect(toolbar(page).getByRole('button', { name: 'Tabelle entfernen' })).toHaveClass(
+      /danger/,
+    )
+    await menuButton(page, 'row').click()
+    await expect(item(page, 'Zeile löschen')).toHaveClass(/danger/)
+    await page.keyboard.press('Escape')
+    await menuButton(page, 'column').click()
+    const color = await item(page, 'Spalte löschen').evaluate((b) => getComputedStyle(b).color)
     const probe = await page.evaluate((c) => {
       const e = document.createElement('i')
       e.style.color = c
@@ -358,13 +371,13 @@ test('the toolbar changes the structure while a cell is being edited, and the ed
       return v
     }, red)
     expect(color).toBe(probe)
-    await toolbar(page).getByRole('button', { name: 'Spalte löschen' }).click()
+    await item(page, 'Spalte löschen').click()
     await expect(block(page).locator('th')).toHaveCount(3)
 
     await toolbar(page).getByRole('button', { name: 'Kopfzeile' }).click()
     await expect.poll(read).not.toContain('table.header')
     await expect(block(page).locator('th')).toHaveCount(0)
-    await toolbar(page).getByRole('button', { name: 'Zeile löschen' }).click()
+    await choose(page, 'row', 'Zeile löschen')
 
     // Everything is one step back for undo.
     await page.keyboard.press(`${MOD}+z`)
@@ -637,20 +650,15 @@ test('cells chosen with Shift are merged from the toolbar, and a merged cell is 
     const merge = toolbar(page).getByRole('button', { name: 'Zellen verbinden' })
     const split = toolbar(page).getByRole('button', { name: 'Zelle teilen' })
     await cell(page, 1, 0).click()
-    await expect(merge).toBeDisabled()
-    await expect(split).toBeDisabled()
-    // A press on a button that is off leaves the cell and its toolbar as they are. The toolbar is
-    // put in its place a moment after it is made, and a press that does not wait for the button
-    // to take one (it is off) has to wait for that itself.
-    await expect(merge).toBeInViewport()
-    await merge.click({ force: true })
-    await expect(field(page, 1, 0)).toBeFocused()
+    // The two are there only while they can be used.
     await expect(toolbar(page)).toBeVisible()
+    await expect(merge).toBeHidden()
+    await expect(split).toBeHidden()
 
     await cell(page, 2, 1).click({ modifiers: ['Shift'] })
     await expect(block(page).locator('.in-range')).toHaveCount(4)
     await expect(field(page, 1, 0)).toBeFocused()
-    await expect(merge).toBeEnabled()
+    await expect(merge).toHaveText('Verbinden')
     await merge.click()
     await expect
       .poll(read)
@@ -661,7 +669,8 @@ test('cells chosen with Shift are merged from the toolbar, and a merged cell is 
     await expect(field(page, 1, 0)).toBeFocused()
     await expect(field(page, 1, 0)).toHaveText('A 12 B 18')
 
-    await expect(split).toBeEnabled()
+    await expect(split).toHaveText('Teilen')
+    await expect(merge).toBeHidden()
     await split.click()
     await expect.poll(read).toContain('    [A 12 B 18], [], [40 %],\n    [], [], [60 %],')
     await expect(block(page).locator('td')).toHaveCount(6)
@@ -676,7 +685,7 @@ test('cells chosen with Shift are merged from the toolbar, and a merged cell is 
     await cell(page, 0, 0).click()
     await cell(page, 1, 0).click({ modifiers: ['Shift'] })
     await expect(block(page).locator('.in-range')).toHaveCount(2)
-    await expect(merge).toBeDisabled()
+    await expect(merge).toBeHidden()
   } finally {
     await app.close()
   }
@@ -739,7 +748,7 @@ test('a row above the header row is a second header row', async () => {
   const { app, page } = await open()
   try {
     await cell(page, 0, 0).click()
-    await toolbar(page).getByRole('button', { name: 'Zeile oberhalb' }).click()
+    await choose(page, 'row', 'Oberhalb einfügen')
     await expect(block(page).locator('thead tr')).toHaveCount(2)
     await expect
       .poll(read)
@@ -747,7 +756,7 @@ test('a row above the header row is a second header row', async () => {
     await expect(field(page, 0, 0)).toBeFocused()
     // A row below the last header row is a row of the text, as before.
     await cell(page, 1, 0).click()
-    await toolbar(page).getByRole('button', { name: 'Zeile unterhalb' }).click()
+    await choose(page, 'row', 'Unterhalb einfügen')
     await expect(block(page).locator('thead tr')).toHaveCount(2)
     await expect(block(page).locator('tbody tr')).toHaveCount(3)
   } finally {
@@ -775,11 +784,11 @@ test('the last row is made the footer, and a row below it is a footer row too', 
     await page.keyboard.press('Enter')
     await expect(field(page, 2, 0)).toBeFocused()
     // A row above the footer is a row of the text, a row below it one more row of the footer.
-    await toolbar(page).getByRole('button', { name: 'Zeile oberhalb' }).click()
+    await choose(page, 'row', 'Oberhalb einfügen')
     await expect(block(page).locator('tbody tr')).toHaveCount(2)
     await expect(block(page).locator('tfoot tr')).toHaveCount(1)
     await cell(page, 3, 0).click()
-    await toolbar(page).getByRole('button', { name: 'Zeile unterhalb' }).click()
+    await choose(page, 'row', 'Unterhalb einfügen')
     await expect(block(page).locator('tfoot tr')).toHaveCount(2)
     await expect
       .poll(read)
@@ -801,16 +810,15 @@ test('the last row is made the footer, and a row below it is a footer row too', 
 test('a subheading is put above a row, typed in, and made a row of the text again', async () => {
   const { app, page } = await open()
   try {
-    const subhead = toolbar(page).getByRole('button', { name: 'Zwischenüberschrift' })
     await cell(page, 0, 0).click()
-    await expect(subhead).toBeDisabled() // not in the header
+    await menuButton(page, 'row').click()
+    await expect(item(page, 'Zwischenüberschrift einfügen')).toBeDisabled() // not in the header
+    await page.keyboard.press('Escape')
     await cell(page, 2, 1).click()
-    await expect(subhead).toHaveAttribute('aria-pressed', 'false')
-    await subhead.click()
+    await choose(page, 'row', 'Zwischenüberschrift einfügen')
     // One cell over all columns, ready to be typed in.
     await expect(cell(page, 2, 0)).toHaveAttribute('colspan', '3')
     await expect(field(page, 2, 0)).toBeFocused()
-    await expect(subhead).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.type('Kontrolle')
     await expect
       .poll(read)
@@ -823,10 +831,10 @@ test('a subheading is put above a row, typed in, and made a row of the text agai
     await expect(cell(page, 1, 0)).toHaveClass(/rule-under/)
     // A subheading and the rows beside it are not merged.
     await cell(page, 3, 0).click({ modifiers: ['Shift'] })
-    await expect(toolbar(page).getByRole('button', { name: 'Zellen verbinden' })).toBeDisabled()
+    await expect(toolbar(page).getByRole('button', { name: 'Zellen verbinden' })).toBeHidden()
 
     await cell(page, 2, 0).click()
-    await subhead.click()
+    await choose(page, 'row', 'Als gewöhnliche Zeile')
     await expect.poll(read).not.toContain('level: 2')
     await expect.poll(read).toContain('    table.cell(colspan: 3)[Kontrolle],\n')
     await expect(block(page).locator('tr.subhead')).toHaveCount(0)
@@ -973,26 +981,35 @@ test('with several cells chosen the toolbar is for all their rows and columns', 
     // A new column goes beside the whole of them.
     await cell(page, 1, 1).click()
     await cell(page, 2, 2).click({ modifiers: ['Shift'] })
-    await toolbar(page).getByRole('button', { name: 'Spalte rechts' }).click()
+    await choose(page, 'column', 'Rechts einfügen')
     await expect.poll(read).toContain('    [A], [12], [40 %], [],')
     await expect(field(page, 1, 3)).toBeFocused()
 
     // Deleting says how much goes, and takes all of it.
     await cell(page, 1, 2).click()
     await cell(page, 2, 3).click({ modifiers: ['Shift'] })
-    const columns = toolbar(page).getByRole('button', { name: '2 Spalten löschen' })
-    await columns.click()
+    await expect(menuButton(page, 'column')).toHaveText('2 Spalten')
+    await choose(page, 'column', '2 Spalten löschen')
     await expect
       .poll(read)
       .toContain('    table.header[Gruppe][n],\n    [A], [12],\n    [B], [18],')
-    // One cell again: the button is for one column.
-    await expect(toolbar(page).getByRole('button', { name: 'Spalte löschen' })).toBeEnabled()
+    // One cell again: the menu is for one column.
+    await expect(menuButton(page, 'column')).toHaveText('Spalte')
+    await menuButton(page, 'column').click()
+    await expect(item(page, 'Spalte löschen')).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await expect(field(page, 1, 1)).toBeFocused()
 
     await cell(page, 1, 0).click()
     await cell(page, 2, 1).click({ modifiers: ['Shift'] })
     // All columns are chosen: they are not deleted, that is what removing the table is for.
-    await expect(toolbar(page).getByRole('button', { name: '2 Spalten löschen' })).toBeDisabled()
-    await toolbar(page).getByRole('button', { name: '2 Zeilen löschen' }).click()
+    await menuButton(page, 'column').click()
+    await expect(item(page, '2 Spalten löschen')).toBeDisabled()
+    // Escape leaves the cells chosen and the caret in its cell.
+    await page.keyboard.press('Escape')
+    await expect(block(page).locator('.in-range')).toHaveCount(4)
+    await expect(field(page, 1, 0)).toBeFocused()
+    await choose(page, 'row', '2 Zeilen löschen')
     await expect(block(page).locator('tr')).toHaveCount(1)
     await expect.poll(read).not.toContain('[A]')
     await expect(field(page, 0, 0)).toBeFocused()
@@ -1014,11 +1031,8 @@ test('a stretched column takes the room the others leave, and the table is as wi
     const narrow = [await width(cell(page, 1, 1)), await width(cell(page, 1, 2))]
     expect(await width(table)).toBeLessThan((await room()) - 50)
 
-    const stretch = toolbar(page).getByRole('button', { name: 'Spalte dehnen' })
-    await expect(stretch).toHaveAttribute('aria-pressed', 'false')
-    await stretch.click()
+    await choose(page, 'column', 'Spalte dehnen')
     await expect.poll(read).toContain('    columns: (1fr, auto, auto),')
-    await expect(stretch).toHaveAttribute('aria-pressed', 'true')
     await expect(field(page, 1, 0)).toBeFocused()
     // The table is as wide as the text, the other columns as wide as their content, as before.
     expect(Math.abs((await width(table)) - (await room()))).toBeLessThan(1.5)
@@ -1028,19 +1042,17 @@ test('a stretched column takes the room the others leave, and the table is as wi
 
     // Two stretched columns share what is left, half each.
     await cell(page, 1, 1).click()
-    await expect(stretch).toHaveAttribute('aria-pressed', 'false')
-    await stretch.click()
+    await choose(page, 'column', 'Spalte dehnen')
     await expect.poll(read).toContain('    columns: (1fr, 1fr, auto),')
     expect(
       Math.abs((await width(cell(page, 1, 0))) - (await width(cell(page, 1, 1)))),
     ).toBeLessThan(1.5)
     expect(Math.abs((await width(cell(page, 1, 2))) - narrow[1]!)).toBeLessThan(1.5)
 
-    // Both chosen: the button is for both, and without a stretched column the list of widths goes.
+    // Both chosen: the menu is for both and says the other way, and without a stretched column the list of widths goes.
     await cell(page, 1, 0).click()
     await cell(page, 2, 1).click({ modifiers: ['Shift'] })
-    await expect(stretch).toHaveAttribute('aria-pressed', 'true')
-    await stretch.click()
+    await choose(page, 'column', 'So breit wie der Inhalt')
     await expect.poll(read).toContain('    columns: 3,')
     await expect.poll(async () => (await width(table)) < (await room()) - 50).toBe(true)
   } finally {
@@ -1066,7 +1078,7 @@ test('widths that are written in the sheet are drawn: shares, and a width of its
     expect(Math.abs(b! / a! - 2)).toBeLessThan(0.05)
     // A change in the grid keeps the widths as they are written.
     await cell(page, 0, 0).click()
-    await toolbar(page).getByRole('button', { name: 'Spalte rechts' }).click()
+    await choose(page, 'column', 'Rechts einfügen')
     await expect.poll(read).toContain('  columns: (1fr, auto, 2fr, 20%),')
   } finally {
     await app.close()
@@ -1501,7 +1513,7 @@ test('a table in a figure takes two roles from its toolbar: the role is written 
     await expect.poll(read).toContain('[A!], [12], [40 %],')
     expect(await read()).toContain(') <tbl-stichprobe> /* #layout: own-page */')
     // So does a change of the table's rows.
-    await toolbar(page).getByRole('button', { name: 'Zeile unterhalb' }).click()
+    await choose(page, 'row', 'Unterhalb einfügen')
     await expect(block(page).locator('tbody tr')).toHaveCount(3)
     await expect.poll(read).toContain(') <tbl-stichprobe> /* #layout: own-page */')
     // The other role, and none again.

@@ -570,6 +570,8 @@ pub struct Rule {
     /// Index in [Rules::variants](crate::Rules::variants) if the rule is only for one variant of the language.
     pub(crate) variant: Option<u8>,
     pub(crate) engine: Engine,
+    /// Whether the rule looks at the readings which the words had before the disambiguation
+    pub(crate) uses_raw_tags: bool,
     pub(crate) examples: Vec<Example>,
     pub(crate) suggesters: Vec<grammar::Synthesizer>,
     pub(crate) message: grammar::Synthesizer,
@@ -708,6 +710,7 @@ impl Rule {
                 )
                 .rshift(shift_delta)
                 .into_sentence();
+            let sentence = if self.uses_raw_tags { sentence.before_disambiguation() } else { sentence };
 
             info!("Sentence: {:#?}", sentence);
             let suggestions: Vec<_> = self

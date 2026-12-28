@@ -58,7 +58,7 @@ mod regex {
     use lazy_static::lazy_static;
     use regex_syntax::ast::{
         print::Printer, Ast, Class, ClassBracketed, ClassPerlKind, ClassSet, ClassSetItem,
-        ClassSetUnion, ErrorKind, Flag, FlagsItemKind, Literal, LiteralKind, Position, Span,
+        ClassSetRange, ClassSetUnion, ErrorKind, Flag, FlagsItemKind, Literal, LiteralKind, Position, Span,
     };
 
     use crate::compile::Error;
@@ -112,6 +112,32 @@ mod regex {
         })
     }
 
+    /// The letters which are not in a range themselves, but are in their other case.
+    fn other_case_ranges(start: char, end: char) -> Vec<ClassSetItem> {
+        let single = |mut chars: Box<dyn Iterator<Item = char>>| chars.next().filter(|_| chars.next().is_none());
+        let mut letters: Vec<char> = (start..=end)
+            .filter(|char| char.is_alphabetic())
+            .flat_map(|char| vec![single(Box::new(char.to_lowercase())), single(Box::new(char.to_uppercase()))])
+            .flatten()
+            .filter(|char| !(start..=end).contains(char))
+            .collect();
+        letters.sort_unstable();
+        letters.dedup();
+
+        let mut ranges: Vec<(char, char)> = Vec::new();
+        for letter in letters {
+            match ranges.last_mut() {
+                Some((_, last)) if *last as u32 + 1 == letter as u32 => *last = letter,
+                _ => ranges.push((letter, letter)),
+            }
+        }
+        let literal = |c: char| Literal { span: zero_span(), kind: LiteralKind::Verbatim, c };
+        let to_item = |(start, end)| {
+            ClassSetItem::Range(ClassSetRange { span: zero_span(), start: literal(start), end: literal(end) })
+        };
+        ranges.into_iter().map(to_item).collect()
+    }
+
     /// Returns a case insensitive version of the given `ClassSetItem`.
     fn to_i_item(root: &ClassSetItem) -> ClassSetItem {
         match root {
@@ -125,15 +151,9 @@ mod regex {
             ClassSetItem::Range(range) => {
                 assert!(range.is_valid()); // would have returned an error otherwise
 
-                match (to_upper_literal(&range.start), to_lower_literal(&range.end)) {
-                    (Some(start), Some(end)) => {
-                        let mut out = range.clone();
-                        out.start = start;
-                        out.end = end;
-                        ClassSetItem::Range(out)
-                    }
-                    _ => ClassSetItem::Range(range.clone()),
-                }
+                let mut items = vec![ClassSetItem::Range(range.clone())];
+                items.extend(other_case_ranges(range.start.c, range.end.c));
+                ClassSetItem::Union(ClassSetUnion { span: zero_span(), items })
             }
             ClassSetItem::Union(union) => {
                 let mut union = union.clone();
@@ -172,8 +192,7 @@ mod regex {
     /// * manually making the case insensitive parts case insensitive instead. This is done by:
     ///     * for each literal which has a single-char uppercase and lowercase variant, replace the literal
     ///         by a set of the uppercase and lowercase variant of the union e. g. "a" to "[aA]".
-    ///     * uppercasing range start and lowercasing range end e.g. [A-Z] to [A-z].
-    ///         This is also only done for chars with single-char upper- / lowercase variants.
+    ///     * adding the letters of a range in their other case, e. g. "[b-d]" to "[b-dB-D]".
     /// * disallowing nested quantifiers
     fn fix_ast(root: &Ast, mut case_sensitive: bool) -> Result<(Ast, bool), Error> {
         let ast = match root {
@@ -897,6 +916,17 @@ mod regex {
                 from_java_regex(r"(?i)a(?-i)b", false, false).unwrap(),
                 r"[aA]b"
             )
+        }
+
+        #[test]
+        fn a_range_has_its_letters_in_both_cases_and_no_others() {
+            let regex = crate::utils::regex::Regex::new(from_java_regex(".*[a-ce-sw-zéè]", false, true).unwrap());
+            for word in ["il", "IL", "a", "Prenè", "PRENÈ"] {
+                assert!(regex.is_match(word), "{}", word);
+            }
+            for word in ["prend", "PREND", "est", "peu_", "peu["] {
+                assert!(!regex.is_match(word), "{}", word);
+            }
         }
 
         #[test]

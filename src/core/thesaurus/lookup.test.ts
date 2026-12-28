@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseEntry } from './entry'
-import { lookupSynonyms, posOf, tagForInflection } from './lookup'
+import { lookupSynonyms, posOf, tagForInflection, thesaurusLanguage } from './lookup'
 import type { Inflected, MorphPort, Reading, ThesaurusPort } from './lookup'
 
 const DATA = `Ergebnis|2
@@ -236,5 +236,14 @@ describe('lookupSynonyms', () => {
       ok: false,
       reason: 'not_found',
     })
+  })
+  it('has nothing for a language without a thesaurus, and does not take another one', async () => {
+    const none = (): never => {
+      throw new Error('asked')
+    }
+    const deps = { morph: { analyze: none, inflect: none }, thesaurus: { entry: none } }
+    const request = { language: 'fr', text: 'Une table', from: 4, to: 9 }
+    expect(await lookupSynonyms(deps, request)).toEqual({ ok: false, reason: 'not_found' })
+    expect(['de-AT', 'en', 'fr', 'es-MX'].map(thesaurusLanguage)).toEqual(['de', 'en', null, null])
   })
 })

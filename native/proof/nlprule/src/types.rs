@@ -6,6 +6,7 @@ pub(crate) use crate::tokenizer::tag::{PosIdInt, SpecialPos, WordIdInt};
 use derivative::Derivative;
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use std::{
     cmp::Ordering,
     collections::{hash_map, HashMap, HashSet},
@@ -96,6 +97,9 @@ pub mod owned {
 pub struct IncompleteSentence<'t> {
     text: &'t str,
     tokens: Vec<IncompleteToken<'t>>,
+    /// The words with all their readings, as they were before the disambiguation
+    #[derivative(Debug = "ignore", PartialEq = "ignore")]
+    raw_words: Arc<Vec<Word<'t>>>,
     #[derivative(Debug = "ignore", PartialEq = "ignore")]
     tagger: &'t Tagger,
     span: Span,
@@ -117,6 +121,7 @@ impl<'t> IncompleteSentence<'t> {
     pub(crate) fn new(tokens: Vec<IncompleteToken<'t>>, text: &'t str, tagger: &'t Tagger) -> Self {
         IncompleteSentence {
             text,
+            raw_words: Arc::new(tokens.iter().map(|token| token.word.clone()).collect()),
             tokens,
             tagger,
             span: Span::new(0..text.len(), 0..text.chars().count()),
@@ -160,6 +165,7 @@ impl<'t> IncompleteSentence<'t> {
                 .into_iter()
                 .map(|token| token.into_token())
                 .collect(),
+            raw_words: self.raw_words,
             span: self.span,
         }
     }
@@ -188,6 +194,8 @@ impl<'t> IncompleteSentence<'t> {
 pub struct Sentence<'t> {
     text: &'t str,
     tokens: Vec<Token<'t>>,
+    #[derivative(Debug = "ignore", PartialEq = "ignore")]
+    raw_words: Arc<Vec<Word<'t>>>,
     #[derivative(Debug = "ignore", PartialEq = "ignore")]
     tagger: &'t Tagger,
     span: Span,
@@ -233,6 +241,16 @@ impl<'t> Sentence<'t> {
             return "";
         }
         self.text.get(start - offset..end - offset).unwrap_or("")
+    }
+
+    /// The same sentence with all readings its words had before the disambiguation, for the rules which ask for them.
+    pub(crate) fn before_disambiguation(&self) -> Sentence<'t> {
+        let mut sentence = self.clone();
+        let n_words = sentence.tokens.len();
+        for (i, (token, word)) in sentence.tokens.iter_mut().zip(self.raw_words.iter()).enumerate() {
+            token.word = word.clone().completed(i + 1 == n_words);
+        }
+        sentence
     }
 
     /// Gets the tagger associated with this sentence.
@@ -307,6 +325,23 @@ impl<'t> Word<'t> {
         Word { text, tags }
     }
 
+    /// The word with the readings which stand for no reading and for the end of the sentence.
+    fn completed(mut self, is_sentence_end: bool) -> Self {
+        // the word itself is only the lemma of words without readings
+        if self.tags.iter().all(|x| x.pos.as_str().is_empty()) {
+            for pos in [SpecialPos::None, SpecialPos::Unknown] {
+                self.tags.push(WordData::new(self.text.clone(), PosId::special(pos)));
+            }
+        }
+
+        if is_sentence_end {
+            let lemma = self.tags[0].lemma.clone();
+            self.tags.push(WordData::new(lemma, PosId::special(SpecialPos::SentEnd)));
+        }
+
+        self
+    }
+
     /// The text ID of this token.
     pub fn text(&self) -> &WordId<'t> {
         &self.text
@@ -376,22 +411,8 @@ impl<'t> IncompleteToken<'t> {
 
     /// Converts this incomplete token to a complete token.
     pub fn into_token(self) -> Token<'t> {
-        let mut word = self.word.clone();
-
-        // the word itself is only the lemma of words without readings
-        if word.tags.iter().all(|x| x.pos.as_str().is_empty()) {
-            for pos in [SpecialPos::None, SpecialPos::Unknown] {
-                word.tags.push(WordData::new(self.word.text.clone(), PosId::special(pos)));
-            }
-        }
-
-        if self.is_sentence_end {
-            let lemma = word.tags[0].lemma.clone();
-            word.tags.push(WordData::new(lemma, PosId::special(SpecialPos::SentEnd)));
-        }
-
         Token {
-            word,
+            word: self.word.completed(self.is_sentence_end),
             span: self.span,
             has_space_before: self.has_space_before,
             chunks: self.chunks,

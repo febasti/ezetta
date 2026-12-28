@@ -206,6 +206,13 @@ export const fileText =
     readFile(path, 'utf8').catch(() => '')
 
 /**
+ * Waits until everything typed so far is in the sheet's file, as the app's status bar says it: from
+ * a change until its save it says something else, however long the disk takes.
+ */
+export const saved = (page: Page): Promise<void> =>
+  expect(page.locator('footer .save')).toHaveText('Gespeichert')
+
+/**
  * Waits a fixed time on purpose, for a check that something does not happen (nothing is written,
  * nothing changes back): there is no event to wait for when nothing happens. Use it only for that;
  * anything that does happen is waited for with `expect` or `expect.poll`.
@@ -283,7 +290,17 @@ export const PROOF: string | null = (() => {
       process.platform === 'win32' ? 'ezetta-proof.exe' : 'ezetta-proof',
     )
   const data = process.env['EZETTA_PROOF_DATA'] ?? resolve('.dev/proof')
-  return [program, join(data, 'de.rules.bin'), join(data, 'en.rules.bin')].every(existsSync)
-    ? program
-    : null
+  const rules = ['de', 'en', 'fr'].map((code) => join(data, `${code}.rules.bin`))
+  return [program, ...rules].every(existsSync) ? program : null
 })()
+
+/** Turns a rule of the search on or off ("Nur ganze Wörter"), in the menu of the search bar. */
+export async function rule(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole('search')
+    .getByRole('button', { name: /^Suche:/ })
+    .click()
+  await page.getByRole('menu').getByRole('menuitemcheckbox', { name }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+}

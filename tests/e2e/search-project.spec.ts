@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, TO_START, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, MOD, TO_START, rule, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 // Find and replace over the selected group and the whole project: the bar's scope menu, the list
@@ -36,11 +36,13 @@ const replaceField = (page: Page) => bar(page).getByRole('textbox', { name: 'Ers
 const status = (page: Page) => bar(page).locator('.status')
 const sections = (page: Page) => bar(page).locator('.list section')
 
+const SCOPE = { Blatt: 'Im Blatt', Gruppe: 'In der Gruppe', Projekt: 'Im Projekt' } as const
+
 async function lookIn(page: Page, scope: 'Blatt' | 'Gruppe' | 'Projekt'): Promise<void> {
   await bar(page)
-    .getByRole('button', { name: /^Suchen in:/ })
+    .getByRole('button', { name: /^Suche:/ })
     .click()
-  await page.getByRole('menu').getByRole('menuitem', { name: scope, exact: true }).click()
+  await page.getByRole('menu').getByRole('menuitem', { name: SCOPE[scope], exact: true }).click()
 }
 
 /** Opens the bar on the design sheet with the caret at the text's start. */
@@ -56,12 +58,12 @@ test('counts and lists the matches of the group or the project, by sheet', async
   try {
     await start(page)
     await find(page).fill('Haus')
-    await expect(status(page)).toHaveText('1 / 6')
+    await expect(status(page)).toHaveText('1 von 6')
     await expect(bar(page).locator('.list')).toHaveCount(0)
 
     // The selected group with its subgroup: the open sheet, the interviews, the evaluation.
     await lookIn(page, 'Gruppe')
-    await expect(status(page)).toHaveText('1 / 9')
+    await expect(status(page)).toHaveText('1 von 9')
     await expect(sections(page)).toHaveCount(3)
     await expect(sections(page).nth(1)).toContainText('Im Haus wurde gefragt.')
     await expect(sections(page).nth(1).getByRole('button')).toHaveCount(2)
@@ -69,7 +71,7 @@ test('counts and lists the matches of the group or the project, by sheet', async
     // The whole project: the sheet before the open one counts before it, and the sheet that is
     // left out of the export is read and marked.
     await lookIn(page, 'Projekt')
-    await expect(status(page)).toHaveText('2 / 11')
+    await expect(status(page)).toHaveText('2 von 11')
     await expect(sections(page)).toHaveCount(5)
     await expect(sections(page).first()).toContainText('Ein Haus am Anfang.')
     await expect(sections(page).last()).toContainText('Nicht im Export')
@@ -77,7 +79,7 @@ test('counts and lists the matches of the group or the project, by sheet', async
 
     // The list can be put away, since it lies over the text; the count stays.
     await bar(page)
-      .getByRole('button', { name: /^Suchen in:/ })
+      .getByRole('button', { name: /^Suche:/ })
       .click()
     await page
       .getByRole('menu')
@@ -85,9 +87,9 @@ test('counts and lists the matches of the group or the project, by sheet', async
       .click()
     await page.keyboard.press('Escape')
     await expect(bar(page).locator('.list')).toHaveCount(0)
-    await expect(status(page)).toHaveText('2 / 11')
+    await expect(status(page)).toHaveText('2 von 11')
     await bar(page)
-      .getByRole('button', { name: /^Suchen in:/ })
+      .getByRole('button', { name: /^Suche:/ })
       .click()
     await page
       .getByRole('menu')
@@ -97,18 +99,18 @@ test('counts and lists the matches of the group or the project, by sheet', async
     await expect(sections(page)).toHaveCount(5)
 
     // The switches hold for every sheet.
-    await bar(page).getByRole('button', { name: 'Groß-/Kleinschreibung beachten' }).click()
-    await bar(page).getByRole('button', { name: 'Nur ganze Wörter' }).click()
-    await expect(status(page)).toHaveText('2 / 9')
+    await rule(page, 'Groß-/Kleinschreibung beachten')
+    await rule(page, 'Nur ganze Wörter')
+    await expect(status(page)).toHaveText('2 von 9')
     await find(page).fill('zzz')
     await expect(status(page)).toHaveText('Keine Treffer')
     await expect(bar(page).locator('.list')).toHaveCount(0)
 
     // A word only another sheet has is found from here.
     await find(page).fill('gesammelt')
-    await expect(status(page)).toHaveText('0 / 1')
+    await expect(status(page)).toHaveText('0 von 1')
     await find(page).press('Enter')
-    await expect(status(page)).toHaveText('1 / 1')
+    await expect(status(page)).toHaveText('1 von 1')
     await expect(page.locator('.cm-content')).toContainText('Dokumente wurden gesammelt.')
     await expect(page.locator('.cm-search-current')).toHaveText('gesammelt')
     expect(uncaughtErrors(page)).toEqual([])
@@ -123,15 +125,15 @@ test('steps from sheet to sheet and around the ends, and a click on a match open
     await start(page)
     await find(page).fill('Haus')
     await lookIn(page, 'Projekt')
-    await expect(status(page)).toHaveText('2 / 11')
+    await expect(status(page)).toHaveText('2 von 11')
     await find(page).focus()
     // The first Enter chooses the match the bar stands at; five more lead to the sheet's last.
     for (let step = 0; step < 6; step++) await find(page).press('Enter')
-    await expect(status(page)).toHaveText('7 / 11')
+    await expect(status(page)).toHaveText('7 von 11')
 
     // The open sheet's last match: the next one is the first of the next sheet.
     await find(page).press('Enter')
-    await expect(status(page)).toHaveText('8 / 11')
+    await expect(status(page)).toHaveText('8 von 11')
     await expect(page.locator('.cm-content')).toContainText('Im Haus wurde gefragt.')
     // The sheet that was left keeps its place in the list.
     await expect(sections(page)).toHaveCount(5)
@@ -140,22 +142,22 @@ test('steps from sheet to sheet and around the ends, and a click on a match open
 
     // And back: the last match of the sheet before.
     await find(page).press('Shift+Enter')
-    await expect(status(page)).toHaveText('7 / 11')
+    await expect(status(page)).toHaveText('7 von 11')
     await expect(page.locator('.cm-content')).toContainText('Noch ein')
 
     // A match of the list opens its sheet at the match.
     await sections(page).last().getByRole('button').click()
-    await expect(status(page)).toHaveText('11 / 11')
+    await expect(status(page)).toHaveText('11 von 11')
     await expect(page.locator('.cm-content')).toContainText('als lose Idee')
     await expect(page.locator('.cm-search-current')).toHaveText('Haus')
 
     // After the project's last match comes its first.
     await find(page).focus()
     await find(page).press('Enter')
-    await expect(status(page)).toHaveText('1 / 11')
+    await expect(status(page)).toHaveText('1 von 11')
     await expect(page.locator('.cm-content')).toContainText('Ein Haus am Anfang.')
     await find(page).press('Shift+Enter')
-    await expect(status(page)).toHaveText('11 / 11')
+    await expect(status(page)).toHaveText('11 von 11')
     expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
@@ -167,10 +169,10 @@ test('replaces in every sheet after asking, and saves a version to go back to', 
   try {
     await start(page, true)
     await find(page).fill('Haus')
-    await bar(page).getByRole('button', { name: 'Groß-/Kleinschreibung beachten' }).click()
-    await bar(page).getByRole('button', { name: 'Nur ganze Wörter' }).click()
+    await rule(page, 'Groß-/Kleinschreibung beachten')
+    await rule(page, 'Nur ganze Wörter')
     await lookIn(page, 'Projekt')
-    await expect(status(page)).toHaveText('2 / 9')
+    await expect(status(page)).toHaveText('2 von 9')
     await replaceField(page).fill('Heim')
 
     // The question says how much is replaced; saying no leaves every sheet as it is.
@@ -233,10 +235,10 @@ test('"Ersetzen" goes on in the next sheet when the open one has no match left',
   try {
     await start(page, true)
     await find(page).fill('Haus')
-    await bar(page).getByRole('button', { name: 'Groß-/Kleinschreibung beachten' }).click()
+    await rule(page, 'Groß-/Kleinschreibung beachten')
     await lookIn(page, 'Gruppe')
     await replaceField(page).fill('Heim')
-    await expect(status(page)).toHaveText('8 / 8')
+    await expect(status(page)).toHaveText('8 von 8')
     await bar(page).getByRole('button', { name: 'Ersetzen', exact: true }).click()
     await expect
       .poll(read('content/methoden/auswertung.typ'))
@@ -244,7 +246,7 @@ test('"Ersetzen" goes on in the next sheet when the open one has no match left',
     // The group's first sheet with a match is shown, at its first match, and nothing is replaced there yet.
     await expect(page.locator('.cm-content')).toContainText('Das Haus steht am Hang.')
     await expect(page.locator('.cm-search-current')).toHaveText('Haus')
-    await expect(status(page)).toHaveText('1 / 7')
+    await expect(status(page)).toHaveText('1 von 7')
     expect(await read('content/methoden/design.typ')()).toBe(DESIGN)
   } finally {
     await app.close()
@@ -280,8 +282,8 @@ test('a sheet of the Titelei is searched and named, and going on to another shee
   try {
     await start(page, true)
     await find(page).fill('Haus')
-    await bar(page).getByRole('button', { name: 'Groß-/Kleinschreibung beachten' }).click()
-    await bar(page).getByRole('button', { name: 'Nur ganze Wörter' }).click()
+    await rule(page, 'Groß-/Kleinschreibung beachten')
+    await rule(page, 'Nur ganze Wörter')
     await lookIn(page, 'Projekt')
     await expect(sections(page)).toHaveCount(6)
     // The Titelei's sheets come first, each with the name of its place.

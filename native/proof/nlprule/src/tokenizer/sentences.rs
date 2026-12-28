@@ -107,7 +107,9 @@ mod build {
                             .map(from_java)
                             .unwrap_or_default()
                     };
-                    let regex = match (pattern("beforebreak"), pattern("afterbreak")) {
+                    // every position counts which the text before it matches, not only the last one
+                    let before = pattern("beforebreak").replace(".*", ".*?");
+                    let regex = match (before, pattern("afterbreak")) {
                         (before, after) if after.is_empty() => before,
                         (before, after) => format!("(?:{})(?={})", before, after),
                     };
@@ -204,6 +206,18 @@ mod build {
             assert_eq!(split("Dr. Eva kam... gern. Und? Ja."), ["Dr. Eva kam... gern. ", "Und? ", "Ja."]);
             assert_eq!(split("Eva"), ["Eva"]);
             assert!(split("").is_empty());
+        }
+
+        #[test]
+        fn a_rule_holds_at_every_place_it_matches() {
+            let xml = "<srx><languagerule languagerulename=\"Test\">\
+                <rule break=\"no\"><beforebreak>\\p{Ll}.*</beforebreak><afterbreak>p</afterbreak></rule>\
+                <rule break=\"yes\"><beforebreak>\\.\\s</beforebreak><afterbreak></afterbreak></rule>\
+                </languagerule><languagemap languagepattern=\".*\" languagerulename=\"Test\"/></srx>";
+            let splitter = SentenceSplitter::from_srx(xml, "fr").unwrap();
+            let text = "Il dort. puis il part. Il mange. pain";
+            let sentences: Vec<&str> = splitter.split_ranges(text).into_iter().map(|range| &text[range]).collect();
+            assert_eq!(sentences, ["Il dort. puis il part. ", "Il mange. pain"]);
         }
     }
 }
