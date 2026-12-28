@@ -56,6 +56,7 @@ The stack, the architecture and the design system are settled; a change to one o
 ## Tests
 
 - **Unit tests** (Vitest) sit next to the code as `*.test.ts`. Logic in `core` comes with them.
+- **Electron's resources** are made smaller for a package by `scripts/trim-electron.mjs`, which takes out some sounds and the developer tools. After an update of Electron its test says whether both are still found. In `npm run dev` the developer tools are there.
 - **End-to-end tests** (`tests/e2e`) share their helpers in `tests/e2e/helpers.ts` (`launchAt`, `openSheet`, `quietFor`, …). Wait for what happens, never for a fixed time. The tests of a file run on several workers, and the windows are not shown (on macOS; on Windows and Linux they are shown, since they would not draw otherwise). A test whose pointer rests on an element (a chip's tooltip) or drags it is marked `POINTER`: it runs one at a time, and CI runs these after the others on Windows and Linux, where another test's window could end the rest.
 - **The example project** (`src/main/services/examples.test.ts`) opens and exports both languages, compares their shape, and checks that each listed feature is shown. `exampleProject.test.ts` covers the copy that is made for the writer.
 - **Golden tests** (`src/main/services/golden.test.ts`, `tests/golden`) pin the look of each bundled template's PDF; they need `EZETTA_TYPST`.
