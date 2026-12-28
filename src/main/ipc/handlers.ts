@@ -408,9 +408,13 @@ export function createHandlers({
       },
     },
     importing: {
-      info: () => importer.info(),
       // The importer takes a version of the project before it writes.
       run: (request) => importer.run(request),
+      goOn: ({ read }) => importer.goOn(read),
+      cancel: () => {
+        importer.cancel()
+        return {}
+      },
     },
     templates: {
       list: () => templates.list(),

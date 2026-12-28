@@ -36,7 +36,7 @@ import {
   templateFileSchema,
 } from './templates'
 import { synonymRequestSchema, synonymResultSchema } from './thesaurus'
-import { importInfoSchema, importRequestSchema, importResultSchema } from './import'
+import { importRequestSchema, importResultSchema } from './import'
 import { backupFileSchema, backupResultSchema, backupStatusSchema } from './backup'
 import { versionChangesSchema, versionFileSchema, versionSchema } from './history'
 import { conflictChoiceSchema, conflictComparisonSchema, conflictCopySchema } from './conflicts'
@@ -774,13 +774,20 @@ export const ipc = {
     ),
   },
   importing: {
-    /** Whether Pandoc is installed. */
-    info: defineInvoke('import:info', empty, importInfoSchema),
     /**
      * Asks for a Markdown, LaTeX or Word file and brings it into the open project as a new group,
-     * through Pandoc. A version of the project is taken first.
+     * through Pandoc. A version of the project is taken first. A LaTeX document that names files
+     * outside its folder is not imported yet: the answer lists them.
      */
     run: defineInvoke('import:run', importRequestSchema, importResultSchema),
+    /** The writer's answer: the import goes on with the files it listed, or without them. */
+    goOn: defineInvoke(
+      'import:go-on',
+      z.object({ read: z.boolean() }).strict(),
+      importResultSchema,
+    ),
+    /** Ends the import that runs or waits for an answer; nothing is written then. */
+    cancel: defineInvoke('import:cancel', empty, empty),
   },
   export: {
     /** What the export dialog shows: the templates, the styles, the profile in use, and what is open in the sheets (with `selection`, in those). */
@@ -1323,6 +1330,10 @@ export const events = {
   pandoc: {
     /** How far the export through Pandoc is, between 0 and 1. */
     progress: defineEvent('pandoc:progress', z.object({ share: z.number() }).strict()),
+  },
+  importing: {
+    /** How far the import is, between 0 and 1. */
+    progress: defineEvent('import:progress', z.object({ share: z.number() }).strict()),
   },
   zotero: {
     /** Zotero was opened or closed, or something in it changed. */

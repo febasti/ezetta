@@ -1,33 +1,14 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { pandocSupported, parsePandocVersion } from '../../src/core/export/pandoc/program'
-import { createSandbox, launch, openSheet } from './helpers'
+import { ENDLESS, createSandbox, launch, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
-/** The Pandoc of this machine, where one the import takes is installed. */
-const PANDOC: string | null = (() => {
-  const named = process.env['EZETTA_PANDOC']
-  const found = [
-    ...(named ? [named] : []),
-    '/opt/homebrew/bin/pandoc',
-    '/usr/local/bin/pandoc',
-    '/usr/bin/pandoc',
-  ]
-  const usable = (path: string): boolean => {
-    if (!existsSync(path)) return false
-    try {
-      const version = parsePandocVersion(execFileSync(path, ['--version'], { encoding: 'utf8' }))
-      return version !== null && pandocSupported(version)
-    } catch {
-      return false
-    }
-  }
-  return found.find(usable) ?? null
-})()
+/** The Pandoc that comes with the app, once `npm run fetch:dev-data` has put it here. */
+const PANDOC = existsSync(resolve('.dev/pandoc/pandoc.wasm'))
+const NO_PANDOC = 'Pandoc is not here (npm run fetch:dev-data)'
 
 test.describe.configure({ timeout: 90_000 })
 
@@ -49,23 +30,119 @@ async function openDialog(page: Page) {
   await expect(dialog(page)).toBeVisible()
 }
 
-test('says that Pandoc is missing, and how to get it', async () => {
+test('says why when Pandoc cannot be run, and is ready for the next try', async () => {
+  const source = join(sandbox.base, 'notizen.md')
+  await writeFile(source, '# Eins\n')
   const { app, page } = await launch(sandbox, {
-    env: { EZETTA_PANDOC: join(sandbox.base, 'no-pandoc-here') },
+    env: {
+      EZETTA_PANDOC_WASM: join(sandbox.base, 'no-pandoc-here.wasm'),
+      EZETTA_TEST_IMPORT_FILE: source,
+    },
   })
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    await expect(dialog(page)).toContainText('Pandoc wurde auf diesem Computer nicht gefunden.')
-    await expect(dialog(page).getByRole('button', { name: 'Erneut prüfen' })).toBeVisible()
-    await expect(dialog(page).getByRole('button', { name: 'Datei wählen …' })).toHaveCount(0)
+    const run = dialog(page).getByRole('button', { name: 'Datei wählen …' })
+    await run.click()
+    await expect(dialog(page)).toContainText('Pandoc konnte die Datei nicht lesen.')
+    await expect(dialog(page)).toContainText('no-pandoc-here.wasm')
+    await expect(run).toBeEnabled()
+  } finally {
+    await app.close()
+  }
+})
+
+test('shows how far an import is, and ends it when the writer has enough', async () => {
+  const source = join(sandbox.base, 'notizen.md')
+  await writeFile(source, '# Eins\n')
+  const endless = join(sandbox.base, 'endless.wasm')
+  await writeFile(endless, ENDLESS)
+  const { app, page } = await launch(sandbox, {
+    env: { EZETTA_PANDOC_WASM: endless, EZETTA_TEST_IMPORT_FILE: source },
+  })
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    const run = dialog(page).getByRole('button', { name: 'Datei wählen …' })
+    const enough = dialog(page).getByRole('button', { name: 'Abbrechen' })
+    const bar = dialog(page).getByRole('progressbar', { name: 'Importiere …' })
+    const groups = () => readdir(join(sandbox.projectDir, 'content'))
+    const before = await groups()
+    const far = async () => Number(await bar.getAttribute('aria-valuenow'))
+    await run.click()
+    await expect(bar).toBeVisible()
+    const first = await far()
+    await expect.poll(far).toBeGreaterThan(first)
+    // The button is the same one, so the keyboard ends what it started.
+    await expect(enough).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(bar).toHaveCount(0)
+    await expect(run).toBeFocused()
+    await expect(dialog(page)).not.toContainText('Pandoc konnte')
+    expect(await groups()).toEqual(before)
+  } finally {
+    await app.close()
+  }
+})
+
+test('asks about files outside the folder of a LaTeX document before it reads them', async () => {
+  test.skip(!PANDOC, NO_PANDOC)
+  const thesis = join(sandbox.base, 'arbeit')
+  const shared = join(sandbox.base, 'gemeinsam')
+  await mkdir(thesis)
+  await mkdir(shared)
+  await writeFile(join(shared, 'vorwort.tex'), 'Aus dem anderen Ordner.\n')
+  await writeFile(
+    join(thesis, 'arbeit.tex'),
+    '\\begin{document}\n\\section{Anfang}\nHier.\n\n\\input{../gemeinsam/vorwort}\n\\end{document}\n',
+  )
+  const { app, page } = await launch(sandbox, {
+    env: { EZETTA_TEST_IMPORT_FILE: join(thesis, 'arbeit.tex') },
+  })
+  const groups = () => readdir(join(sandbox.projectDir, 'content'))
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    const before = await groups()
+    await openDialog(page)
+    const run = dialog(page).getByRole('button', { name: 'Datei wählen …' })
+    const read = dialog(page).getByRole('button', { name: 'Mitlesen' })
+    const question = dialog(page).getByRole('group', {
+      name: '„arbeit.tex“ verwendet auch eine Datei außerhalb seines Ordners:',
+    })
+    await run.click()
+    await expect(question).toContainText(/gemeinsam[\\/]vorwort\.tex/)
+    // A key meant for the button before answers nothing.
+    await expect(question).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(question).toBeVisible()
+    expect(await groups()).toEqual(before)
+
+    // Closed, the question is given up.
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+    await openDialog(page)
+    await expect(question).toHaveCount(0)
+
+    // Without it: the report says what is missing.
+    await run.click()
+    await dialog(page).getByRole('button', { name: 'Ohne sie importieren' }).click()
+    await expect(dialog(page)).toContainText('steht jetzt als Gruppe „arbeit“ im Projekt.')
+    await expect(dialog(page)).toContainText(/vorwort\.tex“ liegt außerhalb des Ordners/)
+    await dialog(page).getByRole('button', { name: 'Schließen' }).last().click()
+
+    await openDialog(page)
+    await run.click()
+    await read.click()
+    await expect(dialog(page)).toContainText(/steht jetzt als Gruppe „arbeit.+“ im Projekt/)
+    await expect(dialog(page)).not.toContainText('außerhalb')
+    await expect(page.locator('.cm-content')).toContainText('Aus dem anderen Ordner.')
   } finally {
     await app.close()
   }
 })
 
 test('imports a Markdown file as a new group, and lists what did not come over', async () => {
-  test.skip(!PANDOC, 'No Pandoc the import takes is installed')
+  test.skip(!PANDOC, NO_PANDOC)
   const source = join(sandbox.base, 'notizen.md')
   await writeFile(
     source,
@@ -89,7 +166,7 @@ test('imports a Markdown file as a new group, and lists what did not come over',
     ].join('\n'),
   )
   const { app, page } = await launch(sandbox, {
-    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_IMPORT_FILE: source },
+    env: { EZETTA_TEST_IMPORT_FILE: source },
   })
   try {
     await openSheet(page, 'methoden/design.typ')

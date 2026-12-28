@@ -1,6 +1,5 @@
 import { appendFileSync, existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell } from 'electron'
 import { events } from '@shared/ipc'
@@ -36,7 +35,6 @@ import { createPdfPages } from './services/pdfPages'
 import { spawnCutter } from './services/pdfCutter'
 import { createZotero } from './services/zotero'
 import { createZoteroApi } from './services/zoteroApi'
-import { pandocCandidates } from '@core/export/pandoc/program'
 import { createLogFile } from './services/logFile'
 import type { LogFile } from './services/logFile'
 import { createThesaurusStore } from './services/thesaurus'
@@ -400,16 +398,10 @@ void app.whenReady().then(async () => {
   })
   const importer = createImporter({
     host,
-    // The import still asks for a Pandoc the writer installed; development and tests can name one,
-    // which is then the only one looked at.
-    candidates: () => {
-      const named = devEnv('EZETTA_PANDOC')
-      return named
-        ? [named]
-        : pandocCandidates({ platform: process.platform, home: homedir(), env: process.env })
-    },
+    pandoc: pandocProgram,
     pickFile: (title, filterName, extensions) =>
       openPath(file(title, filterName, extensions), 'EZETTA_TEST_IMPORT_FILE'),
+    progress: (share) => sendEvent(contents(), events.importing.progress, { share }),
     log,
   })
   // The writer's Zotero, while they want its marks. Development and tests can name the port of a

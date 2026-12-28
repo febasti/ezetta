@@ -1,5 +1,5 @@
 /**
- * How far an export through Pandoc is. Pandoc does not say it, so the way is made of what the app
+ * How far an export through Pandoc is (an import's steps are in `core/import/progress.ts`). Pandoc does not say it, so the way is made of what the app
  * knows: how long each step is likely to take, how many of its formulas and pictures are done, and,
  * while Pandoc writes the file, the time that has gone by.
  */
@@ -56,10 +56,18 @@ export function expected(work: Work): Record<Step, number> {
 const BEFORE = 0.03
 const AFTER = 0.97
 
-/** How far the whole is, between 0 and 1, when `part` of a step is done. */
-export function shareOf(ms: Readonly<Record<Step, number>>, step: Step, part: number): number {
-  const all = STEPS.reduce((sum, name) => sum + ms[name], 0)
-  const before = STEPS.slice(0, STEPS.indexOf(step)).reduce((sum, name) => sum + ms[name], 0)
+/**
+ * How far the whole is, between 0 and 1, when `part` of a step is done. The steps are done in the
+ * order `ms` has them.
+ */
+export function shareOf<S extends string>(
+  ms: Readonly<Record<S, number>>,
+  step: S,
+  part: number,
+): number {
+  const steps = Object.keys(ms) as S[]
+  const all = steps.reduce((sum, name) => sum + ms[name], 0)
+  const before = steps.slice(0, steps.indexOf(step)).reduce((sum, name) => sum + ms[name], 0)
   const done = all === 0 ? 1 : (before + ms[step] * Math.max(0, Math.min(1, part))) / all
   return BEFORE + (AFTER - BEFORE) * done
 }

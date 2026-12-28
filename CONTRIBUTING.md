@@ -8,8 +8,7 @@ The app is made for macOS, Linux and Windows. The Windows version has been relea
 
 - **Node 22.12 or newer** (`nvm use` reads `.nvmrc`) and npm.
 - **Typst 0.15.1**, the version the app ships, for formula previews, the export and the golden tests: `brew install typst`, or point `EZETTA_TYPST` at another binary. Without it, formulas show as source.
-- **Pandoc** writes Word, LaTeX, Markdown, HTML and EPUB. It is Pandoc's own WebAssembly build (`src/main/services/pandocProgram.ts`), which `npm run fetch:dev-data` downloads into `.dev/pandoc`; without it the export fails and its tests are skipped. `EZETTA_PANDOC_WASM` can name another file.
-- **An installed Pandoc, 3.6.4 or newer,** is still needed for the import of Markdown, LaTeX and Word: `brew install pandoc`, or point `EZETTA_PANDOC` at another binary. Without it the tests of the import are skipped.
+- **Pandoc** writes Word, LaTeX, Markdown, HTML and EPUB, and reads the Markdown, LaTeX and Word files that are imported. It is Pandoc's own WebAssembly build (`src/main/services/pandocProgram.ts`), which `npm run fetch:dev-data` downloads into `.dev/pandoc`; without it the export and the import fail and their tests are skipped. `EZETTA_PANDOC_WASM` can name another file.
 - **Spelling, grammar and synonyms** need the checker, a program in [Rust](https://rustup.rs) (1.93 or newer) in `native/proof`: `npm run build:proof` builds it. Its data (the rules and dictionaries of LanguageTool) and the thesaurus files are downloaded into `.dev/` (not in git) by `npm run fetch:dev-data`. `EZETTA_PROOF` and `EZETTA_PROOF_DATA` can name others. Without them nothing is checked, and the tests that need them are skipped.
 
 ```bash

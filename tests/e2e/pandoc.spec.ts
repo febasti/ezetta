@@ -4,17 +4,12 @@ import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { listZip, readZipEntry } from '../../src/main/services/unzip'
-import { createSandbox, launch, MOD, openSheet } from './helpers'
+import { ENDLESS, createSandbox, launch, MOD, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
 /** The Pandoc that comes with the app, once `npm run fetch:dev-data` has put it here. */
 const PANDOC = existsSync(resolve('.dev/pandoc/pandoc.wasm'))
 const NO_PANDOC = 'Pandoc is not here (npm run fetch:dev-data)'
-/** A program that never comes to an end, in Pandoc's place. */
-const ENDLESS = Buffer.from(
-  '0061736d01000000010401600000030201000503010001071302066d656d6f72790200065f737461727400000a0901070003400c000b0b',
-  'hex',
-)
 
 test.describe.configure({ timeout: 90_000 })
 

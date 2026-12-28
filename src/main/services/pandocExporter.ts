@@ -24,7 +24,7 @@ import {
   pandocHeader,
 } from '@core/export/pandoc/program'
 import type { PandocFormat, PandocTraits } from '@core/export/pandoc/program'
-import { expected, partAfter, shareOf } from '@core/export/pandoc/progress'
+import { expected, shareOf } from '@core/export/pandoc/progress'
 import type { Step } from '@core/export/pandoc/progress'
 import { sampleCitation } from '@core/export/pandoc/sample'
 import type { SampleCitation } from '@core/export/pandoc/sample'
@@ -42,7 +42,8 @@ import type {
   pandocResultSchema,
 } from '@shared/export'
 import { projectCiteStyle } from './exporter'
-import type { PandocAnswer, PandocCall, PandocOutcome, PandocProgram } from './pandocProgram'
+import { askPandoc, NoAnswer, whileItWorks } from './pandocProgram'
+import type { PandocAnswer, PandocCall, PandocProgram } from './pandocProgram'
 import { unwrap } from './projectHost'
 import type { ProjectHost } from './projectHost'
 import type { PandocSources } from '@core/project/session'
@@ -120,15 +121,6 @@ const CITATION_STYLE = 'citation-style.csl'
 const WORK = '/work'
 const PICTURES = '/pictures'
 const LOOK = '/look'
-/** How often the bar moves while Pandoc writes. */
-const TICK_MS = 200
-
-/** Pandoc gave no answer: it was stopped, took too long, or broke off. The export ends there. */
-class NoAnswer extends Error {
-  constructor(readonly outcome: Exclude<PandocOutcome, { kind: 'done' }>) {
-    super(outcome.kind)
-  }
-}
 
 /** The file for the look, with its folder: a stylesheet or a template may name files beside it. */
 const lookIn = (look: string | null): { path: string | null; folders: Record<string, string> } =>
@@ -289,12 +281,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
   /** How much slower than expected this computer wrote the last file. */
   let pace = 1
 
-  /** What Pandoc answers, whatever its exit code; anything else ends the export. */
-  async function ask(call: PandocCall): Promise<PandocAnswer> {
-    const outcome = await deps.pandoc.run(call)
-    if (outcome.kind !== 'done') throw new NoAnswer(outcome)
-    return outcome
-  }
+  const ask = (call: PandocCall): Promise<PandocAnswer> => askPandoc(deps.pandoc, call)
 
   /** A format as it is until the writer chooses: the text alone, with its headings numbered. */
   const START: PandocChoice = { marks: false, comments: false, numberHeadings: true, look: null }
@@ -586,34 +573,30 @@ export function createPandocExporter(deps: PandocExporterDeps): {
       const styled = lookIn(look)
       const output = `${WORK}/out.${traits.extension}`
       const began = performance.now()
-      const ticking = setInterval(
-        () => tell('file', partAfter(performance.now() - began, likely.file * pace)),
-        TICK_MS,
-      )
-      let written: PandocAnswer
-      try {
-        written = await ask({
-          args: pandocArgs({
-            format: request.format,
-            input: 'document.json',
-            output,
-            citations: bibliography !== null,
-            numberHeadings: request.numberHeadings,
-            titlePage: request.selection?.titelei ?? true,
-            look: styled.path,
-            header: header === null ? null : 'header.txt',
+      const written = await whileItWorks(
+        likely.file * pace,
+        (part) => tell('file', part),
+        () =>
+          ask({
+            args: pandocArgs({
+              format: request.format,
+              input: 'document.json',
+              output,
+              citations: bibliography !== null,
+              numberHeadings: request.numberHeadings,
+              titlePage: request.selection?.titelei ?? true,
+              look: styled.path,
+              header: header === null ? null : 'header.txt',
+            }),
+            cwd: WORK,
+            files: {
+              [`${WORK}/document.json`]: documentJson(built.document, page),
+              ...(header === null ? {} : { [`${WORK}/header.txt`]: header }),
+            },
+            folders: { ...styled.folders, ...(page ? {} : Object.fromEntries(pictures)) },
+            signal,
           }),
-          cwd: WORK,
-          files: {
-            [`${WORK}/document.json`]: documentJson(built.document, page),
-            ...(header === null ? {} : { [`${WORK}/header.txt`]: header }),
-          },
-          folders: { ...styled.folders, ...(page ? {} : Object.fromEntries(pictures)) },
-          signal,
-        })
-      } finally {
-        clearInterval(ticking)
-      }
+      )
       const took = performance.now() - began
       const problems = built.problems.slice(0, 200).map(wire)
       const file = written.code === 0 ? written.written.get(output) : undefined
@@ -782,10 +765,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         return await exportTo(target, { request, root, look, signal: enough.signal })
       } catch (cause) {
         if (!(cause instanceof NoAnswer)) throw cause
-        const { outcome } = cause
-        if (outcome.kind === 'stopped') return { ok: false, reason: 'cancelled', ...none }
-        if (outcome.kind === 'slow') return { ok: false, reason: 'slow', ...none }
-        return { ok: false, reason: 'failed', ...none, message: outcome.reason.slice(0, 2000) }
+        return { ok: false, ...none, ...cause.said() }
       } finally {
         if (running === enough) running = null
       }

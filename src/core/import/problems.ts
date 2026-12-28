@@ -36,6 +36,10 @@ export const IMPORT_PROBLEMS = [
   'cell',
   /** A literature file the document names that could not be read; `detail`: its path. */
   'bibliography',
+  /** A part of a LaTeX document that was not found; `detail`: its path as written. */
+  'part_missing',
+  /** A part outside the document's folder that the writer did not want read; `detail`: its path. */
+  'part_outside',
 ] as const
 
 export type ImportProblemKind = (typeof IMPORT_PROBLEMS)[number]

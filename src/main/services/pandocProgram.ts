@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { partAfter } from '@core/export/pandoc/progress'
 
 /**
  * Pandoc, as the app ships it: its own WebAssembly build, one file for every system. It runs in a
@@ -57,6 +58,46 @@ export interface PandocProgram {
 }
 
 const TIMEOUT_MS = 10 * 60_000
+
+/** Pandoc gave no answer: it was stopped, took too long, or broke off. The work ends there. */
+export class NoAnswer extends Error {
+  constructor(readonly outcome: Exclude<PandocOutcome, { kind: 'done' }>) {
+    super(outcome.kind)
+  }
+
+  /** Why the export or the import came to nothing. */
+  said(): { reason: 'cancelled' | 'slow' | 'failed'; message: string } {
+    const { outcome } = this
+    if (outcome.kind === 'broken')
+      return { reason: 'failed', message: outcome.reason.slice(0, 2000) }
+    return { reason: outcome.kind === 'slow' ? 'slow' : 'cancelled', message: '' }
+  }
+}
+
+/** What Pandoc answers, whatever its exit code; anything else is thrown as `NoAnswer`. */
+export async function askPandoc(pandoc: PandocProgram, call: PandocCall): Promise<PandocAnswer> {
+  const outcome = await pandoc.run(call)
+  if (outcome.kind !== 'done') throw new NoAnswer(outcome)
+  return outcome
+}
+
+/** How often the bar moves while Pandoc works. */
+const TICK_MS = 200
+
+/** Tells how much of a call is likely to be done, for as long as it takes. */
+export async function whileItWorks<T>(
+  likelyMs: number,
+  tell: (part: number) => void,
+  work: () => Promise<T>,
+): Promise<T> {
+  const began = performance.now()
+  const ticking = setInterval(() => tell(partAfter(performance.now() - began, likelyMs)), TICK_MS)
+  try {
+    return await work()
+  } finally {
+    clearInterval(ticking)
+  }
+}
 
 /** Where the module is: in the app's resources, or in a checkout where `fetch:dev-data` puts it. */
 export function pandocFile(options: { resourcesPath?: string; appPath?: string }): string {

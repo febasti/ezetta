@@ -1,54 +1,51 @@
-import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { pandocCandidates, pandocSupported } from '@core/export/pandoc/program'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ProjectSession } from '@core/project/session'
 import { parseTypst } from '@core/typst/parser'
 import { EXAMPLE_LANGUAGES } from './exampleProject'
-import { findTypst } from './mathRenderer'
-import { createImporter, readerArgs, readTypstFormulas, findPandoc } from './importer'
-import type { ImportRequest, ImportResult, InstalledPandoc } from './importer'
-import { buildPandocWorker, PANDOC_WASM } from '../testing/pandoc'
+import { createImporter, readerArgs, readTypstFormulas } from './importer'
+import type { ImportRequest, ImportResult } from './importer'
+import { PANDOC_WASM } from '../testing/pandoc'
+import {
+  EXAMPLES,
+  noTypst,
+  pandoc,
+  PNG,
+  TEMPLATES,
+  typst,
+  usePandoc,
+} from '../testing/pandocExport'
 import { createPandocExporter } from './pandocExporter'
-import { createPandocProgram } from './pandocProgram'
+import type { PandocOutcome, PandocProgram } from './pandocProgram'
 import type { ProjectHost } from './projectHost'
 import { createRootedFs } from './rootedFs'
 
 /**
- * The import through Pandoc, with the real Pandoc where one is installed (`EZETTA_PANDOC` names
- * another); the tests that need it are skipped without. The examples go out through the app's own
- * Markdown export and come back in through the import.
+ * The import, with the Pandoc that comes with the app (skipped where `npm run fetch:dev-data` has
+ * not put it). The examples go out through the app's own Markdown export and come back in through
+ * the import.
  */
 
-const candidates = pandocCandidates({
-  platform: process.platform,
-  home: homedir(),
-  override: process.env['EZETTA_PANDOC'],
-  env: process.env,
-})
-const typst = findTypst({ override: process.env['EZETTA_TYPST'] })
-const EXAMPLES = resolve('examples')
-const TEMPLATES = resolve('templates')
-
-let pandoc: InstalledPandoc | null = null
-beforeAll(async () => {
-  const found = await findPandoc(candidates)
-  pandoc = found && pandocSupported(found.version) ? found : null
-})
+usePandoc()
 
 let dir: string | null = null
 afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true })
   dir = null
 })
-
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64',
-)
 
 const REQUEST: ImportRequest = {
   depth: 1,
@@ -70,7 +67,12 @@ async function newProject(language = 'de'): Promise<{ root: string; session: Pro
   return { root, session: created.value }
 }
 
-function importer(session: ProjectSession, root: string, file: string | null) {
+function importer(
+  session: ProjectSession,
+  root: string,
+  file: string | null,
+  options: { program?: PandocProgram; progress?: (share: number) => void } = {},
+) {
   const host = {
     session: () => session,
     root,
@@ -80,8 +82,9 @@ function importer(session: ProjectSession, root: string, file: string | null) {
   } as unknown as ProjectHost
   return createImporter({
     host,
-    candidates: () => [...candidates],
+    pandoc: options.program ?? pandoc,
     pickFile: () => Promise.resolve(file),
+    progress: options.progress ?? (() => undefined),
     log: () => undefined,
   })
 }
@@ -116,22 +119,8 @@ describe('the pieces', () => {
   })
 })
 
-describe('without Pandoc', () => {
-  it('says that Pandoc is missing', async () => {
-    const { root, session } = await newProject()
-    const none = createImporter({
-      host: { session: () => session, root } as unknown as ProjectHost,
-      candidates: () => [join(root, 'no-such-pandoc')],
-      pickFile: () => Promise.resolve(null),
-      log: () => undefined,
-    })
-    expect(await none.run(REQUEST)).toEqual({ ok: false, reason: 'no_pandoc', message: '' })
-  })
-})
-
-describe('with Pandoc', () => {
-  it('does nothing when the writer names no file, and refuses another format', async ({ skip }) => {
-    if (!pandoc) skip()
+describe.skipIf(!PANDOC_WASM)('with Pandoc', () => {
+  it('does nothing when the writer names no file, and refuses another format', async () => {
     const { root, session } = await newProject()
     expect(await importer(session, root, null).run(REQUEST)).toMatchObject({ reason: 'cancelled' })
     await writeFile(join(dir!, 'a.rtf'), '{\\rtf1 x}')
@@ -140,8 +129,7 @@ describe('with Pandoc', () => {
     })
   })
 
-  it('imports a LaTeX file with its parts, pictures, formulas and works', async ({ skip }) => {
-    if (!pandoc) skip()
+  it('imports a LaTeX file with its parts, pictures, formulas and works', async () => {
     const { root, session } = await newProject()
     const source = join(dir!, 'quelle')
     await mkdir(join(source, 'bilder'), { recursive: true })
@@ -202,10 +190,163 @@ describe('with Pandoc', () => {
     for (const text of sheets) expect(parseTypst(text).toString()).not.toContain('⚠')
   })
 
-  it('takes only pictures in the document’s folder, wherever the others are named', async ({
+  /** A document in a folder of its own, and two parts of it in a folder beside that one. */
+  async function inParts(): Promise<{ file: string; shared: string }> {
+    const thesis = join(dir!, 'texte', 'arbeit')
+    const shared = join(dir!, 'texte', 'gemeinsam')
+    await mkdir(join(thesis, 'kapitel'), { recursive: true })
+    await mkdir(shared)
+    await writeFile(join(thesis, 'kapitel', 'eins.tex'), 'Kapitel eins.\n')
+    await writeFile(
+      join(shared, 'vorspann.tex'),
+      '\\newcommand{\\wort}{WORT}\n\\input{../gemeinsam/tiefer}\n',
+    )
+    await writeFile(join(shared, 'tiefer.tex'), 'Aus der Tiefe.\n')
+    await writeFile(join(shared, 'schluss.tex'), 'Der Schluss.\n')
+    const file = join(thesis, 'arbeit.tex')
+    await writeFile(
+      file,
+      [
+        '\\documentclass{article}',
+        '\\begin{document}',
+        '\\section{Anfang}',
+        '\\input{../gemeinsam/vorspann}',
+        'Das \\wort.',
+        '',
+        `\\input{${join(thesis, 'kapitel', 'eins').replaceAll('\\', '/')}}`,
+        '\\input{kapitel/nirgends}',
+        '\\input{../gemeinsam/schluss}',
+        '\\end{document}',
+      ].join('\n'),
+    )
+    return { file, shared: await realpath(shared) }
+  }
+  const asked = (result: ImportResult): string[] =>
+    result.ok || result.reason !== 'parts'
+      ? [`no question: ${JSON.stringify(result).slice(0, 300)}`]
+      : result.parts!.map((path) => path.split(/[\\/]/).pop()!)
+
+  it('asks before it reads a part outside the document’s folder, and reads what was allowed', async () => {
+    const { root, session } = await newProject()
+    const { file, shared } = await inParts()
+    const running = importer(session, root, file)
+    const first = await running.run(REQUEST)
+    expect(asked(first)).toEqual(['vorspann.tex', 'schluss.tex'])
+    expect(first).toMatchObject({ file: 'arbeit.tex' })
+    expect(first.ok ? [] : first.parts).toContain(
+      join(shared, 'schluss.tex').replace(homedir(), '~'),
+    )
+    // Nothing is in the project before the answer.
+    expect(await readdir(join(root, 'content'))).toEqual([])
+    // One of the parts names another, which was not in the question.
+    expect(asked(await running.goOn(true))).toEqual(['tiefer.tex'])
+    expect(await readdir(join(root, 'content'))).toEqual([])
+
+    const result = ok(await running.goOn(true))
+    const [text] = await sheetTexts(root, result.sheets)
+    for (const words of ['Das WORT.', 'Kapitel eins.', 'Aus der Tiefe.', 'Der Schluss.'])
+      expect(text).toContain(words)
+    // The part in its own folder is read without a question, however it is named.
+    expect(result.problems.map((p) => [p.kind, p.detail])).toEqual([
+      ['part_missing', 'kapitel/nirgends.tex'],
+    ])
+    // The question is answered: there is nothing more to go on with.
+    expect(await running.goOn(true)).toMatchObject({ reason: 'cancelled' })
+  })
+
+  it('does without the parts the writer does not want read, and names them', async () => {
+    const { root, session } = await newProject()
+    const { file } = await inParts()
+    const running = importer(session, root, file)
+    await running.run(REQUEST)
+    const result = ok(await running.goOn(false))
+    const [text] = await sheetTexts(root, result.sheets)
+    expect(text).toContain('Kapitel eins.')
+    expect(text).not.toContain('Schluss')
+    expect(result.problems.map((p) => [p.kind, p.detail.split(/[\\/]/).pop()])).toEqual([
+      ['part_outside', 'vorspann.tex'],
+      ['part_outside', 'schluss.tex'],
+      ['part_missing', 'nirgends.tex'],
+    ])
+    // With the first two allowed and the third not, only the third is missing.
+    await running.run(REQUEST)
+    await running.goOn(true)
+    const second = ok(await running.goOn(false))
+    const [more] = await sheetTexts(root, second.sheets)
+    expect(more).toContain('Der Schluss.')
+    expect(more).not.toContain('Tiefe')
+    expect(second.problems.map((p) => p.kind)).toEqual(['part_outside', 'part_missing'])
+  })
+
+  it('asks about a link in the folder that leads out of it, by where it leads', async ({
     skip,
   }) => {
-    if (!pandoc) skip()
+    if (process.platform === 'win32') skip()
+    const { root, session } = await newProject()
+    const { file, shared } = await inParts()
+    await symlink(join(shared, 'schluss.tex'), join(file, '..', 'harmlos.tex'))
+    await writeFile(file, '\\begin{document}\\input{harmlos}\\end{document}')
+    expect(asked(await importer(session, root, file).run(REQUEST))).toEqual(['schluss.tex'])
+  })
+
+  it('forgets a question when the writer gives up', async () => {
+    const { root, session } = await newProject()
+    const { file } = await inParts()
+    const running = importer(session, root, file)
+    await running.run(REQUEST)
+    running.cancel()
+    expect(await running.goOn(true)).toMatchObject({ ok: false, reason: 'cancelled' })
+    expect(await readdir(join(root, 'content'))).toEqual([])
+  })
+
+  it('says how far it is, and writes nothing once it is stopped', async () => {
+    const { root, session } = await newProject()
+    const file = join(dir!, 'notizen.md')
+    await writeFile(file, '# Eins\n\nEin Text mit $x^2$.\n')
+    const shares: number[] = []
+    const progress = (share: number): void => void shares.push(share)
+    ok(await importer(session, root, file, { progress }).run(REQUEST))
+    expect(shares[0]).toBe(0)
+    expect(shares.length).toBeGreaterThan(1)
+    expect(shares).toEqual([...shares].sort((a, b) => a - b))
+    const before = await readdir(join(root, 'content'))
+
+    // Stopped while Pandoc reads the formulas: the document itself is read.
+    let calls = 0
+    const program: PandocProgram = {
+      run: (call) => {
+        if ((calls += 1) === 2) stopped.cancel()
+        return pandoc.run(call)
+      },
+      stop: () => undefined,
+    }
+    const stopped = importer(session, root, file, { program })
+    expect(await stopped.run(REQUEST)).toEqual({ ok: false, reason: 'cancelled', message: '' })
+    expect(calls).toBe(2)
+    expect(await readdir(join(root, 'content'))).toEqual(before)
+  })
+
+  it('says why when Pandoc breaks off or takes too long', async () => {
+    const { root, session } = await newProject()
+    const file = join(dir!, 'notizen.md')
+    await writeFile(file, 'Text')
+    const answers = (outcome: PandocOutcome): PandocProgram => ({
+      run: () => Promise.resolve(outcome),
+      stop: () => undefined,
+    })
+    const broken = answers({ kind: 'broken', reason: 'no such file' })
+    expect(await importer(session, root, file, { program: broken }).run(REQUEST)).toEqual({
+      ok: false,
+      reason: 'failed',
+      message: 'no such file',
+    })
+    const slow = answers({ kind: 'slow' })
+    expect(await importer(session, root, file, { program: slow }).run(REQUEST)).toMatchObject({
+      reason: 'slow',
+    })
+  })
+
+  it('takes only pictures in the document’s folder, wherever the others are named', async () => {
     const { root, session } = await newProject()
     // A picture of the writer's elsewhere on the computer, which the document must not reach.
     const private_ = Buffer.concat([PNG, Buffer.from('PRIVAT')])
@@ -242,10 +383,7 @@ describe('with Pandoc', () => {
     expect(await readFile(join(root, 'assets', 'kurve.png'))).toEqual(PNG)
   })
 
-  it('imports a Word file with its comments, footnotes, formulas and pictures', async ({
-    skip,
-  }) => {
-    if (!pandoc) skip()
+  it('imports a Word file with its comments, footnotes, formulas and pictures', async () => {
     const { root, session } = await newProject()
     const source = join(dir!, 'word')
     await mkdir(source, { recursive: true })
@@ -274,7 +412,14 @@ describe('with Pandoc', () => {
       ].join('\n'),
     )
     const docx = join(source, 'bericht.docx')
-    execFileSync(pandoc!.path, ['--resource-path', source, '-o', docx, join(source, 'text.md')])
+    const made = await pandoc.run({
+      args: ['-o', '/work/a.docx', 'text.md'],
+      cwd: '/source',
+      folders: { '/source': source },
+      files: { '/work/first.txt': '' },
+    })
+    if (made.kind !== 'done') throw new Error(made.kind)
+    await writeFile(docx, made.written.get('/work/a.docx')!)
     const result = ok(await importer(session, root, docx).run(REQUEST))
     expect(result.group).toBe('Ein Bericht')
     const sheets = await sheetTexts(root, result.sheets)
@@ -292,7 +437,7 @@ describe('with Pandoc', () => {
 
   for (const language of EXAMPLE_LANGUAGES)
     it(`brings the example (${language}) back from the app's own Markdown`, async ({ skip }) => {
-      if (!pandoc || !PANDOC_WASM || typst === 'typst') skip()
+      if (noTypst) skip()
       dir = await mkdtemp(join(tmpdir(), 'ezetta-import-test-'))
       const example = join(dir, 'beispiel')
       await cp(join(EXAMPLES, language), example, { recursive: true })
@@ -301,11 +446,7 @@ describe('with Pandoc', () => {
       const target = join(dir, 'out', 'beispiel.md')
       const exported = await createPandocExporter({
         host: { session: () => opened.value, root: example } as unknown as ProjectHost,
-        pandoc: createPandocProgram({
-          workerFile: await buildPandocWorker(dir),
-          wasmFile: PANDOC_WASM!,
-          log: () => undefined,
-        }),
+        pandoc,
         typst,
         templatesDir: TEMPLATES,
         pickSavePath: () => Promise.resolve(target),

@@ -1,13 +1,12 @@
 /**
- * The Pandoc program and how it is called. The export has the one that comes with the app
- * (`main/services/pandocProgram.ts`); the import still asks for one the writer installed, which is
- * looked for with what stands first here.
+ * The Pandoc program and how it is called: the one that comes with the app
+ * (`main/services/pandocProgram.ts`). What looks for an installed one is not used any more.
  */
 
 import { isNoteStyle } from '../styles'
 
 /**
- * The oldest Pandoc the import takes. Its document format (pandoc-types 1.23) is read from 3.0 on,
+ * The oldest installed Pandoc the import took. Its document format (pandoc-types 1.23) is read from 3.0 on,
  * but older versions read the formulas wrongly and say nothing: before 3.1.12 the bar of
  * `overline(x)` stands under the letter, and before 3.6.4 a matrix loses its brackets.
  */

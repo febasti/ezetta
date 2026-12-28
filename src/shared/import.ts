@@ -18,14 +18,6 @@ export const importRequestSchema = z
   })
   .strict()
 
-/** Whether Pandoc is installed for the import (`old`: a version it does not take). */
-export const importInfoSchema = z
-  .object({
-    state: z.enum(['ready', 'missing', 'old']),
-    version: z.string().max(40).nullable(),
-  })
-  .strict()
-
 export const importProblemSchema = z
   .object({
     kind: z.enum([
@@ -43,6 +35,8 @@ export const importProblemSchema = z
       'key_taken',
       'cell',
       'bibliography',
+      'part_missing',
+      'part_outside',
     ]),
     /** The sheet it is in (a path of the tree), or empty for what has no place. */
     sheet: z.string().max(4000),
@@ -66,9 +60,13 @@ export const importResultSchema = z.discriminatedUnion('ok', [
   z
     .object({
       ok: z.literal(false),
-      reason: z.enum(['cancelled', 'no_pandoc', 'format', 'too_large', 'failed']),
+      /** `parts`: nothing went wrong, the import waits for an answer (`importing.goOn`). */
+      reason: z.enum(['cancelled', 'format', 'too_large', 'slow', 'failed', 'parts']),
       /** What Pandoc said when it failed. */
       message: z.string().max(2000),
+      /** With `parts`: the name of the document, and its files that lie outside its folder. */
+      file: z.string().max(300).optional(),
+      parts: z.array(z.string().max(5000)).max(1000).optional(),
     })
     .strict(),
 ])
