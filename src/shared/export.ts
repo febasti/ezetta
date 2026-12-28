@@ -326,11 +326,9 @@ export const pandocProblemSchema = z
   })
   .strict()
 
-/** Whether Pandoc is installed (`old`: a version before 3.0), and the Word file with the styles, by its name. */
+/** How this project is exported through Pandoc on this computer. */
 export const pandocInfoSchema = z
   .object({
-    state: z.enum(['ready', 'missing', 'old']),
-    version: z.string().max(40).nullable(),
     /** The name of the file that sets a format's look, for each format that has one chosen. */
     looks: z.record(z.string().max(20), z.string().max(300)),
     /** The format this project was last exported in here, and what was chosen for each format. */
@@ -400,8 +398,11 @@ export const pandocResultSchema = z.discriminatedUnion('ok', [
   z
     .object({
       ok: z.literal(false),
-      /** `no_look`: the writer's file for the look is not there any more; `message` names it. */
-      reason: z.enum(['cancelled', 'no_pandoc', 'no_look', 'failed']),
+      /**
+       * `cancelled`: no file was named, or the writer stopped it. `no_look`: the writer's file for
+       * the look is not there any more; `message` names it.
+       */
+      reason: z.enum(['cancelled', 'no_look', 'slow', 'failed']),
       problems: z.array(pandocProblemSchema),
       message: z.string().max(2000),
     })

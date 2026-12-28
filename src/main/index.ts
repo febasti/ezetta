@@ -30,6 +30,7 @@ import {
 } from './services/exporter'
 import { createTemplateStore } from './services/templateStore'
 import { createPandocExporter } from './services/pandocExporter'
+import { createPandocProgram, pandocFile } from './services/pandocProgram'
 import { createImporter } from './services/importer'
 import { createPdfPages } from './services/pdfPages'
 import { spawnCutter } from './services/pdfCutter'
@@ -366,16 +367,18 @@ void app.whenReady().then(async () => {
   })
   // The folders Typst templates were compiled in hold copies of the text: they go with the app.
   app.on('will-quit', () => void exporter.dispose())
-  // Pandoc is the writer's own installation; development and tests can name another.
+  // Pandoc comes with the app; a test can name another file, to have none.
+  const pandocProgram = createPandocProgram({
+    workerFile: join(__dirname, 'pandocWorker.js'),
+    wasmFile:
+      devEnv('EZETTA_PANDOC_WASM') ??
+      pandocFile({ appPath: app.getAppPath(), ...(resourcesPath ? { resourcesPath } : {}) }),
+    log,
+  })
+  app.on('will-quit', () => pandocProgram.stop())
   const pandoc = createPandocExporter({
     host,
-    // A named one is the only one looked at, so a test can also have none.
-    candidates: () => {
-      const named = devEnv('EZETTA_PANDOC')
-      return named
-        ? [named]
-        : pandocCandidates({ platform: process.platform, home: homedir(), env: process.env })
-    },
+    pandoc: pandocProgram,
     typst: typstBinary,
     templatesDir: bundledTemplates,
     pickSavePath: (title, filterName, extension, fileName) =>
@@ -392,11 +395,13 @@ void app.whenReady().then(async () => {
       ),
     kept: (root) => settings.pandocKept(root),
     keep: (root, kept) => settings.setPandocKept(root, kept),
+    progress: (share) => sendEvent(contents(), events.pandoc.progress, { share }),
     log,
   })
   const importer = createImporter({
     host,
-    // The same Pandoc as the export's.
+    // The import still asks for a Pandoc the writer installed; development and tests can name one,
+    // which is then the only one looked at.
     candidates: () => {
       const named = devEnv('EZETTA_PANDOC')
       return named

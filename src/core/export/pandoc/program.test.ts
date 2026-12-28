@@ -69,7 +69,6 @@ describe('pandocArgs', () => {
         format: 'docx',
         input: 'document.json',
         output: '/tmp/out.docx',
-        resourcePath: '/project',
         citations: true,
         numberHeadings: true,
         look: '/styles.docx',
@@ -79,8 +78,6 @@ describe('pandocArgs', () => {
       'json',
       '--to',
       'docx',
-      '--resource-path',
-      '/project',
       '--reference-doc',
       '/styles.docx',
       '--output',
@@ -94,7 +91,6 @@ describe('pandocArgs', () => {
       format: 'docx',
       input: 'd.json',
       output: 'o.docx',
-      resourcePath: '/p',
       citations: false,
     })
     expect(args).not.toContain('--citeproc')
@@ -106,7 +102,6 @@ describe('pandocArgs', () => {
       format,
       input: 'd.json',
       output: `o.${PANDOC_TRAITS[format].extension}`,
-      resourcePath: '/p',
       citations: true,
       numberHeadings: true,
       look,
@@ -135,22 +130,10 @@ describe('pandocArgs', () => {
         format: 'latex',
         input: 'd.json',
         output: 'o.tex',
-        resourcePath: '/p',
         citations: false,
         numberHeadings: false,
       }),
-    ).toEqual([
-      '--from',
-      'json',
-      '--to',
-      'latex',
-      '--standalone',
-      '--resource-path',
-      '/p',
-      '--output',
-      'o.tex',
-      'd.json',
-    ])
+    ).toEqual(['--from', 'json', '--to', 'latex', '--standalone', '--output', 'o.tex', 'd.json'])
   })
 
   it('writes Markdown with its quotation marks as written, and the citations as keys', () => {
@@ -169,7 +152,9 @@ describe('pandocArgs', () => {
 
   it('writes HTML as one file with MathML, and an EPUB, each with a stylesheet when one is named', () => {
     const html = args('html', '/my.css')
-    expect(html).toEqual(expect.arrayContaining(['--standalone', '--embed-resources', '--mathml']))
+    expect(html).toEqual(
+      expect.arrayContaining(['--standalone', '--embed-resources', '--math-method=mathml']),
+    )
     expect(html).not.toContain('--number-sections')
     expect(after(html, '--css')).toBe('/my.css')
     const epub = args('epub', '/my.css')

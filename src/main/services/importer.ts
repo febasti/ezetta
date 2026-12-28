@@ -8,15 +8,15 @@ import type { CslItem } from '@core/bib/csl'
 import { parseCslJson } from '@core/bib/cslJson'
 import { isNoteStyle as styleTextSetsNotes } from '@core/cite/format'
 import { isNoteStyle, styleFileOf } from '@core/export/styles'
-import { pandocSupported } from '@core/export/pandoc/program'
+import { pandocSupported, parsePandocVersion } from '@core/export/pandoc/program'
 import { convertDocument } from '@core/import/convert'
 import type { ConvertedDocument, ImportFormat } from '@core/import/convert'
 import { NO_SHEET } from '@core/import/problems'
 import type { ImportProblem } from '@core/import/problems'
 import { readTree } from '@core/import/tree'
 import { IpcFailure } from '@shared/ipc'
-import type { importRequestSchema, importResultSchema } from '@shared/import'
-import { findPandoc, run } from './pandocExporter'
+import type { importInfoSchema, importRequestSchema, importResultSchema } from '@shared/import'
+import { run } from './pandocExporter'
 import { unwrap } from './projectHost'
 import type { ProjectHost } from './projectHost'
 import { externalPathAllowed } from './rootedFs'
@@ -57,6 +57,22 @@ const PICTURE_ENDINGS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.pdf
 /** What parts the formulas in the one call to Pandoc's math converter. */
 const MARK = '\u241E'
 const READ_MS = 180_000
+
+/** A Pandoc the writer installed. */
+export interface InstalledPandoc {
+  path: string
+  version: string
+}
+
+/** The first of the candidates that answers `--version` as Pandoc does. */
+export async function findPandoc(candidates: readonly string[]): Promise<InstalledPandoc | null> {
+  for (const path of candidates) {
+    const answer = await run(path, ['--version'], tmpdir(), 10_000)
+    const version = answer.code === 0 ? parsePandocVersion(answer.stdout) : null
+    if (version) return { path, version }
+  }
+  return null
+}
 
 export interface ImporterDeps {
   host: ProjectHost
@@ -149,6 +165,7 @@ async function pictureFile(
 }
 
 export function createImporter(deps: ImporterDeps): {
+  info(): Promise<z.infer<typeof importInfoSchema>>
   run(request: ImportRequest): Promise<ImportResult>
 } {
   /** Each formula as Typst, read by Pandoc's math converter in one call; null where it failed. */
@@ -239,6 +256,14 @@ export function createImporter(deps: ImporterDeps): {
   }
 
   return {
+    async info() {
+      const found = await findPandoc(deps.candidates())
+      return {
+        state: !found ? 'missing' : pandocSupported(found.version) ? 'ready' : 'old',
+        version: found?.version ?? null,
+      }
+    },
+
     async run(request) {
       const session = deps.host.session()
       if (!deps.host.root) throw new IpcFailure('no_project', 'No project is open')

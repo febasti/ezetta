@@ -1,16 +1,20 @@
 /**
- * The Pandoc program: where it may be installed, which version it is, and how it is called. Pandoc
- * is not part of the app; the writer installs it.
+ * The Pandoc program and how it is called. The export has the one that comes with the app
+ * (`main/services/pandocProgram.ts`); the import still asks for one the writer installed, which is
+ * looked for with what stands first here.
  */
 
 import { isNoteStyle } from '../styles'
 
 /**
- * The oldest Pandoc the export takes. Its document format (pandoc-types 1.23) is read from 3.0 on,
+ * The oldest Pandoc the import takes. Its document format (pandoc-types 1.23) is read from 3.0 on,
  * but older versions read the formulas wrongly and say nothing: before 3.1.12 the bar of
  * `overline(x)` stands under the letter, and before 3.6.4 a matrix loses its brackets.
  */
 export const MIN_PANDOC = [3, 6, 4] as const
+
+/** The version that comes with the app; `scripts/fetch-dev-data.sh` names the same. */
+export const PANDOC_VERSION = '3.15'
 
 export const PANDOC_URL = 'https://pandoc.org/installing.html'
 
@@ -54,7 +58,7 @@ export function parsePandocVersion(output: string): string | null {
   return /^pandoc(?:\.exe)?\s+(\d+(?:\.\d+)*)/m.exec(output)?.[1] ?? null
 }
 
-/** Whether a version is new enough for the export. */
+/** Whether a version is new enough. */
 export function pandocSupported(version: string): boolean {
   const parts = version.split('.').map(Number)
   for (const [index, needed] of MIN_PANDOC.entries()) {
@@ -181,10 +185,11 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     footnotes: 'document',
   },
   html: {
-    // One file: the images and the stylesheet are in it, and the formulas are MathML.
+    // One file: the stylesheet is in it, the formulas are MathML, and the app puts the images in
+    // (`pictures.ts`).
     to: 'html',
     extension: 'html',
-    args: ['--standalone', '--embed-resources', '--mathml'],
+    args: ['--standalone', '--embed-resources', '--math-method=mathml'],
     styles: 'class',
     listing: 'figure',
     comments: 'note',
@@ -259,16 +264,15 @@ export function filesFolder(fileName: string): string {
 /**
  * The arguments that write the document (`input`, the JSON file) as `output`. Pandoc formats no
  * citation: they are text already, or, with a bibliography beside the output (`citations`), left
- * to biblatex or kept as keys, as the format has it. Images are looked for in `resourcePath`; the look comes from
- * the writer's file (`look`: a Word file, a template, a stylesheet) when there is one. `header` is
- * the file with `pandocHeader`, for a format that has one. Where the output counts for itself,
- * `numberHeadings` has it number the headings.
+ * to biblatex or kept as keys, as the format has it. The look comes from the writer's file (`look`:
+ * a Word file, a template, a stylesheet) when there is one. `header` is the file with
+ * `pandocHeader`, for a format that has one. Where the output counts for itself, `numberHeadings`
+ * has it number the headings.
  */
 export function pandocArgs(options: {
   format: PandocFormat
   input: string
   output: string
-  resourcePath: string
   citations: boolean
   numberHeadings?: boolean
   look?: string | null
@@ -289,8 +293,6 @@ export function pandocArgs(options: {
     ...(options.format === 'epub' && options.titlePage === false
       ? ['--epub-title-page=false']
       : []),
-    '--resource-path',
-    options.resourcePath,
     ...(traits.look && options.look ? [traits.look.option, options.look] : []),
     ...(options.header ? ['--include-in-header', options.header] : []),
     '--output',

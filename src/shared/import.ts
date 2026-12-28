@@ -18,6 +18,14 @@ export const importRequestSchema = z
   })
   .strict()
 
+/** Whether Pandoc is installed for the import (`old`: a version it does not take). */
+export const importInfoSchema = z
+  .object({
+    state: z.enum(['ready', 'missing', 'old']),
+    version: z.string().max(40).nullable(),
+  })
+  .strict()
+
 export const importProblemSchema = z
   .object({
     kind: z.enum([

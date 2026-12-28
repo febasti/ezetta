@@ -36,7 +36,7 @@ import {
   templateFileSchema,
 } from './templates'
 import { synonymRequestSchema, synonymResultSchema } from './thesaurus'
-import { importRequestSchema, importResultSchema } from './import'
+import { importInfoSchema, importRequestSchema, importResultSchema } from './import'
 import { backupFileSchema, backupResultSchema, backupStatusSchema } from './backup'
 import { versionChangesSchema, versionFileSchema, versionSchema } from './history'
 import { conflictChoiceSchema, conflictComparisonSchema, conflictCopySchema } from './conflicts'
@@ -703,7 +703,7 @@ export const ipc = {
     ),
   },
   pandoc: {
-    /** Whether Pandoc is installed, and how this project is exported through it on this computer. */
+    /** How this project is exported through Pandoc on this computer. */
     info: defineInvoke('pandoc:info', empty, pandocInfoSchema),
     /** Remembers the format and what was chosen for it. */
     keep: defineInvoke(
@@ -756,6 +756,8 @@ export const ipc = {
     ),
     /** Asks where to save, then exports the project through Pandoc. */
     run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),
+    /** Ends the export that runs; nothing is written then. */
+    cancel: defineInvoke('pandoc:cancel', empty, empty),
     /**
      * Opens the file the last export wrote, or shows it in the system's file manager; `look` shows
      * the file that sets a format's look. The page names no path.
@@ -772,6 +774,8 @@ export const ipc = {
     ),
   },
   importing: {
+    /** Whether Pandoc is installed. */
+    info: defineInvoke('import:info', empty, importInfoSchema),
     /**
      * Asks for a Markdown, LaTeX or Word file and brings it into the open project as a new group,
      * through Pandoc. A version of the project is taken first.
@@ -1315,6 +1319,10 @@ export const events = {
   history: {
     /** The versions could not be read: they were set aside under this name, and new ones begun. */
     setAside: defineEvent('history:set-aside', z.object({ folder: z.string() }).strict()),
+  },
+  pandoc: {
+    /** How far the export through Pandoc is, between 0 and 1. */
+    progress: defineEvent('pandoc:progress', z.object({ share: z.number() }).strict()),
   },
   zotero: {
     /** Zotero was opened or closed, or something in it changed. */

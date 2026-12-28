@@ -1,33 +1,20 @@
-import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { pandocSupported, parsePandocVersion } from '../../src/core/export/pandoc/program'
+import { listZip, readZipEntry } from '../../src/main/services/unzip'
 import { createSandbox, launch, MOD, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
-/** The Pandoc of this machine, where one the export takes is installed. */
-const PANDOC: string | null = (() => {
-  const named = process.env['EZETTA_PANDOC']
-  const found = [
-    ...(named ? [named] : []),
-    '/opt/homebrew/bin/pandoc',
-    '/usr/local/bin/pandoc',
-    '/usr/bin/pandoc',
-  ]
-  const usable = (path: string): boolean => {
-    if (!existsSync(path)) return false
-    try {
-      const version = parsePandocVersion(execFileSync(path, ['--version'], { encoding: 'utf8' }))
-      return version !== null && pandocSupported(version)
-    } catch {
-      return false
-    }
-  }
-  return found.find(usable) ?? null
-})()
+/** The Pandoc that comes with the app, once `npm run fetch:dev-data` has put it here. */
+const PANDOC = existsSync(resolve('.dev/pandoc/pandoc.wasm'))
+const NO_PANDOC = 'Pandoc is not here (npm run fetch:dev-data)'
+/** A program that never comes to an end, in Pandoc's place. */
+const ENDLESS = Buffer.from(
+  '0061736d01000000010401600000030201000503010001071302066d656d6f72790200065f737461727400000a0901070003400c000b0b',
+  'hex',
+)
 
 test.describe.configure({ timeout: 90_000 })
 
@@ -59,25 +46,60 @@ async function openDialog(page: Page) {
   await expect(dialog(page)).toBeVisible()
 }
 
-test('shows it all without Pandoc, with the way to it where the export would be', async () => {
+test('says why when Pandoc cannot be run, and is ready for the next try', async () => {
   const { app, page } = await launch(sandbox, {
-    env: { EZETTA_PANDOC: join(sandbox.base, 'no-pandoc-here') },
+    env: {
+      EZETTA_PANDOC_WASM: join(sandbox.base, 'no-pandoc-here.wasm'),
+      EZETTA_TEST_PANDOC_EXPORT: target(),
+    },
   })
   try {
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
-    await expect(dialog(page)).toContainText('Dafür braucht es Pandoc, ein freies Programm.')
-    await expect(dialog(page).getByRole('button', { name: 'Pandoc installieren …' })).toBeVisible()
-    // Nothing can be exported, and Pandoc cannot print its own file.
-    await expect(dialog(page).getByRole('button', { name: /exportieren …$/ })).toHaveCount(0)
-    await expect(dialog(page).getByLabel('Aussehen').getByRole('option')).toHaveText([
-      'Standard',
-      'Word-Datei wählen …',
-    ])
+    await expect(dialog(page)).toContainText(/Geschrieben von Pandoc \d+\.\d+/)
+    const run = dialog(page).getByRole('button', { name: 'Als Word exportieren …' })
+    await run.click()
+    await expect(dialog(page)).toContainText('Der Export ist fehlgeschlagen.')
+    await expect(dialog(page)).toContainText('no-pandoc-here.wasm')
+    await expect(run).toBeEnabled()
     // What would not come along is known without it.
     await expect(open(page)).toContainText('Unbekannte Funktion „neu“, nur ihr Text kommt mit')
-    await format(page, 'EPUB')
-    await expect(sample(page)).toHaveAccessibleName('Beispiel für EPUB')
+    expect(existsSync(target())).toBe(false)
+  } finally {
+    await app.close()
+  }
+})
+
+test('shows how far an export is, and ends it when the writer has enough', async () => {
+  const endless = join(sandbox.base, 'endless.wasm')
+  await writeFile(endless, ENDLESS)
+  const { app, page } = await launch(sandbox, {
+    env: { EZETTA_PANDOC_WASM: endless, EZETTA_TEST_PANDOC_EXPORT: target() },
+  })
+  try {
+    await openSheet(page, 'methoden/design.typ')
+    await openDialog(page)
+    const run = dialog(page).getByRole('button', { name: 'Als Word exportieren …' })
+    const enough = dialog(page).getByRole('button', { name: 'Abbrechen' })
+    const bar = dialog(page).getByRole('progressbar', { name: 'Exportiere …' })
+    const far = async () => Number(await bar.getAttribute('aria-valuenow'))
+    await run.click()
+    await expect(bar).toBeVisible()
+    // It goes on by itself, and nothing else can be chosen meanwhile.
+    const first = await far()
+    await expect.poll(far).toBeGreaterThan(first)
+    await expect(dialog(page).getByRole('checkbox', { name: 'Nummerieren' })).toBeDisabled()
+    await enough.click()
+    await expect(bar).toHaveCount(0)
+    await expect(run).toBeEnabled()
+    await expect(dialog(page).getByText('Gespeichert')).toHaveCount(0)
+    await expect(dialog(page)).not.toContainText('fehlgeschlagen')
+    // The button is the same one, so the keyboard starts and ends the next.
+    await page.keyboard.press('Enter')
+    await expect(enough).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(run).toBeFocused()
+    expect(existsSync(target())).toBe(false)
   } finally {
     await app.close()
   }
@@ -150,11 +172,10 @@ test('what is open leads to its place in the text', async () => {
 })
 
 test('exports a Word file to the place asked for, and says so beside the button', async () => {
-  test.skip(!PANDOC, 'No Pandoc the export takes is installed')
+  test.skip(!PANDOC, NO_PANDOC)
   const shown = join(sandbox.base, 'shown.txt')
   const { app, page } = await launch(sandbox, {
     env: {
-      EZETTA_PANDOC: PANDOC!,
       EZETTA_TEST_PANDOC_EXPORT: target(),
       EZETTA_TEST_SHOW: shown,
     },
@@ -173,11 +194,12 @@ test('exports a Word file to the place asked for, and says so beside the button'
       .toBe(`open ${target()}\nreveal ${target()}\n`)
     // A function the export does not know is still named, with the way to its place.
     await expect(open(page)).toContainText('Unbekannte Funktion „neu“')
-    const text = execFileSync(
-      PANDOC!,
-      ['--from', 'docx', '--to', 'plain', '--wrap=none', target()],
-      { encoding: 'utf8' },
-    )
+    const zip = await listZip(target())
+    const entry = zip.find(({ name }) => name === 'word/document.xml')!
+    const text = (await readZipEntry(target(), entry, 10_000_000))
+      .toString('utf8')
+      .replace(/<\/w:p>/g, '\n')
+      .replace(/<[^>]+>/g, '')
     expect(text).toContain('2 Design')
     expect(text).toContain('Siehe Abschnitt\u00A02 und etwas.')
     // The citations are in the project's citation style (APA), as its PDF has them.
@@ -192,9 +214,9 @@ test('exports a Word file to the place asked for, and says so beside the button'
 })
 
 test('exports a page for the browser with the comments as footnotes', async () => {
-  test.skip(!PANDOC, 'No Pandoc the export takes is installed')
+  test.skip(!PANDOC, NO_PANDOC)
   const { app, page } = await launch(sandbox, {
-    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_EXPORT: target('html') },
+    env: { EZETTA_TEST_PANDOC_EXPORT: target('html') },
   })
   try {
     await openSheet(page, 'methoden/design.typ')
@@ -218,10 +240,10 @@ test('exports a page for the browser with the comments as footnotes', async () =
 })
 
 test('a file for the look is saved from Pandoc’s own, taken, and given back', async () => {
-  test.skip(!PANDOC, 'No Pandoc the export takes is installed')
+  test.skip(!PANDOC, NO_PANDOC)
   const pattern = join(sandbox.base, 'Muster.docx')
   const { app, page } = await launch(sandbox, {
-    env: { EZETTA_PANDOC: PANDOC!, EZETTA_TEST_PANDOC_PATTERN: pattern },
+    env: { EZETTA_TEST_PANDOC_PATTERN: pattern },
   })
   try {
     await openSheet(page, 'methoden/design.typ')
@@ -249,7 +271,6 @@ test('a file for the look is saved from Pandoc’s own, taken, and given back', 
 test('exports the sheets chosen in the sidebar', async () => {
   const { app, page } = await launch(sandbox, {
     env: {
-      ...(PANDOC ? { EZETTA_PANDOC: PANDOC } : {}),
       EZETTA_TEST_PANDOC_EXPORT: target('html'),
     },
   })

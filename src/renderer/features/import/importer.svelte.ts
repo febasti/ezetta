@@ -1,13 +1,12 @@
 import type { z } from 'zod'
 import { PANDOC_URL } from '@core/export/pandoc/program'
-import type { pandocInfoSchema } from '@shared/export'
-import type { importResultSchema } from '@shared/import'
+import type { importInfoSchema, importResultSchema } from '@shared/import'
 import { call } from '../../lib/api'
 import { i18n } from '../../i18n/i18n.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import { project } from '../sidebar/project.svelte'
 
-type PandocInfo = z.infer<typeof pandocInfoSchema>
+type ImportInfo = z.infer<typeof importInfoSchema>
 export type ImportResult = z.infer<typeof importResultSchema>
 export type ImportProblem = Extract<ImportResult, { ok: true }>['problems'][number]
 
@@ -19,12 +18,12 @@ export const IMPORT_DEPTHS = [1, 2, 3, 4, 0] as const
 
 /**
  * Importing a Markdown, LaTeX or Word file into the open project, through Pandoc (the writer's own
- * installation, as for the export). The document becomes a new group; what did not come over as
+ * installation). The document becomes a new group; what did not come over as
  * it was is listed afterwards, each with its place, and can be copied.
  */
 class ImportStore {
   open = $state(false)
-  info = $state.raw<PandocInfo | null>(null)
+  info = $state.raw<ImportInfo | null>(null)
   busy = $state(false)
   result = $state.raw<ImportResult | null>(null)
   /** The depth of the headings that begin a sheet, kept while the app runs. */
@@ -33,7 +32,7 @@ class ImportStore {
 
   async show(): Promise<void> {
     if (!project.snapshot) return
-    const info = await call(window.api.pandoc.info({}))
+    const info = await call(window.api.importing.info({}))
     if (!info) return
     this.info = info
     this.result = null
@@ -47,7 +46,7 @@ class ImportStore {
 
   /** Looks for Pandoc again, after the writer installed it. */
   async check(): Promise<void> {
-    const info = await call(window.api.pandoc.info({}))
+    const info = await call(window.api.importing.info({}))
     if (info) this.info = info
   }
 

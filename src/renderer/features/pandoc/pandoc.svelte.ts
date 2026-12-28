@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { PANDOC_TRAITS, PANDOC_URL } from '@core/export/pandoc/program'
+import { PANDOC_TRAITS } from '@core/export/pandoc/program'
 import type { PandocFormat } from '@core/export/pandoc/program'
 import { styleFileOf } from '@core/export/styles'
 import type {
@@ -28,14 +28,16 @@ const START: PandocChoice = { marks: false, comments: false, numberHeadings: tru
 
 /**
  * The export through Pandoc, in the format the writer chooses (Word, LaTeX, Markdown, HTML, EPUB).
- * Pandoc writes the file, and the writer installs Pandoc: the dialog says when it is missing. The
- * export takes the text and its structure, not the look of a template. Each format has choices of
- * its own, apart from the PDF's, and this computer remembers them for the project.
+ * Pandoc comes with the app and writes the file. The export takes the text and its structure, not
+ * the look of a template. Each format has choices of its own, apart from the PDF's, and this
+ * computer remembers them for the project.
  */
 class PandocStore {
   open = $state(false)
   info = $state.raw<PandocInfo | null>(null)
   busy = $state(false)
+  /** How far the export is, once the writer has named its file; null while none runs. */
+  share = $state<number | null>(null)
   result = $state.raw<PandocResult | null>(null)
   format = $state<PandocFormat>('docx')
   /** What the text would not bring along, as far as it is known without Pandoc. */
@@ -136,16 +138,6 @@ class PandocStore {
     this.citation = answer.citation
   }
 
-  /** Looks for Pandoc again, after the writer installed it. */
-  async lookAgain(): Promise<void> {
-    const info = await call(window.api.pandoc.info({}))
-    if (info) this.info = info
-  }
-
-  async openInstallPage(): Promise<void> {
-    await call(window.api.app.openExternal({ url: PANDOC_URL }))
-  }
-
   /** The name of the file that sets the look of the chosen format, or null for Pandoc's own. */
   get look(): string | null {
     return this.info?.looks[this.format] ?? null
@@ -213,9 +205,10 @@ class PandocStore {
   }
 
   async run(): Promise<void> {
-    if (this.busy || this.info?.state !== 'ready') return
+    if (this.busy || !this.info) return
     this.busy = true
     this.result = null
+    const quiet = window.api.on.pandoc.progress(({ share }) => (this.share = share))
     try {
       await editor.flush()
       const name = project.snapshot?.title ?? 'Export'
@@ -236,8 +229,15 @@ class PandocStore {
         }),
       )
     } finally {
+      quiet()
+      this.share = null
       this.busy = false
     }
+  }
+
+  /** Ends the export that runs: nothing is written. */
+  async cancel(): Promise<void> {
+    await call(window.api.pandoc.cancel({}))
   }
 
   /** Opens the file the last export wrote, or shows it (or the file for the look) in its folder. */

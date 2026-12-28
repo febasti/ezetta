@@ -9,10 +9,11 @@ import { ProjectSession } from '@core/project/session'
 import { parseTypst } from '@core/typst/parser'
 import { EXAMPLE_LANGUAGES } from './exampleProject'
 import { findTypst } from './mathRenderer'
-import { createImporter, readerArgs, readTypstFormulas } from './importer'
-import type { ImportRequest, ImportResult } from './importer'
-import { createPandocExporter, findPandoc } from './pandocExporter'
-import type { PandocProgram } from './pandocExporter'
+import { createImporter, readerArgs, readTypstFormulas, findPandoc } from './importer'
+import type { ImportRequest, ImportResult, InstalledPandoc } from './importer'
+import { buildPandocWorker, PANDOC_WASM } from '../testing/pandoc'
+import { createPandocExporter } from './pandocExporter'
+import { createPandocProgram } from './pandocProgram'
 import type { ProjectHost } from './projectHost'
 import { createRootedFs } from './rootedFs'
 
@@ -32,7 +33,7 @@ const typst = findTypst({ override: process.env['EZETTA_TYPST'] })
 const EXAMPLES = resolve('examples')
 const TEMPLATES = resolve('templates')
 
-let pandoc: PandocProgram | null = null
+let pandoc: InstalledPandoc | null = null
 beforeAll(async () => {
   const found = await findPandoc(candidates)
   pandoc = found && pandocSupported(found.version) ? found : null
@@ -291,7 +292,7 @@ describe('with Pandoc', () => {
 
   for (const language of EXAMPLE_LANGUAGES)
     it(`brings the example (${language}) back from the app's own Markdown`, async ({ skip }) => {
-      if (!pandoc || typst === 'typst') skip()
+      if (!pandoc || !PANDOC_WASM || typst === 'typst') skip()
       dir = await mkdtemp(join(tmpdir(), 'ezetta-import-test-'))
       const example = join(dir, 'beispiel')
       await cp(join(EXAMPLES, language), example, { recursive: true })
@@ -300,7 +301,11 @@ describe('with Pandoc', () => {
       const target = join(dir, 'out', 'beispiel.md')
       const exported = await createPandocExporter({
         host: { session: () => opened.value, root: example } as unknown as ProjectHost,
-        candidates: () => [...candidates],
+        pandoc: createPandocProgram({
+          workerFile: await buildPandocWorker(dir),
+          wasmFile: PANDOC_WASM!,
+          log: () => undefined,
+        }),
         typst,
         templatesDir: TEMPLATES,
         pickSavePath: () => Promise.resolve(target),
@@ -308,6 +313,7 @@ describe('with Pandoc', () => {
         pickPatternPath: () => Promise.resolve(null),
         kept: () => null,
         keep: () => Promise.resolve(),
+        progress: () => undefined,
         log: () => undefined,
       }).run({
         format: 'markdown',
