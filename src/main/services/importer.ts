@@ -1,5 +1,5 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { z } from 'zod'
@@ -9,7 +9,6 @@ import { parseCslJson } from '@core/bib/cslJson'
 import { isNoteStyle as styleTextSetsNotes } from '@core/cite/format'
 import { isNoteStyle, styleFileOf } from '@core/export/styles'
 import { shareOf } from '@core/export/pandoc/progress'
-import { parsePandocVersion } from '@core/export/pandoc/program'
 import { convertDocument } from '@core/import/convert'
 import type { ConvertedDocument, ImportFormat } from '@core/import/convert'
 import { NO_SHEET } from '@core/import/problems'
@@ -23,7 +22,6 @@ import { ioFailure } from '../ipc/dispatch'
 import type { importRequestSchema, importResultSchema } from '@shared/import'
 import { notIncluded, partsBehind, treeOf } from './documentParts'
 import type { Part } from './documentParts'
-import { run } from './pandocExporter'
 import { askPandoc, NoAnswer, whileItWorks } from './pandocProgram'
 import type { PandocAnswer, PandocCall, PandocProgram } from './pandocProgram'
 import { unwrap } from './projectHost'
@@ -69,22 +67,6 @@ const PICTURE_ENDINGS = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.pdf
 const MARK = '\u241E'
 /** Where a document that is one file lies in Pandoc's tree. */
 const WORK = '/work'
-
-/** A Pandoc the writer installed. */
-export interface InstalledPandoc {
-  path: string
-  version: string
-}
-
-/** The first of the candidates that answers `--version` as Pandoc does. */
-export async function findPandoc(candidates: readonly string[]): Promise<InstalledPandoc | null> {
-  for (const path of candidates) {
-    const answer = await run(path, ['--version'], tmpdir(), 10_000)
-    const version = answer.code === 0 ? parsePandocVersion(answer.stdout) : null
-    if (version) return { path, version }
-  }
-  return null
-}
 
 export interface ImporterDeps {
   host: ProjectHost

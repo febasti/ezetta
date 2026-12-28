@@ -74,7 +74,7 @@ interface Run {
 }
 
 /** Starts a program and gathers what it printed; `code` is null when it could not be started or ran too long. */
-export function run(
+function run(
   binary: string,
   args: readonly string[],
   cwd: string,
