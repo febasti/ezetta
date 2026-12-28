@@ -13,7 +13,7 @@ import type { NotesLayout } from '../../editor/footnoteState'
 import { analyzeSheet } from '@core/typst/text'
 import { Autosaver } from '../../editor/autosave'
 import type { SaveState } from '../../editor/autosave'
-import { call, errorText } from '../../lib/api'
+import { call, errorText, logFileError } from '../../lib/api'
 import { notify } from '../../lib/ui.svelte'
 import { i18n } from '../../i18n/i18n.svelte'
 import { shownOffset, shownText } from '@core/lineEndings'
@@ -191,6 +191,7 @@ class EditorStore {
         this.orphaned = true
       // A file that is gone has its own line over the text; any other reason is said in words.
       else if (this.path === path) this.saveFailure = errorText(result.error)
+      logFileError(result.error)
       return false
     }
     if (this.path === path) this.saveFailure = null

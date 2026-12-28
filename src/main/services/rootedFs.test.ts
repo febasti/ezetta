@@ -246,6 +246,21 @@ describe('renameRetrying', () => {
     )
     expect(rename.mock.calls.length).toBeLessThan(12)
   })
+  it('leaves the file as it was while it stays busy, and writes it once it is free', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ezetta-busy-'))
+    try {
+      const file = join(dir, 'a.typ')
+      await writeFile(file, 'before')
+      const busy = { platform: 'win32' as const, rename: failing(100, 'EBUSY'), wait }
+      await expect(writeFileAtomic(file, 'after', busy)).rejects.toThrow('EBUSY')
+      expect(await readFile(file, 'utf8')).toBe('before')
+      expect(await readdir(dir)).toEqual(['a.typ']) // and no temporary file is left behind
+      await writeFileAtomic(file, 'after')
+      expect(await readFile(file, 'utf8')).toBe('after')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
   it('does not retry other errors, nor on other systems', async () => {
     const missing = failing(1, 'ENOENT')
     await expect(
