@@ -88,11 +88,13 @@ export function pictureDocument(options: {
   return `${lines.join('\n')}\n`
 }
 
-/** What a picture is made for: a row in the sidebar, the printed page, or a whole page to be read. */
-export type PictureUse = 'row' | 'print' | 'page'
+/** What a picture is made for: a row in the sidebar, an excerpt, the printed page, or a whole page to be read. */
+export type PictureUse = 'row' | 'excerpt' | 'print' | 'page'
 
 /** The widest row there is, on a screen with two dots to a point. */
 const ROW_DOTS = 720
+/** In an excerpt a picture has the width of the text at most, and is one of many. */
+const EXCERPT_DOTS = 1080
 /** A page is laid under a passage in the text's width, on such a screen. */
 const PAGE_DOTS = 1440
 /** A figure is put in at three quarters of the text's width, about 12 cm: that at 300 dots to the inch. */
@@ -105,9 +107,11 @@ export function dotsFor(box: Box, use: PictureUse): number {
   const wanted =
     use === 'row'
       ? Math.min(300, Math.max(48, toWidth(ROW_DOTS)))
-      : use === 'page'
-        ? toWidth(PAGE_DOTS)
-        : Math.min(600, Math.max(300, toWidth(PRINT_DOTS)))
+      : use === 'excerpt'
+        ? Math.min(300, toWidth(EXCERPT_DOTS))
+        : use === 'page'
+          ? toWidth(PAGE_DOTS)
+          : Math.min(600, Math.max(300, toWidth(PRINT_DOTS)))
   // However large the page is, the picture stays one that can be handled.
   const most = Math.sqrt(MOST_DOTS / (box.width * box.height)) * 72
   return Math.max(1, Math.round(Math.min(wanted, most)))
@@ -122,4 +126,7 @@ export const pictureName = (work: string, page: string | null, key: string): str
 
 /** The keys of the pictures from Zotero whose files a sheet names. */
 export const picturesIn = (sheet: string): string[] =>
-  [...sheet.matchAll(/-([A-Z0-9]{8})(?:-\d+)?\.png"/g)].map((match) => match[1]!)
+  [...sheet.matchAll(/-([A-Z0-9]{8})(?:-\d+)?\.(?:png|jpg)"/g)].map((match) => match[1]!)
+
+/** The key in the name of such a file; null when it has none. */
+export const pictureKey = (path: string): string | null => picturesIn(`${path}"`)[0] ?? null

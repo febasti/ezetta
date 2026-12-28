@@ -18,6 +18,7 @@ export interface DirEntry {
  */
 export interface FileSystem {
   readFile(path: string): Promise<string>
+  readBytes(path: string): Promise<Uint8Array>
   /**
    * Reads a text file outside the project that the writer chose, such as a bibliography that another
    * program writes. Takes an absolute path; only for literature files (`.bib`, `.json`), with a size limit. Read only:

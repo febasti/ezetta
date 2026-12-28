@@ -19,9 +19,9 @@ import { sheetsInScope } from '../sidebar/scope'
 import { zotero } from '../zotero/zotero.svelte'
 import { editor } from './editorSession.svelte'
 import { excerptDesk } from './excerptDesk.svelte'
-import { readExcerpts } from './excerptFiles'
+import { excerptFiles } from './excerptFiles.svelte'
 import { sourceOf } from './excerptSettings'
-import { putFigure, putQuotation } from './putIn'
+import { printPicture, putFigure, putQuotation } from './putIn'
 import { split } from './split.svelte'
 
 /** A pause before the sheets are asked again, and while Zotero's page numbers are looked up. */
@@ -47,8 +47,7 @@ class ExcerptBesideDesk {
   /** What was open when it was chosen stays in sight until another is chosen. */
   private kept = $state<number | null>(null)
 
-  /** All excerpts, by path, and the sheets that cite one of their works. */
-  private all = $state.raw<ReadonlyMap<string, Excerpt>>(new Map())
+  /** The sheets that cite the work of an excerpt. */
   private others = $state.raw<readonly { path: string; sheet: ReadSheet }[]>([])
   private here = $state.raw<ReadSheet | null>(null)
 
@@ -68,7 +67,7 @@ class ExcerptBesideDesk {
   /** How many passages are not used yet. */
   readonly unused = $derived(this.uses.filter((use) => use === null).length)
   unusedOf = (path: string): number | null => {
-    const passages = this.all.get(path)?.passages
+    const passages = excerptFiles.all.get(path)?.passages
     return passages ? this.usesOf(passages).filter((use) => use === null).length : null
   }
   /** The marks that stand in the text. */
@@ -183,7 +182,13 @@ class ExcerptBesideDesk {
     if (kind !== 'figure') putQuotation({ words, work, place }, kind)
     else if (picture !== null) {
       const comment = this.marksIn(passage)[0]?.comment ?? ''
-      putFigure({ path: picture, comment, work, place })
+      const { path } = editor
+      void printPicture(picture).then((file) => {
+        // It took a moment: the writer may have gone to another sheet.
+        if (file === null || editor.path !== path || !editor.view) return
+        putFigure({ path: file, comment, work, place })
+        this.readHere()
+      })
     }
     this.readHere()
   }
@@ -242,7 +247,7 @@ class ExcerptBesideDesk {
       void editor.liveCitations
       this.readHere()
     })
-    // The other sheets that cite one of the works, as they are on disk, and all excerpts.
+    // The other sheets that cite one of the works, as they are on disk.
     const works = $derived(new Set(project.excerpts.flatMap((one) => one.work ?? [])))
     const citing = $derived(
       sheetsInScope('project').filter(
@@ -251,9 +256,6 @@ class ExcerptBesideDesk {
     )
     const sheetSign = $derived(
       citing.map((node) => `${node.path} ${node.words} ${node.citations.join(' ')}`).join('\n'),
-    )
-    const excerptSign = $derived(
-      project.excerpts.map((one) => `${one.path} ${one.passages}`).join('\n'),
     )
     $effect(() => {
       void sheetSign
@@ -270,14 +272,7 @@ class ExcerptBesideDesk {
       }, PAUSE_MS)
       return () => clearTimeout(timer)
     })
-    $effect(() => {
-      void excerptSign
-      void project.contentStamp
-      const paths = project.excerpts.map((one) => one.path)
-      void readExcerpts(paths).then((read) => {
-        if (read) this.all = read
-      })
-    })
+    excerptFiles.follow()
   }
 }
 

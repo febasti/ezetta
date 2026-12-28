@@ -90,7 +90,7 @@ export const read = (source: string): string =>
     .replace(/(?<!\n)\n(?!\n)/g, ' ')
 
 const KEY = /^[A-Z0-9]{8}$/
-const PICTURE = /^#image\("\/?(assets\/[^"\\]+)"\)$/
+const PICTURE = /^#image\("\/?((?:assets|excerpts\/pictures)\/[^"\\]+)"\)$/
 
 /** The parts of a passage's text, or null when its signs are not as the app writes them. */
 function partsBetween(

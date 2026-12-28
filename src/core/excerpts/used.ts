@@ -1,3 +1,4 @@
+import { pictureKey } from '../zotero/picture'
 import type { Tree } from '@lezer/common'
 import { citationOverview, scanCitations } from '../typst/citations'
 import { parseTypst } from '../typst/parser'
@@ -116,9 +117,12 @@ export function usesIn(
 ): (PassageUse | null)[] {
   const uses: (PassageUse | null)[] = passages.map(({ parts }) => {
     const picture = parts.find((part) => part.picture)?.picture
-    const at = picture
-      ? Math.max(sheet.doc.indexOf(`"${picture}"`), sheet.doc.indexOf(`"/${picture}"`))
-      : -1
+    if (!picture) return null
+    // In the text it is a larger file of its own: the same picture is known by its key.
+    const key = pictureKey(picture)
+    const at = key
+      ? sheet.doc.search(new RegExp(`-${key}(?:-\\d+)?\\.(?:png|jpg)"`))
+      : Math.max(sheet.doc.indexOf(`"${picture}"`), sheet.doc.indexOf(`"/${picture}"`))
     return at < 0 ? null : { words: true, at }
   })
   const known = passages.map((passage) => ({

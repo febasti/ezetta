@@ -1142,6 +1142,7 @@
   "excerpt.notes": "{count, plural, one {# Notiz} other {# Notizen}}",
   "excerpt.kind": "Exzerpt",
   "excerpt.withoutPictures": "{count, plural, one {Eine Bildmarkierung ließ sich nicht holen} other {# Bildmarkierungen ließen sich nicht holen}}: Die PDF ist nicht auf diesem Computer oder nicht lesbar.",
+  "excerpt.smallPicture": "Zotero war nicht erreichbar. Das Bild aus dem Exzerpt steht im Text, mit geringerer Auflösung.",
   "excerpt.context": "Kontext",
   "excerpt.context.marks": "Markiertes",
   "excerpt.context.sentence": "Satz",

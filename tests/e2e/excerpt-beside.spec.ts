@@ -1,9 +1,18 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { fakeMark } from '../../src/core/testing/fakeZotero'
-import { createSandbox, fileText, launchAt, makePng, MOD, POINTER, uncaughtErrors } from './helpers'
+import {
+  createSandbox,
+  fileText,
+  launchAt,
+  makePng,
+  MOD,
+  POINTER,
+  TYPST,
+  uncaughtErrors,
+} from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 import type { ZoteroServer } from './zoteroServer'
@@ -402,6 +411,96 @@ test('a picture goes into the text as a figure', async () => {
       'Zitiert in diesem Blatt',
     )
     expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('a small picture of an excerpt is made anew for the text, or goes in as it is', async () => {
+  test.skip(!TYPST, 'the picture is cut out of the PDF with Typst')
+  await putBook()
+  const annotationPosition = JSON.stringify({ pageIndex: 4, rects: [[60, 500, 260, 600]] })
+  const area = { annotationType: 'image', annotationText: '', annotationPosition }
+  server.zotero.put('MARK0005', fakeMark('FILE0001', 4, area))
+  const small = 'excerpts/pictures/simmel1903-189-MARK0005.png'
+  await mkdir(join(sandbox.projectDir, 'excerpts/pictures'), { recursive: true })
+  await writeFile(join(sandbox.projectDir, small), makePng(40, 30))
+  const picture = quote('S. 189', `/*#marked green MARK0005*/#image("/${small}")/*#end*/`)
+  const text = EXCERPT.replace(SECOND, `${picture}\n\n${SECOND}`)
+  await writeFile(join(sandbox.projectDir, 'excerpts/simmel1903.typ'), text)
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
+    env: { EZETTA_ZOTERO_PORT: String(server.port), EZETTA_ZOTERO_LOOK_MS: '200' },
+  })
+  const assets = async () =>
+    (await readdir(join(sandbox.projectDir, 'assets')).catch(() => [])).filter((name) =>
+      name.includes('MARK0005'),
+    )
+  const size = async (name: string) =>
+    (await readFile(join(sandbox.projectDir, 'assets', name))).readUInt32BE(16)
+  try {
+    await page.getByRole('treeitem', { name: /^Exzerpte/ }).click()
+    await page
+      .locator('[role=option][data-path=":excerpts/simmel1903.typ"]')
+      .click({ modifiers: ['Alt'] })
+    const passage = passages(page).nth(1)
+    await expect(passage.locator('img')).toBeVisible()
+    expect(await passage.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(
+      40,
+    )
+    await writing(page).getByText('Zweiter Absatz.').click()
+    await passage.locator('img').click()
+
+    // Without Zotero there is only the small one, and that is said.
+    await tool(page, 'Abbildung einfügen').click()
+    await expect(page.getByText('Zotero war nicht erreichbar.')).toBeVisible()
+    await expect.poll(design).toContain('image("assets/simmel1903-189-MARK0005.png"')
+    expect(await size('simmel1903-189-MARK0005.png')).toBe(40)
+    await expect(passage.locator('.cm-passage-use')).toHaveText('Zitiert in diesem Blatt')
+
+    // With it the picture is cut out of the page, at the size it is printed with.
+    await page.evaluate(() => window.api.zotero.setOn({ on: true }))
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const answer = await window.api.zotero.picture({ key: 'MARK0005' })
+          return answer.ok && answer.value.url !== null
+        }),
+      )
+      .toBe(true)
+    await writing(page).getByText('Das Tempo der Stadt.').click()
+    await passage.locator('img').click()
+    await tool(page, 'Abbildung einfügen').click()
+    await expect.poll(design).toContain('image("assets/simmel1903-189-MARK0005-2.png"')
+    expect(await size('simmel1903-189-MARK0005-2.png')).toBe(1500)
+    // The same picture again is the same file.
+    await writing(page).getByText('Zweiter Absatz.').click()
+    await passage.locator('img').click()
+    await tool(page, 'Abbildung einfügen').click()
+    await expect.poll(async () => (await design()).split('MARK0005-2.png').length).toBe(3)
+    expect((await assets()).length).toBe(2)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the search over the project leaves the excerpts out, the list of them does not', async () => {
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const bar = page.getByRole('search')
+    const lookIn = async (scope: string) => {
+      await bar.getByRole('button', { name: /^Suchen in:/ }).click()
+      await page.getByRole('menu').getByRole('menuitem', { name: scope, exact: true }).click()
+    }
+    await page.locator('.cm-content').click()
+    await page.keyboard.press(`${MOD}+f`)
+    await bar.getByRole('textbox', { name: 'Suchen', exact: true }).fill('Kern des Arguments')
+    await lookIn('Projekt')
+    await expect(bar.locator('.status')).toHaveText('Keine Treffer')
+    await page.getByRole('treeitem', { name: /^Exzerpte/ }).click()
+    await lookIn('Gruppe')
+    await expect(bar.locator('.status')).toHaveText('1 / 1')
+    await expect(bar.locator('.list section')).toHaveCount(1)
   } finally {
     await app.close()
   }

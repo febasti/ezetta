@@ -1142,6 +1142,7 @@
   "excerpt.notes": "{count, plural, one {# note} other {# notes}}",
   "excerpt.kind": "Excerpt",
   "excerpt.withoutPictures": "{count, plural, one {One marked picture could not be taken} other {# marked pictures could not be taken}}: the PDF is not on this computer or cannot be read.",
+  "excerpt.smallPicture": "Zotero could not be reached. The picture from the excerpt is in the text, at a lower resolution.",
   "excerpt.context": "Context",
   "excerpt.context.marks": "Highlight",
   "excerpt.context.sentence": "Sentence",

@@ -3,7 +3,6 @@ import { placeOfMark, withoutDigits } from '@core/zotero/insert'
 import type { InsertKind } from '@core/zotero/insert'
 import { markFinder, usedMarks } from '@core/zotero/used'
 import type { Found } from '@core/zotero/used'
-import type { Excerpt } from '@core/excerpts/read'
 import { withWording, wordingIn } from '@core/excerpts/wording'
 import { blockQuoteWords } from '@core/typst/quotes'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -11,7 +10,7 @@ import { call } from '../../lib/api'
 import { notify, ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { excerptDesk } from '../editor/excerptDesk.svelte'
-import { readExcerpts } from '../editor/excerptFiles'
+import { excerptFiles } from '../editor/excerptFiles.svelte'
 import { putFigure, putQuotation } from '../editor/putIn'
 import { isExcerpt } from '@core/project/paths'
 import { editor } from '../editor/editorSession.svelte'
@@ -52,15 +51,13 @@ const PAUSE_MS = 250
 class FindsStore {
   /** The library as Zotero has it. */
   private read = $state.raw<MarkedLibrary | null>(null)
-  /** The excerpts, by path, as they are on disk. */
-  private excerpts = $state.raw<ReadonlyMap<string, Excerpt>>(new Map())
   /**
    * What the writer put right of the marks' words in an excerpt, also in the one that is open.
    * As a text, so that a note that is typed there does not make all this anew.
    */
   private readonly wordingSign = $derived.by(() => {
     const open = isExcerpt(editor.path ?? '') ? excerptDesk.excerpt : null
-    const excerpts = [...this.excerpts]
+    const excerpts = [...excerptFiles.all]
       .filter(([path]) => !open || path !== editor.path)
       .map(([, one]) => one)
     return JSON.stringify([...wordingIn(open ? [open, ...excerpts] : excerpts)])
@@ -186,18 +183,7 @@ class FindsStore {
       }, PAUSE_MS)
       return () => clearTimeout(timer)
     })
-    // The excerpts: asked again when one was left, which may have been written in.
-    const excerpts = $derived(project.excerpts.map((one) => one.path).join('\n'))
-    const isOn = $derived(this.read !== null)
-    $effect(() => {
-      void editor.path
-      void project.contentStamp
-      const paths = excerpts === '' ? [] : excerpts.split('\n')
-      if (!isOn) return
-      void readExcerpts(paths).then((read) => {
-        if (read) this.excerpts = read
-      })
-    })
+    excerptFiles.follow(() => this.read !== null)
     // The open sheet, a moment after typing: `liveCitations` comes then.
     $effect(() => {
       void editor.liveCitations

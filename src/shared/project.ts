@@ -200,6 +200,8 @@ export const snapshotSchema = z.object({
       work: z.string().nullable(),
       passages: z.number(),
       words: z.number(),
+      /** Another number when its text is another. */
+      stamp: z.number(),
     }),
   ),
   tree: groupNode,

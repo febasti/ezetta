@@ -1,12 +1,14 @@
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import type { Quotation } from '@core/excerpts/quote'
+import { EXCERPT_PICTURES_DIR } from '@core/project/paths'
 import { insertMark, insertPicture } from '@core/zotero/insert'
 import type { InsertKind } from '@core/zotero/insert'
 import { figureField } from '../../editor/figureState'
 import { focusFigureCaption } from '../../editor/figureWidget'
 import { lightUp } from '../../editor/justPut'
 import { i18n } from '../../i18n/i18n.svelte'
+import { call } from '../../lib/api'
 import { notify } from '../../lib/ui.svelte'
 import { quoteAround } from './citations'
 import { editor } from './editorSession.svelte'
@@ -44,6 +46,19 @@ export function putQuotation(
   })
   const space = /^\s*/.exec(change.insert)![0].length
   lightUp(view, change.from + space, change.from + change.insert.trimEnd().length)
+}
+
+/**
+ * The file a picture of an excerpt is printed from: it is made now, sharp enough for that, and only
+ * now a file in `assets/`. Null when there is none, which the writer is told.
+ */
+export async function printPicture(path: string): Promise<string | null> {
+  if (!path.startsWith(`${EXCERPT_PICTURES_DIR}/`)) return path
+  const made = await call(window.api.zotero.printPicture({ path }))
+  if (!made) return null
+  if (made.path === null) notify('error', i18n.t('finds.noPicture'))
+  else if (made.small) notify('info', i18n.t('excerpt.smallPicture'), 8000)
+  return made.path
 }
 
 /**

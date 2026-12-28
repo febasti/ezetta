@@ -59,6 +59,8 @@ const NO_PART_OF_THE_TEXT = {
 export interface ExcerptNode extends SheetNodeDto {
   work: string | null
   passages: number
+  /** Another number when its text is another. */
+  stamp: number
 }
 
 const asGroup = (node: TreeNodeDto | null): GroupNodeDto | null =>
@@ -135,13 +137,13 @@ class ProjectStore {
     void bibliography.version
     const { excerpts = [], language = 'de' } = this.snapshot ?? {}
     return excerpts
-      .map(({ path, work, passages, words }) => {
+      .map(({ path, work, passages, words, stamp }) => {
         const entry = work === null ? undefined : bibliography.lookup(work)
         const name = basename(path).replace(/\.typ$/i, '')
         const title = entry ? chipText(entry, { language }) : (work ?? name)
         const preview: SheetNodeDto['preview'] = [[1, title]]
         if (entry?.title) preview.push([0, entry.title])
-        return { ...NO_PART_OF_THE_TEXT, path, name, work, passages, words, title, preview }
+        return { ...NO_PART_OF_THE_TEXT, path, name, work, passages, words, stamp, title, preview }
       })
       .sort((a, b) => a.title.localeCompare(b.title, language) || (a.path < b.path ? -1 : 1))
   })

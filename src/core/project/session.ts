@@ -47,8 +47,10 @@ import {
   isSafeRelativePath,
   isSameOrBelow,
   EXCERPTS,
+  EXCERPT_PICTURES_DIR,
   EXCERPTS_DIR,
   isExcerpt,
+  isExcerptPicture,
   isMaterial,
   isSheetFile,
   join,
@@ -253,6 +255,8 @@ export interface ExcerptSnapshot {
   /** The passages in it, and the words the writer wrote between them. */
   passages: number
   words: number
+  /** Another number when its text is another. */
+  stamp: number
 }
 
 /** The Titelei: the title page fields, and the sheet of each slot (null while the slot is empty). */
@@ -377,12 +381,19 @@ function excerptPieces(text: string): Piece[] {
   return [...pieces, { text: text.slice(at), locked: false }]
 }
 
+/** The pictures of excerpts that a text names, by their files. */
+const excerptPicturesIn = (text: string): Set<string> =>
+  new Set([...text.matchAll(/"\/?(excerpts\/pictures\/[^"\\/]+)"/g)].map((match) => match[1]!))
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((byte, i) => byte === b[i])
+
 export class ProjectSession {
   private disk: DiskDir = { dirs: new Map(), files: [] }
   /** The slots of the Titelei that have a sheet on disk. */
   private slotFiles = new Set<TiteleiSlot>()
   /** The excerpts on disk, by their tree paths, with what the list of them says. */
-  private excerpts = new Map<string, Omit<ExcerptSnapshot, 'path' | 'words'>>()
+  private excerpts = new Map<string, Omit<ExcerptSnapshot, 'path' | 'words' | 'stamp'>>()
   private stats = new Map<string, SheetStats>()
   private hashes = new Map<string, number>()
   /** Counts the changes of `stats`, which is changed in place: the tree is built from it. */
@@ -498,6 +509,7 @@ export class ProjectSession {
         path,
         ...known,
         words: this.stats.get(path)?.words ?? 0,
+        stamp: this.hashes.get(path) ?? 0,
       })),
       tree: root,
       warnings: all,
@@ -829,7 +841,34 @@ export class ProjectSession {
    * Adds an image to `assets/` and returns its path, relative to the project. The type is checked
    * from the bytes. The name is made safe and never reuses an existing file.
    */
-  async addAsset(suggestedName: string, bytes: Uint8Array): Promise<Outcome<{ path: string }>> {
+  addAsset(suggestedName: string, bytes: Uint8Array): Promise<Outcome<{ path: string }>> {
+    return this.addImage(ASSETS_DIR, suggestedName, bytes)
+  }
+
+  /**
+   * Adds a picture from Zotero: to `assets/` for the text, or a small one to the pictures of the
+   * excerpts. One that is there with the same bytes is used again.
+   */
+  addPicture(
+    place: 'text' | 'excerpt',
+    name: string,
+    bytes: Uint8Array,
+  ): Promise<Outcome<{ path: string }>> {
+    return this.addImage(place === 'text' ? ASSETS_DIR : EXCERPT_PICTURES_DIR, name, bytes, true)
+  }
+
+  /** The bytes of a picture of an excerpt; null when it is not there. */
+  excerptPicture(path: string): Promise<Uint8Array | null> {
+    if (!isExcerptPicture(path)) return Promise.resolve(null)
+    return this.fs.readBytes(path).catch(() => null)
+  }
+
+  private addImage(
+    dir: string,
+    suggestedName: string,
+    bytes: Uint8Array,
+    again = false,
+  ): Promise<Outcome<{ path: string }>> {
     return this.serial(async () => {
       if (bytes.length > MAX_ASSET_BYTES) return fail('too_large', `${bytes.length} bytes`)
       const type = imageTypeOf(bytes)
@@ -837,11 +876,20 @@ export class ProjectSession {
       try {
         let taken: string[] = []
         try {
-          taken = (await this.fs.readDir(ASSETS_DIR)).map((entry) => entry.name)
+          taken = (await this.fs.readDir(dir)).map((entry) => entry.name)
         } catch {
-          // no assets folder yet: it is created with the first image
+          // no such folder yet: it is created with the first image
         }
-        const path = join(ASSETS_DIR, assetFileName(suggestedName, type, taken))
+        if (again) {
+          const stem = assetFileName(suggestedName, type, []).replace(/\.[^.]*$/, '')
+          for (const name of taken) {
+            if (!name.startsWith(stem) || !/^(?:-\d+)?\.[^.]*$/.test(name.slice(stem.length)))
+              continue
+            const there = await this.fs.readBytes(join(dir, name)).catch(() => null)
+            if (there && sameBytes(there, bytes)) return ok({ path: join(dir, name) })
+          }
+        }
+        const path = join(dir, assetFileName(suggestedName, type, taken))
         await this.fs.writeBytesAtomic(path, bytes)
         return ok({ path })
       } catch (cause) {
@@ -1311,12 +1359,36 @@ export class ProjectSession {
     })
   }
 
+  /** The pictures of an excerpt that no other text of the project names. */
+  private async picturesOnlyIn(path: string): Promise<string[]> {
+    const read = (file: string): Promise<string | null> =>
+      this.fs.readFile(projectFile(file)).catch(() => null)
+    const pictures = excerptPicturesIn((await read(path)) ?? '')
+    if (pictures.size === 0) return []
+    for (const other of this.stats.keys()) {
+      if (other === path) continue
+      const text = await read(other)
+      // What cannot be read may name any of them.
+      if (text === null) return []
+      for (const picture of excerptPicturesIn(text)) pictures.delete(picture)
+    }
+    const there = new Set(
+      (await this.fs.readDir(EXCERPT_PICTURES_DIR).catch(() => [])).map((entry) =>
+        join(EXCERPT_PICTURES_DIR, entry.name),
+      ),
+    )
+    return [...pictures].filter((picture) => there.has(picture))
+  }
+
   /** Moves to the system trash. The manifest entry and its settings go with it. */
   async remove(path: string): Promise<Outcome<null>> {
     return this.mutate(async () => {
       if (this.excerpts.has(path)) {
+        const pictures = await this.picturesOnlyIn(path)
         await this.fs.trash(projectFile(path))
         this.dropCaches(path)
+        // One that cannot be moved stays where it is: the excerpt is gone all the same.
+        for (const picture of pictures) await this.fs.trash(picture).catch(() => undefined)
         return ok(null)
       }
       const slot = slotOf(path)

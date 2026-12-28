@@ -1770,7 +1770,8 @@ describe('excerpts', () => {
     expectOk(await session.createExcerpt('smith2020', TEXT))
     expect(fs.files.get('excerpts/smith2020.typ')).toBe(TEXT)
     const { excerpts, revision, ...rest } = session.snapshot()
-    expect(excerpts).toEqual([{ path: PATH, work: 'smith2020', passages: 1, words: 4 }])
+    const stamp = expect.any(Number) as number
+    expect(excerpts).toEqual([{ path: PATH, work: 'smith2020', passages: 1, words: 4, stamp }])
     expect(rest).toEqual({ ...before, excerpts: undefined, revision: undefined })
     expect(revision).toBeGreaterThan(before.revision)
     expect(fs.files.get('project.toml')).not.toContain('excerpt')
@@ -1790,7 +1791,10 @@ describe('excerpts', () => {
 
   it('are written like a sheet, found again after a change from outside, and go to the trash', async () => {
     const { fs, session } = await withExcerpt()
+    const stamp = () => session.snapshot().excerpts[0]?.stamp
+    const before = stamp()
     expectOk(await session.writeSheet(PATH, `${TEXT}\nMehr.`))
+    expect(stamp()).not.toBe(before)
     expect(session.snapshot().excerpts[0]?.words).toBe(5)
     fs.put('excerpts/smith2020.typ', TEXT)
     const { externallyChanged } = await session.refresh(['excerpts/smith2020.typ'])
@@ -1800,6 +1804,37 @@ describe('excerpts', () => {
     expect(fs.trashed).toEqual(['excerpts/smith2020.typ'])
     expect(session.snapshot().excerpts).toEqual([])
     expect((await session.readSheet(PATH)).ok).toBe(false)
+  })
+
+  it('have small pictures beside them, which go to the trash with them', async () => {
+    const { fs, session } = await withExcerpt()
+    const jpeg = (last: number) => new Uint8Array([0xff, 0xd8, 0xff, last])
+    const add = async (name: string, last: number, place: 'text' | 'excerpt' = 'excerpt') =>
+      expectOk(await session.addPicture(place, name, jpeg(last))).path
+    const first = await add('smith2020-3-AAAAAAAA.png', 1)
+    expect(first).toBe('excerpts/pictures/smith2020-3-AAAAAAAA.jpg')
+    // The same picture is there already; another under its name gets a number.
+    expect(await add('smith2020-3-AAAAAAAA.png', 1)).toBe(first)
+    const second = await add('smith2020-3-AAAAAAAA.png', 2)
+    expect(second).toBe('excerpts/pictures/smith2020-3-AAAAAAAA-2.jpg')
+    expect(await add('smith2020-3-AAAAAAAA.png', 2)).toBe(second)
+    const third = await add('smith2020-4-BBBBBBBB.png', 3)
+    const printed = await add('smith2020-3-AAAAAAAA.png', 1, 'text')
+    expect(printed).toBe('assets/smith2020-3-AAAAAAAA.jpg')
+    expect(await session.excerptPicture(first)).toEqual(jpeg(1))
+    expect(await session.excerptPicture('assets/../project.toml')).toBeNull()
+    expect(await session.excerptPicture('excerpts/pictures/../smith2020.typ')).toBeNull()
+
+    const images = [first, second, third, printed].map((path) => `#image("/${path}")`).join('\n\n')
+    expectOk(await session.writeSheet(PATH, `${TEXT}\n${images}\n`))
+    expect(session.snapshot().excerpts).toHaveLength(1)
+    // Another text of the project shows one of them: it stays.
+    const sheet = expectOk(await session.createSheet(''))
+    expectOk(await session.writeSheet(sheet.path, `#image("/${second}")\n`))
+    expectOk(await session.remove(PATH))
+    expect(fs.trashed).toEqual(['excerpts/smith2020.typ', first, third])
+    expect(fs.bytes.has(second)).toBe(true)
+    expect(fs.bytes.has(printed)).toBe(true)
   })
 
   it('cannot be moved, renamed, given a status, or reached outside their folder', async () => {

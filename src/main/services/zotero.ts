@@ -34,6 +34,8 @@ export interface ZoteroDeps {
   api: ZoteroApi
   pdf: PdfPages & PdfPassages
   cut: PdfCutter
+  /** Makes the file of a picture smaller, for the excerpts. */
+  compress: (png: Uint8Array) => Uint8Array
   emit: (status: ZoteroStatus) => void
   log: (message: string, cause?: unknown) => void
   now?: () => number
@@ -56,7 +58,7 @@ export interface ZoteroService {
     sheets: readonly { path: string; content: string }[],
     wording?: ReadonlyMap<string, string>,
   ): Promise<{ path: string; found: Found }[]>
-  /** A picture among the marks, as a PNG; null when it cannot be made now. */
+  /** A picture among the marks, as a PNG (for an excerpt compressed); null when it cannot be made now. */
   picture(key: string, use: PictureUse): Promise<Uint8Array | null>
   /**
    * The text of an excerpt of a work: its marks with what stands around them in the PDFs, or
@@ -93,7 +95,7 @@ export interface ZoteroService {
 }
 
 /** Makes a file of the project of a picture, and says where it is; null when it could not. */
-export type SavePicture = (mark: LibraryMark, png: Uint8Array) => Promise<string | null>
+export type SavePicture = (mark: LibraryMark, bytes: Uint8Array) => Promise<string | null>
 
 /** Reads the corrections back; what is none is left out. */
 function correctionsOf(data: unknown): Map<string, PageCorrection[]> {
@@ -133,6 +135,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     api: deps.api,
     pdf: deps.pdf,
     cut: deps.cut,
+    compress: deps.compress,
     log: deps.log,
   })
 
@@ -340,8 +343,8 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       marks
         .filter((mark) => mark.picture)
         .map(async (mark) => {
-          const png = await pictures.get(mark.key, 'print')
-          const path = png && (await save(mark, png))
+          const bytes = await pictures.get(mark.key, 'excerpt')
+          const path = bytes && (await save(mark, bytes))
           if (path) files.set(mark.key, path)
         }),
     )

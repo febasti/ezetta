@@ -397,9 +397,10 @@ test('a figure asks for a page that is not known, and stands behind the note or 
     await passage(page, M.scan).click({ trial: true })
     await act(page, M.scan, 'Abbildung einfügen').click()
     await row(page, M.scan).getByRole('button', { name: 'Ohne Seite einfügen' }).click()
-    await expect
-      .poll(sheet)
-      .toMatch(/\[Zwei\],\n\)\n\n#figure\([^]*BILDSCAN-2\.png[^]*\n\nEnde\.\n$/)
+    await expect.poll(sheet).toMatch(/\[Zwei\],\n\)\n\n#figure\([^]*BILDSCAN\.png[^]*\n\nEnde\.\n$/)
+    // The same picture is one file, however often it stands in the text.
+    const names = await readdir(join(sandbox.projectDir, 'assets'))
+    expect(names.filter((name) => name.includes('BILDSCAN'))).toEqual(['scan1890-BILDSCAN.png'])
   } finally {
     await app.close()
   }

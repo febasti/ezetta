@@ -60,6 +60,7 @@ const start = (): ZoteroService =>
       cuts.push({ pdf: path, document: document('page.pdf'), dots })
       return Promise.resolve(new Uint8Array([cuts.length]))
     },
+    compress: (png) => new Uint8Array([...png, 255]),
     emit: (status) => told.push(zoteroStatusSchema.parse(status)),
     log: () => {},
     lookMs: 1e6,
@@ -221,6 +222,8 @@ describe('the pictures from Zotero', () => {
     // One for the printed page is made anew, and belongs to the project.
     await service.picture('BILD0001', 'print')
     expect(cuts[1]?.dots).toBe(540)
+    // One for an excerpt is made smaller, and belongs to the project too.
+    expect(await service.picture('BILD0001', 'excerpt')).toEqual(new Uint8Array([3, 255]))
     expect(await pictures()).toEqual([`${shown()!.picture!.id}.png`])
     expect(await service.picture('MARK0001', 'row')).toBeNull()
   })

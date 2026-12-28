@@ -23,6 +23,10 @@ export const TITELEI_SLOTS = ['abstract', 'dedication', 'preface', 'acknowledgem
 export type TiteleiSlot = (typeof TITELEI_SLOTS)[number]
 /** The folder next to `content/` that holds the excerpts, one for each work (`core/excerpts`). */
 export const EXCERPTS_DIR = 'excerpts'
+/** The pictures in the excerpts: small ones, to be looked at. What is printed is in `assets/`. */
+export const EXCERPT_PICTURES_DIR = 'excerpts/pictures'
+export const isExcerptPicture = (file: string): boolean =>
+  /^excerpts\/pictures\/[^"\\/]+$/.test(file)
 /**
  * The tree path prefix of the excerpts, as `TITELEI` is the Titelei's: `:excerpts/simmel1903.typ`.
  * An excerpt is a sheet of its own kind. It is not in the tree, so it is in no export, count,

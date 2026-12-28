@@ -16,7 +16,8 @@ import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
-import { pictureName } from '@core/zotero/picture'
+import { basename, isExcerptPicture } from '@core/project/paths'
+import { pictureKey, pictureName } from '@core/zotero/picture'
 import type { SavePicture, ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
@@ -108,13 +109,14 @@ export function createHandlers({
     project: host.root ? parseDictionary(await host.session().readDictionary()) : [],
   })
 
-  /** Puts a picture from Zotero into `assets/`; the project it belongs to has to be open still. */
+  /** Puts a picture from Zotero beside the excerpts; the project it belongs to has to be open still. */
   const savePicture =
     (session: ReturnType<typeof host.session>, work: string): SavePicture =>
-    async (mark, png) => {
+    async (mark, bytes) => {
       const page = mark.page.state === 'unknown' ? null : mark.page.page
       if (host.session() !== session) return null
-      const added = await session.addAsset(pictureName(work, page, mark.key), png)
+      const name = pictureName(work, page, mark.key)
+      const added = await session.addPicture('excerpt', name, bytes)
       return added.ok ? added.value.path : null
     }
 
@@ -154,7 +156,17 @@ export function createHandlers({
       addPicture: async ({ key, work, page }) => {
         const bytes = await zotero.picture(key, 'print')
         if (!bytes) return { path: null }
-        return unwrap(await host.session().addAsset(pictureName(work, page, key), bytes))
+        return unwrap(await host.session().addPicture('text', pictureName(work, page, key), bytes))
+      },
+      printPicture: async ({ path }) => {
+        const session = host.session()
+        const own = await session.excerptPicture(path)
+        const key = pictureKey(path)
+        const printed = key && isExcerptPicture(path) ? await zotero.picture(key, 'print') : null
+        const bytes = printed ?? own
+        if (!bytes || host.session() !== session) return { path: null, small: false }
+        const added = unwrap(await session.addPicture('text', basename(path), bytes))
+        return { ...added, small: !printed }
       },
       work: ({ work }) => {
         const { works } = zotero.library(host.session().library().entries)

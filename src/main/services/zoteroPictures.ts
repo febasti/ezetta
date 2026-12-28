@@ -39,7 +39,7 @@ export interface PageMark {
 const PAGES = 8
 
 export interface ZoteroPictures {
-  /** A picture as a PNG; null when it cannot be made now (its PDF is not here, or Zotero is closed). */
+  /** A picture as a PNG (for an excerpt compressed); null when it cannot be made now (its PDF is not here, or Zotero is closed). */
   get(key: string, use: PictureUse): Promise<Uint8Array | null>
   /** The page some marks are on, or one further on or back; null when it cannot be shown now. */
   page(keys: readonly string[], step: number): Promise<ShownPage | null>
@@ -52,7 +52,7 @@ export interface ZoteroPictures {
 /**
  * The pictures the writer marked, cut out of their PDFs when they are asked for. Those of the
  * rows are kept in the app's data folder with the copy of the library; one for a figure is made
- * anew, larger, and belongs to the project.
+ * anew, larger, and one for an excerpt compressed: both belong to the project.
  */
 export function createZoteroPictures(deps: {
   dir: string
@@ -61,6 +61,7 @@ export function createZoteroPictures(deps: {
   api: ZoteroApi
   pdf: PdfPages
   cut: PdfCutter
+  compress: (png: Uint8Array) => Uint8Array
   log: (message: string, cause?: unknown) => void
 }): ZoteroPictures {
   /** Where the files are, as far as Zotero said it while it was open. */
@@ -118,7 +119,7 @@ export function createZoteroPictures(deps: {
         await writeFileAtomic(file, bytes).catch((cause: unknown) =>
           deps.log('a picture from Zotero could not be kept', cause),
         )
-      return bytes
+      return bytes && use === 'excerpt' ? deps.compress(bytes) : bytes
     })
   }
 

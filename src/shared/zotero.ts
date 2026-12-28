@@ -133,6 +133,13 @@ export const zoteroAddPictureSchema = z
   .strict()
 export const zoteroAddedPictureSchema = z.object({ path: z.string().nullable() }).strict()
 
+/** A picture of an excerpt that goes into the text, by its file. */
+export const zoteroPrintPictureSchema = z.object({ path: z.string().max(1000) }).strict()
+/** `small`: Zotero could not be asked, so it is the small picture of the excerpt. */
+export const zoteroPrintedPictureSchema = z
+  .object({ path: z.string().nullable(), small: z.boolean() })
+  .strict()
+
 const citationKey = z.string().min(1).max(300)
 export const zoteroWorkRequestSchema = z.object({ work: citationKey }).strict()
 

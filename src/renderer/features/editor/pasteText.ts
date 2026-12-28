@@ -2,12 +2,15 @@ import { syntaxTree } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import type { EditorState } from '@codemirror/state'
 import { pasteQuotation } from '@core/excerpts/quote'
+import type { Quotation } from '@core/excerpts/quote'
 import { insideOpaque } from '@core/typst/edit'
 import { typeOnGap } from '@core/typst/paragraphs'
 import { escapeMarkup, pastedText } from '@core/typst/paste'
 import { intoTerm } from '@core/typst/terms'
 import { showSourceFacet } from '../../editor/markup'
 import { copiedQuotation, isOwnCopy, rememberCopy } from '../../editor/ownCopy'
+import { editor } from './editorSession.svelte'
+import { printPicture } from './putIn'
 
 /**
  * Text pasted into the sheet, as paragraphs Typst reads the same way (`core/typst/paste.ts`): from
@@ -47,6 +50,18 @@ export const rememberCopies = EditorView.domEventHandlers({
 function pasteOwnQuotation(plain: string, view: EditorView, inline: boolean): boolean {
   const quotation = copiedQuotation(plain)
   if (!quotation) return false
+  const { picture, words } = quotation
+  if (!picture || words !== '' || inline) return putQuotation(quotation, view, inline)
+  // Its file for print is made first; the writer may have gone to another sheet meanwhile.
+  const { path } = editor
+  void printPicture(picture).then((file) => {
+    if (file !== null && editor.path === path && view.dom.isConnected)
+      putQuotation({ ...quotation, picture: file }, view, false)
+  })
+  return true
+}
+
+function putQuotation(quotation: Quotation, view: EditorView, inline: boolean): boolean {
   const { state } = view
   const { from, to } = state.selection.main
   const input = { doc: state.doc.toString(), tree: syntaxTree(state), from, to }

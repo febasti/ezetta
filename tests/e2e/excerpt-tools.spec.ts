@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -243,6 +243,15 @@ test('the page is shown beside the words, and turned', async () => {
   }
 })
 
+/** The one picture there is beside the excerpts, by its file in the project. */
+async function onlyPicture(): Promise<string> {
+  const names = await readdir(join(sandbox.projectDir, 'excerpts/pictures'))
+  expect(names).toEqual([expect.stringMatching(/^simmel1903-189-MARK0002\.(png|jpg)$/)])
+  const assets = await readdir(join(sandbox.projectDir, 'assets')).catch(() => [])
+  expect(assets.filter((name) => name.includes('MARK0002'))).toEqual([])
+  return `excerpts/pictures/${names[0]}`
+}
+
 test('new marks are offered, and taken in at their pages or left out', async () => {
   test.skip(!TYPST, 'the picture is cut out of the PDF with Typst')
   await putBook()
@@ -260,10 +269,9 @@ test('new marks are offered, and taken in at their pages or left out', async () 
     await news.getByRole('button', { name: 'Aufnehmen' }).click()
     await expect(passages(page)).toHaveCount(3, { timeout: 20_000 })
     await expect(news).toHaveCount(0)
-    const picture = quote(
-      'S. 189',
-      '/*#marked yellow MARK0002*/#image("/assets/simmel1903-189-MARK0002.png")/*#end*/',
-    )
+    // It lies beside the excerpt, and nothing is in `assets/` before it is put into the text.
+    const PICTURE = await onlyPicture()
+    const picture = quote('S. 189', `/*#marked yellow MARK0002*/#image("/${PICTURE}")/*#end*/`)
     await expect.poll(text()).toBe(EXCERPT.replace(SECOND, `${picture}\n\nDie Karte\n\n${SECOND}`))
     const second = passages(page).nth(1)
     await expect(second.getByRole('img', { name: 'Bild' })).toBeVisible()
@@ -276,7 +284,7 @@ test('new marks are offered, and taken in at their pages or left out', async () 
     await page.keyboard.press('Enter')
     await expect
       .poll(text())
-      .toContain('.png")/*#end*/\n\n/*#marked yellow MARK0002*/Ein rotes Feld./*#end*/]')
+      .toContain(`/${PICTURE}")/*#end*/\n\n/*#marked yellow MARK0002*/Ein rotes Feld./*#end*/]`)
 
     // One that is left out is not offered again, but can be taken from the list of marks.
     zotero.put('MARK0004', fakeMark('FILE0001', 5, { annotationText: 'Text der Seite.' }))

@@ -75,6 +75,8 @@ import {
   zoteroWorkSchema,
   zoteroPictureRequestSchema,
   zoteroPictureSchema,
+  zoteroPrintedPictureSchema,
+  zoteroPrintPictureSchema,
   zoteroShowSchema,
   zoteroStatusSchema,
 } from './zotero'
@@ -1293,7 +1295,7 @@ export const ipc = {
     library: defineInvoke('zotero:library', empty, markedLibrarySchema),
     /** One of these works. */
     work: defineInvoke('zotero:work', zoteroWorkRequestSchema, zoteroWorkSchema),
-    /** Marks of a work as passages for its excerpt; their pictures become files in `assets/`. */
+    /** Marks of a work as passages for its excerpt; their pictures become small files beside the excerpts. */
     passages: defineInvoke('zotero:passages', zoteroPassagesRequestSchema, zoteroPassagesSchema),
     /** The page of a mark as it is printed, to be compared with the words that were read from it. */
     page: defineInvoke('zotero:page', zoteroPagePictureRequestSchema, zoteroPagePictureSchema),
@@ -1339,6 +1341,15 @@ export const ipc = {
       'zotero:add-picture',
       zoteroAddPictureSchema,
       zoteroAddedPictureSchema,
+    ),
+    /**
+     * The same for a picture of an excerpt. Where it cannot be made now, the excerpt's own small
+     * picture is put into `assets/`; `path` is null when that is not there either.
+     */
+    printPicture: defineInvoke(
+      'zotero:print-picture',
+      zoteroPrintPictureSchema,
+      zoteroPrintedPictureSchema,
     ),
   },
 } as const satisfies InvokeTree

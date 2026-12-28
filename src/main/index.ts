@@ -34,6 +34,7 @@ import { createTemplateStore } from './services/templateStore'
 import { createPandocExporter } from './services/pandocExporter'
 import { createImporter } from './services/importer'
 import { createPdfPages } from './services/pdfPages'
+import { compress } from './services/compress'
 import { spawnCutter } from './services/pdfCutter'
 import { createZotero } from './services/zotero'
 import { createZoteroApi } from './services/zoteroApi'
@@ -462,6 +463,7 @@ void app.whenReady().then(async () => {
     api: createZoteroApi({ fetch, port: Number(devEnv('EZETTA_ZOTERO_PORT')) || undefined }),
     pdf: pdfPages,
     cut: spawnCutter(typstBinary),
+    compress,
     emit: (status) => sendEvent(contents(), events.zotero.changed, status),
     log,
     lookMs: Number(devEnv('EZETTA_ZOTERO_LOOK_MS')) || undefined,
