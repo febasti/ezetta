@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 /// with a list have them in the list.
 pub(crate) fn short_message(language: Option<&str>, suggestion: &Suggestion) -> Option<&'static str> {
     let id = suggestion.source();
-    let is_speller = id.ends_with("GERMAN_SPELLER_RULE") || id.starts_with("MORFOLOGIK_RULE_");
+    let is_speller = id.ends_with("GERMAN_SPELLER_RULE") || id.starts_with("MORFOLOGIK_RULE_") || id == "FR_SPELLING_RULE";
     Some(match language? {
         "de" => match id {
             _ if is_speller => "Rechtschreibfehler",
@@ -31,6 +31,14 @@ pub(crate) fn short_message(language: Option<&str>, suggestion: &Suggestion) -> 
             "ENGLISH_WORD_REPEAT_RULE" => "Word repetition",
             "DOUBLE_PUNCTUATION" if suggestion.message().contains("comma") => "Two consecutive commas",
             "DOUBLE_PUNCTUATION" => "Two consecutive dots",
+            _ => return None,
+        },
+        "fr" => match id {
+            _ if is_speller => "Faute de frappe",
+            "UPPERCASE_SENTENCE_START" => "Majuscules",
+            "FRENCH_WHITESPACE" | "FRENCH_WHITESPACE_STRICT" => "Insérer une espace insécable",
+            "DOUBLE_PUNCTUATION" if suggestion.message().contains("comma") => "Deux virgules consécutives",
+            "DOUBLE_PUNCTUATION" => "Deux points consécutifs",
             _ => return None,
         },
         _ => return None,

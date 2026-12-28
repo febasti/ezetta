@@ -524,6 +524,11 @@ mod tests {
         // "la" before a word which is not in the dictionary
         let found = hits(&mut checker, "fr", "Il a lu la Hermeneutik.");
         assert_eq!(found.iter().map(|found| found.0.as_str()).collect::<Vec<_>>(), ["FR_SPELLING_RULE"]);
+        // what it says is in French too
+        let found = check(&mut checker, &request("fr", &["les habitants arrivent. Cependent, Il à raison."])).remove(0);
+        let said: Vec<_> = found.iter().map(|found| (found.message.as_str(), found.short_message.as_str())).collect();
+        assert_eq!(said[0], ("Cette phrase ne commence pas par une majuscule.", "Majuscules"));
+        assert_eq!(said[1], ("Faute de frappe possible trouvée.", "Faute de frappe"));
         // the variants of French have the same rules
         assert_eq!(hits(&mut checker, "fr-CA", "Les résultat montrent cela.").len(), 1);
         let mut request = request("fr", &["Il viendra..."]);

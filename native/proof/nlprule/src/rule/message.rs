@@ -44,7 +44,7 @@ static DOUBLE: Lazy<Vec<Replacement>> =
 static GERMAN_ABBREVIATION: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b([a-zA-Z]\.)([a-zA-Z]\.)".to_string()));
 
 /// The messages of the rules for all languages, for texts in German.
-fn translate(message: &str) -> Option<String> {
+fn translate_to_german(message: &str) -> Option<String> {
     let german = match message {
         "This sentence does not start with an uppercase letter." => {
             "Dieser Satz fängt nicht mit einem großgeschriebenen Wort an."
@@ -78,17 +78,91 @@ fn translate(message: &str) -> Option<String> {
     Some(german.to_string())
 }
 
+/// The same for texts in French.
+fn translate_to_french(message: &str) -> Option<String> {
+    let french = match message {
+        "This sentence does not start with an uppercase letter." => "Cette phrase ne commence pas par une majuscule.",
+        "Possible spelling mistake found." => "Faute de frappe possible trouvée.",
+        "Put a space after the comma." => "Insérez une espace après la virgule.",
+        "Put a space after the comma, but not before the comma." => {
+            "Insérez une espace après la virgule et non avant."
+        }
+        "Don't put a space before the full stop." => "Ne placez pas d'espace avant le point.",
+        "Don't put a space after the opening parenthesis." => {
+            "Ne placez pas d'espace après une parenthèse ouvrante."
+        }
+        "Don't put a space before the closing parenthesis." => {
+            "Ne placez pas d'espace avant une parenthèse fermante."
+        }
+        "Don't put a space on both sides of a quote symbol." => "Ne placez pas des espaces autour des guillemets.",
+        "Two consecutive commas" => "Deux virgules consécutives",
+        "Two consecutive dots" => "Deux points consécutifs",
+        "Possible typo: you repeated a whitespace" => "Faute de frappe possible : une espace est répétée",
+        "Possible typo: you repeated a word" => "Faute de frappe possible : un mot est répété",
+        "Add a space between sentences." => "Espace manquante entre les phrases",
+        _ => {
+            let symbol = message.strip_prefix("Unpaired symbol: ")?.strip_suffix(" seems to be missing")?;
+            let symbol = symbol.trim_matches('\'');
+            return Some(format!("Pas de correspondance fermante ou ouvrante pour le caractère « {} »", symbol));
+        }
+    };
+    Some(french.to_string())
+}
+
+/// The apostrophes of short words, also in the corrections and before a quotation mark
+static FRENCH_APOSTROPHES: Lazy<Vec<Replacement>> = Lazy::new(|| {
+    let words = r"\b([cjnmtsldCJNMTSLD]|(?:qu|jusqu|lorsqu|puisqu|quoiqu|Qu|Jusqu|Lorsqu|Puisqu|Quoiqu|QU|JUSQU|LORSQU|PUISQU|QUOIQU))";
+    all(&[
+        (&format!("{}'", words), "$1’"),
+        (&format!("{}’\"", words), "$1’«"),
+        (&format!("{}’'", words), "$1’‘"),
+    ])
+});
+
+/// The spaces of French punctuation, which do not break: narrow ones before ";", "!" and "?".
+fn space_like_french(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    let is_space = |char: char| matches!(char, ' ' | '\u{a0}' | '\u{202f}');
+    let mut after_opening = false;
+    for char in text.chars() {
+        let space = match char {
+            ';' | '!' | '?' => Some('\u{202f}'),
+            ':' | '»' => Some('\u{a0}'),
+            _ => None,
+        };
+        if let Some(space) = space {
+            out.truncate(out.trim_end_matches(is_space).len());
+            out.push(space);
+        } else if after_opening {
+            out.push('\u{a0}');
+            if is_space(char) {
+                after_opening = false;
+                continue;
+            }
+        }
+        out.push(char);
+        after_opening = char == '«';
+    }
+    out
+}
+
 /// The message as it is shown.
 pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
-    let translated = translate(message).filter(|_| language == Some("de"));
+    let translated = match language {
+        Some("de") => translate_to_german(message),
+        Some("fr") => translate_to_french(message),
+        _ => None,
+    };
     let message = translated.as_deref().unwrap_or(message);
+    let is_french = language == Some("fr");
     let has_corrections = message.contains(START);
-    if !has_corrections && !message.contains(|char| matches!(char, '\'' | '"' | '.')) {
+    if !is_french && !has_corrections && !message.contains(|char| matches!(char, '\'' | '"' | '.')) {
         return message.to_string();
     }
     let marks = match language {
         Some("de") => Marks { double: ("„", "“"), single: ("‚", "‘") },
         Some("en") => Marks { double: ("“", "”"), single: ("‘", "’") },
+        Some("fr") => Marks { double: ("«", "»"), single: ("‘", "’") },
         _ => return message.replace(START, "“").replace(END, "”"),
     };
     let mut text = message.to_string();
@@ -135,6 +209,12 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
             text = GERMAN_ABBREVIATION.replace_all(&text, "$1\u{a0}$2");
         }
     }
+    if is_french {
+        for (regex, replacement) in FRENCH_APOSTROPHES.iter() {
+            text = regex.replace_all(&text, replacement);
+        }
+        text = space_like_french(&text);
+    }
     text
 }
 
@@ -149,6 +229,10 @@ mod tests {
         assert_eq!(english("Don't write 'so', but \"this\" ..."), "Don’t write ‘so’, but “this” …");
         assert_eq!(finish("Meinten Sie \u{E000}das\u{E001}, z.B. 'dass'?", Some("de")), "Meinten Sie „das“, z.\u{a0}B.\u{a0}‚dass‘?");
         assert_eq!(finish("\u{E000}a\u{E001}?", Some("nl")), "“a”?");
+        let french = |text: &str| finish(text, Some("fr")).replace('\u{a0}', "~").replace('\u{202f}', "|");
+        assert_eq!(french("Voulez-vous écrire \u{E000}sa\u{E001} ? L'« a » d'\"eau\"; non!"), "Voulez-vous écrire «~sa~»|? L’«~a~» d’«~eau~»|; non|!");
+        assert_eq!(french("Après \"n'\", écrivez \u{E000}s'il\u{E001}."), "Après «~n’~», écrivez «~s’il~».");
+        assert_eq!(french("Possible spelling mistake found."), "Faute de frappe possible trouvée.");
         let unpaired = "Unpaired symbol: ')' seems to be missing";
         assert_eq!(finish(unpaired, Some("de")), "Zeichen ohne sein Gegenstück: ‚)‘ scheint zu fehlen");
     }
