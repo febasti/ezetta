@@ -43,17 +43,19 @@ LanguageTool 6.6, the rules and dictionaries of the checker (resources/proof/dat
   (Apache License 2.0 and Creative Commons Attribution-ShareAlike 4.0).
   resources/proof/data/licenses/ says for each who made it and has the license texts.
 
-OpenThesaurus, the German thesaurus (resources/thesaurus/th_de_DE_v2.dat)
+OpenThesaurus, the German thesaurus (resources/thesaurus/th_de_DE_v2.dat.br)
   Copyright (C) 2003-2017 Daniel Naber. GNU Lesser General Public License 2.1 or later, or
   Creative Commons Attribution-ShareAlike 4.0 (see resources/thesaurus/README_thesaurus_de.txt).
   https://www.openthesaurus.de
   The file is the snapshot in the dictionaries of LibreOffice:
   https://github.com/LibreOffice/dictionaries
+  Compressed with Brotli, unchanged otherwise: the program brotli gives the text file (brotli -d).
 
-WordNet 2.1, the English thesaurus (resources/thesaurus/th_en_US_v2.dat)
+WordNet 2.1, the English thesaurus (resources/thesaurus/th_en_US_v2.dat.br)
   Copyright 2005 Princeton University. All rights reserved. The WordNet license is in
   resources/thesaurus/WordNet_license.txt and must stay with every copy.
   https://wordnet.princeton.edu
+  Compressed with Brotli, unchanged otherwise: the program brotli gives the text file (brotli -d).
 
 Libertinus Math 7.051, the math font of the templates (resources/templates/fonts/)
   Copyright 2012-2024 The Libertinus Project Authors. SIL Open Font License 1.1, unchanged; the

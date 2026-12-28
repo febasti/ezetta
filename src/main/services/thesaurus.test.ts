@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
 import { createThesaurusStore, indexThesaurus } from './thesaurus'
 
 const FILE = `UTF-8
@@ -29,13 +30,34 @@ describe('indexThesaurus', () => {
 })
 
 describe('createThesaurusStore', () => {
-  const store = createThesaurusStore({ dir: '/d', read: () => Promise.resolve(Buffer.from(FILE)) })
+  /** A folder with these files. */
+  const reading = (files: Record<string, Buffer>) => (path: string) => {
+    const file = files[path.replace(/^.*[\\/]/, '')]
+    return file ? Promise.resolve(file) : Promise.reject(new Error('ENOENT'))
+  }
+  const store = createThesaurusStore({
+    dir: '/d',
+    read: reading({ 'th_de_DE_v2.dat': Buffer.from(FILE) }),
+  })
 
   it('reads an entry with its senses', async () => {
     const senses = await store.entry('de', 'Ergebnis')
     expect(senses).toHaveLength(2)
     expect(senses![0]!.synonyms.map((s) => s.text)).toEqual(['Resultat', 'Ausgang', 'Erfolg'])
     expect(senses![0]!.synonyms[2]).toMatchObject({ main: true })
+  })
+
+  it('reads a compressed file, as the packages have it', async () => {
+    const packed = createThesaurusStore({
+      dir: '/d',
+      read: reading({ 'th_de_DE_v2.dat.br': brotliCompressSync(FILE) }),
+    })
+    expect(await packed.entry('de', 'Ergebnis')).toEqual(await store.entry('de', 'Ergebnis'))
+    const damaged = createThesaurusStore({
+      dir: '/d',
+      read: reading({ 'th_de_DE_v2.dat.br': Buffer.from('nothing Brotli made') }),
+    })
+    expect(await damaged.entry('de', 'Ergebnis')).toBeNull()
   })
 
   it('answers null for a word it does not have, a missing file, and no folder', async () => {

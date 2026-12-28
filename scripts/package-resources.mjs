@@ -6,7 +6,8 @@
 //   proof/          the checker for spelling, grammar and the forms of words: `ezetta-proof`, built
 //                   here from `native/proof` with Rust, or the one in EZETTA_PROOF; its data and
 //                   their licenses from `.dev/proof`, in `proof/data`
-//   thesaurus/      the thesaurus files from `.dev/thesaurus`
+//   thesaurus/      the thesaurus files from `.dev/thesaurus`, compressed with Brotli (4 MB in place
+//                   of 50), and their licenses as they are
 //
 // At the end the checker is asked to check a German and an English sentence and to find a base
 // form, so a package that cannot check is never made. Run `npm run fetch:dev-data` first.
@@ -28,11 +29,14 @@ import {
   openSync,
   readdirSync,
   readSync,
+  readFileSync,
   realpathSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib'
 
 const root = resolve(import.meta.dirname, '..')
 const out = join(root, 'dist-resources')
@@ -104,11 +108,25 @@ function proof() {
 
 function thesaurus() {
   const from = join(root, '.dev', 'thesaurus')
-  for (const file of ['th_de_DE_v2.dat', 'th_en_US_v2.dat'])
+  const to = join(out, 'thesaurus')
+  mkdirSync(to, { recursive: true })
+  for (const file of ['th_de_DE_v2.dat', 'th_en_US_v2.dat']) {
     if (!existsSync(join(from, file)))
       throw new Error(`${file} is missing: run \`npm run fetch:dev-data\``)
-  cpSync(from, join(out, 'thesaurus'), { recursive: true })
-  step('Thesaurus: German and English')
+    const text = readFileSync(join(from, file))
+    const packed = brotliCompressSync(text, {
+      params: {
+        [constants.BROTLI_PARAM_QUALITY]: 9, // the highest, 11, takes a minute to save half a megabyte
+        [constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS,
+        [constants.BROTLI_PARAM_SIZE_HINT]: text.length,
+      },
+    })
+    if (!brotliDecompressSync(packed).equals(text)) throw new Error(`${file} was not packed whole`)
+    writeFileSync(join(to, `${file}.br`), packed)
+  }
+  for (const file of ['README_thesaurus_de.txt', 'WordNet_license.txt'])
+    copyFileSync(join(from, file), join(to, file))
+  step('Thesaurus: German and English, compressed')
 }
 
 /** Asks the checker as the app does, one line a question, and sees that it ends with its input. */
