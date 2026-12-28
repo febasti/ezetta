@@ -206,6 +206,13 @@ export const fileText =
     readFile(path, 'utf8').catch(() => '')
 
 /**
+ * Waits until everything typed so far is in the sheet's file, as the app's status bar says it: from
+ * a change until its save it says something else, however long the disk takes.
+ */
+export const saved = (page: Page): Promise<void> =>
+  expect(page.locator('footer .save')).toHaveText('Gespeichert')
+
+/**
  * Waits a fixed time on purpose, for a check that something does not happen (nothing is written,
  * nothing changes back): there is no event to wait for when nothing happens. Use it only for that;
  * anything that does happen is waited for with `expect` or `expect.poll`.

@@ -9,6 +9,7 @@ import {
   MOD,
   pastMenuGuard,
   quietFor,
+  saved,
   AUTOSAVE_SETTLE_MS,
   openSheet,
   POINTER,
@@ -498,6 +499,7 @@ test('a citation typed next to a group takes its form once the caret has moved o
     await expect.poll(read).toContain('form: "prose") @jones2019')
     // Nothing is made again behind the writer's back once the undo is saved.
     await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await saved(page)
     expect(await read()).toContain('form: "prose") @jones2019')
     expect(await read()).not.toContain('<jones2019>')
   } finally {
@@ -1072,7 +1074,7 @@ test('Enter takes only a work that is marked: with nothing typed it closes the c
     await expect(card(page).locator('[aria-selected="true"]')).toHaveCount(0)
     await page.keyboard.press('Enter')
     await expect(card(page)).toHaveCount(0)
-    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await saved(page)
     expect(await read()).toMatch(/Ein Satz\n?$/)
 
     await belegButton(page).click()
@@ -1091,7 +1093,7 @@ test('Enter takes only a work that is marked: with nothing typed it closes the c
     await chips(page).last().click()
     await page.keyboard.press('Enter')
     await expect(card(page)).toHaveCount(0)
-    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await saved(page)
     expect(await read()).toMatch(/Ein Satz @smith2020\[S\. 19\]\n?$/)
   } finally {
     await app.close()

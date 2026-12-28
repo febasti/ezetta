@@ -9,6 +9,13 @@ import { isInside } from '../security/paths'
  * scanner, the search indexer, a backup tool, or the folder watcher. */
 const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES'])
 
+/** What the tests put in place of the system. */
+interface RenameOptions {
+  platform?: NodeJS.Platform
+  rename?: (from: string, to: string) => Promise<void>
+  wait?: (ms: number) => Promise<void>
+}
+
 /**
  * Renames `from` to `to`. On Windows a rename fails while another program has either file open
  * without sharing it, which scanners do for a few milliseconds after every write, so a busy
@@ -18,11 +25,7 @@ const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES'])
 export async function renameRetrying(
   from: string,
   to: string,
-  options: {
-    platform?: NodeJS.Platform
-    rename?: (from: string, to: string) => Promise<void>
-    wait?: (ms: number) => Promise<void>
-  } = {},
+  options: RenameOptions = {},
 ): Promise<void> {
   const move = options.rename ?? rename
   const wait = options.wait ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)))
@@ -49,6 +52,7 @@ export async function renameRetrying(
 export async function writeFileAtomic(
   absPath: string,
   content: string | Uint8Array,
+  options: RenameOptions = {},
 ): Promise<void> {
   const dir = dirname(absPath)
   await mkdir(dir, { recursive: true })
@@ -70,12 +74,22 @@ export async function writeFileAtomic(
     } finally {
       await handle.close()
     }
-    await renameRetrying(temp, absPath)
+    await renameRetrying(temp, absPath, options)
   } catch (cause) {
     await unlink(temp).catch(() => undefined)
     throw cause
   }
 }
+
+/**
+ * Whether two paths are one file, by what the system says of each. The numbers have to be read as
+ * `bigint`: a file's number on Windows has 64 bits, and as an ordinary number it is rounded, so
+ * that two files made one after the other look like one.
+ */
+export const isSameFile = (
+  a: { ino: bigint; dev: bigint },
+  b: { ino: bigint; dev: bigint },
+): boolean => a.ino === b.ino && a.dev === b.dev
 
 /** The most a bibliography file outside the project may hold. */
 const MAX_EXTERNAL_BYTES = 50 * 1024 * 1024
@@ -187,8 +201,11 @@ export function createRootedFs(
       const [source, target] = [await confined(from), await confined(to)]
       if (await exists(target)) {
         // The same file under another spelling (case-only rename on macOS and Windows) is fine.
-        const [a, b] = await Promise.all([stat(source), stat(target)])
-        if (a.ino !== b.ino || a.dev !== b.dev) throw new Error(`EEXIST: ${to}`)
+        const [a, b] = await Promise.all([
+          stat(source, { bigint: true }),
+          stat(target, { bigint: true }),
+        ])
+        if (!isSameFile(a, b)) throw new Error(`EEXIST: ${to}`)
       }
       await mkdir(dirname(target), { recursive: true })
       await renameRetrying(source, target)
