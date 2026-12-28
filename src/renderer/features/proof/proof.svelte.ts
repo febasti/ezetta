@@ -63,7 +63,7 @@ class ProofStore {
     window.api.on.proof.statusChanged(({ state }) => (this.state = state))
   }
 
-  /** Starts the checker (it takes a few seconds) and reads the dictionaries. */
+  /** Starts the checker and reads the dictionaries. */
   async start(): Promise<void> {
     if (this.started) return
     this.started = true
@@ -149,8 +149,8 @@ export const proof = new ProofStore()
 
 /**
  * The open sheet is being checked and nothing is marked in it yet: the first answer is still coming
- * (the server can take some seconds to start). The text says so, so that no underline is not read
- * as no mistake. A check after typing, with the marks there, shows nothing.
+ * (a long sheet, a slow computer). The text says so, so that no underline is not read as no
+ * mistake. A check after typing, with the marks there, shows nothing.
  */
 export function proofWaiting(): boolean {
   return (

@@ -659,9 +659,9 @@
             <p>
               The packages are on the
               <a href="https://github.com/febasti/ezetta/releases">releases page</a>. They bring
-              everything Ezetta needs: the Typst compiler, the LanguageTool checker, a Java runtime
-              for it, and the thesaurus files. Nothing else has to be installed. Only the export to
-              Word, LaTeX, Markdown, HTML and EPUB and the import of documents need
+              everything Ezetta needs: the Typst compiler, the checker for spelling and grammar with
+              its dictionaries, and the thesaurus files. Nothing else has to be installed. Only the
+              export to Word, LaTeX, Markdown, HTML and EPUB and the import of documents need
               <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, which you install yourself.
             </p>
             <table>
@@ -2552,10 +2552,11 @@
 
             <h3 id="proofing">Spelling and grammar</h3>
             <p>
-              The check is done by <a href="https://languagetool.org">LanguageTool</a>, which runs
-              on your computer. No text is sent anywhere. It checks the open sheet, and only while
-              the <span class="ui">Proofing</span> tab of the right sidebar is shown; after a short
-              pause in typing it checks the paragraphs you changed.
+              Your computer does the check, with the rules and dictionaries of
+              <a href="https://languagetool.org">LanguageTool</a>. No text is sent anywhere. It
+              checks the open sheet, and only while the <span class="ui">Proofing</span> tab of the
+              right sidebar is shown; after a short pause in typing it checks the paragraphs you
+              changed.
             </p>
             <figure class="wide">
               <img
@@ -2597,14 +2598,6 @@
               cross-references are read as the words they print, so the grammar around them stays
               right.
             </p>
-            <div class="note">
-              <p>
-                The first check after a start takes a few seconds while LanguageTool loads the
-                language; after that it is quick. The checker stops itself after a few idle minutes
-                to free memory.
-              </p>
-            </div>
-
             <h3 id="synonyms">Synonyms</h3>
             <p>
               A right click on a word offers <span class="ui">Synonyms …</span>. The dialog lists
@@ -3920,9 +3913,9 @@ goal = 1200</code></pre>
             <dl>
               <dt>The spelling check says it is not available.</dt>
               <dd>
-                LanguageTool needs Java, which the packages bring along. In a build from source it
-                needs <code>npm run fetch:dev-data</code> and a Java on the computer. The first
-                check after a start takes a few seconds.
+                The packages bring the checker along. In a build from source it has to be built with
+                <code>npm run build:proof</code>, which needs Rust, and its dictionaries come with
+                <code>npm run fetch:dev-data</code>.
               </dd>
               <dt>“Export as Word, LaTeX, HTML …” or “Import document” says Pandoc is missing.</dt>
               <dd>

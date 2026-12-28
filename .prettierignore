@@ -13,3 +13,6 @@ tests/golden
 # local tool folders
 .*/
 !.github/
+
+# taken over from elsewhere, with its own form
+native/proof

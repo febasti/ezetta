@@ -1,22 +1,12 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, LANGUAGETOOL, launchAt, quietFor, startLanguageTool } from './helpers'
+import { createSandbox, launchAt, PROOF, quietFor } from './helpers'
 import type { Sandbox } from './helpers'
 
-// These tests use the real LanguageTool server (`.dev/languagetool`, and Java). The first lets the
-// app start its own, as it does for the writer; the others share one started for the file, so they
-// do not wait for Java each time.
-test.skip(!LANGUAGETOOL, 'LanguageTool is not installed')
-// In order, on one worker, so they share one server.
-test.describe.configure({ mode: 'default', timeout: 90_000 })
-
-let server: ReturnType<typeof startLanguageTool> | undefined
-test.beforeAll(() => {
-  if (LANGUAGETOOL) server = startLanguageTool(LANGUAGETOOL)
-})
-test.afterAll(() => server?.stop())
+// These tests use the real checker, each app its own.
+test.skip(!PROOF, 'The checker is not built, or its data are missing')
 
 const SHEET = 'content/methoden/design.typ'
 const TEXT = `= Design
@@ -43,11 +33,7 @@ async function openProof(page: Page) {
   await expect(page.getByRole('tab', { name: /Prüfung/ })).toHaveAttribute('aria-selected', 'true')
 }
 
-/** Opens the app at the sheet, using the shared server unless it should start its own. */
-async function open(options: { ownServer?: boolean } = {}) {
-  const env = options.ownServer ? {} : await server!.ready
-  return launchAt(sandbox, 'methoden/design.typ', { env })
-}
+const open = (env: Record<string, string> = {}) => launchAt(sandbox, 'methoden/design.typ', { env })
 
 const spelling = (page: Page) => page.locator('.cm-content .cm-proof-spelling')
 const grammar = (page: Page) => page.locator('.cm-content .cm-proof-grammar')
@@ -55,8 +41,24 @@ const tooltip = (page: Page) => page.locator('.cm-proof-tip')
 const statusBar = (page: Page) => page.locator('footer')
 const panel = (page: Page) => page.getByRole('tabpanel', { name: /Prüfung|Literatur/ })
 
+test('until the first answer it says that the text is being checked, not that all is well', async () => {
+  test.skip(process.platform === 'win32', 'the slow checker is a shell script')
+  const slow = join(sandbox.base, 'slow-checker')
+  await writeFile(slow, `#!/bin/sh\nsleep 3\nexec "${PROOF}" "$@"\n`, { mode: 0o755 })
+  const { app, page } = await open({ EZETTA_PROOF: slow })
+  try {
+    await openProof(page)
+    await expect(statusBar(page).getByText('Prüfung läuft …')).toBeVisible()
+    await expect(panel(page).getByText('Keine Hinweise.')).toHaveCount(0)
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
+    await expect(statusBar(page).getByText('Prüfung läuft …')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the text is proofread only while the Prüfung tab is showing', async () => {
-  const { app, page } = await open({ ownServer: true })
+  const { app, page } = await open()
   try {
     // Nothing is checked, and nothing is underlined, until the tab is open (the checker would have
     // started and answered by now).
@@ -66,10 +68,7 @@ test('the text is proofread only while the Prüfung tab is showing', async () =>
       'Prüfung',
     )
     await openProof(page)
-    // Until the first answer, the text and the tab say that it is being checked, not that all is well.
-    await expect(statusBar(page).getByText('Prüfung läuft …')).toBeVisible()
-    await expect(panel(page).getByText('Keine Hinweise.')).toHaveCount(0)
-    await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
     await expect(statusBar(page).getByText('Prüfung läuft …')).toHaveCount(0)
     // Leaving the tab takes the underlines away; coming back brings them back at once.
     await page.getByRole('tab', { name: 'Literatur' }).click()
@@ -85,7 +84,7 @@ test('underlines a spelling and a grammar error, and leaves citations and formul
   const { app, page } = await open()
   try {
     await openProof(page)
-    await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
     await expect(spelling(page)).toHaveText(['Tesst'])
     await expect(grammar(page)).toHaveCount(1)
     // The status bar says how many issues there are, and the tab lists them.
@@ -119,7 +118,7 @@ test('an entry of the list opens with its suggestions, and the text is not selec
   const { app, page } = await open()
   try {
     await openProof(page)
-    await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
     const entry = panel(page).locator('li', { hasText: 'Tesst' }).first()
     await entry.locator('[aria-expanded]').click()
     await expect(entry.locator('.proof-suggestion').first()).toBeVisible()
@@ -128,11 +127,10 @@ test('an entry of the list opens with its suggestions, and the text is not selec
     await expect(page.locator('.cm-content .cm-proof-focus')).toHaveText('Tesst')
     expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('')
     // A suggestion is applied from the list, and the entry leaves it.
-    const word = (await entry.locator('.proof-suggestion').first().textContent())!.trim()
-    await entry.locator('.proof-suggestion').first().click()
+    await entry.getByRole('button', { name: 'Test', exact: true }).click()
     await expect(spelling(page)).toHaveCount(0)
     await expect(panel(page).locator('li', { hasText: 'Tesst' })).toHaveCount(0)
-    await expect.poll(() => read(SHEET)).toContain(`Das ist ein ${word} mit @smith2020`)
+    await expect.poll(() => read(SHEET)).toContain('Das ist ein Test mit @smith2020')
     // Opening an entry again closes it.
     const grammarEntry = panel(page)
       .locator('li')
@@ -151,7 +149,7 @@ test('the actions of an open entry: dictionary, ignore, and switching the rule o
   const { app, page } = await open()
   try {
     await openProof(page)
-    await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
     const entry = (text: string) => panel(page).locator('li', { hasText: text }).first()
     await entry('Tesst').locator('[aria-expanded]').click()
     // A misspelled word has no rule to switch off: that would be the whole spelling check.
@@ -182,7 +180,7 @@ test('hovering an underline shows a card like an open entry of the tab', async (
   const { app, page } = await open()
   try {
     await openProof(page)
-    await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
     // The grammar issue's card: its kind, the explanation, a suggestion, and the quiet actions.
     await grammar(page).first().hover()
     await expect(tooltip(page)).toBeVisible()
@@ -218,7 +216,7 @@ test('text in a footnote is checked, and its suggestions are applied from the li
   try {
     await openProof(page)
     const entry = panel(page).locator('li', { hasText: 'Notitz' })
-    await expect(entry).toBeVisible({ timeout: 40_000 })
+    await expect(entry).toBeVisible({ timeout: 15_000 })
     await expect(entry.getByText('in einer Fußnote')).toBeVisible()
     await entry.locator('[aria-expanded]').click()
     const suggestion = entry.locator('.proof-suggestion').first()
@@ -264,7 +262,7 @@ test('the cells of a table are checked and marked in the table, with the card on
     await openProof(page)
     // The word is underlined in its cell.
     const marked = page.locator('.cm-table-block td .cm-proof-spelling')
-    await expect(marked).toHaveText('Notitz', { timeout: 40_000 })
+    await expect(marked).toHaveText('Notitz', { timeout: 15_000 })
     // Numbers and single letters are not sent to the checker, and nothing is said of a cell that
     // is no sentence.
     await expect(page.locator('.cm-table-block .cm-proof')).toHaveCount(1)
@@ -303,7 +301,7 @@ test('the captions of a table, a figure and a listing are checked, and corrected
   try {
     await openProof(page)
     for (const wrong of ['Tesst', 'Verteilunng', 'Mittelwerrt'])
-      await expect(panel(page).locator('li', { hasText: wrong })).toBeVisible({ timeout: 40_000 })
+      await expect(panel(page).locator('li', { hasText: wrong })).toBeVisible({ timeout: 15_000 })
     const entry = panel(page).locator('li', { hasText: 'Verteilunng' })
     await entry.locator('[aria-expanded]').click()
     const suggestion = entry.locator('.proof-suggestion').first()

@@ -3,15 +3,14 @@ import { readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
-import { createSandbox, launch, openSheet } from './helpers'
+import { createSandbox, launch, openSheet, PROOF } from './helpers'
 import type { Sandbox } from './helpers'
 
-// These tests start the real helper (Java and LanguageTool in `.dev/languagetool`) and read the
-// thesaurus files in `.dev/thesaurus`.
+// These tests use the real checker, which knows the forms of words, and the thesaurus files in
+// `.dev/thesaurus`.
 test.skip(
-  !existsSync(resolve('.dev/languagetool')) ||
-    !existsSync(resolve('.dev/thesaurus/th_de_DE_v2.dat')),
-  'LanguageTool or the thesaurus is not installed',
+  !PROOF || !existsSync(resolve('.dev/thesaurus/th_de_DE_v2.dat')),
+  'The checker or the thesaurus is missing',
 )
 test.describe.configure({ timeout: 120_000 })
 

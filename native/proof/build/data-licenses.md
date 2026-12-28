@@ -1,0 +1,24 @@
+# Where the data of the checker come from
+
+The files `de.tokenizer.bin`, `de.rules.bin`, `en.tokenizer.bin` and `en.rules.bin` are made from the sources below by
+`native/proof/build/build_data.sh` in the source code of Ezetta (https://github.com/febasti/ezetta). They hold the same
+rules and words in another form; what is changed or left out is said in that folder.
+
+- **LanguageTool 6.6**: the rules, their messages and the lists of words. Copyright (C) 2005-2025 the LanguageTool
+  community and Daniel Naber. GNU Lesser General Public License 2.1 or later (`LGPL-2.1.txt`).
+  https://github.com/languagetool-org/languagetool
+- **igerman98 in the version of Franz Michael Baumann (frami)**: the German spelling dictionary, for Germany, Austria
+  and Switzerland. Copyright (C) 1998-2017 Björn Jacke and contributors. GNU General Public License, version 2 or 3; used here
+  under version 3 (`GPL-3.0.txt`). `de_DE_frami_README.txt`, `de_AT_frami_README.txt`, `de_CH_frami_README.txt`.
+  https://www.j3e.de/ispell/igerman98/
+- **german-pos-dict 1.2.2**: the forms and tags of German words, from Morphy by Wolfgang Lezius, with extensions and
+  corrections by Julian von Heyl (korrekturen.de) and Daniel Naber. Creative Commons Attribution-ShareAlike 4.0
+  (`CC-BY-SA-4.0.txt`). https://github.com/languagetool-org/german-pos-dict
+- **english-pos-dict**: the forms and tags of English words, and the English spelling dictionaries. From the word lists
+  of Kevin Atkinson (AGID, `agid-readme.txt`; the Part Of Speech Database, `pos-readme.txt`) and Alan Beale
+  (`12dicts-readme.html`), which say how they may be used. https://github.com/languagetool-org/english-pos-dict
+- **jWordSplitter 4.5**: the words German compounds are made of. By Daniel Naber and others. Apache License 2.0
+  (`Apache-2.0.txt`). https://github.com/danielnaber/jwordsplitter
+- **wordfreq 3.1.1**: which words are common. By Robyn Speer. Apache License 2.0, its data Creative Commons
+  Attribution-ShareAlike 4.0; `wordfreq.txt` names their sources, among them Google Books Ngrams, the SUBTLEX word lists
+  by Marc Brysbaert et al. (freely available) and OpenSubtitles. https://github.com/rspeer/wordfreq
