@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, PROOF, quietFor } from './helpers'
+import { POINTER, createSandbox, launchAt, PROOF, quietFor } from './helpers'
 import type { Sandbox } from './helpers'
 
 // These tests use the real checker, each app its own.
@@ -176,7 +176,7 @@ test('the actions of an open entry: dictionary, ignore, and switching the rule o
   }
 })
 
-test('hovering an underline shows a card like an open entry of the tab', async () => {
+test('hovering an underline shows a card like an open entry of the tab', POINTER, async () => {
   const { app, page } = await open()
   try {
     await openProof(page)
@@ -254,45 +254,51 @@ def mean(xs): pass
 ] <lst-mittel>
 `
 
-test('the cells of a table are checked and marked in the table, with the card on a marked word', async () => {
-  await rm(sandbox.base, { recursive: true, force: true })
-  sandbox = await createSandbox({ [SHEET]: TABLE_TEXT })
-  const { app, page } = await open()
-  try {
-    await openProof(page)
-    // The word is underlined in its cell.
-    const marked = page.locator('.cm-table-block td .cm-proof-spelling')
-    await expect(marked).toHaveText('Notitz', { timeout: 15_000 })
-    // Numbers and single letters are not sent to the checker, and nothing is said of a cell that
-    // is no sentence.
-    await expect(page.locator('.cm-table-block .cm-proof')).toHaveCount(1)
+test(
+  'the cells of a table are checked and marked in the table, with the card on a marked word',
+  POINTER,
+  async () => {
+    await rm(sandbox.base, { recursive: true, force: true })
+    sandbox = await createSandbox({ [SHEET]: TABLE_TEXT })
+    const { app, page } = await open()
+    try {
+      await openProof(page)
+      // The word is underlined in its cell.
+      const marked = page.locator('.cm-table-block td .cm-proof-spelling')
+      await expect(marked).toHaveText('Notitz', { timeout: 15_000 })
+      // Numbers and single letters are not sent to the checker, and nothing is said of a cell that
+      // is no sentence.
+      await expect(page.locator('.cm-table-block .cm-proof')).toHaveCount(1)
 
-    // The open entry's word has the background in the cell.
-    const entry = panel(page).locator('li', { hasText: 'Notitz' })
-    await entry.locator('[aria-expanded]').click()
-    await expect(page.locator('.cm-table-block td .cm-proof-focus')).toHaveText('Notitz')
-    await entry.locator('[aria-expanded]').click()
-    await expect(page.locator('.cm-table-block td .cm-proof-focus')).toHaveCount(0)
+      // The open entry's word has the background in the cell.
+      const entry = panel(page).locator('li', { hasText: 'Notitz' })
+      await entry.locator('[aria-expanded]').click()
+      await expect(page.locator('.cm-table-block td .cm-proof-focus')).toHaveText('Notitz')
+      await entry.locator('[aria-expanded]').click()
+      await expect(page.locator('.cm-table-block td .cm-proof-focus')).toHaveCount(0)
 
-    // Resting on the word shows the card of the text: its kind, the suggestions, the actions.
-    await marked.hover()
-    await expect(tooltip(page)).toBeVisible()
-    await expect(tooltip(page).locator('.proof-dot.spelling')).toBeVisible()
-    await expect(tooltip(page).getByRole('button', { name: 'Zum Projektwörterbuch' })).toBeVisible()
-    // The pointer goes into the card, and a suggestion from it replaces the word in the cell.
-    const suggestion = tooltip(page).locator('.proof-suggestion').first()
-    const word = (await suggestion.textContent())!.trim()
-    await suggestion.hover()
-    await expect(tooltip(page)).toBeVisible()
-    await suggestion.click()
-    await expect(tooltip(page)).toHaveCount(0)
-    await expect.poll(() => read(SHEET)).toContain(`    [Eine ${word} hier], [12], [40 %],`)
-    await expect(page.locator('.cm-table-block td .cm-proof')).toHaveCount(0)
-    await expect(page.locator('.cm-table-block td').first()).toHaveText(`Eine ${word} hier`)
-  } finally {
-    await app.close()
-  }
-})
+      // Resting on the word shows the card of the text: its kind, the suggestions, the actions.
+      await marked.hover()
+      await expect(tooltip(page)).toBeVisible()
+      await expect(tooltip(page).locator('.proof-dot.spelling')).toBeVisible()
+      await expect(
+        tooltip(page).getByRole('button', { name: 'Zum Projektwörterbuch' }),
+      ).toBeVisible()
+      // The pointer goes into the card, and a suggestion from it replaces the word in the cell.
+      const suggestion = tooltip(page).locator('.proof-suggestion').first()
+      const word = (await suggestion.textContent())!.trim()
+      await suggestion.hover()
+      await expect(tooltip(page)).toBeVisible()
+      await suggestion.click()
+      await expect(tooltip(page)).toHaveCount(0)
+      await expect.poll(() => read(SHEET)).toContain(`    [Eine ${word} hier], [12], [40 %],`)
+      await expect(page.locator('.cm-table-block td .cm-proof')).toHaveCount(0)
+      await expect(page.locator('.cm-table-block td').first()).toHaveText(`Eine ${word} hier`)
+    } finally {
+      await app.close()
+    }
+  },
+)
 
 test('the captions of a table, a figure and a listing are checked, and corrected from the list', async () => {
   await rm(sandbox.base, { recursive: true, force: true })
