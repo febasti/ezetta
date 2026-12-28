@@ -1297,10 +1297,15 @@ export const ipc = {
     passages: defineInvoke('zotero:passages', zoteroPassagesRequestSchema, zoteroPassagesSchema),
     /** The page of a mark as it is printed, to be compared with the words that were read from it. */
     page: defineInvoke('zotero:page', zoteroPagePictureRequestSchema, zoteroPagePictureSchema),
-    /** Which marks are used in these sheets, as they are on disk. */
+    /** Which marks are used in these sheets, as they are on disk; `wording`: what was put right of their words. */
     used: defineInvoke(
       'zotero:used',
-      z.object({ paths: z.array(z.string().max(1000)).max(5000) }).strict(),
+      z
+        .object({
+          paths: z.array(z.string().max(1000)).max(5000),
+          wording: z.array(z.tuple([z.string().max(20), z.string().max(100_000)])).max(20_000),
+        })
+        .strict(),
       zoteroFoundSchema,
     ),
     /** Brings Zotero to the front, with a mark open in its reader. False when nothing opened. */

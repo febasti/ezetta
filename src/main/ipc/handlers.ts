@@ -131,9 +131,9 @@ export function createHandlers({
         return zotero.status()
       },
       library: () => zotero.library(host.session().library().entries),
-      used: async ({ paths }) => {
+      used: async ({ paths, wording }) => {
         const sheets = unwrap(await host.session().readSheets(paths))
-        return zotero.used(host.session().library().entries, sheets)
+        return zotero.used(host.session().library().entries, sheets, new Map(wording))
       },
       show: async ({ mark, work }) => ({ shown: await showZotero(mark, work) }),
       setPage: async ({ file, page, mark }) => {

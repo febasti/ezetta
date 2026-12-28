@@ -1050,3 +1050,55 @@ test('what another sheet uses is used', async () => {
     await app.close()
   }
 })
+
+test('words that were put right in an excerpt are shown, found and put in', async () => {
+  const wrong = 'Jede Uhr der Stadt zeigt eine andere Zeit'
+  const right = 'Jede Uhr der Vorstadt zeigte eine andere Zeit'
+  const REST = ', bis der Verkehr eine einzige braucht.'
+  const source = (words: string, signs: string) =>
+    `#quote(block: true, attribution: [@muster2001[S. 190]])[/*#marked yellow ${M.clock}*/${words}/*#end*/${REST}]${signs}`
+  const excerpt = join(sandbox.projectDir, 'excerpts/muster2001.typ')
+  const { mkdir } = await import('node:fs/promises')
+  await mkdir(join(sandbox.projectDir, 'excerpts'), { recursive: true })
+  await writeFile(
+    excerpt,
+    `/*#excerpt muster2001*/\n\n${source(right, ' /*#corrected*/')}\n\nNotiz.\n`,
+  )
+  // Quoted in another sheet as it was put right, which Zotero's words would not be found by.
+  await writeFile(
+    join(sandbox.projectDir, 'content/methoden/auswertung.typ'),
+    'Dort: "Uhr der Vorstadt zeigte eine andere" @muster2001.\n',
+  )
+  const { app, page } = await open()
+  try {
+    await finds(page)
+    await expect(passage(page, M.clock)).toContainText(right)
+    await expect(row(page, M.clock).locator('.in-text')).toContainText('Zitiert in')
+    await writeAt(page, 'In der Stadt stört')
+    await passage(page, M.clock).click()
+    await act(page, M.clock, 'Zitat einfügen').click()
+    await expect.poll(sheet).toContain(`Verkehr. "${right}" @muster2001[S. 190]`)
+
+    // Put right again in the open excerpt, the row follows, and the words of before still count.
+    await page.getByRole('treeitem', { name: /^Exzerpte/ }).click()
+    const block = page.locator('.cm-content').getByRole('group', { name: 'Stelle, S. 190' })
+    await block.locator('p').click()
+    await page
+      .getByRole('toolbar', { name: 'Stelle' })
+      .getByRole('button', { name: 'Wortlaut berichtigen' })
+      .click()
+    await expect(page.getByRole('textbox', { name: 'Wortlaut' })).toBeFocused()
+    for (let i = 0; i < REST.length; i += 1) await page.keyboard.press('ArrowLeft')
+    for (let i = 0; i < 'Zeit'.length; i += 1) await page.keyboard.press('Backspace')
+    await page.keyboard.type('Stunde')
+    await page.keyboard.press('Enter')
+    await expect(passage(page, M.clock)).toContainText('zeigte eine andere Stunde')
+    await openSheet(page)
+    await expect(passage(page, M.clock)).toContainText('zeigte eine andere Stunde')
+    await expect(row(page, M.clock).locator('.in-text')).toHaveText('Zitiert in diesem Blatt')
+    await expect(passage(page, M.clock)).not.toContainText(wrong)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})

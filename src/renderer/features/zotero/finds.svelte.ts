@@ -2,12 +2,16 @@ import type { LibraryMark, MarkedLibrary, MarkedWork } from '@core/zotero/librar
 import { placeOfMark, withoutDigits } from '@core/zotero/insert'
 import type { InsertKind } from '@core/zotero/insert'
 import { markFinder, usedMarks } from '@core/zotero/used'
-import type { Found, MarkFinder } from '@core/zotero/used'
+import type { Found } from '@core/zotero/used'
+import type { Excerpt } from '@core/excerpts/read'
+import { withWording, wordingIn } from '@core/excerpts/wording'
 import { blockQuoteWords } from '@core/typst/quotes'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { notify, ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
+import { excerptDesk } from '../editor/excerptDesk.svelte'
+import { readExcerpts } from '../editor/excerptFiles'
 import { putFigure, putQuotation } from '../editor/putIn'
 import { isExcerpt } from '@core/project/paths'
 import { editor } from '../editor/editorSession.svelte'
@@ -46,7 +50,28 @@ const PAUSE_MS = 250
  * the Literatur tab shows (`follow`).
  */
 class FindsStore {
-  library = $state.raw<MarkedLibrary | null>(null)
+  /** The library as Zotero has it. */
+  private read = $state.raw<MarkedLibrary | null>(null)
+  /** The excerpts, by path, as they are on disk. */
+  private excerpts = $state.raw<ReadonlyMap<string, Excerpt>>(new Map())
+  /**
+   * What the writer put right of the marks' words in an excerpt, also in the one that is open.
+   * As a text, so that a note that is typed there does not make all this anew.
+   */
+  private readonly wordingSign = $derived.by(() => {
+    const open = isExcerpt(editor.path ?? '') ? excerptDesk.excerpt : null
+    const excerpts = [...this.excerpts]
+      .filter(([path]) => !open || path !== editor.path)
+      .map(([, one]) => one)
+    return JSON.stringify([...wordingIn(open ? [open, ...excerpts] : excerpts)])
+  })
+  private readonly wording = $derived(
+    new Map(JSON.parse(this.wordingSign) as [key: string, words: string][]),
+  )
+  /** The library with these words in place of Zotero's: what is shown, searched and put in. */
+  readonly library = $derived<MarkedLibrary | null>(
+    this.read && { ...this.read, works: withWording(this.read.works, this.wording) },
+  )
   /**
    * The mark that is open, and where: the same mark stands in each collection its work is in, in
    * the search, and among what is cited (`at`, the place of its row).
@@ -70,7 +95,7 @@ class FindsStore {
   /** What was found in the open sheet, and in each of the others. */
   private here = $state.raw<Found>(NOTHING)
   private others = $state.raw<readonly { path: string; found: Found }[]>([])
-  private finder: MarkFinder | null = null
+  private readonly finder = $derived(this.read && markFinder(this.read.works, this.wording))
   private readAt = 0
 
   readonly on = $derived(zotero.status !== null && zotero.status.state !== 'off')
@@ -135,7 +160,7 @@ class FindsStore {
       void zotero.status?.revision
       void bibliography.version
       if (!this.on || !project.snapshot) {
-        this.library = null
+        this.read = null
         this.here = NOTHING
         this.others = []
         return
@@ -151,26 +176,36 @@ class FindsStore {
     )
     $effect(() => {
       void sign
-      const { library } = this
-      if (!library) return
+      const { read, wording } = this
+      if (!read) return
       const timer = setTimeout(() => {
-        void call(window.api.zotero.used({ paths: sheets.map((node) => node.path) })).then(
-          (found) => {
-            if (found && this.library === library) this.others = found
-          },
-        )
+        const paths = sheets.map((node) => node.path)
+        void call(window.api.zotero.used({ paths, wording: [...wording] })).then((found) => {
+          if (found && this.read === read && this.wording === wording) this.others = found
+        })
       }, PAUSE_MS)
       return () => clearTimeout(timer)
+    })
+    // The excerpts: asked again when one was left, which may have been written in.
+    const excerpts = $derived(project.excerpts.map((one) => one.path).join('\n'))
+    const isOn = $derived(this.read !== null)
+    $effect(() => {
+      void editor.path
+      void project.contentStamp
+      const paths = excerpts === '' ? [] : excerpts.split('\n')
+      if (!isOn) return
+      void readExcerpts(paths).then((read) => {
+        if (read) this.excerpts = read
+      })
     })
     // The open sheet, a moment after typing: `liveCitations` comes then.
     $effect(() => {
       void editor.liveCitations
-      const { library } = this
-      if (!library) return
-      this.finder ??= markFinder(library.works)
+      const { finder } = this
+      if (!finder) return
       // The passages of an excerpt are not used by standing there.
       const text = editor.view && !isExcerpt(editor.path ?? '') ? editor.view.state.doc : null
-      this.here = text ? this.finder.find(text.toString()) : NOTHING
+      this.here = text ? finder.find(text.toString()) : NOTHING
     })
     // The collections the groups of this project show: asked again with each project.
     const open = $derived(project.snapshot !== null)
@@ -196,8 +231,7 @@ class FindsStore {
     const library = await call(window.api.zotero.library({}))
     if (!library) return
     this.readAt = Date.now()
-    this.finder = null
-    this.library = library
+    this.read = library
   }
 
   /** Opens a mark's row at a place, or closes it when it is the open one. */

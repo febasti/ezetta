@@ -47,10 +47,14 @@ export interface ZoteroService {
   /** Asks Zotero now, and not only when it is time again. */
   look(): Promise<void>
   library(entries: readonly BibEntry[]): MarkedLibrary
-  /** Which marks are used in each of these sheets, and where. */
+  /**
+   * Which marks are used in each of these sheets, and where. `wording`: what the writer put right
+   * of the marks' words, by their keys.
+   */
   used(
     entries: readonly BibEntry[],
     sheets: readonly { path: string; content: string }[],
+    wording?: ReadonlyMap<string, string>,
   ): Promise<{ path: string; found: Found }[]>
   /** A picture among the marks, as a PNG; null when it cannot be made now. */
   picture(key: string, use: PictureUse): Promise<Uint8Array | null>
@@ -151,7 +155,9 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     revision: number
     entries: readonly BibEntry[]
     library: MarkedLibrary
-    finder: MarkFinder
+    /** Made when it is asked for, for one wording of the marks (`wording` says which). */
+    finder: MarkFinder | null
+    wording: string
   } | null = null
   let sheetsSeen = new Map<string, { content: string; found: Found }>()
 
@@ -184,7 +190,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
   function libraryFor(entries: readonly BibEntry[]): NonNullable<typeof made> {
     if (made?.revision !== revision || made.entries !== entries) {
       const library = markedLibrary(copy, entries, corrections)
-      made = { revision, entries, library, finder: markFinder(library.works) }
+      made = { revision, entries, library, finder: null, wording: '' }
       sheetsSeen = new Map()
     }
     return made
@@ -378,8 +384,15 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       await pictures.clear()
     },
     library: (entries) => libraryFor(entries).library,
-    async used(entries, sheets) {
-      const { finder } = libraryFor(entries)
+    async used(entries, sheets, wording = new Map()) {
+      const known = libraryFor(entries)
+      const sign = JSON.stringify([...wording])
+      if (!known.finder || known.wording !== sign) {
+        known.finder = markFinder(known.library.works, wording)
+        known.wording = sign
+        sheetsSeen = new Map()
+      }
+      const { finder } = known
       const seen = new Map<string, { content: string; found: Found }>()
       for (const { path, content } of sheets) {
         const known = sheetsSeen.get(path)

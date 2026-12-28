@@ -19,6 +19,7 @@ import { sheetsInScope } from '../sidebar/scope'
 import { zotero } from '../zotero/zotero.svelte'
 import { editor } from './editorSession.svelte'
 import { excerptDesk } from './excerptDesk.svelte'
+import { readExcerpts } from './excerptFiles'
 import { sourceOf } from './excerptSettings'
 import { putFigure, putQuotation } from './putIn'
 import { split } from './split.svelte'
@@ -46,8 +47,8 @@ class ExcerptBesideDesk {
   /** What was open when it was chosen stays in sight until another is chosen. */
   private kept = $state<number | null>(null)
 
-  /** The passages of all excerpts, by path, and the sheets that cite one of their works. */
-  private all = $state.raw<ReadonlyMap<string, readonly ExcerptPassage[]>>(new Map())
+  /** All excerpts, by path, and the sheets that cite one of their works. */
+  private all = $state.raw<ReadonlyMap<string, Excerpt>>(new Map())
   private others = $state.raw<readonly { path: string; sheet: ReadSheet }[]>([])
   private here = $state.raw<ReadSheet | null>(null)
 
@@ -67,7 +68,7 @@ class ExcerptBesideDesk {
   /** How many passages are not used yet. */
   readonly unused = $derived(this.uses.filter((use) => use === null).length)
   unusedOf = (path: string): number | null => {
-    const passages = this.all.get(path)
+    const passages = this.all.get(path)?.passages
     return passages ? this.usesOf(passages).filter((use) => use === null).length : null
   }
   /** The marks that stand in the text. */
@@ -273,10 +274,8 @@ class ExcerptBesideDesk {
       void excerptSign
       void project.contentStamp
       const paths = project.excerpts.map((one) => one.path)
-      void call(window.api.project.readSheets({ paths })).then((read) => {
-        if (!read) return
-        const passagesOf = (text: string) => readExcerpt(parseTypst(text), text).passages
-        this.all = new Map(read.sheets.map(({ path, content }) => [path, passagesOf(content)]))
+      void readExcerpts(paths).then((read) => {
+        if (read) this.all = read
       })
     })
   }
