@@ -384,6 +384,39 @@ test('the backup: not set up at first (the status bar says so), then a folder is
   }
 })
 
+test('a version pressed while the dialog still looks for one to show stays chosen', async () => {
+  const { app, page } = await open()
+  try {
+    await firstVersion(page)
+    await openDialog(page)
+    await saveAs(page, 'Stand A')
+    await page.keyboard.press('Escape')
+    await writeFile(join(sandbox.projectDir, SHEET), '= Design\n\nGanz anderer Text.\n')
+
+    // One press on its row, in the moment its files are listed and their texts are still read.
+    await page.evaluate(() => {
+      const seen = new MutationObserver(() => {
+        if (!document.querySelector('[role="dialog"] .file')) return
+        seen.disconnect()
+        const rows = Array.from(
+          document.querySelectorAll<HTMLElement>('[role="dialog"] [data-row]'),
+        )
+        rows.find((row) => row.textContent.includes('Stand A'))?.click()
+        document.body.dataset['pressed'] = 'yes'
+      })
+      seen.observe(document.body, { childList: true, subtree: true })
+    })
+    await openDialog(page)
+    await expect(page.locator('body[data-pressed]')).toHaveCount(1)
+    await expect(dialog(page).locator('.file')).toHaveCount(1)
+    await expect(
+      dialog(page).locator('[aria-current="true"]').filter({ hasText: 'Stand A' }),
+    ).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
 test('other files than sheets can be brought back, and so can the whole project at once', async () => {
   const { app, page } = await open()
   try {
