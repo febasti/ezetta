@@ -14,7 +14,13 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createRootedFs, externalPathAllowed, renameRetrying, writeFileAtomic } from './rootedFs'
+import {
+  createRootedFs,
+  externalPathAllowed,
+  isSameFile,
+  renameRetrying,
+  writeFileAtomic,
+} from './rootedFs'
 
 let base: string
 let root: string
@@ -140,6 +146,15 @@ describe('createRootedFs', () => {
     )
     await expect(fs.readDir('content/link')).rejects.toThrow(/leaves the project/)
     expect(await readdir(outside)).toEqual(['secret.txt'])
+  })
+
+  it('tells two files apart whose numbers are too long for an ordinary number', () => {
+    // As Windows numbers them: a count of reuses in the upper 16 bits, the place in the lower 48.
+    const file = (place: bigint) => ({ ino: (300n << 48n) | place, dev: 5n })
+    expect(Number(file(200_000n).ino)).toBe(Number(file(200_001n).ino))
+    expect(isSameFile(file(200_000n), file(200_001n))).toBe(false)
+    expect(isSameFile(file(200_000n), file(200_000n))).toBe(true)
+    expect(isSameFile(file(200_000n), { ...file(200_000n), dev: 6n })).toBe(false)
   })
 
   it('refuses to rename over an existing different file, but allows a case-only rename', async () => {

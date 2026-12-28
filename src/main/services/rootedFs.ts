@@ -81,6 +81,16 @@ export async function writeFileAtomic(
   }
 }
 
+/**
+ * Whether two paths are one file, by what the system says of each. The numbers have to be read as
+ * `bigint`: a file's number on Windows has 64 bits, and as an ordinary number it is rounded, so
+ * that two files made one after the other look like one.
+ */
+export const isSameFile = (
+  a: { ino: bigint; dev: bigint },
+  b: { ino: bigint; dev: bigint },
+): boolean => a.ino === b.ino && a.dev === b.dev
+
 /** The most a bibliography file outside the project may hold. */
 const MAX_EXTERNAL_BYTES = 50 * 1024 * 1024
 
@@ -191,8 +201,11 @@ export function createRootedFs(
       const [source, target] = [await confined(from), await confined(to)]
       if (await exists(target)) {
         // The same file under another spelling (case-only rename on macOS and Windows) is fine.
-        const [a, b] = await Promise.all([stat(source), stat(target)])
-        if (a.ino !== b.ino || a.dev !== b.dev) throw new Error(`EEXIST: ${to}`)
+        const [a, b] = await Promise.all([
+          stat(source, { bigint: true }),
+          stat(target, { bigint: true }),
+        ])
+        if (!isSameFile(a, b)) throw new Error(`EEXIST: ${to}`)
       }
       await mkdir(dirname(target), { recursive: true })
       await renameRetrying(source, target)
