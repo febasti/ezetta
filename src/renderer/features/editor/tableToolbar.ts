@@ -29,7 +29,7 @@ import { icon } from '../../editor/icons'
 import { centered } from '../../editor/popover'
 import { roleButton, showRole } from '../../editor/roleButton'
 import type { IconName } from '../../editor/icons'
-import { applyModel, focusTableCell, placeTable } from '../../editor/tableWidget'
+import { applyModel, editedCell, focusTableCell, placeTable } from '../../editor/tableWidget'
 import {
   activeRange,
   activeTable,
@@ -37,39 +37,51 @@ import {
   setActiveTable,
   tableField,
 } from '../../editor/tableState'
+import { openDropdown } from '../../lib/menu.svelte'
+import type { MenuItem } from '../../lib/menu.svelte'
 import { openRoleMenu, roleLabels } from './roleMenu'
+
+/** What a button with a word says, and its whole name: its tooltip and its name for screen readers. */
+export interface ButtonText {
+  word: string
+  name: string
+}
 
 /** Labels of the toolbar above a table, supplied by the editor (it has the i18n layer). */
 export interface TableToolbarLabels {
   toolbar: string
+  /** The two menus, by how many rows or columns are chosen: "Zeile", "2 Zeilen". */
+  rows: (count: number) => string
+  columns: (count: number) => string
   rowAbove: string
   rowBelow: string
   columnLeft: string
   columnRight: string
-  deleteRow: string
-  deleteColumn: string
-  /** The same for the rows and the columns of several chosen cells. */
   deleteRows: (count: number) => string
   deleteColumns: (count: number) => string
   /** The column takes the room the others leave, so the table is as wide as the text. */
-  stretch: string
+  stretch: (count: number) => string
+  /** The other way: as wide as its content again. */
+  fit: string
   /** The name of the group of the three alignments. */
   align: string
   alignLeft: string
   alignCenter: string
   alignRight: string
-  header: string
+  /** A part of the table and what is done with cells: the word on the button and its full name. */
+  header: ButtonText
   /** The header's counterpart: the last row closes the table. */
-  footer: string
-  /** A row that names the rows after it. */
+  footer: ButtonText
+  /** Puts in a row that names the rows after it, and makes such a row one of the text again. */
   subhead: string
+  plainRow: string
   /** The fields beside the two buttons while they are on: how many rows the part has. */
   headerRows: string
   footerRows: string
   /** Makes the chosen cells one cell, and a merged cell single cells again. */
-  merge: string
-  split: string
-  caption: string
+  merge: ButtonText
+  split: ButtonText
+  caption: ButtonText
   remove: string
 }
 
@@ -94,6 +106,49 @@ function button(
   node.addEventListener('mousedown', (event) => event.preventDefault())
   node.addEventListener('click', onclick)
   return node
+}
+
+/** A button with a word. */
+function wordButton(text: ButtonText, onclick: () => void): HTMLButtonElement {
+  const node = document.createElement('button')
+  node.type = 'button'
+  node.className = 'k-button k-button-plain'
+  node.textContent = text.word
+  node.title = text.name
+  node.setAttribute('aria-label', text.name)
+  node.addEventListener('mousedown', (event) => event.preventDefault())
+  node.addEventListener('click', onclick)
+  return node
+}
+
+/** A button with a word that opens a menu under it. */
+function menuButton(
+  view: EditorView,
+  items: () => MenuItem[],
+): { dom: HTMLButtonElement; show: (word: string) => void } {
+  const dom = document.createElement('button')
+  dom.type = 'button'
+  dom.className = 'k-button k-button-plain cm-table-menu'
+  dom.setAttribute('aria-haspopup', 'menu')
+  const name = document.createElement('span')
+  dom.append(name, icon('chevron-down', 12))
+  dom.addEventListener('mousedown', (event) => event.preventDefault())
+  // What the menu offers is read once: the table does not change while it is open.
+  dom.addEventListener('click', () => openDropdown(dom, items()))
+  // A menu that closes gives the focus back to its button, and the button to the cell, which keeps
+  // its caret and the cells chosen with it.
+  dom.addEventListener('focus', (event) => {
+    const from = event.relatedTarget
+    if (from instanceof Element && from.closest('[role="menu"]')) editedCell(view)?.editor.focus()
+  })
+  return {
+    dom,
+    show(word) {
+      if (name.textContent !== word) name.textContent = word
+      // A menu is called what its button is called.
+      dom.setAttribute('aria-label', word)
+    },
+  }
 }
 
 /** A field for a count, with what it shows now and the most it takes. */
@@ -167,13 +222,13 @@ function countField(text: string, onchange: (value: number, from: 'keys' | 'butt
 }
 
 /**
- * The toolbar above a table while one of its cells is being edited: rows, columns, alignment of the
- * column, merging the chosen cells and splitting a merged one, the header row, the footer row, a
- * subheading, a caption, where the table stands on the page, and removing the table, as icons with the names as tooltips. While the
- * header or the footer is on, a small field beside its button says how many rows it has. With
- * several cells chosen, the buttons are for all of them: their rows and columns are deleted and
- * aligned together, and a new row or column goes beside the whole of them. Each change rewrites
- * the table in the sheet as one transaction, so undo takes it back.
+ * The toolbar above a table while one of its cells is being edited. What is done with rows and with
+ * columns stands in two menus; the header, the footer, merging and splitting are words, since no
+ * symbol for them is known; the alignments and the bin are symbols. Merging and splitting are there
+ * only while they can be done. While the header or the footer is on, a small field beside its button
+ * says how many rows it has. With several cells chosen, all of it is for all of them: their rows and
+ * columns are deleted and aligned together, and a new row or column goes beside the whole of them.
+ * Each change rewrites the table in the sheet as one transaction, so undo takes it back.
  */
 function createToolbar(view: EditorView): TooltipView {
   const labels = view.state.facet(tableLabelsFacet)!
@@ -263,10 +318,10 @@ function createToolbar(view: EditorView): TooltipView {
     b.setAttribute('role', 'radio')
     aligns.set(align, b)
   }
-  const header = button('table-row', labels.header, () =>
+  const header = wordButton(labels.header, () =>
     run((model, row, column) => ({ model: setHeader(model, model.headerRows === 0), row, column })),
   )
-  const merge = button('arrows-join-2', labels.merge, () => {
+  const merge = wordButton(labels.merge, () => {
     const range = activeRange(view.state)
     if (!range) return
     run((model) => {
@@ -274,13 +329,13 @@ function createToolbar(view: EditorView): TooltipView {
       return next ? { model: next, row: range.row, column: range.column } : null
     })
   })
-  const split = button('arrows-split-2', labels.split, () =>
+  const split = wordButton(labels.split, () =>
     run((model, row, column) => {
       const next = splitCell(model, row, column)
       return next ? { model: next, row, column } : null
     }),
   )
-  const footer = button('layout-bottombar', labels.footer, () =>
+  const footer = wordButton(labels.footer, () =>
     run((model, row, column) => ({ model: setFooter(model, model.footerRows === 0), row, column })),
   )
   // How many rows the header and the footer have. A change from the keys leaves the focus in the
@@ -297,74 +352,134 @@ function createToolbar(view: EditorView): TooltipView {
   }
   const headerRows = count(labels.headerRows, setHeaderRows)
   const footerRows = count(labels.footerRows, setFooterRows)
-  // In a row of the text: a new subheading above it, ready to be typed in. In a subheading: it is
-  // a row of the text again.
-  const subhead = button('heading', labels.subhead, () =>
-    run((model, row, column) => {
-      if (rowKind(model, row) === 'subhead')
-        return { model: removeSubhead(model, row), row, column }
-      const top = reach(model, row, column).row
-      return { model: insertSubhead(model, top), row: subheadAt(model, top), column: 0 }
-    }),
-  )
   // A stretched column shares the room the other columns leave; the table is then as wide as the
-  // text. Off, the column is as wide as its content again.
+  // text. Otherwise the column is as wide as its content.
   const stretched = (model: TableModel, from: number, count: number): boolean =>
     Array.from({ length: count }, (_, i) => columnWidth(model, from + i)).every(
       (width) => width.kind === 'share',
     )
-  const stretch = button('arrow-bar-both', labels.stretch, () =>
-    run((model, row, column) => {
-      const range = chosen()
-      const from = range?.column ?? column
-      const count = range?.columns ?? 1
-      return {
-        model: setColumnShare(model, from, !stretched(model, from, count), count),
-        row,
-        column,
-      }
-    }),
-  )
-  const rowRemove = button(
-    'row-remove',
-    labels.deleteRow,
-    () =>
-      run((model, row, column) => {
-        const range = chosen()
-        const from = range?.row ?? row
-        const next = deleteRows(model, from, range?.rows ?? 1)
-        return next ? { model: next, row: Math.min(from, next.rows.length - 1), column } : null
-      }),
-    'danger',
-  )
-  const columnRemove = button(
-    'column-remove',
-    labels.deleteColumn,
-    () =>
-      run((model, row, column) => {
-        const range = chosen()
-        const from = range?.column ?? column
-        const next = deleteColumns(model, from, range?.columns ?? 1)
-        return next
-          ? { model: next, row, column: Math.min(from, (next.rows[0]?.length ?? 1) - 1) }
-          : null
-      }),
-    'danger',
-  )
-  const columnLeft = button('column-insert-left', labels.columnLeft, () =>
-    run((model, row, column) => {
-      const at = reach(model, row, column).column
-      return { model: insertColumn(model, at), row, column: at }
-    }),
-  )
-  const columnRight = button('column-insert-right', labels.columnRight, () =>
-    run((model, row, column) => {
-      const range = reach(model, row, column)
-      const at = range.column + range.columns
-      return { model: insertColumn(model, at), row, column: at }
-    }),
-  )
-  const caption = button('text-caption', labels.caption, () =>
+
+  const rowItems = (): MenuItem[] => {
+    const table = activeTable(view.state)
+    const at = view.state.field(activeTableField)
+    if (!table || !at) return []
+    const count = chosen()?.rows ?? 1
+    const kind = rowKind(table.model, at.row)
+    // A row beside a header row that has header rows on both sides of it is a header row too, and
+    // so with the footer: above a header row and below a footer row the part grows.
+    return [
+      {
+        label: labels.rowAbove,
+        onselect: () =>
+          run((model, row, column) => {
+            const at = reach(model, row, column).row
+            return { model: insertRow(model, at, partAt(model, at)), row: at, column }
+          }),
+      },
+      {
+        label: labels.rowBelow,
+        onselect: () =>
+          run((model, row, column) => {
+            const range = reach(model, row, column)
+            const at = range.row + range.rows
+            return { model: insertRow(model, at, partAt(model, at)), row: at, column }
+          }),
+      },
+      // In a row of the text: a new subheading above it, ready to be typed in. In a subheading: it
+      // is a row of the text again.
+      kind === 'subhead'
+        ? {
+            label: labels.plainRow,
+            onselect: () =>
+              run((model, row, column) => ({ model: removeSubhead(model, row), row, column })),
+          }
+        : {
+            label: labels.subhead,
+            // A subheading stands among the rows of the text.
+            disabled: kind === 'header' || kind === 'footer',
+            onselect: () =>
+              run((model, row, column) => {
+                const top = reach(model, row, column).row
+                return { model: insertSubhead(model, top), row: subheadAt(model, top), column: 0 }
+              }),
+          },
+      { separator: true },
+      {
+        // Deleting says how much goes when it is more than one, and is off for the whole table:
+        // that is what "Tabelle entfernen" is for.
+        label: labels.deleteRows(count),
+        danger: true,
+        disabled: count >= table.model.rows.length,
+        onselect: () =>
+          run((model, row, column) => {
+            const range = chosen()
+            const from = range?.row ?? row
+            const next = deleteRows(model, from, range?.rows ?? 1)
+            return next ? { model: next, row: Math.min(from, next.rows.length - 1), column } : null
+          }),
+      },
+    ]
+  }
+
+  const columnItems = (): MenuItem[] => {
+    const table = activeTable(view.state)
+    const at = view.state.field(activeTableField)
+    if (!table || !at) return []
+    const range = chosen()
+    const from = range?.column ?? at.column
+    const count = range?.columns ?? 1
+    const all = table.model.rows[0]?.length ?? 1
+    // A table with more columns than this would not be read as a table again.
+    const full = all >= MAX_COLUMNS
+    const wide = stretched(table.model, from, count)
+    return [
+      {
+        label: labels.columnLeft,
+        disabled: full,
+        onselect: () =>
+          run((model, row, column) => {
+            const at = reach(model, row, column).column
+            return { model: insertColumn(model, at), row, column: at }
+          }),
+      },
+      {
+        label: labels.columnRight,
+        disabled: full,
+        onselect: () =>
+          run((model, row, column) => {
+            const range = reach(model, row, column)
+            const at = range.column + range.columns
+            return { model: insertColumn(model, at), row, column: at }
+          }),
+      },
+      { separator: true },
+      {
+        label: wide ? labels.fit : labels.stretch(count),
+        onselect: () =>
+          run((model, row, column) => ({
+            model: setColumnShare(model, from, !wide, count),
+            row,
+            column,
+          })),
+      },
+      { separator: true },
+      {
+        label: labels.deleteColumns(count),
+        danger: true,
+        disabled: count >= all,
+        onselect: () =>
+          run((model, row) => {
+            const next = deleteColumns(model, from, count)
+            return next
+              ? { model: next, row, column: Math.min(from, (next.rows[0]?.length ?? 1) - 1) }
+              : null
+          }),
+      },
+    ]
+  }
+  const rowMenu = menuButton(view, rowItems)
+  const columnMenu = menuButton(view, columnItems)
+  const caption = wordButton(labels.caption, () =>
     run((model, row, column) => ({ model: { ...model, kind: 'figure' }, row, column })),
   )
   // Where the table stands on the page: the role's name, which opens a menu of the two roles a
@@ -402,29 +517,12 @@ function createToolbar(view: EditorView): TooltipView {
     'danger',
   )
 
+  const cells = group(merge, split)
   dom.append(
-    group(
-      // A row beside a header row that has header rows on both sides of it is a header row too,
-      // and so with the footer: above a header row and below a footer row the part grows.
-      button('row-insert-top', labels.rowAbove, () =>
-        run((model, row, column) => {
-          const at = reach(model, row, column).row
-          return { model: insertRow(model, at, partAt(model, at)), row: at, column }
-        }),
-      ),
-      button('row-insert-bottom', labels.rowBelow, () =>
-        run((model, row, column) => {
-          const range = reach(model, row, column)
-          const at = range.row + range.rows
-          return { model: insertRow(model, at, partAt(model, at)), row: at, column }
-        }),
-      ),
-      rowRemove,
-    ),
-    group(columnLeft, columnRight, stretch, columnRemove),
+    group(rowMenu.dom, columnMenu.dom),
     alignGroup([...aligns.values()]),
-    group(merge, split),
-    group(header, headerRows.dom, footer, footerRows.dom, subhead),
+    cells,
+    group(header, headerRows.dom, footer, footerRows.dom),
     group(caption, place, remove),
   )
 
@@ -440,31 +538,13 @@ function createToolbar(view: EditorView): TooltipView {
     )
     for (const [name, b] of aligns)
       b.setAttribute('aria-checked', String(columns.length > 0 && columns.every((a) => a === name)))
-    // Deleting says how much goes when it is more than one, and is off for the whole table: that
-    // is what "Tabelle entfernen" is for.
-    const name = (b: HTMLButtonElement, text: string): void => {
-      b.title = text
-      b.setAttribute('aria-label', text)
-    }
-    const rowCount = range?.rows ?? 1
-    const columnCount = range?.columns ?? 1
-    name(rowRemove, rowCount > 1 ? labels.deleteRows(rowCount) : labels.deleteRow)
-    name(columnRemove, columnCount > 1 ? labels.deleteColumns(columnCount) : labels.deleteColumn)
-    stretch.setAttribute(
-      'aria-pressed',
-      String(stretched(table.model, range?.column ?? at.column, columnCount)),
-    )
-    rowRemove.disabled = rowCount >= table.model.rows.length
-    columnRemove.disabled = columnCount >= (table.model.rows[0]?.length ?? 1)
-    // A table with more columns than this would not be read as a table again.
-    const full = (table.model.rows[0]?.length ?? 1) >= MAX_COLUMNS
-    columnLeft.disabled = full
-    columnRight.disabled = full
+    rowMenu.show(labels.rows(range?.rows ?? 1))
+    columnMenu.show(labels.columns(range?.columns ?? 1))
     header.setAttribute('aria-pressed', String(table.model.headerRows > 0))
     const span = extentOf(table.model, at.row, at.column)
-    merge.disabled = !range || mergeCells(table.model, range) === null
-    split.disabled = span.rowspan === 1 && span.colspan === 1
-    const kind = rowKind(table.model, at.row)
+    merge.hidden = !range || mergeCells(table.model, range) === null
+    split.hidden = span.rowspan === 1 && span.colspan === 1
+    cells.hidden = merge.hidden && split.hidden
     // The footer is the last row: a table needs a row besides it and the header.
     footer.setAttribute('aria-pressed', String(table.model.footerRows > 0))
     // The fields are there while their part is: a part can have every row the other leaves it.
@@ -475,9 +555,6 @@ function createToolbar(view: EditorView): TooltipView {
     footerRows.show(Math.max(1, foot), Math.max(1, rows.length - head))
     footer.disabled =
       table.model.footerRows === 0 && table.model.rows.length - table.model.headerRows < 2
-    // A subheading stands among the rows of the text.
-    subhead.setAttribute('aria-pressed', String(kind === 'subhead'))
-    subhead.disabled = kind === 'header' || kind === 'footer'
     caption.hidden = table.kind === 'figure'
     place.hidden = table.kind !== 'figure'
     place.dataset['role'] = table.layout?.role ?? 'standard'

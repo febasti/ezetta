@@ -23,7 +23,7 @@ Ein Klick auf einen Querverweis öffnet ihn unter seiner Zeile, mit dem Inhaltsv
 
 == Tabellen <sec-tabellen>
 
-Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte. Eine neue Tabelle wählst du in ihrer Größe aus einem kleinen Raster in der Leiste. In einer Zelle schreibst du wie im Text: Belege, Querverweise, Fußnoten, Formeln, Zitate und Code fügst du über die Leiste ein, und sie sehen aus und verhalten sich wie dort. Die Prüfung liest die Zellen mit.
+Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über die Leiste hinzu, und Zellen aus einem Tabellenprogramm lassen sich einfügen. Eine Spalte ist so breit wie ihr Inhalt. Mit „Spalte dehnen“ im Menü „Spalte“ nimmt sie den Platz, den die anderen lassen, und die Tabelle ist so breit wie der Text, wie hier die erste Spalte. Eine neue Tabelle wählst du in ihrer Größe aus einem kleinen Raster in der Leiste. In einer Zelle schreibst du wie im Text: Belege, Querverweise, Fußnoten, Formeln, Zitate und Code fügst du über die Leiste ein, und sie sehen aus und verhalten sich wie dort. Die Prüfung liest die Zellen mit.
 
 #figure(
   table(
@@ -39,7 +39,7 @@ Tabellen schreibst du direkt in die Zellen; Zeilen und Spalten fügst du über d
   caption: [Die Abbildungen dieses Projekts],
 ) <tbl-bilder>
 
-Zellen lassen sich verbinden: Wähle mehrere aus, indem du über sie ziehst oder mit gedrückter Umschalttaste klickst, und klicke in der Leiste auf „Zellen verbinden“. Eine Zeile oberhalb der Kopfzeile wird eine zweite Kopfzeile. Eine „Zwischenüberschrift“ benennt die Zeilen, die auf sie folgen, und „Fußzeile“ macht die letzte Zeile zum Abschluss der Tabelle, etwa für eine Summe, wie in @tbl-werte. Welche Linien dazu gehören, bestimmt die Vorlage. Eine Tabelle, die länger ist als eine Seite, läuft im PDF über die Seiten weiter, mit ihrer Kopfzeile oben und ihrer Fußzeile unten auf jeder.
+Zellen lassen sich verbinden: Wähle mehrere aus, indem du über sie ziehst oder mit gedrückter Umschalttaste klickst, und klicke in der Leiste auf „Verbinden“. Eine Zeile oberhalb der Kopfzeile wird eine zweite Kopfzeile. Eine Zwischenüberschrift, im Menü „Zeile“, benennt die Zeilen, die auf sie folgen, und „Fußzeile“ macht die letzte Zeile zum Abschluss der Tabelle, etwa für eine Summe, wie in @tbl-werte. Welche Linien dazu gehören, bestimmt die Vorlage. Eine Tabelle, die länger ist als eine Seite, läuft im PDF über die Seiten weiter, mit ihrer Kopfzeile oben und ihrer Fußzeile unten auf jeder.
 
 #figure(
   table(

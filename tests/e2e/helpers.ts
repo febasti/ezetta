@@ -287,3 +287,14 @@ export const PROOF: string | null = (() => {
     ? program
     : null
 })()
+
+/** Turns a rule of the search on or off ("Nur ganze Wörter"), in the menu of the search bar. */
+export async function rule(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole('search')
+    .getByRole('button', { name: /^Suche:/ })
+    .click()
+  await page.getByRole('menu').getByRole('menuitemcheckbox', { name }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+}

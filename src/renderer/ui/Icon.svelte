@@ -80,9 +80,7 @@
   import IconFlag from '@tabler/icons-svelte/icons/flag'
   import IconArrowDown from '@tabler/icons-svelte/icons/arrow-down'
   import IconArrowUp from '@tabler/icons-svelte/icons/arrow-up'
-  import IconAbc from '@tabler/icons-svelte/icons/abc'
   import IconLetterCase from '@tabler/icons-svelte/icons/letter-case'
-  import IconRegex from '@tabler/icons-svelte/icons/regex'
   import IconX from '@tabler/icons-svelte/icons/x'
   import IconTextCaption from '@tabler/icons-svelte/icons/text-caption'
   import IconSuperscript from '@tabler/icons-svelte/icons/superscript'
@@ -227,8 +225,6 @@
     'arrow-up': IconArrowUp,
     'arrow-down': IconArrowDown,
     'letter-case': IconLetterCase,
-    'whole-word': IconAbc,
-    regex: IconRegex,
     book: IconBook,
     notebook: IconNotebook,
     pencil: IconPencil,
