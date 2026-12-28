@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { z } from 'zod'
 import type { AnnotationPart } from '@core/proof/extract'
+import { LANGUAGE_VARIANTS } from '@core/proof/issues'
 import type { CheckerMatch } from '@core/proof/issues'
 import type { Inflected, MorphPort, Reading } from '@core/thesaurus/lookup'
 import { checkerMatchSchema } from '@shared/proof'
@@ -49,8 +50,10 @@ export interface Installation {
   data: string
 }
 
-/** The languages the data are there for, two files each. */
-const DATA_FILES = ['de', 'en'].flatMap((code) => [`${code}.tokenizer.bin`, `${code}.rules.bin`])
+/** The data of every language the app offers, two files each. */
+const DATA_FILES = [...new Set(LANGUAGE_VARIANTS.map((code) => code.split('-')[0]!))].flatMap(
+  (code) => [`${code}.tokenizer.bin`, `${code}.rules.bin`],
+)
 
 /**
  * Where the program and its data are: in the app's resources, or in a checkout what

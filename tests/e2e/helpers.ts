@@ -283,9 +283,8 @@ export const PROOF: string | null = (() => {
       process.platform === 'win32' ? 'ezetta-proof.exe' : 'ezetta-proof',
     )
   const data = process.env['EZETTA_PROOF_DATA'] ?? resolve('.dev/proof')
-  return [program, join(data, 'de.rules.bin'), join(data, 'en.rules.bin')].every(existsSync)
-    ? program
-    : null
+  const rules = ['de', 'en', 'fr'].map((code) => join(data, `${code}.rules.bin`))
+  return [program, ...rules].every(existsSync) ? program : null
 })()
 
 /** Turns a rule of the search on or off ("Nur ganze Wörter"), in the menu of the search bar. */

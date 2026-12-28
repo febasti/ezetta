@@ -339,11 +339,36 @@ test('a text in English is checked in a German project', async () => {
   }
 })
 
+test('a text in French is checked in a German project', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    'Les résultat montrent une nette _augmentation_, cependent la méthode reste fragile ; elle suffit.\n',
+  )
+  const { app, page } = await open()
+  try {
+    await openProof(page)
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
+    await panel(page).getByRole('button', { name: 'Was geprüft wird' }).click()
+    const language = panel(page).getByRole('combobox', { name: 'Sprache' })
+    await expect(language.locator('option').last()).toHaveText('Französisch')
+    await language.selectOption('fr')
+    await expect(spelling(page)).toHaveText(['cependent'])
+    await expect(grammar(page)).toHaveText(['Les résultat'])
+    await expect.poll(() => read('project.toml')).toContain('language = "fr"')
+    const entry = panel(page).locator('li', { hasText: 'Les résultat' })
+    await entry.locator('[aria-expanded]').click()
+    await entry.getByRole('button', { name: 'Les résultats', exact: true }).click()
+    await expect.poll(() => read(SHEET)).toContain('Les résultats montrent')
+  } finally {
+    await app.close()
+  }
+})
+
 test('a language that cannot be checked is said to be one, and another can be chosen', async () => {
   const toml = await read('project.toml')
   await writeFile(
     join(sandbox.projectDir, 'project.toml'),
-    toml.replace('language = "de"', 'language = "fr"'),
+    toml.replace('language = "de"', 'language = "es"'),
   )
   const { app, page } = await open()
   try {
@@ -351,17 +376,17 @@ test('a language that cannot be checked is said to be one, and another can be ch
     await expect(
       panel(page)
         .getByRole('paragraph')
-        .filter({ hasText: 'Für Französisch gibt es keine Prüfung.' })
+        .filter({ hasText: 'Für Spanisch gibt es keine Prüfung.' })
         .last(),
     ).toBeVisible()
     await expect(panel(page).getByText('Keine Hinweise.')).toHaveCount(0)
     await expect(statusBar(page).getByText('Prüfung nicht verfügbar')).toBeVisible()
     await panel(page).getByRole('button', { name: 'Andere Sprache wählen' }).click()
     const language = panel(page).getByRole('combobox', { name: 'Sprache' })
-    await expect(language).toHaveValue('fr')
+    await expect(language).toHaveValue('es')
     await language.selectOption('de-DE')
     await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
-    await expect(language.locator('option')).toHaveCount(7)
+    await expect(language.locator('option')).toHaveCount(8)
   } finally {
     await app.close()
   }
@@ -384,7 +409,7 @@ test('the language, the kinds and the meticulous mode are chosen in the Prüfung
     await settings.click()
     await expect(language).toBeVisible()
     // Every language the checker knows, those of the project's own first.
-    await expect(language.locator('option')).toHaveCount(7)
+    await expect(language.locator('option')).toHaveCount(8)
     await expect(language.locator('option').first()).toHaveText('Deutsch (Deutschland)')
     await expect(language).toHaveValue('de-DE')
     await language.selectOption('de-CH')

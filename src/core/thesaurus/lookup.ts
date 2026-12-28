@@ -10,6 +10,12 @@ import type { Sense } from './entry'
 
 export type Pos = 'noun' | 'verb' | 'adj' | 'adv'
 export type ThesaurusLanguage = 'de' | 'en'
+
+/** The thesaurus for a text in a language ("en-GB"), or null where the app has none. */
+export function thesaurusLanguage(language: string): ThesaurusLanguage | null {
+  const code = language.toLowerCase().split('-')[0]
+  return code === 'de' || code === 'en' ? code : null
+}
 export type Gender = 'MAS' | 'FEM' | 'NEU'
 
 /** A base form with the grammatical tag of the word as it stands in the text. */
@@ -184,7 +190,8 @@ export async function lookupSynonyms(
   const { text, from, to } = request
   const word = text.slice(from, to)
   if (!WORD.test(word)) return { ok: false, reason: 'no_word' }
-  const language: ThesaurusLanguage = request.language.toLowerCase().startsWith('de') ? 'de' : 'en'
+  const language = thesaurusLanguage(request.language)
+  if (!language) return { ok: false, reason: 'not_found' }
 
   const readings = await deps.morph.analyze(request.language, text, from, to)
   // Without an analysis the word is taken to be in its base form.

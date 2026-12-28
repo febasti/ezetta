@@ -73,16 +73,20 @@ export function contextParts(
 
 const STYLE_TYPES = new Set(['style', 'register', 'locale-violation', 'hint'])
 const TYPOGRAPHY_TYPES = new Set(['typographical', 'whitespace'])
+/** Categories and rules that the checker gives no type, or another one than what they are about. */
+const STYLE_CATEGORIES = new Set(['STYLE', 'REDUNDANCY', 'COLLOQUIALISMS', 'CAT_TOURS_CRITIQUES'])
+const TYPOGRAPHY_RULES = new Set(['FRENCH_WHITESPACE', 'FRENCH_WHITESPACE_STRICT'])
 
 export function categoryOf(match: CheckerMatch): ProofCategory {
   const type = match.rule.issueType ?? ''
   if (type === 'misspelling' || match.rule.category.id === 'TYPOS') return 'spelling'
-  if (TYPOGRAPHY_TYPES.has(type) || match.rule.category.id === 'TYPOGRAPHY') return 'typography'
   if (
-    STYLE_TYPES.has(type) ||
-    ['STYLE', 'REDUNDANCY', 'COLLOQUIALISMS'].includes(match.rule.category.id)
+    TYPOGRAPHY_TYPES.has(type) ||
+    match.rule.category.id === 'TYPOGRAPHY' ||
+    TYPOGRAPHY_RULES.has(match.rule.id)
   )
-    return 'style'
+    return 'typography'
+  if (STYLE_TYPES.has(type) || STYLE_CATEGORIES.has(match.rule.category.id)) return 'style'
   return 'grammar'
 }
 
@@ -229,11 +233,13 @@ export const LANGUAGE_VARIANTS = [
   'en-US',
   'en-AU',
   'en-CA',
+  'fr',
 ] as const
 
 /**
  * The checker's language: the proofing setting, or the project language. A German or English
- * without a variant the checker knows ("en-NZ") gets the usual one, and is so checked all the same.
+ * without a variant the checker knows ("en-NZ") gets the usual one, and is so checked all the same;
+ * French has one set of rules for all its variants.
  */
 export function checkerLanguage(projectLanguage: string, override?: string): string {
   const [language, region] = (
@@ -242,6 +248,7 @@ export function checkerLanguage(projectLanguage: string, override?: string): str
     .toLowerCase()
     .split('-')
   const code = region ? `${language}-${region.toUpperCase()}` : language!
+  if (language === 'fr') return 'fr'
   if (language !== 'de' && language !== 'en') return code
   if (isCheckedLanguage(code)) return code
   return language === 'de' ? 'de-DE' : 'en-GB'

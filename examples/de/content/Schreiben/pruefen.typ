@@ -1,6 +1,6 @@
 = Prüfen <sec-pruefen>
 
-Beim Schreiben hilft dir das Programm, ohne dich zu stören. Die Prüfung in der rechten Seitenleiste legt Rechtschreibung und Grammatik des geöffneten Blatts als Liste vor; die Stellen sind im Text unterstrichen, und ein Klick zeigt Vorschläge. Das Wörterbuch gehört zum Projekt, deshalb sind eigene Fachwörter schnell aufgenommen. Geprüft wird in der Sprache des Projekts; für einen englischen Text wählst du unter „Was geprüft wird“ Englisch. Die Prüfung läuft auf deinem Rechner, kein Text verlässt ihn.
+Beim Schreiben hilft dir das Programm, ohne dich zu stören. Die Prüfung in der rechten Seitenleiste legt Rechtschreibung und Grammatik des geöffneten Blatts als Liste vor; die Stellen sind im Text unterstrichen, und ein Klick zeigt Vorschläge. Das Wörterbuch gehört zum Projekt, deshalb sind eigene Fachwörter schnell aufgenommen. Geprüft wird in der Sprache des Projekts; für einen englischen oder französischen Text wählst du unter „Was geprüft wird“ dessen Sprache. Die Prüfung läuft auf deinem Rechner, kein Text verlässt ihn.
 
 Mit einem Rechtsklick auf ein Wort öffnest du die Synonyme in der Form, die der Satz braucht: Aus „Ergebnisse“ wird „Resultate“, nicht „Resultat“. Die Suche in dem Fenster nimmt auch andere Wörter, und ein Klick ersetzt das Wort im Text.
 

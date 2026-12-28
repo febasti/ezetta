@@ -97,13 +97,13 @@ function proof() {
     throw new Error("The checker's data are missing: run `npm run fetch:dev-data`")
   const data = join(out, 'proof', 'data')
   mkdirSync(data, { recursive: true })
-  for (const name of ['de', 'en'].flatMap((code) => [`${code}.tokenizer.bin`, `${code}.rules.bin`]))
-    copyFileSync(join(from, name), join(data, name))
+  const files = readdirSync(from).filter((name) => name.endsWith('.bin'))
+  for (const name of files) copyFileSync(join(from, name), join(data, name))
   cpSync(join(from, 'licenses'), join(data, 'licenses'), { recursive: true })
   const target = join(out, 'proof', foreign ? 'ezetta-proof' : exe('ezetta-proof'))
   copyFileSync(binary, target)
   chmodSync(target, 0o755)
-  step(`Checker: ${relative(root, binary)}, with the data of German and English`)
+  step(`Checker: ${relative(root, binary)}, with ${files.join(', ')}`)
 }
 
 function thesaurus() {
