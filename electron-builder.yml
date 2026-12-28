@@ -64,6 +64,8 @@ dmg:
   # recompresses it.
   format: UDBZ
   artifactName: ${productName}-${version}-${arch}.${ext}
+# Takes out what the app never uses of Electron's resources: some sounds and the developer tools.
+afterPack: scripts/trim-electron.mjs
 # Recompresses the dmg with LZMA (ULMO), which `dmg.format` cannot name.
 afterAllArtifactBuild: scripts/dmg-ulmo.mjs
 # Hardening: no running as Node, no Node options or inspector flags, the app only from its archive,
