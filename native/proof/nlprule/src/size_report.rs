@@ -78,7 +78,8 @@ impl Walker {
     }
 
     fn composition(&mut self, composition: &Composition) {
-        composition.parts.iter().for_each(|part| self.atom(&part.atom));
+        let atoms = composition.parts.iter().flat_map(|part| part.previous.iter().chain(&part.next).chain(Some(&part.atom)));
+        atoms.for_each(|atom| self.atom(atom));
     }
 
     fn unification(&mut self, unification: &Option<Unification>) {

@@ -881,20 +881,13 @@ fn post_filter_is_known(replacement: &str, tagger: &Tagger) -> bool {
 }
 
 /// Java `String.matches`/`matchesPosTagRegex`: full-string regex match.
-fn matches_full_regex(regex: &Regex, text: &str) -> bool {
-    regex
-        .captures(text)
-        .and_then(|c| c.get(0))
-        .map(|m| m.as_str() == text)
-        .unwrap_or(false)
-}
-
 fn matches_full(regex: &Regex, text: &str) -> bool {
-    regex
-        .captures(text)
-        .and_then(|c| c.get(0))
-        .map(|m| m.as_str() == text)
-        .unwrap_or(false)
+    match regex.captures(text).and_then(|captures| captures.get(0)) {
+        None => false,
+        Some(found) if found.as_str() == text => true,
+        // another alternative can match more: `s|sp` finds the "s" of "sp" first
+        Some(_) => Regex::new(format!("^(?:{})$", regex.as_str())).is_match(text),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2346,7 +2339,7 @@ fn find_suggestions(ctx: &mut FilterCtx, variant: FindSuggVariant) -> Option<Jav
         let text_of = |reading: &WordData| (reading.lemma().as_str().to_string(), reading.pos().as_str().to_string());
         readings.iter().map(text_of).collect()
     };
-    let original_matches = readings_of(&word).iter().any(|(_, tag)| matches_full_regex(&desired_re, tag));
+    let original_matches = readings_of(&word).iter().any(|(_, tag)| matches_full(&desired_re, tag));
     if original_matches && diacritics_mode {
         return None;
     }
@@ -2382,7 +2375,7 @@ fn find_suggestions(ctx: &mut FilterCtx, variant: FindSuggVariant) -> Option<Jav
         if suggestion != word {
             let matches = analyzed
                 .iter()
-                .any(|(_, pos)| matches_full_regex(&desired_re, pos));
+                .any(|(_, pos)| matches_full(&desired_re, pos));
             if matches
                 && !replacements.contains(&suggestion)
                 && !replacements.contains(&suggestion.to_lowercase())
@@ -2391,7 +2384,7 @@ fn find_suggestions(ctx: &mut FilterCtx, variant: FindSuggVariant) -> Option<Jav
                         == remove_diacritics(&word).to_lowercase())
                 && remove_re
                     .as_ref()
-                    .map(|re| !matches_full_regex(re, &suggestion))
+                    .map(|re| !matches_full(re, &suggestion))
                     .unwrap_or(true)
             {
                 let mut replacement = suggestion.clone();
@@ -2406,7 +2399,7 @@ fn find_suggestions(ctx: &mut FilterCtx, variant: FindSuggVariant) -> Option<Jav
                     .map(|re| {
                         analyzed
                             .iter()
-                            .any(|(_, pos)| matches_full_regex(re, pos))
+                            .any(|(_, pos)| matches_full(re, pos))
                     })
                     .unwrap_or(false);
                 if has_priority {
@@ -4878,6 +4871,8 @@ struct AdjPatterns {
     gn_fp_full: &'static str,
     gn_cp_full: &'static str,
     gn_cs_full: &'static str,
+    gn_mn_full: &'static str,
+    gn_fn_full: &'static str,
     adj: &'static str,
     adj_ms: &'static str,
     adj_fs: &'static str,
@@ -4904,6 +4899,7 @@ struct AdjPatterns {
     level_prep: &'static str,
     verb: &'static str,
     gv: &'static str,
+    infinitive: &'static str,
     plus_word: &'static str,
     /// es/ca: prepend ", original" and shift the span one char left
     add_comma_variant: bool,
@@ -4933,6 +4929,8 @@ const FR_ADJ: AdjPatterns = AdjPatterns {
     gn_fp_full: "[NZ] [fe] (p|sp)|J [fe] (p|sp)|V ppa f p|(P\\+)?D f (p|sp)",
     gn_cp_full: "[NZ] [fme] (p|sp)|J [fme] (p|sp)|(P\\+)?D [fme] (p|sp)",
     gn_cs_full: "[NZ] [fme] (s|sp)|J [fme] (s|sp)|(P\\+)?D [fme] (s|sp)",
+    gn_mn_full: "[NZ] [me] (s|p|sp)|J [me] (s|p|sp)|(P\\+)?D [me] (s|p|sp)",
+    gn_fn_full: "[NZ] [fe] (s|p|sp)|J [fe] (s|p|sp)|(P\\+)?D [fe] (s|p|sp)",
     adj: "J .*|V ppa .*|PX.*",
     adj_ms: "J [me] (s|sp)|V ppa m s", adj_fs: "J [fe] (s|sp)|V ppa f s",
     adj_mp: "J [me] (p|sp)|V ppa m p", adj_fp: "J [fe] (p|sp)|V ppa f p",
@@ -4944,7 +4942,7 @@ const FR_ADJ: AdjPatterns = AdjPatterns {
     keep_count2: ",|et|ou|ni", stop_count: "[;:\\(\\)\\[\\]–—―‒]",
     prepositions: "P.*",
     level_prep: "d'|de|des|du|à|au|aux|en|dans|sur|entre|par|pour|avec|sans|contre|comme",
-    verb: "V.* (inf|ind|sub|con|ppr|imp).*", gv: "_GV_", plus_word: "plus",
+    verb: "V.* (inf|ind|sub|con|ppr|imp).*", gv: "_GV_", infinitive: "V.* inf", plus_word: "plus",
     add_comma_variant: false,
     synth_adj_cs: "J e p", synth_adj_cp: "J e s", synth_adj_p: "J . p|V ppa . p",
     synth_adj_ms: "J [me] sp?|V ppa m s", synth_adj_fs: "J [fe] sp?|V ppa f s",
@@ -4967,6 +4965,7 @@ const ES_ADJ: AdjPatterns = AdjPatterns {
     gn_fp_full: "N.[FC][PN].*|A..[FC][PN].*|V.P..PF.?|PX.FP.*|D[NDA0I]0FP0",
     gn_cp_full: "N.[FMC][PN].*|A..[FMC][PN].*|D[NDA0I]0[FM]P0",
     gn_cs_full: "N.[FMC][SN].*|A..[FMC][SN].*|D[NDA0I]0[FM]S0||PI0[MFC]S000",
+    gn_mn_full: "", gn_fn_full: "",
     adj: "AQ.*|V.P.*|PX.*|.*LOC_ADJ.*",
     adj_ms: "A..[MC][SN].*|V.P..SM.?|PX.MS.*", adj_fs: "A..[FC][SN].*|V.P..SF.?|PX.FS.*",
     adj_mp: "A..[MC][PN].*|V.P..PM.?|PX.MP.*", adj_fp: "A..[FC][PN].*|V.P..PF.?|PX.FP.*",
@@ -4980,7 +4979,7 @@ const ES_ADJ: AdjPatterns = AdjPatterns {
     keep_count2: ",|y|e|o|ni|u", stop_count: ";|lo",
     prepositions: "SP.*",
     level_prep: "de|del|en|sobre|a|entre|por|con|sin|contra|para",
-    verb: "V.[^P].*|_GV_", gv: "_GV_", plus_word: "más",
+    verb: "V.[^P].*|_GV_", gv: "_GV_", infinitive: "", plus_word: "más",
     add_comma_variant: true,
     synth_adj_cs: "", synth_adj_cp: "", synth_adj_p: "A..P.|V.P..P|PX..P.*",
     synth_adj_ms: "A..MS.|V.P..SM|PX.MS.*", synth_adj_fs: "A..FS.|V.P..SF|PX.FS.*",
@@ -5002,6 +5001,7 @@ const CA_ADJ: AdjPatterns = AdjPatterns {
     gn_fp_full: "N.[FC][PN].*|A..[FC][PN].*|V.P..PF.?|PX.FP.*|D..FP.*",
     gn_cp_full: "N.[FMC][PN].*|A..[FMC][PN].*|D..[FM]P.*",
     gn_cs_full: "N.[FMC][SN].*|A..[FMC][SN].*|D..[FM]S.*",
+    gn_mn_full: "", gn_fn_full: "",
     adj: "AQ.*|V.P.*|PX.*|.*LOC_ADJ.*",
     adj_ms: "A..[MC][SN].*|V.P..SM.?|PX.MS.*", adj_fs: "A..[FC][SN].*|V.P..SF.?|PX.FS.*",
     adj_mp: "A..[MC][PN].*|V.P..PM.?|PX.MP.*", adj_fp: "A..[FC][PN].*|V.P..PF.?|PX.FP.*",
@@ -5015,7 +5015,7 @@ const CA_ADJ: AdjPatterns = AdjPatterns {
     keep_count2: ",|i|o|ni", stop_count: "[;:\\(\\)\\[\\]]",
     prepositions: "SP.*",
     level_prep: "de|del|d'|en|sobre|a|entre|per|amb|sense|contra|per a",
-    verb: "V.[^P].*|_GV_", gv: "_GV_", plus_word: "més",
+    verb: "V.[^P].*|_GV_", gv: "_GV_", infinitive: "", plus_word: "més",
     add_comma_variant: true,
     synth_adj_cs: "", synth_adj_cp: "", synth_adj_p: "A..P.|V.P..P|PX..P.*",
     synth_adj_ms: "A..MS.|V.P..SM|PX.MS.*", synth_adj_fs: "A..FS.|V.P..SF|PX.FS.*",
@@ -5089,6 +5089,7 @@ fn postponed_adjective(
     let mut adverb_appeared = false;
     let mut conjunction_appeared = false;
     let mut punctuation_appeared = false;
+    let mut infinitive_appeared = false;
 
     macro_rules! keep_counting {
         ($idx:expr) => {{
@@ -5099,6 +5100,7 @@ fn postponed_adjective(
                 || (adverb_appeared && punctuation_appeared)
                 || (conjunction_appeared && punctuation_appeared)
                 || (punctuation_appeared && pos_matches(idx, p.punct))
+                || (infinitive_appeared && (word_matches(idx, p.coordination) || adverb_appeared))
             {
                 false
             } else {
@@ -5111,12 +5113,42 @@ fn postponed_adjective(
         }};
     }
 
+    macro_rules! update_appeared {
+        ($idx:expr) => {{
+            let idx = $idx;
+            conjunction_appeared |= pos_matches(idx, p.conj);
+            if tokens.get(idx).map_or(true, |token| token.word().as_str() != "com") {
+                if pos_matches(idx, p.nom) || pos_matches(idx, p.adj) {
+                    adverb_appeared = false;
+                    conjunction_appeared = false;
+                    punctuation_appeared = false;
+                    infinitive_appeared = false;
+                } else {
+                    adverb_appeared |= pos_matches(idx, p.adverb);
+                    punctuation_appeared |= pos_matches(idx, p.punct) || word_matches(idx, ",");
+                    infinitive_appeared |= pos_matches(idx, p.infinitive);
+                }
+            }
+        }};
+    }
+
+    // "les plus belles et les plus grandes": the article before "plus" does not count again
+    let next_j = |j: usize| -> usize {
+        let idx = i - j;
+        let is_repeated = idx > 1
+            && idx + 1 < tokens.len()
+            && word_matches(idx, p.coordination)
+            && pos_matches(idx - 1, p.det)
+            && word_matches(idx + 1, p.plus_word);
+        j + is_repeated as usize
+    };
+
     let mut j = 1usize;
     while i >= j && i - j > 0 && keep_counting!(i - j) && level < MAX_LEVELS {
         let idx = i - j;
         if !is_prev_noun {
             if pos_matches(idx, p.nom)
-                || (idx >= 1
+                || (idx > 1
                     && !pos_matches(idx, p.nom)
                     && pos_matches(idx, p.adj)
                     && pos_matches(idx - 1, p.det))
@@ -5210,28 +5242,21 @@ fn postponed_adjective(
                 can_be_fp = true;
             }
         }
-        if idx >= 1
-            && word_matches(idx, p.level_prep)
-            && pos_matches(idx, p.prepositions)
-            && !pos_matches(idx, p.conj)
-            && !word_matches(idx - 1, p.coordination)
-            && !pos_matches(idx + 1, p.adverb)
-        {
-            level += 1;
+        if idx > 1 {
+            let changes_level = word_matches(idx, p.level_prep)
+                && pos_matches(idx, p.prepositions)
+                && !pos_matches(idx, p.conj)
+                && !word_matches(idx - 1, p.coordination)
+                && !pos_matches(idx + 1, p.adverb);
+            let is_environ = matches!(lang, PostponedAdjLang::Fr)
+                && word_matches(idx, "(?i:d')")
+                && word_matches(idx + 1, "(?i:environ)");
+            if changes_level || is_environ {
+                level += 1;
+            }
         }
-        // update apparitions for this token
-        conjunction_appeared |= pos_matches(idx, p.conj);
-        if tokens.get(idx).map(|t| t.word().as_str() == "com").unwrap_or(false) {
-            // skip
-        } else if pos_matches(idx, p.nom) || pos_matches(idx, p.adj) {
-            adverb_appeared = false;
-            conjunction_appeared = false;
-            punctuation_appeared = false;
-        } else {
-            adverb_appeared |= pos_matches(idx, p.adverb);
-            punctuation_appeared |= pos_matches(idx, p.punct)
-                || tokens.get(idx).map(|t| t.word().as_str() == ",").unwrap_or(false);
-        }
+        j = next_j(j);
+        update_appeared!(i.saturating_sub(j));
         j += 1;
     }
     level += 1;
@@ -5277,9 +5302,9 @@ fn postponed_adjective(
     } else if pos_matches(i, p.adj_cp) {
         (p.gn_cp_full, p.adj_p, p.gn_cp)
     } else if !p.adj_mn.is_empty() && pos_matches(i, p.adj_mn) {
-        (p.gn_ms_full, p.adj_m, p.gn_ms)
+        (p.gn_mn_full, p.adj_m, "_GN_M[SP]")
     } else if !p.adj_fn.is_empty() && pos_matches(i, p.adj_fn) {
-        (p.gn_fs_full, p.adj_fn, p.gn_fs)
+        (p.gn_fn_full, p.adj_fn, "_GN_F[SP]")
     } else if pos_matches(i, p.adj_ms) {
         (p.gn_ms_full, p.adj_ms, p.gn_ms)
     } else if pos_matches(i, p.adj_fs) {
@@ -5325,6 +5350,10 @@ fn postponed_adjective(
 
     if !(is_plural && pos_matches(i, p.adj_s)) {
         let mut j = 1usize;
+        adverb_appeared = false;
+        conjunction_appeared = false;
+        punctuation_appeared = false;
+        infinitive_appeared = false;
         while i >= j && i - j > 0 && keep_counting!(i - j) && (level > 1 || j < 4) {
             let idx = i - j;
             if !pos_matches(idx, p.gn_)
@@ -5335,6 +5364,8 @@ fn postponed_adjective(
             } else if pos_matches(idx, gn_pattern) {
                 return None;
             }
+            j = next_j(j);
+            update_appeared!(i.saturating_sub(j));
             j += 1;
         }
     }

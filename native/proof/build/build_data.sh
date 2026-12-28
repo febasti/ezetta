@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes the data of the checker: `<language>.tokenizer.bin` and `<language>.rules.bin` for German and English.
+# Makes the data of the checker: `<language>.tokenizer.bin` and `<language>.rules.bin` for each of LANGUAGES.
 #
 #   build_data.sh <folder for the result>
 #
@@ -18,11 +18,11 @@ set -euo pipefail
 VERSION=6.6
 PACKAGE_SHA256=53600506b399bb5ffe1e4c8dec794fd378212f14aaf38ccef9b6f89314d11631
 # LanguageTool's version and which data made from it
-DATA_VERSION=6.6-1
+DATA_VERSION=6.6-2
 SPELLER=languagetool-language-modules/de/src/main/java/org/languagetool/rules/de/GermanSpellerRule.java
 SPELLER_SHA256=dc892e2d6e29f041d323096a5f766589c19c7d78b8e8698f630f55e1100ac279
-LANGUAGES="de en"
-VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU"
+LANGUAGES="de en fr"
+VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU fr"
 
 if [ $# -ne 1 ]; then
   sed -n '2,4p' "$0" >&2
@@ -84,7 +84,7 @@ done
 # the category, the kind and the description of the rules
 java -cp "$classpath" "$build/RuleInfoExporter.java" "$work/data" $VARIANTS
 # the order of the forms of a word
-java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US
+java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US fr
 # the forms which LanguageTool makes from its lists of words
 java -cp "$classpath" "$build/ExpansionExporter.java" "$work/data/de/tags/expanded.txt"
 
@@ -103,9 +103,11 @@ cp "$build/data-licenses.md" "$licenses/README.md"
 cp "$languagetool/COPYING.txt" "$licenses/LGPL-2.1.txt"
 cp "$languagetool/third-party-licenses/CC-Attr-SA-4.0.txt" "$licenses/CC-BY-SA-4.0.txt"
 cp "$languagetool/third-party-licenses/Apache-License.txt" "$licenses/Apache-2.0.txt"
+cp "$build/MPL-2.0.txt" "$licenses/MPL-2.0.txt"
 resources="$languagetool/org/languagetool/resource"
 cp "$resources/de/hunspell/COPYING_GPLv3.txt" "$licenses/GPL-3.0.txt"
 cp "$resources"/de/hunspell/*_frami_README.txt "$resources"/en/{12dicts-readme.html,agid-readme.txt,pos-readme.txt} "$licenses/"
+cp "$resources/fr/README_lexique.txt" "$resources/fr/hunspell/README_fr.txt" "$licenses/"
 "$python" -c 'import importlib.metadata as m; t = m.metadata("wordfreq").get_payload(); print(t[t.index("## License"):].strip())' >"$licenses/wordfreq.txt"
 echo "$DATA_VERSION" >"$result/VERSION"
 rm -f "$result"/ezetta-proof-data-*.tar.gz

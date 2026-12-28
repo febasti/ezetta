@@ -150,14 +150,16 @@ ezetta-proof (spelling, grammar and the forms of words; resources/proof)
 
 LanguageTool 6.6, the rules and dictionaries of the checker (resources/proof/data)
   Copyright (C) 2005-2025 the LanguageTool community and Daniel Naber. GNU Lesser General Public
-  License 2.1 or later. The rules, messages and words for German and English, in the form
+  License 2.1 or later. The rules, messages and words for German, English and French, in the form
   ezetta-proof reads; the scripts that make it are in native/proof/build.
   https://github.com/languagetool-org/languagetool and https://languagetool.org
   They include the German spelling dictionary igerman98 with the words of frami (GNU General Public
   License, version 2 or 3; used here under version 3), the German forms and tags of german-pos-dict
   (Creative Commons Attribution-ShareAlike 4.0), the English word lists of Kevin Atkinson and Alan
-  Beale, the words of jWordSplitter (Apache License 2.0), and the word frequencies of wordfreq
-  (Apache License 2.0 and Creative Commons Attribution-ShareAlike 4.0).
+  Beale, the French forms and spelling dictionary of Dicollecte by Olivier R. (Mozilla Public
+  License 2.0) in the version of french-pos-dict (Creative Commons Attribution-ShareAlike 4.0), the
+  words of jWordSplitter (Apache License 2.0), and the word frequencies of wordfreq (Apache License
+  2.0 and Creative Commons Attribution-ShareAlike 4.0).
   resources/proof/data/licenses/ says for each who made it and has the license texts.
 
 OpenThesaurus, the German thesaurus (resources/thesaurus/th_de_DE_v2.dat.br)

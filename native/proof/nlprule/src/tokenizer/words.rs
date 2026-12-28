@@ -199,7 +199,8 @@ fn add_compound(word: &str, tagger: &Tagger, tokens: &mut Vec<String>) {
 /// are the same one, which is the typographic one in Breton.
 pub(super) fn clean<'t>(word: &'t str, language: &str) -> Cow<'t, str> {
     let is_ignored = |char| match char {
-        '\u{AD}' | '\u{301}' => matches!(language, "be" | "ru" | "uk"),
+        '\u{AD}' => true,
+        '\u{301}' => matches!(language, "be" | "ru" | "uk"),
         '\u{300}' => matches!(language, "be" | "ru"),
         _ => false,
     };
@@ -421,7 +422,13 @@ fn french(text: &str, tagger: &Tagger) -> Vec<String> {
                 if NOT_SPLIT.contains(&part.to_lowercase().as_str()) {
                     tokens.push(part);
                 } else {
-                    add_compound(&part, tagger, tokens);
+                    // words with a prefix which only the tagger of French knows are not split
+                    let plain = part.replace('\u{AD}', "").replace('’', "'");
+                    if super::french::tags(tagger, &plain).is_empty() {
+                        add_compound(&part, tagger, tokens);
+                    } else {
+                        tokens.push(part);
+                    }
                 }
             }
         });
@@ -785,6 +792,15 @@ mod tests {
             .filter(|token| !token.trim().is_empty())
             .collect();
         assert_eq!(tokens.join("|"), expected);
+    }
+
+    #[test]
+    fn soft_hyphens_are_no_part_of_a_word() {
+        assert_eq!(clean("mas\u{AD}sive", "fr"), "massive");
+        assert_eq!(clean("Haus\u{AD}halt", "de"), "Haushalt");
+        // alone it stays, and an accent is a part of the word in most languages
+        assert_eq!(clean("\u{AD}", "de"), "\u{AD}");
+        assert_eq!(clean("e\u{301}", "fr"), "e\u{301}");
     }
 
     #[test]

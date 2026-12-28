@@ -135,8 +135,9 @@ function smokeTest() {
   const questions = [
     check(1, 'de-DE', 'Das ist ein Tesst.'),
     check(2, 'en-US', 'This is a tset.'),
+    check(3, 'fr', 'Cependent, la ville dort.'),
     {
-      id: 3,
+      id: 4,
       analyze: { language: 'de-DE', text: 'Die Ergebnisse sind gut.', from: 4, to: 14 },
     },
   ]
@@ -145,19 +146,20 @@ function smokeTest() {
     stdio: ['pipe', 'pipe', 'inherit'],
     timeout: 60_000,
   })
-  const [german, english, forms] = answers
+  const [german, english, french, forms] = answers
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
   for (const [answer, at, length] of [
     [german, 12, 5],
     [english, 10, 4],
+    [french, 0, 9],
   ])
     if (!answer.result?.[0]?.some((match) => match.offset === at && match.length === length))
       throw new Error(`The checker did not find a typo: ${JSON.stringify(answer)}`)
   if (!forms.result?.some((reading) => reading.lemma === 'Ergebnis'))
     throw new Error(`The checker did not find a base form: ${JSON.stringify(forms)}`)
-  step('Checked: the checker finds a German and an English typo, and the base form of a word')
+  step('Checked: the checker finds a typo in each language, and the base form of a word')
 }
 
 rmSync(out, { recursive: true, force: true })

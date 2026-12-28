@@ -608,8 +608,7 @@ pub enum PatternPart {
 #[serde(deny_unknown_fields)]
 pub struct Pattern {
     pub case_sensitive: Option<String>,
-    /// `raw_pos="yes"`: unify on the raw postag (LT 6.5); parsed, the unify
-    /// engine treats features equivalently
+    /// `raw_pos="yes"`: match the readings from before the disambiguation
     #[serde(default, rename = "raw_pos")]
     pub raw_pos: Option<String>,
     #[serde(rename = "$value")]

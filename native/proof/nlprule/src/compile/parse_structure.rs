@@ -25,7 +25,7 @@ use crate::rule::{id::Index, DisambiguationRule, Rule, Unification};
 // this is set arbitrarily at the moment, could be an option
 #[inline]
 fn max_matches() -> usize {
-    20
+    u32::MAX as usize
 }
 
 pub(crate) struct BuildInfo {
@@ -308,74 +308,56 @@ fn parse_match_attribs(
     Ok(AndAtom::and(atoms))
 }
 
-fn get_exceptions(
-    token: &structure::Token,
-    case_sensitive: bool,
-    only_shifted: bool,
-    info: &mut BuildInfo,
-) -> Result<Atom, Error> {
-    if let Some(parts) = &token.parts {
-        let exceptions: Vec<Atom> = parts
-            .iter()
-            .filter_map(|x| match x {
-                structure::TokenPart::Exception(x) => Some(x),
-                _ => None,
-            })
-            .filter_map(|x| {
-                let exception_text = if let Some(exception_text) = &x.text {
-                    Some(exception_text.as_str())
-                } else {
-                    None
-                };
-                let mut atom =
-                    match parse_match_attribs(x, exception_text, case_sensitive, None, None, info) {
-                        Ok(atom) => atom,
-                        Err(err) => return Some(Err(err)),
-                    };
-
-                // LT: an exception whose postag lists SENT_END as an
-                // alternative (e.g. `[^M]*M:.*|SENT_END`) is the idiom to
-                // stop the token from matching the last real word of a
-                // sentence without terminal punctuation - the token that
-                // carries the merged SENT_END reading (plain postag
-                // alternatives are literal, so SENT_END is the only live
-                // alternative; br depends on it). OR BEFORE the offset wrap
-                // so scoped exceptions check the scoped position.
-                if x.postag
-                    .as_ref()
-                    .map_or(false, |p| p.split('|').any(|alt| alt.trim() == "SENT_END"))
-                {
-                    atom = OrAtom::or(vec![atom, SentEndAtom::default().into()]);
-                }
-
-                let offset = if let Some(scope) = &x.scope {
-                    match scope.as_str() {
-                        "next" => 1,
-                        "current" => 0,
-                        "previous" => -1,
-                        _ => panic!("unknown scope value {}", scope),
-                    }
-                } else {
-                    0
-                };
-
-                if offset != 0 {
-                    atom = OffsetAtom::new(atom, offset).into();
-                }
-
-                if !only_shifted || (offset != 0) {
-                    Some(Ok(atom))
-                } else {
-                    None
-                }
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
-        Ok(NotAtom::not(OrAtom::or(exceptions)))
-    } else {
-        Ok((TrueAtom {}).into())
-    }
+/// The exceptions of a token for the word itself, the previous or the next word
+#[derive(Clone, Copy, PartialEq)]
+enum ExceptionScope {
+    Current,
+    Previous,
+    Next,
 }
 
+/// What matches one of the exceptions of a token with this scope, for the word they are about
+fn get_exceptions(
+    token: &structure::Token,
+    scope: ExceptionScope,
+    case_sensitive: bool,
+    info: &mut BuildInfo,
+) -> Result<Option<Atom>, Error> {
+    let mut atoms = Vec::new();
+    for part in token.parts.iter().flatten() {
+        let exception = match part {
+            structure::TokenPart::Exception(exception) => exception,
+            _ => continue,
+        };
+        let own_scope = match exception.scope.as_deref() {
+            None | Some("current") => ExceptionScope::Current,
+            Some("previous") => ExceptionScope::Previous,
+            Some("next") => ExceptionScope::Next,
+            Some(scope) => panic!("unknown scope value {}", scope),
+        };
+        if own_scope != scope {
+            continue;
+        }
+
+        let text = exception.text.as_ref().map(|text| text.as_str());
+        let mut atom = parse_match_attribs(exception, text, case_sensitive, None, None, info)?;
+
+        // LT: an exception whose postag lists SENT_END as an
+        // alternative (e.g. `[^M]*M:.*|SENT_END`) is the idiom to
+        // stop the token from matching the last real word of a
+        // sentence without terminal punctuation - the token that
+        // carries the merged SENT_END reading (plain postag
+        // alternatives are literal, so SENT_END is the only live
+        // alternative; br depends on it).
+        if exception.postag.as_ref().map_or(false, |tags| tags.split('|').any(|tag| tag.trim() == "SENT_END")) {
+            atom = OrAtom::or(vec![atom, SentEndAtom::default().into()]);
+        }
+        atoms.push(atom);
+    }
+    Ok(if atoms.is_empty() { None } else { Some(OrAtom::or(atoms)) })
+}
+
+/// The part for a token and the gap after it, if words can be skipped there
 fn parse_token(
     token: &structure::Token,
     case_sensitive: bool,
@@ -395,8 +377,12 @@ fn parse_token(
     let mut sub_transform: Option<crate::rule::engine::composition::SubTransform> = None;
     let text_match_idx = if let Some(parts) = &token.parts {
         let mut idx = None;
-        for part in parts {
+        for (i, part) in parts.iter().enumerate() {
             if let structure::TokenPart::Sub(sub) = part {
+                let suffix = match parts.get(i + 1) {
+                    Some(structure::TokenPart::Text(text)) => text.to_string().trim().to_string(),
+                    _ => String::new(),
+                };
                 match sub.no.parse::<usize>() {
                     Ok(no) => {
                         idx = Some(no + 1);
@@ -413,7 +399,8 @@ fn parse_token(
                         // `<match no="N" regexp_match="..." regexp_replace="..."
                         // case_conversion="..."/>`: transform the referenced
                         // token's text before comparing
-                        if (sub.regexp_match.is_some() || sub.case_conversion.is_some() || is_verb_base)
+                        let is_changed = sub.regexp_match.is_some() || sub.case_conversion.is_some() || !suffix.is_empty();
+                        if (is_changed || is_verb_base)
                             && std::env::var("NLPRULE_NO_SUBTRANSFORM").is_err()
                         {
                             let regex = match &sub.regexp_match {
@@ -432,6 +419,7 @@ fn parse_token(
                                     replace: sub.regexp_replace.clone(),
                                     case: sub.case_conversion.clone(),
                                     is_verb_base,
+                                    suffix,
                                 },
                             );
                         }
@@ -457,7 +445,7 @@ fn parse_token(
             }
         })
         .unwrap_or(1usize);
-    let mut max = token
+    let max = token
         .max
         .clone()
         .map(|x| {
@@ -468,22 +456,23 @@ fn parse_token(
             }
         })
         .unwrap_or(1usize);
-    if min > 1 && max == 1 {
-        max = max_matches();
+    // LanguageTool puts the token into the pattern several times, and only the last one of them can be repeated
+    let quantifier = Quantifier::new(min, max.saturating_add(min.saturating_sub(1)).min(max_matches()));
+    let atom = parse_match_attribs(&token, text, case_sensitive, text_match_idx, sub_transform, info)?;
+    let mut atoms = vec![atom];
+    if let Some(exceptions) = get_exceptions(&token, ExceptionScope::Current, case_sensitive, info)? {
+        atoms.push(NotAtom::not(exceptions));
     }
-
-    let quantifier = Quantifier::new(min, max);
-    let mut atom = parse_match_attribs(&token, text, case_sensitive, text_match_idx, sub_transform, info)?;
-    atom = AndAtom::and(vec![
-        atom,
-        get_exceptions(&token, case_sensitive, false, info)?,
-    ]);
+    let atom = AndAtom::and(atoms);
+    let previous = get_exceptions(&token, ExceptionScope::Previous, case_sensitive, info)?;
+    let next = get_exceptions(&token, ExceptionScope::Next, case_sensitive, info)?;
 
     parts.push(Part {
         atom,
+        previous,
+        next,
         quantifier,
         visible: true,
-        greedy: true,
         unify: token.unify.as_ref().map(|x| x == "yes"),
     });
 
@@ -495,10 +484,11 @@ fn parse_token(
         };
 
         parts.push(Part {
-            atom: get_exceptions(&token, case_sensitive, true, info)?,
+            atom: (TrueAtom {}).into(),
+            previous: None,
+            next: None,
             quantifier: Quantifier::new(0, to_skip),
             visible: false,
-            greedy: false,
             unify: None,
         });
     }
@@ -666,72 +656,21 @@ fn get_last_id(parts: &[Part]) -> isize {
     parts.iter().fold(1, |a, x| a + x.visible as isize)
 }
 
-/// Parses the tokens of an `<and>`/`<or>` group. Tokens with a `skip`
-/// attribute produce a second, invisible gap part in `parse_token`; LT
-/// applies that skip after the group matched, so the gaps are hoisted out
-/// of the group and merged (or-combined exception atoms, maximum skip
-/// distance) into a single gap part appended after the group.
-/// The group is optional if its first member has `min="0"`, LT ignores that of the others.
-/// Returns the member atoms, the group quantifier and the merged gap part.
-fn parse_group_tokens(
+/// The parts for an `<and>`/`<or>` group. It is optional, repeated or followed by a gap if its first member is, and only
+/// the first one has exceptions for the words around it: LanguageTool ignores those of the others.
+fn parse_group(
     tokens: &[structure::Token],
+    combine: fn(Vec<Atom>) -> Atom,
     case_sensitive: bool,
     info: &mut BuildInfo,
-) -> Result<(Vec<Atom>, Quantifier, Vec<Part>), Error> {
-    let mut atoms = Vec::new();
-    let mut gap_atom: Option<Atom> = None;
-    let mut gap_max = 0usize;
-    let mut group_min = 1usize;
-    let mut group_max = 1usize;
-    // members with their own repetition (min/max, fr A_INFINITIF
-    // `<token min="0" max="3" ...>` inside and/or): LT evaluates them as
-    // parallel subpatterns; we hoist them out of the group as sequential
-    // parts after it — the closest approximation that keeps the rule
-    // loadable and firing
-    let mut hoisted: Vec<Part> = Vec::new();
-
-    for x in tokens {
-        let mut parsed = parse_token(x, case_sensitive, info)?;
-
-        if parsed.len() > 2 {
-            return Err(Error::Unimplemented(
-                "control flow in parallel tokens is not implemented.".into(),
-            ));
-        }
-
-        let part = parsed.remove(0);
-        if part.quantifier.max > 1 {
-            hoisted.push(part);
-        } else {
-            if part.quantifier.min == 0 && atoms.is_empty() {
-                group_min = 0;
-            }
-            atoms.push(part.atom);
-        }
-
-        if let Some(gap) = parsed.pop() {
-            gap_max = gap_max.max(gap.quantifier.max);
-            let atom = match gap_atom {
-                Some(existing) => OrAtom::or(vec![existing, gap.atom]),
-                None => gap.atom,
-            };
-            gap_atom = Some(atom);
-        }
+) -> Result<Vec<Part>, Error> {
+    let mut parts = parse_token(&tokens[0], case_sensitive, info)?;
+    let mut atoms = vec![parts[0].atom.clone()];
+    for token in &tokens[1..] {
+        atoms.push(parse_token(token, case_sensitive, info)?.swap_remove(0).atom);
     }
-
-    let mut extras: Vec<Part> = Vec::new();
-    if let Some(atom) = gap_atom {
-        extras.push(Part {
-            atom,
-            quantifier: Quantifier::new(0, gap_max),
-            visible: false,
-            greedy: false,
-            unify: None,
-        });
-    }
-    extras.extend(hoisted);
-
-    Ok((atoms, Quantifier::new(group_min, group_max), extras))
+    parts[0].atom = combine(atoms);
+    Ok(parts)
 }
 
 fn parse_tokens(
@@ -744,34 +683,8 @@ fn parse_tokens(
     for token_combination in tokens {
         out.extend(match token_combination {
             structure::TokenCombination::Token(token) => parse_token(token, case_sensitive, info)?,
-            structure::TokenCombination::And(tokens) => {
-                let (atoms, quantifier, extras) =
-                    parse_group_tokens(&tokens.tokens, case_sensitive, info)?;
-                let atom = AndAtom::and(atoms);
-                let mut parts = vec![Part {
-                    atom,
-                    quantifier,
-                    greedy: true,
-                    visible: true,
-                    unify: tokens.tokens[0].unify.as_ref().map(|x| x == "yes"),
-                }];
-                parts.extend(extras);
-                parts
-            }
-            structure::TokenCombination::Or(tokens) => {
-                let (atoms, quantifier, extras) =
-                    parse_group_tokens(&tokens.tokens, case_sensitive, info)?;
-                let atom = OrAtom::or(atoms);
-                let mut parts = vec![Part {
-                    atom,
-                    quantifier,
-                    greedy: true,
-                    visible: true,
-                    unify: tokens.tokens[0].unify.as_ref().map(|x| x == "yes"),
-                }];
-                parts.extend(extras);
-                parts
-            }
+            structure::TokenCombination::And(group) => parse_group(&group.tokens, AndAtom::and, case_sensitive, info)?,
+            structure::TokenCombination::Or(group) => parse_group(&group.tokens, OrAtom::or, case_sensitive, info)?,
             structure::TokenCombination::Feature(_) => Vec::new(),
         });
     }
@@ -834,33 +747,11 @@ fn parse_pattern(
 
                 end = Some(get_last_id(&composition_parts));
             }
-            structure::PatternPart::And(tokens) => {
-                let (atoms, quantifier, gap) =
-                    parse_group_tokens(&tokens.tokens, case_sensitive, info)?;
-                let atom = AndAtom::and(atoms);
-
-                composition_parts.push(Part {
-                    atom,
-                    quantifier,
-                    greedy: true,
-                    visible: true,
-                    unify: tokens.tokens[0].unify.as_ref().map(|x| x == "yes"),
-                });
-                composition_parts.extend(gap);
+            structure::PatternPart::And(group) => {
+                composition_parts.extend(parse_group(&group.tokens, AndAtom::and, case_sensitive, info)?)
             }
-            structure::PatternPart::Or(tokens) => {
-                let (atoms, quantifier, gap) =
-                    parse_group_tokens(&tokens.tokens, case_sensitive, info)?;
-                let atom = OrAtom::or(atoms);
-
-                composition_parts.push(Part {
-                    atom,
-                    quantifier,
-                    greedy: true,
-                    visible: true,
-                    unify: tokens.tokens[0].unify.as_ref().map(|x| x == "yes"),
-                });
-                composition_parts.extend(gap);
+            structure::PatternPart::Or(group) => {
+                composition_parts.extend(parse_group(&group.tokens, OrAtom::or, case_sensitive, info)?)
             }
             structure::PatternPart::Feature(_) => {}
             structure::PatternPart::Example(_) => {}
@@ -934,6 +825,8 @@ impl Rule {
             .as_ref()
             .map(|filter| parse_post_filter(filter, info))
             .transpose()?;
+
+        let uses_raw_tags = data.pattern.as_ref().map_or(false, |pattern| pattern.raw_pos.as_deref() == Some("yes"));
 
         let (engine, start, end) = match (&data.pattern, data.regex) {
             (Some(_), Some(_)) => Err(Error::Unexpected(
@@ -1124,6 +1017,7 @@ impl Rule {
             start: engine.to_graph_id(start)?,
             end: engine.to_graph_id(end)?,
             engine,
+            uses_raw_tags,
             unification,
             examples,
             suggesters,
@@ -1617,7 +1511,11 @@ impl DisambiguationRule {
             }
         }
         let postag = data.disambig.postag.as_deref();
-        let tag_id = |postag: &str, info: &BuildInfo| info.tagger.id_tag(postag).to_owned_id();
+        // an empty tag is one, other than none: the word counts as known. No pattern asks for the space it gets here
+        let tag_id = |postag: &str, info: &BuildInfo| {
+            let postag = if postag.is_empty() { " " } else { postag };
+            info.tagger.id_tag(postag).to_owned_id()
+        };
 
         let disambiguations = match data.disambig.action.as_deref() {
             Some("remove") => Ok(match postag {
