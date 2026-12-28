@@ -352,7 +352,7 @@
   function proofSettings() {
     const settings = proof.settings
     return proofConfig.of({
-      enabled: proofActive(),
+      enabled: proofActive() && proof.knowsLanguage,
       state: proof.state,
       language: settings.language,
       level: settings.level,

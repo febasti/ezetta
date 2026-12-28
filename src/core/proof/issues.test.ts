@@ -7,8 +7,10 @@ import {
   categoryOf,
   checkerLanguage,
   ignoreKey,
+  isCheckedLanguage,
   issuesOf,
   keepIssue,
+  languageChoices,
   parseDictionary,
   withWord,
 } from './issues'
@@ -147,6 +149,26 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('en-nz')).toBe('en-GB')
     expect(checkerLanguage('de', 'de-LU')).toBe('de-DE')
     expect(checkerLanguage('en', 'en')).toBe('en-GB')
+  })
+})
+
+describe('languageChoices', () => {
+  it('offers every language, those of the project first', () => {
+    expect(languageChoices('en-US').slice(0, 5)).toEqual([
+      'en-GB',
+      'en-US',
+      'en-AU',
+      'en-CA',
+      'de-DE',
+    ])
+    expect(languageChoices('de')[0]).toBe('de-DE')
+    expect(languageChoices('fr')).toHaveLength(languageChoices('de').length)
+    expect(languageChoices('de').every(isCheckedLanguage)).toBe(true)
+  })
+
+  it('knows a language that is not checked', () => {
+    expect(isCheckedLanguage(checkerLanguage('fr'))).toBe(false)
+    expect(isCheckedLanguage(checkerLanguage('fr', 'en-GB'))).toBe(true)
   })
 })
 

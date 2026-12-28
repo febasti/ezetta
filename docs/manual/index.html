@@ -797,7 +797,8 @@
                 hyphenation, the words a citation style uses (“p.” or “S.”) and the language the
                 checker reads. It belongs to the project, not to the app, and is the line
                 <code>language</code> in <a href="#project-toml"><code>project.toml</code></a
-                >; the Proofing tab chooses its variant (British or American English, for example).
+                >; the Proofing tab chooses its variant (British or American English, for example),
+                or another language for the check alone.
               </li>
               <li>
                 The <strong>literature file</strong>, if you already have one from Zotero or another
@@ -2572,11 +2573,11 @@
               <li>
                 The line at the top counts the issues, with arrows that lead through them, a button
                 to check the sheet again, and a button for
-                <span class="ui">What is checked</span>: the variant of the language (British or
-                American English, German from Germany, Austria or Switzerland), the kinds (spelling,
-                grammar, style and typography), and <span class="ui">Meticulous mode</span>, which
-                gives more hints on style, wording and punctuation. The button is lit while a kind
-                is left out.
+                <span class="ui">What is checked</span>: the language (English from Britain, the
+                United States, Australia or Canada, German from Germany, Austria or Switzerland; the
+                project's own first), the kinds (spelling, grammar, style and typography), and
+                <span class="ui">Meticulous mode</span>, which gives more hints on style, wording
+                and punctuation. The button is lit while a kind is left out.
               </li>
               <li>
                 An entry opens with its explanation and the suggestions as buttons; a click on one
@@ -3719,6 +3720,7 @@ name = "Jane Doe"
 affiliation = "University of Exampleton"
 
 [proofing]
+language = "en-US"              # of the check, if it is not the project's
 level = "default"               # or "picky"
 dictionary = "dictionary.txt"
 

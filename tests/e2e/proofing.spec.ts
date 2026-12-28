@@ -314,6 +314,53 @@ test('the captions of a table, a figure and a listing are checked, and corrected
   }
 })
 
+test('a text in English is checked in a German project', async () => {
+  await writeFile(join(sandbox.projectDir, SHEET), 'The tesst was good. She go home, see @fig-x.\n')
+  const { app, page } = await open()
+  try {
+    await openProof(page)
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
+    await expect.poll(() => spelling(page).count()).toBeGreaterThan(2)
+    await panel(page).getByRole('button', { name: 'Was geprüft wird' }).click()
+    await panel(page).getByRole('combobox', { name: 'Sprache' }).selectOption('en-GB')
+    await expect(spelling(page)).toHaveText(['tesst'])
+    await expect(grammar(page)).not.toHaveCount(0)
+    await expect.poll(() => read('project.toml')).toContain('language = "en-GB"')
+    // The language of the document stays what it is.
+    expect(await read('project.toml')).toContain('language = "de"')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a language that cannot be checked is said to be one, and another can be chosen', async () => {
+  const toml = await read('project.toml')
+  await writeFile(
+    join(sandbox.projectDir, 'project.toml'),
+    toml.replace('language = "de"', 'language = "fr"'),
+  )
+  const { app, page } = await open()
+  try {
+    await openProof(page)
+    await expect(
+      panel(page)
+        .getByRole('paragraph')
+        .filter({ hasText: 'Für Französisch gibt es keine Prüfung.' })
+        .last(),
+    ).toBeVisible()
+    await expect(panel(page).getByText('Keine Hinweise.')).toHaveCount(0)
+    await expect(statusBar(page).getByText('Prüfung nicht verfügbar')).toBeVisible()
+    await panel(page).getByRole('button', { name: 'Andere Sprache wählen' }).click()
+    const language = panel(page).getByRole('combobox', { name: 'Sprache' })
+    await expect(language).toHaveValue('fr')
+    await language.selectOption('de-DE')
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
+    await expect(language.locator('option')).toHaveCount(7)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the language, the kinds and the meticulous mode are chosen in the Prüfung tab, not in the project menu', async () => {
   const { app, page } = await open()
   try {
@@ -330,7 +377,9 @@ test('the language, the kinds and the meticulous mode are chosen in the Prüfung
     const settings = panel(page).getByRole('button', { name: 'Was geprüft wird' })
     await settings.click()
     await expect(language).toBeVisible()
-    await expect(language.locator('option')).toHaveCount(3) // de-DE, de-AT, de-CH
+    // Every language the checker knows, those of the project's own first.
+    await expect(language.locator('option')).toHaveCount(7)
+    await expect(language.locator('option').first()).toHaveText('Deutsch (Deutschland)')
     await expect(language).toHaveValue('de-DE')
     await language.selectOption('de-CH')
     await expect(language).toHaveValue('de-CH')

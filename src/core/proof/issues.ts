@@ -243,6 +243,17 @@ export function checkerLanguage(projectLanguage: string, override?: string): str
     .split('-')
   const code = region ? `${language}-${region.toUpperCase()}` : language!
   if (language !== 'de' && language !== 'en') return code
-  if ((LANGUAGE_VARIANTS as readonly string[]).includes(code)) return code
+  if (isCheckedLanguage(code)) return code
   return language === 'de' ? 'de-DE' : 'en-GB'
+}
+
+/** Whether the checker knows a language (as `checkerLanguage` names it). */
+export const isCheckedLanguage = (code: string): boolean =>
+  (LANGUAGE_VARIANTS as readonly string[]).includes(code)
+
+/** The languages a text can be checked in: those of the project's own language first. */
+export function languageChoices(projectLanguage: string): string[] {
+  const family = projectLanguage.toLowerCase().split('-')[0]
+  const own = LANGUAGE_VARIANTS.filter((code) => code.split('-')[0] === family)
+  return [...own, ...LANGUAGE_VARIANTS.filter((code) => !own.includes(code))]
 }

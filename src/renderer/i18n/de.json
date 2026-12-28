@@ -996,6 +996,8 @@
   "proof.state.missing": "Das Prüfprogramm fehlt. Der Text wird nicht geprüft.",
   "proof.state.failed": "Die Prüfung wurde beendet und startet beim nächsten Tippen neu.",
   "proof.language": "Sprache",
+  "proof.noLanguage": "Für {language} gibt es keine Prüfung.",
+  "proof.chooseLanguage": "Andere Sprache wählen",
   "proof.checkFor": "Prüfen auf",
   "proof.picky": "Akribischer Modus",
   "proof.pickyHint": "Mehr Hinweise zu Stil, Wortwahl und Zeichensetzung.",

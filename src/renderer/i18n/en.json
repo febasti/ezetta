@@ -996,6 +996,8 @@
   "proof.state.missing": "The proofing program is missing. The text is not checked.",
   "proof.state.failed": "Proofing stopped and starts again when you type.",
   "proof.language": "Language",
+  "proof.noLanguage": "{language} cannot be checked.",
+  "proof.chooseLanguage": "Choose another language",
   "proof.checkFor": "Check for",
   "proof.picky": "Meticulous mode",
   "proof.pickyHint": "More hints on style, wording and punctuation.",
