@@ -81,6 +81,7 @@ The stack, the architecture and the design system are settled; a change to one o
 | `npm run check:design`                                | The styles keep to the design tokens                                                                                         |
 | `npm run notices`, `npm run check:notices`            | Write `THIRD-PARTY-NOTICES.txt` (the licenses of the libraries and fonts built into the app), or check that it is up to date |
 | `npm run notices:proof`                               | Write the licenses of the checker's Rust libraries, after a change of its `Cargo.lock` and before `npm run notices`          |
+| `npm run notices:pandoc`                              | Write the licenses of the libraries inside Pandoc, after a change of its version and before `npm run notices`                |
 | `npm run gallery`                                     | The component gallery in the browser (`gallery:app` in the app's own Electron)                                               |
 | `npm run test:gallery`                                | Screenshot tests of the gallery in every theme (`-- -u` writes new pictures)                                                 |
 | `npm run bench:core`, `npm run bench:app`             | Timings and memory on a large generated project (`bench:app` needs `npm run build` first)                                    |
@@ -91,7 +92,7 @@ The stack, the architecture and the design system are settled; a change to one o
 
 Pushing a tag such as `v0.9.0` (the version in `package.json`, on `main`) runs `.github/workflows/release.yml`. It builds the macOS dmg for Apple Silicon and for Intel, the Linux AppImage and the Windows installer, each on a machine of its own, and attaches them with a `SHA256SUMS.txt` to a draft release. Nothing is published until the maintainer reads the draft and publishes it. Versions below 1.0 are marked as pre-releases.
 
-The release uses the same inputs everywhere: Typst 0.15.1 (the workflow checks each download against its published SHA-256), Rust 1.93.0, and the versions of the checker's data and the thesaurus that `npm run fetch:dev-data` pins and checks. To move one of them, change its pin and run the tests. The checker's data are made on a developer's computer (`native/proof/build/build_data.sh` says how) and attached to a release of their own, `proof-data-<version>`, which has to be there before anything that names it is pushed.
+The release uses the same inputs everywhere: Typst 0.15.1 (the workflow checks each download against its published SHA-256), Rust 1.93.0, and the versions of Pandoc, the checker's data and the thesaurus that `npm run fetch:dev-data` pins and checks. To move one of them, change its pin and run the tests (for Pandoc, `npm run notices:pandoc` too). The checker's data are made on a developer's computer (`native/proof/build/build_data.sh` says how) and attached to a release of their own, `proof-data-<version>`, which has to be there before anything that names it is pushed.
 
 ## License
 
