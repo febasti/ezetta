@@ -130,15 +130,9 @@ LANGUAGES["ru"]["not_suggested"] = ["блоггер", "дрочим", "анал�
 LANGUAGES["es"]["words"].append("es/multiwords.txt")
 LANGUAGES["en"]["words"].append("en/multiwords.txt")
 
-# lists of LanguageTool's `CompoundAcceptor`, and their names in `Spelling`
-DUTCH_COMPOUND_LISTS = {
-    "no_s": "starts",
-    "needs_s": "starts",
-    "part1_exceptions": "starts",
-    "always_needs_hyphen": "hyphen_starts",
-    "directions": "directions",
-    "acronym_exceptions": "abbreviations",
-}
+# lists of LanguageTool's `CompoundAcceptor`
+DUTCH_COMPOUND_LISTS = ["no_s", "needs_s", "always_needs_s", "directions", "always_needs_hyphen", "part1_exceptions"]
+DUTCH_COMPOUND_LISTS += ["part2_exceptions", "acronym_exceptions"]
 # shorter parts and rare starts mostly fit by accident
 DUTCH_MIN_START_LENGTH = 3
 DUTCH_MIN_END_LENGTH = 4
@@ -281,8 +275,9 @@ def hunspell_words(resources, name, readings):
     return ((word.encode("utf-8"), 1) for word in sorted(words)), make_options({**HUNSPELL_OPTIONS, **options}), hunspell
 
 
-def dutch_compounds(resources, build_dir, words):
-    """The lists of first parts of compounds, and the words which can be the last part."""
+def write_compound_starts(build_dir, words):
+    """The parts which start many Dutch compounds. The readings of these compounds follow from their last part, so the
+    tagger does not store them."""
     nouns, known = set(), set(words)
     with (build_dir / "tags" / "output.dump").open(encoding="utf-8") as file:
         for line in file:
@@ -296,26 +291,9 @@ def dutch_compounds(resources, build_dir, words):
             start = word[:i]
             if word[i:] in nouns and (start in known or start[-1] in "s-" and start[:-1] in known):
                 counts[start] += 1
-    lists = defaultdict(set)
-    lists["starts"] = {start for start, count in counts.items() if count >= DUTCH_MIN_START_COUNT}
-    for name, list_name in DUTCH_COMPOUND_LISTS.items():
-        lists[list_name].update(resources.lines(f"nl/compound_acceptor/{name}.txt"))
-    no_ends = set(resources.lines("nl/compound_acceptor/part2_exceptions.txt"))
-    ends = {word for word in nouns if len(word) >= DUTCH_MIN_END_LENGTH and word == word.lower()} - no_ends
-    return lists, ends
-
-
-def add_dutch_compounds(resources, build_dir, data):
-    """Marks the words which can be the last part of a compound."""
-    path = build_dir / "filters" / "spelling.txt"
-    lines = path.read_text(encoding="utf-8").splitlines()
-    lists, ends = dutch_compounds(resources, build_dir, (line.split("\t")[0] for line in lines))
-    with path.open("w", encoding="utf-8") as file:
-        for line in lines:
-            file.write(f"{line}{'01' if line.split(chr(9))[0] in ends else '00'}\n")
-    data["compound_parts"] = [(name, part) for name, parts in lists.items() for part in sorted(parts)]
-    starts = "".join(f"{start}\n" for start in sorted(lists["starts"]))
-    (build_dir / "filters" / "compound_starts.txt").write_text(starts, encoding="utf-8")
+    starts = sorted(start for start, count in counts.items() if count >= DUTCH_MIN_START_COUNT)
+    path = build_dir / "filters" / "compound_starts.txt"
+    path.write_text("".join(f"{start}\n" for start in starts), encoding="utf-8")
 
 
 def make_spelling(lt_dir, resources, build_dir, code):
@@ -393,7 +371,11 @@ def make_spelling(lt_dir, resources, build_dir, code):
         data["abbreviations"] = sorted(set(resources.lines("pt/abbreviations.txt")))
         data["dialects"] = [sorted(dialect.items()) for dialect in dialects]
     if code == "nl":
-        add_dutch_compounds(resources, build_dir, data)
+        with (filters / "spelling.txt").open(encoding="utf-8") as file:
+            write_compound_starts(build_dir, (line.split("\t")[0] for line in file))
+        data["compound_parts"] = [
+            (name, part) for name in DUTCH_COMPOUND_LISTS for part in resources.lines(f"nl/compound_acceptor/{name}.txt")
+        ]
     if code == "en":
         pairs = [line.split(";") for line in resources.lines("en/en-US-GB.txt")]
         # the other variants are all compared with American English

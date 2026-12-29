@@ -621,7 +621,6 @@ impl Rules {
         });
         let is_in_sentence = |suggestion: &&Suggestion| sentence.span().byte().contains(&suggestion.span().byte().start);
         let of_text = ctx.text_suggestions.iter().filter(is_in_sentence).cloned();
-        let last_builtin = self.rules.len() + 999_999;
         let mut repeated = Vec::new();
         for (rule, suggestion) in raw.iter() {
             if let Some(repetition) = self.rules.get(*rule).and_then(|rule| rule.repetition) {
@@ -643,12 +642,15 @@ impl Rules {
             repetitions.add(rule_id(suggestion.source()), *repetition, sentence, suggestion)
         });
         repetitions.end_sentence(sentence);
-        let mut output: Vec<(usize, Suggestion)> = raw
-            .iter()
-            .filter(|(rule, _)| self.rules.get(*rule).map_or(true, |rule| rule.repetition.is_none()))
-            .map(|(rule, suggestion)| (*rule, suggestion.clone().rshift(start)))
+        // those of the whole text are before the others at the same place
+        let mut output: Vec<(usize, Suggestion)> = of_text
+            .map(|suggestion| (self.rules.len(), suggestion))
+            .chain(
+                raw.iter()
+                    .filter(|(rule, _)| self.rules.get(*rule).map_or(true, |rule| rule.repetition.is_none()))
+                    .map(|(rule, suggestion)| (*rule, suggestion.clone().rshift(start))),
+            )
             .chain(repeated.into_iter().map(|(rule, _, suggestion)| (rule, suggestion)))
-            .chain(of_text.map(|suggestion| (last_builtin, suggestion)))
             .filter(|(_, suggestion)| !self.is_disabled(suggestion, options))
             .collect();
 

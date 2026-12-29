@@ -15,7 +15,7 @@ VARIANTS = {
     "pt": {"pt-PT": "pt-PT", "pt-BR": "pt-BR"},
     "de": {"de-DE": "de-DE-AT", "de-AT": "de-DE-AT", "de-CH": "de-CH"},
     "en": {"en-US": "en-US", "en-GB": "en-GB", "en-CA": "en-CA", "en-AU": "en-AU"},
-    "nl": {"nl-NL": "nl-NL"},
+    "nl": {"nl-NL": "nl-NL", "nl-BE": "nl-BE"},
 }
 
 # Rules which are left out. This one asks for "organize" instead of "organise", which most people in Britain write.

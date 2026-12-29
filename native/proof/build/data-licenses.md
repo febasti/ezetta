@@ -1,8 +1,8 @@
 # Where the data of the checker come from
 
 The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`), English (`en`), French (`fr`), Spanish
-(`es`) and Italian (`it`) are made from the sources below by `native/proof/build/build_data.sh` in the source code of Ezetta
-(https://github.com/febasti/ezetta). They hold the same rules and words in another form; what is changed or left out is said in that folder.
+(`es`), Italian (`it`), Dutch (`nl`) and Polish (`pl`) are made from the sources below by `native/proof/build/build_data.sh`
+in the source code of Ezetta (https://github.com/febasti/ezetta). They hold the same rules and words in another form; what is changed or left out is said in that folder.
 
 - **LanguageTool 6.6**: the rules, their messages and the lists of words. Copyright (C) 2005-2025 the LanguageTool
   community and Daniel Naber. GNU Lesser General Public License 2.1 or later (`LGPL-2.1.txt`).
@@ -30,6 +30,16 @@ The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`
 - **Estensione linguistica italiana 3.3.1**: the Italian spelling dictionary. Copyright (C) 2010, 2011 Andrea Pescetti,
   portions copyright (C) 2001-2008 other authors. GNU General Public License, version 3 (`GPL-3.0.txt`).
   `README_it_IT.txt`. http://extensions.services.openoffice.org/project/dict-it
+- **dutch-pos-dict**: the forms and tags of Dutch words, and the Dutch spelling dictionary. The forms are offered under
+  Creative Commons Attribution 3.0 Unported or BSD, at one's choice (used here under the former,
+  https://creativecommons.org/licenses/by/3.0/; `README_nl_dutch-pos-dict.txt`); the spelling dictionary, Copyright (C)
+  2018 TaalTik, Ruud Baars, under the GNU Lesser General Public License 2.1 or later (`LGPL-2.1.txt`,
+  `README_nl_spelling_dutch-pos-dict.txt`). https://github.com/languagetool-org/dutch-dict-tools
+- **Morfologik 2.0 PoliMorf**: the forms and tags of Polish words. Copyright (C) 2013 Marcin Miłkowski. BSD 2-Clause;
+  `README_morfologik.txt` holds the license. https://github.com/morfologik/morfologik-stemming
+- **The Polish spelling dictionary**: by Marek Futrega, with corrections by Marcin Miłkowski. GPL, LGPL, MPL and Creative
+  Commons ShareAlike; used here under the LGPL (`LGPL-2.1.txt`). How common its words are comes from Mozilla's Gaia, Apache
+  License 2.0 (`Apache-2.0.txt`). `README_pl_PL.txt`.
 - **jWordSplitter 4.5**: the words German compounds are made of. By Daniel Naber and others. Apache License 2.0
   (`Apache-2.0.txt`). https://github.com/danielnaber/jwordsplitter
 - **wordfreq 3.1.1**: which words are common. By Robyn Speer. Apache License 2.0, its data Creative Commons

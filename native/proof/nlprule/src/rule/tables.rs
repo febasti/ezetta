@@ -11,6 +11,7 @@ use crate::guard;
 use crate::rule::filter_data::SpellerDict;
 use crate::rule::german::Immunization;
 use crate::rule::grammar::SPECIAL_TAGS;
+use crate::rule::message::{END, START};
 use crate::rule::spelling::Spelling;
 use crate::rule::synthesizer::Synthesizer;
 use crate::rule::Exceptions;
@@ -41,6 +42,8 @@ enum Kind {
     Repeated,
     /// Words with a dash in place of a hyphen: `AbstractDashRule`
     Dashes,
+    /// Compounds with spaces between their parts: `SpaceInCompoundRule` of Dutch
+    Spaces,
 }
 
 /// Two similar words with the words around them.
@@ -173,7 +176,12 @@ impl TableRule {
     }
 
     fn message(&self, matched: &str, suggestions: &[String]) -> String {
-        let message = self.messages[0].replace("$match", matched).replace("$suggestions", &suggestions.join(", "));
+        let mut suggestions_text = suggestions.join(", ");
+        if self.id == "NL_SIMPLE_REPLACE" {
+            let marked = suggestions.iter().map(|text| format!("{}{}{}", START, text, END));
+            suggestions_text = marked.collect::<Vec<_>>().join(", ");
+        }
+        let message = self.messages[0].replace("$match", matched).replace("$suggestions", &suggestions_text);
         message.replace("$suggestion", suggestions.first().map_or("", String::as_str))
     }
 
@@ -196,6 +204,7 @@ impl TableRule {
             Kind::Dashes => self.dashes(sentence),
             Kind::Case => self.case(tokens),
             Kind::Texts => self.texts(sentence),
+            Kind::Spaces => self.spaces(sentence, resources),
         }
     }
 
@@ -235,6 +244,8 @@ impl TableRule {
                 let span = span_of(tokens[start], tokens[end]);
                 let offset = sentence.span().start().byte;
                 let text = &sentence.text()[span.byte().start - offset..span.byte().end - offset];
+                // a space which does not break is the same
+                let text = &text.replace(|char: char| char == '\u{a0}' || char == '\u{202f}', " ");
                 self.phrase(text, &value, (start, end), start == sentence_start, span, &mut correct_end, &mut matches, resources);
             }
         }
@@ -641,6 +652,38 @@ impl TableRule {
         suggestions
     }
 
+    /// Compounds written with a space, wherever they stand in the text with no ASCII letter next to them.
+    fn spaces(&self, sentence: &Sentence, resources: Resources) -> Vec<Suggestion> {
+        let text = sentence.text();
+        let origin = sentence.span().start();
+        let mut suggestions = Vec::new();
+        let mut previous = None;
+        for (char_start, (start, char)) in text.char_indices().enumerate() {
+            if previous.replace(char).map_or(false, |previous| previous.is_ascii_alphabetic()) {
+                continue;
+            }
+            let mut node = self.entries.root();
+            for (count, (position, char)) in text[start..].char_indices().enumerate() {
+                let end = start + position + char.len_utf8();
+                node = node.and_then(|node| node.follow(&text.as_bytes()[start + position..end]));
+                let value = match node {
+                    Some(node) => value_at(node),
+                    None => break,
+                };
+                let is_end = text[end..].chars().next().map_or(true, |next| !next.is_ascii_alphabetic());
+                if let Some((compound, message)) = value.as_deref().filter(|_| is_end).and_then(|it| it.split_once('\t')) {
+                    let span = Span::new(
+                        origin.byte + start..origin.byte + end,
+                        origin.char + char_start..origin.char + char_start + count + 1,
+                    );
+                    let id = self.id_for(&text[start..end], resources.language);
+                    suggestions.push(Suggestion::new(id, message.to_string(), span, vec![compound.to_string()]));
+                }
+            }
+        }
+        suggestions
+    }
+
     /// Whether an exception starts at the start of a match or ends at its end.
     fn is_exception(&self, text: &str, start: usize, end: usize) -> bool {
         if self.correct_part.as_ref().map_or(false, |part| text[start..end].to_lowercase().contains(part.as_str())) {
@@ -873,6 +916,7 @@ mod build {
                             "texts" => Kind::Texts,
                             "repeated" => Kind::Repeated,
                             "dashes" => Kind::Dashes,
+                            "spaces" => Kind::Spaces,
                             other => panic!("unknown kind of rule: {}", other),
                         };
                         rules.push(TableRule {

@@ -485,8 +485,8 @@ impl Tagger {
     }
 
     fn get_strict_tags(&self, word: &str, add_lower: AddLower) -> StrictTagIter {
-        let tag_iter = self.get_raw(&word);
-        let lower_tag_iter = if (matches!(add_lower, AddLower::Always)
+        let mut tag_iter = self.get_raw(&word);
+        let mut lower_tag_iter = if (matches!(add_lower, AddLower::Always)
             || (matches!(add_lower, AddLower::IfEmpty) && tag_iter.len() == 0))
         {
             let lower = word.to_lowercase();
@@ -502,10 +502,24 @@ impl Tagger {
             None
         };
 
+        // the readings of Dutch compounds are taken from their last part: "Rusland" is no "rus-land", and "Wereldoorlog"
+        // at the start of a sentence is only the lowercase word
+        if self.lang_options.ignore_emphasis && lower_tag_iter.as_ref().map_or(false, |iter| iter.len() != 0) {
+            if !self.readings.is_stored(word) {
+                tag_iter = self.no_readings();
+            } else if !self.readings.is_stored(&word.to_lowercase()) {
+                lower_tag_iter = None;
+            }
+        }
+
         StrictTagIter {
             tag_iter,
             lower_tag_iter,
         }
+    }
+
+    fn no_readings(&self) -> RawTagIter {
+        RawTagIter { tagger: self, readings: Vec::new().into_iter() }
     }
 
     #[allow(dead_code)] // used by compile module
@@ -627,6 +641,11 @@ impl Tagger {
         add_lower: AddLower,
         use_compound_split_heuristic: bool,
     ) -> TagIter<'a> {
+        if self.lang_options.ignore_emphasis {
+            if let Some(plain) = super::dutch::with_plain_apostrophe(word) {
+                return self.find_tags(&plain, add_lower, use_compound_split_heuristic);
+            }
+        }
         let mut tags = TagIter {
             tagger: &self,
             tag_iter: self.get_strict_tags(word, add_lower),
@@ -648,7 +667,8 @@ impl Tagger {
             tags.tag_iter = self.get_strict_tags(&full_word, if matches!(add_lower, AddLower::Always) { AddLower::Always } else { AddLower::IfEmpty });
         }
         if self.lang_options.ignore_emphasis && tags.tag_iter.len() == 0 {
-            if let Some(plain) = super::dutch::without_emphasis(word) {
+            let is_word = |part: &str| self.get_strict_tags(part, AddLower::Never).len() != 0;
+            if let Some(plain) = super::dutch::without_emphasis(word, is_word) {
                 tags.tag_iter = self.get_strict_tags(&plain, AddLower::IfEmpty);
             }
         }
