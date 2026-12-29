@@ -7,13 +7,14 @@
  */
 import { execFile } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { extname, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Frame } from './nativeWindow'
 import { NativeWindow } from './nativeWindow'
+import { askSavePath } from './savePath'
 import { PageServer } from './server'
 import controls from './controls.css?raw'
 import widgets from './widgets.css?raw'
@@ -53,6 +54,8 @@ if (resources) Object.defineProperty(process, 'resourcesPath', { value: resource
 /** The checkout in development; the folder that holds `out/` in a package. */
 const appPath = join(__dirname, '../..')
 
+const FOLDERS = { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' } as const
+
 class App extends EventEmitter {
   readonly name = 'Ezetta'
   readonly isPackaged = resources !== undefined
@@ -77,7 +80,12 @@ class App extends EventEmitter {
   getLocale(): string {
     return process.env['LANG'] ?? 'en'
   }
-  getPath(_name: 'userData'): string {
+  /** Haiku has no folders of its own for these but the desktop; the names are the usual ones. */
+  getPath(name: string): string {
+    if (name === 'home') return homedir()
+    if (name in FOLDERS) return join(homedir(), FOLDERS[name as keyof typeof FOLDERS])
+    // As in Electron: a folder nobody knows is a mistake, not the folder of the settings.
+    if (name !== 'userData') throw new Error(`Failed to get '${name}' path`)
     const settings =
       process.platform === ('haiku' as NodeJS.Platform) ? 'config/settings' : '.config'
     const path = process.env['EZETTA_USER_DATA'] ?? join(homedir(), settings, 'Ezetta-haiku')
@@ -194,6 +202,7 @@ export class WebContents extends EventEmitter {
   reload(): void {
     native.tell('load', server.address)
   }
+  /** The page opens no windows and goes nowhere else: `stay.ts` sees to that in the page. */
   setWindowOpenHandler(): void {}
 }
 
@@ -434,13 +443,13 @@ export const dialog = {
   },
   async showSaveDialog(...args: unknown[]): Promise<{ canceled: boolean; filePath?: string }> {
     const options = optionsOf<DialogOptions>(args)
-    const [path] = await native.ask('save', options.title ?? '', options.defaultPath ?? '')
-    if (!path) return { canceled: true }
-    // As the other systems' dialogs do: a name without the ending gets it.
-    const [ending] = options.filters?.[0]?.extensions ?? []
-    const complete =
-      !ending || path.toLowerCase().endsWith(`.${ending}`) ? path : `${path}.${ending}`
-    return { canceled: false, filePath: complete }
+    const filePath = await askSavePath(
+      async (start) => (await native.ask('save', options.title ?? '', start))[0],
+      existsSync,
+      options.defaultPath ?? '',
+      options.filters?.[0]?.extensions[0],
+    )
+    return filePath ? { canceled: false, filePath } : { canceled: true }
   },
   async showMessageBox(...args: unknown[]): Promise<{ response: number }> {
     const options = optionsOf<{

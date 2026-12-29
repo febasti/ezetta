@@ -1,5 +1,6 @@
 import { buildApi } from '@shared/ipc'
 import type { Result } from '@shared/ipc'
+import { stayOnPage } from './stay'
 
 // What `src/preload` is for Electron: the API of the IPC contract, here over the local server the
 // page came from. The calls are requests; the events come over one connection that stays open.
@@ -40,6 +41,8 @@ Object.defineProperty(window, 'api', {
     return () => void known.delete(listener)
   }),
 })
+
+stayOnPage((url) => void window.api.app.openExternal({ url }))
 
 // Haiku's WebKit has a menu of its own for a right click ("Reload"): the app's window has none where
 // the app shows nothing. In a field it stays, for cut, copy and paste.

@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as haiku from './electron'
@@ -44,6 +45,55 @@ describe('the part of Electron that Haiku has', () => {
       for (const [, name] of source.matchAll(/(?:\bwindow|mainWindow!?)\.(\w+)/g))
         expect(name! in window, `window.${name}`).toBe(true)
     window.destroy()
+  })
+
+  it('has every folder the main process asks for, each its own', () => {
+    const asked = sources.flatMap((source) =>
+      [...source.matchAll(/\bapp\.getPath\('(\w+)'\)/g)].map((match) => match[1]!),
+    )
+    const names = [...new Set(asked)]
+    expect(names).toEqual(expect.arrayContaining(['userData', 'home', 'documents']))
+    const kept = process.env['EZETTA_USER_DATA']
+    process.env['EZETTA_USER_DATA'] = join(tmpdir(), 'ezetta-haiku-test')
+    try {
+      const paths = names.map((name) => haiku.app.getPath(name))
+      expect(new Set(paths).size).toBe(names.length)
+      expect(() => haiku.app.getPath('nowhere')).toThrow()
+    } finally {
+      if (kept === undefined) delete process.env['EZETTA_USER_DATA']
+      else process.env['EZETTA_USER_DATA'] = kept
+    }
+  })
+
+  it('says every event the main process waits for, or is known not to', () => {
+    const own = readFileSync('src/haiku/electron.ts', 'utf8')
+    const said = new Set([...own.matchAll(/\bemit\('([\w-]+)'/g)].map((match) => match[1]!))
+    const waited = sources
+      .filter((source) => source.includes("from 'electron'"))
+      .flatMap((source) => [
+        ...source.matchAll(/\b(?:app|page|contents|window)\.on(?:ce)?\('([\w-]+)'/g),
+      ])
+      .map((match) => match[1]!)
+    const silent = [...new Set(waited)].filter((name) => !said.has(name)).sort()
+    // What Haiku does not say. A new name here needs a look at what does not happen without it.
+    expect(silent).toEqual([
+      // macOS, or one start of the app only (`B_SINGLE_LAUNCH`).
+      'activate',
+      // The page's messages and the end of a process of Chromium: nothing of it reaches the log.
+      'child-process-gone',
+      'console-message',
+      // The window has no full screen; a move and a change of size are one event (`resize`).
+      'enter-full-screen',
+      'leave-full-screen',
+      'maximize',
+      'move',
+      'render-process-gone',
+      'second-instance',
+      'unmaximize',
+      // The page keeps itself where it is (`stay.ts`).
+      'will-attach-webview',
+      'will-navigate',
+    ])
   })
 
   it('makes bytes of what the page marked as bytes', () => {
