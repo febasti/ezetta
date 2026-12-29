@@ -100,7 +100,7 @@ pub enum PosTagSelector {
     /// applied to matched tags (Java `replaceAll` semantics).
     Regex {
         regex: Regex,
-        /// The raw postag string; used as the synthesis target when no reading
+        /// The raw postag string; what the synthesis target is made of when no reading
         /// matches (mirroring `MatchState.getTargetPosTag`'s empty fallback).
         raw: String,
         replace: Option<String>,
@@ -109,7 +109,17 @@ pub enum PosTagSelector {
     },
 }
 
+/// Marks a word of which no form was found. LT suggests it between parentheses, "un (tribu)"; it is used like that
+/// until the match is complete and left out then, since it corrects nothing.
+pub(crate) const NO_FORM: char = '\u{E010}';
+
 impl PosTagSelector {
+    /// The target if no tag of the word matches: LT makes the replacement in the pattern itself, so that
+    /// "V .* ppa .*" becomes "V .*ind impa 3 s"
+    pub(crate) fn unmatched_target(regex: &Regex, raw: &str, replace: Option<&String>) -> String {
+        replace.map_or_else(|| raw.to_string(), |replace| regex.replace_all(raw, replace))
+    }
+
     /// Mirrors `MatchState.getTargetPosTag`: computes the POS tag used as the
     /// synthesis target from the POS tags of the matched token's readings.
     fn target_pos_tag(
@@ -133,9 +143,10 @@ impl PosTagSelector {
                     .collect();
 
                 if matching.is_empty() {
-                    // mirror Java: the raw postag string is used as the target,
+                    // mirror Java: the target is made of the raw postag string,
                     // later interpreted as a regular expression for the synthesis
-                    return raw.clone();
+                    let target = Self::unmatched_target(regex, raw, replace.as_ref().filter(|_| !static_lemma));
+                    return if *sets_pos { synth.pos_tag_correction(target) } else { target };
                 }
 
                 let target = synth.get_target_pos_tag(&matching, "");
@@ -489,7 +500,7 @@ impl Match {
 
                         if word_forms.is_empty() && !token_text.is_empty() {
                             // no form could be synthesized: LT marks this by parenthesizing the token
-                            word_forms = vec![format!("({})", token_text)];
+                            word_forms = vec![format!("{}({})", NO_FORM, token_text)];
                         }
                     }
                 }
@@ -630,7 +641,7 @@ impl Synthesizer {
                 rest = &rest[closing + 1..];
             }
         }
-        self.finish(vec![message], sentence, graph, start).pop().unwrap_or_default()
+        self.finish(vec![message], sentence, graph, start).pop().unwrap_or_default().replace(NO_FORM, "")
     }
 
     /// All combinations of the forms of the parts.

@@ -352,6 +352,7 @@ impl Rules {
                         None => tag.clone(),
                     }));
                     patterns.insert(raw.clone());
+                    patterns.insert(PosTagSelector::unmatched_target(regex, raw, replace.as_ref()));
                 }
                 None => {}
             }

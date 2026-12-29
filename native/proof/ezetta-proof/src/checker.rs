@@ -506,6 +506,8 @@ mod tests {
             ("J’habite au rez de chaussée.", hit("FR_COMPOUNDS_REZ_DE_CHAUSSÉE", 12, 15, "rez-de-chaussée")),
             // an exception of this rule has a range of letters, whose other case is no other letter
             ("Que prend il ?", hit("TRAIT_UNION_INVERSION", 4, 8, "prend-il")),
+            // the form comes from the pattern of the correction if no reading of the word has its tag
+            ("Quelquefois, j’ai emmené les enfants à la crèche.", hit("CONFUSION_IMPA_PSIM", 15, 9, "emmenait")),
         ] {
             assert_eq!(hits(&mut checker, "fr", text), [expected], "{text}");
         }
@@ -529,6 +531,11 @@ mod tests {
         let said: Vec<_> = found.iter().map(|found| (found.message.as_str(), found.short_message.as_str())).collect();
         assert_eq!(said[0], ("Cette phrase ne commence pas par une majuscule.", "Majuscules"));
         assert_eq!(said[1], ("Faute de frappe possible trouvée.", "Faute de frappe"));
+        // a word without the form which is asked for is no correction: LanguageTool has "un (tribu)"
+        let found = check(&mut checker, &request("fr", &["Il est dans un tribu nomade. Il fournit les immigres."])).remove(0);
+        let corrections: Vec<_> = found.iter().map(|found| found.replacements.iter().map(|word| word.value.as_str()).collect::<Vec<_>>()).collect();
+        assert_eq!(corrections[0], [""; 0]);
+        assert_eq!(corrections[1][..2], ["immigrent", "immigre"]);
         // the variants of French have the same rules
         assert_eq!(hits(&mut checker, "fr-CA", "Les résultat montrent cela.").len(), 1);
         let mut request = request("fr", &["Il viendra..."]);

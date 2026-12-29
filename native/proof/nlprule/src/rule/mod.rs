@@ -524,7 +524,7 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
             // fix e. g. "Super , dass"
             let replacements: Vec<String> = replacements
                 .into_iter()
-                .filter(|suggestion| *suggestion != text_before)
+                .filter(|suggestion| *suggestion != text_before && !suggestion.contains(grammar::NO_FORM))
                 .map(|x| utils::fix_nospace_chars(&x))
                 .collect();
 

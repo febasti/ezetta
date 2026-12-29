@@ -309,7 +309,7 @@ impl Synthesizer {
     /// Mirrors `BaseSynthesizer.getTargetPosTag`: by default, the last of the
     /// matched POS tags is returned. The Catalan synthesizer sorts the tags
     /// with `PostagComparator` first (3rd person > 1st, indicative > other
-    /// moods).
+    /// moods), the Spanish one prefers "(él) canta" to the imperative "canta".
     pub fn get_target_pos_tag(&self, pos_tags: &[&str], target_pos_tag: &str) -> String {
         if pos_tags.is_empty() {
             return target_pos_tag.to_string();
@@ -317,6 +317,15 @@ impl Synthesizer {
         if self.kind == SynthesizerKind::Catalan {
             let mut sorted: Vec<&str> = pos_tags.to_vec();
             sorted.sort_by(|a, b| postag_comparator(a, b));
+            return sorted[sorted.len() - 1].to_string();
+        }
+        if self.kind == SynthesizerKind::Spanish {
+            let mut sorted: Vec<&str> = pos_tags.to_vec();
+            sorted.sort_by(|a, b| match (*a, *b) {
+                ("VMIP3S0", "VMM02S0") => std::cmp::Ordering::Greater,
+                ("VMM02S0", "VMIP3S0") => std::cmp::Ordering::Less,
+                _ => std::cmp::Ordering::Equal,
+            });
             return sorted[sorted.len() - 1].to_string();
         }
         // return the last one to keep the previous results
@@ -517,6 +526,9 @@ mod tests {
     fn target_tag() {
         let synth = Synthesizer::new(SynthesizerKind::Default);
         assert_eq!(synth.get_target_pos_tag(&["NN", "VBZ"], "XX"), "VBZ");
+        let tags = ["VMIP3S0", "VMM02S0"];
+        assert_eq!(synth.get_target_pos_tag(&tags, ""), "VMM02S0");
+        assert_eq!(Synthesizer::new(SynthesizerKind::Spanish).get_target_pos_tag(&tags, ""), "VMIP3S0");
     }
 
     #[test]
