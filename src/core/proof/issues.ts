@@ -145,6 +145,7 @@ export function issuesOf(
   doc: string,
 ): ProofIssue[] {
   const markup = markupRanges(unit)
+  const isApostrophe = (at: number): boolean => unit.apostrophes.includes(unit.from + at)
   const out: ProofIssue[] = []
   for (const match of matches) {
     if (unit.fragment && SENTENCE_RULES.has(match.rule.id)) continue
@@ -165,8 +166,9 @@ export function issuesOf(
       to,
       message: match.message,
       shortMessage: match.shortMessage || match.rule.category.name,
-      // A suggestion would replace the markup the issue covers, or add markup of its own.
-      replacements: markup.some(([a, b]) => a < end && start < b)
+      // A suggestion would replace the markup the issue covers (not an apostrophe, which is a part
+      // of the word), or add markup of its own.
+      replacements: markup.some(([a, b]) => a < end && start < b && !isApostrophe(a))
         ? []
         : match.replacements
             .map((r) => r.value)

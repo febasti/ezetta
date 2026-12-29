@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseTypst } from '../typst/parser'
+import { quoteMarks } from '../typst/quoteStyle'
+import { smartGlyph } from '../typst/smartQuotes'
+import type { SmartMark } from '../typst/smartQuotes'
 import { proofUnits } from './extract'
 import {
   CONTEXT_CHARS,
@@ -39,6 +42,18 @@ describe('issuesOf', () => {
     expect(doc.slice(issue!.from, issue!.to)).toBe('Tesst')
     expect(issue).toMatchObject({ text: 'Tesst', category: 'spelling', footnote: false })
     expect(issue!.context).toBe('Ein Tesst und Smith 2020 hier.')
+  })
+
+  it('offers a suggestion for a word with a typed apostrophe, not for one with a quotation mark', () => {
+    const doc = "Qual'è il 'tema' scelto? E' vero, cosi*'* no.\n"
+    const quote = (mark: SmartMark) => smartGlyph(mark, quoteMarks('en'))
+    const unit = proofUnits(parseTypst(doc), doc, { ...stand, quote })[0]!
+    const offered = (text: string) =>
+      issuesOf(unit, [match(doc.indexOf(text), text.length)], doc)[0]!.replacements
+    expect(offered("Qual'è")).toEqual(['x'])
+    expect(offered("E'")).toEqual(['x'])
+    expect(offered("tema'")).toEqual([])
+    expect(offered("cosi*'")).toEqual([])
   })
 
   it('does not say of a cell of a table that it is no sentence', () => {

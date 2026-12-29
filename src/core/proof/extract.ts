@@ -34,6 +34,8 @@ export interface ProofUnit {
    * the checker says about the start and the end of a sentence does not count.
    */
   fragment: boolean
+  /** Where a typed `'` is an apostrophe: a part of its word, where another mark is around words. */
+  apostrophes: readonly number[]
 }
 
 export interface StandIns {
@@ -252,9 +254,12 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
     }
   }
 
+  const apostrophes: number[] = []
   if (standIns.quote)
-    for (const mark of smartQuotes(tree, doc))
+    for (const mark of smartQuotes(tree, doc)) {
       atoms.push({ from: mark.at, to: mark.at + 1, as: standIns.quote(mark) })
+      if (mark.role === 'apostrophe') apostrophes.push(mark.at)
+    }
 
   // Larger claims win over what lies inside them.
   atoms.sort((a, b) => a.from - b.from || b.to - a.to)
@@ -391,6 +396,7 @@ export function proofUnits(tree: Tree, doc: string, standIns: StandIns): ProofUn
     }
     addText(at, to)
     if (!prose) return null
-    return { from, to, annotation, footnote, fragment }
+    const inUnit = apostrophes.filter((pos) => pos >= from && pos < to)
+    return { from, to, annotation, footnote, fragment, apostrophes: inUnit }
   }
 }
