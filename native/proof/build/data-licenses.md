@@ -1,7 +1,7 @@
 # Where the data of the checker come from
 
-The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`), English (`en`), French (`fr`) and Spanish
-(`es`) are made from the sources below by `native/proof/build/build_data.sh` in the source code of Ezetta
+The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`), English (`en`), French (`fr`), Spanish
+(`es`) and Italian (`it`) are made from the sources below by `native/proof/build/build_data.sh` in the source code of Ezetta
 (https://github.com/febasti/ezetta). They hold the same rules and words in another form; what is changed or left out is said in that folder.
 
 - **LanguageTool 6.6**: the rules, their messages and the lists of words. Copyright (C) 2005-2025 the LanguageTool
@@ -24,6 +24,12 @@ The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`
 - **spanish-pos-dict 1.4**: the forms and tags of Spanish words, and the Spanish spelling dictionary. By Jaume Ortolà
   (Softcatalà). GNU Lesser General Public License 2.1 (`LGPL-2.1.txt`). The project does not say which older word lists it
   goes back to. https://github.com/jaumeortola/spanish-dict-tools
+- **Morph-it!**: the forms and tags of Italian words. By Marco Baroni and Eros Zanchetta. Creative Commons
+  Attribution-ShareAlike 2.0 and GNU Lesser General Public License; used here under the latter (`LGPL-2.1.txt`); `README_morph-it.txt`.
+  http://sslmitdev-online.sslmit.unibo.it/linguistics/morph-it.php
+- **Estensione linguistica italiana 3.3.1**: the Italian spelling dictionary. Copyright (C) 2010, 2011 Andrea Pescetti,
+  portions copyright (C) 2001-2008 other authors. GNU General Public License, version 3 (`GPL-3.0.txt`).
+  `README_it_IT.txt`. http://extensions.services.openoffice.org/project/dict-it
 - **jWordSplitter 4.5**: the words German compounds are made of. By Daniel Naber and others. Apache License 2.0
   (`Apache-2.0.txt`). https://github.com/danielnaber/jwordsplitter
 - **wordfreq 3.1.1**: which words are common. By Robyn Speer. Apache License 2.0, its data Creative Commons

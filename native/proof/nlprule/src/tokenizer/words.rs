@@ -281,6 +281,15 @@ pub(crate) fn split(text: &str, language: &str, tagger: &Tagger) -> Vec<Range<us
     ranges
 }
 
+/// Whether a "’" between these two texts is an apostrophe, and not the end of a quotation in ‘single marks’.
+pub(super) fn is_apostrophe(before: &str, after: &str) -> bool {
+    let is_in_word = |after: &str| after.starts_with(char::is_alphabetic);
+    let is_quoted = before.rfind('‘').map_or(false, |opening| {
+        !before[opening..].match_indices('’').any(|(i, mark)| !is_in_word(&before[opening + i + mark.len()..]))
+    });
+    is_in_word(after) || !is_quoted
+}
+
 fn breton(text: &str) -> Vec<String> {
     // "c’h" is a letter, other apostrophes end a word: "n’eo" -> "n’", "eo"
     static LETTER: Lazy<Masks> = Lazy::new(|| Masks::new(&[(r"([Cc])['’‘ʼ]([Hh])", "$1\u{E00A}$2")]));
@@ -831,5 +840,15 @@ mod tests {
     fn numbers() {
         check("pt", "R$ 2 000,50 às 12:30.", "R$|2 000,50|às|12:30|.");
         check("es", "3.14 y 2.º", "3.14|y|2.º");
+    }
+
+    #[test]
+    fn apostrophes_and_marks() {
+        assert!(is_apostrophe("qual", "è"));
+        assert!(is_apostrophe("un po", " di pane"));
+        assert!(!is_apostrophe("si dice ‘perché", " o no"));
+        assert!(is_apostrophe("si dice ‘qual", "è’"));
+        assert!(is_apostrophe("‘l’ora’, un po", " prima"));
+        assert!(!is_apostrophe("‘l’ora", ", un po"));
     }
 }

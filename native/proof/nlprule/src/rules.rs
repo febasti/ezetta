@@ -479,20 +479,19 @@ impl Rules {
         ctx: &crate::builtins::TextRuleContext,
     ) -> Vec<Suggestion> {
         let language = self.builtin_lang.as_deref();
-        // the speller before the casing rule: at equal spans the later match
-        // wins in clean_overlapping, so the casing rule replaces the speller
-        // only when it is longer, and a pattern rule replaces both - as on
-        // the LT server
+        // the casing rule before the speller: of two matches of one word with the same priority the later one is kept,
+        // and the corrections of a misspelled word at the start of a sentence have a capital letter too
+        let mut out =
+            guard::run("UPPERCASE_SENTENCE_START", || crate::builtins::uppercase_sentence_start(sentence, language, ctx));
+        let mut add = |name, rule: &dyn Fn() -> Vec<Suggestion>| out.extend(guard::run(name, rule));
         let spelling = self.filter_data.spelling.as_ref();
-        let mut out = guard::run("the speller", || {
+        add("the speller", &|| {
             spelling.map_or(Vec::new(), |spelling| spelling.apply(sentence, self.synth.as_deref()))
         });
-        let mut add = |name, rule: &dyn Fn() -> Vec<Suggestion>| out.extend(guard::run(name, rule));
         add("the speller", &|| self.filter_data.hunspell.iter().flat_map(|hunspell| hunspell.apply(sentence)).collect());
         add("the speller", &|| {
             crate::builtins::morfologik_spelling(sentence, language, self.filter_data.speller.as_ref())
         });
-        add("UPPERCASE_SENTENCE_START", &|| crate::builtins::uppercase_sentence_start(sentence, language, ctx));
         if language == Some("km") {
             add("KM_SPACE_BEFORE_CONJUNCTION", &|| crate::builtins::khmer_space_before(sentence));
         }

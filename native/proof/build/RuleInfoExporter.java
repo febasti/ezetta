@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +106,7 @@ public class RuleInfoExporter {
         return message == null ? "" : message.toString().replaceAll("\\s+", " ").trim();
     }
 
-    /** The list in the class of the language, which is private. */
+    /** The list in the class of the language, which is private. Some languages have none. */
     @SuppressWarnings("unchecked")
     private static Map<String, Integer> ownPriorities(Language language) throws Exception {
         for (Class<?> type = language.getClass(); type != null; type = type.getSuperclass()) {
@@ -116,6 +117,6 @@ public class RuleInfoExporter {
                 }
             }
         }
-        throw new IllegalStateException("no priorities in " + language);
+        return Collections.emptyMap();
     }
 }

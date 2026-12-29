@@ -352,6 +352,7 @@ impl Tokenizer {
                 let byte_start = range.start;
                 let char_start = sentence[..byte_start].chars().count();
 
+                let end = range.end;
                 let token_text = sentence[range].trim();
                 let word_text = words::clean(token_text, &self.lang_options.language);
 
@@ -365,6 +366,13 @@ impl Tokenizer {
                 let apostrophe_chunk = if is_french { french::apostrophe_chunk(token_text) } else { None };
                 let word_text = match apostrophe_chunk {
                     Some(_) => Cow::Owned(token_text.replace('’', "'")),
+                    // the Italian rules about elision ("qual'è") only know the straight one
+                    None if self.lang_options.language == "it"
+                        && token_text == "’"
+                        && words::is_apostrophe(&sentence[..byte_start], &sentence[end..]) =>
+                    {
+                        Cow::Borrowed("'")
+                    }
                     None => word_text,
                 };
                 // the words of the Arabic dictionary have no vowel signs

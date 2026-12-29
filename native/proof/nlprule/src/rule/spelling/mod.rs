@@ -583,7 +583,7 @@ impl Spelling {
         // numbers and bullets in front of a word: "22do"
         static NUMBER_OR_BULLET: Lazy<Regex> =
             Lazy::new(|| Regex::new(r"\A(\d[.,\d]*|\P{L}+)(.*)\z".to_string()));
-        static EXCEPTION: Lazy<Regex> = Lazy::new(|| Regex::new(r"\A[\p{C}\-$%&]".to_string()));
+        static EXCEPTION: Lazy<Regex> = Lazy::new(|| Regex::new(r"\A[\p{C}\-$%&].*\z".to_string()));
         let mut clean_word = word;
         let parts = NUMBER_OR_BULLET.captures(word).filter(|_| !EXCEPTION.is_match(word));
         if let Some(number) = parts.and_then(|parts| parts.get(1).map(|part| part.as_str().len())) {

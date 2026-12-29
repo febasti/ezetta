@@ -18,11 +18,11 @@ set -euo pipefail
 VERSION=6.6
 PACKAGE_SHA256=53600506b399bb5ffe1e4c8dec794fd378212f14aaf38ccef9b6f89314d11631
 # LanguageTool's version and which data made from it
-DATA_VERSION=6.6-3
+DATA_VERSION=6.6-4
 SPELLER=languagetool-language-modules/de/src/main/java/org/languagetool/rules/de/GermanSpellerRule.java
 SPELLER_SHA256=dc892e2d6e29f041d323096a5f766589c19c7d78b8e8698f630f55e1100ac279
-LANGUAGES="de en fr es"
-VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU fr es"
+LANGUAGES="de en fr es it"
+VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU fr es it"
 
 if [ $# -ne 1 ]; then
   sed -n '2,4p' "$0" >&2
@@ -84,7 +84,7 @@ done
 # the category, the kind and the description of the rules
 java -cp "$classpath" "$build/RuleInfoExporter.java" "$work/data" $VARIANTS
 # the order of the forms of a word
-java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US fr es
+java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US fr es it
 # the forms which LanguageTool makes from its lists of words
 java -cp "$classpath" "$build/ExpansionExporter.java" "$work/data/de/tags/expanded.txt"
 
@@ -108,6 +108,8 @@ resources="$languagetool/org/languagetool/resource"
 cp "$resources/de/hunspell/COPYING_GPLv3.txt" "$licenses/GPL-3.0.txt"
 cp "$resources"/de/hunspell/*_frami_README.txt "$resources"/en/{12dicts-readme.html,agid-readme.txt,pos-readme.txt} "$licenses/"
 cp "$resources/fr/README_lexique.txt" "$resources/fr/hunspell/README_fr.txt" "$licenses/"
+cp "$resources/it/hunspell/README_it_IT.txt" "$licenses/"
+cp "$resources/it/README.txt" "$licenses/README_morph-it.txt"
 "$python" -c 'import importlib.metadata as m; t = m.metadata("wordfreq").get_payload(); print(t[t.index("## License"):].strip())' >"$licenses/wordfreq.txt"
 echo "$DATA_VERSION" >"$result/VERSION"
 rm -f "$result"/ezetta-proof-data-*.tar.gz

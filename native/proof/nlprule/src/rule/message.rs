@@ -138,6 +138,37 @@ fn translate_to_spanish(message: &str) -> Option<String> {
     Some(spanish.to_string())
 }
 
+/// The same for texts in Italian. LanguageTool's own words are wrong about the spaces before a full stop and a closing
+/// parenthesis, and about an opening one which is missing, and there are none about quotation marks.
+fn translate_to_italian(message: &str) -> Option<String> {
+    let italian = match message.trim_end_matches('.') {
+        "This sentence does not start with an uppercase letter" => "Questa frase non inizia con una maiuscola.",
+        "Possible spelling mistake found" => "Trovato un probabile errore di battitura.",
+        "Put a space after the comma" => "Inserire uno spazio dopo la virgola.",
+        "Put a space after the comma, but not before the comma" => "Inserire lo spazio dopo la virgola e non prima.",
+        "Don't put a space before the full stop" => "Non inserire uno spazio prima del punto.",
+        "Don't put a space after the opening parenthesis" => "Non inserire uno spazio dopo l'apertura di parentesi.",
+        "Don't put a space before the closing parenthesis" => {
+            "Non inserire uno spazio prima della chiusura di parentesi."
+        }
+        "Don't put a space on both sides of a quote symbol" => {
+            "Non inserire uno spazio da entrambi i lati delle virgolette."
+        }
+        "Don't put a space before the colon" => "Non inserire uno spazio prima dei due punti.",
+        "Don't put a space before the semicolon" => "Non inserire uno spazio prima del punto e virgola.",
+        "Don't put a space before the percent sign" => "Non inserire uno spazio prima del segno di percentuale.",
+        "Two consecutive commas" => "Due virgole consecutive",
+        "Two consecutive dots" => "Due punti consecutivi",
+        "Possible typo: you repeated a whitespace" => "Probabile errore: ripetizione di spazio",
+        "Possible typo: you repeated a word" => "Possibile errore di battitura: parola ripetuta",
+        _ => {
+            let symbol = message.strip_prefix("Unpaired symbol: '")?.strip_suffix("' seems to be missing")?;
+            return Some(format!("Segno senza il suo corrispondente: “{}” sembra mancare", symbol));
+        }
+    };
+    Some(italian.to_string())
+}
+
 /// The apostrophes of short words, also in the corrections and before a quotation mark
 static FRENCH_APOSTROPHES: Lazy<Vec<Replacement>> = Lazy::new(|| {
     let words = r"\b([cjnmtsldCJNMTSLD]|(?:qu|jusqu|lorsqu|puisqu|quoiqu|Qu|Jusqu|Lorsqu|Puisqu|Quoiqu|QU|JUSQU|LORSQU|PUISQU|QUOIQU))";
@@ -181,6 +212,7 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
         Some("de") => translate_to_german(message),
         Some("fr") => translate_to_french(message),
         Some("es") => translate_to_spanish(message),
+        Some("it") => translate_to_italian(message),
         _ => None,
     };
     let message = translated.as_deref().unwrap_or(message);
@@ -191,7 +223,7 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
     }
     let marks = match language {
         Some("de") => Marks { double: ("„", "“"), single: ("‚", "‘") },
-        Some("en") => Marks { double: ("“", "”"), single: ("‘", "’") },
+        Some("en") | Some("it") => Marks { double: ("“", "”"), single: ("‘", "’") },
         Some("fr") | Some("es") => Marks { double: ("«", "»"), single: ("‘", "’") },
         _ => return message.replace(START, "“").replace(END, "”"),
     };
@@ -266,6 +298,13 @@ mod tests {
         let spanish = |text: &str| finish(text, Some("es"));
         assert_eq!(spanish("¿Quería decir \u{E000}a ver\u{E001} ('mirar')?"), "¿Quería decir «a ver» (‘mirar’)?");
         assert_eq!(spanish("Unpaired symbol: '\"' seems to be missing"), "Símbolo desparejado: Parece que falta un ‘\"’.");
+        let italian = |text: &str| finish(text, Some("it"));
+        assert_eq!(italian("L'uso della 'd': \u{E000}e io\u{E001}."), "L’uso della ‘d’: “e io”.");
+        assert_eq!(italian("Possible typo: you repeated a word."), "Possibile errore di battitura: parola ripetuta");
+        assert_eq!(
+            italian("Unpaired symbol: '(' seems to be missing"),
+            "Segno senza il suo corrispondente: “(” sembra mancare"
+        );
         let unpaired = "Unpaired symbol: ')' seems to be missing";
         assert_eq!(finish(unpaired, Some("de")), "Zeichen ohne sein Gegenstück: ‚)‘ scheint zu fehlen");
     }

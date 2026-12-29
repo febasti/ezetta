@@ -51,6 +51,14 @@ pub(crate) fn short_message(language: Option<&str>, suggestion: &Suggestion) -> 
             _ if id.starts_with("ES_SIMPLE_REPLACE_SIMPLE_") => "Palabra incorrecta",
             _ => return None,
         },
+        "it" => match id {
+            _ if is_speller => "Errore di battitura",
+            "UPPERCASE_SENTENCE_START" => "Uso delle maiuscole",
+            "ITALIAN_WORD_REPEAT_RULE" => "Ripetizione",
+            "DOUBLE_PUNCTUATION" if suggestion.message().contains("comma") => "Due virgole consecutive",
+            "DOUBLE_PUNCTUATION" => "Due punti consecutivi",
+            _ => return None,
+        },
         _ => return None,
     })
 }

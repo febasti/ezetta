@@ -588,4 +588,40 @@ mod tests {
         // the variants of Spanish have the same rules
         assert_eq!(hits(&mut checker, "es-MX", "La hipotesis no vale.").len(), 1);
     }
+
+    #[test]
+    fn checks_italian() {
+        let Some(mut checker) = checker() else { return };
+        // the answers are those of LanguageTool
+        for (text, expected) in [
+            ("Pultroppo i risultati non sono chiari.", hit("MORFOLOGIK_RULE_IT_IT", 0, 9, "Purtroppo")),
+            ("Qual'è la domanda della ricerca?", hit("GR_04_001", 0, 6, "Qual è")),
+            ("Un'amico ha letto il libro.", hit("GR_04_001", 0, 8, "Un amico")),
+            ("La ricerca ricerca mostra i risultati.", hit("ITALIAN_WORD_REPEAT_RULE", 3, 15, "ricerca")),
+            ("Il tasso è del 45 %.", hit("WHITESPACE_PUNCTUATION", 17, 2, "%")),
+            // a misspelled word at the start of a sentence is more than a missing capital letter
+            ("Va bene. perchè no?", hit("MORFOLOGIK_RULE_IT_IT", 9, 6, "Perché")),
+            // the dash before a word is no part of its correction
+            ("Il primo -quetso – esempio.", hit("MORFOLOGIK_RULE_IT_IT", 9, 7, "questo")),
+        ] {
+            assert_eq!(hits(&mut checker, "it", text), [expected], "{text}");
+        }
+        for text in [
+            "L’università di Bologna è la più antica d’Europa, e la tesi si articola in tre capitoli.",
+            "Le interviste si sono svolte a marzo, e l'ipotesi non è stata confermata.",
+            "Con un po’ di tempo si capisce perché.",
+        ] {
+            assert_eq!(hits(&mut checker, "it", text), [], "{text}");
+        }
+        // LanguageTool only finds the straight apostrophe
+        assert_eq!(hits(&mut checker, "it", "Qual’è la domanda?"), [hit("GR_04_001", 0, 6, "Qual è")]);
+        assert_eq!(hits(&mut checker, "it", "Si scrive ‘perché’ e non ‘da’."), []);
+        // what it says is in Italian too
+        let found = check(&mut checker, &request("it", &["il testo ( breve) è chiaro."])).remove(0);
+        let said: Vec<_> = found.iter().map(|found| (found.message.as_str(), found.short_message.as_str())).collect();
+        assert_eq!(said[0], ("Questa frase non inizia con una maiuscola.", "Uso delle maiuscole"));
+        assert_eq!(said[1].0, "Non inserire uno spazio dopo l’apertura di parentesi.");
+        // the variants of Italian have the same rules
+        assert_eq!(hits(&mut checker, "it-CH", "Pultroppo no.").len(), 1);
+    }
 }
