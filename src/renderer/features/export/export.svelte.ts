@@ -188,6 +188,7 @@ class ExportStore {
     await editor.flush()
     // A selection prints without the front matter until the writer asks for it.
     this.selection = sheets && sheets.length > 0 ? { sheets: [...sheets], titelei: false } : null
+    // The profile is read with it: what is open is that of the profile as it is saved.
     const [info, list] = await Promise.all([
       call(window.api.export.info(this.scope())),
       call(window.api.templates.list({})),
@@ -225,6 +226,26 @@ class ExportStore {
     return this.selection ? { selection: $state.snapshot(this.selection) as Selection } : {}
   }
 
+  /** What is open in what is exported, with the highlights as they are chosen now. */
+  private readInfo(): Promise<ExportInfo | null> {
+    return call(
+      window.api.export.info({
+        ...this.scope(),
+        ...(this.profile ? { marks: this.profile.marks } : {}),
+      }),
+    )
+  }
+
+  /** What becomes of highlights. What is open in a text that is left out is not open any more. */
+  async setMarks(marks: Profile['marks']): Promise<void> {
+    if (!this.profile || this.profile.marks === marks) return
+    const omitted = this.profile.marks === 'omit' || marks === 'omit'
+    this.profile.marks = marks
+    if (!omitted) return
+    const info = await this.readInfo()
+    if (info && this.open) this.info = info
+  }
+
   /** Whether a selection prints the front matter; null forgets the selection, for the whole project. */
   async setScope(titelei: boolean | null): Promise<void> {
     if (!this.selection) return
@@ -232,7 +253,7 @@ class ExportStore {
     else this.selection.titelei = titelei
     this.result = null
     this.refreshPreview(0)
-    const info = await call(window.api.export.info(this.scope()))
+    const info = await this.readInfo()
     if (info && this.open) this.info = info
   }
 
@@ -581,10 +602,7 @@ class ExportStore {
 
   /** Reads the templates (and so the options the export offers) again; the profile keeps its choices. */
   private async reload(selectId?: string): Promise<void> {
-    const [info, list] = await Promise.all([
-      call(window.api.export.info(this.scope())),
-      call(window.api.templates.list({})),
-    ])
+    const [info, list] = await Promise.all([this.readInfo(), call(window.api.templates.list({}))])
     if (info) this.info = info
     if (list) this.list = list
     if (selectId) await this.select(selectId)
@@ -698,7 +716,7 @@ class ExportStore {
     // What is saved is taken once no other change is still on its way (it would not have it yet).
     if (result && this.writes === 0 && this.detail?.id === detail.id) {
       this.detail = { ...this.detail, options: result.options }
-      const info = await call(window.api.export.info(this.scope()))
+      const info = await this.readInfo()
       if (info) this.info = info
     }
   }

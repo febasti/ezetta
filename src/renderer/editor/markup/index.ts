@@ -308,13 +308,15 @@ export const markupTheme = EditorView.theme({
     textIndent: 'calc(var(--sp-32) * -1)',
   },
   '.cm-line.cm-term-more': { paddingLeft: 'var(--sp-32)' },
+  // The indent is the line's alone. It is inherited, and a box in the line (a citation, a formula,
+  // the card under it) would move its own words by it, out of its left edge.
+  '.cm-line.cm-list > *, .cm-line.cm-term > *': { textIndent: '0' },
   '.cm-term-name': { fontWeight: '600' },
-  '.cm-term-gap': { display: 'inline-block', width: '0.6em', textIndent: '0' },
+  '.cm-term-gap': { display: 'inline-block', width: '0.6em' },
   '.cm-term-placeholder': { color: 'var(--color-label-tertiary)' },
   '.cm-list-marker': {
     display: 'inline-block',
     width: 'var(--sp-16)',
-    textIndent: '0',
     color: 'var(--color-label-tertiary)',
     textAlign: 'left',
   },

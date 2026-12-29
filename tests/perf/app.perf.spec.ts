@@ -141,7 +141,7 @@ test('the continuous view of the whole project (80,000 words)', async () => {
   const { app, page } = await launch(thesis.root)
   try {
     const t0 = performance.now()
-    await page.locator('[role=treeitem]', { hasText: 'Alle Blätter' }).click()
+    await page.locator('[role=treeitem]', { hasText: 'Manuskript' }).click()
     await page.locator('.cm-content .cm-line').first().waitFor()
     await page.waitForFunction(
       () => (document.querySelector('.cm-content')?.textContent ?? '').length > 1000,
@@ -233,7 +233,7 @@ test('five times the project: 800 sheets and 400,000 words', async () => {
     await page.keyboard.type('Ein Satz im großen Projekt. '.repeat(6), { delay: 25 })
     note('typing latency, 800 sheets (ms)', await readLatency(page))
     const t0 = performance.now()
-    await page.locator('[role=treeitem]', { hasText: 'Alle Blätter' }).click()
+    await page.locator('[role=treeitem]', { hasText: 'Manuskript' }).click()
     await page.waitForFunction(
       () => (document.querySelector('.cm-content')?.textContent ?? '').length > 1000,
     )
@@ -347,25 +347,24 @@ test('large edits: a paste of 300 KB, select all, delete, undo', async () => {
   }
 })
 
-test('the checker sleeps when unused and wakes for the next check', async () => {
-  const { app, page } = await launch(thesis.root, { EZETTA_PROOF_IDLE_MS: '4000' })
+test('the checker: the first sheet, and its memory', async () => {
+  const { app, page } = await launch(thesis.root)
   try {
     await openSheet(page, thesis.sheets[1]!)
+    const t0 = Date.now()
     await page
       .locator('footer')
       .getByRole('button', { name: /^Prüfung/ })
       .click()
-    await expect.poll(() => memorySummary(app).java, { timeout: 60_000 }).toBeGreaterThan(100)
-    note('memory with the checker running (MB RSS)', memorySummary(app))
-    // Nothing is typed: after the idle time the Java process is gone, and the panel still says ready.
-    await expect.poll(() => memorySummary(app).java, { timeout: 30_000 }).toBe(0)
-    note('memory after the idle stop (MB RSS)', memorySummary(app))
-    // Typing asks for a new check, which starts it again.
+    await expect.poll(() => memorySummary(app).checker, { timeout: 15_000 }).toBeGreaterThan(0)
+    await expect(page.locator('footer').getByText('Prüfung läuft …')).toHaveCount(0)
+    note('from the click on Prüfung to the first answer (ms)', Date.now() - t0)
+    // A changed paragraph is checked again.
     await page.locator('.cm-content').click()
     await page.keyboard.press('Meta+End')
     await page.keyboard.type(' Das ist ein Tesst mit einem Fehler.', { delay: 20 })
-    await expect.poll(() => memorySummary(app).java, { timeout: 60_000 }).toBeGreaterThan(100)
-    note('checker woke up again for the next check', true)
+    await expect(page.locator('.cm-content .cm-proof-spelling').last()).toHaveText('Tesst')
+    note('memory with the checker running (MB RSS)', memorySummary(app))
   } finally {
     await app.close()
   }

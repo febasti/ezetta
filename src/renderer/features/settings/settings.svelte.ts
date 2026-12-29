@@ -3,7 +3,7 @@ import type { IconName } from '../../ui/Icon.svelte'
 
 /** The pages of the app's own settings, and those of the open project's. */
 export type AppPage = 'general' | 'appearance' | 'toolbar' | 'shortcuts' | 'about'
-export type ProjectPage = 'bibliography' | 'versions' | 'quotes'
+export type ProjectPage = 'bibliography' | 'versions' | 'text'
 export type SettingsPage = AppPage | ProjectPage
 
 export const APP_PAGES: readonly { id: AppPage; icon: IconName }[] = [
@@ -17,13 +17,13 @@ export const APP_PAGES: readonly { id: AppPage; icon: IconName }[] = [
 export const PROJECT_PAGES: readonly { id: ProjectPage; icon: IconName }[] = [
   { id: 'bibliography', icon: 'book' },
   { id: 'versions', icon: 'history' },
-  { id: 'quotes', icon: 'quote' },
+  { id: 'text', icon: 'language' },
 ]
 
 /**
  * The settings window's state. It holds only whether the window is open and on which
  * page; the values live where they always did (the theme in `appearance`, the language
- * in `i18n`, the editor's own switches in `ui`, the quotation marks in the project).
+ * in `i18n`, the editor's own switches in `ui`, the language of the text in the project).
  */
 class SettingsStore {
   open = $state(false)

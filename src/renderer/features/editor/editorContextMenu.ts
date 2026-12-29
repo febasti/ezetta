@@ -1,5 +1,6 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
+import { thesaurusLanguage } from '@core/thesaurus/lookup'
 import { markAt, markChoices, setMark } from '@core/typst/quoteTyping'
 import type { MarkAt, MarkChoice } from '@core/typst/quoteTyping'
 import { quoteConfig } from '../../editor/quoteState'
@@ -107,8 +108,8 @@ export function editorMenuItems(
   }
 
   // Synonyms for the word open in a dialog, which looks them up (the first lookup starts the
-  // helper, so the menu itself never waits).
-  if (word)
+  // helper, so the menu itself never waits). Not in a language without a thesaurus.
+  if (word && thesaurusLanguage(proof.settings.language))
     items.push(
       { label: i18n.t('thesaurus.menu'), onselect: () => synonymDialog.open(view, word) },
       ...(passages.ready ? [] : [{ separator: true as const }]),

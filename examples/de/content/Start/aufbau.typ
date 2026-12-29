@@ -1,6 +1,6 @@
 = Das Fenster <sec-aufbau>
 
-Links stehen zwei Spalten. In der ersten, den *Gruppen*, ordnest du dein Projekt wie in Ordnern. Mit „Bearbeiten …“ im Menü der rechten Maustaste bekommt eine Gruppe einen anderen Namen, eine Farbe und ein Symbol, und „Alle Blätter“ auch. „Im Ordner zeigen“ im selben Menü führt zu dem Ordner einer Gruppe oder der Datei eines Blatts auf deinem Rechner. Darüber steht die *Titelei*: Dort trägst du Titel, Untertitel, Autoren, Datum und Version ein und schreibst Texte, die vor der Arbeit stehen, etwa Abstract, Widmung und Vorwort. Diese Angaben druckt später die Vorlage auf die Titelseite.
+Links stehen zwei Spalten. In der ersten, den *Gruppen*, ordnest du dein Projekt wie in Ordnern. Mit „Bearbeiten …“ im Menü der rechten Maustaste bekommt eine Gruppe einen anderen Namen, eine Farbe und ein Symbol, und die oberste Zeile, „Manuskript“, auch: Nenne sie, wie du willst. „Im Ordner zeigen“ im selben Menü führt zu dem Ordner einer Gruppe oder der Datei eines Blatts auf deinem Rechner. Darüber steht die *Titelei*: Dort trägst du Titel, Untertitel, Autoren, Datum und Version ein und schreibst Texte, die vor der Arbeit stehen, etwa Abstract, Widmung und Vorwort. Diese Angaben druckt später die Vorlage auf die Titelseite.
 
 #figure(
   image("assets/fenster.png", width: 100%),
@@ -19,4 +19,4 @@ Nicht alles gehört in die fertige Arbeit. Ein Blatt, das du als *Notizblatt* ma
 
 == Ziele und Zahlen <sec-ziele>
 
-Für das Projekt, für jede Gruppe und für jedes Blatt kannst du ein Wortziel setzen, jeweils im Kontextmenü; das Ziel des Projekts steht in dem von „Alle Blätter“ und im Projektmenü. Die Gruppe „Schreiben“ hat eines. Die Statistik in der rechten Seitenleiste zeigt, wie weit du bist: für das Blatt, die Gruppe und das ganze Projekt. Sie zählt auch die Zeichen, mit und ohne Leerzeichen. Wörter in Kommentaren und im Literaturverzeichnis zählen nicht mit.
+Für das Projekt, für jede Gruppe und für jedes Blatt kannst du ein Wortziel setzen, jeweils im Kontextmenü; das Ziel des Projekts steht in dem von „Manuskript“ und im Projektmenü. Die Gruppe „Schreiben“ hat eines. Die Statistik in der rechten Seitenleiste zeigt, wie weit du bist: für das Blatt, die Gruppe und das ganze Projekt. Sie zählt auch die Zeichen, mit und ohne Leerzeichen. Wörter in Kommentaren und im Literaturverzeichnis zählen nicht mit.

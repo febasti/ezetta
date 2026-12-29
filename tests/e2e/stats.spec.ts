@@ -83,11 +83,12 @@ test('a group and the project get a word goal from their menus, shown in the sta
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
       .toMatch(/\[items\.methoden\]\s+goal = 20/)
     await methoden.click()
-    await expect(page.locator('footer')).toContainText('24 von 20 Wörtern')
-    await expect(page.locator('footer .reached')).toHaveCount(1)
+    await expect(page.locator('footer')).toContainText('4 Blätter, 24 Wörter')
+    // The goal is reached: a check that says which, and the tab goes on naming it.
+    await expect(page.locator('footer .reached')).toHaveAccessibleName('Ziel erreicht: 20 Wörter')
     await expect(panel(page).getByRole('region', { name: 'Gruppe' })).toContainText('von 20')
 
-    // The project's goal: the project menu, and "Alle Blätter" shows it.
+    // The project's goal: the project menu, and the row of all sheets shows it.
     await page.getByRole('button', { name: 'Projektmenü' }).click()
     // The menu says what the goal is now.
     const goal = page.getByRole('menuitem', { name: 'Wortziel …' })

@@ -5,7 +5,7 @@ import { isAllowedExternalUrl } from './external'
 import { isTrustedUrl } from './origin'
 
 /** Process-wide hardening: no new windows, no navigation away from the app, no webviews,
- * no permissions, Chromium spell-check off (LanguageTool replaces it). */
+ * no permissions, Chromium spell-check off (the app has its own checker). */
 export function installGuards(
   trustedOrigins: readonly string[],
   devOrigin: string | undefined,

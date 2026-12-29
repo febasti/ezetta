@@ -144,8 +144,10 @@
             <StatusDot {status} />
             <span class="what">{i18n.t(`status.${status}`)}</span>
             <span class="n">
-              {i18n.t('stats.sheets', { count: num(whole.byStatus[status].sheets) })} ·
-              {num(whole.byStatus[status].words)}
+              {i18n.t('stats.words', { count: num(whole.byStatus[status].words) })}
+              <span class="sheets"
+                >{i18n.t('stats.sheets', { count: num(whole.byStatus[status].sheets) })}</span
+              >
             </span>
           </li>
         {/each}
@@ -170,7 +172,7 @@
         {#if whole.excludedSheets > 0}
           <KeyValue
             label={i18n.t('stats.excluded')}
-            value={num(whole.excludedWords)}
+            value={i18n.t('stats.words', { count: num(whole.excludedWords) })}
             detail={i18n.t('stats.sheets', { count: num(whole.excludedSheets) })}
           />
         {/if}
@@ -275,7 +277,12 @@
     color: var(--color-label-secondary);
   }
   .n {
-    color: var(--color-label-secondary);
+    color: var(--color-label);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .sheets {
+    margin-left: var(--sp-4);
+    color: var(--color-label-secondary);
   }
 </style>

@@ -2,12 +2,11 @@
   import { tick, untrack } from 'svelte'
   import { slotOf } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
-  import type { IconName } from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
-  import { openDropdown } from '../../lib/menu.svelte'
+  import { menuState, openDropdown } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
   import { ui } from '../../lib/ui.svelte'
   import type { Scope } from '../../lib/ui.svelte'
@@ -17,7 +16,7 @@
   import { search } from './search.svelte'
 
   /**
-   * Find and replace. It looks at the open sheet, or, by the menu at the field's end, at the
+   * Find and replace. It looks at the open sheet, or, by the menu under the field, at the
    * selected group or the whole project: then the counter counts the matches of all those sheets,
    * the arrows lead from sheet to sheet, and the matches are listed under the fields, by sheet,
    * each with its line. A click on one opens its sheet at the match.
@@ -25,24 +24,50 @@
   const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
   const SCOPE_ICON = { sheet: 'file', group: 'folder', project: 'notebook' } as const
 
-  /** Where to look, and whether the matches of several sheets are listed (the list can hide text). */
-  const scopeItems = (): MenuItem[] => [
+  /** What counts as a match, each a switch of the menu and, while it is on, a word on its button. */
+  const RULES = ['caseSensitive', 'wholeWord', 'regexp'] as const
+
+  /**
+   * How to search: where to look, whether the matches of several sheets are listed (the list can
+   * hide text), and what counts as a match.
+   */
+  const howItems = (): MenuItem[] => [
     ...SCOPES.map((scope): MenuItem => ({
-      label: i18n.t(`literature.scope.${scope}`),
+      label: i18n.t(`search.in.${scope}`),
       icon: SCOPE_ICON[scope],
       checked: search.scope === scope,
       onselect: () => search.setScope(scope),
     })),
     { separator: true },
-    {
-      label: i18n.t('search.list'),
-      icon: 'list',
+    ...RULES.map((rule): MenuItem => ({
+      label: i18n.t(`search.${rule}`),
       toggle: true,
-      checked: search.listed,
-      disabled: !search.wide,
-      onselect: () => search.setListed(!search.listed),
-    },
+      checked: search[rule],
+      onselect: () => {
+        search[rule] = !search[rule]
+        search.apply()
+      },
+    })),
+    // Only a search in several sheets has a list.
+    ...(search.wide
+      ? [
+          { separator: true },
+          {
+            label: i18n.t('search.list'),
+            toggle: true,
+            checked: search.listed,
+            onselect: () => search.setListed(!search.listed),
+          },
+        ]
+      : []),
   ]
+  const how = $derived(
+    [
+      i18n.t(`search.in.${search.scope}`),
+      ...RULES.filter((rule) => search[rule]).map((rule) => i18n.t(`search.${rule}.word`)),
+    ].join(', '),
+  )
+  let howButton = $state<HTMLElement | null>(null)
 
   const count = $derived(search.wide ? search.total : search.count)
   const listed = $derived(
@@ -94,10 +119,21 @@
     if (count === 0 && search.awaiting) return ''
     if (count === 0) return i18n.t('search.none')
     if (search.wide)
-      return `${search.totalPosition} / ${search.total}${search.totalTruncated ? '+' : ''}`
-    const total = search.truncated ? `${search.count}+` : String(search.count)
-    return `${search.position} / ${total}`
+      return i18n.t('search.position', {
+        at: search.totalPosition,
+        count: `${search.total}${search.totalTruncated ? '+' : ''}`,
+      })
+    return i18n.t('search.position', {
+      at: search.position,
+      count: `${search.count}${search.truncated ? '+' : ''}`,
+    })
   })
+
+  /** The line for replacing, with the caret in it. It goes when the bar is closed. */
+  function openReplace(): void {
+    search.replaceOpen = true
+    void tick().then(() => document.getElementById('search-replace')?.focus())
+  }
 
   function onQueryKeydown(event: KeyboardEvent): void {
     if (event.key === 'Enter') {
@@ -122,27 +158,9 @@
   }
 </script>
 
-{#snippet toggle(name: IconName, label: string, pressed: boolean, flip: () => void)}
-  <IconButton
-    icon={name}
-    {label}
-    {pressed}
-    onclick={() => {
-      flip()
-      search.apply()
-    }}
-  />
-{/snippet}
-
 {#if search.open}
   <div class="bar" role="search" aria-label={i18n.t('search.label')}>
     <div class="line">
-      <IconButton
-        icon={search.replaceOpen ? 'chevron-down' : 'chevron-right'}
-        label={i18n.t('search.toggleReplace')}
-        expanded={search.replaceOpen}
-        onclick={() => (search.replaceOpen = !search.replaceOpen)}
-      />
       <span class="entry">
         <TextField
           id="search-find"
@@ -160,40 +178,16 @@
         />
       </span>
       <span class="tools">
-        {@render toggle(
-          'letter-case',
-          i18n.t('search.caseSensitive'),
-          search.caseSensitive,
-          () => (search.caseSensitive = !search.caseSensitive),
-        )}
-        {@render toggle(
-          'whole-word',
-          i18n.t('search.wholeWord'),
-          search.wholeWord,
-          () => (search.wholeWord = !search.wholeWord),
-        )}
-        {@render toggle(
-          'regex',
-          i18n.t('search.regexp'),
-          search.regexp,
-          () => (search.regexp = !search.regexp),
-        )}
-        <!-- Pressed while more than the open sheet is looked at. -->
-        <IconButton
-          icon={SCOPE_ICON[search.scope]}
-          label={i18n.t('search.scope', { scope: i18n.t(`literature.scope.${search.scope}`) })}
-          pressed={search.wide}
-          onclick={(e) => openDropdown(e.currentTarget as HTMLElement, scopeItems)}
-        />
-        <span class="status" aria-live="polite">{status}</span>
         <IconButton
           icon="arrow-up"
+          filled
           label={i18n.t('search.previous')}
           disabled={count === 0}
           onclick={() => search.next(false)}
         />
         <IconButton
           icon="arrow-down"
+          filled
           label={i18n.t('search.next')}
           disabled={count === 0}
           onclick={() => search.next(true)}
@@ -205,6 +199,7 @@
       <div class="line replace">
         <span class="entry">
           <TextField
+            id="search-replace"
             value={search.replacement}
             onvalue={(v) => (search.replacement = v)}
             placeholder={i18n.t('search.replaceWith')}
@@ -213,13 +208,31 @@
           />
         </span>
         <span class="tools">
-          <Button size="sm" onclick={() => search.replaceOne()}>{i18n.t('search.replace')}</Button>
-          <Button size="sm" disabled={search.replacing} onclick={() => search.replaceEverything()}
+          <Button onclick={() => search.replaceOne()}>{i18n.t('search.replace')}</Button>
+          <Button disabled={search.replacing} onclick={() => search.replaceEverything()}
             >{i18n.t('search.replaceAll')}</Button
           >
         </span>
       </div>
     {/if}
+    <!-- How is searched, as one choice in words, and what was found. -->
+    <div class="line how">
+      <Button
+        menu
+        label={i18n.t('search.how', { how })}
+        expanded={howButton !== null && menuState.current?.opener === howButton}
+        onclick={(e) => {
+          howButton = e.currentTarget as HTMLElement
+          openDropdown(howButton, howItems)
+        }}>{how}</Button
+      >
+      <span class="status" aria-live="polite">{status}</span>
+      {#if !search.replaceOpen}
+        <span class="tools">
+          <Button onclick={openReplace}>{i18n.t('search.openReplace')}</Button>
+        </span>
+      {/if}
+    </div>
     {#if listed && search.sheets.length > 0}
       <div class="list" bind:this={list} use:scrollbar>
         {#each search.sheets as sheet (sheet.path)}
@@ -297,7 +310,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-8);
-    width: min(520px, calc(100% - var(--sp-32)));
+    width: min(460px, calc(100% - var(--sp-32)));
     padding: var(--sp-8);
     border-radius: var(--r-lg);
     background: var(--color-window);
@@ -307,11 +320,11 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-4);
+    gap: var(--sp-8);
   }
-  /* The replace line starts under the field, past the button that opens it. */
-  .replace {
-    padding-left: calc(var(--control-md) + var(--sp-4));
+  /* The choice gives way before the count and the button do: its words are cut. */
+  .how {
+    flex-wrap: nowrap;
   }
   .entry {
     flex: 1 1 160px;
@@ -321,7 +334,7 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 2px;
+    gap: var(--sp-4);
     margin-left: auto;
   }
   /* The matches of all sheets, under the fields: as high as half the text at most. */
@@ -383,12 +396,11 @@
     font: var(--type-caption);
   }
   .status {
-    min-width: 5ch;
+    flex: none;
     padding: 0 var(--sp-4);
     color: var(--color-label-secondary);
     font: var(--type-caption);
     font-variant-numeric: tabular-nums;
-    text-align: right;
     white-space: nowrap;
   }
 </style>

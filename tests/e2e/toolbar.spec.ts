@@ -165,12 +165,15 @@ test('offers under Mehr what is not in the toolbar', async () => {
     await more.click()
     const menu = page.locator('.menu')
     await expect(menu.locator('.heading')).toHaveText([
-      'Seitenleisten',
       'Format',
       'Einfügen',
       'Prüfen',
       'Ansicht',
+      'Projekt',
     ])
+    // What each does, in the menu's own words.
+    for (const name of ['Gliederung', 'Rechtschreibung prüfen', 'Als PDF exportieren …'])
+      await expect(menuItem(page, name)).toBeVisible()
     await expect(menuItem(page, 'Hochgestellt')).toBeVisible()
     await expect(menuItem(page, 'Link')).toHaveCount(0)
 

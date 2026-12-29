@@ -1,6 +1,5 @@
 import { appendFileSync, existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { app, clipboard, dialog, nativeTheme, powerMonitor, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
@@ -9,12 +8,10 @@ import { sendEvent } from './ipc/events'
 import { createLimitedSearch } from './services/limitedSearch'
 import { createMathRenderer, findTypst, spawnTypst } from './services/mathRenderer'
 import {
-  attachedServer,
-  createLanguageTool,
-  findInstallation,
-  freePort,
-  launchServer,
-} from './services/languageTool'
+  createProofProgram,
+  findInstallation as findProofProgram,
+  launchProgram,
+} from './services/proofProgram'
 import { createHandlers } from './ipc/handlers'
 import { awaitFlush } from './flush'
 import type { FlushWait } from './flush'
@@ -33,6 +30,7 @@ import {
 } from './services/exporter'
 import { createTemplateStore } from './services/templateStore'
 import { createPandocExporter } from './services/pandocExporter'
+import { createPandocProgram, pandocFile } from './services/pandocProgram'
 import { createImporter } from './services/importer'
 import { createEmbedder } from './services/embedder'
 import { createPassages } from './services/passageIndex'
@@ -42,10 +40,8 @@ import { createPdfPages } from './services/pdfPages'
 import { spawnCutter } from './services/pdfCutter'
 import { createZotero } from './services/zotero'
 import { createZoteroApi } from './services/zoteroApi'
-import { pandocCandidates } from '@core/export/pandoc/program'
 import { createLogFile } from './services/logFile'
 import type { LogFile } from './services/logFile'
-import { createMorph, launchMorph, prepareMorph } from './services/morph'
 import { createThesaurusStore } from './services/thesaurus'
 import { lookupSynonyms } from '@core/thesaurus/lookup'
 import { APP_ORIGIN, handleAppProtocol, handleAssetProtocol, registerSchemes } from './protocols'
@@ -294,66 +290,22 @@ void app.whenReady().then(async () => {
     // Libertinus Math is not the compiler's own: it comes with the templates.
     fontsDir: join(resourceDir('templates'), 'fonts'),
   })
-  // LanguageTool runs as a local child process, started when the first check asks for it.
-  // Development and tests can name the port of one that already runs on this machine.
-  const runningPort = Number(devEnv('EZETTA_LANGUAGETOOL_PORT')) || 0
-  // Development and tests can shorten the idle time, to see the servers stop.
-  const idleStopMs = Number(devEnv('EZETTA_PROOF_IDLE_MS')) || undefined
-  const findLanguageTool = () =>
-    findInstallation({
-      resourcesPath,
-      appPath: app.isPackaged ? undefined : app.getAppPath(),
-      home: devEnv('EZETTA_LANGUAGETOOL'),
-      java: devEnv('EZETTA_JAVA'),
-    })
-  // The server is started through a small class that ends it when this process is gone, however
-  // that happened. Packaging ships the class; development compiles it (it needs `javac`), and
-  // until it is there the server starts without it.
-  const guardClasses = resourceDir('morph', '.dev/morph')
-  // The server's settings: what it keeps between requests (a file of the app, read where it is).
-  const serverConfig = resourceDir(
-    join('languagetool', 'server.properties'),
-    join('tools', 'languagetool', 'server.properties'),
-  )
-  const guardSource = app.isPackaged ? null : join(app.getAppPath(), 'tools', 'morph', 'Guard.java')
-  const proof = createLanguageTool({
-    find: findLanguageTool,
-    launch: (installation, port) => {
-      if (guardSource) void prepareMorph({ source: guardSource, out: guardClasses, installation })
-      return launchServer(installation, port, guardClasses, serverConfig)
-    },
-    freePort,
-    ...(runningPort > 0 ? attachedServer(runningPort) : {}),
-    fetch,
-    log,
-    idleStopMs,
-  })
-  // Synonyms: the thesaurus files, and LanguageTool's morphology for the base form of a word and
-  // the forms of its synonyms. Packaging ships both; development reads `.dev/`.
-  const morphClasses = guardClasses
-  const morph = createMorph({
-    find: () => {
-      const installation = findLanguageTool()
-      return installation ? { installation, classes: morphClasses } : null
-    },
-    prepare: () => {
-      const installation = findLanguageTool()
-      return app.isPackaged || !installation
-        ? Promise.resolve(Boolean(installation))
-        : prepareMorph({
-            source: join(app.getAppPath(), 'tools', 'morph', 'Morph.java'),
-            out: morphClasses,
-            installation,
-          })
-    },
-    launch: launchMorph,
-    idleStopMs,
+  // Spelling, grammar and the forms of words for the synonyms: a program of the app's own, started
+  // when the first check or the first synonyms ask for it.
+  const proof = createProofProgram({
+    find: () =>
+      findProofProgram({
+        resourcesPath,
+        appPath: app.getAppPath(),
+        program: devEnv('EZETTA_PROOF'),
+        data: devEnv('EZETTA_PROOF_DATA'),
+      }),
+    launch: launchProgram,
     log,
   })
   const thesaurus = createThesaurusStore({
     dir: devEnv('EZETTA_THESAURUS') ?? resourceDir('thesaurus', '.dev/thesaurus'),
   })
-  app.on('will-quit', () => morph.stop())
   const bundledTemplates = resourceDir('templates')
   // The writer's own templates belong to the app, not to a project.
   const customTemplates = join(app.getPath('userData'), 'templates')
@@ -420,16 +372,18 @@ void app.whenReady().then(async () => {
   })
   // The folders Typst templates were compiled in hold copies of the text: they go with the app.
   app.on('will-quit', () => void exporter.dispose())
-  // Pandoc is the writer's own installation; development and tests can name another.
+  // Pandoc comes with the app; a test can name another file, to have none.
+  const pandocProgram = createPandocProgram({
+    workerFile: join(__dirname, 'pandocWorker.js'),
+    wasmFile:
+      devEnv('EZETTA_PANDOC_WASM') ??
+      pandocFile({ appPath: app.getAppPath(), ...(resourcesPath ? { resourcesPath } : {}) }),
+    log,
+  })
+  app.on('will-quit', () => pandocProgram.stop())
   const pandoc = createPandocExporter({
     host,
-    // A named one is the only one looked at, so a test can also have none.
-    candidates: () => {
-      const named = devEnv('EZETTA_PANDOC')
-      return named
-        ? [named]
-        : pandocCandidates({ platform: process.platform, home: homedir(), env: process.env })
-    },
+    pandoc: pandocProgram,
     typst: typstBinary,
     templatesDir: bundledTemplates,
     pickSavePath: (title, filterName, extension, fileName) =>
@@ -446,19 +400,15 @@ void app.whenReady().then(async () => {
       ),
     kept: (root) => settings.pandocKept(root),
     keep: (root, kept) => settings.setPandocKept(root, kept),
+    progress: (share) => sendEvent(contents(), events.pandoc.progress, { share }),
     log,
   })
   const importer = createImporter({
     host,
-    // The same Pandoc as the export's.
-    candidates: () => {
-      const named = devEnv('EZETTA_PANDOC')
-      return named
-        ? [named]
-        : pandocCandidates({ platform: process.platform, home: homedir(), env: process.env })
-    },
+    pandoc: pandocProgram,
     pickFile: (title, filterName, extensions) =>
       openPath(file(title, filterName, extensions), 'EZETTA_TEST_IMPORT_FILE'),
+    progress: (share) => sendEvent(contents(), events.importing.progress, { share }),
     log,
   })
   // The writer's Zotero, while they want its marks. Development and tests can name the port of a
@@ -529,7 +479,7 @@ void app.whenReady().then(async () => {
     pdfPages.stop()
   })
   proof.onState((state) => sendEvent(contents(), events.proof.statusChanged, { state }))
-  app.on('will-quit', () => void proof.stop())
+  app.on('will-quit', () => proof.stop())
   registerIpc(
     createHandlers({
       host,
@@ -558,11 +508,18 @@ void app.whenReady().then(async () => {
           () => false,
         )
       },
-      synonyms: (request) => lookupSynonyms({ morph, thesaurus }, request),
+      synonyms: (request) => lookupSynonyms({ morph: proof, thesaurus }, request),
       flushStarted: (pending) => flushWait?.started(pending),
       flushDone: (unsaved) => flushWait?.done(unsaved),
       openExternal: (url) => shell.openExternal(url),
       copyText: (text) => clipboard.writeText(text),
+      computerFolders: () => ({
+        home: app.getPath('home'),
+        documents: app.getPath('documents'),
+        desktop: app.getPath('desktop'),
+        downloads: app.getPath('downloads'),
+        appData: app.getPath('userData'),
+      }),
       reveal: (absPath) => {
         if (!shownInstead('reveal', absPath)) shell.showItemInFolder(absPath)
       },

@@ -28,6 +28,8 @@
   import IconSelector from '@tabler/icons-svelte/icons/selector'
   import IconChevronDown from '@tabler/icons-svelte/icons/chevron-down'
   import IconChevronLeft from '@tabler/icons-svelte/icons/chevron-left'
+  import IconCloud from '@tabler/icons-svelte/icons/cloud'
+  import IconDeviceUsb from '@tabler/icons-svelte/icons/device-usb'
   import IconChevronRight from '@tabler/icons-svelte/icons/chevron-right'
   import IconCode from '@tabler/icons-svelte/icons/code'
   import IconSourceCode from '@tabler/icons-svelte/icons/source-code'
@@ -79,9 +81,7 @@
   import IconFlag from '@tabler/icons-svelte/icons/flag'
   import IconArrowDown from '@tabler/icons-svelte/icons/arrow-down'
   import IconArrowUp from '@tabler/icons-svelte/icons/arrow-up'
-  import IconAbc from '@tabler/icons-svelte/icons/abc'
   import IconLetterCase from '@tabler/icons-svelte/icons/letter-case'
-  import IconRegex from '@tabler/icons-svelte/icons/regex'
   import IconX from '@tabler/icons-svelte/icons/x'
   import IconTextCaption from '@tabler/icons-svelte/icons/text-caption'
   import IconSuperscript from '@tabler/icons-svelte/icons/superscript'
@@ -151,6 +151,8 @@
     'zoom-in': IconZoomIn,
     'zoom-out': IconZoomOut,
     folder: IconFolder,
+    cloud: IconCloud,
+    drive: IconDeviceUsb,
     file: IconFileText,
     'eye-off': IconEyeOff,
     warning: IconAlertTriangle,
@@ -225,8 +227,6 @@
     'arrow-up': IconArrowUp,
     'arrow-down': IconArrowDown,
     'letter-case': IconLetterCase,
-    'whole-word': IconAbc,
-    regex: IconRegex,
     book: IconBook,
     notebook: IconNotebook,
     pencil: IconPencil,

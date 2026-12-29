@@ -6,8 +6,10 @@
   /**
    * A push button. `primary` is the one main action of a dialog or a view (filled with the accent),
    * `secondary` any other (a quiet fill), `plain` an action that should not draw the eye (no fill
-   * until hovered). Sizes: `sm` in bars and dense places, `md` everywhere else, `lg` only for the main
-   * action of a dialog.
+   * until hovered). `menu` is for one that opens a menu: a small chevron says so, and one on a fill,
+   * whose words are what is chosen, looks as `Select` does; its words are cut where there is no room.
+   * Sizes: `sm` in bars and dense places, `md` everywhere else, `lg` only for the main action of a
+   * dialog.
    */
   interface Props {
     variant?: 'primary' | 'secondary' | 'plain' | 'danger'
@@ -16,6 +18,12 @@
     disabled?: boolean
     /** For a button that shows something and takes it away again: whether it shows now. */
     pressed?: boolean
+    /** The button opens a menu. */
+    menu?: boolean
+    /** Whether that menu is open. */
+    expanded?: boolean
+    /** Its whole name, where the word on it is short: the tooltip, and for screen readers. */
+    label?: string
     type?: 'button' | 'submit'
     onclick?: (event: MouseEvent) => void
     children: Snippet
@@ -26,15 +34,36 @@
     icon,
     disabled = false,
     pressed,
+    menu = false,
+    expanded,
+    label,
     type = 'button',
     onclick,
     children,
   }: Props = $props()
 </script>
 
-<button class="button {variant} {size}" {type} aria-pressed={pressed} {disabled} {onclick}>
+<button
+  class="button {variant} {size}"
+  class:menu
+  {type}
+  aria-pressed={pressed}
+  aria-haspopup={menu ? 'menu' : undefined}
+  aria-expanded={expanded}
+  aria-label={label}
+  title={label}
+  {disabled}
+  {onclick}
+>
   {#if icon}<Icon name={icon} size={size === 'sm' ? 14 : 16} />{/if}
-  {@render children()}
+  {#if menu}
+    <span class="words">{@render children()}</span>
+    <span class="chevron"
+      ><Icon name={variant === 'plain' ? 'chevron-down' : 'selector'} size={12} /></span
+    >
+  {:else}
+    {@render children()}
+  {/if}
 </button>
 
 <style>
@@ -76,7 +105,8 @@
     background: var(--color-control);
     color: var(--color-label);
   }
-  .secondary:hover:not(:disabled) {
+  .secondary:hover:not(:disabled),
+  .secondary[aria-expanded='true'] {
     background: var(--color-control-hover);
   }
   .secondary:active:not(:disabled) {
@@ -102,6 +132,27 @@
   }
   .danger:hover:not(:disabled) {
     background: var(--color-control-hover);
+  }
+  .menu {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .secondary.menu {
+    gap: var(--sp-8);
+    padding: 0 var(--sp-8);
+  }
+  .words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chevron {
+    display: inline-flex;
+    flex: none;
+    color: var(--color-label-tertiary);
+  }
+  .secondary .chevron {
+    color: var(--color-label-secondary);
   }
   .button:disabled {
     opacity: 0.45;

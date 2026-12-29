@@ -52,6 +52,7 @@
   background: var(--color-panel);
   box-shadow: none;
 }
+.k-bar-flat .k-button[aria-pressed='true'],
 .k-bar-flat .k-icon-button[aria-pressed='true'],
 .k-bar-flat .k-icon-button[aria-checked='true'] {
   background: var(--color-control-raised);

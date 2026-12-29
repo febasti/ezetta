@@ -40,7 +40,7 @@ import { ProjectSession } from '@core/project/session'
 import type { PreparedExport } from '@core/project/session'
 import { parseDiagnostics } from '@core/export/diagnostics'
 import type { Diagnostic } from '@core/export/diagnostics'
-import type { ExportProfile } from '@core/export/profile'
+import type { ExportProfile, MarksChoice } from '@core/export/profile'
 import type { ExportSelection } from '@core/export/selection'
 import {
   applyOptionOverrides,
@@ -612,7 +612,8 @@ const wireTypst = (output: string): WireDiagnostic[] =>
     ...(d.sheet === null && d.file === TYPST_MAIN_FILE ? { main: true } : {}),
   }))
 export function createExporter(deps: ExporterDeps): {
-  info(selection?: ExportSelection): Promise<ExportInfo>
+  /** With `marks` what is open is that of a text whose highlights are treated so. */
+  info(selection?: ExportSelection, marks?: MarksChoice): Promise<ExportInfo>
   /** How the template of the saved profile numbers headings. */
   numbering(): Promise<ReferenceStyle & { page: { width: number; height: number } }>
   /** `profile` previews with the profile as it is being edited; without, the saved one. */
@@ -1185,7 +1186,7 @@ export function createExporter(deps: ExporterDeps): {
       return { ...referenceStyleOf(style), page: { width, height } }
     },
 
-    async info(selection) {
+    async info(selection, marks) {
       const session = deps.host.session()
       const saved = session.exportProfile()
       const { templates } = await loadTemplates(deps.templatesDir, deps.customTemplatesDir)
@@ -1202,9 +1203,11 @@ export function createExporter(deps: ExporterDeps): {
         : template
       const built = unwrap(
         await session.prepareExport(
-          checkWith === template
-            ? profile
-            : { ...profile, options: resolveOptions(checkWith.info, {}) },
+          {
+            ...profile,
+            ...(marks ? { marks } : {}),
+            ...(checkWith === template ? {} : { options: resolveOptions(checkWith.info, {}) }),
+          },
           checkWith,
           prelude,
           { write: false, ...(selection ? { selection } : {}) },

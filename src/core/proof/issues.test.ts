@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseTypst } from '../typst/parser'
+import { quoteMarks } from '../typst/quoteStyle'
+import { smartGlyph } from '../typst/smartQuotes'
+import type { SmartMark } from '../typst/smartQuotes'
 import { proofUnits } from './extract'
 import {
   CONTEXT_CHARS,
@@ -7,8 +10,10 @@ import {
   categoryOf,
   checkerLanguage,
   ignoreKey,
+  isCheckedLanguage,
   issuesOf,
   keepIssue,
+  languageChoices,
   parseDictionary,
   withWord,
 } from './issues'
@@ -37,6 +42,34 @@ describe('issuesOf', () => {
     expect(doc.slice(issue!.from, issue!.to)).toBe('Tesst')
     expect(issue).toMatchObject({ text: 'Tesst', category: 'spelling', footnote: false })
     expect(issue!.context).toBe('Ein Tesst und Smith 2020 hier.')
+  })
+
+  it('offers a suggestion for a word with a typed apostrophe, not for one with a quotation mark', () => {
+    const doc = "Qual'è il 'tema' scelto? E' vero, cosi*'* no.\n"
+    const quote = (mark: SmartMark) => smartGlyph(mark, quoteMarks('en'))
+    const unit = proofUnits(parseTypst(doc), doc, { ...stand, quote })[0]!
+    const offered = (text: string) =>
+      issuesOf(unit, [match(doc.indexOf(text), text.length)], doc)[0]!.replacements
+    expect(offered("Qual'è")).toEqual(['x'])
+    expect(offered("E'")).toEqual(['x'])
+    expect(offered("tema'")).toEqual([])
+    expect(offered("cosi*'")).toEqual([])
+  })
+
+  it('names an issue without a short message by its category', () => {
+    const doc = 'Qual è?\n'
+    const unit = proofUnits(parseTypst(doc), doc, stand)[0]!
+    const title = (name: string, shortMessage = '') => {
+      const found = match(0, 4)
+      const rule = { ...found.rule, category: { id: 'X', name } }
+      return issuesOf(unit, [{ ...found, shortMessage, rule }], doc)[0]!.shortMessage
+    }
+    expect(title('Grammatik')).toBe('Grammatik')
+    expect(title('Grammatik', 'Falscher Artikel')).toBe('Falscher Artikel')
+    expect(title('Grammatica - Elisioni e troncamenti')).toBe('Elisioni e troncamenti')
+    expect(title('Ulteriori errori comuni - ortografia')).toBe('Ortografia')
+    expect(title('Uit: Hoe bereidt je een paard? : clichés')).toBe('Clichés')
+    expect(title('Herhaling van woorden.')).toBe('Herhaling van woorden')
   })
 
   it('does not say of a cell of a table that it is no sentence', () => {
@@ -80,15 +113,24 @@ describe('issuesOf', () => {
 
 describe('categoryOf', () => {
   it('sorts the checker’s types into four categories', () => {
-    const type = (issueType: string, id = 'X') => ({
-      ...match(0, 1, 'R', issueType),
-      rule: { id: 'R', description: '', issueType, category: { id, name: '' } },
+    const type = (issueType: string, id = 'X', rule = 'R') => ({
+      ...match(0, 1, rule, issueType),
+      rule: { id: rule, description: '', issueType, category: { id, name: '' } },
     })
     expect(categoryOf(type('misspelling'))).toBe('spelling')
     expect(categoryOf(type('typographical'))).toBe('typography')
     expect(categoryOf(type('style'))).toBe('style')
     expect(categoryOf(type('uncategorized', 'CASING'))).toBe('grammar')
     expect(categoryOf(type('grammar'))).toBe('grammar')
+    // French rules that have no type
+    expect(categoryOf(type('uncategorized', 'CAT_TOURS_CRITIQUES'))).toBe('style')
+    expect(categoryOf(type('uncategorized', 'MISC', 'FRENCH_WHITESPACE'))).toBe('typography')
+    // and Spanish ones
+    expect(categoryOf(type('uncategorized', 'REDUNDANCIES'))).toBe('style')
+    // Italian categories are numbered
+    expect(categoryOf(type('uncategorized', 'CAT3'))).toBe('grammar')
+    expect(categoryOf(type('uncategorized', 'CAT6'))).toBe('typography')
+    expect(categoryOf(type('uncategorized', 'CAT10'))).toBe('style')
   })
 })
 
@@ -139,6 +181,48 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('de', 'de-AT')).toBe('de-AT')
     expect(checkerLanguage('de-ch')).toBe('de-CH')
     expect(checkerLanguage('de', 'nonsense!')).toBe('de-DE')
+    expect(checkerLanguage('sv-fi')).toBe('sv-FI')
+    expect(checkerLanguage('sv')).toBe('sv')
+  })
+
+  it('takes the usual variant for one the checker does not know', () => {
+    expect(checkerLanguage('en-nz')).toBe('en-GB')
+    expect(checkerLanguage('de', 'de-LU')).toBe('de-DE')
+    expect(checkerLanguage('en', 'en')).toBe('en-GB')
+    expect(checkerLanguage('fr-ca')).toBe('fr')
+    expect(checkerLanguage('de', 'fr')).toBe('fr')
+    expect(checkerLanguage('es-mx')).toBe('es')
+    expect(checkerLanguage('es')).toBe('es')
+    expect(checkerLanguage('it-ch')).toBe('it')
+    expect(checkerLanguage('pl')).toBe('pl')
+    expect(checkerLanguage('nl')).toBe('nl-NL')
+    expect(checkerLanguage('nl-be')).toBe('nl-BE')
+    expect(checkerLanguage('de', 'nl-SR')).toBe('nl-NL')
+  })
+})
+
+describe('languageChoices', () => {
+  it('offers every language, those of the project first', () => {
+    expect(languageChoices('en-US').slice(0, 5)).toEqual([
+      'en-GB',
+      'en-US',
+      'en-AU',
+      'en-CA',
+      'de-DE',
+    ])
+    expect(languageChoices('de')[0]).toBe('de-DE')
+    expect(languageChoices('fr')[0]).toBe('fr')
+    expect(languageChoices('es')[0]).toBe('es')
+    expect(languageChoices('it')[0]).toBe('it')
+    expect(languageChoices('nl').slice(0, 2)).toEqual(['nl-NL', 'nl-BE'])
+    expect(languageChoices('pl')[0]).toBe('pl')
+    expect(languageChoices('sv')).toHaveLength(languageChoices('de').length)
+    expect(languageChoices('de').every(isCheckedLanguage)).toBe(true)
+  })
+
+  it('knows a language that is not checked', () => {
+    expect(isCheckedLanguage(checkerLanguage('sv'))).toBe(false)
+    expect(isCheckedLanguage(checkerLanguage('sv', 'en-GB'))).toBe(true)
   })
 })
 

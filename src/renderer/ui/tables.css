@@ -224,6 +224,14 @@
 .cm-table-toolbar .k-button:disabled {
   pointer-events: none;
 }
+/* The words of the toolbar stand closer than buttons of their own do, and a menu has a chevron. */
+.cm-table-toolbar .k-button {
+  padding: 0 var(--sp-8);
+}
+.cm-table-menu svg {
+  flex: none;
+  color: var(--color-label-tertiary);
+}
 /* What deletes something is in the danger colour. */
 .cm-table-toolbar .danger,
 .cm-table-toolbar .danger:hover:not(:disabled) {

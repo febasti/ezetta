@@ -1,49 +1,76 @@
 #!/bin/sh
 # Downloads what development needs but git does not hold, into `.dev/` (ignored by git):
-#   - LanguageTool (the standalone package) for spelling and grammar and for the morphology,
-#   - the thesaurus files of LibreOffice (OpenThesaurus for German, WordNet for English).
-# Java 17 or newer is needed to run LanguageTool, and a JDK (javac) to compile tools/morph.
-# Packaging ships these as resources instead.
+#   - the data of the checker for spelling and grammar (rules and dictionaries of LanguageTool, in
+#     the form `ezetta-proof` reads; `native/proof/build/build_data.sh` makes them),
+#   - the thesaurus files of LibreOffice (OpenThesaurus for German, WordNet for English),
+#   - Pandoc as WebAssembly, one file for every system, from Pandoc's own releases.
+# The checker itself is built with `npm run build:proof`. Packaging ships all of it as resources.
 #
-# Both are pinned to a version and checked against a SHA-256 sum, so that a package made on any
+# All are pinned to a version and checked against a SHA-256 sum, so that a package made on any
 # day contains the same data. To move to a newer version, change the pins below, the version in
-# THIRD-PARTY-NOTICES.txt (`npm run notices`), and run the spelling and synonym tests.
+# THIRD-PARTY-NOTICES.txt (`npm run notices`), and run the tests of what uses them.
 set -eu
 cd "$(dirname "$0")/.."
-mkdir -p .dev/languagetool .dev/thesaurus
+mkdir -p .dev/thesaurus
 
-LANGUAGETOOL_VERSION=6.6
-LANGUAGETOOL_SHA256=53600506b399bb5ffe1e4c8dec794fd378212f14aaf38ccef9b6f89314d11631
+PROOF_DATA_VERSION=6.6-5
+PROOF_DATA_SHA256=7fa35bb93ea45ad9dbbd599235725a5d40e9992f2cd4af5e8e7e107d14f5d2cc
 # A commit of https://github.com/LibreOffice/dictionaries (not its moving master branch).
 THESAURUS_COMMIT=67032ee957631908098a72edf48dc81cac27e369
+PANDOC_VERSION=3.15
+PANDOC_SHA256=0a8b2878dd7eb446387f52fc3b2fc5a51c2ce507c745a49900e597c13958b27c
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
   else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-if ls ".dev/languagetool/LanguageTool-$LANGUAGETOOL_VERSION/languagetool-server.jar" >/dev/null 2>&1; then
-  echo "LanguageTool $LANGUAGETOOL_VERSION is there."
+archive=ezetta-proof-data-$PROOF_DATA_VERSION.tar.gz
+if [ "$(cat .dev/proof/VERSION 2>/dev/null)" = "$PROOF_DATA_VERSION" ]; then
+  echo "The checker's data $PROOF_DATA_VERSION are there."
 else
-  echo "Downloading LanguageTool $LANGUAGETOOL_VERSION (about 250 MB) ..."
-  rm -rf .dev/languagetool
-  mkdir -p .dev/languagetool
-  curl -fsSL -o .dev/languagetool.zip "https://languagetool.org/download/LanguageTool-$LANGUAGETOOL_VERSION.zip"
-  if [ "$(sha256 .dev/languagetool.zip)" != "$LANGUAGETOOL_SHA256" ]; then
-    rm .dev/languagetool.zip
-    echo "LanguageTool $LANGUAGETOOL_VERSION does not match its checksum." >&2
+  # An archive that lies there already (one just made, for example) is taken when it is the one.
+  if [ ! -f ".dev/$archive" ]; then
+    echo "Downloading the checker's data $PROOF_DATA_VERSION (about 48 MB) ..."
+    curl -fsSL -o ".dev/$archive" "https://github.com/febasti/ezetta/releases/download/proof-data-$PROOF_DATA_VERSION/$archive"
+  fi
+  if [ "$(sha256 ".dev/$archive")" != "$PROOF_DATA_SHA256" ]; then
+    rm ".dev/$archive"
+    echo "$archive does not match its checksum." >&2
     exit 1
   fi
-  # Git Bash on a Windows runner has no unzip: Windows' own tar (bsdtar) reads a zip, as the tar
-  # of macOS does. GNU tar, Git Bash's own, does not.
-  if command -v unzip >/dev/null 2>&1; then
-    unzip -q .dev/languagetool.zip -d .dev/languagetool
-  elif [ -x /c/Windows/System32/tar.exe ]; then
-    /c/Windows/System32/tar.exe -xf .dev/languagetool.zip -C .dev/languagetool
-  else
-    tar -xf .dev/languagetool.zip -C .dev/languagetool
+  rm -rf .dev/proof.new
+  mkdir -p .dev/proof.new
+  tar -xzf ".dev/$archive" -C .dev/proof.new
+  rm -rf .dev/proof
+  mv .dev/proof.new .dev/proof
+  rm ".dev/$archive"
+fi
+
+archive=pandoc-$PANDOC_VERSION-wasm.zip
+if [ "$(cat .dev/pandoc/VERSION 2>/dev/null)" = "$PANDOC_VERSION" ]; then
+  echo "Pandoc $PANDOC_VERSION is there."
+else
+  if [ ! -f ".dev/$archive" ]; then
+    echo "Downloading Pandoc $PANDOC_VERSION (about 19 MB) ..."
+    curl -fsSL -o ".dev/$archive" "https://github.com/jgm/pandoc/releases/download/$PANDOC_VERSION/$archive"
   fi
-  rm .dev/languagetool.zip
+  if [ "$(sha256 ".dev/$archive")" != "$PANDOC_SHA256" ]; then
+    rm ".dev/$archive"
+    echo "$archive does not match its checksum." >&2
+    exit 1
+  fi
+  rm -rf .dev/pandoc.new
+  mkdir -p .dev/pandoc.new
+  # The tar of macOS and Windows' own read a zip, the one of Linux (and of Git for Windows) does not.
+  if command -v unzip >/dev/null 2>&1; then unzip -q ".dev/$archive" -d .dev/pandoc.new
+  elif [ -x "${SYSTEMROOT:-}/System32/tar.exe" ]; then "$SYSTEMROOT/System32/tar.exe" -xf ".dev/$archive" -C .dev/pandoc.new
+  else tar -xf ".dev/$archive" -C .dev/pandoc.new; fi
+  echo "$PANDOC_VERSION" > ".dev/pandoc.new/pandoc-$PANDOC_VERSION-wasm/VERSION"
+  test -s ".dev/pandoc.new/pandoc-$PANDOC_VERSION-wasm/pandoc.wasm"
+  rm -rf .dev/pandoc
+  mv ".dev/pandoc.new/pandoc-$PANDOC_VERSION-wasm" .dev/pandoc
+  rm -r .dev/pandoc.new ".dev/$archive"
 fi
 
 base=https://raw.githubusercontent.com/LibreOffice/dictionaries/$THESAURUS_COMMIT

@@ -1011,6 +1011,33 @@ describe('the bibliography', () => {
   })
 })
 
+describe('the language of the text', () => {
+  it('is saved, and the check follows it unless it has a language of its own', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const main = async () =>
+      (await exportFiles(session, false)).files.find((f) => f.path === '_build/main.typ')!.content
+    const proofing = () => session.snapshot().proofing.language
+    expectOk(await session.setProofing({ language: 'de-AT' }))
+    const stamp = session.snapshot().bibliographyStamp
+    expect(await main()).toMatch(/lang: "de"/)
+
+    expectOk(await session.setLanguage('en'))
+    expect(session.snapshot().language).toBe('en')
+    expect(fs.files.get('project.toml')).toContain('language = "en"')
+    expect(await main()).toMatch(/lang: "en"/)
+    // Austrian German was a variant of the German text.
+    expect(proofing()).toBe('')
+    // The works are read again: what they say is written in the text's language.
+    expect(session.snapshot().bibliographyStamp).not.toBe(stamp)
+
+    // A check in another language than the text's is the writer's own choice, and stays.
+    expectOk(await session.setProofing({ language: 'de-CH' }))
+    expectOk(await session.setLanguage('de'))
+    expect(proofing()).toBe('de-CH')
+  })
+})
+
 describe('quotation marks around block quotes', () => {
   it('is part of the snapshot, saved to the manifest, and given to the export', async () => {
     const fs = project()
@@ -1248,6 +1275,38 @@ describe('export', () => {
     )
     expect(fs.files.get('_build/template/lib.typ')).toBe('// lib')
     expect(fs.files.get('_build/prelude.typ')).toBe('// prelude')
+  })
+
+  it('leaves out the highlighted text, with what is counted and cited in it', async () => {
+    const fs = project()
+    fs.files.set(
+      'library.bib',
+      '@book{smith2020, author = {Smith, John}, title = {S}, year = {2020}}',
+    )
+    const sheet = 'content/methoden/design.typ'
+    const text = 'Das bleibt ::und das\nnicht @smith2020 #footnote[/* offen */ x]:: stehen.'
+    fs.files.set(sheet, text)
+    const session = await open(fs)
+    const exported = async (marks: 'hide' | 'omit') => {
+      const built = expectOk(
+        await session.prepareExport({ ...defaultProfile('apa-7'), marks }, TEMPLATE, '// prelude', {
+          write: false,
+        }),
+      )
+      const file = (path: string) => built.files.find((f) => f.path === path)?.content
+      return { file, counts: built.counts }
+    }
+    const hidden = await exported('hide')
+    expect(hidden.counts.comments).toBe(1)
+    expect(hidden.file('_build/main.typ')).toContain('#bibliography(')
+    const { file, counts } = await exported('omit')
+    const copy = file('_build/content/methoden/design.typ')!
+    expect(copy.replace(/\/\*[^]*?\*\//g, '').replace(/\s+/g, ' ')).toBe('Das bleibt stehen.')
+    expect(copy.split('\n')).toHaveLength(2)
+    expect(counts.comments).toBe(0)
+    expect(file('_build/main.typ')).not.toContain('#bibliography(')
+    // The sheet itself is as it was.
+    expect(fs.files.get(sheet)).toBe(text)
   })
 
   it('declares a bibliography only where something is cited, and writes nothing on a dry run', async () => {

@@ -15,12 +15,17 @@ export function errorText(error: IpcError): string {
   return i18n.t(`error.${error.code}`, { message: error.message })
 }
 
+/** The system's message of a file error (which call, which code) goes to the log: what the writer
+ * reads may leave it out. */
+export function logFileError(error: IpcError): void {
+  if (error.code === 'io') console.error(`[io] ${error.message}`)
+}
+
 /** Unwraps an IPC result. A failure becomes a notice and `null`, so callers just stop. */
 export async function call<T>(pending: Promise<Result<T>>): Promise<T | null> {
   const result = await pending
   if (result.ok) return result.value
-  // The system's message (which file, which call) goes to the log: the notice may leave it out.
-  if (result.error.code === 'io') console.error(`[io] ${result.error.message}`)
+  logFileError(result.error)
   notify('error', errorText(result.error))
   return null
 }

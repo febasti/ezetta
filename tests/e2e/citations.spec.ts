@@ -9,6 +9,7 @@ import {
   MOD,
   pastMenuGuard,
   quietFor,
+  saved,
   AUTOSAVE_SETTLE_MS,
   openSheet,
   POINTER,
@@ -102,6 +103,35 @@ test('a chip in brackets the writer typed has no inner space beside them', async
     expect(padding).toEqual(['0px', '0px'])
     const free = chips(page).filter({ hasText: 'Jones' })
     await expect(free).not.toHaveClass(/bracket-/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a chip in a list holds its words as it does in a paragraph', async () => {
+  // The first row of an item hangs to the left of the rows after it: that is the line's own, and
+  // nothing drawn in the line may take it over.
+  const { app, page } = await openWith(
+    'Wie @smith2020 zeigt.\n\n- Wie @smith2020 zeigt.\n  - Wie @smith2020 zeigt.\n\n+ Wie @smith2020 zeigt.\n\n/ Begriff: Wie @smith2020 zeigt.\n\n- Offen /*#cite-needed*/ und @fig-a dort.\n',
+  )
+  try {
+    await expect(chips(page)).toHaveCount(5)
+    // How far the words of each chip start behind its left edge.
+    const insets = await chips(page).evaluateAll((els) =>
+      els.map((el) => {
+        const words = document.createRange()
+        words.selectNodeContents(el)
+        return words.getBoundingClientRect().left - el.getBoundingClientRect().left
+      }),
+    )
+    for (const each of insets) expect(each).toBeCloseTo(insets[0]!, 1)
+    expect(insets[0]).toBeGreaterThanOrEqual(0)
+    for (const other of ['.cm-cite-needed', '.cm-xref'])
+      expect(
+        await page
+          .locator(`.cm-content ${other}`)
+          .evaluate((el) => getComputedStyle(el).textIndent),
+      ).toBe('0px')
   } finally {
     await app.close()
   }
@@ -498,6 +528,7 @@ test('a citation typed next to a group takes its form once the caret has moved o
     await expect.poll(read).toContain('form: "prose") @jones2019')
     // Nothing is made again behind the writer's back once the undo is saved.
     await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await saved(page)
     expect(await read()).toContain('form: "prose") @jones2019')
     expect(await read()).not.toContain('<jones2019>')
   } finally {
@@ -1072,7 +1103,7 @@ test('Enter takes only a work that is marked: with nothing typed it closes the c
     await expect(card(page).locator('[aria-selected="true"]')).toHaveCount(0)
     await page.keyboard.press('Enter')
     await expect(card(page)).toHaveCount(0)
-    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await saved(page)
     expect(await read()).toMatch(/Ein Satz\n?$/)
 
     await belegButton(page).click()
@@ -1091,7 +1122,7 @@ test('Enter takes only a work that is marked: with nothing typed it closes the c
     await chips(page).last().click()
     await page.keyboard.press('Enter')
     await expect(card(page)).toHaveCount(0)
-    await quietFor(page, AUTOSAVE_SETTLE_MS)
+    await saved(page)
     expect(await read()).toMatch(/Ein Satz @smith2020\[S\. 19\]\n?$/)
   } finally {
     await app.close()
@@ -1373,54 +1404,58 @@ test('the literature files are a list in the settings: one from outside the proj
   }
 })
 
-test('a citation is on a pale ground, one to check is yellow, one not in the library has a dashed red outline, and a place that needs one is red', async () => {
-  const { app, page } = await openWith(
-    'Normal @smith2020, geprüft @jones2019/*#check*/\n\nFehlt @unknown1 und hier/*#cite-needed*/.\n',
-  )
-  try {
-    const style = (selector: string, n: number) =>
-      page
-        .locator(selector)
-        .nth(n)
-        .evaluate((el) => {
-          const css = getComputedStyle(el)
-          return { ground: css.backgroundColor, line: css.outlineStyle }
-        })
-    const token = (name: string) =>
-      page.evaluate((v) => {
-        const probe = document.createElement('span')
-        probe.style.backgroundColor = `var(${v})`
-        document.body.append(probe)
-        const color = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        return color
-      }, name)
-    await expect(chips(page)).toHaveCount(3)
-    // A normal one is on a pale ground, quieter than the selection's, which it gets on hover.
-    const pale = (await style('.cm-content .cm-cite', 0)).ground
-    expect(pale).not.toBe('rgba(0, 0, 0, 0)')
-    expect(pale).not.toBe(await token('--color-selection'))
-    await chips(page).first().hover()
-    await expect
-      .poll(async () => (await style('.cm-content .cm-cite', 0)).ground)
-      .toBe(await token('--color-selection'))
-    expect((await style('.cm-content .cm-cite', 1)).ground).toBe(await token('--color-mark'))
-    const missing = await style('.cm-content .cm-cite', 2)
-    expect(missing.line).toBe('dashed')
-    expect(missing.ground).toBe('rgba(0, 0, 0, 0)')
-    const needed = await style('.cm-content .cm-cite-needed', 0)
-    expect(needed.ground).toBe(await token('--color-danger-ground'))
-    // No question mark in front of the text.
-    await expect(page.locator('.cm-content .cm-cite-needed')).toHaveText('Beleg fehlt')
-    expect(
-      await page
-        .locator('.cm-content .cm-cite-needed')
-        .evaluate((el) => getComputedStyle(el, '::before').content),
-    ).toMatch(/^(none|normal)$/)
-  } finally {
-    await app.close()
-  }
-})
+test(
+  'a citation is on a pale ground, one to check is yellow, one not in the library has a dashed red outline, and a place that needs one is red',
+  POINTER,
+  async () => {
+    const { app, page } = await openWith(
+      'Normal @smith2020, geprüft @jones2019/*#check*/\n\nFehlt @unknown1 und hier/*#cite-needed*/.\n',
+    )
+    try {
+      const style = (selector: string, n: number) =>
+        page
+          .locator(selector)
+          .nth(n)
+          .evaluate((el) => {
+            const css = getComputedStyle(el)
+            return { ground: css.backgroundColor, line: css.outlineStyle }
+          })
+      const token = (name: string) =>
+        page.evaluate((v) => {
+          const probe = document.createElement('span')
+          probe.style.backgroundColor = `var(${v})`
+          document.body.append(probe)
+          const color = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return color
+        }, name)
+      await expect(chips(page)).toHaveCount(3)
+      // A normal one is on a pale ground, quieter than the selection's, which it gets on hover.
+      const pale = (await style('.cm-content .cm-cite', 0)).ground
+      expect(pale).not.toBe('rgba(0, 0, 0, 0)')
+      expect(pale).not.toBe(await token('--color-selection'))
+      await chips(page).first().hover()
+      await expect
+        .poll(async () => (await style('.cm-content .cm-cite', 0)).ground)
+        .toBe(await token('--color-selection'))
+      expect((await style('.cm-content .cm-cite', 1)).ground).toBe(await token('--color-mark'))
+      const missing = await style('.cm-content .cm-cite', 2)
+      expect(missing.line).toBe('dashed')
+      expect(missing.ground).toBe('rgba(0, 0, 0, 0)')
+      const needed = await style('.cm-content .cm-cite-needed', 0)
+      expect(needed.ground).toBe(await token('--color-danger-ground'))
+      // No question mark in front of the text.
+      await expect(page.locator('.cm-content .cm-cite-needed')).toHaveText('Beleg fehlt')
+      expect(
+        await page
+          .locator('.cm-content .cm-cite-needed')
+          .evaluate((el) => getComputedStyle(el, '::before').content),
+      ).toMatch(/^(none|normal)$/)
+    } finally {
+      await app.close()
+    }
+  },
+)
 
 const tip = (page: Page) => page.locator('.cm-chip-tooltip')
 

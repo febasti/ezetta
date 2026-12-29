@@ -8,11 +8,12 @@
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import Section from '../../ui/kit/Section.svelte'
-  import Segmented from '../../ui/kit/Segmented.svelte'
+  import Select from '../../ui/kit/Select.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import { project } from '../sidebar/project.svelte'
   import { fontProblemText } from '../templates/fontProblems'
   import { elementById, PROPS } from '@core/export/elements'
+  import { MARKS_CHOICES } from '@core/export/profile'
   import { FRONT_MATTER_OPTIONS } from '@core/export/selection'
   import DocumentField from './DocumentField.svelte'
   import OpenPlaces from './OpenPlaces.svelte'
@@ -46,21 +47,19 @@
   const offered = $derived(
     template?.options.filter((o) => !o.hidden && !leftOut.includes(o.id)) ?? [],
   )
-  /** The parts a document may have, and how it is set: the short names two in a line, the long ones last. */
-  const LONG_NAME = 24
-  const parts = $derived.by(() => {
-    const all = [
-      ...offered
-        .filter((o) => o.type === 'bool')
-        .map((o) => ({
-          field: `option:${o.id}`,
-          id: `export-option-${o.id}`,
-          name: o.label[lang],
-        })),
-      { field: 'hyphenate', id: 'export-hyphenate', name: i18n.t('export.hyphenate') },
-    ].map((part) => ({ ...part, long: part.name.length > LONG_NAME }))
-    return [...all.filter((part) => !part.long), ...all.filter((part) => part.long)]
-  })
+  /** The lists a document may have, under short names: their heading says what they are. */
+  const LISTS = [
+    'contents',
+    'list_of_figures',
+    'list_of_tables',
+    'list_of_listings',
+    'list_of_short_forms',
+    'bibliography_one_list',
+  ] as const
+  const switches = $derived(offered.filter((o) => o.type === 'bool').map((o) => o.id))
+  const lists = $derived(LISTS.filter((id) => switches.includes(id)))
+  /** What else can be on or off with the template: how the text is set. */
+  const setting = $derived(switches.filter((id) => !(LISTS as readonly string[]).includes(id)))
   /** The chosen sheets named in the panel; the rest are counted. */
   const NAMED = 4
 
@@ -194,36 +193,48 @@
       </Section>
 
       {#if template && !template.typst}
-        <Section title={i18n.t('export.parts')} level={4}>
+        {#if lists.length > 0}
+          <Section title={i18n.t('export.lists')} level={4}>
+            <div class="parts">
+              {#each lists as id (id)}
+                <span class:long={id === 'bibliography_one_list'}>
+                  <DocumentField
+                    field="option:{id}"
+                    id="export-option-{id}"
+                    named={i18n.t(`export.list.${id}`)}
+                  />
+                </span>
+              {/each}
+            </div>
+          </Section>
+        {/if}
+        <Section title={i18n.t('export.setting')} level={4}>
           <div class="parts">
-            {#each parts as part (part.id)}
-              <span class:long={part.long}>
-                <DocumentField field={part.field} id={part.id} named />
-              </span>
+            {#each setting as id (id)}
+              <DocumentField field="option:{id}" id="export-option-{id}" named />
             {/each}
+            <DocumentField field="hyphenate" id="export-hyphenate" named />
           </div>
         </Section>
       {/if}
 
       <Section>
         <Form>
-          <FormRow label={i18n.t('export.marks')}>
-            <Segmented
-              stretch
-              label={i18n.t('export.marks')}
+          <FormRow label={i18n.t('export.marks')} for="export-marks">
+            <Select
+              id="export-marks"
               value={profile.marks}
-              options={[
-                { value: 'hide', label: i18n.t('export.marks.hide') },
-                { value: 'show', label: i18n.t('export.marks.show') },
-              ]}
+              options={MARKS_CHOICES.map((value) => ({
+                value,
+                label: i18n.t(`export.marks.${value}`),
+              }))}
               disabled={exporting.busy}
-              onchange={(marks) => (profile.marks = marks)}
+              onchange={(marks) => void exporting.setMarks(marks)}
             />
           </FormRow>
-          <FormRow label={i18n.t('export.comments')}>
-            <Segmented
-              stretch
-              label={i18n.t('export.comments')}
+          <FormRow label={i18n.t('export.comments')} for="export-comments">
+            <Select
+              id="export-comments"
               value={profile.comments}
               options={[
                 { value: 'remove', label: i18n.t('export.comments.remove') },

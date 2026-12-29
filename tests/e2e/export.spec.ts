@@ -113,6 +113,36 @@ test('exports a PDF to the place asked for, from the dialog, and remembers the c
   }
 })
 
+test('the highlighted text can be left out, and what is open in it is not open any more', async () => {
+  sandbox = await createSandbox({
+    [SHEET]: '= Einleitung\n\nDas bleibt ::und das /*#cite-needed*/ nicht:: stehen.\n',
+  })
+  const { app, page } = await open()
+  try {
+    await openDialog(page)
+    const marks = dialog(page).getByLabel('Markierungen', { exact: true })
+    await expect(marks.locator('option')).toHaveText([
+      'Als normaler Text',
+      'Farbig markiert',
+      'Markierten Text weglassen',
+    ])
+    await expect(dialog(page)).toContainText('Beleg')
+    const openPlaces = dialog(page).getByRole('region', { name: 'Noch offen' })
+    const before = await openPlaces.textContent()
+    await marks.selectOption({ label: 'Markierten Text weglassen' })
+    await expect.poll(() => openPlaces.textContent()).not.toBe(before)
+    await dialog(page).getByRole('button', { name: 'PDF exportieren …' }).click()
+    await expect(dialog(page).locator('[data-outcome="saved"]')).toBeVisible({ timeout: 60_000 })
+    const copy = await readFile(join(sandbox.projectDir, '_build', SHEET), 'utf8')
+    expect(copy).toContain('Das bleibt stehen.')
+    expect(await readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')).toContain(
+      'marks = "omit"',
+    )
+  } finally {
+    await app.close()
+  }
+})
+
 test('what the export did stands beside its button, with the ways to the file', async () => {
   const shown = join(sandbox.base, 'shown.txt')
   const { app, page } = await open({ EZETTA_TEST_SHOW: shown })

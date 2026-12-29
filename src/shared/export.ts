@@ -3,13 +3,16 @@ import { z } from 'zod'
 
 const localText = z.object({ de: z.string(), en: z.string() }).strict()
 
+/** Highlighted text: printed as any other (`hide`), highlighted, or left out. */
+export const marksSchema = z.enum(['hide', 'show', 'omit'])
+
 export const profileSchema = z
   .object({
     name: z.string().max(100),
     template: z.string().max(60),
     // An id of the app's styles, or the path of a style of the project's own (`styles/….csl`).
     citationStyle: z.string().max(200),
-    marks: z.enum(['hide', 'show']),
+    marks: marksSchema,
     comments: z.enum(['remove', 'footnote']),
     hyphenate: z.boolean().optional(),
     binding: z.string().max(20).optional(),
@@ -311,9 +314,9 @@ export const typstFolderResultSchema = z.discriminatedUnion('ok', [
 /** The formats the export through Pandoc offers. */
 export const pandocFormatSchema = z.enum(['docx', 'latex', 'markdown', 'html', 'epub'])
 
-/** What the writer chose for a format: highlights and comments shown, headings numbered. */
+/** What the writer chose for a format: what becomes of highlights, comments shown, headings numbered. */
 export const pandocChoiceSchema = z
-  .object({ marks: z.boolean(), comments: z.boolean(), numberHeadings: z.boolean() })
+  .object({ marks: marksSchema, comments: z.boolean(), numberHeadings: z.boolean() })
   .strict()
 
 /** Something of a sheet the document could not take as it is. `detail`: the label, key, function or path. */
@@ -326,11 +329,9 @@ export const pandocProblemSchema = z
   })
   .strict()
 
-/** Whether Pandoc is installed (`old`: a version before 3.0), and the Word file with the styles, by its name. */
+/** How this project is exported through Pandoc on this computer. */
 export const pandocInfoSchema = z
   .object({
-    state: z.enum(['ready', 'missing', 'old']),
-    version: z.string().max(40).nullable(),
     /** The name of the file that sets a format's look, for each format that has one chosen. */
     looks: z.record(z.string().max(20), z.string().max(300)),
     /** The format this project was last exported in here, and what was chosen for each format. */
@@ -373,7 +374,7 @@ export const pandocCheckSchema = z
 export const pandocRequestSchema = z
   .object({
     format: pandocFormatSchema,
-    marks: z.enum(['hide', 'show']),
+    marks: marksSchema,
     comments: z.enum(['remove', 'footnote']),
     /** Headings carry their number, and a reference names it. */
     numberHeadings: z.boolean(),
@@ -400,8 +401,11 @@ export const pandocResultSchema = z.discriminatedUnion('ok', [
   z
     .object({
       ok: z.literal(false),
-      /** `no_look`: the writer's file for the look is not there any more; `message` names it. */
-      reason: z.enum(['cancelled', 'no_pandoc', 'no_look', 'failed']),
+      /**
+       * `cancelled`: no file was named, or the writer stopped it. `no_look`: the writer's file for
+       * the look is not there any more; `message` names it.
+       */
+      reason: z.enum(['cancelled', 'no_look', 'slow', 'failed']),
       problems: z.array(pandocProblemSchema),
       message: z.string().max(2000),
     })

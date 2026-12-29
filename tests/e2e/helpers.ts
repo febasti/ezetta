@@ -1,6 +1,5 @@
-import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -207,6 +206,13 @@ export const fileText =
     readFile(path, 'utf8').catch(() => '')
 
 /**
+ * Waits until everything typed so far is in the sheet's file, as the app's status bar says it: from
+ * a change until its save it says something else, however long the disk takes.
+ */
+export const saved = (page: Page): Promise<void> =>
+  expect(page.locator('footer .save')).toHaveText('Gespeichert')
+
+/**
  * Waits a fixed time on purpose, for a check that something does not happen (nothing is written,
  * nothing changes back): there is no event to wait for when nothing happens. Use it only for that;
  * anything that does happen is waited for with `expect` or `expect.poll`.
@@ -272,59 +278,37 @@ export function makePng(
   ])
 }
 
-/** Where the development copy of LanguageTool is (`npm run fetch:dev-data`), or null. */
-export const LANGUAGETOOL: string | null = (() => {
-  const base = resolve('.dev/languagetool')
-  if (!existsSync(base)) return null
-  const name = readdirSync(base).find((n) => existsSync(join(base, n, 'languagetool-server.jar')))
-  return name ? join(base, name) : null
+/**
+ * The program that checks spelling and grammar (`npm run build:proof`), when its data are there too
+ * (`npm run fetch:dev-data`): the tests that need it are skipped without.
+ */
+export const PROOF: string | null = (() => {
+  const program =
+    process.env['EZETTA_PROOF'] ??
+    resolve(
+      'native/proof/target/release',
+      process.platform === 'win32' ? 'ezetta-proof.exe' : 'ezetta-proof',
+    )
+  const data = process.env['EZETTA_PROOF_DATA'] ?? resolve('.dev/proof')
+  const rules = ['de', 'en', 'fr', 'es', 'it', 'nl', 'pl'].map((code) =>
+    join(data, `${code}.rules.bin`),
+  )
+  return [program, ...rules].every(existsSync) ? program : null
 })()
 
-/**
- * One LanguageTool server for the tests of a file, so that each start of the app does not wait
- * for Java: the app uses it through `EZETTA_LANGUAGETOOL_PORT`. `ready` resolves with that
- * environment once the server answers.
- */
-export function startLanguageTool(home: string): {
-  ready: Promise<Record<string, string>>
-  stop: () => void
-} {
-  let child: ReturnType<typeof spawn> | undefined
-  const ready = (async () => {
-    const port = await new Promise<number>((done, fail) => {
-      const server = createServer()
-      server.once('error', fail)
-      server.listen(0, '127.0.0.1', () => {
-        const address = server.address()
-        server.close(() => done(typeof address === 'object' && address ? address.port : 0))
-      })
-    })
-    child = spawn(
-      process.env['EZETTA_JAVA'] ?? 'java',
-      [
-        '-Xmx768m',
-        '-cp',
-        'languagetool-server.jar',
-        'org.languagetool.server.HTTPServer',
-        '--port',
-        String(port),
-        // With the settings the app starts its own server with.
-        '--config',
-        resolve('tools/languagetool/server.properties'),
-      ],
-      { cwd: home, stdio: 'ignore' },
-    )
-    await expect
-      .poll(
-        () =>
-          fetch(`http://127.0.0.1:${port}/v2/languages`).then(
-            (r) => r.ok,
-            () => false,
-          ),
-        { timeout: 60_000, intervals: [250] },
-      )
-      .toBe(true)
-    return { EZETTA_LANGUAGETOOL_PORT: String(port) }
-  })()
-  return { ready, stop: () => void child?.kill() }
+/** Turns a rule of the search on or off ("Nur ganze Wörter"), in the menu of the search bar. */
+export async function rule(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole('search')
+    .getByRole('button', { name: /^Suche:/ })
+    .click()
+  await page.getByRole('menu').getByRole('menuitemcheckbox', { name }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
 }
+
+/** A program that never comes to an end, in Pandoc's place. */
+export const ENDLESS = Buffer.from(
+  '0061736d01000000010401600000030201000503010001071302066d656d6f72790200065f737461727400000a0901070003400c000b0b',
+  'hex',
+)

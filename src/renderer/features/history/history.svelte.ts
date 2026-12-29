@@ -76,6 +76,12 @@ class HistoryStore {
   private readonly asked = new Set<string>()
   /** The file the writer chose in the list, which is looked at from version to version. */
   private picked: string | null = null
+  /**
+   * Counts what was chosen, by the writer or by the dialog itself, the same version twice too: an
+   * answer that comes late is left out by it, and what looks for a version to show stops as soon
+   * as the writer has chosen one.
+   */
+  private turn = 0
 
   get enabled(): boolean {
     return project.snapshot?.historyEnabled ?? true
@@ -107,10 +113,10 @@ class HistoryStore {
     this.changes = new Map()
     this.asked.clear()
     this.picked = null
-    this.selectedId = null
+    const turn = this.reset(null)
     if (tab === 'backup') this.showBackups()
     await this.load()
-    await this.choose()
+    await this.choose(turn)
   }
 
   showBackups(): void {
@@ -139,19 +145,23 @@ class HistoryStore {
   /**
    * On opening: the newest version that is not the same as now, so that there is something to see.
    * The versions before it that changed nothing (the one taken a moment ago, one only named) are
-   * passed over without comparing the whole project with each.
+   * passed over without comparing the whole project with each. A version the writer presses
+   * meanwhile stays.
    */
-  private async choose(): Promise<void> {
+  private async choose(opened: number): Promise<void> {
+    let turn = opened
+    if (this.turn !== turn) return
     for (const [at, version] of this.versions.entries()) {
       const before = this.versions[at - 1]
       if (before) {
         await this.loadChanges([before.id])
+        if (this.turn !== turn) return
         const changed = this.changes.get(before.id)
         if (changed && changed.sheets.length + changed.others === 0) continue
       }
-      await this.select(version.id)
       // The writer went elsewhere meanwhile, or there it is.
-      if (this.selectedId !== version.id || this.files.length > 0 || this.unknown) return
+      if (!(await this.select(version.id)) || this.files.length > 0 || this.unknown) return
+      turn = this.turn
       // Two that are the same as now, and a third: the text was taken back to what it was.
       if (at >= 2) break
     }
@@ -163,7 +173,9 @@ class HistoryStore {
     this.reset(null)
   }
 
-  private reset(id: string | null): void {
+  /** Chooses a version, of which nothing is known yet; answers with the turn this is. */
+  private reset(id: string | null): number {
+    this.turn += 1
     this.selectedId = id
     this.selectedPath = null
     this.comparison = null
@@ -173,6 +185,7 @@ class HistoryStore {
     this.unknown = false
     this.unread = []
     this.ready = false
+    return this.turn
   }
 
   /** Asks what versions changed, for those that are in sight and not known. */
@@ -205,16 +218,17 @@ class HistoryStore {
     this.only = { path, words: new Map() }
     // The newest text of the sheet that is not the one of now, as soon as it is found.
     let searching = true
+    let turn = this.turn
     for await (const ids of this.changedIn(path)) {
       if (!searching) continue
       for (const id of ids) {
-        await this.select(id)
-        if (this.selectedId !== id) searching = false
+        if (this.turn !== turn || !(await this.select(id))) searching = false
         else if (this.files.some((file) => file.path === path)) searching = false
         if (!searching) break
+        turn = this.turn
       }
     }
-    if (searching && this.only?.path === path) this.present()
+    if (searching && this.turn === turn && this.only?.path === path) this.present()
   }
 
   /**
@@ -240,21 +254,24 @@ class HistoryStore {
     }
   }
 
-  async select(id: string): Promise<void> {
+  /** Chooses a version and reads what it holds; false when something else was chosen meanwhile. */
+  async select(id: string): Promise<boolean> {
     const keep = this.only?.path ?? this.picked ?? this.sheetFile
-    this.reset(id)
+    const turn = this.reset(id)
     const result = await call(window.api.history.files({ id }))
-    if (this.selectedId !== id) return
+    if (this.turn !== turn) return false
     this.ready = true
     this.unknown = result === null
-    if (!result) return
+    if (!result) return true
     this.files = inProjectOrder(result.files)
     this.newSince = result.newSince
     this.unread = result.unread
     const first =
       this.files.find((file) => file.path === keep) ?? (this.only ? undefined : this.files[0])
     if (first) await this.look(first.path)
+    if (this.turn !== turn) return false
     if (!this.only) void this.measure(id)
+    return true
   }
 
   /** The words every sheet would lose and get back, one sheet after the other. */

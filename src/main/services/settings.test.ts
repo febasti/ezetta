@@ -34,17 +34,21 @@ describe('SettingsStore', () => {
 
   it('keeps how far a recent project is, and what is known stays when only its title is told', async () => {
     const store = await loaded()
-    await store.addRecent({ path: '/a', title: 'A', at: 7, words: 1200, goal: null })
+    await store.addRecent({ path: '/a', title: 'A', at: 7, words: 1200, goal: null, icon: 'flask' })
     await store.addRecent({ path: '/b', title: 'B' })
     await store.addRecent({ path: '/a', title: 'Anders' })
     expect((await loaded()).recentProjects()).toEqual([
-      { path: '/a', title: 'Anders', at: 7, words: 1200, goal: null },
+      { path: '/a', title: 'Anders', at: 7, words: 1200, goal: null, icon: 'flask' },
       { path: '/b', title: 'B' },
     ])
-    // Edited by hand: what is no number is left out.
+    // Edited by hand: what is no number or no name is left out.
     await writeFile(
       file(),
-      JSON.stringify({ recent: [{ path: '/a', title: 'A', at: 'gestern', words: -3, goal: {} }] }),
+      JSON.stringify({
+        recent: [
+          { path: '/a', title: 'A', at: 'gestern', words: -3, goal: {}, icon: 7, color: [] },
+        ],
+      }),
     )
     expect((await loaded()).recentProjects()).toEqual([{ path: '/a', title: 'A' }])
   })
@@ -183,7 +187,12 @@ describe('where a project was left', () => {
   })
 
   it('keeps how a project is exported through Pandoc, and reads only what is a choice', async () => {
-    const choice = { marks: true, comments: false, numberHeadings: false, look: '/x/Institut.docx' }
+    const choice = {
+      marks: 'omit' as const,
+      comments: false,
+      numberHeadings: false,
+      look: '/x/Institut.docx',
+    }
     const store = await loaded()
     await store.setPandocKept('/p', { format: 'docx', choices: { docx: choice } })
     expect((await loaded()).pandocKept('/p')).toEqual({ format: 'docx', choices: { docx: choice } })
@@ -193,6 +202,8 @@ describe('where a project was left', () => {
       JSON.stringify({
         pandoc: {
           '/a': { format: 'html', choices: { html: { marks: 'yes', look: 7 }, epub: 'all' } },
+          // As versions up to 0.18 wrote it: highlights shown, or not.
+          '/alt': { format: 'docx', choices: { docx: { marks: true }, html: { marks: false } } },
           '/b': { choices: {} },
           '/c': 'docx',
         },
@@ -201,7 +212,11 @@ describe('where a project was left', () => {
     const read = await loaded()
     expect(read.pandocKept('/a')).toEqual({
       format: 'html',
-      choices: { html: { marks: false, comments: false, numberHeadings: true, look: null } },
+      choices: { html: { marks: 'hide', comments: false, numberHeadings: true, look: null } },
+    })
+    expect(read.pandocKept('/alt')?.choices).toMatchObject({
+      docx: { marks: 'show' },
+      html: { marks: 'hide' },
     })
     expect(read.pandocKept('/b')).toBeNull()
     expect(read.pandocKept('/c')).toBeNull()

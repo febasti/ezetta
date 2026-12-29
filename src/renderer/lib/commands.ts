@@ -241,7 +241,7 @@ function defaultCommands(): Command[] {
       id: 'importDocument',
       label: () => i18n.t('import.menu'),
       available: hasProject,
-      run: () => void importer.show(),
+      run: () => importer.show(),
     },
     {
       id: 'titelei',

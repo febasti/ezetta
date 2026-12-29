@@ -222,8 +222,10 @@ test('a reached word goal is marked: a check in the status bar, a green bar', as
     const prompt = page.getByRole('dialog', { name: 'Wortziel' })
     await prompt.getByRole('textbox').fill('3')
     await prompt.getByRole('textbox').press('Enter')
-    await expect(page.locator('footer')).toContainText('von 3 Wörtern')
     await expect(reached).toHaveCount(1)
+    // The number stands alone then; the check says what the goal was.
+    await expect(page.locator('footer')).toContainText(/Blatt: \d+ Wörter/)
+    await expect(reached).toHaveAccessibleName('Ziel erreicht: 3 Wörter')
     await expect(page.locator('footer .fill')).toHaveClass(/done/)
   } finally {
     await app.close()

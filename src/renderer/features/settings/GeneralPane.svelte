@@ -1,8 +1,6 @@
 <script lang="ts">
   import { i18n } from '../../i18n/i18n.svelte'
   import { LOCALES } from '../../i18n/translate'
-  import { setWelcomeLines, ui } from '../../lib/ui.svelte'
-  import Checkbox from '../../ui/kit/Checkbox.svelte'
   import Form from '../../ui/kit/Form.svelte'
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Segmented from '../../ui/kit/Segmented.svelte'
@@ -41,11 +39,6 @@
         ]}
         onchange={(choice) => void settings.setReopenLast(choice === 'last')}
       />
-    </FormRow>
-    <FormRow label={i18n.t('settings.welcome')}>
-      <Checkbox checked={ui.welcomeLines} onchange={setWelcomeLines}>
-        {i18n.t('settings.welcome.lines')}
-      </Checkbox>
     </FormRow>
   </Form>
 </SettingsPage>

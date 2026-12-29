@@ -1,8 +1,8 @@
-import { readFile, rename, rm } from 'node:fs/promises'
+import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, launchAt, MOD, TO_END } from './helpers'
+import { createSandbox, launch, launchAt } from './helpers'
 import type { Sandbox } from './helpers'
 
 let sandbox: Sandbox
@@ -32,23 +32,29 @@ test('before the first project the welcome page is the app’s own cover', async
   }
 })
 
-test('the welcome page shows the project left last with the lines written last, and leads back to them', async () => {
+test('the welcome page lists the projects with their words, place and symbol, and leads back to where the writer was', async () => {
   const { app, page } = await launchAt(sandbox)
   try {
     await page.locator('.cm-line', { hasText: 'Stichprobe' }).click()
     await page.keyboard.press('End')
     await page.keyboard.type(' Hier höre ich auf')
+    await page.evaluate(() =>
+      window.api.project.setItem({ path: '', icon: 'flask', color: 'teal' }),
+    )
     await closeProject(page)
 
-    const welcome = recentPage(page)
-    await expect(welcome.getByRole('heading')).toHaveText(title)
-    const lines = welcome.locator('.lines p')
-    await expect(lines).toHaveText('Die Stichprobe war klein. Hier höre ich auf')
-    await expect(lines.locator('.italic')).toHaveText('klein')
-    await expect(welcome.locator('.facts')).toHaveText(/^Heute, [\d.]+ (von [\d.]+ )?W/)
+    const row = recentPage(page).getByRole('button', { name: title })
+    await expect(row).toHaveCount(1)
+    await expect(row.locator('.fact')).toHaveText([/^[\d.]+ Wörter$/, 'Heute'])
+    // The folder the project lies in, not the project's own.
+    const parts = sandbox.projectDir.split(/[\\/]/)
+    await expect(row.locator('.folder').last()).toHaveText(parts.at(-2)!)
+    await expect(row).toHaveAttribute('title', `${title}\n${sandbox.projectDir}`)
+    await expect(row.locator('.sign')).toHaveAttribute('style', /--color-tag-teal/)
 
-    // The same again in the next start, and the button goes to where the writer stopped.
-    await welcome.getByRole('button', { name: 'Weiterschreiben' }).click()
+    // Return opens the project left last, where the writer stopped.
+    await expect(row).toBeFocused()
+    await page.keyboard.press('Enter')
     await expect(page.locator('.cm-content')).toContainText('Hier höre ich auf')
     await page.locator('.cm-content').focus()
     await page.keyboard.type(' und hier weiter')
@@ -58,36 +64,47 @@ test('the welcome page shows the project left last with the lines written last, 
   } finally {
     await app.close()
   }
-  const again = await launch(sandbox, { project: false })
+})
+
+test('the arrow keys go through the projects, and the chosen one is the one that opens', async () => {
+  const second = join(sandbox.base, 'Aufsatz')
+  await cp(sandbox.projectDir, second, { recursive: true })
+  await writeFile(
+    join(second, 'project.toml'),
+    (await readFile(join(second, 'project.toml'), 'utf8')).replace(title, 'Aufsatz'),
+  )
+  const { app, page } = await launchAt(sandbox)
   try {
-    await expect(recentPage(again.page).locator('.lines')).toContainText('und hier weiter')
-    // Who does not want them seen switches them off.
-    await again.page.keyboard.press(`${MOD}+,`)
-    const dialog = again.page.getByRole('dialog', { name: 'Einstellungen' })
-    await dialog.getByRole('checkbox', { name: 'Die zuletzt geschriebenen Zeilen zeigen' }).click()
-    await again.page.keyboard.press('Escape')
-    await expect(recentPage(again.page).locator('.lines')).toHaveCount(0)
-    await expect(recentPage(again.page).getByRole('heading')).toBeVisible()
+    await page.evaluate((path) => window.api.project.openRecent({ path }), second)
+    await page.evaluate(() => window.api.project.close({}))
+    await page.reload()
+    const rows = recentPage(page).getByRole('button')
+    await expect(rows.locator('.name')).toHaveText(['Aufsatz', title])
+    await expect(rows.nth(0)).toBeFocused()
+    await expect(rows.nth(0)).toHaveClass(/chosen/)
+    await page.keyboard.press('ArrowDown')
+    await expect(rows.nth(1)).toHaveClass(/chosen/)
+    await expect(rows.nth(0)).not.toHaveClass(/chosen/)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('button', { name: 'Projektmenü' })).toContainText(title)
   } finally {
-    await again.app.close()
+    await app.close()
   }
 })
 
-test('a project whose folder is away still has its title on the welcome page', async () => {
+test('a project whose folder is away stays in the list with what is known of it', async () => {
   const { app, page } = await launchAt(sandbox)
   try {
-    await page.locator('.cm-content').click()
-    await page.keyboard.press(TO_END)
     await closeProject(page)
-    await expect(recentPage(page).locator('.lines')).toBeVisible()
+    await expect(recentPage(page).getByRole('button', { name: title })).toBeVisible()
   } finally {
     await app.close()
   }
   await rename(sandbox.projectDir, `${sandbox.projectDir} weg`)
   const again = await launch(sandbox, { project: false })
   try {
-    await expect(recentPage(again.page).getByRole('heading')).toHaveText(title)
-    await expect(recentPage(again.page).locator('.lines')).toHaveCount(0)
+    const row = recentPage(again.page).getByRole('button', { name: title })
+    await expect(row.locator('.fact')).toHaveText([/^[\d.]+ Wörter$/, 'Heute'])
   } finally {
     await again.app.close()
   }

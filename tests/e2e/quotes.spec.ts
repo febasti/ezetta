@@ -25,11 +25,11 @@ Davor steht #quote[${LONG}] und danach geht es weiter.
 #quote(block: true)[Ein Block.]
 `
 
-/** The setting lives in the settings window (Cmd+,, page "Anführungszeichen"). */
+/** The setting lives in the settings window (Cmd+,, page "Sprache des Textes"). */
 async function toggleBlockMarks(page: Page): Promise<void> {
   await page.keyboard.press(`${MOD}+,`)
   const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-  await dialog.getByRole('tab', { name: 'Anführungszeichen' }).click()
+  await dialog.getByRole('tab', { name: 'Sprache des Textes' }).click()
   await dialog.getByRole('checkbox', { name: 'Blockzitate mit Anführungszeichen' }).click()
   await dialog.getByRole('button', { name: 'Schließen' }).click()
   await expect(dialog).toHaveCount(0)

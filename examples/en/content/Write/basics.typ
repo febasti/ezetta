@@ -31,6 +31,6 @@ A term list explains terms, each in a few words. You start one in the slash menu
 
 == Highlights and comments <sec-highlights>
 
-Two aids never reach the finished document unless you want them to. A ::highlight:: marks text you want to think about later. A comment is a note to yourself, here right behind this sentence./* This comment does not print. It stands as a small mark in the text or, if you choose so in the settings, as a card in the margin. */ Both are also listed in the right sidebar, under “Notes”: a click leads to the place. In the export you decide whether highlights are visible and whether comments appear as footnotes, for a copy to be reviewed, for instance.
+Two aids never reach the finished document unless you want them to. A ::highlight:: marks text you want to think about later. A comment is a note to yourself, here right behind this sentence./* This comment does not print. It stands as a small mark in the text or, if you choose so in the settings, as a card in the margin. */ Both are also listed in the right sidebar, under “Notes”: a click leads to the place. In the export you decide whether highlighted text is printed as normal text, highlighted or left out, and whether comments appear as footnotes, for a copy to be reviewed, for instance.
 
 You see the text in Typst notation when you switch on "Source" at the bottom in the status bar: then the editor shows the plain text everywhere, for example `_emphasize_` for emphasis and `*strong*` for strong.

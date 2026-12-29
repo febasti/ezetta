@@ -39,6 +39,18 @@ describe('highlights', () => {
     expect(run(source).text).toBe('/ Begriff: Erklärung')
   })
 
+  it('are read in a caption, a cell and the source of a quote too', () => {
+    const source =
+      '#figure(\n  table(columns: 2, [::a::], [b]),\n  caption: [Das ::ist:: so],\n)\n\n' +
+      '#quote(block: true, attribution: [::vgl.:: @k])[Text]'
+    expect(run(source).text).not.toContain('::')
+    const { text, counts } = run(source, { marks: 'show' })
+    expect(text).toContain('[#highlight[a]], [b]')
+    expect(text).toContain('caption: [Das #highlight[ist] so]')
+    expect(text).toContain('attribution: [#highlight[vgl.] ')
+    expect(counts.highlights).toBe(3)
+  })
+
   it('keep the line breaks of a highlight that crosses lines', () => {
     const input = 'Ein ::langes\nWort:: da.\n'
     for (const marks of ['hide', 'show'] as const)

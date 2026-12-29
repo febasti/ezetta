@@ -8,7 +8,7 @@ import type { ProofUnit } from './extract'
 
 export type ProofCategory = 'spelling' | 'grammar' | 'style' | 'typography'
 
-/** One match of LanguageTool's `/v2/check`, as far as the app reads it. */
+/** One match of the checker, named as LanguageTool names it, as far as the app reads it. */
 export interface CheckerMatch {
   offset: number
   length: number
@@ -73,16 +73,33 @@ export function contextParts(
 
 const STYLE_TYPES = new Set(['style', 'register', 'locale-violation', 'hint'])
 const TYPOGRAPHY_TYPES = new Set(['typographical', 'whitespace'])
+/** Categories and rules that the checker gives no type, or another one than what they are about. */
+const STYLE_CATEGORIES = new Set([
+  'STYLE',
+  'REDUNDANCY',
+  'REDUNDANCIES',
+  'COLLOQUIALISMS',
+  'CAT_TOURS_CRITIQUES',
+  // the Italian categories are only numbered: expressions, sentences, readability, numbers
+  'CAT8',
+  'CAT9',
+  'CAT10',
+  'CAT11',
+])
+/** "CAT6" is the Italian category of punctuation. */
+const TYPOGRAPHY_CATEGORIES = new Set(['TYPOGRAPHY', 'CAT6'])
+const TYPOGRAPHY_RULES = new Set(['FRENCH_WHITESPACE', 'FRENCH_WHITESPACE_STRICT'])
 
 export function categoryOf(match: CheckerMatch): ProofCategory {
   const type = match.rule.issueType ?? ''
   if (type === 'misspelling' || match.rule.category.id === 'TYPOS') return 'spelling'
-  if (TYPOGRAPHY_TYPES.has(type) || match.rule.category.id === 'TYPOGRAPHY') return 'typography'
   if (
-    STYLE_TYPES.has(type) ||
-    ['STYLE', 'REDUNDANCY', 'COLLOQUIALISMS'].includes(match.rule.category.id)
+    TYPOGRAPHY_TYPES.has(type) ||
+    TYPOGRAPHY_CATEGORIES.has(match.rule.category.id) ||
+    TYPOGRAPHY_RULES.has(match.rule.id)
   )
-    return 'style'
+    return 'typography'
+  if (STYLE_TYPES.has(type) || STYLE_CATEGORIES.has(match.rule.category.id)) return 'style'
   return 'grammar'
 }
 
@@ -128,6 +145,17 @@ const SENTENCE_RULES: ReadonlySet<string> = new Set([
   'PUNCTUATION_PARAGRAPH_END2',
 ])
 
+/**
+ * "Grammatica - Articoli" is "Articoli": what the Italian categories are a part of is said already.
+ * Some of the Dutch ones are sentences, and one names the book it is taken from.
+ */
+function categoryTitle(name: string): string {
+  const title = name
+    .replace(/^(?:(?:Grammatica|Stile|Ulteriori errori comuni) - |Uit: .* : )/, '')
+    .replace(/\.$/, '')
+  return title.charAt(0).toUpperCase() + title.slice(1)
+}
+
 /** The issues of one unit, with positions in the source. */
 export function issuesOf(
   unit: ProofUnit,
@@ -135,6 +163,7 @@ export function issuesOf(
   doc: string,
 ): ProofIssue[] {
   const markup = markupRanges(unit)
+  const isApostrophe = (at: number): boolean => unit.apostrophes.includes(unit.from + at)
   const out: ProofIssue[] = []
   for (const match of matches) {
     if (unit.fragment && SENTENCE_RULES.has(match.rule.id)) continue
@@ -154,9 +183,10 @@ export function issuesOf(
       from,
       to,
       message: match.message,
-      shortMessage: match.shortMessage || match.rule.category.name,
-      // A suggestion would replace the markup the issue covers, or add markup of its own.
-      replacements: markup.some(([a, b]) => a < end && start < b)
+      shortMessage: match.shortMessage || categoryTitle(match.rule.category.name),
+      // A suggestion would replace the markup the issue covers (not an apostrophe, which is a part
+      // of the word), or add markup of its own.
+      replacements: markup.some(([a, b]) => a < end && start < b && !isApostrophe(a))
         ? []
         : match.replacements
             .map((r) => r.value)
@@ -229,17 +259,43 @@ export const LANGUAGE_VARIANTS = [
   'en-US',
   'en-AU',
   'en-CA',
+  'fr',
+  'es',
+  'it',
+  'nl-NL',
+  'nl-BE',
+  'pl',
 ] as const
 
-/** The checker's language: the proofing setting, or the project language with its usual variant. */
+/** The usual variant of a language that has several, or the only one. */
+const USUAL_VARIANTS = new Map([
+  ['de', 'de-DE'],
+  ['en', 'en-GB'],
+  ['nl', 'nl-NL'],
+  ...['fr', 'es', 'it', 'pl'].map((code) => [code, code] as const),
+])
+
+/**
+ * The checker's language: the proofing setting, or the project language. A variant the checker does
+ * not know ("en-NZ", "nl", "es-MX") gets the usual one, and is so checked all the same.
+ */
 export function checkerLanguage(projectLanguage: string, override?: string): string {
-  if (override && /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/.test(override)) return override
-  const base = projectLanguage.toLowerCase()
-  if (/^[a-z]{2,3}-[a-z]{2}$/.test(base)) {
-    const [lang, region] = base.split('-')
-    return `${lang}-${region!.toUpperCase()}`
-  }
-  if (base.startsWith('de')) return 'de-DE'
-  if (base.startsWith('en')) return 'en-GB'
-  return base
+  const [language, region] = (
+    override && /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/.test(override) ? override : projectLanguage
+  )
+    .toLowerCase()
+    .split('-')
+  const code = region ? `${language}-${region.toUpperCase()}` : language!
+  return isCheckedLanguage(code) ? code : (USUAL_VARIANTS.get(language!) ?? code)
+}
+
+/** Whether the checker knows a language (as `checkerLanguage` names it). */
+export const isCheckedLanguage = (code: string): boolean =>
+  (LANGUAGE_VARIANTS as readonly string[]).includes(code)
+
+/** The languages a text can be checked in: those of the project's own language first. */
+export function languageChoices(projectLanguage: string): string[] {
+  const family = projectLanguage.toLowerCase().split('-')[0]
+  const own = LANGUAGE_VARIANTS.filter((code) => code.split('-')[0] === family)
+  return [...own, ...LANGUAGE_VARIANTS.filter((code) => !own.includes(code))]
 }

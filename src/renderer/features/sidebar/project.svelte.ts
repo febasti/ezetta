@@ -10,6 +10,7 @@ import type { SheetTargets } from '@core/typst/targets'
 import type { FootnoteOffsets, FootnoteSummary } from '@core/typst/footnotes'
 import type {
   GroupNodeDto,
+  RecentDto,
   SheetNodeDto,
   SnapshotDto,
   StatusDto,
@@ -54,9 +55,7 @@ class ProjectStore {
   selection = $state<string[]>([])
   /** The row being renamed inline. */
   renaming = $state<string | null>(null)
-  recent = $state<
-    { path: string; title: string; at?: number; words?: number; goal?: number | null }[]
-  >([])
+  recent = $state<RecentDto[]>([])
   ready = $state(false)
   /**
    * Counts the times a project was opened or closed in this window. What belongs to one project
@@ -147,6 +146,11 @@ class ProjectStore {
     return this.selectedGroup === ''
       ? (this.snapshot?.goalWords ?? null)
       : (this.currentGroup?.goal ?? null)
+  }
+
+  /** What the row of all sheets says: the name the writer gave it, or the app's own. */
+  get allSheetsName(): string {
+    return this.tree?.name || i18n.t('sidebar.allSheets')
   }
 
   get tree(): GroupNodeDto | null {
@@ -516,7 +520,7 @@ class ProjectStore {
       return node !== null && structureSheets(node).some((row) => row.node.path === path)
     }
     if (lists(this.selectedGroup)) return
-    // "Alle Blätter" holds every sheet of the document; one of the material is in its folder's list.
+    // The row of all sheets holds every sheet of the document; one of the material is in its folder's list.
     this.selectedGroup = lists('') ? '' : dirname(path)
   }
 
@@ -799,7 +803,7 @@ class ProjectStore {
     if (result) this.apply(result.snapshot)
   }
 
-  /** What the row of all sheets says. Nothing typed: "Alle Blätter". The project's title stays. */
+  /** What the row of all sheets says. Nothing typed: the app's own name for it. The project's title stays. */
   async setAllLabel(typed: string): Promise<void> {
     const label = typed.trim().slice(0, 100) || null
     if (label === (this.tree?.name || null)) return
@@ -814,7 +818,7 @@ class ProjectStore {
   }
 
   /**
-   * Asks for a word goal and sets it: of a sheet, of a group, or (`''`, "Alle Blätter") of the
+   * Asks for a word goal and sets it: of a sheet, of a group, or (`''`, all sheets) of the
    * whole project. An empty answer takes the goal away.
    */
   async setGoal(path: string): Promise<void> {
@@ -923,6 +927,11 @@ class ProjectStore {
     disabledCategories?: string[]
   }): Promise<void> {
     const result = await call(window.api.project.setProofing(patch))
+    if (result) this.apply(result.snapshot)
+  }
+
+  async setLanguage(language: 'de' | 'en'): Promise<void> {
+    const result = await call(window.api.project.setLanguage({ language }))
     if (result) this.apply(result.snapshot)
   }
 

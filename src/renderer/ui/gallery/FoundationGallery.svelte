@@ -139,6 +139,8 @@
   <div class="line">
     <Button variant="primary" size="sm">Klein</Button>
     <Button size="sm">Klein</Button>
+    <Button size="sm" variant="plain" menu>Blatt</Button>
+    <Button menu>Im Projekt, ganze Wörter</Button>
     <Button variant="primary" size="lg">Groß, Hauptaktion</Button>
     <IconButton icon="plus" label="Neu" onclick={noop} />
     <IconButton icon="x" label="Schließen" onclick={noop} />
@@ -296,7 +298,7 @@
       </div>
       <div class="list" role="listbox" aria-label="Gruppen">
         <ListRow
-          title="Alle Blätter"
+          title="Manuskript"
           icon="file"
           selected={chosen === ''}
           onclick={() => (chosen = '')}

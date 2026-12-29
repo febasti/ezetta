@@ -1,0 +1,53 @@
+name: The checker and the development data
+description: >-
+  Builds ezetta-proof (native/proof) for this runner and fetches its data, the thesaurus files and
+  Pandoc as WebAssembly.
+  EZETTA_PROOF then names the program.
+inputs:
+  cache:
+    description: Take a program built before from the same source.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Name the target
+      id: target
+      shell: bash
+      # On Linux it is linked with musl: it then runs on every distribution, however old its C library.
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then echo "name=x86_64-unknown-linux-musl" >> "$GITHUB_OUTPUT"
+        else echo "name=$(rustc -vV | sed -n 's/^host: //p')" >> "$GITHUB_OUTPUT"; fi
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      id: built
+      if: inputs.cache == 'true'
+      with:
+        path: native/proof/target/${{ steps.target.outputs.name }}/release/ezetta-proof*
+        key: checker-${{ steps.target.outputs.name }}-${{ hashFiles('.github/actions/checker/action.yml', 'native/proof/Cargo.*', 'native/proof/.cargo/**', 'native/proof/nlprule/**', 'native/proof/ezetta-proof/**') }}
+    - name: Build it
+      if: steps.built.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: native/proof
+      env:
+        RUSTUP_TOOLCHAIN: 1.93.0
+        TARGET: ${{ steps.target.outputs.name }}
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y musl-tools; fi
+        rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET" --no-self-update
+        cargo build --release --locked -p ezetta-proof --target "$TARGET"
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .dev
+        key: dev-data-${{ runner.os }}-${{ hashFiles('scripts/fetch-dev-data.sh') }}
+    - name: Fetch its data, the thesaurus and Pandoc
+      shell: bash
+      run: sh scripts/fetch-dev-data.sh
+    - name: Say where it is
+      shell: bash
+      env:
+        TARGET: ${{ steps.target.outputs.name }}
+      run: |
+        # Node on Windows needs a Windows path (D:/a/...), not the shell's /d/a/...
+        dir="$PWD" name=ezetta-proof
+        if [ "$RUNNER_OS" = Windows ]; then dir="$(cygpath -m "$PWD")" name=ezetta-proof.exe; fi
+        test -f "native/proof/target/$TARGET/release/$name"
+        echo "EZETTA_PROOF=$dir/native/proof/target/$TARGET/release/$name" >> "$GITHUB_ENV"

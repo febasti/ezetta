@@ -16,13 +16,14 @@ export default defineConfig({
     build: {
       externalizeDeps: false,
       rollupOptions: {
-        // The search by regular expression, the reading of PDFs and the search for passages run in threads of their own,
-        // started from these files.
+        // The search by regular expression, the reading of PDFs, the search for passages and Pandoc run
+        // in threads of their own, started from these files.
         input: {
           index: resolve('src/main/index.ts'),
           searchWorker: resolve('src/main/searchWorker.ts'),
           pdfPagesWorker: resolve('src/main/pdfPagesWorker.ts'),
           passageSearchWorker: resolve('src/main/passageSearchWorker.ts'),
+          pandocWorker: resolve('src/main/pandocWorker.ts'),
         },
       },
     },

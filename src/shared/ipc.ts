@@ -23,6 +23,7 @@ import {
   exportRequestSchema,
   exportSelectionSchema,
   exportResultSchema,
+  marksSchema,
   pandocCheckSchema,
   pandocChoiceSchema,
   pandocFormatSchema,
@@ -56,6 +57,7 @@ import {
 import {
   authorSchema,
   projectChangedSchema,
+  recentSchema,
   snapshotSchema,
   statusSchema,
   titeleiSlotSchema,
@@ -444,41 +446,7 @@ export const ipc = {
       empty,
       z
         .object({
-          projects: z.array(
-            z.object({
-              path: z.string(),
-              title: z.string(),
-              /** When it was last open here, its words then, and its goal, as far as they are known. */
-              at: z.number().optional(),
-              words: z.number().optional(),
-              goal: z.number().nullable().optional(),
-            }),
-          ),
-        })
-        .strict(),
-    ),
-    /**
-     * The last lines before the caret in one of the recent projects, as the editor shows them, for
-     * the welcome screen. Empty when there are none, or when they cannot be read now.
-     */
-    leftAt: defineInvoke(
-      'project:left-at',
-      z.object({ path: z.string().max(4000) }).strict(),
-      z
-        .object({
-          pieces: z.array(
-            z.discriminatedUnion('kind', [
-              z
-                .object({
-                  kind: z.literal('text'),
-                  text: z.string(),
-                  italic: z.boolean().optional(),
-                  bold: z.boolean().optional(),
-                })
-                .strict(),
-              z.object({ kind: z.enum(['cite', 'ref']), text: z.string() }).strict(),
-            ]),
-          ),
+          projects: z.array(recentSchema),
         })
         .strict(),
     ),
@@ -529,7 +497,7 @@ export const ipc = {
             .regex(/^[a-z]{1,16}$/)
             .nullable()
             .optional(),
-          /** What the row of all sheets (the empty path) says; null for "Alle Blätter". */
+          /** What the row of all sheets (the empty path) says; null for the app's own name. */
           label: z.string().trim().min(1).max(100).nullable().optional(),
         })
         .strict(),
@@ -573,6 +541,12 @@ export const ipc = {
     setFootnoteRestart: defineInvoke(
       'project:set-footnote-restart',
       z.object({ restart: z.enum(['continuous', 'chapter']) }).strict(),
+      withSnapshot,
+    ),
+    /** The language of the text, one the app has its own words for. */
+    setLanguage: defineInvoke(
+      'project:set-language',
+      z.object({ language: z.enum(['de', 'en']) }).strict(),
       withSnapshot,
     ),
     /** Whether block quotes get quotation marks (the marks come from the project language). */
@@ -743,7 +717,7 @@ export const ipc = {
     ),
   },
   pandoc: {
-    /** Whether Pandoc is installed, and how this project is exported through it on this computer. */
+    /** How this project is exported through Pandoc on this computer. */
     info: defineInvoke('pandoc:info', empty, pandocInfoSchema),
     /** Remembers the format and what was chosen for it. */
     keep: defineInvoke(
@@ -757,6 +731,8 @@ export const ipc = {
       z
         .object({
           format: pandocFormatSchema,
+          /** What is left out is not looked at. */
+          marks: marksSchema,
           numberHeadings: z.boolean(),
           selection: exportSelectionSchema.optional(),
           /** The language of the sample. */
@@ -796,6 +772,8 @@ export const ipc = {
     ),
     /** Asks where to save, then exports the project through Pandoc. */
     run: defineInvoke('pandoc:run', pandocRequestSchema, pandocResultSchema),
+    /** Ends the export that runs; nothing is written then. */
+    cancel: defineInvoke('pandoc:cancel', empty, empty),
     /**
      * Opens the file the last export wrote, or shows it in the system's file manager; `look` shows
      * the file that sets a format's look. The page names no path.
@@ -814,15 +792,30 @@ export const ipc = {
   importing: {
     /**
      * Asks for a Markdown, LaTeX or Word file and brings it into the open project as a new group,
-     * through Pandoc. A version of the project is taken first.
+     * through Pandoc. A version of the project is taken first. A LaTeX document that names files
+     * outside its folder is not imported yet: the answer lists them.
      */
     run: defineInvoke('import:run', importRequestSchema, importResultSchema),
+    /** The writer's answer: the import goes on with the files it listed, or without them. */
+    goOn: defineInvoke(
+      'import:go-on',
+      z.object({ read: z.boolean() }).strict(),
+      importResultSchema,
+    ),
+    /** Ends the import that runs or waits for an answer; nothing is written then. */
+    cancel: defineInvoke('import:cancel', empty, empty),
   },
   export: {
     /** What the export dialog shows: the templates, the styles, the profile in use, and what is open in the sheets (with `selection`, in those). */
     info: defineInvoke(
       'export:info',
-      z.object({ selection: exportSelectionSchema.optional() }).strict(),
+      z
+        .object({
+          selection: exportSelectionSchema.optional(),
+          /** What becomes of highlights: what is left out has nothing open. Absent: as in the profile. */
+          marks: marksSchema.optional(),
+        })
+        .strict(),
       exportInfoSchema,
     ),
     /**
@@ -1377,6 +1370,14 @@ export const events = {
   history: {
     /** The versions could not be read: they were set aside under this name, and new ones begun. */
     setAside: defineEvent('history:set-aside', z.object({ folder: z.string() }).strict()),
+  },
+  pandoc: {
+    /** How far the export through Pandoc is, between 0 and 1. */
+    progress: defineEvent('pandoc:progress', z.object({ share: z.number() }).strict()),
+  },
+  importing: {
+    /** How far the import is, between 0 and 1. */
+    progress: defineEvent('import:progress', z.object({ share: z.number() }).strict()),
   },
   zotero: {
     /** Zotero was opened or closed, or something in it changed. */
