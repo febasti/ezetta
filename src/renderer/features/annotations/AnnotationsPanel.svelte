@@ -82,6 +82,8 @@
       <!-- Pressed while the list leaves a kind out, so a short list is not taken for all there is. -->
       <IconButton
         icon="filter"
+        word={i18n.t('annotations.filter')}
+        menu
         size="sm"
         label={i18n.t('annotations.filter')}
         pressed={filter !== 'all'}

@@ -8,9 +8,13 @@
     "electron.vite.config.ts",
     "vitest.config.mts",
     "playwright.config.ts",
+    "vite.haiku.config.ts",
+    "vite.haiku-icons.ts",
     "src/main/**/*",
+    "src/haiku/**/*",
     "src/preload/**/*",
     "src/shared/**/*",
     "src/core/**/*"
-  ]
+  ],
+  "exclude": ["src/haiku/page.ts", "src/haiku/icons.ts"]
 }

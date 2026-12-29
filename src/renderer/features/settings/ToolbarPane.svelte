@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ON_HAIKU } from '@shared/system'
   import { untrack } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
   import { confirmDialog } from '../../lib/ui.svelte'
@@ -168,7 +169,7 @@
 <div class="foot">
   <Button
     size="sm"
-    variant="plain"
+    variant={ON_HAIKU ? 'secondary' : 'plain'}
     icon="undo"
     disabled={!toolbar.changed}
     onclick={() => void reset()}

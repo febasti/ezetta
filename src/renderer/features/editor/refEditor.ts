@@ -1,3 +1,4 @@
+import { ON_HAIKU } from '@shared/system'
 import { Facet } from '@codemirror/state'
 import type { EditorState, Extension } from '@codemirror/state'
 import { EditorSelection } from '@codemirror/state'
@@ -36,6 +37,7 @@ import {
   resolve,
 } from '../../editor/refState'
 import { scrollbar } from '../../ui/scrollbar'
+import { CardKeys, cardSign } from './cardParts'
 import { bookOf, targetPicture } from './targetList'
 import type { TargetEntry } from './targetList'
 
@@ -175,6 +177,7 @@ class RefCard implements LineCard {
   private readonly note = el('div', 'cm-ref-note')
   private readonly foot = el('div', 'cm-ref-foot')
   private readonly bar: ReturnType<typeof scrollbar>
+  private readonly keys = new CardKeys()
   private tab: RefTab = 'all'
   private active = -1
   private rows: TargetEntry[] = []
@@ -208,7 +211,7 @@ class RefCard implements LineCard {
     list.setAttribute('role', 'listbox')
     this.bar = scrollbar(list)
     this.head.append(this.chosen, field)
-    dom.append(this.head, tabs, list, this.note, this.foot)
+    dom.append(...cardSign('tag'), this.head, tabs, list, this.note, this.foot, ...this.keys.dom)
     this.note.hidden = true
     // Opened with the words that were typed after an @.
     const open = view.state.field(activeRefField)
@@ -492,6 +495,8 @@ class RefCard implements LineCard {
         button.classList.toggle('empty', count === 0)
         if (tab !== 'all') button.append(icon(TARGET_ICONS[tab], 14))
         button.append(el('span', 'name', labels.tabs[tab]))
+        // Its name is not seen there (`src/haiku/widgets.css`).
+        if (ON_HAIKU) button.title = labels.tabs[tab]
         if (tab !== 'all' || query) button.append(el('span', 'count', String(count)))
         button.addEventListener('mousedown', (event) => event.preventDefault())
         button.addEventListener('click', () => this.setTab(tab))
@@ -577,6 +582,8 @@ class RefCard implements LineCard {
     }
     if (active >= 0) field.setAttribute('aria-activedescendant', `cm-ref-row-${active}`)
     else field.removeAttribute('aria-activedescendant')
+    const placed = this.model().kind === 'ref'
+    this.keys.show(active < 0 ? (placed ? 'done' : 'cancel') : placed ? 'replace' : 'insert')
     if (reveal) list.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
   }
 

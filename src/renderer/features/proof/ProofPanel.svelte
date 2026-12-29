@@ -85,35 +85,43 @@
       <p class="summary" role="status">
         <span class:sr-only={issues.length === 0}>{summary}</span>
       </p>
-      {#if issues.length > 0}
+      <span class="tools">
+        {#if issues.length > 0}
+          <IconButton
+            icon="chevron-up"
+            word={i18n.t('proof.previous')}
+            size="sm"
+            label={i18n.t('proof.previous')}
+            onclick={() => step(-1)}
+          />
+          <IconButton
+            icon="chevron-down"
+            word={i18n.t('proof.next')}
+            size="sm"
+            label={i18n.t('proof.next')}
+            onclick={() => step(1)}
+          />
+        {/if}
+      </span>
+      <span class="tools">
         <IconButton
-          icon="chevron-up"
+          icon="refresh"
+          word={i18n.t('proof.word.recheck')}
           size="sm"
-          label={i18n.t('proof.previous')}
-          onclick={() => step(-1)}
+          label={i18n.t('proof.recheck')}
+          disabled={!editor.path}
+          onclick={() => editor.recheck()}
         />
         <IconButton
-          icon="chevron-down"
+          icon="adjustments"
+          word={i18n.t('proof.word.settings')}
           size="sm"
-          label={i18n.t('proof.next')}
-          onclick={() => step(1)}
+          label={i18n.t('proof.settings')}
+          pressed={limited}
+          expanded={settingsOpen}
+          onclick={() => (settingsOpen = !settingsOpen)}
         />
-      {/if}
-      <IconButton
-        icon="refresh"
-        size="sm"
-        label={i18n.t('proof.recheck')}
-        disabled={!editor.path}
-        onclick={() => editor.recheck()}
-      />
-      <IconButton
-        icon="adjustments"
-        size="sm"
-        label={i18n.t('proof.settings')}
-        pressed={limited}
-        expanded={settingsOpen}
-        onclick={() => (settingsOpen = !settingsOpen)}
-      />
+      </span>
     </div>
     <!-- What is checked: the language, the kinds of issue, and how strictly. -->
     {#if settingsOpen}
@@ -292,6 +300,9 @@
     display: flex;
     gap: var(--sp-4);
     align-items: center;
+  }
+  .tools {
+    display: contents;
   }
   .summary {
     flex: 1;

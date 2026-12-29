@@ -1,0 +1,363 @@
+/* What Haiku's web view draws differently from the other systems'. It is loaded before the app's own
+ * styles, so a rule here says !important. */
+
+/* It has no masks and fills a masked box with black: the text shows without its fade. */
+* {
+  mask: none !important;
+  -webkit-mask: none !important;
+}
+
+/* An animation makes it bring the page up to date sixty times a second, also one with two steps such
+ * as the blinking caret's, for a window nobody types in. The caret blinks by a timer instead
+ * (`page.ts`), which does so twice a second. */
+.cm-cursorLayer,
+.cm-cite-gap.on::before,
+.cm-cite-blank.on::before {
+  animation: none !important;
+}
+
+/* Of the names in the app's list of monospaced fonts it takes the first for a font it has, and shows
+ * the font of the menus. This one comes with Haiku. */
+:root {
+  --font-mono: 'Noto Sans Mono', monospace !important;
+}
+
+/* It leaves out the text of a tool that is faded as a whole. The name has a faded colour anyway, so
+ * only the picture and the signs fade: the picture with its frame, since an opacity of its own has no
+ * effect on it. */
+.tool:disabled {
+  opacity: 1 !important;
+}
+.tool:disabled .drawing,
+.tool:disabled svg {
+  opacity: 0.45 !important;
+}
+
+/* ---- The look of Haiku's own windows ----
+ *
+ * The surfaces are in Haiku's manner: a grey toolbar with a bevel, columns that lie higher than the
+ * text, tabs, square corners, and dialogs in the frame of a window. The colours that are not the app's
+ * were read from Haiku's windows in its default colours. The colours of the columns stay the app's. */
+
+:root {
+  --r-sm: 0px !important;
+  --r-md: 0px !important;
+  --r-lg: 0px !important;
+
+  /* The panel (the toolbar, the status bar), flat, and what its bevel is made of. */
+  --panel: #e4e4e4;
+  --panel-light: #f7f7f7;
+  --panel-shade: #d0d0d0;
+  --panel-line: #989898;
+  /* A button on the panel: raised under the pointer, pressed in while it is on. */
+  --raised-top: #f2f2f2;
+  --raised-foot: #e3e3e3;
+  --raised-light: #ffffff;
+  --raised-line: #6e6e6e;
+  --sunk-top: #c0c0c0;
+  --sunk-foot: #cdcdcd;
+  --sunk-line: #7d7d7d;
+  /* Tabs: the strip behind them and the chosen one, in the tone of the columns. */
+  --tab-line: #a9a69d;
+  --tab-strip: #dedbd3;
+  --tab-strip-foot: #e4e1da;
+  --tab-chosen: #ffffff;
+  /* The step from a surface down to the next: its edge, the line at its foot and its shadow. */
+  --step-edge: #dcd8cd;
+  --step-foot: #b9b4a6;
+  --step-shadow-1: rgba(70, 60, 40, 0.15);
+  --step-shadow-2: rgba(70, 60, 40, 0.07);
+  --step-shadow-3: rgba(70, 60, 40, 0.025);
+  /* What opens over the window for a moment: the thin frame of Haiku's menus, for the soft shadow. */
+  --shadow-float: 0 0 0 1px #898989, 2px 2px 0 1px rgba(0, 0, 0, 0.12) !important;
+  --step-down: linear-gradient(
+    to right,
+    var(--step-edge) 0 1px,
+    var(--step-foot) 1px 2px,
+    var(--step-shadow-1) 2px 3px,
+    var(--step-shadow-2) 3px 4px,
+    var(--step-shadow-3) 4px 5px
+  );
+}
+
+:root[data-theme='dark'] {
+  --panel: #464645;
+  --panel-light: #5c5c5a;
+  --panel-shade: #393938;
+  --panel-line: #161615;
+  --raised-top: #5a5a58;
+  --raised-foot: #494947;
+  --raised-light: #6b6b68;
+  --raised-line: #111110;
+  --sunk-top: #262625;
+  --sunk-foot: #30302f;
+  --sunk-line: #111110;
+  --tab-line: #0f0f0e;
+  --tab-strip: #1d1d1c;
+  --tab-strip-foot: #212120;
+  --tab-chosen: #393937;
+  --step-edge: #222221;
+  --step-foot: #111110;
+  --step-shadow-1: rgba(0, 0, 0, 0.35);
+  --step-shadow-2: rgba(0, 0, 0, 0.18);
+  --step-shadow-3: rgba(0, 0, 0, 0.07);
+  --shadow-float: 0 0 0 1px #6b6b68, 2px 2px 0 1px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* The toolbar and the status bar. */
+.toolbar,
+.shell + footer {
+  background: var(--panel) !important;
+}
+.toolbar {
+  height: 40px !important;
+  border-bottom: 1px solid var(--panel-line) !important;
+  box-shadow:
+    inset 0 1px 0 var(--panel-light),
+    inset 0 -1px 0 var(--panel-shade) !important;
+}
+.shell + footer {
+  border-top: 1px solid var(--panel-line) !important;
+  box-shadow: inset 0 1px 0 var(--panel-light) !important;
+}
+.toolbar .group + .group::before {
+  width: 2px !important;
+  height: 26px !important;
+  background: linear-gradient(
+    to right,
+    var(--panel-line) 0 1px,
+    var(--panel-light) 1px 2px
+  ) !important;
+}
+:is(.toolbar, .shell + footer) .tool {
+  border: 1px solid transparent !important;
+  transition: none !important;
+}
+:is(.toolbar, .shell + footer) .tool:hover:not(:disabled) {
+  border-color: var(--panel-line) var(--raised-line) var(--raised-line) var(--panel-line) !important;
+  background: linear-gradient(var(--raised-top), var(--raised-foot)) !important;
+  box-shadow: inset 1px 1px 0 var(--raised-light) !important;
+}
+:is(.toolbar, .shell + footer) .tool:is([aria-pressed='true'], :active):not(:disabled) {
+  border-color: var(--sunk-line) var(--panel-line) var(--panel-line) var(--sunk-line) !important;
+  background: linear-gradient(var(--sunk-top), var(--sunk-foot)) !important;
+  box-shadow:
+    inset 1px 1px 1px rgba(0, 0, 0, 0.18),
+    1px 1px 0 var(--panel-light) !important;
+}
+
+/* The bar itself can have the focus, after a click on a grey tool: that is nothing to show. */
+.toolbar:focus {
+  outline: none !important;
+}
+
+/* The surfaces: the groups lie highest, then the sheets, and lowest the text. No line parts them, but
+ * the edge of the higher one and the shadow it throws. It is drawn over both, and takes no room. */
+.shell,
+.sidebar > .columns > .col,
+aside.right,
+.welcome .side,
+.dialog > .side,
+.dialog .page .body > aside.side {
+  position: relative;
+}
+aside.sidebar,
+.welcome .side,
+.dialog > .side {
+  border-right: 0 !important;
+}
+aside.right {
+  border-left: 0 !important;
+}
+.sidebar > .columns > .col::after,
+.welcome .side::after,
+.dialog > .side::after,
+.dialog .page .body > aside.side::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% - 1px);
+  z-index: 4;
+  width: 5px;
+  background: var(--step-down);
+  pointer-events: none;
+}
+aside.right::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 4;
+  width: 3px;
+  background: linear-gradient(
+    to right,
+    var(--step-shadow-3) 0 1px,
+    var(--step-shadow-2) 1px 2px,
+    var(--step-foot) 2px 3px
+  );
+  pointer-events: none;
+}
+/* The toolbar's shadow on all of them. */
+.shell::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 6;
+  height: 3px;
+  background: linear-gradient(var(--step-shadow-1), transparent);
+  pointer-events: none;
+}
+
+/* Tabs, also where the app has a choice between two views of a pane (`Segmented` with `views`). */
+.tabs[role='tablist'],
+.segmented[data-views] {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 0 !important;
+  width: 100% !important;
+  height: 33px !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  background: linear-gradient(
+    transparent 0 11px,
+    var(--tab-line) 11px 12px,
+    var(--tab-strip) 12px,
+    var(--tab-strip-foot) 32px,
+    var(--tab-line) 32px
+  ) !important;
+}
+:is(.tabs[role='tablist'], .segmented[data-views]) button {
+  flex: none !important;
+  height: 21px !important;
+  margin: 0 0 1px !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-right: 1px solid color-mix(in srgb, var(--tab-line) 55%, var(--tab-strip)) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--color-label) !important;
+  font-weight: 400 !important;
+  transition: none !important;
+}
+:is(.tabs[role='tablist'], .segmented[data-views])
+  button:is([aria-selected='true'], [aria-checked='true']) {
+  height: 26px !important;
+  margin: 0 0 0 -1px !important;
+  border: 1px solid var(--tab-line) !important;
+  border-bottom: 0 !important;
+  border-radius: 3px 3px 0 0 !important;
+  background: linear-gradient(
+    var(--tab-chosen),
+    var(--tab-ground, var(--color-sidebar))
+  ) !important;
+}
+:is(.tabs[role='tablist'], .segmented[data-views]) button:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--color-accent) !important;
+}
+.tabs[role='tablist'] button::after {
+  display: none !important;
+}
+.tabs[role='tablist'] .count {
+  padding: 0 !important;
+  background: none !important;
+}
+/* They reach from edge to edge of the pane they are in. */
+.halves:has(> .segmented[data-views]) {
+  width: auto !important;
+  margin: -8px -8px 12px !important;
+}
+.switch:has(> .segmented[data-views]) {
+  margin-left: -8px !important;
+}
+[data-ground='groups'] {
+  --tab-ground: var(--color-groups);
+}
+
+/* A dialog has the frame of a window: the five pixels the system draws around one, as they are on its
+ * screen (nine parts of a picture of 11 × 11 pixels). Haiku's windows throw no shadow. */
+.scrim > :is(.dialog, .alert) {
+  border: 5px solid #e0e0e0 !important;
+  border-image: var(--window-frame) 5 !important;
+  box-shadow: none !important;
+}
+
+/* The tools of a table stay open while a dialog does: under it, not on it. */
+body:has(> .scrim, .scrim > :is(.dialog, .alert)) .cm-tooltip.k-bar {
+  visibility: hidden;
+}
+
+/* One bar over the whole dialog, in the tone of the columns: its title, and the button that closes it. */
+.dialog > .headbar {
+  position: relative;
+  z-index: 7;
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--tab-line);
+  background: var(--color-groups);
+}
+.dialog > .headbar > h2 {
+  font: 700 13px/20px var(--font-ui) !important;
+}
+.dialog.pages {
+  padding-top: 40px;
+}
+.dialog.pages > .headbar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+.dialog > .headbar ~ .body {
+  padding-top: 16px !important;
+}
+.dialog > .headbar ~ .side {
+  padding-top: 12px !important;
+}
+.dialog > .headbar ~ .side:has(> .halves) {
+  padding-top: 8px !important;
+}
+/* In Export the tools of the preview stand in it, before the button. */
+.dialog > .headbar ~ .page {
+  overflow: visible !important;
+}
+.dialog .page .bar:has(.zoom) {
+  position: absolute !important;
+  top: -40px;
+  right: calc(var(--way-out) + 34px);
+  left: 0;
+  z-index: 8;
+  height: 39px !important;
+  padding: 0 6px 0 12px !important;
+  border: 0 !important;
+  background: none !important;
+}
+.dialog .page .bar:has(.zoom)::before {
+  content: '';
+  width: 2px;
+  height: 26px;
+  margin-left: -12px;
+  background: linear-gradient(to right, var(--step-foot) 0 1px, transparent 1px 2px);
+}
+.dialog .page .bar .where {
+  color: var(--color-label) !important;
+}
+
+/* A symbol of a group, cut from the strip of its colour (`icons/symbols.py`). */
+.folder-icon > .symbol {
+  width: 16px;
+  height: 16px;
+  background-image: var(--light);
+  background-repeat: no-repeat;
+}
+:root[data-theme='dark'] .folder-icon > .symbol {
+  background-image: var(--dark);
+}

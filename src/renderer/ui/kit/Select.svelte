@@ -1,9 +1,12 @@
 <script lang="ts" generics="T extends string">
+  import { ON_HAIKU } from '@shared/system'
+  import { openDropdown } from '../../lib/menu.svelte'
   import Icon from '../Icon.svelte'
 
   /**
    * A choice among a few named values, as the system's pop-up button: the chosen name on a quiet
-   * fill with up-and-down chevrons; the list itself is the system's own.
+   * fill with up-and-down chevrons; the list itself is the system's own. On Haiku it is the app's:
+   * the list that Haiku's WebKit opens takes a choice only at the second click.
    */
   interface Option {
     value: T
@@ -29,6 +32,28 @@
     disabled = false,
     onchange,
   }: Props = $props()
+
+  const OPENS = [' ', 'Enter', 'ArrowDown', 'ArrowUp']
+
+  function openOwn(event: MouseEvent | KeyboardEvent): void {
+    if (!ON_HAIKU || disabled) return
+    if (event instanceof KeyboardEvent ? !OPENS.includes(event.key) : event.button !== 0) return
+    event.preventDefault()
+    openDropdown(
+      event.currentTarget as HTMLElement,
+      options.map((option) => ({
+        label: option.label,
+        checked: option.value === value,
+        ...(option.disabled ? { disabled: true } : {}),
+        onselect: () => {
+          if (option.value === value) return
+          value = option.value
+          onchange?.(option.value)
+        },
+      })),
+      { atLeast: true },
+    )
+  }
 </script>
 
 <span class="select {size}">
@@ -37,6 +62,8 @@
     {disabled}
     aria-label={label}
     bind:value
+    onmousedown={openOwn}
+    onkeydown={openOwn}
     onchange={(event) => onchange?.(event.currentTarget.value as T)}
   >
     {#each options as option (option.value)}

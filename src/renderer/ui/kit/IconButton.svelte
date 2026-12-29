@@ -1,19 +1,26 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { ON_HAIKU } from '@shared/system'
   import Icon from '../Icon.svelte'
   import type { IconName } from '../Icon.svelte'
+  import Button from './Button.svelte'
 
   /**
    * A button that is only an icon, for actions everyone knows by their sign (+, ×, a gear). Its
    * label is for screen readers and the tooltip. `pressed` makes it a toggle that shows its state.
    * A small picture of the caller's own (`glyph`) can stand in the icon's place, for a sign the icon
-   * set has none for.
+   * set has none for. With a `word` it is a button of that word on Haiku, where a sign that has to be
+   * guessed is not used in a panel.
    */
   interface Props {
     icon?: IconName
     /** A small picture in place of the icon, drawn in the colour of the text. */
     glyph?: Snippet
     label: string
+    /** What the button says on Haiku in place of the icon: one or two words. */
+    word?: string
+    /** It opens a menu (said beside the `word`). */
+    menu?: boolean
     /** For a label elsewhere (`for`), or for tests to find it. */
     id?: string
     size?: 'sm' | 'md'
@@ -29,6 +36,8 @@
     icon,
     glyph,
     label,
+    word,
+    menu = false,
     id,
     size = 'md',
     pressed,
@@ -39,24 +48,30 @@
   }: Props = $props()
 </script>
 
-<button
-  class="icon-button {size}"
-  class:filled
-  type="button"
-  {id}
-  aria-label={label}
-  aria-pressed={pressed}
-  aria-expanded={expanded}
-  title={label}
-  {disabled}
-  {onclick}
->
-  {#if glyph}
-    {@render glyph()}
-  {:else if icon}
-    <Icon name={icon} size={size === 'sm' ? 14 : 16} />
-  {/if}
-</button>
+{#if ON_HAIKU && word}
+  <Button size="sm" title={label} {id} {pressed} {expanded} {menu} {disabled} {onclick}
+    >{word}</Button
+  >
+{:else}
+  <button
+    class="icon-button {size}"
+    class:filled
+    type="button"
+    {id}
+    aria-label={label}
+    aria-pressed={pressed}
+    aria-expanded={expanded}
+    title={label}
+    {disabled}
+    {onclick}
+  >
+    {#if glyph}
+      {@render glyph()}
+    {:else if icon}
+      <Icon name={icon} size={size === 'sm' ? 14 : 16} />
+    {/if}
+  </button>
+{/if}
 
 <style>
   .icon-button {

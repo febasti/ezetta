@@ -22,6 +22,7 @@ import { marked, rangesOf } from '../../editor/marked'
 import { activeRefField, openNewRefEffect, refConfig, refField } from '../../editor/refState'
 import { i18n } from '../../i18n/i18n.svelte'
 import { citeLabelsFacet } from './citeEditor'
+import { rowSign } from './cardParts'
 import { labelFor } from './refEditor'
 import { bookOf, targetPicture } from './targetList'
 import type { TargetEntry } from './targetList'
@@ -248,7 +249,8 @@ export const atMenuRow = {
   picture(option: AtOption, view: EditorView): HTMLElement {
     if (option.target) return targetPicture(view, option.target)
     const box = el('span', 'pic glyph')
-    box.append(icon(option.row === 'work' ? 'book' : 'dots', 16))
+    box.append(...(option.row === 'work' ? rowSign('book') : []))
+    if (!box.hasChildNodes()) box.append(icon(option.row === 'work' ? 'book' : 'dots', 16))
     return box
   },
   title(option: AtOption): HTMLElement | null {

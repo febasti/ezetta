@@ -18,6 +18,7 @@ import { TYPST_STARTER_FILE, TYPST_TEMPLATE_FILE } from '@core/export/typstTempl
 import { isSafeRelativePath } from '@core/project/paths'
 import { isInside, realFileInside } from '../security/paths'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
+import { makeWritable } from './writable'
 
 /**
  * Writes a project as a plain Typst project into a folder (`core/export/typstProject.ts` says what
@@ -58,6 +59,7 @@ async function copyAtomic(from: string, to: string, modified: Date): Promise<voi
   const temp = join(dirname(to), `.${basename(to)}.${randomBytes(6).toString('hex')}.tmp`)
   try {
     await copyFile(from, temp)
+    await makeWritable(temp)
     await utimes(temp, modified, modified)
     await renameRetrying(temp, to)
   } catch (cause) {

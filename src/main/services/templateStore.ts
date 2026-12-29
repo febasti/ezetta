@@ -35,6 +35,7 @@ import { FONTS_DIR, loadTemplates } from './exporter'
 import type { Template } from './exporter'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
 import { ZipError, listZip, readZipEntry, safeEntryPath } from './unzip'
+import { makeWritable } from './writable'
 import { writeZip } from './zip'
 import type { ZipEntry } from './zip'
 
@@ -121,6 +122,7 @@ async function copyTree(from: string, to: string): Promise<void> {
         if (files > MAX_TEMPLATE_FILES || bytes > MAX_TEMPLATE_BYTES)
           throw new IpcFailure('too_large', 'The folder is too large for a template')
         await copyFile(path, join(target, entry.name))
+        await makeWritable(join(target, entry.name))
       }
     }
   }

@@ -195,21 +195,6 @@
             {i18n.t('literature.citations', { count: total })}
           {/if}
         </p>
-        {#if inLibrary}
-          <IconButton
-            icon="filter"
-            size="sm"
-            label={i18n.t('library.filter')}
-            pressed={library.filter !== 'all'}
-            onclick={(event) => openDropdown(event.currentTarget as HTMLElement, filterItems())}
-          />
-        {/if}
-        <IconButton
-          icon="search"
-          size="sm"
-          label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
-          onclick={() => void search()}
-        />
       {:else}
         <div class="field" bind:this={field}>
           <TextField
@@ -227,20 +212,45 @@
             }}
           />
         </div>
-        <IconButton
-          icon="x"
-          size="sm"
-          label={i18n.t('literature.searchClose')}
-          onclick={() => (query = null)}
-        />
       {/if}
-      <IconButton
-        icon="sort"
-        size="sm"
-        label={i18n.t('literature.order')}
-        pressed={ui.literatureOrder !== 'name' && !(inLibrary && ui.literatureOrder === 'text')}
-        onclick={(event) => openDropdown(event.currentTarget as HTMLElement, orderItems())}
-      />
+      <span class="tools">
+        {#if query !== null}
+          <IconButton
+            icon="x"
+            size="sm"
+            label={i18n.t('literature.searchClose')}
+            onclick={() => (query = null)}
+          />
+        {:else}
+          {#if inLibrary}
+            <IconButton
+              icon="filter"
+              word={i18n.t('annotations.filter')}
+              menu
+              size="sm"
+              label={i18n.t('library.filter')}
+              pressed={library.filter !== 'all'}
+              onclick={(event) => openDropdown(event.currentTarget as HTMLElement, filterItems())}
+            />
+          {/if}
+          <IconButton
+            icon="search"
+            word={i18n.t('search.find')}
+            size="sm"
+            label={i18n.t(inLibrary ? 'library.search' : 'literature.search')}
+            onclick={() => void search()}
+          />
+        {/if}
+        <IconButton
+          icon="sort"
+          word={i18n.t('literature.word.order')}
+          menu
+          size="sm"
+          label={i18n.t('literature.order')}
+          pressed={ui.literatureOrder !== 'name' && !(inLibrary && ui.literatureOrder === 'text')}
+          onclick={(event) => openDropdown(event.currentTarget as HTMLElement, orderItems())}
+        />
+      </span>
     </div>
     {#if filesProblem}{@render filesLine()}{/if}
   </header>
@@ -331,6 +341,9 @@
     margin: 0;
     color: var(--color-label-secondary);
     font: var(--type-caption);
+  }
+  .tools {
+    display: contents;
   }
   .field {
     flex: 1;

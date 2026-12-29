@@ -257,12 +257,35 @@
 </script>
 
 <script lang="ts">
+  import { drawing } from '@shared/icons'
+
   interface Props {
     name: IconName
     size?: number
   }
   let { name, size = 16 }: Props = $props()
   const Component = $derived(ICONS[name])
+  const drawn = $derived(drawing('ui', name, size))
 </script>
 
-<Component {size} stroke={1.75} aria-hidden="true" />
+{#if drawn}
+  <span class="drawing">
+    <img
+      src={drawn.url}
+      data-drawing={drawn.id}
+      width={drawn.size}
+      height={drawn.size}
+      alt=""
+      draggable="false"
+    />
+  </span>
+{:else}
+  <Component {size} stroke={1.75} aria-hidden="true" />
+{/if}
+
+<style>
+  .drawing {
+    display: inline-flex;
+    flex: none;
+  }
+</style>

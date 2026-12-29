@@ -1,9 +1,11 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { slotOf } from '@core/project/paths'
+  import { ON_HAIKU } from '@shared/system'
   import { i18n } from '../../i18n/i18n.svelte'
   import type { IconName } from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
+  import Checkbox from '../../ui/kit/Checkbox.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
@@ -21,6 +23,8 @@
    * selected group or the whole project: then the counter counts the matches of all those sheets,
    * the arrows lead from sheet to sheet, and the matches are listed under the fields, by sheet,
    * each with its line. A click on one opens its sheet at the match.
+   *
+   * On Haiku what is looked for is said in words, in a line of its own under the fields.
    */
   const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
   const SCOPE_ICON = { sheet: 'file', group: 'folder', project: 'notebook' } as const
@@ -99,6 +103,10 @@
     return `${search.position} / ${total}`
   })
 
+  /** On Haiku the count stands in the field, at its end; what is wrong with an expression is a line. */
+  const wrong = $derived(search.query !== '' && (search.invalid || search.slow))
+  let countWidth = $state(0)
+
   function onQueryKeydown(event: KeyboardEvent): void {
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -134,6 +142,30 @@
   />
 {/snippet}
 
+{#snippet option(word: string, label: string, checked: boolean, set: (on: boolean) => void)}
+  <span title={label}>
+    <Checkbox
+      {checked}
+      onchange={(on) => {
+        set(on)
+        search.apply()
+      }}>{word}</Checkbox
+    >
+  </span>
+{/snippet}
+
+{#snippet scopeButton()}
+  <!-- Pressed while more than the open sheet is looked at. -->
+  <IconButton
+    icon={SCOPE_ICON[search.scope]}
+    word={i18n.t(`literature.scope.${search.scope}`)}
+    menu
+    label={i18n.t('search.scope', { scope: i18n.t(`literature.scope.${search.scope}`) })}
+    pressed={ON_HAIKU ? undefined : search.wide}
+    onclick={(e) => openDropdown(e.currentTarget as HTMLElement, scopeItems)}
+  />
+{/snippet}
+
 {#if search.open}
   <div class="bar" role="search" aria-label={i18n.t('search.label')}>
     <div class="line">
@@ -143,7 +175,12 @@
         expanded={search.replaceOpen}
         onclick={() => (search.replaceOpen = !search.replaceOpen)}
       />
-      <span class="entry">
+      <span class="entry" style:--count={ON_HAIKU ? `${countWidth}px` : undefined}>
+        {#if ON_HAIKU}
+          <span class="status" aria-live="polite" bind:clientWidth={countWidth}
+            >{wrong ? '' : status}</span
+          >
+        {/if}
         <TextField
           id="search-find"
           value={search.query}
@@ -160,45 +197,48 @@
         />
       </span>
       <span class="tools">
-        {@render toggle(
-          'letter-case',
-          i18n.t('search.caseSensitive'),
-          search.caseSensitive,
-          () => (search.caseSensitive = !search.caseSensitive),
-        )}
-        {@render toggle(
-          'whole-word',
-          i18n.t('search.wholeWord'),
-          search.wholeWord,
-          () => (search.wholeWord = !search.wholeWord),
-        )}
-        {@render toggle(
-          'regex',
-          i18n.t('search.regexp'),
-          search.regexp,
-          () => (search.regexp = !search.regexp),
-        )}
-        <!-- Pressed while more than the open sheet is looked at. -->
-        <IconButton
-          icon={SCOPE_ICON[search.scope]}
-          label={i18n.t('search.scope', { scope: i18n.t(`literature.scope.${search.scope}`) })}
-          pressed={search.wide}
-          onclick={(e) => openDropdown(e.currentTarget as HTMLElement, scopeItems)}
-        />
-        <span class="status" aria-live="polite">{status}</span>
+        {#if !ON_HAIKU}
+          {@render toggle(
+            'letter-case',
+            i18n.t('search.caseSensitive'),
+            search.caseSensitive,
+            () => (search.caseSensitive = !search.caseSensitive),
+          )}
+          {@render toggle(
+            'whole-word',
+            i18n.t('search.wholeWord'),
+            search.wholeWord,
+            () => (search.wholeWord = !search.wholeWord),
+          )}
+          {@render toggle(
+            'regex',
+            i18n.t('search.regexp'),
+            search.regexp,
+            () => (search.regexp = !search.regexp),
+          )}
+          {@render scopeButton()}
+        {/if}
+        {#if !ON_HAIKU}<span class="status" aria-live="polite">{status}</span>{/if}
         <IconButton
           icon="arrow-up"
+          word={i18n.t('proof.previous')}
           label={i18n.t('search.previous')}
           disabled={count === 0}
           onclick={() => search.next(false)}
         />
         <IconButton
           icon="arrow-down"
+          word={i18n.t('proof.next')}
           label={i18n.t('search.next')}
           disabled={count === 0}
           onclick={() => search.next(true)}
         />
-        <IconButton icon="x" label={i18n.t('search.close')} onclick={() => search.close()} />
+        <IconButton
+          icon="x"
+          word={i18n.t('search.close')}
+          label={i18n.t('search.close')}
+          onclick={() => search.close()}
+        />
       </span>
     </div>
     {#if search.replaceOpen}
@@ -219,6 +259,30 @@
           >
         </span>
       </div>
+    {/if}
+    {#if ON_HAIKU}
+      <div class="line options">
+        {@render option(
+          i18n.t('search.word.case'),
+          i18n.t('search.caseSensitive'),
+          search.caseSensitive,
+          (on) => (search.caseSensitive = on),
+        )}
+        {@render option(
+          i18n.t('search.word.whole'),
+          i18n.t('search.wholeWord'),
+          search.wholeWord,
+          (on) => (search.wholeWord = on),
+        )}
+        {@render option(
+          i18n.t('search.regexp'),
+          i18n.t('search.regexp'),
+          search.regexp,
+          (on) => (search.regexp = on),
+        )}
+        <span class="tools">{@render scopeButton()}</span>
+      </div>
+      {#if wrong}<p class="wrong" role="status">{status}</p>{/if}
     {/if}
     {#if listed && search.sheets.length > 0}
       <div class="list" bind:this={list} use:scrollbar>
@@ -380,6 +444,12 @@
     margin: 0;
     padding: var(--sp-4) var(--sp-8) 0;
     color: var(--color-label-secondary);
+    font: var(--type-caption);
+  }
+  .wrong {
+    margin: 0;
+    padding: 0 var(--sp-8);
+    color: var(--color-danger);
     font: var(--type-caption);
   }
   .status {

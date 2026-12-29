@@ -13,3 +13,4 @@ tests/golden
 # local tool folders
 .*/
 !.github/
+out-haiku
