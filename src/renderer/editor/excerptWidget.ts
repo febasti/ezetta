@@ -106,7 +106,6 @@ export class PassageWidget extends WidgetType {
     const { label, chosen, readOnly } = this.look
     const { form } = this
     const root = el('div', chosen ? 'cm-passage chosen' : 'cm-passage')
-    if (this.look.use) root.classList.add('used')
     if (this.look.picked) root.classList.add('picked')
     root.setAttribute('role', 'group')
     root.setAttribute('aria-label', label)
@@ -134,7 +133,7 @@ export class PassageWidget extends WidgetType {
     return root
   }
 
-  /** Says that it stands in the text, and leads there. */
+  /** Says where its words or its page are cited, and leads there. A mark, so it is not a tick. */
   private usedLine(
     view: EditorView,
     root: HTMLElement,
@@ -148,7 +147,7 @@ export class PassageWidget extends WidgetType {
       const block = blockAt(view, root)
       if (block) this.config.beside?.openUse(block.passage)
     })
-    line.append(icon('check', 14), `${said} `, link)
+    line.append(icon('book', 14), `${said} `, link)
     return line
   }
 

@@ -235,9 +235,7 @@
   outline: none;
   box-shadow: 0 0 0 3px var(--color-focus);
 }
-/* Once it is quoted its colour drains: what is bright is still to be used. So it does while only
- * some of the words are chosen. */
-.cm-passage.used,
+/* While only some of the words are chosen the colour of the others drains. */
 .cm-passage.picked {
   --flag-strength: 14%;
 }

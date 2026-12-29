@@ -81,8 +81,8 @@
     void bibliography.version
     void project.snapshot?.language
     void i18n.locale
-    const { work, uses, unusedOnly, color, chosen } = besideDesk
-    void [work, uses, unusedOnly, color, chosen]
+    const { work, uses, uncitedOnly, color, chosen } = besideDesk
+    void [work, uses, uncitedOnly, color, chosen]
     untrack(() => flow?.setExcerpt(config()))
   })
 
@@ -103,16 +103,13 @@
   })
 
   const others = (): MenuItem[] =>
-    project.excerpts.map((one) => {
-      const unused = besideDesk.unusedOf(one.path)
-      return {
-        label: one.title,
-        ...(one.preview[1] ? { name: one.preview[1][1] } : {}),
-        ...(unused === null ? {} : { detail: i18n.t('excerpt.unused', { count: unused }) }),
-        checked: one.path === path,
-        onselect: () => split.openBeside(one.path),
-      }
-    })
+    project.excerpts.map((one) => ({
+      label: one.title,
+      ...(one.preview[1] ? { name: one.preview[1][1] } : {}),
+      detail: i18n.t('excerpt.passages', { count: one.passages }),
+      checked: one.path === path,
+      onselect: () => split.openBeside(one.path),
+    }))
 </script>
 
 <section class="beside" aria-label={i18n.t('excerpt.beside', { name })}>

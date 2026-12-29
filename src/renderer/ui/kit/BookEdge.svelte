@@ -244,6 +244,10 @@
       transform: scaleY(0);
     }
   }
+  /* In an excerpt a flag that is lower only says that the place is cited: it keeps its colour. */
+  .hang .sunk {
+    opacity: 1;
+  }
   .hang {
     position: relative;
   }

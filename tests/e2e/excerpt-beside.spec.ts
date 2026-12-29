@@ -118,11 +118,16 @@ const paste = (page: Page, text: string) =>
     )
   }, text)
 
-test('a passage goes into the text at the caret, and says that it is used', async () => {
+test('a passage goes into the text at the caret, and says where it is cited', async () => {
   const { app, page } = await openBeside()
   try {
     const first = passages(page).first()
-    await expect(page.getByRole('button', { name: '3 offen' })).toBeVisible()
+    const ground = () =>
+      first
+        .locator('.cm-passage-mark')
+        .first()
+        .evaluate((mark) => getComputedStyle(mark).backgroundColor)
+    const bright = await ground()
     await first.locator('p').click()
     await expect(first).toHaveClass(/chosen/)
     // The editor and its caret stay with the chapter, and what is typed goes there.
@@ -136,7 +141,9 @@ test('a passage goes into the text at the caret, and says that it is used', asyn
         'Stadt. Neu. "Die Steigerung des Nervenlebens \\[…\\] raschen Wechsel" @simmel1903[S. 188]\n',
       )
     await expect(first.locator('.cm-passage-use')).toHaveText('Zitiert in diesem Blatt')
-    await expect(page.getByRole('button', { name: '2 offen' })).toBeVisible()
+    // It is marked and nothing more: the colour stays, and nothing counts it as done.
+    expect(await ground()).toBe(bright)
+    await expect(pane(page)).not.toContainText('offen')
     // One step back takes it out, and the passage is free again.
     await page.keyboard.press(`${MOD}+z`)
     await expect(first.locator('.cm-passage-use')).toHaveCount(0)
@@ -227,13 +234,13 @@ test('a note takes a passage too', async () => {
   }
 })
 
-test('what is used can be hidden, and a colour shown alone', async () => {
+test('what is cited can be hidden, and a colour shown alone', async () => {
   const { app, page } = await openBeside()
   try {
     await passages(page).nth(1).locator('p').click()
     await tool(page, 'Zitat einfügen').click()
-    await expect(page.getByRole('button', { name: '2 offen' })).toBeVisible()
-    await page.getByRole('button', { name: '2 offen' }).click()
+    await expect(passages(page).nth(1).locator('.cm-passage-use')).toBeVisible()
+    await page.getByRole('button', { name: 'Noch nicht zitiert' }).click()
     // What was just used stays in sight until another passage is chosen.
     await expect(passages(page)).toHaveCount(3)
     await passages(page).first().locator('p').click()
@@ -304,9 +311,9 @@ test('the name leads to another excerpt, and the wording is put right in the edi
   const { app, page } = await openBeside()
   try {
     await pane(page).getByRole('button', { name: 'Simmel 1903' }).click()
-    await expect(page.getByRole('menuitem', { name: /Simmel 1903/ })).toContainText('3 offen')
+    await expect(page.getByRole('menuitem', { name: /Simmel 1903/ })).toContainText('3 Stellen')
     const weber = page.getByRole('menuitem', { name: /Weber 1904/ })
-    await expect(weber).toContainText('1 offen')
+    await expect(weber).toContainText('1 Stelle')
     await weber.click()
     await expect(page.getByRole('region', { name: 'Exzerpt Weber 1904' })).toBeVisible()
     await expect(passages(page)).toHaveCount(1)

@@ -19,7 +19,6 @@ import { sheetsInScope } from '../sidebar/scope'
 import { zotero } from '../zotero/zotero.svelte'
 import { editor } from './editorSession.svelte'
 import { excerptDesk } from './excerptDesk.svelte'
-import { excerptFiles } from './excerptFiles.svelte'
 import { sourceOf } from './excerptSettings'
 import { printPicture, putFigure, putQuotation } from './putIn'
 import { split } from './split.svelte'
@@ -30,9 +29,10 @@ const PAUSE_MS = 250
 type Use = PassageUse & { sheet: string }
 
 /**
- * An excerpt that stands beside the sheet being written: where its passages are used already, which
- * of them are shown, and what of them goes into the text. The editor and its caret stay with the
- * sheet all the while.
+ * An excerpt that stands beside the sheet being written: where its passages are cited, which of them
+ * are shown, and what of them goes into the text. That a passage is cited is a mark and no verdict:
+ * the page may be cited for something else on it, and a passage can be used more than once. The
+ * editor and its caret stay with the sheet all the while.
  */
 class ExcerptBesideDesk {
   /** The excerpt that is shown, as its file is. */
@@ -41,8 +41,8 @@ class ExcerptBesideDesk {
   work = $state.raw<MarkedWork | null>(null)
   /** The number of the chosen passage. */
   chosen = $state<number | null>(null)
-  /** Only what is not used yet, and only one colour, by its name in the file. */
-  unusedOnly = $state(false)
+  /** Only what is not cited yet, and only one colour, by its name in the file. */
+  uncitedOnly = $state(false)
   color = $state<string | null>(null)
   /** What was open when it was chosen stays in sight until another is chosen. */
   private kept = $state<number | null>(null)
@@ -56,21 +56,15 @@ class ExcerptBesideDesk {
     ...(this.here && editor.path ? [{ path: editor.path, sheet: this.here }] : []),
     ...this.others.filter((one) => one.path !== editor.path),
   ])
-  private usesOf(passages: readonly ExcerptPassage[]): (Use | null)[] {
+  readonly uses: (Use | null)[] = $derived.by(() => {
+    const passages = this.excerpt?.passages ?? []
     const read = this.sheets.map(({ path, sheet }) => ({
       sheet: path,
       uses: usesIn(sheet, passages),
     }))
     return firstUses(read, passages.length)
-  }
-  readonly uses = $derived(this.usesOf(this.excerpt?.passages ?? []))
-  /** How many passages are not used yet. */
-  readonly unused = $derived(this.uses.filter((use) => use === null).length)
-  unusedOf = (path: string): number | null => {
-    const passages = excerptFiles.all.get(path)?.passages
-    return passages ? this.usesOf(passages).filter((use) => use === null).length : null
-  }
-  /** The marks that stand in the text. */
+  })
+  /** The marks that are cited in the text. */
   readonly usedMarks: ReadonlySet<string> = $derived(
     new Set(this.excerpt?.passages.flatMap((one, i) => (this.uses[i] ? marksOf(one) : []))),
   )
@@ -90,7 +84,7 @@ class ExcerptBesideDesk {
     const passage = this.excerpt?.passages[number]
     if (!passage) return false
     if (this.color !== null && !this.colorsOf(passage).includes(this.color)) return true
-    return this.unusedOnly && Boolean(this.uses[number]) && number !== this.kept
+    return this.uncitedOnly && Boolean(this.uses[number]) && number !== this.kept
   }
 
   private onChoose = (number: number | null): void => {
@@ -109,7 +103,7 @@ class ExcerptBesideDesk {
     this.work = null
     this.chosen = null
     this.kept = null
-    this.unusedOnly = false
+    this.uncitedOnly = false
     this.color = null
   }
 
@@ -129,9 +123,9 @@ class ExcerptBesideDesk {
         if (use) void project.openSheet(use.sheet, use.at, { shown: use.sheet === editor.path })
       },
       isHidden: this.isHidden,
-      narrowed: this.unusedOnly || this.color !== null,
+      narrowed: this.uncitedOnly || this.color !== null,
       showAll: () => {
-        this.unusedOnly = false
+        this.uncitedOnly = false
         this.color = null
       },
       onChoose: this.onChoose,
@@ -272,7 +266,6 @@ class ExcerptBesideDesk {
       }, PAUSE_MS)
       return () => clearTimeout(timer)
     })
-    excerptFiles.follow()
   }
 }
 

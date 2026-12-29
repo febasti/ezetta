@@ -16,16 +16,15 @@
 
   /**
    * What stands under the title of an excerpt beside a sheet: the edge of the book, on which the
-   * flags of the used passages are pushed in; how much is shown of a passage; and which passages
-   * are shown at all: those of one colour, and those that are not in the text yet.
+   * flags of the cited passages are pushed in; how much is shown of a passage; and which passages
+   * are shown at all: those of one colour, and those that are not cited yet.
    */
   interface Props {
     view: () => EditorView | null
   }
   let { view }: Props = $props()
 
-  const { excerpt, work, chosen, usedMarks, colors, color, unused, unusedOnly } =
-    $derived(besideDesk)
+  const { excerpt, work, chosen, usedMarks, colors, color, uncitedOnly } = $derived(besideDesk)
   const inIt = $derived(new Set(excerpt?.passages.flatMap(marksOf)))
   const chosenKeys = $derived(
     excerpt?.passages[chosen ?? -1] ? marksOf(excerpt.passages[chosen!]!) : [],
@@ -119,37 +118,40 @@
         options={contexts.map((value) => ({ value, label: i18n.t(`excerpt.context.${value}`) }))}
         onchange={setExcerptContext}
       />
-      {#if colors.length > 1}
-        <div
-          class="colors"
-          class:narrowed={color !== null}
-          role="group"
-          aria-label={i18n.t('excerpt.colors')}
+      <!-- Which of them are shown: beside how much of each, or under it as one piece. -->
+      <div class="which">
+        {#if colors.length > 1}
+          <div
+            class="colors"
+            class:narrowed={color !== null}
+            role="group"
+            aria-label={i18n.t('excerpt.colors')}
+          >
+            {#each colors as one (one.name)}
+              {@const label = i18n.t('excerpt.color', { color: nameOf(one.name) })}
+              <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a piece of a marker, which leaves only what it marked -->
+              <button
+                type="button"
+                title={label}
+                aria-label={label}
+                aria-pressed={color === one.name}
+                style:--flag={one.value}
+                onclick={() => (besideDesk.color = color === one.name ? null : one.name)}
+                ><i></i></button
+              >
+            {/each}
+          </div>
+        {/if}
+        <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- words that leave only what they name -->
+        <button
+          type="button"
+          class="uncited"
+          title={i18n.t('excerpt.uncitedHint')}
+          aria-pressed={uncitedOnly}
+          onclick={() => (besideDesk.uncitedOnly = !uncitedOnly)}
+          >{i18n.t('excerpt.uncited')}</button
         >
-          {#each colors as one (one.name)}
-            {@const label = i18n.t('excerpt.color', { color: nameOf(one.name) })}
-            <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a piece of a marker, which leaves only what it marked -->
-            <button
-              type="button"
-              title={label}
-              aria-label={label}
-              aria-pressed={color === one.name}
-              style:--flag={one.value}
-              onclick={() => (besideDesk.color = color === one.name ? null : one.name)}
-              ><i></i></button
-            >
-          {/each}
-        </div>
-      {/if}
-      <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a number that leaves only what it counts -->
-      <button
-        type="button"
-        class="unused"
-        title={i18n.t('excerpt.unusedHint')}
-        aria-pressed={unusedOnly}
-        onclick={() => (besideDesk.unusedOnly = !unusedOnly)}
-        >{i18n.t('excerpt.unused', { count: unused })}</button
-      >
+      </div>
     </div>
   {/if}
 </div>
@@ -167,6 +169,11 @@
     gap: var(--sp-8);
     padding-top: var(--sp-4);
   }
+  .which {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+  }
   button {
     border: 0;
     color: inherit;
@@ -179,6 +186,8 @@
   }
   .colors {
     display: flex;
+    /* The first piece begins where the text does. */
+    margin-left: -4px;
   }
   .colors button {
     display: grid;
@@ -207,18 +216,16 @@
   .colors [aria-pressed='true'] i {
     opacity: 1;
   }
-  .unused {
+  .uncited {
     height: var(--control-sm);
-    margin-left: auto;
     padding: 0 var(--sp-8);
     border-radius: var(--r-md);
     background: var(--color-control);
-    font-variant-numeric: tabular-nums;
   }
-  .unused:hover {
+  .uncited:hover {
     background: var(--color-control-hover);
   }
-  .unused[aria-pressed='true'] {
+  .uncited[aria-pressed='true'] {
     background: var(--color-selection);
     color: var(--color-accent);
   }
