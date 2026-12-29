@@ -3,12 +3,15 @@ import { EditorView } from '@codemirror/view'
 import type { EditorState } from '@codemirror/state'
 import { pasteQuotation } from '@core/excerpts/quote'
 import type { Quotation } from '@core/excerpts/quote'
+import { startOf } from '@core/excerpts/read'
+import { putBetween } from '@core/excerpts/sheet'
 import { insideOpaque } from '@core/typst/edit'
 import { typeOnGap } from '@core/typst/paragraphs'
 import { escapeMarkup, pastedText } from '@core/typst/paste'
 import { intoTerm } from '@core/typst/terms'
 import { showSourceFacet } from '../../editor/markup'
-import { copiedQuotation, isOwnCopy, rememberCopy } from '../../editor/ownCopy'
+import { excerptField, isSheetText, unlocked } from '../../editor/excerptState'
+import { copiedPassages, copiedQuotation, isOwnCopy, rememberCopy } from '../../editor/ownCopy'
 import { editor } from './editorSession.svelte'
 import { printPicture } from './putIn'
 
@@ -36,15 +39,39 @@ function copiedText(state: EditorState): string {
 }
 
 export const rememberCopies = EditorView.domEventHandlers({
-  copy: (_event, view) => {
-    rememberCopy(copiedText(view.state))
-    return false
-  },
-  cut: (_event, view) => {
-    rememberCopy(copiedText(view.state))
-    return false
-  },
+  copy: (_event, view) => remember(view),
+  cut: (_event, view) => remember(view),
 })
+
+function remember({ state }: EditorView): false {
+  const { from, to } = state.selection.main
+  const held = isSheetText(state) ? (state.field(excerptField)?.passages ?? []) : []
+  const [first] = held.filter((one) => one.from >= from && one.to <= to)
+  // One that is chosen goes with its description.
+  const start = first?.from === from ? startOf(first) : from
+  rememberCopy(copiedText(state), null, first ? state.sliceDoc(start, to) : null)
+  return false
+}
+
+/** Pastes text with passages in it into a sheet of the writer's, as paragraphs of their own. */
+function pastePassages(plain: string, view: EditorView): boolean {
+  const source = copiedPassages(plain)
+  const { state } = view
+  if (source === null || !isSheetText(state)) return false
+  const excerpt = state.field(excerptField)
+  const { from, to } = state.selection.main
+  // Over a passage that is chosen nothing is pasted: what is typed there is its description.
+  if (excerpt?.passages.some((one) => one.from < to && from < one.to)) return false
+  const { changes, at } = putBetween(state.doc.toString(), from, to, source)
+  view.dispatch({
+    changes,
+    selection: { anchor: at },
+    annotations: unlocked.of(true),
+    scrollIntoView: true,
+    userEvent: 'input.paste',
+  })
+  return true
+}
 
 /** Pastes a quotation that was copied from an excerpt, with its citation; false for any other text. */
 function pasteOwnQuotation(plain: string, view: EditorView, inline: boolean): boolean {
@@ -87,7 +114,7 @@ export function pasteText(event: ClipboardEvent, view: EditorView): boolean {
   const tree = syntaxTree(state)
   if (insideOpaque(tree, from) || insideOpaque(tree, to)) return false
   const plain = data.getData('text/plain')
-  if (pasteOwnQuotation(plain, view, false)) {
+  if (pastePassages(plain, view) || pasteOwnQuotation(plain, view, false)) {
     event.preventDefault()
     return true
   }

@@ -14,6 +14,10 @@
   bottom: 0;
   pointer-events: none;
 }
+/* Over a description too: `--over` is how high that is, with the room for the tools (`excerptMove.ts`). */
+.cm-passage.described > .cm-passage-rail {
+  top: calc(-1 * var(--over, 0px) + var(--sp-4));
+}
 .cm-passage-rail > .k-popover.k-bar.k-bar-flat {
   position: sticky;
   top: var(--sp-8);
@@ -218,6 +222,9 @@
 .cm-passage-use > svg {
   margin-right: var(--sp-4);
   color: var(--color-accent);
+}
+.cm-passage-use.sorted > svg {
+  color: inherit;
 }
 .cm-passage-link {
   padding: 0;

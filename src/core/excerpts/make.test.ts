@@ -76,7 +76,7 @@ describe('an excerpt made of a work', () => {
     expect(passages).toHaveLength(1)
     expect(passages[0]).toMatchObject({ place: 'p. 12–13' })
     expect(marksOf(passages[0]!)).toEqual(['AAAAAAAA', 'BBBBBBBB'])
-    expect(made.text).toMatch(/\]\n\nErstes\.\n\nZweites\.\n$/)
+    expect(made.text).toMatch(/\n\nErstes\. \\\nZweites\.\n#quote\(.*\)\[.*\]\n$/)
     // One page that is not sure makes the place unsure.
     const unsure = [marks[0]!, mark('AAAAAAAA', { page: { state: 'unknown', count: 4 } })]
     expect(

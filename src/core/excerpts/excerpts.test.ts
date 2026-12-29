@@ -204,16 +204,13 @@ describe('the lock', () => {
     expect(ownText(all, readDoc(all)).trim()).toBe('')
   })
 
-  it('makes a note of what is typed at a passage', () => {
-    for (const change of [
-      { from: first.from, to: first.to, insert: 'Neu' },
-      { from: first.to, to: first.to, insert: 'Neu' },
-    ]) {
-      const guarded = guard(excerpt, DOC, [change])!
-      const text = apply(DOC, guarded.changes)
-      expect(text).toBe(DOC.replace(ONE, `${ONE}\n\nNeu`))
-      expect(text.slice(0, guarded.caret!)).toMatch(/Neu$/)
-    }
+  it('makes a description of what is typed at a chosen passage', () => {
+    const typed = guard(excerpt, DOC, [{ from: first.from, to: first.to, insert: 'Neu' }])!
+    const text = apply(DOC, typed.changes)
+    expect(text).toBe(DOC.replace(ONE, `Neu\n${ONE}`))
+    expect(text.slice(0, typed.caret!)).toMatch(/Neu$/)
+    const under = guard(excerpt, DOC, [{ from: first.to, to: first.to, insert: 'Neu' }])!
+    expect(apply(DOC, under.changes)).toBe(DOC.replace(ONE, `${ONE}\n\nNeu`))
     const before = guard(excerpt, DOC, [{ from: first.from, to: first.from, insert: 'Neu' }])!
     expect(apply(DOC, before.changes)).toBe(DOC.replace(ONE, `Neu\n\n${ONE}`))
     expect(before.caret).toBe(first.from + 3)

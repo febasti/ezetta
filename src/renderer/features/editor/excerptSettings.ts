@@ -27,6 +27,7 @@ export function excerptSettings(): ExcerptConfig {
     labels: {
       passage: (place) =>
         place === null ? i18n.t('excerpt.passageBare') : i18n.t('excerpt.passage', { place }),
+      describe: i18n.t('excerpt.describeHint'),
       note: i18n.t('excerpt.noteHint'),
       intro: i18n.t('excerpt.introHint'),
     },
@@ -55,8 +56,8 @@ function copyPassage(passage: ExcerptPassage, words: string): void {
 
 /** What can be done with the passages of an excerpt. */
 export function excerptTools(
-  overview: HTMLElement,
-  desk: Pick<ExcerptTools, 'work' | 'take' | 'setPrinted'>,
+  overview: HTMLElement | null,
+  desk: Pick<ExcerptTools, 'workOf' | 'take' | 'setPrinted'>,
 ): ExcerptTools {
   return {
     overview,

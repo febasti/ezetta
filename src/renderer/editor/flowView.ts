@@ -161,7 +161,7 @@ export function createFlowView(options: {
   quotes: Pick<QuoteConfig, 'marks' | 'blockFromWords' | 'blockMarks' | 'labels'>
   /** Formulas are drawn as in the sheet; opening one opens its sheet. */
   math: Pick<MathConfig, 'service' | 'labels'>
-  /** The one sheet is an excerpt: its passages are drawn as in the editor. */
+  /** How passages are drawn, of an excerpt as in the editor, in any other sheet folded. */
   excerpt?: ExcerptConfig | null
   handlers: FlowHandlers
   /** One sheet, without a separator above it: the pane read beside the editor. Its text can be
@@ -179,6 +179,8 @@ export function createFlowView(options: {
     const segment = segmentAt(flow.segments, from)
     if (segment) options.handlers.open(segment.path, Math.max(0, from - segment.from))
   }
+  const opening = (config: ExcerptConfig): ExcerptConfig =>
+    config.sheet ? { ...config, sheet: { ...config.sheet, open: openAt } } : config
   for (const segment of single ? [] : flow.segments) {
     builder.add(
       segment.from,
@@ -240,7 +242,7 @@ export function createFlowView(options: {
       onOpen: (_view, from) => openAt(from),
     }),
     options.excerpt
-      ? [excerpt.of(excerptConfig.of(options.excerpt)), excerptView, excerptTheme]
+      ? [excerpt.of(excerptConfig.of(opening(options.excerpt))), excerptView, excerptTheme]
       : [],
     options.excerpt?.beside ? [excerptToolKeys, excerptReading] : [],
     writingTheme,

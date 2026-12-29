@@ -111,9 +111,9 @@ describe('an excerpt', () => {
         'Hier ist es: /*#marked yellow MARK0001*/Ein Satz./*#end*/ /*#around*/Danach./*#end*/]\n\n' +
         '#quote(block: true, attribution: [@muster2001[S. 188]])[' +
         '/*#marked yellow BILD0001*/#image("/assets/BILD0001.png")/*#end*/]\n\n' +
+        'Dazu \\*mehr\\*.\n' +
         '#quote(block: true, attribution: [@muster2001[S. 190]])[/*#around*/Davor./*#end*/ ' +
-        'Hier ist es: /*#marked yellow MARK0002*/Ein Satz./*#end*/ /*#around*/Danach./*#end*/]\n\n' +
-        'Dazu \\*mehr\\*.\n',
+        'Hier ist es: /*#marked yellow MARK0002*/Ein Satz./*#end*/ /*#around*/Danach./*#end*/]\n',
     )
     // One small question whether Zotero is there; nothing is written, nothing read anew.
     expect(library.asked.slice(before)).toEqual(['/items?limit=1&format=keys'])

@@ -42,7 +42,7 @@
 
   function config(): ExcerptConfig {
     const tools = excerptTools(overview, {
-      work: besideDesk.work,
+      workOf: () => besideDesk.work,
       take: null,
       setPrinted: (mark, printed) => besideDesk.setPrinted(mark, printed),
     })
@@ -106,7 +106,7 @@
     project.excerpts.map((one) => ({
       label: one.title,
       ...(one.preview[1] ? { name: one.preview[1][1] } : {}),
-      detail: i18n.t('excerpt.passages', { count: one.passages }),
+      detail: i18n.t('excerpt.passages', { count: one.passageCount }),
       checked: one.path === path,
       onselect: () => split.openBeside(one.path),
     }))

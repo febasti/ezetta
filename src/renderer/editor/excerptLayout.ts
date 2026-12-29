@@ -1,4 +1,5 @@
-import type { Text } from '@codemirror/state'
+import type { Line, Text } from '@codemirror/state'
+import { startOf } from '@core/excerpts/read'
 import type { Excerpt } from '@core/excerpts/read'
 
 /**
@@ -19,24 +20,48 @@ export interface Block {
 
 export interface ExcerptLayout {
   blocks: Block[]
-  /** The lines without a note yet, by where they start; the first of all is for the whole work. */
-  slots: { from: number; intro: boolean }[]
+  /**
+   * The free lines, by where they start: the first of all is for the whole work, one over a passage
+   * for its description, and the last for whatever there is to say.
+   */
+  slots: { from: number; kind: 'intro' | 'describe' | 'note' }[]
   /** The lines of taken-out passages that no block covers: they are not drawn. */
   hidden: { from: number; to: number }[]
+}
+
+/** Whether only space stands beside something on its lines; anything else by hand stays to be seen. */
+function linesOf(
+  doc: Text,
+  { from, to }: { from: number; to: number },
+): { first: Line; last: Line } | null {
+  const [first, last] = [doc.lineAt(from), doc.lineAt(to)]
+  const alone =
+    doc.sliceString(first.from, from).trim() === '' && doc.sliceString(to, last.to).trim() === ''
+  return alone ? { first, last } : null
+}
+
+/**
+ * The passages in a sheet of the writer's: each is a block on its own lines, and everything else is
+ * as in any sheet, the gaps between paragraphs too.
+ */
+export function sheetLayout(doc: Text, { passages, out }: Excerpt): ExcerptLayout {
+  const blocks = passages.flatMap(({ from, to }, passage): Block[] => {
+    const lines = linesOf(doc, { from, to })
+    if (!lines) return []
+    return [{ passage, from, to, coverFrom: lines.first.from, coverTo: lines.last.to }]
+  })
+  const hidden = out.flatMap((one) => {
+    const lines = linesOf(doc, { from: startOf(one), to: one.to })
+    return lines ? [{ from: lines.first.from, to: lines.last.to }] : []
+  })
+  return { blocks, slots: [], hidden }
 }
 
 export function excerptLayout(doc: Text, excerpt: Excerpt, caret: number | null): ExcerptLayout {
   const { head, passages } = excerpt
   const blocks: Block[] = []
-  /** Something else on its lines, by hand: that stays to be seen, and this is no block. */
-  const linesOf = ({ from, to }: { from: number; to: number }) => {
-    const [first, last] = [doc.lineAt(from), doc.lineAt(to)]
-    const alone =
-      doc.sliceString(first.from, from).trim() === '' && doc.sliceString(to, last.to).trim() === ''
-    return alone ? { first, last } : null
-  }
   const add = ({ from, to }: { from: number; to: number }, passage: number): void => {
-    const lines = linesOf({ from, to })
+    const lines = linesOf(doc, { from, to })
     if (!lines) return
     const { first, last } = lines
     blocks.push({ passage, from, to, coverFrom: first.from, coverTo: last.to })
@@ -46,7 +71,7 @@ export function excerptLayout(doc: Text, excerpt: Excerpt, caret: number | null)
 
   const gone = new Set<number>()
   for (const passage of excerpt.out) {
-    const lines = linesOf(passage)
+    const lines = linesOf(doc, { from: startOf(passage), to: passage.to })
     if (lines) for (let n = lines.first.number; n <= lines.last.number; n += 1) gone.add(n)
   }
   const isEmpty = (n: number): boolean => gone.has(n) || doc.line(n).text.trim() === ''
@@ -60,6 +85,16 @@ export function excerptLayout(doc: Text, excerpt: Excerpt, caret: number | null)
     if (first > last) return
     let start = first
     while (start <= last && isEmpty(start)) start += 1
+    // The first line stays free for the whole work, though the passage under it is described.
+    const note = next ? passages[next.passage]?.note : null
+    if (block.passage < 0 && start > first && note && doc.lineAt(note.from).number === start) {
+      const slot =
+        caretLine >= first && caretLine < start && !gone.has(caretLine) ? caretLine : first
+      if (!gone.has(slot)) {
+        slots.push({ from: doc.line(slot).from, kind: 'intro' })
+        return
+      }
+    }
     if (start > last) {
       let slot = caretLine >= first && caretLine <= last && !gone.has(caretLine) ? caretLine : first
       while (slot <= last && gone.has(slot)) slot += 1
@@ -67,7 +102,8 @@ export function excerptLayout(doc: Text, excerpt: Excerpt, caret: number | null)
         block.coverTo = doc.line(last).to
         return
       }
-      slots.push({ from: doc.line(slot).from, intro: block.passage < 0 })
+      const kind = block.passage < 0 ? 'intro' : next ? 'describe' : 'note'
+      slots.push({ from: doc.line(slot).from, kind })
       if (slot > first) block.coverTo = doc.line(slot - 1).to
       if (next && slot < last) next.coverFrom = doc.line(slot + 1).from
       return
@@ -116,4 +152,20 @@ export function besideBlock(
     if (words.text.trim() !== '' && !(before && words.from <= before.coverTo)) return words.to
   }
   return above.to
+}
+
+/** The same in a sheet: to the text beside a passage; null where another passage or nothing is there. */
+export function besideInSheet(
+  doc: Text,
+  { blocks }: ExcerptLayout,
+  block: Block,
+  forward: boolean,
+): number | null {
+  let n = doc.lineAt(forward ? block.coverTo : block.coverFrom).number + (forward ? 1 : -1)
+  while (n >= 1 && n <= doc.lines && doc.line(n).text.trim() === '') n += forward ? 1 : -1
+  if (n > doc.lines) return block.coverTo < doc.length ? doc.length : null
+  if (n < 1) return null
+  const { from, to } = doc.line(n)
+  if (blocks.some((one) => one.coverFrom <= from && from <= one.coverTo)) return null
+  return forward ? from : to
 }

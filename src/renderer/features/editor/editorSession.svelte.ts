@@ -11,7 +11,8 @@ import { historyField } from '@codemirror/commands'
 import { leaveForm } from '../../editor/excerptTools'
 import { activeNote, footnoteField, noteEditorOf, openNote } from '../../editor/footnoteState'
 import type { NotesLayout } from '../../editor/footnoteState'
-import { noteCount, ownText, readExcerpt } from '@core/excerpts/read'
+import { mayHoldPassages, noteCount, ownText, readExcerpt, readPassages } from '@core/excerpts/read'
+import { printedText } from '@core/excerpts/sheet'
 import { parseTypst } from '@core/typst/parser'
 import { analyzeSheet } from '@core/typst/text'
 import { Autosaver } from '../../editor/autosave'
@@ -114,6 +115,10 @@ class EditorStore {
   })
   /** What the open sheet holds when it is an excerpt. */
   excerpt = $state.raw<{ passages: number; notes: number } | null>(null)
+  /** How many passages of works stand in the open sheet when it is not one. */
+  passages = $state(0)
+  /** Whether the open sheet is exported: a passage in it counts as a quotation then, else not at all. */
+  isPrinted = $state(true)
   /** Paragraph style at the caret, for the status bar and the toolbar. */
   paragraph = $state<ParagraphStyle>({ kind: 'text' })
   /** Inline formats at the caret, for the pressed states in the toolbar. */
@@ -411,12 +416,29 @@ class EditorStore {
 
   /** Counts the open sheet. In an excerpt only the notes are the writer's words. */
   private count(path: string, text: string): void {
-    const excerpt = isExcerpt(path) ? readExcerpt(parseTypst(text), text) : null
-    this.excerpt = excerpt && {
-      passages: excerpt.passages.length,
-      notes: noteCount(text, excerpt),
+    const held = isExcerpt(path)
+      ? readExcerpt(parseTypst(text), text)
+      : mayHoldPassages(text)
+        ? readPassages(parseTypst(text), text)
+        : null
+    this.excerpt =
+      held && isExcerpt(path)
+        ? { passages: held.passages.length, notes: noteCount(text, held) }
+        : null
+    this.passages = this.excerpt ? 0 : (held?.passages.length ?? 0)
+    if (!held) this.liveStats = analyzeSheet(text)
+    else {
+      const isOwn = isExcerpt(path) || !this.isPrinted
+      this.liveStats = analyzeSheet(isOwn ? ownText(text, held) : printedText(text, held))
     }
-    this.liveStats = analyzeSheet(excerpt ? ownText(text, excerpt) : text)
+  }
+
+  /** The open sheet is exported, or no longer: with passages in it that changes what it counts. */
+  setPrinted(isPrinted: boolean): void {
+    if (this.isPrinted === isPrinted) return
+    this.isPrinted = isPrinted
+    if (this.passages > 0 && this.path !== null && this.view)
+      this.count(this.path, this.view.state.doc.toString())
   }
 
   /** A count of the sheet that is still due goes: it would count the text that was left. */

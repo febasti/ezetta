@@ -27,7 +27,7 @@
   const scratch = $derived(node.kind === 'sheet' && !node.export && !excerpt)
   /** Of an excerpt the number of its passages is said, not that of its words. */
   const passages = $derived(
-    excerpt ? (project.excerpts.find((one) => one.path === node.path)?.passages ?? 0) : null,
+    excerpt ? (project.excerpts.find((one) => one.path === node.path)?.passageCount ?? 0) : null,
   )
   const isOpen = $derived(node.kind === 'sheet' && editor.path === node.path)
   /**

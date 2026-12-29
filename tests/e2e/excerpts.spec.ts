@@ -68,19 +68,23 @@ test('an excerpt shows its passages with more or less of what stands around them
   }
 })
 
-test('the words of a passage stay, and notes are written under it', async () => {
+test('the words of a passage stay, and its description is written over it', async () => {
   const { app, page } = await openExcerpt()
   try {
-    // Typed at a chosen passage, it is a note under it.
+    // Typed at a chosen passage, it is its description, right over it.
     await passages(page).nth(1).click()
+    await expect(page.getByText('Worum geht es hier?')).toBeVisible()
     await page.keyboard.type('Dagegen Weber.')
-    await expect.poll(text()).toBe(EXCERPT.replace(`${SECOND}\n`, `${SECOND}\n\nDagegen Weber.\n`))
-    await page.keyboard.press(`${MOD}+z`)
-    // Also where one stands there already.
-    await passages(page).nth(0).click()
-    await page.keyboard.type('Dazu.')
-    await expect.poll(text()).toBe(EXCERPT.replace('Der Kern', 'Dazu.\n\nDer Kern'))
-    await page.keyboard.press(`${MOD}+z`)
+    await expect.poll(text()).toBe(EXCERPT.replace(SECOND, `Dagegen Weber.\n${SECOND}`))
+    // Enter goes on to the passage, and typing there to the end of the description.
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.cm-at-passage')).toHaveCount(1)
+    await page.keyboard.type(' Und Marx.')
+    await expect.poll(text()).toBe(EXCERPT.replace(SECOND, `Dagegen Weber. Und Marx.\n${SECOND}`))
+    for (let i = 0; i < 4 && (await readFile(file(), 'utf8')) !== EXCERPT; i += 1) {
+      await page.keyboard.press(`${MOD}+z`)
+      await page.waitForFunction(() => document.body.innerText.includes('Gespeichert'))
+    }
     await expect.poll(text()).toBe(EXCERPT)
 
     // The arrow keys go from note to passage to note.

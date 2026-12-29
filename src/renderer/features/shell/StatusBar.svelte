@@ -118,6 +118,9 @@
       <span class="item fixed sign" title={i18n.t('statusbar.scrapsheetHint')}>
         <Icon name="note" size={14} />{i18n.t('sidebar.scrapsheet')}
       </span>
+      {#if editor.passages > 0}
+        <span class="item fixed">{i18n.t('excerpt.passages', { count: editor.passages })}</span>
+      {/if}
     {:else if written}
       <span class="status">
         <ToolbarButton

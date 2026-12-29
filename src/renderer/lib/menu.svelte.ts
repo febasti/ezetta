@@ -26,6 +26,8 @@ export interface MenuItem {
     labels: { title: string; grid: string; size: (rows: number, columns: number) => string }
     pick: (rows: number, columns: number) => void
   }
+  /** It leads to further items (`onselect` opens them), which an arrow at its end says. */
+  more?: boolean
   /** A symbol before the label, in the app's own menu. */
   icon?: IconName
   /** How deep the item stands in a tree that the menu shows, such as the collections of a library. */

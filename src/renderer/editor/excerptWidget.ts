@@ -1,3 +1,4 @@
+import type { Extension } from '@codemirror/state'
 import { EditorView, WidgetType } from '@codemirror/view'
 import type { Piece } from '@core/bib/reference'
 import { pageOf } from '@core/excerpts/edit'
@@ -8,11 +9,12 @@ import type { TextMatch } from '@core/search/search'
 import { el } from './dom'
 import { pressPassage } from './excerptBeside'
 import { button, iconButton } from './excerptForms'
-import { excerptField, layoutOf } from './excerptState'
+import { excerptField, layoutOf, linksOf } from './excerptState'
 import type { ExcerptConfig, ExcerptForm } from './excerptState'
 import { askPlace, runPassageTool, togglePage } from './excerptTools'
 import type { PassageTool } from './excerptTaken'
 import type { Block } from './excerptLayout'
+import { descriptionHeight, dragPassage } from './excerptMove'
 import { icon } from './icons'
 
 /** A stretch of a passage that looks the same: its colour, whether it stands around, a match. */
@@ -65,14 +67,22 @@ export function wordsOf(
 interface PassageLook {
   words: readonly Shown[]
   place: string | null
+  /** Whose words they are, where the passages are of several works. */
+  author: string | null
   label: string
   chosen: boolean
+  /** Only one line of it is shown: its marked words. */
+  folded: boolean
+  /** It has a description, which stands right over it as text. */
+  described: boolean
+  /** What stands in the place of the description while it has none. */
+  hint: string | null
   readOnly: boolean
   corrected: boolean
   /** Its page can be shown. */
   hasPage: boolean
-  /** Where it stands in the text already, for an excerpt beside a sheet. */
-  use: { said: string; name: string } | null
+  /** Where else it stands: the scrapsheets it is sorted into, and the text that cites it. */
+  links: readonly { said: string; name: string; cited: boolean }[]
   /** The words of it that are chosen, counted in what is shown; null for all. */
   picked: { from: number; to: number } | null
   /** What can be done with it; empty while it is not chosen, or something is open that is typed in. */
@@ -102,13 +112,36 @@ export class PassageWidget extends WidgetType {
     )
   }
 
+  /**
+   * Where a passage is cited is found a moment after the sheet is open, and changes with what is
+   * written elsewhere. A field that is open at it would lose the focus, and what is typed next, if
+   * the passage were drawn anew: only the lines that say so are.
+   */
+  override updateDOM(dom: HTMLElement, view: EditorView, from: WidgetType): boolean {
+    if (!this.form || !(from instanceof PassageWidget) || from.form !== this.form) return false
+    const { links } = this.look
+    if (JSON.stringify({ ...from.look, links }) !== JSON.stringify(this.look)) return false
+    const body = this.form.dom.parentElement
+    if (!body || !dom.contains(body)) return false
+    for (const line of Array.from(body.querySelectorAll(':scope > .cm-passage-use'))) line.remove()
+    links.forEach((link, i) => body.append(this.linkLine(view, dom, link, i)))
+    return true
+  }
+
   override toDOM(view: EditorView): HTMLElement {
     const { label, chosen, readOnly } = this.look
     const { form } = this
     const root = el('div', chosen ? 'cm-passage chosen' : 'cm-passage')
-    if (this.look.picked) root.classList.add('picked')
+    const { picked, folded, described, hint, links } = this.look
+    root.classList.toggle('picked', picked !== null)
+    root.classList.toggle('folded', folded)
+    root.classList.toggle('described', described)
     root.setAttribute('role', 'group')
     root.setAttribute('aria-label', label)
+    if (hint !== null) {
+      const line = root.appendChild(el('div', 'cm-passage-hint', hint))
+      line.setAttribute('aria-hidden', 'true')
+    }
     const body = root.appendChild(el('div', 'cm-passage-body'))
     body.append(...this.gutter(view, root))
     if (form?.kind !== 'wording' && form?.kind !== 'hand') this.drawWords(body)
@@ -116,9 +149,19 @@ export class PassageWidget extends WidgetType {
       form.dom.classList.toggle('in-words', form.kind !== 'page' && form.kind !== 'place')
       body.append(form.dom)
     }
-    if (this.look.use) body.append(this.usedLine(view, root, this.look.use))
+    if (!folded) links.forEach((link, i) => body.append(this.linkLine(view, root, link, i)))
+    else {
+      const cited = links.find((link) => link.cited)
+      if (cited) body.append(citedSign(`${cited.said} ${cited.name}`))
+    }
+    if (this.config.sheet && !readOnly) body.append(this.grip(view, root))
     if (this.look.tools.length > 0) root.append(this.rail(view))
-    const { beside } = this.config
+    const { beside, sheet } = this.config
+    if (readOnly && sheet?.open)
+      root.addEventListener('click', () => {
+        const block = blockAt(view, root)
+        if (block) sheet.open!(block.from)
+      })
     if (!readOnly || beside)
       root.addEventListener('mousedown', (event) => {
         const target = event.target as Element
@@ -131,27 +174,46 @@ export class PassageWidget extends WidgetType {
     return root
   }
 
-  /** Says where its words or its page are cited, and leads there. A mark, so it is not a tick. */
-  private usedLine(
+  /** Says where else it stands, and leads there. A mark, so it is not a tick. */
+  private linkLine(
     view: EditorView,
     root: HTMLElement,
-    { said, name }: { said: string; name: string },
+    { said, name, cited }: PassageLook['links'][number],
+    number: number,
   ): HTMLElement {
-    const line = el('div', 'cm-passage-use')
+    const line = el('div', cited ? 'cm-passage-use' : 'cm-passage-use sorted')
     const link = el('button', 'cm-passage-link', name)
     link.type = 'button'
     link.addEventListener('mousedown', (event) => event.preventDefault())
     link.addEventListener('click', () => {
       const block = blockAt(view, root)
-      if (block) this.config.beside?.openUse(block.passage)
+      const passage = block && view.state.field(excerptField)?.passages[block.passage]
+      if (!passage) return
+      linksOf(this.config, passage, block.passage)[number]?.open()
     })
-    line.append(icon('book', 14), `${said} `, link)
+    line.append(icon(cited ? 'book' : 'note', 14), `${said} `, link)
     return line
+  }
+
+  /** What the passage is taken by to be put somewhere else in its sheet. */
+  private grip(view: EditorView, root: HTMLElement): HTMLElement {
+    const grip = el('span', 'cm-passage-grip')
+    grip.title = this.config.sheet!.labels.move
+    grip.setAttribute('aria-hidden', 'true')
+    grip.append(icon('grip-vertical', 16))
+    grip.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const block = blockAt(view, root)
+      if (block) dragPassage(view, block, event)
+    })
+    return grip
   }
 
   /** Beside the words: the page, which opens it, or the way to name it; and that it was corrected. */
   private gutter(view: EditorView, root: HTMLElement): HTMLElement[] {
-    const { place, readOnly, corrected, hasPage } = this.look
+    const { place, author, readOnly, corrected, hasPage } = this.look
     const labels = this.config.tools?.labels
     if (this.form?.kind === 'hand') return []
     const run = (act: (view: EditorView, passage: ExcerptPassage) => void) => (): void => {
@@ -169,6 +231,18 @@ export class PassageWidget extends WidgetType {
       return page
     }
     const out: HTMLElement[] = []
+    if (author !== null) {
+      const source = el('span', 'cm-passage-page')
+      const name = source.appendChild(el('span', 'cm-passage-author', author))
+      name.title = author
+      if (place === null) return [source]
+      if (hasPage && labels) {
+        const page = pressed(pageOf(place), labels.openPage, run(togglePage))
+        page.className = 'cm-passage-number'
+        source.append(page)
+      } else source.append(el('span', 'cm-passage-number', pageOf(place)))
+      return [source]
+    }
     if (place !== null && hasPage && labels)
       out.push(pressed(pageOf(place), labels.openPage, run(togglePage)))
     else if (place !== null) {
@@ -192,13 +266,13 @@ export class PassageWidget extends WidgetType {
   }
 
   private drawWords(body: HTMLElement): void {
-    const { words, label, picked } = this.look
+    const { words, label, picked, folded } = this.look
     const { tools } = this.config
     let paragraph: HTMLElement | null = null
     /** Where in the words that are shown the next one stands (`shownText`). */
     let at = 0
     const add = (span: HTMLElement): void => {
-      paragraph ??= body.appendChild(el('p', ''))
+      paragraph ??= body.appendChild(el('p', folded ? 'cm-passage-line' : ''))
       paragraph.append(span)
     }
     for (const run of words) {
@@ -227,7 +301,8 @@ export class PassageWidget extends WidgetType {
       for (const { text, isPicked, isNew } of cutAt(run.text, first, picked)) {
         const start = first + from
         from += text.length + (isNew ? 2 : 0)
-        if (isNew) paragraph = null
+        if (isNew && folded) add(el('span', '', ' '))
+        else if (isNew) paragraph = null
         if (text === '') continue
         const span = el('span', isPicked ? 'cm-passage-picked' : '', text)
         span.dataset['at'] = String(start + (isNew ? 2 : 0))
@@ -255,10 +330,10 @@ export class PassageWidget extends WidgetType {
       if (apart && i > 0) group = bar.appendChild(el('div', 'k-bar-group'))
       const act = (): void => {
         const hadFocus = document.activeElement === tool
-        runPassageTool(view, id)
+        runPassageTool(view, id, tool)
         if (id === 'copy') sayCopied(tool, this.config.tools!.labels)
         // What goes into the text takes the writer there.
-        if (!hadFocus || id === 'copy' || this.config.beside) return
+        if (!hadFocus || id === 'copy' || id === 'sort' || this.config.beside) return
         // The passage was drawn anew: the focus goes to the same tool of it, or into the text.
         const again = view.contentDOM.querySelector<HTMLElement>(
           `.cm-passage.chosen [data-tool="${id}"]:not(:disabled)`,
@@ -271,6 +346,10 @@ export class PassageWidget extends WidgetType {
       }
       const tool = named ? button(label, act, 'k-button-primary') : iconButton(name, label, act)
       if (named) tool.addEventListener('mousedown', (event) => event.preventDefault())
+      if (id === 'sort') {
+        tool.setAttribute('aria-haspopup', 'menu')
+        tool.append(icon(name, 14))
+      }
       tool.dataset['tool'] = id
       tool.disabled = disabled
       group.append(tool)
@@ -293,6 +372,7 @@ export class PassageWidget extends WidgetType {
   }
 
   override get estimatedHeight(): number {
+    if (this.look.folded) return 26
     let length = 0
     let pictures = 0
     for (const run of this.look.words) {
@@ -340,6 +420,16 @@ function sayCopied(tool: HTMLElement, labels: { copy: string; copied: string }):
   }
   say('check', labels.copied)
   setTimeout(() => say('copy', labels.copy), 1600)
+}
+
+/** Beside a folded passage: that it is cited, and where. */
+function citedSign(said: string): HTMLElement {
+  const sign = el('span', 'cm-passage-cited')
+  sign.title = said
+  sign.setAttribute('role', 'img')
+  sign.setAttribute('aria-label', said)
+  sign.append(icon('book', 14))
+  return sign
 }
 
 /** Where a passage's element stands now: it may have moved since it was made. */
@@ -401,7 +491,7 @@ export class ExcerptHead extends WidgetType {
 const GUTTER = '(var(--excerpt-gutter, calc(var(--sp-32) * 2 + var(--sp-12))))'
 
 /** The look of an excerpt, from design tokens only. */
-export const excerptTheme = EditorView.theme({
+const theme = EditorView.theme({
   // The pages stand left of the rule, in a margin of their own.
   '&.cm-excerpt .cm-content': { paddingLeft: `calc${GUTTER}` },
   // A chosen passage shows by its rule: no caret beside it.
@@ -479,7 +569,108 @@ export const excerptTheme = EditorView.theme({
       '0 0 0 2px color-mix(in srgb, var(--flag) var(--flag-strength), var(--color-window))',
     filter: 'var(--image-filter)',
   },
-  // The line for a note says so under the pointer and at the caret, and is empty otherwise.
+  // A description is the writer's text, right over the passage; the rule beside both is one.
+  '.cm-line.cm-passage-note': { position: 'relative' },
+  '.cm-line.cm-passage-note::before': {
+    content: '""',
+    position: 'absolute',
+    top: '0',
+    bottom: 'calc(-1 * var(--sp-4))',
+    left: 'calc(-1 * var(--sp-12) - 1px)',
+    width: '2px',
+    backgroundColor: 'var(--color-separator)',
+  },
+  '.cm-line.cm-passage-note.chosen::before': { backgroundColor: 'var(--color-accent)' },
+  '.cm-passage.described': { paddingTop: 'var(--sp-4)' },
+  '.cm-passage.described .cm-passage-body::before': { top: 'calc(-1 * var(--sp-4))' },
+  // The tools of the passage have their room over it.
+  '.cm-line.cm-passage-note.first': { paddingTop: 'calc(var(--control-sm) + var(--sp-8))' },
+  '.cm-line.cm-passage-note.first::before': { top: 'calc(var(--control-sm) + var(--sp-12))' },
+  '.cm-passage-hint': {
+    position: 'absolute',
+    top: 'calc(-1 * var(--control-sm) + var(--sp-4))',
+    color: 'var(--color-label-tertiary)',
+    lineHeight: 'var(--control-sm)',
+  },
+  // In a sheet of the writer's the passages stand closer, each one line until it is worked on.
+  '&.cm-sheet-passages': { '--excerpt-gutter': '136px' },
+  '&.cm-sheet-passages .cm-passage': { padding: '0' },
+  '&.cm-sheet-passages .cm-line.cm-passage-note.first:not(.open)': { paddingTop: '0' },
+  '&.cm-sheet-passages .cm-line.cm-passage-note.first:not(.open)::before': { top: 'var(--sp-4)' },
+  '&.cm-sheet-passages .cm-passage.described .cm-passage-body::before': { top: '0' },
+  '&.cm-sheet-passages .cm-passage:not(.folded)': { paddingBottom: 'var(--sp-8)' },
+  '&.cm-sheet-passages .cm-passage:not(.folded, .described)': {
+    paddingTop: 'calc(var(--control-sm) + var(--sp-8))',
+  },
+  '&.cm-sheet-passages .cm-passage:not(.described) > .cm-passage-rail': { top: '0' },
+  '&.cm-sheet-passages .cm-passage-hint': {
+    position: 'static',
+    marginBottom: 'var(--sp-4)',
+    borderRadius: 'var(--r-sm)',
+    backgroundColor: 'var(--color-selection)',
+    color: 'var(--color-label-secondary)',
+    lineHeight: 'inherit',
+  },
+  '.cm-passage.folded': { fontSize: '0.86em' },
+  '.cm-passage.folded .cm-passage-page': {
+    lineHeight: 'calc(var(--text-writing) * 0.86 * var(--line-writing))',
+  },
+  '.cm-passage-line': {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  '.cm-passage.folded p.cm-passage-line': { cursor: 'default' },
+  '.cm-passage.folded .cm-passage-picture': { maxHeight: '4em', margin: '2px 0' },
+  '.cm-passage-cited': {
+    position: 'absolute',
+    top: '0',
+    left: 'calc(100% + var(--sp-4))',
+    color: 'var(--color-accent)',
+  },
+  '&.cm-sheet-passages .cm-passage-page': {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    gap: 'var(--sp-4)',
+    boxSizing: 'border-box',
+    paddingLeft: 'var(--sp-24)',
+  },
+  '.cm-passage-author': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  '.cm-passage-number': {
+    flex: 'none',
+    padding: '0',
+    border: '0',
+    background: 'none',
+    color: 'inherit',
+    font: 'inherit',
+  },
+  'button.cm-passage-number:hover': { color: 'var(--color-accent)', textDecoration: 'underline' },
+  '.cm-passage-grip': {
+    position: 'absolute',
+    top: '0',
+    left: `calc(-1 * ${GUTTER})`,
+    color: 'var(--color-label-tertiary)',
+    cursor: 'grab',
+  },
+  // It stands at the first thing of the whole, which is the description.
+  '.cm-passage.described .cm-passage-grip': {
+    top: 'calc(-1 * var(--text-writing) * var(--line-writing))',
+    fontSize: 'var(--text-writing)',
+  },
+  '.cm-passage-grip:hover': { color: 'var(--color-label)' },
+  '.cm-passage-grip svg, .cm-passage-cited svg': { verticalAlign: '-0.15em' },
+  // While one is moved it is faint, and a line says where it will stand.
+  '&.cm-moving .cm-content': { cursor: 'grabbing' },
+  '&.cm-moving .cm-passage.chosen, &.cm-moving .cm-passage-note.chosen': { opacity: '0.35' },
+  '.cm-passage-target': {
+    position: 'absolute',
+    zIndex: '3',
+    height: '2px',
+    borderRadius: '1px',
+    backgroundColor: 'var(--color-accent)',
+    pointerEvents: 'none',
+  },
+  // The free line says what it is for under the pointer and at the caret, and is empty otherwise.
   '.cm-line.cm-note-slot': { position: 'relative' },
   '.cm-line.cm-note-slot::before': {
     // One line, cut where the column is narrower.
@@ -496,3 +687,4 @@ export const excerptTheme = EditorView.theme({
   '.cm-line.cm-note-intro::before, .cm-line.cm-note-slot:hover::before, .cm-line.cm-note-slot.cm-note-here::before':
     { opacity: '1' },
 })
+export const excerptTheme: Extension = [theme, descriptionHeight]

@@ -49,7 +49,7 @@ export interface NewPassage {
   /** The place its citation names, or null when it is not known. */
   place: string | null
   parts: readonly NewPart[]
-  /** What the writer noted at it in Zotero: their own first note under it. */
+  /** What the writer noted at it in Zotero: its first description. */
   note?: string
 }
 
@@ -87,8 +87,9 @@ export function wordsSource(parts: readonly NewPart[]): string {
 export function passageSource(work: string, { place, parts, note }: NewPassage): string {
   const cited = citationSource({ key: work, supplement: place, following: ']' })
   const quote = `#quote(block: true, attribution: [${cited}])[${wordsSource(parts)}]`
-  const own = note?.trim() ?? ''
-  return own === '' ? quote : `${quote}\n\n${ownNote(own)}`
+  // One paragraph right above it, whatever empty lines it has in Zotero.
+  const own = note?.trim().replace(/\n\s*\n\s*/g, '\n') ?? ''
+  return own === '' ? quote : `${ownNote(own)}\n${quote}`
 }
 
 /** A note from Zotero as text of the writer's: its paragraphs and lines stay. */

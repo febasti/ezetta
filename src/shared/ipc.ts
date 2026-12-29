@@ -552,6 +552,32 @@ export const ipc = {
       z.object({ work: z.string().min(1).max(300) }).strict(),
       withPathAndSnapshot.extend({ made: z.boolean(), empty: z.boolean(), pictures: z.number() }),
     ),
+    /** Makes a scrapsheet with a heading to sort passages into. */
+    createScrapsheet: defineInvoke(
+      'project:create-scrapsheet',
+      z.object({ parent: relPath, title: z.string().trim().min(1).max(200) }).strict(),
+      withPathAndSnapshot,
+    ),
+    /**
+     * Sorts a passage (`source`, as its excerpt has it) into a sheet, at the end of a section: one
+     * the sheet has, one it gets from another sheet, or none. `at`: where it stands then.
+     */
+    sortPassage: defineInvoke(
+      'project:sort-passage',
+      z
+        .object({
+          path: relPath,
+          source: z.string().min(1).max(500_000),
+          section: z
+            .union([
+              z.object({ title: z.string().max(400), at: z.number().int().min(0) }).strict(),
+              z.object({ sheet: relPath, at: z.number().int().min(0) }).strict(),
+            ])
+            .nullable(),
+        })
+        .strict(),
+      withSnapshot.extend({ at: z.number() }),
+    ),
     /** Changes the title page fields; what is not given stays. */
     setTitelei: defineInvoke(
       'project:set-titelei',

@@ -12,7 +12,9 @@ import { citeDocument } from '../cite/document'
 import { isNoteStyle } from '../cite/format'
 import { passageText } from '../cite/passage'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
-import { lockedParts, ownText, readExcerpt } from '../excerpts/read'
+import { lockedParts, mayHoldPassages, ownText, readExcerpt, readPassages } from '../excerpts/read'
+import { headingAt, passagesIn, printedText, sortIn, textInDocument } from '../excerpts/sheet'
+import type { SortSection } from '../excerpts/sheet'
 import { excerptName } from '../excerpts/write'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
 import { defaultProfile } from '../export/profile'
@@ -35,6 +37,7 @@ import { scanFigures } from '../typst/figures'
 import { convertOldQuotes } from '../typst/quoteMigration'
 import { scanTargets } from '../typst/targets'
 import { parseTypst } from '../typst/parser'
+import { escapeMarkup } from '../typst/paste'
 import { assetFileName, ASSETS_DIR, imageTypeOf, MAX_ASSET_BYTES } from './assets'
 import { DEFAULT_BIBLIOGRAPHY, defaultManifest, parseManifest, serializeManifest } from './manifest'
 import { DATE_PATTERN, titeleiImage, titeleiLines } from './manifest'
@@ -370,10 +373,25 @@ interface Piece {
   locked: boolean
 }
 
-function excerptPieces(text: string): Piece[] {
+/** What a sheet that is no excerpt counts: with passages in it, once printed and once without them. */
+function statsOfSheet(text: string): SheetStats {
+  if (!mayHoldPassages(text)) return analyzeSheet(text)
+  const tree = parseTypst(text)
+  const held = readPassages(tree, text)
+  if (held.passages.length + held.out.length === 0) return analyzeSheet(text)
+  return {
+    ...analyzeSheet(printedText(text, held)),
+    passages: passagesIn(tree, text, held),
+    own: analyzeSheet(ownText(text, held)),
+  }
+}
+
+function piecesOf(path: string, text: string): Piece[] {
+  if (!mayHoldPassages(text)) return [{ text, locked: false }]
+  const read = isExcerpt(path) ? readExcerpt : readPassages
   const pieces: Piece[] = []
   let at = 0
-  for (const lock of lockedParts(readExcerpt(parseTypst(text), text))) {
+  for (const lock of lockedParts(read(parseTypst(text), text))) {
     pieces.push({ text: text.slice(at, lock.from), locked: false })
     pieces.push({ text: text.slice(lock.from, lock.to), locked: true })
     at = lock.to
@@ -673,15 +691,15 @@ export class ProjectSession {
       const replaced: { path: string; file: string; count: number }[] = []
       const failed: string[] = []
       if (compileSearch(options) === null) return ok({ replaced, failed, slow: false, skipped: 0 })
-      // A sheet is replaced in as one text. Of an excerpt only what the writer wrote is: the texts
-      // between its passages are pieces of their own, and what a passage holds is only counted.
+      // A sheet is replaced in as one text. Where it holds passages of a work only what the writer
+      // wrote is: that is in pieces of its own, and what a passage holds is only counted.
       const sheets: { path: string; file: string; before: string; pieces: Piece[] }[] = []
       for (const path of new Set(paths)) {
         if (this.checkSheetPath(path)) continue
         const file = projectFile(path)
         try {
           const before = await this.fs.readFile(file)
-          const pieces = isExcerpt(path) ? excerptPieces(before) : [{ text: before, locked: false }]
+          const pieces = piecesOf(path, before)
           sheets.push({ path, file, before, pieces })
         } catch {
           failed.push(path)
@@ -1024,6 +1042,60 @@ export class ProjectSession {
       await this.fs.writeFileAtomic(projectFile(path), text)
       this.remember(path, text)
       return ok({ path })
+    })
+  }
+
+  /** Creates a scrapsheet that begins with its name as a heading. */
+  async createScrapsheet(parent: string, title: string): Promise<Outcome<{ path: string }>> {
+    const name = title.replace(/\s+/g, ' ').trim()
+    if (name === '') return fail('invalid_name', title)
+    return this.mutate(async () => {
+      if (parent === MATERIAL || (parent !== '' && this.nodeOnDisk(parent) !== 'group'))
+        return fail('not_found', parent)
+      const file = `${await this.generatedName(parent)}${SHEET_EXT}`
+      const path = join(parent, file)
+      const text = `= ${escapeMarkup(name, false)}\n`
+      await this.fs.writeFileAtomic(projectFile(path), text)
+      this.remember(path, text)
+      const listed = addEntry(this.withEffectiveOrder(), parent, file)
+      this.manifest = patchItem(listed, path, { export: false })
+      return ok({ path })
+    })
+  }
+
+  /**
+   * Sorts a passage of an excerpt into a sheet (`excerpts/sheet.ts`). `section`: a heading it has,
+   * one of another sheet, which it gets too, or none. `source` is refused when it is anything but
+   * a passage. The caller tells the window of the change, as after `replaceInSheets`.
+   */
+  async sortPassage(
+    path: string,
+    source: string,
+    section: { title: string; at: number } | { sheet: string; at: number } | null,
+  ): Promise<Outcome<{ file: string; at: number }>> {
+    return this.serial(async () => {
+      if (isExcerpt(path)) return fail('invalid_path', path)
+      const bad = this.checkSheetPath(path)
+      if (bad) return bad
+      try {
+        let under: SortSection = null
+        if (section && 'sheet' in section) {
+          const other = this.checkSheetPath(section.sheet)
+          if (other) return other
+          const heading = headingAt(await this.fs.readFile(projectFile(section.sheet)), section.at)
+          if (heading === null) return fail('not_found', section.sheet)
+          under = { heading }
+        } else under = section
+        const file = projectFile(path)
+        const before = await this.fs.readFile(file)
+        const sorted = sortIn(before, source, under)
+        if (!sorted) return fail('not_found', path)
+        if (sorted.text !== before) await this.fs.writeFileAtomic(file, sorted.text)
+        this.revision += 1
+        return ok({ file, at: sorted.at })
+      } catch (cause) {
+        return ioFail(cause)
+      }
     })
   }
 
@@ -1605,14 +1677,15 @@ export class ProjectSession {
       } catch {
         // A sheet that vanished since the tree was read counts as empty.
       }
-      sheets.push({ path: sheet.path, text })
+      sheets.push({ path: sheet.path, text: textInDocument(text) })
     }
     // The Titelei's sheets are part of the export too, for what is checked in it.
     const parts: { slot: TiteleiSlot; text: string }[] = []
     for (const slot of TITELEI_SLOTS) {
       if (!this.slotFiles.has(slot)) continue
       try {
-        parts.push({ slot, text: await this.fs.readFile(projectFile(slotPath(slot))) })
+        const text = await this.fs.readFile(projectFile(slotPath(slot)))
+        parts.push({ slot, text: textInDocument(text) })
       } catch {
         // gone since the last scan: the slot counts as empty
       }
@@ -2318,7 +2391,7 @@ export class ProjectSession {
     // Of an excerpt only the writer's own words are counted, not those of the source.
     const excerpt = isExcerpt(path) ? readExcerpt(parseTypst(content), content) : null
     if (excerpt) this.excerpts.set(path, { work: excerpt.work, passages: excerpt.passages.length })
-    const stats = analyzeSheet(excerpt ? ownText(content, excerpt) : content)
+    const stats = excerpt ? analyzeSheet(ownText(content, excerpt)) : statsOfSheet(content)
     this.stats.set(path, stats)
     this.hashes.set(path, hash)
     this.statsVersion += 1

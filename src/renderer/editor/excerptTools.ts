@@ -8,6 +8,8 @@ import { bringBack } from '@core/excerpts/lock'
 import { fillPlaces } from '@core/excerpts/make'
 import { marksOf } from '@core/excerpts/read'
 import type { ExcerptPassage } from '@core/excerpts/read'
+import { moveBy } from '@core/excerpts/sheet'
+import type { Placed } from '@core/excerpts/sheet'
 import { addWithout } from '@core/excerpts/write'
 import type { TextChange } from '@core/typst/edit'
 import type { LibraryMark } from '@core/zotero/library'
@@ -24,7 +26,9 @@ import {
   formField,
   formPassage,
   isBeside,
+  isSheetText,
   layoutOf,
+  openBlock,
   setForm,
   setTaken,
   takenField,
@@ -33,7 +37,7 @@ import {
 import type { ExcerptForm, ExcerptTools } from './excerptState'
 import type { IconName } from './icons'
 import { showSourceFacet } from './markup/facets'
-import { sourceText } from './source'
+import { fullTree, sourceText } from './source'
 
 /**
  * What can be done with a passage: a sentence more or less, its wording put right beside the page,
@@ -67,7 +71,9 @@ const passagesOf = (view: EditorView): readonly ExcerptPassage[] =>
 
 /** The marks of a passage as Zotero has them. */
 const marksIn = (tools: ExcerptTools, passage: ExcerptPassage): LibraryMark[] =>
-  marksOf(passage).flatMap((key) => tools.work?.marks.find((mark) => mark.key === key) ?? [])
+  marksOf(passage).flatMap(
+    (key) => tools.workOf(passage.work)?.marks.find((mark) => mark.key === key) ?? [],
+  )
 
 /* ---- the forms ---- */
 
@@ -177,12 +183,12 @@ export function askPlace(view: EditorView, passage: ExcerptPassage): void {
   const excerpt = view.state.field(excerptField)
   if (!tools || !excerpt) return
   if (isByHand(passage)) return correct(view, passage, true)
-  const fill = (work = tools.work): void => {
+  const known = tools.workOf(passage.work)
+  const fill = (work = known): void => {
     const now = view.state.field(excerptField)
     if (now && work) change(view, fillPlaces(now, work, tools.language))
   }
-  if (tools.work && fillPlaces({ passages: [passage] }, tools.work, tools.language).length > 0)
-    return fill()
+  if (known && fillPlaces({ passages: [passage] }, known, tools.language).length > 0) return fill()
   const mark = marksIn(tools, passage).find((one) => one.page.state === 'unknown')
   const count = mark?.page.state === 'unknown' ? mark.page.count : null
   openForm(view, passage, (host, now) =>
@@ -273,13 +279,25 @@ export function passageTools(state: EditorState, passage: ExcerptPassage): Passa
     const { copy, correct, typeOff, openPage: page } = labels
     return besideTools(passage, config.beside, { copy, page, correct, typeOff }, hasPage)
   }
+  const { sheet, sorting } = config
   const out: PassageTool[] = []
+  if (sorting)
+    out.push({
+      id: 'sort',
+      label: sorting.label,
+      icon: 'chevron-down',
+      disabled: false,
+      named: true,
+    })
+  if (sheet?.hasOrigin(passage))
+    out.push({ id: 'origin', label: sheet.labels.origin, icon: 'notebook', disabled: false })
   const picture = typedOff(passage) !== null
   // Only this view shows how far a passage goes.
   if (config.context === 'sentence' && !picture && !isByHand(passage)) {
     const steps = sentenceSteps(passage)
     const add = (id: PassageToolId, icon: IconName, enabled: boolean): void => {
-      out.push({ id, label: labels[id as 'moreBefore'], icon, disabled: !enabled })
+      const apart = id === 'moreBefore'
+      out.push({ id, label: labels[id as 'moreBefore'], icon, disabled: !enabled, apart })
     }
     // A sentence can be left out again only where one was taken in.
     add('moreBefore', 'row-insert-top', steps.before.more)
@@ -290,6 +308,12 @@ export function passageTools(state: EditorState, passage: ExcerptPassage): Passa
   out.push({ id: 'copy', label: labels.copy, icon: 'copy', disabled: false, apart: true })
   if (hasPage)
     out.push({ id: 'page', label: labels.openPage, icon: 'book-2', disabled: false, apart: true })
+  // Its wording is put right in the excerpt, against the page.
+  if (sheet) {
+    const { remove } = sheet.labels
+    out.push({ id: 'takeOut', label: remove, icon: 'trash', disabled: false, apart: true })
+    return out
+  }
   const correct = picture ? labels.typeOff : labels.correct
   out.push(
     { id: 'correct', label: correct, icon: 'pencil', disabled: false, apart: true },
@@ -298,16 +322,19 @@ export function passageTools(state: EditorState, passage: ExcerptPassage): Passa
   return out
 }
 
-export function runPassageTool(view: EditorView, id: PassageToolId): void {
+/** `button`: what was pressed, for what opens under it. */
+export function runPassageTool(view: EditorView, id: PassageToolId, button?: HTMLElement): void {
   const { state } = view
   const block = chosenBlock(state)
   const passage = block && state.field(excerptField)?.passages[block.passage]
   if (!passage) return
-  const { beside, tools } = state.facet(excerptConfig)!
+  const { beside, tools, sheet, sorting } = state.facet(excerptConfig)!
   const edge = EDGES[id]
   if (id === 'copy') tools?.copy(passage, wordsToTake(state, passage))
   else if (id === 'quote' || id === 'block' || id === 'cite' || id === 'figure')
     beside?.take(view, block.passage, id, wordsToTake(state, passage))
+  else if (id === 'sort') sorting?.sort(view, passage, button ?? view.contentDOM)
+  else if (id === 'origin') sheet?.openOrigin(passage)
   else if (id === 'correct' && beside) beside.correct(block.passage)
   else if (edge) {
     change(view, moveEdge(sourceText(state), passage, ...edge))
@@ -320,6 +347,34 @@ export function runPassageTool(view: EditorView, id: PassageToolId): void {
     view.focus()
   }
 }
+
+/* ---- moving a passage of a sheet ---- */
+
+/** Puts a passage somewhere else in its sheet, with its description, and chooses it there. */
+export function movePassage(view: EditorView, placed: Placed | null): void {
+  if (!placed) return
+  view.dispatch({
+    changes: placed.changes,
+    annotations: [unlocked.of(true), isolateHistory.of('full')],
+    userEvent: 'move',
+  })
+  const now = layoutOf(view.state)?.blocks.find((one) => one.from === placed.at)
+  if (now) choose(view, now)
+}
+
+/** Alt and an arrow key move the passage past the next thing over or under it. */
+const step =
+  (down: boolean) =>
+  (view: EditorView): boolean => {
+    const { state } = view
+    if (!isSheetText(state) || state.readOnly || state.facet(showSourceFacet)) return false
+    const block = openBlock(state)
+    const excerpt = state.field(excerptField)
+    const passage = block && excerpt?.passages[block.passage]
+    if (!passage) return false
+    movePassage(view, moveBy(fullTree(state), sourceText(state), excerpt!, passage, down))
+    return true
+  }
 
 /** Tab at a chosen passage leads to its tools. */
 const toTools = (view: EditorView): boolean => {
@@ -384,6 +439,8 @@ export const excerptToolKeys: Extension = [
     keymap.of([
       { key: 'Tab', run: toTools },
       { key: 'Escape', run: wholeAgain },
+      { key: 'Alt-ArrowUp', run: step(false) },
+      { key: 'Alt-ArrowDown', run: step(true) },
     ]),
   ),
 ]

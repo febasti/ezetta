@@ -87,6 +87,8 @@ test('a sentence more or less is shown and kept', async () => {
     // With the keys: Tab leads to the tools, and the focus stays on the one that was pressed.
     await page.locator('.cm-content').first().focus()
     await page.keyboard.press('Tab')
+    await expect(tool(page, 'Einsortieren')).toBeFocused()
+    await page.keyboard.press('ArrowRight')
     await expect(tool(page, 'Satz davor aufnehmen')).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Enter')
@@ -272,7 +274,7 @@ test('new marks are offered, and taken in at their pages or left out', async () 
     // It lies beside the excerpt, and nothing is in `assets/` before it is put into the text.
     const PICTURE = await onlyPicture()
     const picture = quote('S. 189', `/*#marked yellow MARK0002*/#image("/${PICTURE}")/*#end*/`)
-    await expect.poll(text()).toBe(EXCERPT.replace(SECOND, `${picture}\n\nDie Karte\n\n${SECOND}`))
+    await expect.poll(text()).toBe(EXCERPT.replace(SECOND, `Die Karte\n${picture}\n\n${SECOND}`))
     const second = passages(page).nth(1)
     await expect(second.getByRole('img', { name: 'Bild' })).toBeVisible()
 

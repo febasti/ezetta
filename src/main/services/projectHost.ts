@@ -683,6 +683,17 @@ export class ProjectHost {
     }
   }
 
+  /** Sorts a passage into a sheet, which is told as changed: it may be open beside its excerpt. */
+  async sortPassage(
+    ...given: Parameters<ProjectSession['sortPassage']>
+  ): Promise<{ snapshot: ProjectSnapshot; at: number }> {
+    const open = this.open_
+    if (!open) throw new IpcFailure('no_project', 'No project is open')
+    const { file, at } = unwrap(await open.session.sortPassage(...given))
+    await this.onDiskChange(open.session, [file])
+    return { snapshot: this.snapshot()!, at }
+  }
+
   /**
    * Takes the state of the project as a version before files of it are written over (a restore,
    * the copy of a conflict), so that the step can be undone. False when none could be taken.

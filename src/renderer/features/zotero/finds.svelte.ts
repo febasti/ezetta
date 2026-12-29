@@ -1,3 +1,4 @@
+import { textInDocument } from '@core/excerpts/sheet'
 import type { LibraryMark, MarkedLibrary, MarkedWork } from '@core/zotero/library'
 import { placeOfMark, withoutDigits } from '@core/zotero/insert'
 import type { InsertKind } from '@core/zotero/insert'
@@ -191,7 +192,7 @@ class FindsStore {
       if (!finder) return
       // The passages of an excerpt are not used by standing there.
       const text = editor.view && !isExcerpt(editor.path ?? '') ? editor.view.state.doc : null
-      this.here = text ? finder.find(text.toString()) : NOTHING
+      this.here = text ? finder.find(textInDocument(text.toString(), editor.isPrinted)) : NOTHING
     })
     // The collections the groups of this project show: asked again with each project.
     const open = $derived(project.snapshot !== null)

@@ -118,7 +118,8 @@
           ? (actionable.at(-1) ?? -1)
           : (actionable[(at - 1 + actionable.length) % actionable.length] ?? active)
     else if (event.key === 'Enter' || event.key === ' ') choose(active)
-    else if (event.key === 'ArrowRight' && items[active]?.sizes) choose(active)
+    else if (event.key === 'ArrowRight' && (items[active]?.sizes || items[active]?.more))
+      choose(active)
     // Tab leaves a menu, as it leaves the system's.
     else if (event.key === 'Escape' || event.key === 'Tab') closeMenu()
     else return
@@ -178,7 +179,7 @@
             data-item={i}
             role={item.toggle ? 'menuitemcheckbox' : 'menuitem'}
             aria-label={item.name ? `${item.label} ${item.name}` : item.label}
-            aria-haspopup={item.sizes ? 'dialog' : undefined}
+            aria-haspopup={item.sizes ? 'dialog' : item.more ? 'menu' : undefined}
             aria-expanded={item.sizes ? flyout?.index === i : undefined}
             aria-checked={item.toggle ? item.checked === true : undefined}
             aria-current={item.checked && !item.toggle ? 'true' : undefined}
@@ -199,7 +200,7 @@
             >
             {#if item.detail}<span class="detail">{item.detail}</span>{/if}
             {#if item.shortcut}<span class="keys">{shortcutText(item.shortcut)}</span>{/if}
-            {#if item.sizes}
+            {#if item.sizes || item.more}
               <span class="more"><Icon name="chevron-right" size={14} /></span>
             {:else if item.toggle}
               <span class="switch" class:on={item.checked === true}></span>

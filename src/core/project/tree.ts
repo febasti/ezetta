@@ -51,6 +51,21 @@ export interface SheetStats {
   targets: SheetTarget[]
   /** The highlights and comments of the sheet, in text order: see `annotations.ts`. */
   annotations: SheetAnnotation[]
+  /** The passages of works the sheet holds; absent without any. */
+  passages?: SheetPassage[]
+  /**
+   * What is counted of a sheet with passages while it is not exported: only what the writer wrote.
+   * In the export a passage is a quotation, and all else here is said of that.
+   */
+  own?: Omit<SheetStats, 'passages' | 'own'>
+}
+
+/** A passage in a sheet (`excerpts/sheet.ts`): what it is known by, its section, and its place. */
+export interface SheetPassage {
+  names: string[]
+  /** The title of the heading it stands under; '' without one. */
+  section: string
+  at: number
 }
 
 /** A highlight or a comment of a sheet: kind, start, and its words. */
@@ -87,6 +102,13 @@ export const NO_STATS: SheetStats = {
   citationChecks: [],
   targets: [],
   annotations: [],
+}
+
+/** What a sheet counts, which with passages in it depends on whether it is exported. */
+export function countedStats(stats: SheetStats, inExport: boolean): SheetStats {
+  const { own, ...printed } = stats
+  if (!own) return stats
+  return inExport ? printed : { ...own, passages: printed.passages ?? [] }
 }
 
 interface NodeBase {
@@ -286,7 +308,7 @@ export function reconcile(
         sheetCount += group.sheetCount
         words += group.words
       } else if (kind === 'file') {
-        const stats = statsOf(path)
+        const stats = countedStats(statsOf(path), inExport)
         children.push({
           kind: 'sheet',
           path,

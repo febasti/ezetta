@@ -15,6 +15,7 @@ import { footnoteLabels } from './footnoteLabels'
 import { mathLabels } from './mathLabels'
 import { mathService } from './mathService'
 import { quoteLabels } from './quoteLabels'
+import { readPassageSettings } from './sheetPassages.svelte'
 import { tableLabels } from './tableLabels'
 
 type FlowOptions = Parameters<typeof createFlowView>[0]
@@ -30,7 +31,7 @@ export function flowSettings(
   const language = project.snapshot?.language ?? 'de'
   return {
     lang: language,
-    excerpt: isExcerpt(first) ? excerptSettings() : null,
+    excerpt: isExcerpt(first) ? excerptSettings() : readPassageSettings(),
     markupLabels,
     showSource: ui.showSource,
     code: codeSettings(first),

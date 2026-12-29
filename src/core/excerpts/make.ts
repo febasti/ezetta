@@ -54,7 +54,7 @@ export interface MadeBlocks {
 /**
  * The passages of some marks in the order of the pages, each in its sentence and paragraph where
  * the PDF gave them, else as Zotero has it. Marks that share a sentence or stand close together
- * are one passage. What the writer noted at a mark in Zotero is their note under it, and a note on
+ * are one passage. What the writer noted at a mark in Zotero is its description, and a note on
  * the page that marks nothing is one of its own. `pictures` are the files the pictures are in.
  */
 export function blocksOf(

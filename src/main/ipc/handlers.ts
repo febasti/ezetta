@@ -16,6 +16,7 @@ import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
+import { textInDocument } from '@core/excerpts/sheet'
 import { basename, isExcerptPicture } from '@core/project/paths'
 import { pictureKey, pictureName } from '@core/zotero/picture'
 import type { SavePicture, ZoteroService } from '../services/zotero'
@@ -134,7 +135,8 @@ export function createHandlers({
       },
       library: () => zotero.library(host.session().library().entries),
       used: async ({ paths, wording }) => {
-        const sheets = unwrap(await host.session().readSheets(paths))
+        const read = unwrap(await host.session().readSheets(paths))
+        const sheets = read.map((one) => ({ ...one, content: textInDocument(one.content) }))
         return zotero.used(host.session().library().entries, sheets, new Map(wording))
       },
       show: async ({ mark, work }) => ({ shown: await showZotero(mark, work) }),
@@ -318,6 +320,11 @@ export function createHandlers({
         const { path } = unwrap(await session.createExcerpt(work, text))
         return { path, snapshot: snapshotOrThrow(), made: true, empty, pictures: left }
       },
+      createScrapsheet: async ({ parent, title }) => {
+        const { path } = unwrap(await host.session().createScrapsheet(parent, title))
+        return { path, snapshot: snapshotOrThrow() }
+      },
+      sortPassage: async ({ path, source, section }) => host.sortPassage(path, source, section),
       setTitelei: async (patch) => {
         unwrap(await host.session().setTitelei(patch))
         return { snapshot: snapshotOrThrow() }

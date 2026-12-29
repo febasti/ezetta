@@ -16,6 +16,7 @@
   import Segmented from '../../ui/kit/Segmented.svelte'
   import MarkPicture from '../zotero/MarkPicture.svelte'
   import { excerptDesk } from './excerptDesk.svelte'
+  import { sorting } from './sorting.svelte'
 
   /**
    * What stands under the title of an excerpt: the edge of the book, with a flag on it for each mark
@@ -186,6 +187,17 @@
       >
         {i18n.t('excerpt.absent', { count: absent.gone.length })}
         <Icon name="chevron-down" size={14} />
+      </button>
+    {/if}
+    {#if sorting.unsorted.length > 0}
+      <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- a number that leads to what it counts -->
+      <button
+        type="button"
+        class="count"
+        title={i18n.t('passages.unsortedHint')}
+        onclick={() => sorting.chooseNext()}
+      >
+        {i18n.t('passages.unsorted', { count: sorting.unsorted.length })}
       </button>
     {/if}
     <span class="by-hand" title={i18n.t('excerpt.byHandTitle')}>

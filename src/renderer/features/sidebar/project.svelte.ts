@@ -58,7 +58,7 @@ const NO_PART_OF_THE_TEXT = {
 /** An excerpt in the list of them: a sheet by the name of its work. */
 export interface ExcerptNode extends SheetNodeDto {
   work: string | null
-  passages: number
+  passageCount: number
   /** Another number when its text is another. */
   stamp: number
 }
@@ -143,7 +143,8 @@ class ProjectStore {
         const title = entry ? chipText(entry, { language }) : (work ?? name)
         const preview: SheetNodeDto['preview'] = [[1, title]]
         if (entry?.title) preview.push([0, entry.title])
-        return { ...NO_PART_OF_THE_TEXT, path, name, work, passages, words, stamp, title, preview }
+        const sheet = { path, name, words, title, preview }
+        return { ...NO_PART_OF_THE_TEXT, ...sheet, work, passageCount: passages, stamp }
       })
       .sort((a, b) => a.title.localeCompare(b.title, language) || (a.path < b.path ? -1 : 1))
   })
@@ -380,9 +381,16 @@ class ProjectStore {
     if (!replace && this.snapshot && snapshot.revision < this.snapshot.revision) return
     this.snapshot = snapshot
     void bibliography.sync(snapshot.bibliographyStamp)
+    this.tellPrinted(editor.path)
     if (!this.isListed(this.selectedGroup)) this.selectedGroup = ''
     this.selection = this.selection.filter((p) => this.node(p) !== null)
     if (this.renaming !== null && this.node(this.renaming) === null) this.renaming = null
+  }
+
+  /** Tells the editor whether its sheet is in the export. */
+  private tellPrinted(path: string | null): void {
+    const node = path === null ? null : this.node(path)
+    if (node?.kind === 'sheet') editor.setPrinted(node.inExport)
   }
 
   // --- projects -------------------------------------------------------------------------------
@@ -594,7 +602,10 @@ class ProjectStore {
   async openSheet(path: string, cursor?: number, options: OpenOptions = {}): Promise<boolean> {
     this.mode = 'editor'
     const moved = await editor.open(path, cursor, options)
-    if (moved && editor.path === path) this.reveal(path)
+    if (moved && editor.path === path) {
+      this.tellPrinted(path)
+      this.reveal(path)
+    }
     return moved
   }
 

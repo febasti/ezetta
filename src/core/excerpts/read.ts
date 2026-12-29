@@ -15,6 +15,12 @@ import { scanQuotes } from '../typst/quotes'
  *
  *   A note, ordinary text.
  *
+ *   What this one is about.
+ *   #quote(block: true, attribution: [@simmel1903[S. 190]])[/*#marked …*\/…/*#end*\/]
+ *
+ * The paragraph right above a passage, with no empty line between them, is its description. It is
+ * the writer's own text; where the passage goes, it goes along.
+ *
  * A picture among the marks is an image between the same signs. What was typed off it stands in a
  * paragraph behind it, marked with the same key.
  *
@@ -25,6 +31,9 @@ import { scanQuotes } from '../typst/quotes'
  * back. `#without` names the marks that stand in no passage and are not offered as new ones: those
  * the writer left out, and notes on a page, whose words are the writer's own text here. The words of a passage are the source's:
  * nothing but the passage's own tools changes them (`lock.ts`).
+ *
+ * Passages can stand in any other sheet too, between whatever else is written there
+ * (`readPassages`): a scrapsheet can hold those of several works.
  */
 
 /** A stretch of a passage: marked words, words of their sentence, or what stands around that. */
@@ -51,6 +60,8 @@ export interface ExcerptPassage {
   /** The whole of it, with the sign behind it. */
   from: number
   to: number
+  /** Its description: the words of the paragraph right above it, or null without one. */
+  note: { from: number; to: number } | null
   /** The citation key of its source, and the place as it is written ("S. 188"). */
   work: string | null
   place: string | null
@@ -131,7 +142,48 @@ function partsBetween(
   return parts
 }
 
-export function readExcerpt(tree: Tree, doc: string): Excerpt {
+/**
+ * How a line begins that is no plain paragraph: a heading, an item, a block, code, a comment, or
+ * the end of something that goes over several lines. Formats and other calls in a line are words.
+ */
+const NO_PLAIN_LINE =
+  /^[ \t]*(?:[-+/][ \t]|\d+\.[ \t]|\$[ \t]|```|\/[/*]|[)\]}]|#(?!\[|(?:emph|strong|link|sub|super|smallcaps|footnote|cite|ref|highlight|text|box)\b))/
+export const HEADING_LINE = /^[ \t]*=+(?:[ \t]|$)/
+
+/**
+ * The paragraph right above a passage. One that also touches what stands over it (`floor`: where
+ * the passage before ends) belongs to neither.
+ */
+function noteAbove(doc: string, from: number, floor: number): ExcerptPassage['note'] {
+  const lineStart = (at: number): number => doc.lastIndexOf('\n', at - 1) + 1
+  const own = lineStart(from)
+  if (doc.slice(own, from).trim() !== '') return null
+  let top = own
+  while (top > 0) {
+    const start = lineStart(top - 1)
+    if (start < floor) return null
+    const line = doc.slice(start, top - 1)
+    if (line.trim() === '' || HEADING_LINE.test(line)) break
+    if (NO_PLAIN_LINE.test(line)) return null
+    top = start
+  }
+  if (top === own) return null
+  const text = doc.slice(top, own - 1)
+  return { from: top + text.length - text.trimStart().length, to: top + text.trimEnd().length }
+}
+
+/** Whether a text can hold a passage at all: most sheets have none, and are not looked through. */
+export const mayHoldPassages = (doc: string): boolean => doc.includes('/*#marked ')
+
+/** The passages of any other sheet, which belongs to no work and has no signs at its start. */
+export function readPassages(tree: Tree, doc: string): Excerpt {
+  if (!mayHoldPassages(doc)) return { work: null, without: [], head: null, passages: [], out: [] }
+  return { ...readAll(tree, doc, false), work: null }
+}
+
+export const readExcerpt = (tree: Tree, doc: string): Excerpt => readAll(tree, doc, true)
+
+function readAll(tree: Tree, doc: string, hasHead: boolean): Excerpt {
   const signs: Sign[] = []
   tree.iterate({
     enter: (ref) => {
@@ -146,7 +198,7 @@ export function readExcerpt(tree: Tree, doc: string): Excerpt {
   let work: string | null = null
   const without: string[] = []
   let head = null as Excerpt['head']
-  for (const sign of signs) {
+  for (const sign of hasHead ? signs : []) {
     const [name, ...rest] = sign.words
     // Only what stands before everything else says something about the whole.
     if (doc.slice(head?.to ?? 0, sign.from).trim() !== '') break
@@ -157,6 +209,8 @@ export function readExcerpt(tree: Tree, doc: string): Excerpt {
   }
 
   const citations = scanCitations(tree, doc)
+  /** Where what is not the writer's ends, so far. */
+  let floor = head?.to ?? 0
   const all = scanQuotes(tree, doc).flatMap((quote): ExcerptPassage[] => {
     if (!quote.block) return []
     const inside = signs.filter((sign) => sign.from >= quote.openTo && sign.to <= quote.closeFrom)
@@ -177,10 +231,13 @@ export function readExcerpt(tree: Tree, doc: string): Excerpt {
       else break
       end = sign.to
     }
+    const note = noteAbove(doc, quote.from, floor)
+    floor = end
     return [
       {
         from: quote.from,
         to: end,
+        note,
         work: cited?.key ?? null,
         place: cited?.supplement ?? null,
         cite: cited ? { from: cited.from, to: cited.to } : null,
@@ -196,10 +253,18 @@ export function readExcerpt(tree: Tree, doc: string): Excerpt {
   return { work: work ?? all[0]?.work ?? null, without, head, passages, out }
 }
 
-/** What of an excerpt is not the writer's text, in the order of the file: its signs and all passages. */
+/** Where a passage begins with its description. */
+export const startOf = ({ from, note }: ExcerptPassage): number => note?.from ?? from
+
+/**
+ * What of an excerpt is not the writer's text, in the order of the file: its signs and all
+ * passages. One that was taken out is hidden with its description, which nothing changes then.
+ */
 export const lockedParts = ({ head, passages, out }: Excerpt): { from: number; to: number }[] => [
   ...(head ? [head] : []),
-  ...[...passages, ...out].sort((a, b) => a.from - b.from),
+  ...[...passages, ...out.map((one) => ({ from: startOf(one), to: one.to }))].sort(
+    (a, b) => a.from - b.from,
+  ),
 ]
 
 /** All marks of Zotero an excerpt knows: those in it, and those that were taken or left out. */

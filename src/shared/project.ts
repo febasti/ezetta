@@ -42,6 +42,8 @@ export interface SheetNodeDto {
     image?: string,
   ][]
   annotations: [kind: 'highlight' | 'comment', at: number, text: string][]
+  /** The passages of works in it, by what they are known by, with the heading each stands under. */
+  passages?: { names: string[]; section: string; at: number }[]
 }
 export interface MissingNodeDto {
   kind: 'missing'
@@ -97,6 +99,9 @@ const sheetNode: z.ZodType<SheetNodeDto> = z.object({
     ]),
   ),
   annotations: z.array(z.tuple([z.enum(['highlight', 'comment']), z.number(), z.string()])),
+  passages: z
+    .array(z.object({ names: z.array(z.string()), section: z.string(), at: z.number() }))
+    .optional(),
 })
 const missingNode: z.ZodType<MissingNodeDto> = z.object({
   kind: z.literal('missing'),

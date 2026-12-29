@@ -8,7 +8,10 @@ import {
   formField,
   formPassage,
   layoutOf,
+  linksOf,
+  openBlock,
 } from '../excerptState'
+import type { Block } from '../excerptLayout'
 import { hiddenStretches, HiddenPassages } from '../excerptBeside'
 import { pickedWords, shownContext } from '../excerptTaken'
 import { passageTools } from '../excerptTools'
@@ -48,6 +51,7 @@ export class ExcerptMarkup {
 
     const doc = sourceText(state)
     const chosen = chosenBlock(state, layout)
+    const worked = openBlock(state, layout)
     const search = state.field(searchField, false)
     const matches = search?.matches ?? []
     const current = search?.matches[search.current]
@@ -66,20 +70,34 @@ export class ExcerptMarkup {
       if (passage) {
         const inside = matches.filter((m) => m.from < passage.to && m.to > passage.from)
         const context = shownContext(state, passage)
-        const isChosen = chosen === block || b.selected(block.from, block.to)
         const form = atForm === passage ? open!.form : null
+        const isOpen = worked === block || form !== null
+        const isChosen = isOpen || b.selected(block.from, block.to)
         const keys = marksOf(passage)
+        const { sheet, tools } = config
+        const folded = sheet !== undefined && !isOpen && !(current && inside.includes(current))
+        if (passage.note)
+          this.describe(passage.note, { chosen: isChosen, open: isOpen && !readOnly })
         widget = new PassageWidget(
           {
-            words: wordsOf(doc, shownRuns(passage, context), inside, current),
+            words: wordsOf(doc, shownRuns(passage, folded ? 'marks' : context), inside, current),
             place: passage.place,
+            author: sheet?.author(passage.work) ?? null,
             label: config.labels.passage(passage.place),
-            chosen: isChosen || form !== null,
+            chosen: isChosen,
+            folded,
+            described: passage.note !== null,
+            hint: chosen === block && !readOnly && !passage.note ? config.labels.describe : null,
             readOnly,
-            corrected: passage.corrected,
-            use: config.beside?.use(block.passage) ?? null,
+            corrected: passage.corrected && !sheet,
+            links: linksOf(config, passage, block.passage).map(({ said, name, cited }) => ({
+              said,
+              name,
+              cited,
+            })),
             picked: chosen === block ? pickedWords(state, passage) : null,
-            hasPage: config.tools?.work?.marks.some((mark) => keys.includes(mark.key)) ?? false,
+            hasPage:
+              tools?.workOf(passage.work)?.marks.some((mark) => keys.includes(mark.key)) ?? false,
             tools:
               chosen === block && (form === null || form.kind === 'page')
                 ? passageTools(state, passage)
@@ -115,16 +133,40 @@ export class ExcerptMarkup {
     }
     if (readOnly) return
     const { head } = state.selection.main
-    for (const { from, intro } of slots) {
-      const { note, intro: first } = config.labels
+    if (config.sheet) this.gaps(blocks)
+    for (const { from, kind } of slots)
       b.ranges.push(
         Decoration.line({
           class:
-            (intro ? 'cm-note-slot cm-note-intro' : 'cm-note-slot') +
+            (kind === 'intro' ? 'cm-note-slot cm-note-intro' : 'cm-note-slot') +
             (head === from ? ' cm-note-here' : ''),
-          attributes: { 'data-hint': intro ? first : note },
+          attributes: { 'data-hint': config.labels[kind] },
         }).range(from),
       )
+  }
+
+  /** The empty line under a passage of a sheet is a gap, as that under a paragraph. */
+  private gaps(blocks: readonly Block[]): void {
+    const { doc, selection } = this.b.state
+    for (const { coverTo } of blocks) {
+      if (coverTo === doc.length) continue
+      const { from, text } = doc.lineAt(coverTo + 1)
+      if (text.trim() !== '' || from + text.length === doc.length) continue
+      if (selection.main.head !== from)
+        this.b.ranges.push(Decoration.line({ class: 'cm-gap' }).range(from))
+    }
+  }
+
+  /** The lines of a description: the rule of the passage under them goes on beside them. */
+  private describe({ from, to }: { from: number; to: number }, now: Record<string, boolean>): void {
+    const { doc } = this.b.state
+    const first = doc.lineAt(from)
+    for (let line = first; ; line = doc.line(line.number + 1)) {
+      const names = ['cm-passage-note', now['chosen'] && 'chosen', now['open'] && 'open']
+      if (line.number === first.number) names.push('first')
+      const deco = Decoration.line({ class: names.filter(Boolean).join(' ') })
+      this.b.ranges.push(deco.range(line.from))
+      if (line.to >= to) return
     }
   }
 }

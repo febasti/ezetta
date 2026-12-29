@@ -19,6 +19,7 @@
   import type { Extension } from '@codemirror/state'
   import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view'
   import { readExcerpt } from '@core/excerpts/read'
+  import { textInDocument } from '@core/excerpts/sheet'
   import { citationOverview } from '@core/typst/citations'
   import { blockQuoteWords, quoteMarks } from '@core/typst/quotes'
   import { codeAt } from '@core/typst/code'
@@ -43,6 +44,9 @@
   import { excerptDesk } from './excerptDesk.svelte'
   import ExcerptOverview from './ExcerptOverview.svelte'
   import { excerptSettings, excerptTools } from './excerptSettings'
+  import { passageUses } from './passageUses.svelte'
+  import { sheetPassages } from './sheetPassages.svelte'
+  import { sorting } from './sorting.svelte'
   import { excerptToolKeys } from '../../editor/excerptTools'
   import { marginNotes } from '../../editor/marginNotes'
   import { commentConfig } from '../../editor/commentState'
@@ -148,7 +152,10 @@
   const excerpts = new Compartment()
   /** An excerpt: its passages are locked, and with Quelltext on nothing of it is typed into. */
   const isExcerptSheet = isExcerpt(editor.path ?? '')
-  if (isExcerptSheet) excerptDesk.follow()
+  if (isExcerptSheet) {
+    excerptDesk.follow()
+    passageUses.follow()
+  } else sheetPassages.follow()
   /** What stands under an excerpt's title: a part of the page that its text only makes room for. */
   const overview = document.createElement('div')
   const labels = new Compartment()
@@ -300,12 +307,13 @@
   }
 
   function excerptExtension(): Extension {
-    if (!isExcerptSheet) return []
+    if (!isExcerptSheet) return excerptConfig.of(sheetPassages.settings())
     return [
       excerptConfig.of({
         ...excerptSettings(),
+        sorting: sorting.settings(),
         tools: excerptTools(overview, {
-          work: excerptDesk.work,
+          workOf: () => excerptDesk.work,
           take: (view, keys) => excerptDesk.take(view, keys),
           setPrinted: (mark, printed) => excerptDesk.setPrinted(mark, printed),
         }),
@@ -539,14 +547,17 @@
 
   reconfigureWhen(
     excerpts,
-    () => [
-      ui.excerptContext,
-      ui.showSource,
-      bibliography.version,
-      project.snapshot?.language,
-      excerptDesk.work,
-      i18n.locale,
-    ],
+    () =>
+      isExcerptSheet
+        ? [
+            ui.excerptContext,
+            ui.showSource,
+            bibliography.version,
+            project.snapshot?.language,
+            excerptDesk.work,
+            sorting.signature,
+          ]
+        : sheetPassages.signature,
     excerptExtension,
   )
 
@@ -579,7 +590,11 @@
     // What an excerpt names is its own work, which is not cited by that.
     if (isExcerptSheet) return
     citationsTimer = setTimeout(() => {
-      editor.setCitations(citationOverview(target.state.doc.toString(), syntaxTree(target.state)))
+      const doc = target.state.doc.toString()
+      const text = textInDocument(doc, editor.isPrinted)
+      editor.setCitations(
+        citationOverview(text, text === doc ? syntaxTree(target.state) : parseTypst(text)),
+      )
     }, delay)
   }
 
@@ -633,9 +648,11 @@
       cites.of(citeSettings()),
       citeEditor,
       editorCompletion,
-      isExcerptSheet
-        ? [excerptView, excerptEditing, excerptToolKeys, excerptTheme, excerptDesk.listener]
-        : [],
+      excerptView,
+      excerptEditing,
+      excerptToolKeys,
+      excerptTheme,
+      isExcerptSheet ? excerptDesk.listener : sheetPassages.listener,
       excerpts.of(excerptExtension()),
       refField,
       refs.of(refSettings()),
@@ -812,7 +829,8 @@
     // A sheet that was just created is being named; the name field keeps the focus.
     if (project.renaming === null) created.focus()
     const mounted = isExcerptSheet ? mount(ExcerptOverview, { target: overview }) : null
-    if (isExcerptSheet && editor.path) excerptDesk.attach(created, editor.path)
+    if (!isExcerptSheet) sheetPassages.attach(created)
+    else if (editor.path) excerptDesk.attach(created, editor.path)
     const scroll = editor.initialScroll
     if (scroll === undefined && cursor === undefined && kept) {
       // Back in a sheet that was left: it shows what it showed then.
@@ -838,7 +856,7 @@
       if (mounted) {
         excerptDesk.detach()
         void unmount(mounted)
-      }
+      } else sheetPassages.detach()
       view = undefined
       created.destroy()
     }

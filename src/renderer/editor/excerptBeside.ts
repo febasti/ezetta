@@ -17,6 +17,7 @@ import {
   takenField,
 } from './excerptState'
 import { leaveForm } from './excerptTools'
+import type { Block } from './excerptLayout'
 import { shownContext, wordsToTake } from './excerptTaken'
 
 /**
@@ -28,18 +29,23 @@ import { shownContext, wordsToTake } from './excerptTaken'
 const passageAt = (state: EditorState, number: number | undefined): ExcerptPassage | null =>
   state.field(excerptField, false)?.passages[number ?? -1] ?? null
 
-/** Which passages are hidden, as stretches of the text with the notes under them. */
+/** Which passages are hidden, as stretches of the text with what is written over and under them. */
 export function hiddenStretches(state: EditorState): { from: number; to: number }[] {
   const beside = state.facet(excerptConfig)?.beside
   const layout = layoutOf(state)
   if (!beside?.narrowed || !layout) return []
   const { blocks } = layout
+  /** Where a passage begins, with its description. */
+  const topOf = (block: Block): number => {
+    const note = passageAt(state, block.passage)?.note
+    return note ? state.doc.lineAt(note.from).from : block.coverFrom
+  }
   const out: { from: number; to: number }[] = []
   blocks.forEach((block, i) => {
     const next = blocks[i + 1]
-    const end = next ? next.coverFrom - 1 : state.doc.length
+    const end = next ? topOf(next) - 1 : state.doc.length
     // Under the head stands what the writer says of the whole.
-    const from = block.passage < 0 ? block.coverTo + 1 : block.coverFrom
+    const from = block.passage < 0 ? block.coverTo + 1 : topOf(block)
     if ((block.passage >= 0 && !beside.isHidden(block.passage)) || from > end) return
     const last = out.at(-1)
     if (last && last.to + 1 >= from) last.to = end
@@ -101,7 +107,9 @@ export function pressPassage(
   if (!passage) return
   const context = shownContext(state, passage)
   const text = shownText(shownRuns(passage, context))
-  const start = placeAt(root, press.clientX, press.clientY)
+  // One that is folded opens first: its words stand elsewhere then.
+  const isFolded = root.classList.contains('folded')
+  const start = isFolded ? null : placeAt(root, press.clientX, press.clientY)
   const taken = state.field(takenField)
   if (!isBeside(state)) {
     // Beside its words a press shows the whole passage; at them it stays under the pointer.

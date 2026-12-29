@@ -3,7 +3,7 @@ import { citationSource } from '../typst/citations'
 import type { TextChange } from '../typst/edit'
 import { escapeMarkup } from '../typst/paste'
 import { sentencesOf } from '../zotero/sentences'
-import { marksOf, read } from './read'
+import { marksOf, read, startOf } from './read'
 import type { Excerpt, ExcerptPassage, PassagePart } from './read'
 import { HAND, headSource, wordsSource } from './write'
 import type { NewPart } from './write'
@@ -284,7 +284,7 @@ export function firstPage(place: string | null): number | null {
 
 /** A passage that is to be put into an excerpt. */
 export interface NewBlock {
-  /** As it is written, with the writer's first note under it. */
+  /** As it is written, with its description. */
   source: string
   /** Its marks in Zotero; none for one that was typed in. */
   keys: string[]
@@ -327,7 +327,7 @@ export function placeAmong(
 /**
  * Puts new passages into an excerpt, each at its place, and takes their marks off the list of
  * those that stand in none. `notes` are marks without a passage, whose words are among the new
- * ones as the writer's own. What the writer noted under a passage stays with it.
+ * ones as the writer's own. A passage keeps its description, and what stands under it.
  */
 export function takeIn(
   doc: string,
@@ -347,10 +347,13 @@ export function takeIn(
   const left = [...new Set([...without.filter((key) => !taken.has(key)), ...notes])]
   if (head && work !== null && left.join() !== without.join())
     changes.push({ ...head, insert: headSource(work, left) })
-  for (const [at, sources] of [...behind].sort(([a], [b]) => a - b)) {
-    const next = passages[at + 1]
+  for (const [number, sources] of [...behind].sort(([a], [b]) => a - b)) {
+    const next = passages[number + 1]
     if (next) {
-      changes.push({ from: next.from, to: next.from, insert: `${sources.join('\n\n')}\n\n` })
+      const at = startOf(next)
+      // On a line of its own: under words it would take them for a description.
+      const gap = at === 0 || /\n[ \t]*\n[ \t]*$/.test(doc.slice(0, at)) ? '' : '\n'
+      changes.push({ from: at, to: at, insert: `${gap}${sources.join('\n\n')}\n\n` })
       continue
     }
     // Behind the last word there is, whatever empty lines the file ends with.

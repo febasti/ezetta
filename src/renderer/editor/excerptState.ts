@@ -8,15 +8,21 @@ import {
   StateEffect,
   StateField,
 } from '@codemirror/state'
-import type { Extension, TransactionSpec } from '@codemirror/state'
+import type { Extension, Line, TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import type { Piece } from '@core/bib/reference'
 import { guard } from '@core/excerpts/lock'
-import { marksOf, plainPassage, readExcerpt } from '@core/excerpts/read'
+import {
+  marksOf,
+  mayHoldPassages,
+  plainPassage,
+  readExcerpt,
+  readPassages,
+} from '@core/excerpts/read'
 import type { Excerpt, ExcerptContext, ExcerptPassage } from '@core/excerpts/read'
 import type { TextChange } from '@core/typst/edit'
 import type { LibraryMark, MarkedWork } from '@core/zotero/library'
-import { besideBlock, excerptLayout } from './excerptLayout'
+import { besideBlock, besideInSheet, excerptLayout, sheetLayout } from './excerptLayout'
 import type { Block, ExcerptLayout } from './excerptLayout'
 import { showSourceFacet } from './markup/facets'
 import { fullTree, sourceText } from './source'
@@ -32,9 +38,10 @@ export interface ExcerptConfig {
   head: (work: string | null) => { title: string; reference: readonly Piece[] }
   labels: {
     passage: (place: string | null) => string
-    /** What stands on the line for a note, and on the first one, for the whole work. */
-    note: string
+    /** What stands on the free lines: over a passage, on the first one, and on the last. */
+    describe: string
     intro: string
+    note: string
   }
   /** Where a picture of the project is loaded from. */
   assetUrl: (path: string) => string | null
@@ -42,6 +49,49 @@ export interface ExcerptConfig {
   tools?: ExcerptTools
   /** It stands beside a sheet that is written in: it is only read, and its passages go into that. */
   beside?: ExcerptBeside
+  /** This is no excerpt but a sheet of the writer's with passages in it. */
+  sheet?: SheetPassages
+  /** The scrapsheets the passages of an excerpt are sorted into. */
+  sorting?: ExcerptSorting
+}
+
+/** What a sheet needs to know of its passages, which can be of several works. */
+export interface SheetPassages {
+  /** Whose words they are, in a word: "Simmel". */
+  author: (work: string | null) => string
+  /** Where a passage is cited in the text. */
+  links: (passage: ExcerptPassage) => PassageLink[]
+  /** Whether its work has an excerpt, and the way to the passage there. */
+  hasOrigin: (passage: ExcerptPassage) => boolean
+  openOrigin: (passage: ExcerptPassage) => void
+  /** A press on a passage where the sheet is only read opens the sheet there. */
+  open?: (at: number) => void
+  labels: { origin: string; remove: string; move: string }
+}
+
+/** Where else a passage stands: "Zitiert in", "Das Tempo der Stadt". */
+export interface PassageLink {
+  said: string
+  name: string
+  /** It is cited there; otherwise it is only sorted into a sheet. */
+  cited: boolean
+  open: () => void
+}
+
+/** All places a passage says it stands at, too. */
+export const linksOf = (
+  { sheet, sorting, beside }: ExcerptConfig,
+  passage: ExcerptPassage,
+  number: number,
+): PassageLink[] =>
+  sheet?.links(passage) ?? sorting?.links(passage) ?? [beside?.use(number) ?? []].flat()
+
+export interface ExcerptSorting {
+  /** Where a passage is already, a place in each sheet, and where it is cited. */
+  links: (passage: ExcerptPassage) => PassageLink[]
+  /** Asks where it shall go, under the button that was pressed. */
+  sort: (view: EditorView, passage: ExcerptPassage, button: HTMLElement) => void
+  label: string
 }
 
 /** What a passage gives to the text: a quotation in it or as a block, its citation, or its picture. */
@@ -49,9 +99,8 @@ export type TakeKind = 'quote' | 'block' | 'cite' | 'figure'
 
 /** What an excerpt needs that stands beside a sheet. Passages are named by their number. */
 export interface ExcerptBeside {
-  /** Where a passage stands in the text already: "Zitiert in", "Das Tempo der Stadt". */
-  use: (passage: number) => { said: string; name: string } | null
-  openUse: (passage: number) => void
+  /** Where a passage stands in the text already. */
+  use: (passage: number) => PassageLink | null
   isHidden: (passage: number) => boolean
   /** Whether only some of the passages are shown: the word about the whole is hidden with them. */
   narrowed: boolean
@@ -92,10 +141,10 @@ export interface ShownPage {
 /** What the passages' tools need from outside the text, and what they are called. */
 export interface ExcerptTools {
   language: string
-  /** The work with its marks in Zotero, while they are known. */
-  work: MarkedWork | null
-  /** What stands under the title: the edge of the book, and what is not in the excerpt. */
-  overview: HTMLElement
+  /** A work with its marks in Zotero, while they are known. */
+  workOf: (key: string | null) => MarkedWork | null
+  /** What stands under the title: the edge of the book, and what is not in the excerpt. Null in a sheet. */
+  overview: HTMLElement | null
   page: (keys: readonly string[], step: number) => Promise<ShownPage | null>
   show: (mark: LibraryMark) => void
   /** Puts marks into the excerpt, each at its place; one that was taken out comes back as it was. Null where it is only read. */
@@ -154,8 +203,16 @@ export const excerptConfig = Facet.define<ExcerptConfig, ExcerptConfig | null>({
   combine: (values) => values.at(-1) ?? null,
 })
 
-const read = (state: EditorState): Excerpt | null =>
-  state.facet(excerptConfig) ? readExcerpt(fullTree(state), sourceText(state)) : null
+function read(state: EditorState): Excerpt | null {
+  const config = state.facet(excerptConfig)
+  if (!config) return null
+  const doc = sourceText(state)
+  if (!config.sheet) return readExcerpt(fullTree(state), doc)
+  // Most sheets have no passage, and this is asked with every key.
+  if (!mayHoldPassages(doc)) return null
+  const held = readPassages(fullTree(state), doc)
+  return held.passages.length + held.out.length > 0 ? held : null
+}
 
 export const excerptField = StateField.define<Excerpt | null>({
   create: read,
@@ -242,11 +299,17 @@ export const isBeside = (state: EditorState): boolean =>
   state.facet(excerptConfig)?.beside !== undefined
 
 /** Whether this is the text of an excerpt: it is no part of the document, so it refers to nothing in it. */
-export const isExcerptText = (state: EditorState): boolean => state.facet(excerptConfig) !== null
+export const isExcerptText = (state: EditorState): boolean =>
+  state.facet(excerptConfig) !== null && !isSheetText(state)
+
+/** Whether this is a sheet of the writer's, in which passages can stand between everything else. */
+export const isSheetText = (state: EditorState): boolean =>
+  state.facet(excerptConfig)?.sheet !== undefined
 
 export const layoutOf = (state: EditorState): ExcerptLayout | null => {
   const excerpt = state.field(excerptField, false)
   if (!excerpt) return null
+  if (isSheetText(state)) return sheetLayout(state.doc, excerpt)
   // Beside a sheet it has no caret.
   return excerptLayout(state.doc, excerpt, isBeside(state) ? null : state.selection.main.head)
 }
@@ -267,6 +330,20 @@ export function chosenBlock(state: EditorState, layout = layoutOf(state)): Block
   )
 }
 
+/**
+ * The passage that is worked on: the chosen one, or the one whose description the caret is in. In a
+ * sheet of the writer's it is the one that is not folded.
+ */
+export function openBlock(state: EditorState, layout = layoutOf(state)): Block | null {
+  const chosen = chosenBlock(state, layout)
+  if (chosen || !layout || isBeside(state)) return chosen
+  const { from, to } = state.selection.main
+  const at = state
+    .field(excerptField)!
+    .passages.findIndex(({ note }) => note && note.from <= from && to <= note.to)
+  return layout.blocks.find((one) => at >= 0 && one.passage === at) ?? null
+}
+
 /** What the writer types, deletes or pastes; a tool of the text does nothing at a passage. */
 const BY_HAND = ['input.type', 'input.paste', 'input.drop', 'input.replace', 'delete']
 
@@ -282,14 +359,16 @@ const lock = EditorState.transactionFilter.of((tr) => {
     if (head > excerpt.head.to || excerpt.head.to >= state.doc.length) return tr
     return [tr, { selection: EditorSelection.cursor(excerpt.head.to + 1) }]
   }
-  if (state.facet(showSourceFacet)) return []
+  const inSheet = isSheetText(state)
+  const source = state.facet(showSourceFacet)
+  if (source && !inSheet) return []
   const changes: TextChange[] = []
   tr.changes.iterChanges((from, to, _from, _to, insert) => {
     changes.push({ from, to, insert: insert.toString() })
   }, true)
-  const guarded = guard(excerpt, sourceText(state), changes)
+  const guarded = guard(excerpt, sourceText(state), changes, inSheet)
   if (!guarded) return tr
-  if (!BY_HAND.some((event) => tr.isUserEvent(event)) && chosenBlock(state)) return []
+  if (!source && !BY_HAND.some((event) => tr.isUserEvent(event)) && chosenBlock(state)) return []
   const { caret } = guarded
   const spec: TransactionSpec = {
     changes: guarded.changes,
@@ -301,7 +380,10 @@ const lock = EditorState.transactionFilter.of((tr) => {
   return spec
 })
 
-/** From a chosen passage the arrow keys lead to the notes beside it. */
+const beside = (state: EditorState, layout: ExcerptLayout, block: Block, forward: boolean) =>
+  (isSheetText(state) ? besideInSheet : besideBlock)(state.doc, layout, block, forward)
+
+/** From a chosen passage the arrow keys lead to the text beside it. */
 const leave =
   (forward: boolean) =>
   (view: EditorView): boolean => {
@@ -309,7 +391,7 @@ const leave =
     const layout = layoutOf(state)
     const block = layout && !state.facet(showSourceFacet) ? chosenBlock(state, layout) : null
     if (!layout || !block) return false
-    const at = besideBlock(state.doc, layout, block, forward)
+    const at = beside(state, layout, block, forward)
     if (at !== null) {
       view.dispatch({ selection: EditorSelection.cursor(at), scrollIntoView: true })
       return true
@@ -329,6 +411,13 @@ const toPassage =
     const layout = main.empty && !state.facet(showSourceFacet) ? layoutOf(state) : null
     if (!layout) return false
     let moved = view.moveVertically(main, forward)
+    if (isSheetText(state)) {
+      const line = state.doc.lineAt(main.head)
+      if (moved.head >= line.from && moved.head <= line.to && moved.head !== main.head) return false
+      const next = nextInSheet(state, line, forward)
+      if (next) choose(view, next)
+      return next !== null
+    }
     // The caret does not stop on the gap under a note either (`overGaps`).
     const line = state.doc.lineAt(moved.head)
     if (line.text.trim() === '' && !layout.slots.some((slot) => slot.from === line.from))
@@ -357,13 +446,27 @@ export function choose(view: EditorView, { from, to }: { from: number; to: numbe
   })
 }
 
-/** Enter at a passage begins the note under it: on the line that is there, or on a new one. */
-function noteBelow(view: EditorView): boolean {
+/**
+ * Enter at a passage begins a paragraph under it: on the line that is there, or on a new one. At
+ * the end of its description it goes on to the passage.
+ */
+function enter(view: EditorView): boolean {
   const { state } = view
-  const layout = layoutOf(state)
-  const block = layout && !state.facet(showSourceFacet) ? chosenBlock(state, layout) : null
-  if (!layout || !block) return false
-  if (besideBlock(state.doc, layout, block, true) !== null) return leave(true)(view)
+  const layout = state.facet(showSourceFacet) ? null : layoutOf(state)
+  if (!layout) return false
+  const block = chosenBlock(state, layout)
+  if (!block) {
+    const { from, to } = state.selection.main
+    const { passages } = state.field(excerptField)!
+    const at = from === to ? passages.findIndex((one) => one.note?.to === from) : -1
+    const described = layout.blocks.find((one) => at >= 0 && one.passage === at)
+    if (described) choose(view, described)
+    return described !== undefined
+  }
+  const at = beside(state, layout, block, true)
+  // In a sheet what follows is a paragraph of its own already.
+  const isFree = at !== null && (!isSheetText(state) || state.doc.lineAt(at).text.trim() === '')
+  if (isFree) return leave(true)(view)
   view.dispatch({
     changes: { from: block.to, insert: '\n' },
     scrollIntoView: true,
@@ -391,7 +494,38 @@ function copied(text: string, state: EditorState): string {
   return out + doc.slice(at, to)
 }
 
-/** What is typed at a chosen passage is a note under it (`guard` puts it there). */
+/**
+ * In a sheet the empty line between a passage and the text beside it is only the gap: from the end
+ * of a paragraph Right leads to the passage behind it, and Left the other way.
+ */
+const toSide =
+  (forward: boolean) =>
+  (view: EditorView): boolean => {
+    const { state } = view
+    const { main } = state.selection
+    if (!main.empty || !isSheetText(state) || state.facet(showSourceFacet)) return false
+    const line = state.doc.lineAt(main.head)
+    if (main.head !== (forward ? line.to : line.from)) return false
+    const next = nextInSheet(state, line, forward)
+    if (next) choose(view, next)
+    return next !== null
+  }
+
+/** The passage beside a line of a sheet, with nothing but empty lines between them. */
+function nextInSheet(state: EditorState, line: Line, forward: boolean): Block | null {
+  const layout = layoutOf(state)
+  if (!layout) return null
+  const { from, to } = line
+  const here = { passage: -1, from, to, coverFrom: from, coverTo: to }
+  if (besideInSheet(state.doc, layout, here, forward) !== null) return null
+  const { blocks } = layout
+  return (
+    (forward ? blocks.find((one) => one.from > to) : blocks.findLast((one) => one.to < from)) ??
+    null
+  )
+}
+
+/** What is typed at a chosen passage is its description (`guard` puts it there). */
 const typeNote = EditorView.inputHandler.of((view, _from, _to, insert) => {
   const block = view.state.facet(showSourceFacet) ? null : chosenBlock(view.state)
   if (!block) return false
@@ -407,10 +541,10 @@ export const excerptEditing: Extension = [
   Prec.highest(
     keymap.of([
       { key: 'ArrowDown', run: (view) => leave(true)(view) || toPassage(true)(view) },
-      { key: 'ArrowRight', run: leave(true) },
+      { key: 'ArrowRight', run: (view) => leave(true)(view) || toSide(true)(view) },
       { key: 'ArrowUp', run: (view) => leave(false)(view) || toPassage(false)(view) },
-      { key: 'ArrowLeft', run: leave(false) },
-      { key: 'Enter', run: noteBelow },
+      { key: 'ArrowLeft', run: (view) => leave(false)(view) || toSide(false)(view) },
+      { key: 'Enter', run: enter },
     ]),
   ),
 ]
@@ -424,8 +558,14 @@ export const excerptView: Extension = [
   EditorView.editorAttributes.compute(
     ['selection', excerptField, takenField, excerptConfig, showSourceFacet],
     (state) => {
-      const drawn = state.facet(showSourceFacet) ? '' : 'cm-excerpt'
-      return { class: drawn && chosenBlock(state) ? 'cm-excerpt cm-at-passage' : drawn }
+      // A sheet has the margin for the sources only while there are passages in it.
+      const isPlain = state.facet(showSourceFacet) || !state.field(excerptField)
+      const drawn = isPlain
+        ? ''
+        : isSheetText(state)
+          ? 'cm-excerpt cm-sheet-passages'
+          : 'cm-excerpt'
+      return { class: drawn && chosenBlock(state) ? `${drawn} cm-at-passage` : drawn }
     },
   ),
 ]

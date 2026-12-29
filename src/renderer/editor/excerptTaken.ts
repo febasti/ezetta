@@ -19,6 +19,8 @@ export type PassageToolId =
   | 'page'
   | 'correct'
   | 'takeOut'
+  | 'sort'
+  | 'origin'
   | TakeKind
 
 export interface PassageTool {

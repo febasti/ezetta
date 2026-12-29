@@ -1868,6 +1868,77 @@ describe('excerpts', () => {
   })
 })
 
+describe('passages in the writer’s own sheets', () => {
+  const PASSAGE =
+    '#quote(block: true, attribution: [@smith2020[S. 1]])[/*#around*/Ganz am Rand./*#end*/ /*#marked blue AAAA1111*/Ein Wort/*#end*/ davon.]'
+  const SHEET = 'methoden/design.typ'
+
+  it('are sorted in under a heading, of the sheet or of another one', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const { path } = expectOk(await session.createScrapsheet('methoden', ' Mein  Stoff '))
+    expect(fs.files.get(`content/${path}`)).toBe('= Mein Stoff\n')
+    const node = () =>
+      session
+        .snapshot()
+        .tree.children.flatMap((one) => (one.kind === 'group' ? one.children : [one]))
+        .find((one) => one.path === path)
+    expect(node()).toMatchObject({ kind: 'sheet', export: false, title: 'Mein Stoff' })
+
+    fs.put(`content/${SHEET}`, '= Design\n\n== Der Aufbau\n\nText.\n')
+    const from = { sheet: SHEET, at: 10 }
+    const { file, at } = expectOk(await session.sortPassage(path, PASSAGE, from))
+    expect(fs.files.get(file)).toBe(`= Mein Stoff\n\n== Der Aufbau\n\n${PASSAGE}\n`)
+    expect(fs.files.get(file)!.slice(at)).toBe(`${PASSAGE}\n`)
+    // The window is told by the look at the disk that follows.
+    expect((await session.refresh([file])).externallyChanged).toEqual([path])
+    // A source brought together there is not cited by that, and none of it is the writer's.
+    expect(node()).toMatchObject({
+      words: 4,
+      citations: [],
+      passages: [{ names: ['AAAA1111'], section: 'Der Aufbau', at }],
+    })
+    expectOk(await session.sortPassage(path, PASSAGE, null))
+    expect(fs.files.get(file)).toBe(`= Mein Stoff\n\n${PASSAGE}\n\n== Der Aufbau\n`)
+    await session.refresh([file])
+
+    // As a part of the document it is a quotation.
+    expectOk(await session.setItem(path, { export: undefined }))
+    expect(node()).toMatchObject({ words: 6, citations: [['smith2020', expect.any(Number)]] })
+  })
+
+  it('take nothing but a passage, into nothing but a sheet', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const before = fs.files.get(`content/${SHEET}`)
+    for (const [path, source, section] of [
+      [SHEET, '#read("/etc/passwd")', null],
+      [SHEET, PASSAGE, { title: 'Gibt es nicht', at: 0 }],
+      [SHEET, PASSAGE, { sheet: '../x.typ', at: 0 }],
+      ['../x.typ', PASSAGE, null],
+      [':excerpts/x.typ', PASSAGE, null],
+    ] as const)
+      expect((await session.sortPassage(path, source, section)).ok, source).toBe(false)
+    expect(fs.files.get(`content/${SHEET}`)).toBe(before)
+    expect((await session.createScrapsheet('gibt/es/nicht', 'X')).ok).toBe(false)
+  })
+
+  it('stay as they are when words are replaced, and print as a quotation', async () => {
+    const fs = project()
+    fs.put(`content/${SHEET}`, `Ein Wort.\n${PASSAGE}\n`)
+    const session = await open(fs)
+    const query = { query: 'Wort', caseSensitive: false, wholeWord: false, regexp: false }
+    const done = expectOk(await session.replaceInSheets([SHEET], query, 'Satz'))
+    expect(done.replaced).toEqual([{ path: SHEET, file: `content/${SHEET}`, count: 1 }])
+    expect(fs.files.get(`content/${SHEET}`)).toBe(`Ein Satz.\n${PASSAGE}\n`)
+    await exportFiles(session)
+    const printed = fs.files.get(`_build/content/${SHEET}`)!
+    expect(printed).toContain('Ein Satz.\n#quote(block: true,')
+    expect(printed).toContain('[Ein Wort]')
+    expect(printed).not.toMatch(/Rand|davon/)
+  })
+})
+
 describe('search across sheets', () => {
   const query = (text: string, rest: Partial<SearchOptions> = {}): SearchOptions => ({
     query: text,

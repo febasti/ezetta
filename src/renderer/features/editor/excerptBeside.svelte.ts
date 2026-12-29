@@ -2,10 +2,7 @@ import type { EditorView } from '@codemirror/view'
 import { placeOf } from '@core/excerpts/make'
 import { marksOf, readExcerpt } from '@core/excerpts/read'
 import type { Excerpt, ExcerptPassage } from '@core/excerpts/read'
-import { firstUses, readSheet, usesIn } from '@core/excerpts/used'
-import type { PassageUse, ReadSheet } from '@core/excerpts/used'
 import { colorOf } from '@core/excerpts/write'
-import { isExcerpt } from '@core/project/paths'
 import { parseTypst } from '@core/typst/parser'
 import { untrack } from 'svelte'
 import type { LibraryMark, MarkedWork } from '@core/zotero/library'
@@ -15,24 +12,21 @@ import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { project } from '../sidebar/project.svelte'
-import { sheetsInScope } from '../sidebar/scope'
 import { zotero } from '../zotero/zotero.svelte'
 import { editor } from './editorSession.svelte'
 import { excerptDesk } from './excerptDesk.svelte'
 import { sourceOf } from './excerptSettings'
+import { passageUses } from './passageUses.svelte'
 import { printPicture, putFigure, putQuotation } from './putIn'
 import { split } from './split.svelte'
 
-/** A pause before the sheets are asked again, and while Zotero's page numbers are looked up. */
+/** A pause while Zotero's page numbers are looked up. */
 const PAUSE_MS = 250
-
-type Use = PassageUse & { sheet: string }
 
 /**
  * An excerpt that stands beside the sheet being written: where its passages are cited, which of them
- * are shown, and what of them goes into the text. That a passage is cited is a mark and no verdict:
- * the page may be cited for something else on it, and a passage can be used more than once. The
- * editor and its caret stay with the sheet all the while.
+ * are shown, and what of them goes into the text. The editor and its caret stay with the sheet all
+ * the while.
  */
 class ExcerptBesideDesk {
   /** The excerpt that is shown, as its file is. */
@@ -47,23 +41,7 @@ class ExcerptBesideDesk {
   /** What was open when it was chosen stays in sight until another is chosen. */
   private kept = $state<number | null>(null)
 
-  /** The sheets that cite the work of an excerpt. */
-  private others = $state.raw<readonly { path: string; sheet: ReadSheet }[]>([])
-  private here = $state.raw<ReadSheet | null>(null)
-
-  /** The open sheet first, then the others in the order of the project. */
-  private readonly sheets = $derived([
-    ...(this.here && editor.path ? [{ path: editor.path, sheet: this.here }] : []),
-    ...this.others.filter((one) => one.path !== editor.path),
-  ])
-  readonly uses: (Use | null)[] = $derived.by(() => {
-    const passages = this.excerpt?.passages ?? []
-    const read = this.sheets.map(({ path, sheet }) => ({
-      sheet: path,
-      uses: usesIn(sheet, passages),
-    }))
-    return firstUses(read, passages.length)
-  })
+  readonly uses = $derived(passageUses.of(this.excerpt?.passages ?? []))
   /** The marks that are cited in the text. */
   readonly usedMarks: ReadonlySet<string> = $derived(
     new Set(this.excerpt?.passages.flatMap((one, i) => (this.uses[i] ? marksOf(one) : []))),
@@ -112,15 +90,7 @@ class ExcerptBesideDesk {
     return {
       use: (number) => {
         const use = this.uses[number]
-        if (!use) return null
-        const said = i18n.t(use.words ? 'finds.quotedIn' : 'finds.pageIn')
-        const isHere = use.sheet === editor.path
-        return { said, name: isHere ? i18n.t('finds.thisSheet') : project.sheetLabel(use.sheet) }
-      },
-      openUse: (number) => {
-        const use = this.uses[number]
-        // A place in the open sheet was counted in the text as the editor has it.
-        if (use) void project.openSheet(use.sheet, use.at, { shown: use.sheet === editor.path })
+        return use ? passageUses.link(use) : null
       },
       isHidden: this.isHidden,
       narrowed: this.uncitedOnly || this.color !== null,
@@ -181,10 +151,10 @@ class ExcerptBesideDesk {
         // It took a moment: the writer may have gone to another sheet.
         if (file === null || editor.path !== path || !editor.view) return
         putFigure({ path: file, comment, work, place })
-        this.readHere()
+        passageUses.readHere()
       })
     }
-    this.readHere()
+    passageUses.readHere()
   }
 
   async setPrinted(mark: LibraryMark, printed: number): Promise<MarkedWork | null> {
@@ -216,14 +186,10 @@ class ExcerptBesideDesk {
     return answer?.work ?? null
   }
 
-  private readHere(): void {
-    const text = editor.view && !isExcerpt(editor.path ?? '') ? editor.view.state.doc : null
-    this.here = text && readSheet(text.toString())
-  }
-
   /** The effects that keep all this up to date; called by the pane while it is there. */
   follow(): void {
     void zotero.refresh()
+    passageUses.follow()
     const key = $derived(this.excerpt?.work ?? null)
     $effect(() => {
       void zotero.status?.revision
@@ -234,36 +200,6 @@ class ExcerptBesideDesk {
         () => void this.loadWork(work),
         untrack(() => this.work) ? PAUSE_MS : 0,
       )
-      return () => clearTimeout(timer)
-    })
-    // The open sheet, a moment after typing: `liveCitations` comes then.
-    $effect(() => {
-      void editor.liveCitations
-      this.readHere()
-    })
-    // The other sheets that cite one of the works, as they are on disk.
-    const works = $derived(new Set(project.excerpts.flatMap((one) => one.work ?? [])))
-    const citing = $derived(
-      sheetsInScope('project').filter(
-        (node) => node.path !== editor.path && node.citations.some(([work]) => works.has(work)),
-      ),
-    )
-    const sheetSign = $derived(
-      citing.map((node) => `${node.path} ${node.words} ${node.citations.join(' ')}`).join('\n'),
-    )
-    $effect(() => {
-      void sheetSign
-      void project.contentStamp
-      const paths = citing.map((node) => node.path)
-      const timer = setTimeout(() => {
-        void call(window.api.project.readSheets({ paths })).then((read) => {
-          if (read)
-            this.others = read.sheets.map(({ path, content }) => ({
-              path,
-              sheet: readSheet(content),
-            }))
-        })
-      }, PAUSE_MS)
       return () => clearTimeout(timer)
     })
   }
