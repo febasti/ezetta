@@ -11,7 +11,7 @@ import type { ExcerptPassage } from '@core/excerpts/read'
 import { addWithout } from '@core/excerpts/write'
 import type { TextChange } from '@core/typst/edit'
 import type { LibraryMark } from '@core/zotero/library'
-import { besideTools, wordsToTake } from './excerptTaken'
+import { besideTools, pickedWords, wordsToTake } from './excerptTaken'
 import type { PassageTool, PassageToolId } from './excerptTaken'
 import { handForm, pageForm, placeForm, typedForm, wordingForm } from './excerptForms'
 import type { FormHost } from './excerptForms'
@@ -23,6 +23,7 @@ import {
   excerptField,
   formField,
   formPassage,
+  isBeside,
   layoutOf,
   setForm,
   setTaken,
@@ -350,7 +351,18 @@ const following = EditorView.updateListener.of(({ state, startState, view }) => 
   })
 })
 
-/** A passage that is chosen alone is copied as a quotation with its citation. */
+/** Escape gives the whole passage again, where only some of its words are chosen. */
+const wholeAgain = (view: EditorView): boolean => {
+  const { state } = view
+  const block = state.facet(showSourceFacet) ? null : chosenBlock(state)
+  const passage = block && state.field(excerptField)?.passages[block.passage]
+  if (!passage || !pickedWords(state, passage)) return false
+  const at = isBeside(state) ? passage.from : null
+  view.dispatch({ effects: setTaken.of({ at, words: null }) })
+  return true
+}
+
+/** A passage that is chosen alone, or the words chosen in it, is copied as a quotation with its citation. */
 const copyChosen = Prec.highest(
   EditorView.domEventHandlers({
     copy: (event, view) => {
@@ -368,5 +380,10 @@ const copyChosen = Prec.highest(
 export const excerptToolKeys: Extension = [
   following,
   copyChosen,
-  Prec.highest(keymap.of([{ key: 'Tab', run: toTools }])),
+  Prec.highest(
+    keymap.of([
+      { key: 'Tab', run: toTools },
+      { key: 'Escape', run: wholeAgain },
+    ]),
+  ),
 ]

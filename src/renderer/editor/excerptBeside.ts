@@ -1,4 +1,4 @@
-import { Prec } from '@codemirror/state'
+import { EditorSelection, Prec } from '@codemirror/state'
 import type { EditorState, Extension } from '@codemirror/state'
 import { EditorView, keymap, WidgetType } from '@codemirror/view'
 import { shownText, wholeWords } from '@core/excerpts/quote'
@@ -11,16 +11,17 @@ import {
   excerptConfig,
   excerptField,
   formField,
+  isBeside,
   layoutOf,
   setTaken,
   takenField,
 } from './excerptState'
 import { leaveForm } from './excerptTools'
-import { wordsToTake } from './excerptTaken'
+import { shownContext, wordsToTake } from './excerptTaken'
 
 /**
- * An excerpt that stands beside a sheet: it is read, and its passages go into the sheet, where the
- * caret stays. A press chooses a passage, a pull over its words chooses only these; the text of the
+ * Choosing a passage, or some of its words, with the pointer; and an excerpt that stands beside a
+ * sheet: it is read, and its passages go into the sheet, where the caret stays. The text of its
  * notes can be selected to be copied, and nothing is typed.
  */
 
@@ -98,20 +99,29 @@ export function pressPassage(
   const { state } = view
   const passage = state.field(excerptField)?.passages.find((one) => one.from === block.from)
   if (!passage) return
-  const { context } = state.facet(excerptConfig)!
+  const context = shownContext(state, passage)
   const text = shownText(shownRuns(passage, context))
-  // The marked words are what is taken anyway, and there is nothing beside them to choose from.
   const start = placeAt(root, press.clientX, press.clientY)
   const taken = state.field(takenField)
-  if (taken.at !== passage.from || taken.words)
+  if (!isBeside(state)) {
+    // Beside its words a press shows the whole passage; at them it stays under the pointer.
+    if (start === null) choose(view, block)
+    else
+      view.dispatch({
+        selection: EditorSelection.range(block.from, block.to),
+        userEvent: 'select',
+      })
+    view.focus()
+  } else if (taken.at !== passage.from || taken.words)
     view.dispatch({ effects: setTaken.of({ at: passage.from, words: null }) })
   if (start === null) return
+  const at = passage.from
 
   const pick = (from: number, to: number): void => {
     const words = wholeWords(text, from, to)
     const now = view.state.field(takenField)
-    if (now.at === null || (now.words?.from === words?.from && now.words?.to === words?.to)) return
-    view.dispatch({ effects: setTaken.of({ at: now.at, words }) })
+    if (now.words?.from === words?.from && now.words?.to === words?.to) return
+    view.dispatch({ effects: setTaken.of({ at, words: words && { ...words, context } }) })
   }
   if (press.detail > 1) {
     pick(start, Math.min(text.length, start + 1))
@@ -123,8 +133,8 @@ export function pressPassage(
     pulled ||= Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > PULL
     // The passage is drawn anew with every word that is added.
     const now = view.contentDOM.querySelector('.cm-passage.chosen')
-    const at = pulled && now ? placeAt(now, event.clientX, event.clientY) : null
-    if (at !== null) pick(start, at)
+    const to = pulled && now ? placeAt(now, event.clientX, event.clientY) : null
+    if (to !== null) pick(start, to)
   }
   const stop = (): void => {
     document.removeEventListener('mousemove', move)

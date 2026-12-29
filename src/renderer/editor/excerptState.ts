@@ -217,23 +217,29 @@ export function formPassage(
   )
 }
 
-/** The passage that is chosen in an excerpt beside a sheet, and which of its words are, if only some. */
+/**
+ * The passage of which only some words are chosen; beside a sheet, where the selection is not the
+ * excerpt's, also the one that is chosen whole.
+ */
 interface Taken {
   /** Where the passage begins; null without one. */
   at: number | null
-  /** Counted in its words as they are shown (`shownText`). */
-  words: { from: number; to: number } | null
+  /** Counted in its words as they are shown (`shownText`) with so much of what stands around them. */
+  words: { from: number; to: number; context: ExcerptContext } | null
 }
 export const setTaken = StateEffect.define<Taken>()
 export const takenField = StateField.define<Taken>({
   create: () => ({ at: null, words: null }),
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(setTaken)) return effect.value
-    if (value.at === null || !tr.docChanged) return value
-    return { at: tr.changes.mapPos(value.at, 1), words: null }
+    if (value.at === null) return value
+    // By itself the excerpt has a selection: another one, or the same again, is of the whole.
+    if (tr.selection && !isBeside(tr.startState)) return { at: null, words: null }
+    return tr.docChanged ? { at: tr.changes.mapPos(value.at, 1), words: null } : value
   },
 })
-const isBeside = (state: EditorState): boolean => state.facet(excerptConfig)?.beside !== undefined
+export const isBeside = (state: EditorState): boolean =>
+  state.facet(excerptConfig)?.beside !== undefined
 
 /** Whether this is the text of an excerpt: it is no part of the document, so it refers to nothing in it. */
 export const isExcerptText = (state: EditorState): boolean => state.facet(excerptConfig) !== null

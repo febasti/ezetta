@@ -8,7 +8,7 @@ import type { TextMatch } from '@core/search/search'
 import { el } from './dom'
 import { pressPassage } from './excerptBeside'
 import { button, iconButton } from './excerptForms'
-import { choose, excerptField, layoutOf } from './excerptState'
+import { excerptField, layoutOf } from './excerptState'
 import type { ExcerptConfig, ExcerptForm } from './excerptState'
 import { askPlace, runPassageTool, togglePage } from './excerptTools'
 import type { PassageTool } from './excerptTaken'
@@ -125,10 +125,8 @@ export class PassageWidget extends WidgetType {
         if (event.button !== 0 || form?.dom.contains(target) || target.closest('button')) return
         event.preventDefault()
         const block = blockAt(view, root)
-        // Beside a sheet the focus stays there, where the words go.
-        if (block && beside) return pressPassage(view, root, block, event)
-        if (block) choose(view, block)
-        view.focus()
+        if (block) pressPassage(view, root, block, event)
+        else view.focus()
       })
     return root
   }
@@ -432,7 +430,8 @@ export const excerptTheme = EditorView.theme({
     backgroundColor: 'var(--color-separator)',
   },
   '.cm-passage.chosen .cm-passage-body::before': { backgroundColor: 'var(--color-accent)' },
-  '.cm-passage p': { margin: '0' },
+  // Its words can be chosen, as those of a text.
+  '.cm-passage p': { margin: '0', cursor: 'text' },
   '.cm-passage p + p': { paddingTop: 'var(--paragraph-gap-writing)' },
   '.cm-passage-page': {
     position: 'absolute',

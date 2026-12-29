@@ -1,7 +1,5 @@
 import { Decoration } from '@codemirror/view'
 import { marksOf, shownRuns } from '@core/excerpts/read'
-import type { ExcerptContext, ExcerptPassage } from '@core/excerpts/read'
-import type { TextMatch } from '@core/search/search'
 import type { AtomicUnit } from '../atomicKeys'
 import {
   chosenBlock,
@@ -10,9 +8,9 @@ import {
   formField,
   formPassage,
   layoutOf,
-  takenField,
 } from '../excerptState'
 import { hiddenStretches, HiddenPassages } from '../excerptBeside'
+import { pickedWords, shownContext } from '../excerptTaken'
 import { passageTools } from '../excerptTools'
 import { ExcerptHead, PassageWidget, wordsOf } from '../excerptWidget'
 import { searchField } from '../search'
@@ -67,7 +65,7 @@ export class ExcerptMarkup {
       let widget
       if (passage) {
         const inside = matches.filter((m) => m.from < passage.to && m.to > passage.from)
-        const context = shownFor(passage, config.context, current)
+        const context = shownContext(state, passage)
         const isChosen = chosen === block || b.selected(block.from, block.to)
         const form = atForm === passage ? open!.form : null
         const keys = marksOf(passage)
@@ -80,7 +78,7 @@ export class ExcerptMarkup {
             readOnly,
             corrected: passage.corrected,
             use: config.beside?.use(block.passage) ?? null,
-            picked: chosen === block ? (state.field(takenField, false)?.words ?? null) : null,
+            picked: chosen === block ? pickedWords(state, passage) : null,
             hasPage: config.tools?.work?.marks.some((mark) => keys.includes(mark.key)) ?? false,
             tools:
               chosen === block && (form === null || form.kind === 'page')
@@ -129,17 +127,4 @@ export class ExcerptMarkup {
       )
     }
   }
-}
-
-/** A match the search points at is shown, also in the words that are left out. */
-function shownFor(
-  passage: ExcerptPassage,
-  context: ExcerptContext,
-  current: TextMatch | undefined,
-): ExcerptContext {
-  if (!current || current.from >= passage.to || current.to <= passage.from) return context
-  const shown = shownRuns(passage, context).some(
-    (run) => 'part' in run && run.part.from <= current.from && current.to <= run.part.to,
-  )
-  return shown ? context : 'paragraph'
 }

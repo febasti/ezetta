@@ -118,6 +118,35 @@ const paste = (page: Page, text: string) =>
     )
   }, text)
 
+/** Pulls the pointer over the words of the first passage in sight that has them. */
+async function pull(page: Page, first: string, last: string): Promise<void> {
+  const edge = (words: string, atEnd: boolean) =>
+    page.evaluate(
+      ([text, isEnd]) => {
+        for (const root of Array.from(document.querySelectorAll('.cm-passage'))) {
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const at = node.textContent!.indexOf(text)
+            if (at < 0) continue
+            const range = document.createRange()
+            range.setStart(node, at)
+            range.setEnd(node, at + text.length)
+            const rect = range.getBoundingClientRect()
+            return { x: isEnd ? rect.right - 2 : rect.left + 2, y: rect.top + rect.height / 2 }
+          }
+        }
+        throw new Error('words not found')
+      },
+      [words, atEnd] as const,
+    )
+  const from = await edge(first, false)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  const to = await edge(last, true)
+  await page.mouse.move(to.x, to.y, { steps: 6 })
+  await page.mouse.up()
+}
+
 test('a passage goes into the text at the caret, and says where it is cited', async () => {
   const { app, page } = await openBeside()
   try {
@@ -173,39 +202,60 @@ test('only the words that are pulled over go into the text', POINTER, async () =
   const { app, page } = await openBeside()
   try {
     const first = passages(page).first()
-    const box = async (words: string, end: boolean) =>
-      page.evaluate(
-        ([text, atEnd]) => {
-          const root = document.querySelector('.beside .cm-passage')!
-          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            const at = node.textContent!.indexOf(text as string)
-            if (at < 0) continue
-            const range = document.createRange()
-            range.setStart(node, at)
-            range.setEnd(node, at + (text as string).length)
-            const rect = range.getBoundingClientRect()
-            return {
-              x: atEnd ? rect.right - 2 : rect.left + 2,
-              y: rect.top + rect.height / 2,
-            }
-          }
-          throw new Error('words not found')
-        },
-        [words, end] as const,
-      )
-    const from = await box('Nervenlebens', false)
-    await page.mouse.move(from.x, from.y)
-    await page.mouse.down()
-    const to = await box('die aus', true)
-    await page.mouse.move(to.x, to.y, { steps: 6 })
-    await page.mouse.up()
+    await pull(page, 'Nervenlebens', 'die aus')
     await expect(first.locator('.cm-passage-picked')).toHaveText(['Nervenlebens', ', die aus'])
     await tool(page, 'Zitat einfügen').click()
     await expect.poll(design).toContain('"Nervenlebens, die aus" @simmel1903[S. 188]')
     // A press on the passage gives all of its marks again.
     await first.locator('p').click()
     await expect(first.locator('.cm-passage-picked')).toHaveCount(0)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('in the excerpt itself only the words that are pulled over are copied', POINTER, async () => {
+  const { app, page } = await openBeside()
+  try {
+    // By itself: the excerpt is in the editor, and what is chosen there is its selection.
+    await pane(page).getByRole('button', { name: 'Bearbeiten' }).click()
+    await expect(page.locator('.beside')).toHaveCount(0)
+    const own = page.getByRole('group', { name: 'Stelle, S. 188' }).first()
+    const picked = own.locator('.cm-passage-picked')
+    const copy = () =>
+      page.evaluate(() => {
+        const event = new ClipboardEvent('copy', {
+          clipboardData: new DataTransfer(),
+          bubbles: true,
+          cancelable: true,
+        })
+        document.activeElement!.dispatchEvent(event)
+      })
+    await pull(page, 'Nervenlebens', 'die aus')
+    await expect(picked).toHaveText(['Nervenlebens', ', die aus'])
+    await copy()
+    await expect.poll(copied(app)).toBe('„Nervenlebens, die aus“ (Simmel 1903, S. 188)')
+    // Another pull is of other words, also when it goes backwards; the tool copies them too.
+    await pull(page, 'kommt', 'raschen')
+    await expect(picked).not.toHaveText(['Nervenlebens', ', die aus'])
+    await tool(page, 'Zitat mit Beleg kopieren').click()
+    await expect.poll(copied(app)).toBe('„Wechsel“ (Simmel 1903, S. 188)')
+    // With less shown around the marks these are no longer the same words: the passage is whole.
+    await page.getByRole('radio', { name: 'Markiertes' }).click()
+    await expect(picked).toHaveCount(0)
+    await page.getByRole('radio', { name: 'Satz', exact: true }).click()
+    // Escape gives the whole passage again, and so does a press.
+    await pull(page, 'Nervenlebens', 'die aus')
+    await expect(picked).toHaveCount(2)
+    await page.keyboard.press('Escape')
+    await expect(picked).toHaveCount(0)
+    await expect(own).toHaveClass(/chosen/)
+    await copy()
+    const whole = '„Die Steigerung des Nervenlebens […] raschen Wechsel“ (Simmel 1903, S. 188)'
+    await expect.poll(copied(app)).toBe(whole)
+    // Nothing of it changes the excerpt.
+    expect(await excerptFile()).toBe(EXCERPT)
     expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
