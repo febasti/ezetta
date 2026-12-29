@@ -1,6 +1,7 @@
-name: The checker
+name: The checker and the development data
 description: >-
-  Builds ezetta-proof (native/proof) for this runner and fetches its data and the thesaurus files.
+  Builds ezetta-proof (native/proof) for this runner and fetches its data, the thesaurus files and
+  Pandoc as WebAssembly.
   EZETTA_PROOF then names the program.
 inputs:
   cache:
@@ -37,7 +38,7 @@ runs:
       with:
         path: .dev
         key: dev-data-${{ runner.os }}-${{ hashFiles('scripts/fetch-dev-data.sh') }}
-    - name: Fetch its data and the thesaurus
+    - name: Fetch its data, the thesaurus and Pandoc
       shell: bash
       run: sh scripts/fetch-dev-data.sh
     - name: Say where it is

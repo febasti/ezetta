@@ -399,6 +399,10 @@ export function createHandlers({
         if (result.ok) written = result.path
         return result
       },
+      cancel: () => {
+        pandoc.cancel()
+        return {}
+      },
       show: async ({ how, look }) => {
         const file = look ? pandoc.lookPath(look) : written
         if (file === null) return { shown: false }
@@ -410,6 +414,11 @@ export function createHandlers({
     importing: {
       // The importer takes a version of the project before it writes.
       run: (request) => importer.run(request),
+      goOn: ({ read }) => importer.goOn(read),
+      cancel: () => {
+        importer.cancel()
+        return {}
+      },
     },
     templates: {
       list: () => templates.list(),

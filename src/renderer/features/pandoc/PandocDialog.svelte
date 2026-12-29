@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MIN_PANDOC, PANDOC_FORMATS, PANDOC_TRAITS } from '@core/export/pandoc/program'
+  import { PANDOC_FORMATS, PANDOC_TRAITS, PANDOC_VERSION } from '@core/export/pandoc/program'
   import { MARKS_CHOICES } from '@core/export/profile'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
@@ -10,6 +10,7 @@
   import Form from '../../ui/kit/Form.svelte'
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Link from '../../ui/kit/Link.svelte'
+  import Meter from '../../ui/kit/Meter.svelte'
   import PageList from '../../ui/kit/PageList.svelte'
   import Select from '../../ui/kit/Select.svelte'
   import { scrollbar } from '../../ui/scrollbar'
@@ -21,9 +22,8 @@
   /**
    * The export as Word, LaTeX, Markdown, HTML or EPUB. At the left the formats, each with what it is
    * for; beside them what the file will hold (a sample that follows the choices, and a line on what
-   * is written), the choices of the format, what is still open in the text, and the export with what
-   * it did. Without Pandoc it is all there to be looked at, and the way to Pandoc stands where the
-   * export would.
+   * is written), the choices of the format, what is still open in the text, and the export with how
+   * far it is and what it did.
    */
   const info = $derived(pandoc.info)
   const format = $derived(pandoc.format)
@@ -67,8 +67,7 @@
           { value: '', label: i18n.t('pandoc.look.standard') },
           ...(pandoc.look !== null ? [{ value: 'own', label: pandoc.look }] : []),
           { value: FROM_FILE, label: i18n.t(`pandoc.look.${traits.look.kind}.choose`) },
-          // Pandoc prints its own file, so it must be there.
-          ...(traits.look.pattern && info?.state === 'ready'
+          ...(traits.look.pattern
             ? [{ value: PATTERN, label: i18n.t('pandoc.look.pattern') }]
             : []),
         ],
@@ -101,13 +100,6 @@
   )
 </script>
 
-<!-- Pandoc may have been installed while the window was behind. -->
-<svelte:window
-  onfocus={() => {
-    if (pandoc.open && info?.state !== 'ready') void pandoc.lookAgain()
-  }}
-/>
-
 {#snippet side()}
   <PageList
     groups={formats}
@@ -117,9 +109,7 @@
     panelId="pandoc-panel"
     onchange={(id) => pandoc.setFormat(id)}
   />
-  {#if info?.version}
-    <p class="version">{i18n.t('pandoc.by', { version: info.version })}</p>
-  {/if}
+  <p class="version">{i18n.t('pandoc.by', { version: PANDOC_VERSION })}</p>
 {/snippet}
 
 {#if pandoc.open && info}
@@ -230,8 +220,8 @@
           {#if failed}
             <div role="status" aria-live="polite">
               <Callout tone="danger">
-                {failed.reason === 'no_pandoc'
-                  ? i18n.t('pandoc.missing')
+                {failed.reason === 'slow'
+                  ? i18n.t('pandoc.slow')
                   : failed.reason === 'no_look'
                     ? i18n.t('pandoc.look.gone', { name: failed.message })
                     : i18n.t('pandoc.failed')}
@@ -276,38 +266,35 @@
       </div>
 
       <div class="foot">
-        {#if info.state !== 'ready'}
-          <span class="said">
-            {info.state === 'missing'
-              ? i18n.t('pandoc.needed')
-              : i18n.t('pandoc.old', {
-                  version: info.version ?? '',
-                  needed: MIN_PANDOC.join('.'),
-                })}
-          </span>
-          <Button variant="primary" onclick={() => void pandoc.openInstallPage()}>
-            {info.state === 'missing'
-              ? i18n.t('pandoc.install.run')
-              : i18n.t('pandoc.install.newer')}
-          </Button>
-        {:else}
-          <!-- What the last export did stands beside the button that started it. -->
-          <span class="said" role="status" aria-live="polite">
-            {#if result?.ok}
-              <span class="ok"><Icon name="circle-check" size={16} /></span>
-              <span title={result.path}>{i18n.t('pandoc.saved')}</span>
-              <Button size="sm" onclick={() => void pandoc.showFile('open')}>
-                {i18n.t('export.result.open')}
-              </Button>
-              <Button size="sm" onclick={() => void pandoc.showFile('reveal')}>
-                {i18n.t('export.result.reveal')}
-              </Button>
-            {/if}
-          </span>
-          <Button variant="primary" disabled={pandoc.busy} onclick={() => void pandoc.run()}>
-            {pandoc.busy ? i18n.t('export.running') : i18n.t(`pandoc.run.${format}`)}
-          </Button>
+        <!-- What the export does and did stands beside the button that started it. -->
+        <span class="said" role="status" aria-live="polite">
+          {#if pandoc.share !== null}
+            {i18n.t('export.running')}
+          {:else if result?.ok}
+            <span class="ok"><Icon name="circle-check" size={16} /></span>
+            <span title={result.path}>{i18n.t('pandoc.saved')}</span>
+            <Button size="sm" onclick={() => void pandoc.showFile('open')}>
+              {i18n.t('export.result.open')}
+            </Button>
+            <Button size="sm" onclick={() => void pandoc.showFile('reveal')}>
+              {i18n.t('export.result.reveal')}
+            </Button>
+          {/if}
+        </span>
+        {#if pandoc.share !== null}
+          <span class="way"><Meter value={pandoc.share} label={i18n.t('export.running')} /></span>
         {/if}
+        <!-- One button in one place, never disabled, so the keyboard stays where it is. -->
+        <Button
+          variant={pandoc.share === null ? 'primary' : undefined}
+          onclick={() => void (pandoc.share === null ? pandoc.run() : pandoc.cancel())}
+        >
+          {pandoc.share !== null
+            ? i18n.t('confirm.cancel')
+            : pandoc.busy
+              ? i18n.t('export.running')
+              : i18n.t(`pandoc.run.${format}`)}
+        </Button>
       </div>
     </div>
   </Dialog>
@@ -423,6 +410,9 @@
     font: var(--type-caption);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .way {
+    flex: 1;
   }
   .foot {
     display: flex;

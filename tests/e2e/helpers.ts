@@ -304,3 +304,9 @@ export async function rule(page: Page, name: string): Promise<void> {
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
+
+/** A program that never comes to an end, in Pandoc's place. */
+export const ENDLESS = Buffer.from(
+  '0061736d01000000010401600000030201000503010001071302066d656d6f72790200065f737461727400000a0901070003400c000b0b',
+  'hex',
+)

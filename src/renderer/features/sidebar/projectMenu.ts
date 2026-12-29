@@ -60,7 +60,7 @@ export function projectMenuItems(): MenuItem[] {
     {
       icon: 'file-import',
       label: i18n.t('import.menu'),
-      onselect: () => void importer.show(),
+      onselect: () => importer.show(),
     },
     {
       icon: 'history',

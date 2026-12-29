@@ -45,6 +45,7 @@
     "check:design": "node scripts/check-design.mjs",
     "notices": "node scripts/notices.mjs",
     "notices:proof": "node scripts/notices.mjs --proof",
+    "notices:pandoc": "node scripts/pandoc-notices.mjs",
     "check:notices": "node scripts/notices.mjs --check",
     "test:gallery": "vite build --config vite.gallery.config.ts && playwright test -c playwright.gallery.config.ts",
     "gallery:app": "vite build --config vite.gallery.config.ts && GALLERY_SHOW=1 electron tests/gallery/shell.mjs"
