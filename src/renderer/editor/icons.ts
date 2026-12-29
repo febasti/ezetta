@@ -1,7 +1,6 @@
 /**
  * Tabler icons for the editor's plain DOM (widgets and popovers are not Svelte components). The path
- * data is copied from `@tabler/icons-svelte`, which the Svelte chrome uses, but for the few that
- * say they are drawn here.
+ * data is copied from `@tabler/icons-svelte`, which the Svelte chrome uses.
  */
 
 import { drawing } from '@shared/icons'
@@ -64,67 +63,9 @@ const OUTLINE = {
     'M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5',
     'M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3',
   ],
-  'row-insert-top': [
-    'M4 18v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1',
-    'M12 9v-4',
-    'M10 7l4 0',
-  ],
-  'row-insert-bottom': [
-    'M20 6v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1',
-    'M12 15l0 4',
-    'M14 17l-4 0',
-  ],
-  'column-insert-left': [
-    'M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1',
-    'M5 12l4 0',
-    'M7 10l0 4',
-  ],
-  'column-insert-right': [
-    'M6 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1',
-    'M15 12l4 0',
-    'M17 10l0 4',
-  ],
-  // Not Tabler's, whose pair has the cross beside the row or column, like the plus of the insert
-  // icons, and so reads as one of them: drawn here in the same manner, the cross in the row or
-  // column that goes.
-  'row-remove': [
-    'M4 8a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-8',
-    'M10 10l4 4',
-    'M14 10l-4 4',
-  ],
-  'column-remove': [
-    'M8 4h8a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-8a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1',
-    'M10 10l4 4',
-    'M14 10l-4 4',
-  ],
-  'arrow-bar-both': ['M8 12h-6', 'M5 15l-3 -3l3 -3', 'M22 12h-6', 'M19 15l3 -3l-3 -3', 'M12 4v16'],
   'align-left': ['M4 6l16 0', 'M4 12l10 0', 'M4 18l14 0'],
   'align-center': ['M4 6l16 0', 'M8 12l8 0', 'M6 18l12 0'],
   'align-right': ['M4 6l16 0', 'M10 12l10 0', 'M6 18l14 0'],
-  'table-row': [
-    'M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14',
-    'M9 3l-6 6',
-    'M14 3l-7 7',
-    'M19 3l-7 7',
-    'M21 6l-4 4',
-    'M3 10h18',
-    'M10 10v11',
-  ],
-  'arrows-join-2': [
-    'M3 7h1.948c1.913 0 3.705 .933 4.802 2.5a5.861 5.861 0 0 0 4.802 2.5h6.448',
-    'M3 17h1.95a5.854 5.854 0 0 0 4.798 -2.5a5.854 5.854 0 0 1 4.798 -2.5h5.454',
-    'M18 15l3 -3l-3 -3',
-  ],
-  'arrows-split-2': [
-    'M21 17h-5.397a5 5 0 0 1 -4.096 -2.133l-.514 -.734a5 5 0 0 0 -4.096 -2.133h-3.897',
-    'M21 7h-5.395a5 5 0 0 0 -4.098 2.135l-.51 .73a5 5 0 0 1 -4.097 2.135h-3.9',
-    'M18 10l3 -3l-3 -3',
-    'M18 20l3 -3l-3 -3',
-  ],
-  'layout-bottombar': [
-    'M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12',
-    'M4 15l16 0',
-  ],
   heading: ['M7 12h10', 'M7 5v14', 'M17 5v14', 'M15 19h4', 'M15 5h4', 'M5 19h4', 'M5 5h4'],
   table: [
     'M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14',

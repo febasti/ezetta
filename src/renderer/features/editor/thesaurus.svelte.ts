@@ -5,8 +5,8 @@ import type { Synonyms, WordInContext } from './synonyms'
 /**
  * The synonyms dialog: opened from the context menu for one word. It looks up the word,
  * or any word typed into its search, in the word's sentence, so every answer has the form that fits
- * there; a choice replaces the word. The first lookup starts the helper (Java and LanguageTool), which
- * takes a few seconds, so this happens here and the context menu itself never waits.
+ * there; a choice replaces the word. The first lookup reads the thesaurus and may start the checker's
+ * program, so this happens here and the context menu itself never waits.
  */
 class SynonymDialog {
   /** Whether the dialog is shown. */

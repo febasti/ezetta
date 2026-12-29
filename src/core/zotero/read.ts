@@ -1,5 +1,6 @@
 import { MARK_KINDS } from './model'
 import type {
+  Place,
   FileKind,
   MarkKind,
   Rect,
@@ -119,6 +120,11 @@ export function readMark(item: { key: string; version: number; data: Table }): Z
       : strokes
         ? around(rectsOfStrokes(strokes))
         : null
+  const parts = strokes ? rectsOfStrokes(strokes) : rectsOf(place['rects'])
+  const middle = ([left, bottom, right, top]: Rect): Place => [
+    (left + right) / 2,
+    (bottom + top) / 2,
+  ]
   return {
     key,
     version,
@@ -132,6 +138,7 @@ export function readMark(item: { key: string; version: number; data: Table }): Z
     label: orNull(data['annotationPageLabel']),
     page,
     runsOn: rectsOf(place['nextPageRects']).length > 0,
+    ends: parts.length > 0 ? [middle(parts[0]!), middle(parts.at(-1)!)] : null,
     rect,
     strokes,
     sort: text(data['annotationSortIndex']),

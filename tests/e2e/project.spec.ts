@@ -872,11 +872,15 @@ test('asks before closing when text could not be saved, and stays open on "back 
         return { response: (globalThis as { answer?: number }).answer ?? 0, checkboxChecked: false }
       }) as typeof dialog.showMessageBox
     })
+    const logged: string[] = []
+    page.on('console', (message) => logged.push(message.text()))
     await openSheet(page, 'methoden', 'methoden/auswertung.typ')
     await chmod(folder, 0o555) // nothing can be written in the folder now
     await page.locator('.cm-content').click()
     await page.keyboard.type('Verloren? ')
     await expect(page.locator('.save')).toContainText('fehlgeschlagen')
+    // The system's reason is in the log.
+    expect(logged.some((text) => text.startsWith('[io] EACCES'))).toBe(true)
 
     const close = () =>
       app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
@@ -968,6 +972,32 @@ test('a sheet that is left out of the export is a scrapsheet in its place, witho
     await sheet.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Als Schreibblatt markieren' }).click()
     await expect(sheet.locator('.dot')).toHaveCount(1)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a sheet and a group are shown in the file manager from their menus', async () => {
+  const shown = join(sandbox.base, 'shown.txt')
+  const { app, page } = await launch(sandbox, { env: { EZETTA_TEST_SHOW: shown } })
+  try {
+    const show = page.getByRole('menuitem', { name: 'Im Ordner zeigen' })
+    await group(page, 'methoden').click({ button: 'right' })
+    await show.click()
+    await row(page, 'methoden/design.typ').click({ button: 'right' })
+    await show.click()
+    const lines = async (): Promise<string[]> =>
+      (await readFile(shown, 'utf8').catch(() => '')).split('\n').filter((line) => line !== '')
+    await expect.poll(async () => (await lines()).length).toBe(2)
+    const [folder, file] = await lines()
+    expect(folder).toMatch(/^reveal .*[\\/]content[\\/]methoden$/)
+    expect(file).toMatch(/^reveal .*[\\/]content[\\/]methoden[\\/]design\.typ$/)
+    // The file manager shows one place: several chosen sheets do not offer it.
+    await row(page, 'methoden/design.typ').click()
+    await row(page, 'methoden/auswertung.typ').click({ modifiers: ['ControlOrMeta'] })
+    await row(page, 'methoden/auswertung.typ').click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'In den Papierkorb legen' })).toBeVisible()
+    await expect(show).toHaveCount(0)
   } finally {
     await app.close()
   }

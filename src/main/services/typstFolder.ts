@@ -53,6 +53,22 @@ async function holds(path: string, content: string): Promise<boolean> {
   }
 }
 
+/**
+ * Whether a copy that was given the date of its original (`copyAtomic`) is still the same as it:
+ * the size and the date, to the millisecond a date is given in. Whole seconds are not enough: a
+ * main file that was corrected at once, with as many characters, would never be copied. Where a
+ * file system keeps less of a date, a file is copied once too often.
+ */
+async function isCopyOf(path: string, original: { size: number; mtime: Date }): Promise<boolean> {
+  const copy = await stat(path).catch(() => null)
+  return (
+    copy !== null &&
+    copy.isFile() &&
+    copy.size === original.size &&
+    Math.abs(copy.mtimeMs - original.mtime.getTime()) < 2
+  )
+}
+
 /** Copies a file through a temporary one beside the target, and gives the copy the date of the original. */
 async function copyAtomic(from: string, to: string, modified: Date): Promise<void> {
   await mkdir(dirname(to), { recursive: true })
@@ -129,14 +145,7 @@ export async function writeTypstFolder(options: {
     }
     kept.add(key(asset.to))
     const path = join(target, asset.to)
-    const copy = await stat(path).catch(() => null)
-    // Whole seconds: not every file system keeps more of a date.
-    const same =
-      copy !== null &&
-      copy.isFile() &&
-      copy.size === original.size &&
-      Math.floor(copy.mtimeMs / 1000) === Math.floor(original.mtimeMs / 1000)
-    if (same) continue
+    if (await isCopyOf(path, original)) continue
     await copyAtomic(source, path, original.mtime)
     result.copied += 1
   }
@@ -231,13 +240,7 @@ export async function syncTemplateFiles(templateDir: string, targetDir: string):
   for (const { file, source, size, modified } of await templateFiles(templateDir)) {
     kept.add(key(file))
     const path = join(target, file)
-    const copy = await stat(path).catch(() => null)
-    const same =
-      copy !== null &&
-      copy.isFile() &&
-      copy.size === size &&
-      Math.floor(copy.mtimeMs / 1000) === Math.floor(modified.getTime() / 1000)
-    if (!same) await copyAtomic(source, path, modified)
+    if (!(await isCopyOf(path, { size, mtime: modified }))) await copyAtomic(source, path, modified)
   }
   const { files, folders } = await listed(target)
   for (const file of files) {

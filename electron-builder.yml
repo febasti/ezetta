@@ -17,12 +17,8 @@ electronLanguages: [de, en]
 extraResources:
   - from: dist-resources/typst
     to: typst
-  - from: dist-resources/languagetool
-    to: languagetool
-  - from: dist-resources/java
-    to: java
-  - from: dist-resources/morph
-    to: morph
+  - from: dist-resources/proof
+    to: proof
   - from: dist-resources/thesaurus
     to: thesaurus
   - from: templates
@@ -39,7 +35,7 @@ mac:
   target: dmg
   category: public.app-category.productivity
   # No Developer ID yet: signed ad hoc, which runs on this Mac. A signed and notarized dmg
-  # needs the certificate, then the hardened runtime and Java's entitlements.
+  # needs the certificate, then the hardened runtime.
   identity: '-'
   hardenedRuntime: false
   gatekeeperAssess: false
@@ -68,6 +64,8 @@ dmg:
   # recompresses it.
   format: UDBZ
   artifactName: ${productName}-${version}-${arch}.${ext}
+# Takes out what the app never uses of Electron's resources: some sounds and the developer tools.
+afterPack: scripts/trim-electron.mjs
 # Recompresses the dmg with LZMA (ULMO), which `dmg.format` cannot name.
 afterAllArtifactBuild: scripts/dmg-ulmo.mjs
 # Hardening: no running as Node, no Node options or inspector flags, the app only from its archive,

@@ -8,6 +8,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -111,6 +112,22 @@ describe('writing the folder', () => {
     })
     expect(again).toMatchObject({ written: 1, copied: 1 })
     expect((await stat(join(target, 'ezetta', 'assets', 'a.png'))).size).toBe(PNG.length * 2)
+  })
+
+  it('copies a picture again that changed within the second and kept its size', async () => {
+    const { projectRoot, target } = await folders()
+    const picture = join(projectRoot, 'assets', 'a.svg')
+    const project = buildTypstProject(
+      input({ sheets: [{ path: 'a/eins.typ', text: '#image("assets/a.svg")\n' }] }),
+    )
+    const drawn = async (fill: string, date: string): Promise<number> => {
+      await writeFile(picture, `<svg fill="${fill}"/>`)
+      await utimes(picture, new Date(date), new Date(date))
+      return (await writeTypstFolder({ projectRoot, target, project })).copied
+    }
+    expect(await drawn('#f00', '2026-12-23T10:00:00.100Z')).toBe(1)
+    expect(await drawn('#00f', '2026-12-23T10:00:00.900Z')).toBe(1)
+    expect(await readFile(join(target, 'ezetta', 'assets', 'a.svg'), 'utf8')).toContain('#00f')
   })
 
   it('takes out what the export no longer has, and never what stands beside its folder', async () => {
@@ -441,6 +458,22 @@ describe('the files of a Typst template in the folder', () => {
     expect(await readFile(join(target, 'main.typ'), 'utf8')).toBe('#body // changed\n')
     expect((await readdir(target)).sort()).toEqual(['ezetta', 'main.typ'])
     expect(before.isDirectory()).toBe(true)
+  })
+
+  it('follow a main file that was corrected within the second, with as many characters', async () => {
+    const dir = await temp()
+    const template = join(dir, 'vorlage')
+    const target = join(dir, 'typst')
+    const main = join(template, 'main.typ')
+    await mkdir(template, { recursive: true })
+    const typed = async (text: string, date: string): Promise<string> => {
+      await writeFile(main, text)
+      await utimes(main, new Date(date), new Date(date))
+      await syncTemplateFiles(template, target)
+      return readFile(join(target, 'main.typ'), 'utf8')
+    }
+    expect(await typed('#nichts()', '2026-12-23T10:00:00.100Z')).toBe('#nichts()')
+    expect(await typed('Nachwort.', '2026-12-23T10:00:00.900Z')).toBe('Nachwort.')
   })
 
   it('never copies a folder of the template named as the app’s own', async () => {

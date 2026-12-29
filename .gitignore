@@ -20,3 +20,7 @@ src/haiku/native/*.rsrc
 src/haiku/native/Ezetta
 src/haiku/native/stage/
 src/haiku/native/*.hpkg
+
+# built by Rust
+native/proof/target/
+__pycache__/

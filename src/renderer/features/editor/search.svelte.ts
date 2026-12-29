@@ -34,7 +34,7 @@ const OTHERS_DELAY_MS = 150
  */
 class SearchStore {
   open = $state(false)
-  /** The replace row is showing. */
+  /** The replace row is showing: opened by its command or the bar's button, gone with the bar. */
   replaceOpen = $state(false)
   query = $state('')
   replacement = $state('')
@@ -218,6 +218,7 @@ class SearchStore {
   close(): void {
     if (!this.open) return
     this.open = false
+    this.replaceOpen = false
     const view = editor.view
     if (view) endSearch(view)
     this.count = 0

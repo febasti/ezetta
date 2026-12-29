@@ -61,6 +61,10 @@
             { separator: true },
           ]),
       { label: i18n.t('menu.editGroup'), onselect: () => void edit() },
+      {
+        label: i18n.t('menu.showInFolder'),
+        onselect: () => void project.showInFolder(node.path),
+      },
       ...(isRoot
         ? []
         : [

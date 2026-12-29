@@ -26,7 +26,7 @@ export const checkerMatchSchema = z.object({
   }),
 })
 
-/** `off`: not started yet. `missing`: LanguageTool or Java is not installed. */
+/** `off`: not started yet. `missing`: the checker or its data are not there. */
 export const proofStateSchema = z.enum(['off', 'starting', 'ready', 'missing', 'failed'])
 export type ProofState = z.infer<typeof proofStateSchema>
 

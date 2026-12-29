@@ -1,4 +1,4 @@
-import { LANGUAGE_VARIANTS, checkerLanguage, ignoreKey } from '@core/proof/issues'
+import { checkerLanguage, ignoreKey, isCheckedLanguage, languageChoices } from '@core/proof/issues'
 import type { ProofCategory, ProofIssue } from '@core/proof/issues'
 import type { ProofState } from '@shared/proof'
 import { call } from '../../lib/api'
@@ -49,11 +49,31 @@ class ProofStore {
     }
   })
 
-  /** The variants of the project's language the checker knows ("de-AT", "de-CH", …). */
-  variants = $derived.by(() => {
-    const family = (project.snapshot?.language ?? 'de').slice(0, 2).toLowerCase()
-    return LANGUAGE_VARIANTS.filter((variant) => variant.startsWith(`${family}-`))
-  })
+  /** The languages the text can be checked in ("de-DE", "en-GB", …), the project's own first. */
+  languages = $derived(languageChoices(project.snapshot?.language ?? 'de'))
+
+  /** Whether the text's language is one of them. In any other nothing is checked, and that is said. */
+  knowsLanguage = $derived(isCheckedLanguage(this.settings.language))
+
+  /** The name of a language in the interface's own ("Englisch (Kanada)"). */
+  languageName(code: string): string {
+    try {
+      return (
+        new Intl.DisplayNames([i18n.locale], { type: 'language', languageDisplay: 'standard' }).of(
+          code,
+        ) ?? code
+      )
+    } catch {
+      return code // the project file may name anything
+    }
+  }
+
+  /** How the checker is, in words. */
+  stateText = $derived(
+    this.knowsLanguage
+      ? i18n.t(`proof.state.${this.state}`)
+      : i18n.t('proof.noLanguage', { language: this.languageName(this.settings.language) }),
+  )
 
   async setLanguage(language: string): Promise<void> {
     await project.setProofing({ language })
@@ -63,7 +83,7 @@ class ProofStore {
     window.api.on.proof.statusChanged(({ state }) => (this.state = state))
   }
 
-  /** Starts the checker (it takes a few seconds) and reads the dictionaries. */
+  /** Starts the checker and reads the dictionaries. */
   async start(): Promise<void> {
     if (this.started) return
     this.started = true
@@ -149,8 +169,8 @@ export const proof = new ProofStore()
 
 /**
  * The open sheet is being checked and nothing is marked in it yet: the first answer is still coming
- * (the server can take some seconds to start). The text says so, so that no underline is not read
- * as no mistake. A check after typing, with the marks there, shows nothing.
+ * (a long sheet, a slow computer). The text says so, so that no underline is not read as no
+ * mistake. A check after typing, with the marks there, shows nothing.
  */
 export function proofWaiting(): boolean {
   return (
@@ -158,6 +178,7 @@ export function proofWaiting(): boolean {
     editor.path !== null &&
     editor.proofChecking &&
     editor.issues.length === 0 &&
+    proof.knowsLanguage &&
     (proof.state === 'off' || proof.state === 'starting' || proof.state === 'ready')
   )
 }

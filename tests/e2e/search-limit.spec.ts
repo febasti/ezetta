@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, TO_END, TO_START, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, MOD, TO_END, TO_START, rule, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 // A regular expression that runs away (it doubles its time with every letter of a line it nearly
@@ -36,7 +36,7 @@ async function start(page: Page): Promise<void> {
   await page.locator('.cm-content').click()
   await page.keyboard.press(`${MOD}+Shift+r`)
   await expect(find(page)).toBeFocused()
-  await bar(page).getByRole('button', { name: 'Regulärer Ausdruck' }).click()
+  await rule(page, 'Regulärer Ausdruck')
 }
 
 /** How long the page takes to answer a question: it is not held by anything. */
@@ -59,13 +59,13 @@ test('an expression that runs away in the open sheet is stopped, and the window 
 
     // The next expression is searched for by a new worker.
     await find(page).fill('H(au)s')
-    await expect(status(page)).toHaveText('1 / 1')
+    await expect(status(page)).toHaveText('1 von 1')
 
     // Typing in the sheet looks again, and a replacement asked for right away is done.
     await page.locator('.cm-content').click()
     await page.keyboard.press(TO_START)
     await page.keyboard.type('Haus und Haus. ')
-    await expect(status(page)).toHaveText(/ \/ 3$/)
+    await expect(status(page)).toHaveText(/ von 3$/)
     await find(page).fill('(H)aus')
     await replaceField(page).fill('$1eim')
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
@@ -86,9 +86,9 @@ test('an expression that runs away in another sheet is stopped, and what is type
   try {
     await start(page)
     await bar(page)
-      .getByRole('button', { name: /^Suchen in:/ })
+      .getByRole('button', { name: /^Suche:/ })
       .click()
-    await page.getByRole('menu').getByRole('menuitem', { name: 'Projekt', exact: true }).click()
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Im Projekt', exact: true }).click()
     await find(page).fill(RUNAWAY)
     // The main process is asked for the other sheets, and writes this one while its worker looks.
     await page.locator('.cm-content').click()
@@ -103,7 +103,7 @@ test('an expression that runs away in another sheet is stopped, and what is type
 
     // Another expression is searched for in all sheets, and replaced with its groups.
     await find(page).fill('H(au)s')
-    await expect(status(page)).toHaveText(/ \/ 5$/)
+    await expect(status(page)).toHaveText(/ von 5$/)
     await replaceField(page).fill('H$1ses')
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
     const question = page.getByRole('alertdialog')

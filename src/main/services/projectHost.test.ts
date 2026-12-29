@@ -278,26 +278,16 @@ describe('ProjectHost', () => {
     },
   )
 
-  it('keeps how far a project is when it closes, and gives the last lines of a recent one only', async () => {
+  it('keeps how far a project is when it closes, and the symbol of all of its sheets', async () => {
     const host = makeHost()
     const snapshot = await host.openPath(projectDir)
+    expect(settings.recentProjects()[0]).toMatchObject({ icon: null, color: null })
+    await host.session().setItem('', { icon: 'flask', color: 'teal' })
     await host.close()
     const [recent] = settings.recentProjects()
     expect(recent).toMatchObject({ path: projectDir, words: snapshot.totalWords })
+    expect(recent).toMatchObject({ icon: 'flask', color: 'teal' })
     expect(recent?.at).toBeGreaterThan(0)
-
-    await writeFile(join(projectDir, 'content', 'neu.typ'), 'Davor.\n\nHier höre ich auf')
-    const place = { group: '', sheet: 'neu.typ', caret: 25 }
-    await settings.setProjectPlace(projectDir, place)
-    expect(await host.leftAt(projectDir)).toEqual([{ kind: 'text', text: 'Hier höre ich auf' }])
-    // A folder that is no recent project is not read, whatever the page asks for.
-    const other = join(base, 'Fremd')
-    await cp(projectDir, other, { recursive: true })
-    await settings.setProjectPlace(other, place)
-    expect(await host.leftAt(other)).toEqual([])
-    // A sheet that is gone gives no lines, and no error.
-    await settings.setProjectPlace(projectDir, { ...place, sheet: 'weg.typ' })
-    expect(await host.leftAt(projectDir)).toEqual([])
   })
 
   it('requires an open project for session access', () => {
@@ -341,6 +331,26 @@ describe('ProjectHost', () => {
     await host.openPath(projectDir)
     await host.session().remove('einleitung/einleitung.typ')
     expect(trashed).toEqual([join(projectDir, 'content', 'einleitung', 'einleitung.typ')])
+  })
+
+  it('says where a sheet or a group is on disk, and nothing else', async () => {
+    const host = makeHost()
+    expect(() => host.itemPath('')).toThrow()
+    await mkdir(join(projectDir, 'material', 'Notizen'), { recursive: true })
+    await mkdir(join(projectDir, 'titelei'), { recursive: true })
+    await writeFile(join(projectDir, 'titelei', 'abstract.typ'), 'Kurz.\n')
+    await mkdir(join(projectDir, 'content', 'Kapitel'), { recursive: true })
+    await writeFile(join(projectDir, 'content', 'Kapitel', 'eins.typ'), 'Text.\n')
+    await host.openPath(projectDir)
+    expect(host.itemPath('')).toBe(join(projectDir, 'content'))
+    expect(host.itemPath('Kapitel')).toBe(join(projectDir, 'content', 'Kapitel'))
+    expect(host.itemPath('Kapitel/eins.typ')).toBe(
+      join(projectDir, 'content', 'Kapitel', 'eins.typ'),
+    )
+    expect(host.itemPath(':material/Notizen')).toBe(join(projectDir, 'material', 'Notizen'))
+    expect(host.itemPath(':titelei/abstract.typ')).toBe(join(projectDir, 'titelei', 'abstract.typ'))
+    for (const path of ['Kapitel/zwei.typ', '../project.toml', ':titelei/preface.typ', '/etc'])
+      expect(() => host.itemPath(path), path).toThrow()
   })
 
   it('takes a bibliography file from outside the project where it is, and watches it', async () => {

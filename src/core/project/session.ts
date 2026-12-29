@@ -2187,6 +2187,16 @@ export class ProjectSession {
     return node && node.kind !== 'missing' ? node.kind : null
   }
 
+  /**
+   * The file or folder of the project (from its root) that a sheet or a group of the tree is, for
+   * showing it outside the app. The empty path is the folder of all sheets.
+   */
+  fileOf(path: string): Outcome<string> {
+    const slot = slotOf(path)
+    const known = slot !== null ? this.slotFiles.has(slot) : path === '' || this.nodeOnDisk(path)
+    return known ? ok(projectFile(path)) : fail('not_found', path)
+  }
+
   private checkSheetPath(path: string): Outcome<never> | null {
     if (isTitelei(path)) {
       const slot = slotOf(path)

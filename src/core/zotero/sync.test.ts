@@ -126,10 +126,13 @@ const pdf = (read: number[][] = []): PdfPages => ({
     return Promise.resolve(
       path === '/books/one.pdf'
         ? {
-            total: 40,
-            lines: new Map(
-              pages.filter((page) => page < 40).map((page) => [page, [`${page + 185} Titel`]]),
-            ),
+            survey: {
+              total: 40,
+              numbers: new Map(
+                pages.filter((page) => page < 40).map((page) => [page, [[page + 185, 0.1, 0.05]]]),
+              ),
+              wide: new Map(),
+            },
             areas: new Map(
               places.map(({ key }) => [key, { frame: FRAME, text: `Unter ${key} steht dies.` }]),
             ),
@@ -221,6 +224,28 @@ it('is the same after it was written down', async () => {
   for (const none of ['', '{}', 'null', '{"format":2,"server":"x","marks":[{}]}'])
     expect(readCopy(none)).toBeNull()
   expect(readCopy(writeCopy(copy).replace('"format":2', '"format":99'))).toBeNull()
+})
+
+it('takes over what an earlier version kept, and reads again what it did not', async () => {
+  zotero.files.set('FILE0001', '/books/one.pdf')
+  const copy = await synced()
+  await survey(copy)
+  const { printed, ...rest } = JSON.parse(writeCopy(copy)) as Record<string, unknown>
+  expect(printed).toBeDefined()
+  const marks = (rest['marks'] as Record<string, unknown>[]).map(({ ends: _, ...mark }) => mark)
+  const older = readCopy(
+    JSON.stringify({ ...rest, marks, surveys: [['FILE0001', 1, 40, [[4, [189]]]]] }),
+  )!
+  expect(older.marks.size).toBe(copy.marks.size)
+  expect(older.surveys.size).toBe(0)
+  const now = await synced(older)
+  await survey(now)
+  expect(now).toEqual(copy)
+  // Once, and not at every look.
+  zotero.asked = []
+  zotero.put('MARK0009', fakeMark('FILE0001', 2))
+  await synced(now)
+  expect(zotero.asked.some((path) => path.includes('itemKey=MARK0001'))).toBe(false)
 })
 
 it('keeps the collections, and follows where the works are put', async () => {

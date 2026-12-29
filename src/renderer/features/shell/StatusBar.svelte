@@ -44,6 +44,7 @@
   )
   const proofLabel = $derived.by(() => {
     if (!proofActive()) return i18n.t('statusbar.proof.idle')
+    if (!proof.knowsLanguage) return i18n.t('statusbar.proof.missing')
     if (proofWaiting() && proof.state === 'ready') return i18n.t('statusbar.proof.checking')
     if (proof.state === 'ready') {
       const count = editor.issues.length
@@ -200,9 +201,7 @@
           icon={ON_HAIKU ? undefined : 'spellcheck'}
           showLabel
           label={proofLabel}
-          title={proofActive()
-            ? i18n.t(`proof.state.${proof.state}`)
-            : i18n.t('statusbar.proof.open')}
+          title={proofActive() ? proof.stateText : i18n.t('statusbar.proof.open')}
           onclick={() => showRightTab('proof')}
         />
       </span>

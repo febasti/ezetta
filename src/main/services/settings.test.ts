@@ -34,17 +34,21 @@ describe('SettingsStore', () => {
 
   it('keeps how far a recent project is, and what is known stays when only its title is told', async () => {
     const store = await loaded()
-    await store.addRecent({ path: '/a', title: 'A', at: 7, words: 1200, goal: null })
+    await store.addRecent({ path: '/a', title: 'A', at: 7, words: 1200, goal: null, icon: 'flask' })
     await store.addRecent({ path: '/b', title: 'B' })
     await store.addRecent({ path: '/a', title: 'Anders' })
     expect((await loaded()).recentProjects()).toEqual([
-      { path: '/a', title: 'Anders', at: 7, words: 1200, goal: null },
+      { path: '/a', title: 'Anders', at: 7, words: 1200, goal: null, icon: 'flask' },
       { path: '/b', title: 'B' },
     ])
-    // Edited by hand: what is no number is left out.
+    // Edited by hand: what is no number or no name is left out.
     await writeFile(
       file(),
-      JSON.stringify({ recent: [{ path: '/a', title: 'A', at: 'gestern', words: -3, goal: {} }] }),
+      JSON.stringify({
+        recent: [
+          { path: '/a', title: 'A', at: 'gestern', words: -3, goal: {}, icon: 7, color: [] },
+        ],
+      }),
     )
     expect((await loaded()).recentProjects()).toEqual([{ path: '/a', title: 'A' }])
   })

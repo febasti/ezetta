@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD } from './helpers'
+import { createSandbox, launchAt, MOD, rule } from './helpers'
 import type { Sandbox } from './helpers'
 
 const SHEET = 'content/methoden/design.typ'
@@ -39,7 +39,7 @@ test('"Alle ersetzen" leaves what is no word of the text, says how many, and rep
     await find(page).fill('kant')
     await replaceField(page).fill('Hegel')
     // The one in the heading's label is none while labels are hidden.
-    await expect(bar(page)).toContainText('/ 5')
+    await expect(bar(page)).toContainText('von 5')
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
     // The label, the reference's key and the link's address are as they were.
     await expect
@@ -67,7 +67,7 @@ test('finds matches, counts them, and steps through them with Enter and Shift+En
     await expect(find(page)).toBeFocused()
     await find(page).fill('Haus')
     // Case is ignored: the heading, Haus, Hausbau, haus, Haus, and the one in the note.
-    await expect(bar(page)).toContainText('/ 6')
+    await expect(bar(page)).toContainText('von 6')
     // One match is inside the footnote, which is drawn as a marker, so only five show in the text.
     await expect(page.locator('.cm-search-match')).toHaveCount(5)
     await expect(page.locator('.cm-search-current')).toHaveCount(1)
@@ -87,10 +87,10 @@ test('finds matches, counts them, and steps through them with Enter and Shift+En
     await find(page).press('Shift+Enter')
     expect(await bar(page).locator('.status').textContent()).toBe(before)
 
-    await bar(page).getByRole('button', { name: 'Groß-/Kleinschreibung beachten' }).click()
-    await expect(bar(page)).toContainText('/ 5')
-    await bar(page).getByRole('button', { name: 'Nur ganze Wörter' }).click()
-    await expect(bar(page)).toContainText('/ 4')
+    await rule(page, 'Groß-/Kleinschreibung beachten')
+    await expect(bar(page)).toContainText('von 5')
+    await rule(page, 'Nur ganze Wörter')
+    await expect(bar(page)).toContainText('von 4')
     await find(page).fill('zzz')
     await expect(bar(page)).toContainText('Keine Treffer')
   } finally {
@@ -122,13 +122,13 @@ test('replaces one match, or all of them in one undo step', async () => {
     await page.keyboard.press(`${MOD}+Shift+r`)
     await expect(replaceField(page)).toBeVisible()
     await find(page).fill('Haus')
-    await bar(page).getByRole('button', { name: 'Groß-/Kleinschreibung beachten' }).click()
-    await bar(page).getByRole('button', { name: 'Nur ganze Wörter' }).click()
+    await rule(page, 'Groß-/Kleinschreibung beachten')
+    await rule(page, 'Nur ganze Wörter')
     await replaceField(page).fill('Heim')
 
     await bar(page).getByRole('button', { name: 'Ersetzen', exact: true }).click()
     await expect.poll(read).toContain('= Heim')
-    await expect(bar(page)).toContainText('/ 3')
+    await expect(bar(page)).toContainText('von 3')
 
     await bar(page).getByRole('button', { name: 'Alle ersetzen' }).click()
     await expect
@@ -172,13 +172,40 @@ test('regular expressions can use groups in the replacement, and a broken one is
   try {
     await page.locator('.cm-content').click()
     await page.keyboard.press(`${MOD}+Shift+r`)
-    await bar(page).getByRole('button', { name: 'Regulärer Ausdruck' }).click()
+    await rule(page, 'Regulärer Ausdruck')
     await find(page).fill('(\\w+) (steht) (am) (\\w+)')
     await replaceField(page).fill('$4: $1 $2')
     await bar(page).getByRole('button', { name: 'Ersetzen', exact: true }).click()
     await expect.poll(read).toContain('Hang: Haus steht')
     await find(page).fill('(')
     await expect(bar(page)).toContainText('Ungültiger Ausdruck')
+  } finally {
+    await app.close()
+  }
+})
+
+test('the button for the menu says how is searched, and the line for replacing goes with the bar', async () => {
+  const { app, page } = await open()
+  try {
+    await page.locator('.cm-content').click()
+    await page.keyboard.press(`${MOD}+f`)
+    const how = bar(page).getByRole('button', { name: /^Suche:/ })
+    await expect(how).toHaveText('Im Blatt')
+    await rule(page, 'Nur ganze Wörter')
+    await expect(how).toHaveText('Im Blatt, ganze Wörter')
+    await expect(how).toBeFocused()
+    await rule(page, 'Nur ganze Wörter')
+    await expect(how).toHaveText('Im Blatt')
+
+    await expect(replaceField(page)).toHaveCount(0)
+    await bar(page).getByRole('button', { name: 'Ersetzen …' }).click()
+    await expect(replaceField(page)).toBeFocused()
+    await expect(bar(page).getByRole('button', { name: 'Ersetzen …' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(bar(page)).toHaveCount(0)
+    await page.keyboard.press(`${MOD}+f`)
+    await expect(find(page)).toBeFocused()
+    await expect(replaceField(page)).toHaveCount(0)
   } finally {
     await app.close()
   }

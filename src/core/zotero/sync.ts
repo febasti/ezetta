@@ -1,7 +1,7 @@
 import type { PdfPages, PdfPlace, ZoteroAnswer, ZoteroApi } from '../ports'
 import { areaOf, emptyCopy } from './copy'
 import type { ZoteroCopy } from './copy'
-import { edgeNumbers, REACH } from './pages'
+import { REACH } from './numbers'
 import { readCollection, readFile, readItems, readMark, readVersions, readWork } from './read'
 
 /**
@@ -104,7 +104,11 @@ export async function syncLibrary(
     prune(copy.passed, (key) => marks.has(key))
     prune(copy.areas, (key) => marks.has(key))
     const wanted = [...marks]
-      .filter(([key, at]) => (copy.marks.get(key)?.version ?? copy.passed.get(key)) !== at)
+      .filter(([key, at]) => {
+        const held = copy.marks.get(key)
+        // One from an earlier version of the app does not say where it is on its page.
+        return held ? held.version !== at || held.ends === undefined : copy.passed.get(key) !== at
+      })
       .map(([key]) => key)
     let done = marks.size - wanted.length
     if (wanted.length > 0) options.onProgress?.(done, marks.size)
@@ -259,17 +263,13 @@ export async function surveyFiles(
     if (read === null) options.failed.add(file)
     else {
       const known = copy.surveys.get(file)
+      const before = known?.version === version ? known.survey : null
       copy.surveys.set(file, {
         version,
         survey: {
-          total: read.total,
-          numbers: new Map([
-            ...(known?.version === version ? known.survey.numbers : []),
-            // A page that has no text is noted as read too.
-            ...asked.pages
-              .filter((page) => page < read.total)
-              .map((page) => [page, edgeNumbers(read.lines.get(page) ?? [])] as const),
-          ]),
+          total: read.survey.total,
+          numbers: new Map([...(before?.numbers ?? []), ...read.survey.numbers]),
+          wide: new Map([...(before?.wide ?? []), ...read.survey.wide]),
         },
       })
       for (const [key, area] of read.areas) {
@@ -277,7 +277,9 @@ export async function surveyFiles(
         if (mark) copy.areas.set(key, { version: mark.version, file: version, area })
       }
       // A page that could not be read by itself is not asked for again and again either.
-      if (asked.places.some((place) => place.page < read.total && !read.areas.has(place.key)))
+      if (
+        asked.places.some((place) => place.page < read.survey.total && !read.areas.has(place.key))
+      )
         options.failed.add(file)
     }
     options.onFile(i + 1, open.length)

@@ -17,76 +17,46 @@ groups, with headings, citations, footnotes, formulas, quotes, figures, tables a
 a bibliography of 300 works and 24 images; also a project five times as large (800 sheets, 480,000
 words), one sheet of 20,000 words, and a dense one of 8,000 words with every kind of widget. Nothing
 here touches real files. `bench:app` writes `tests/perf/report.json` for comparing runs. Memory is
-the resident size of every process of the app (`ps`), the Java processes included.
+the resident size of every process of the app (`ps`), the checker's included.
 
 ## The numbers (large project, 95,000 words)
 
-| What                                                 | Result                                                                      | Budget                        |
-| ---------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------- |
-| Launch to the first row of the tree                  | 0.58 s (800 sheets: 0.97 s)                                                 | under 2 s                     |
-| Open a sheet                                         | 90 ms (20,000-word sheet: 70 ms; dense: 100 ms)                             | under 200 ms                  |
-| Switch to another sheet                              | 38 ms median, 56 ms worst                                                   | under 100 ms                  |
-| Continuous view of all 95,000 words                  | 0.25 s (480,000 words: 1.4 s)                                               | under 2 s                     |
-| Key press to the next frame                          | 25 ms median, 33 ms 95th percentile (the floor is two frames, 33 ms)        | no long task (50 ms)          |
-| Main-thread work per key press                       | 3 ms; 20,000-word sheet 4.6 ms; dense 8,000 words 6.8 ms                    | under 8 ms (half a frame)     |
-| Scrolling                                            | 60 frames a second, a few frames of 21 to 26 ms                             | no frame over 33 ms           |
-| Paste 300 KB (40,000 words)                          | 0.4 s; select all, delete, undo: 35 ms each                                 | under 1 s                     |
-| 60 sheets changed on disk at once                    | settled in under 1.5 s                                                      | under 3 s                     |
-| A version of the project (unchanged / one file)      | 26 / 26 ms; first one 120 ms                                                | under 100 ms, first under 1 s |
-| The same with 300 MB of images                       | unchanged 22 ms (was 0.2 s; 1.2 GB: 29 ms, was 0.8 s); first one 0.7 s      | under 1 s                     |
-| A year of versions (5,259), the store                | 126 files, 26 MB (before packing: 29,560 files, 124 MB on disk)             | a few hundred files           |
-| Listing all versions after a year                    | 0.47 s                                                                      | under 1 s                     |
-| A backup of the project (zip)                        | 0.15 s; with 300 MB of images 1.0 s                                         | under 5 s                     |
-| Memory, project open, no sheet                       | 510 MB in total                                                             | under 600 MB                  |
-| Memory, a sheet open                                 | 540 MB                                                                      | under 600 MB                  |
-| Memory, 800 sheets, continuous view of 480,000 words | 810 MB                                                                      | under 1 GB                    |
-| Spelling and grammar, a sheet of 29 paragraphs       | 1.0 s; again 0.04 s; one changed paragraph 12 ms (before: 6.2 s every time) | under 2 s                     |
-| The first check after the checker starts             | 6.2 s (0.8 s for the server, 5.4 s to read German; English 2.3 s)           |                               |
-| Memory, the spelling checker running                 | +570 MB (Java), then 0 when idle                                            | none when idle                |
+| What                                                 | Result                                                                 | Budget                        |
+| ---------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------- |
+| Launch to the first row of the tree                  | 0.58 s (800 sheets: 0.97 s)                                            | under 2 s                     |
+| Open a sheet                                         | 90 ms (20,000-word sheet: 70 ms; dense: 100 ms)                        | under 200 ms                  |
+| Switch to another sheet                              | 38 ms median, 56 ms worst                                              | under 100 ms                  |
+| Continuous view of all 95,000 words                  | 0.25 s (480,000 words: 1.4 s)                                          | under 2 s                     |
+| Key press to the next frame                          | 25 ms median, 33 ms 95th percentile (the floor is two frames, 33 ms)   | no long task (50 ms)          |
+| Main-thread work per key press                       | 3 ms; 20,000-word sheet 4.6 ms; dense 8,000 words 6.8 ms               | under 8 ms (half a frame)     |
+| Scrolling                                            | 60 frames a second, a few frames of 21 to 26 ms                        | no frame over 33 ms           |
+| Paste 300 KB (40,000 words)                          | 0.4 s; select all, delete, undo: 35 ms each                            | under 1 s                     |
+| 60 sheets changed on disk at once                    | settled in under 1.5 s                                                 | under 3 s                     |
+| A version of the project (unchanged / one file)      | 26 / 26 ms; first one 120 ms                                           | under 100 ms, first under 1 s |
+| The same with 300 MB of images                       | unchanged 22 ms (was 0.2 s; 1.2 GB: 29 ms, was 0.8 s); first one 0.7 s | under 1 s                     |
+| A year of versions (5,259), the store                | 126 files, 26 MB (before packing: 29,560 files, 124 MB on disk)        | a few hundred files           |
+| Listing all versions after a year                    | 0.47 s                                                                 | under 1 s                     |
+| A backup of the project (zip)                        | 0.15 s; with 300 MB of images 1.0 s                                    | under 5 s                     |
+| Memory, project open, no sheet                       | 510 MB in total                                                        | under 600 MB                  |
+| Memory, a sheet open                                 | 540 MB                                                                 | under 600 MB                  |
+| Memory, 800 sheets, continuous view of 480,000 words | 810 MB                                                                 | under 1 GB                    |
+| Spelling and grammar, a sheet of 29 paragraphs       | 0.6 s; again 0.1 s; one changed paragraph 13 ms                        | under 2 s                     |
+| The first check after the checker starts             | 0.1 s                                                                  |                               |
+| Memory, the checker running                          | +64 MB                                                                 |                               |
 
 Where the memory goes: an empty Electron window with nothing in it is 370 MB on this machine
 (main 158, renderer 89, GPU 75, utility 49). The app adds about 70 MB at the welcome screen and
-about 150 MB with a project and a sheet open. The JavaScript heap of the renderer is 9 MB. The one
-big thing is the Java process of LanguageTool.
+about 150 MB with a project and a sheet open. The JavaScript heap of the renderer is 9 MB.
 
 ## What was found, and done
 
-- **The checker's Java was the largest user of memory** (760 MB, and it kept growing to about
-  990 MB with the default flags). Three changes: it is **stopped after three idle minutes** and
-  started again by the next check (the server answers after about a second, and the first check
-  then takes five more, in which it reads the language's rules; to everyone else it stays
-  "ready"); it runs with
-  flags that make it give memory back (periodic collection, tighter free ratios, small stacks and
-  code cache): about 700 MB instead of 990 MB at the same speed. A smaller heap was tried and
-  rejected: 512 MB made every request two to three times slower, 384 MB ran out of memory.
-- **The checker set up a language's rules for every request**, and the app sends one request for
-  each paragraph: two thirds of a second each, however short the paragraph, so a sheet of 29
-  paragraphs took 6.2 s every time it was opened. The server can keep what it set up
-  (`pipelineCaching`) and the sentences it checked (`cacheSize`), and is now started with a file
-  that says so (`tools/languagetool/server.properties`): a paragraph takes 80 ms, that sheet 1.0 s
-  the first time and 0.04 s after, and a paragraph with one sentence changed 12 ms. What it finds
-  is the same (112 paragraphs of the two example projects with mistakes put in, German and
-  English, both levels: no difference, also from the cache). With the rule sets kept, two requests
-  at a time are as fast as four were, so the app sends two: the Java process then holds about as
-  much as before (800 MB resident; 400 MB of it in use, 310 MB before).
-  The first check after a start stays what it is: the server reads the language's rules and
-  dictionaries, 5.4 s of plain work for German here, and as much longer as a computer is slower
-  (half a minute was seen on Linux). It had the 20 s of any paragraph: on such a computer the
-  requests of the first sheet all gave up, and the sheet showed no mistakes until it was changed.
-  The first check of a language now goes alone and has three minutes, and the log says how long
-  the server took to answer and to read the language.
-  An old computer was imitated here (two processors, held at the system's lowest priority, some
-  eight times slower): as released, the first check took 41 s, each paragraph 5.1 s and the sheet
-  of 29 paragraphs 107 s; with the caches 0.8 s a paragraph and 13 s the sheet. On two processors
-  or fewer the server now runs with Java's simple collector, whose work does not compete with the
-  checker's for the processor: 8.7 s the sheet and 39 s the first check there. With more
-  processors the usual collector is the faster and stays.
-  What was tried and changed nothing for the first check: another compiler or collector setting,
-  no cap on the code cache, and a shared archive of the server's classes; the server's own
-  prewarming made it fail.
-- **The morphology helper** (a second Java process for synonyms) stayed for the whole session. It
-  is now stopped after three idle minutes too, with the same flags. Testing this found a bug: after
-  the helper had died (a crash), the next question was sent to the dead process and timed out.
+- **The checker was the largest user of memory, and slow to start**, as long as it was LanguageTool
+  itself, in Java: 570 to 800 MB, stopped after three idle minutes to give them back, and six
+  seconds from a start to the first answer (half a minute and more on an old laptop); the synonyms
+  had a second Java process. Since 2026-12-28 a program in Rust (`native/proof`) applies
+  LanguageTool's rules and does both. It reads a language in under 0.1 s and holds 64 MB, so it is
+  started by the first check and stays, and the caps, collectors, caches and waiting times that Java
+  needed are gone. The packages became smaller too: 138 MB for macOS in place of 258.
 - **The project snapshot** (131 KB of nested data for 160 sheets, replaced on every autosave) was
   deeply reactive; it is now `$state.raw`, so nothing is proxied.
 - **Versions and backups with large images.** The first version of 300 MB of images took 5.9 s and

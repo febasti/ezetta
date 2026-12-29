@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { brotliDecompress } from 'node:zlib'
 import { parseEntry } from '@core/thesaurus/entry'
 import type { Sense } from '@core/thesaurus/entry'
 import type { ThesaurusLanguage, ThesaurusPort } from '@core/thesaurus/lookup'
@@ -7,8 +9,11 @@ import type { ThesaurusLanguage, ThesaurusPort } from '@core/thesaurus/lookup'
 /**
  * The thesaurus files in the MyThes format: one headword line, then its senses. A file is
  * read once, when it is first needed, and indexed by the bytes where each entry starts, so an entry
- * is cut out of the buffer without decoding the rest.
+ * is cut out of the buffer without decoding the rest. The packages bring the files compressed
+ * (`th_de_DE_v2.dat.br`); in development they lie there as they were downloaded.
  */
+
+const unpack = promisify(brotliDecompress)
 
 const FILES: Record<ThesaurusLanguage, string> = {
   de: 'th_de_DE_v2.dat',
@@ -62,7 +67,11 @@ export function createThesaurusStore(options: {
     const pending = (async (): Promise<Loaded | null> => {
       if (!options.dir) return null
       try {
-        const buffer = await read(join(options.dir, FILES[language]))
+        const path = join(options.dir, FILES[language])
+        const buffer = await read(`${path}.br`).then(
+          (packed) => unpack(packed),
+          () => read(path),
+        )
         return { buffer, index: indexThesaurus(buffer) }
       } catch {
         return null

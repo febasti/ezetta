@@ -25,7 +25,7 @@
     id?: string
     size?: 'sm' | 'md'
     pressed?: boolean
-    /** A toggle that rests on the control's fill (as the menu beside it does), not on nothing. */
+    /** It rests on the control's fill, as the buttons or the menu beside it do, not on nothing. */
     filled?: boolean
     /** For a button that shows or hides something (a disclosure): whether it is shown. */
     expanded?: boolean
@@ -49,9 +49,7 @@
 </script>
 
 {#if ON_HAIKU && word}
-  <Button size="sm" title={label} {id} {pressed} {expanded} {menu} {disabled} {onclick}
-    >{word}</Button
-  >
+  <Button size="sm" {label} {id} {pressed} {expanded} {menu} {disabled} {onclick}>{word}</Button>
 {:else}
   <button
     class="icon-button {size}"
@@ -100,6 +98,9 @@
   .icon-button:hover:not(:disabled) {
     background: var(--color-control);
     color: var(--color-label);
+  }
+  .icon-button.filled:hover:not(:disabled) {
+    background: var(--color-control-hover);
   }
   .icon-button:active:not(:disabled) {
     background: var(--color-control-pressed);

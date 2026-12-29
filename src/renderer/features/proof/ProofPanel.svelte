@@ -52,12 +52,10 @@
   /** Until the first answer for the sheet, the list says it is coming rather than that all is well. */
   const waiting = $derived(proofWaiting())
   const stateText = $derived(
-    waiting && proof.state === 'ready'
-      ? i18n.t('proof.checking')
-      : i18n.t(`proof.state.${proof.state}`),
+    waiting && proof.state === 'ready' ? i18n.t('proof.checking') : proof.stateText,
   )
   /** That the checker is ready goes without saying; the line speaks of it when it is not. */
-  const trouble = $derived(proof.state !== 'ready')
+  const trouble = $derived(proof.state !== 'ready' || !proof.knowsLanguage)
   const summary = $derived(
     waiting || trouble
       ? stateText
@@ -67,12 +65,19 @@
           ? i18n.t('proof.position', { n: position, total: issues.length })
           : i18n.t('proof.total', { count: issues.length }),
   )
-  const languageNames = $derived(new Intl.DisplayNames([i18n.locale], { type: 'language' }))
-  const languageName = (variant: string): string => languageNames.of(variant) ?? variant
+  /** A language that is not checked stands in the list too, as what is set, but is not on offer. */
+  const languages = $derived([
+    ...(proof.knowsLanguage ? [] : [{ value: proof.settings.language, disabled: true }]),
+    ...proof.languages.map((value) => ({ value, disabled: false })),
+  ])
 
   // Leaving the tab ends the proofreading: the mark in the text goes with it.
   onDestroy(() => editor.showIssue(null))
 </script>
+
+{#snippet chooseLanguage()}
+  <Button onclick={() => (settingsOpen = true)}>{i18n.t('proof.chooseLanguage')}</Button>
+{/snippet}
 
 <div class="proof" role="tabpanel" aria-labelledby="right-tab-proof">
   <header>
@@ -126,17 +131,15 @@
     <!-- What is checked: the language, the kinds of issue, and how strictly. -->
     {#if settingsOpen}
       <div class="settings">
-        {#if proof.variants.length > 1}
-          <Select
-            label={i18n.t('proof.language')}
-            value={proof.settings.language}
-            options={proof.variants.map((variant) => ({
-              value: variant,
-              label: languageName(variant),
-            }))}
-            onchange={(value) => void proof.setLanguage(value)}
-          />
-        {/if}
+        <Select
+          label={i18n.t('proof.language')}
+          value={proof.settings.language}
+          options={languages.map((language) => ({
+            ...language,
+            label: proof.languageName(language.value),
+          }))}
+          onchange={(value) => void proof.setLanguage(value)}
+        />
         <fieldset class="kinds">
           <legend>{i18n.t('proof.checkFor')}</legend>
           {#each CATEGORIES as category (category)}
@@ -165,8 +168,9 @@
       <EmptyState icon="circle-check" busy title={stateText} />
     {:else if issues.length === 0}
       <EmptyState
-        icon={proof.state === 'ready' ? 'circle-check' : 'warning'}
-        title={proof.state === 'ready' ? i18n.t('proof.none') : stateText}
+        icon={trouble ? 'warning' : 'circle-check'}
+        title={trouble ? stateText : i18n.t('proof.none')}
+        action={proof.knowsLanguage || settingsOpen ? undefined : chooseLanguage}
       />
     {:else}
       <ul class="issues">

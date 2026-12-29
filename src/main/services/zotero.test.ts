@@ -26,8 +26,11 @@ let cuts: { pdf: string; document: string; dots: number }[]
 const pdf: PdfPages = {
   read: (_, { pages, places }) =>
     Promise.resolve({
-      total: 40,
-      lines: new Map(pages.map((page) => [page, [`${page + 185}`]])),
+      survey: {
+        total: 40,
+        numbers: new Map(pages.map((page) => [page, [[page + 185, 0.1, 0.05]]])),
+        wide: new Map(),
+      },
       areas: new Map(places.map((place) => [place.key, { frame: FRAME, text: under }])),
     }),
 }

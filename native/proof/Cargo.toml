@@ -1,0 +1,23 @@
+[workspace]
+members = ["nlprule", "ezetta-proof"]
+resolver = "2"
+
+# without optimisation the engine is too slow to test
+[profile.dev]
+opt-level = 2
+build-override = { opt-level = 2 }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+# a bug in a rule loses that rule's hits, not the program (see `guard.rs`)
+panic = "unwind"
+
+# for trying things: builds in a fraction of the time and is nearly as fast
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false

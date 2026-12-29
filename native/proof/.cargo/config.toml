@@ -1,0 +1,4 @@
+# The Windows program brings its C runtime along: a computer without Microsoft's redistributable
+# could not start it otherwise.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

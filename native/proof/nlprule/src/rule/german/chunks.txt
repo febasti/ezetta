@@ -1,0 +1,160 @@
+# The expressions of LanguageTool's GermanChunker (LGPL 2.1 or later), applied in this order.
+# "!" after the type of a phrase: the types found before are replaced.
+# "das Auto", "das schöne Auto", "das sehr schöne Auto", "die Pariser Innenstadt":
+NP	(<posre=^ART.*>|<pos=PRO>)? <pos=ADV>* <pos=PA2>* <pos=ADJ>* <pos=SUB>+
+# "Mythen und Sagen":
+NP	<pos=SUB> (<und|oder>|(<bzw> <.>)) <pos=SUB>
+# "ältesten und bekanntesten Maßnahmen":
+NP	<pos=ADJ> (<und|oder>|(<bzw> <.>)) <pos=PA2> <pos=SUB>
+# "räumliche und zeitliche Abstände":
+NP	<pos=ADJ> (<und|oder>|(<bzw> <.>)) <pos=ADJ> <pos=SUB>
+# "eine leckere Lasagne":
+NP	<posre=^ART.*> <pos=ADV>* <pos=ADJ>* <regexCS=[A-ZÖÄÜ][a-zöäü]+>
+NP	<pos=PRO>? <pos=ZAL> <pos=SUB>
+NP	<Herr|Herrn|Frau> <pos=EIG>+
+NP	<Herr|Herrn|Frau> <regexCS=[A-ZÖÄÜ][a-zöäü-]+>+
+NP	<der>
+# "In christlichen, islamischen und jüdischen Traditionen":
+NPP	<pos=ADJ> <,> <chunk=B-NP> <chunk=I-NP>* <und|sowie> <NP>
+# "ein Hund und eine Katze":
+NPP	<chunk=B-NP & !regex=jede[rs]?> <chunk=I-NP>* <und|sowie> <pos=ADV>? <NP>
+# "größte und erfolgreichste Erfindung" (fixes mistagging introduced above):
+NPS!	<pos=ADJ> <und|sowie> <chunk=B-NP & !pos=PLU> <chunk=I-NP>*
+# "deren Bestimmung und Funktion" (fixes mistagging introduced above):
+NPS!	<deren> <chunk=B-NP & !pos=PLU> <und|sowie> <chunk=B-NP>*
+# "Julia und Karsten":
+NPP	<pos=EIG> <und> <pos=EIG>
+# "die älteste und bekannteste Maßnahme" - OpenNLP won't detect that as one NP:
+NPS!	<pos=ART> <pos=ADJ> <und|sowie> (<pos=ADJ>|<pos=PA2>) <chunk=I-NP & !pos=PLU>+
+# "eine Masseeinheit und keine Gewichtseinheit":
+NPS!	<chunk=B-NP & !pos=PLU> <chunk=I-NP>* <und|sowie> <keine> <chunk=I-NP>+
+# "Der See und das anliegende Marschland":
+NPP!	<NP> <und|sowie> <pos=ART> <pos=PA1> <pos=SUB>
+# "eins ihrer drei Autos":
+NPS	<eins|eines> <chunk=B-NP> <chunk=I-NP>+
+# "er und seine Schwester":
+NPP	<ich|du|er|sie|es|wir|ihr|sie> <und|oder|sowie> <NP>
+# "sowohl sein Vater als auch seine Mutter":
+NPP	<sowohl> <NP> <als> <auch> <NP>
+# "sowohl Tom als auch Maria":
+NPP	<sowohl> <pos=EIG> <als> <auch> <pos=EIG>
+# "sowohl er als auch seine Schwester":
+NPP	<sowohl> <ich|du|er|sie|es|wir|ihr|sie> <als> <auch> <NP>
+# "Rekonstruktionen oder der Wiederaufbau", aber nicht "Isolation und ihre Überwindung":
+NPP	<pos=SUB> <und|oder|sowie> <chunk=B-NP & !ihre> <chunk=I-NP>*
+# "Weder Gerechtigkeit noch Freiheit":
+NPP	<weder> <pos=SUB> <noch> <pos=SUB>
+# "drei Katzen" - needed as ZAL cannot be unified, as it has no features:
+NPP	<zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf> <chunk=I-NP>
+# "der von der Regierung geprüfte Hund ist grün":
+NPS	<chunk=B-NP> <pos=PRP> <NP> <chunk=B-NP & pos=SIN> <chunk=I-NP>*
+NPP	<chunk=B-NP> <pos=PRP> <NP> <chunk=B-NP & pos=PLU> <chunk=I-NP>*
+# "der von der Regierung geprüfte Hund":
+NPS	<chunk=B-NP> <pos=PRP> <NP> <pos=PA2> <chunk=B-NP & !pos=PLU> <chunk=I-NP>*
+NPP	<chunk=B-NP> <pos=PRP> <NP> <pos=PA2> <chunk=B-NP & !pos=SIN> <chunk=I-NP>*
+# "Herr und Frau Schröder":
+NPP	<Herr|Frau> <und> <Herr|Frau> <pos=EIG>*
+# "ein Hund", aber nicht: "[kaum mehr als] vier Prozent":
+NPS	<chunk=B-NP & !pos=ZAL & !pos=PLU & !chunk=NPP & !einige & !(regex=&prozent;)> <chunk=I-NP & !pos=PLU & !und>*
+# "die Hunde":
+NPP	<chunk=B-NP & !pos=SIN & !chunk=NPS & !Ellen> <chunk=I-NP & !pos=SIN>*
+# "die hohe Zahl dieser relativ kleinen Verwaltungseinheiten":
+NPS	<chunk=NPS> <pos=PRO> <pos=ADJ> <pos=ADJ> <NP>
+# "eine der am meisten verbreiteten Krankheiten":
+NPS	<regex=eine[rs]?> <der> <am> <pos=ADJ> <pos=PA2> <NP>
+# "einer der beiden Höfe":
+NPS	<regex=eine[rs]?> <der> <beiden> <pos=ADJ>* <pos=SUB>
+# "Einer seiner bedeutendsten Kämpfe":
+NPS	<regex=eine[rs]?> <seiner|ihrer> <pos=PA1> <pos=SUB>
+# "xy Prozent" - beide Varianten okay (zumindest umgangssprachlich):
+NPS	<regex=[\d,.]+> <&prozent;>
+NPP	<regex=[\d,.]+> <&prozent;>
+# "[alle Arbeitsplätze so umzugestalten,] dass sie wie ein Spiel":
+NPP	<dass> <sie> <wie> <NP>
+# "[so dass Knochenbrüche und] Platzwunden die Regel [sind]"
+NPP	<pos=PLU> <die> <Regel>
+# "Veranstaltung, die immer wieder ein kultureller Höhepunkt", aber nicht "... in der Geschichte des Museums, die Sammlung ist seit 2011 zugänglich.":
+NPS	<chunk=B-NP & pos=SIN> <chunk=I-NP & pos=SIN>* <,> <die> <pos=ADV>+ <chunk=NPS>+
+# "Die Nauheimer Musiktage, die immer wieder ein kultureller Höhepunkt sind":
+NPP	<chunk=B-NP & pos=PLU> <chunk=I-NP & pos=PLU>* <,> <die> <pos=ADV>+ <chunk=NPS>+
+# "Das letzte der teilnehmenden Länder":
+NPS	<der|die|das> <pos=ADJ> <der> <pos=PA1> <pos=SUB>
+# "Ursachen der vorliegenden Durchblutungsstörung":
+NPP	<pos=SUB & pos=PLU> <der> <pos=PA1> <pos=SUB>
+# "die ältere der beiden Töchter":
+NPS	<der|die|das> <pos=ADJ> <der> <pos=PRO>? <pos=SUB>
+# "Synthese organischer Verbindungen", "die Anordnung der vier Achsen", aber nicht "Einige der Inhaltsstoffe":
+NPS!	<chunk=NPS & !einige> <chunk=NPP & (pos=GEN |pos=ZAL)>+
+# "die Kenntnisse der Sprache":
+NPP!	<chunk=NPP> <chunk=NPS & pos=GEN>+
+# "die Pyramide des Friedens und der Eintracht":
+NPS!	<chunk=NPS>+ <und> <chunk=NP[SP] & (pos=GEN | pos=ADV)>+
+# "Teil der dort ausgestellten Bestände":
+NPS!	<chunk=NPS>+ <der> <pos=ADV> <pos=PA2> <chunk=I-NP>
+# "Autor der ersten beiden Bücher":
+NPS!	<chunk=NPS>+ <der> (<pos=ADJ>|<pos=ZAL>) <NP>
+# "Autor der beiden Bücher":
+NPS!	<chunk=NPS>+ <der> <NP>
+# "Teil der umfangreichen dort ausgestellten Bestände":
+NPS!	<chunk=NPS>+ <der> <pos=ADJ> <pos=ADV> <pos=PA2> <NP>
+# "die Krankheit unserer heutigen Städte und Siedlungen":
+NPS!	<chunk=NPS>+ <pos=PRO:POS> <pos=ADJ> <NP>
+# "der letzte der vier großen Flüsse":
+NPS!	<der|das> <pos=ADJ> <der> <pos=ZAL> <NP>
+# "Elemente eines axiomatischen Systems":  -- führt zu Fehlalarm anderswo
+# "eine Menge englischer Wörter [sind aus dem Lateinischen abgeleitet]":
+NPP!	<eine> <menge> <NP>+
+# "dass [sie und sein Sohn ein Paar] sind":
+NPP	<er|sie|es> <und> <NP> <NP>
+# "laut den meisten Quellen":
+PP!	<laut> <regex=.*>{0,3} <Quellen>
+# "bei den sehr niedrigen Oberflächentemperaturen" (OpenNLP doesn't find this)
+PP!	<pos=PRP> <pos=ART:> <pos=ADV>* <pos=ADJ> <NP>
+# "in den alten Religionen, Mythen und Sagen":
+PP!	<pos=PRP> <chunk=NPP>+ <,> <NP>
+# "für die Stadtteile und selbständigen Ortsteile":
+PP!	<pos=PRP> <chunk=NPP>+
+# "Das Bündnis zwischen der Sowjetunion und Kuba":
+PP	<pos=PRP> <der> <chunk=NPP>+
+# "in chemischen Komplexverbindungen", "für die Fische":
+PP	<pos=PRP> <NP>
+# "einschließlich der biologischen und sozialen Grundlagen":
+PP	<pos=PRP> <NP> <pos=ADJ> (<und|oder>|(<bzw> <.>)) <NP>
+# "für Ärzte und Ärztinnen festgestellte Risikoprofil", "der als Befestigung gedachte östliche Teil der Burg":
+PP	<pos=PRP> (<NP>)+
+# "in den darauf folgenden Wochen":
+PP	<pos=PRP> <chunk=B-NP> <pos=ADV> <NP>
+# "in nur zwei Wochen":
+PP	<pos=PRP> <pos=ADV> <pos=ZAL> <chunk=B-NP>
+# "in deren deutschen Installationen":
+PP	<pos=PRP> <pos=PRO> <NP>
+# "nach sachlichen und militärischen Kriterien" - we need to help OpenNLP a bit with this one:
+PP	<pos=PRP> <pos=ADJ> <und|oder|sowie> <NP>
+# "mit über 1000 Handschriften":
+PP	<pos=PRP> <pos=ADV> <regex=\d+> <NP>
+# "über laufende Sanierungsmaßnahmen":
+PP	<pos=PRP> <pos=PA1> <NP>
+# "Aufgrund stark schwankender Absatzmärkte war die GEFA-Flug..."
+PP	<pos=PRP> <pos=ADJ> <pos=PA1> <NP>
+# "durch Einsatz größerer Maschinen und bessere Kapazitätsplanung":
+PP	<pos=PRP> <NP> <NP> <und|oder> <NP>
+# "bei sehr guten Beobachtungsbedingungen":
+PP	<pos=PRP> <pos=ADV> <pos=ADJ> <NP>
+# "[Von ursprünglich drei Almhütten] ist noch eine erhalten":
+PP	<pos=PRP> <pos=ADJ:PRD:GRU> <pos=ZAL> <NP>
+# "die darauffolgenden Jahre" -> eigentlich "in den darauffolgenden Jahren":
+PP	<die> <pos=ADJ> <Sekunden|Minuten|Stunden|Tage|Wochen|Monate|Jahre|Jahrzehnte|Jahrhunderte> (<NP>)?
+# "die letzten zwei Monate" -> eigentlich "in den letzten zwei Monaten":
+PP	<die> <pos=ADJ> <pos=ZAL> <Sekunden|Minuten|Stunden|Tage|Wochen|Monate|Jahre|Jahrzehnte|Jahrhunderte> (<NP>)?
+# "letztes Jahr":
+PP	<regex=(vor)?letzte[sn]?> <Woche|Monat|Jahr|Jahrzehnt|Jahrhundert>
+# "Für in Österreich lebende Afrikaner und Afrikanerinnen":
+PP!	<für> <in> <pos=EIG> <pos=PA1> <pos=SUB> <und> <pos=SUB>
+# "die Beziehungen zwischen Kanada und dem Iran":
+NPP	<chunk=NPP> <zwischen> <pos=EIG> <und|sowie> <NP>
+# ", die die hauptsächliche Beute der Eisbären", ", welche der Urstoff aller Körper":
+NPP	<,> <die|welche> <NP> <chunk=NPS & pos=GEN>+
+# "Kommentare, Korrekturen, Kritik":
+NPP	<NP> <,> <NP> <,> <NP>
+# "Details, Dialoge, wie auch die Typologie der Charaktere":
+NPP	<NP> <,> <NP> <,> <wie> <auch> <chunk=NPS>+

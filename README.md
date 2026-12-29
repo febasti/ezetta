@@ -11,7 +11,7 @@ Ezetta is in active development, and its releases so far (all below 1.0) are pre
 - **Citations** from a CSL-JSON or BibTeX file (from Zotero, for example), shown as chips, with a marker for places that still need one and a list of the works cited. Adding citations is easy from within Ezetta. A work can have a short form it is cited by, so that a passage prints as "Hdt. 1,5" or "KrV A 51/B 75" in every citation style.
 - **Cross-references** to headings, figures, tables, formulas and code listings, which say what the PDF will print ("Abbildung 3", "Abschnitt 2.1").
 - **Footnotes, images, tables and formulas**, edited where they stand. Formulas are drawn by Typst itself.
-- **Spelling, grammar and synonyms** with [LanguageTool](https://languagetool.org), running on the machine and never sending text anywhere.
+- **Spelling and grammar** in German, English, French, Spanish and Italian, with the rules and dictionaries of [LanguageTool](https://languagetool.org), and **synonyms** in German and English; all of it on the machine, never sending text anywhere.
 - **A title page and front matter** (title, authors, date, version, abstract, dedication, preface, acknowledgements) edited while writing, and printed by the template, on a page of its own or above the text.
 - **An example project** on the start screen: a tour of Ezetta, written in Ezetta, in German and English. It opens as a copy, so the original stays as it is however much is tried out.
 - **Versions** are kept automatically, and backups go to a folder of the writer's choice.
@@ -22,7 +22,7 @@ Ezetta is in active development, and its releases so far (all below 1.0) are pre
 
 ## Download
 
-The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, LanguageTool, a Java runtime and the thesaurus files), which is why they are about 260 MB. Nothing else has to be installed; only the export to formats other than PDF and the import of documents need [Pandoc](https://pandoc.org) 3.6.4 or newer on the computer.
+The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, the checker with its dictionaries and the thesaurus files), which is why they are about 140 MB. Nothing else has to be installed; only the export to formats other than PDF and the import of documents need [Pandoc](https://pandoc.org) 3.6.4 or newer on the computer.
 
 | System               | File                               |
 | -------------------- | ---------------------------------- |
@@ -76,7 +76,7 @@ npm install
 npm run dev
 ```
 
-Formulas and the export need [Typst](https://github.com/typst/typst) 0.15.1 (`brew install typst`). Spelling, grammar and synonyms need Java and the files that `npm run fetch:dev-data` downloads. The export to other formats and the import need [Pandoc](https://pandoc.org) 3.6.4 or newer (`brew install pandoc`); their tests are skipped without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the details, every command, and how the code is organised.
+Formulas and the export need [Typst](https://github.com/typst/typst) 0.15.1 (`brew install typst`). Spelling, grammar and synonyms need [Rust](https://rustup.rs), with which `npm run build:proof` builds the checker, and the files that `npm run fetch:dev-data` downloads. The export to other formats and the import need [Pandoc](https://pandoc.org) 3.6.4 or newer (`brew install pandoc`); their tests are skipped without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the details, every command, and how the code is organised.
 
 ## Documentation
 
@@ -85,4 +85,4 @@ Formulas and the export need [Typst](https://github.com/typst/typst) 0.15.1 (`br
 
 ## License
 
-Copyright © 2026 Felix Schorn. Ezetta is free software, released under the [GNU General Public License](LICENSE), version 3 or any later version. The programs it bundles (Typst, LanguageTool, the thesaurus files) keep their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) and in the app's Info tab (Settings).
+Copyright © 2026 Felix Schorn. Ezetta is free software, released under the [GNU General Public License](LICENSE), version 3 or any later version. The programs and data it bundles (Typst, the rules and dictionaries of LanguageTool, the thesaurus files) keep their own licenses, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) and in the app's Info tab (Settings).

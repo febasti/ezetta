@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads'
 import type { PdfPages, PdfPlace } from '@core/ports'
 import { SLOW, SUPERSEDED } from '@core/search/job'
 import { limitedRunner } from '@core/search/limited'
+import type { PrintedNumber, WidePage } from '@core/zotero/numbers'
 import type { PictureArea } from '@core/zotero/picture'
 
 export interface PdfJob {
@@ -12,7 +13,8 @@ export interface PdfJob {
 }
 export type PdfJobAnswer = {
   total: number
-  lines: [page: number, lines: string[]][]
+  numbers: [page: number, numbers: PrintedNumber[]][]
+  wide: [page: number, open: WidePage][]
   areas: [key: string, area: PictureArea][]
 } | null
 
@@ -58,7 +60,14 @@ export function createPdfPages(workerFile: string, limits = LIMITS): PdfPages & 
       const answer = await runner.run({ path, pages, places }).catch(() => null)
       return answer === SLOW || answer === SUPERSEDED || answer === null
         ? null
-        : { total: answer.total, lines: new Map(answer.lines), areas: new Map(answer.areas) }
+        : {
+            survey: {
+              total: answer.total,
+              numbers: new Map(answer.numbers),
+              wide: new Map(answer.wide),
+            },
+            areas: new Map(answer.areas),
+          }
     },
     stop: () => runner.stop(),
   }

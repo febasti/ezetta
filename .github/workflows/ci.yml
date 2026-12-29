@@ -27,8 +27,21 @@ jobs:
       - run: npm run check:boundaries
       - run: npm run check:design
       - run: npm run check:notices
+      - uses: ./.github/actions/checker
       - run: npm test
       - run: npm run build
+
+  checker:
+    # The checker's own tests, with its data.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/checker
+      - name: Its tests
+        working-directory: native/proof
+        run: |
+          rustup toolchain install 1.93.0 --profile minimal --no-self-update
+          EZETTA_PROOF_DATA="$GITHUB_WORKSPACE/.dev/proof" cargo +1.93.0 test --locked --profile quick --features nlprule/compile,nlprule/bin
 
   e2e-macos:
     # In two halves: the runners for macOS are the slowest, and all the tests take one of them more
@@ -46,6 +59,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - uses: ./.github/actions/checker
       # Electron's package downloads its binary the first time it is used, not at install. The
       # tests start the app on several workers at once, which would race to download it.
       - name: Electron's binary
@@ -73,6 +87,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - uses: ./.github/actions/checker
       # Electron's package downloads its binary the first time it is used, not at install. The
       # tests start the app on several workers at once, which would race to download it.
       - name: Electron's binary
@@ -118,6 +133,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - uses: ./.github/actions/checker
       - run: npm test
       # Electron's package downloads its binary the first time it is used, not at install. The
       # tests start the app on several workers at once, which would race to download it.

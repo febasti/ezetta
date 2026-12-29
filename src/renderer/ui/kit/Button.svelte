@@ -7,8 +7,10 @@
   /**
    * A push button. `primary` is the one main action of a dialog or a view (filled with the accent),
    * `secondary` any other (a quiet fill), `plain` an action that should not draw the eye (no fill
-   * until hovered). Sizes: `sm` in bars and dense places, `md` everywhere else, `lg` only for the main
-   * action of a dialog. On Haiku a button that is filled has its words only, without an icon.
+   * until hovered). `menu` is for one that opens a menu: a small chevron says so, and one on a fill,
+   * whose words are what is chosen, looks as `Select` does; its words are cut where there is no room.
+   * Sizes: `sm` in bars and dense places, `md` everywhere else, `lg` only for the main action of a
+   * dialog. On Haiku a button that is filled has its words only, without an icon.
    */
   interface Props {
     variant?: 'primary' | 'secondary' | 'plain' | 'danger'
@@ -17,12 +19,12 @@
     disabled?: boolean
     /** For a button that shows something and takes it away again: whether it shows now. */
     pressed?: boolean
-    /** For a button that shows or hides something (a disclosure): whether it is shown. */
-    expanded?: boolean
-    /** More than the words say, as the tooltip. */
-    title?: string
-    /** It opens a menu: a small triangle after the words says so. */
+    /** The button opens a menu. */
     menu?: boolean
+    /** Whether that menu is open. */
+    expanded?: boolean
+    /** Its whole name, where the word on it is short: the tooltip, and for screen readers. */
+    label?: string
     id?: string
     type?: 'button' | 'submit'
     onclick?: (event: MouseEvent) => void
@@ -34,9 +36,9 @@
     icon,
     disabled = false,
     pressed,
-    expanded,
-    title,
     menu = false,
+    expanded,
+    label,
     id,
     type = 'button',
     onclick,
@@ -46,19 +48,31 @@
 
 <button
   class="button {variant} {size}"
+  class:menu
   {type}
   {id}
-  {title}
   aria-pressed={pressed}
-  aria-expanded={expanded}
   aria-haspopup={menu ? 'menu' : undefined}
+  aria-expanded={expanded}
+  aria-label={label}
+  title={label}
   {disabled}
   {onclick}
 >
   {#if icon && !(ON_HAIKU && variant !== 'plain')}
     <Icon name={icon} size={size === 'sm' ? 14 : 16} />
   {/if}
-  {@render children()}
+  {#if menu}
+    <span class="words">{@render children()}</span>
+    <!-- On Haiku the triangle is the look's own (`src/haiku/controls.css`). -->
+    {#if !ON_HAIKU}
+      <span class="chevron"
+        ><Icon name={variant === 'plain' ? 'chevron-down' : 'selector'} size={12} /></span
+      >
+    {/if}
+  {:else}
+    {@render children()}
+  {/if}
 </button>
 
 <style>
@@ -100,7 +114,8 @@
     background: var(--color-control);
     color: var(--color-label);
   }
-  .secondary:hover:not(:disabled) {
+  .secondary:hover:not(:disabled),
+  .secondary[aria-expanded='true'] {
     background: var(--color-control-hover);
   }
   .secondary:active:not(:disabled) {
@@ -126,6 +141,27 @@
   }
   .danger:hover:not(:disabled) {
     background: var(--color-control-hover);
+  }
+  .menu {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .secondary.menu {
+    gap: var(--sp-8);
+    padding: 0 var(--sp-8);
+  }
+  .words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chevron {
+    display: inline-flex;
+    flex: none;
+    color: var(--color-label-tertiary);
+  }
+  .secondary .chevron {
+    color: var(--color-label-secondary);
   }
   .button:disabled {
     opacity: 0.45;

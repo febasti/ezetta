@@ -23,6 +23,10 @@ describe('reading what Zotero answers', () => {
       label: '5',
       page: 4,
       runsOn: false,
+      ends: [
+        [175, 606],
+        [175, 606],
+      ],
       rect: null,
     })
   })

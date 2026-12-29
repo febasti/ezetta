@@ -6,8 +6,15 @@ describe('i18n messages', () => {
     expect(Object.keys(messages.en).sort()).toEqual(Object.keys(messages.de).sort())
   })
   it('every message has the same placeholders in both languages', () => {
+    // A form of a plural can be a single word (`one {Zeile}`), which is no placeholder.
     const placeholders = (text: string): string[] =>
-      [...text.matchAll(/\{(\w+)(?:\}|\s*,\s*plural)/g)].map((m) => m[1]!).sort()
+      [
+        ...text.matchAll(
+          /(?<!\b(?:zero|one|two|few|many|other)\s*|=\d+\s*)\{(\w+)(?:\}|\s*,\s*plural)/g,
+        ),
+      ]
+        .map((m) => m[1]!)
+        .sort()
     for (const key of Object.keys(messages.de) as (keyof typeof messages.de)[]) {
       expect(placeholders(messages.en[key]), key).toEqual(placeholders(messages.de[key]))
     }

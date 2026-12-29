@@ -659,9 +659,9 @@
             <p>
               The packages are on the
               <a href="https://github.com/febasti/ezetta/releases">releases page</a>. They bring
-              everything Ezetta needs: the Typst compiler, the LanguageTool checker, a Java runtime
-              for it, and the thesaurus files. Nothing else has to be installed. Only the export to
-              Word, LaTeX, Markdown, HTML and EPUB and the import of documents need
+              everything Ezetta needs: the Typst compiler, the checker for spelling and grammar with
+              its dictionaries, and the thesaurus files. Nothing else has to be installed. Only the
+              export to Word, LaTeX, Markdown, HTML and EPUB and the import of documents need
               <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, which you install yourself.
             </p>
             <table>
@@ -737,16 +737,18 @@
             <h3 id="welcome-screen">The welcome screen</h3>
             <p>
               When no project is open, Ezetta shows the welcome screen. Before your first project it
-              is Ezetta's own page. After that it is yours: the project you left last, with the
-              lines you wrote last, how many words it has and when you had it open.
-              <span class="ui">Continue writing</span> opens it where you stopped. Under it are your
-              other projects, with their words and the day; a click opens one. At the left are the
-              other ways in:
+              is Ezetta's own page. After that it lists your projects, the one you left last on top.
+              Each shows its symbol, how many words it has, the folder it lies in and the day you
+              last had it open. A click opens a project where you stopped; <kbd>↑</kbd>,
+              <kbd>↓</kbd> and <kbd>Return</kbd> do the same. The symbol is the one you gave
+              <span class="ui">All sheets</span> in the project, and a small cloud or drive before
+              the folder marks a project in a cloud folder or on another drive. The whole path shows
+              when the pointer rests on a project. At the left are the other ways in:
             </p>
             <figure class="wide">
               <img
                 src="images/welcome.png"
-                alt="The welcome screen with a project and the lines written last in it"
+                alt="The welcome screen with a list of projects, each with its symbol, words, folder and day"
                 loading="lazy"
               />
               <figcaption>The welcome screen</figcaption>
@@ -769,9 +771,7 @@
             </dl>
             <p>
               In the settings (<span class="ui">General</span>) you can choose that Ezetta opens the
-              last project at the start instead of this screen, and whether the screen shows the
-              lines you wrote last. They are read from your project each time and are kept nowhere
-              else.
+              last project at the start instead of this screen.
             </p>
 
             <h3 id="example">The example project</h3>
@@ -797,7 +797,8 @@
                 hyphenation, the words a citation style uses (“p.” or “S.”) and the language the
                 checker reads. It belongs to the project, not to the app, and is the line
                 <code>language</code> in <a href="#project-toml"><code>project.toml</code></a
-                >; the Proofing tab chooses its variant (British or American English, for example).
+                >; the Proofing tab chooses its variant (British or American English, for example),
+                or another language for the check alone.
               </li>
               <li>
                 The <strong>literature file</strong>, if you already have one from Zotero or another
@@ -1036,6 +1037,10 @@
                 end of the row. Colour and symbol show at once; the name applies with
                 <kbd>Return</kbd> or a click elsewhere, and <kbd>Esc</kbd> keeps the old one.
                 <kbd>F2</kbd> renames a group in its row.
+              </li>
+              <li>
+                <strong>On disk:</strong> <span class="ui">Show in folder</span> in the context menu
+                of a group or a sheet shows its folder or file in the Finder or your file manager.
               </li>
               <li>
                 <strong>All sheets has the same card.</strong> Its name is only what the row says,
@@ -1873,10 +1878,11 @@
             </ul>
             <p>
               <strong>Page numbers.</strong> Many PDFs do not say which page number is printed on a
-              page, and Zotero then counts the pages from 1. Ezetta looks for the printed number and
-              never cites a counted one. Where it finds none, the highlight says “PDF p. 12”, and
-              you are asked once for the printed number when you insert it; it then holds for the
-              whole file. You can also insert the citation without a page.
+              page, or say it wrongly. Ezetta looks for the printed number, also on scans with two
+              pages of a book side by side, and never cites a counted one. Where it finds none, the
+              highlight says “PDF p. 12”, and you are asked once for the printed number when you
+              insert it; it then holds for the whole file (a scan with two pages side by side asks a
+              second time). You can also insert the citation without a page.
             </p>
             <p>
               Works that are in Zotero but not in your literature files cannot be cited, so they are
@@ -2256,8 +2262,9 @@
             <p>While the cursor is in a table, a toolbar above it offers:</p>
             <ul>
               <li>
-                Rows and columns: insert above, below, left and right of the chosen cells, and
-                delete them.
+                <strong>Row</strong> and <strong>Column</strong>, two menus: insert above, below,
+                left and right of the chosen cells, and delete them. With several cells chosen they
+                say how many rows and columns that is.
               </li>
               <li>Alignment of the chosen columns: left, centred, right.</li>
               <li>
@@ -2265,22 +2272,22 @@
                 button sets how many rows. A header cell over several columns works as you expect.
               </li>
               <li>
-                <strong>Footer row</strong>: the last rows close the table, for a sum or a note,
-                with its own number field.
+                <strong>Footer</strong>: the last rows close the table, for a sum or a note, with
+                its own number field.
               </li>
               <li>
-                <strong>Subheading</strong>: a row above the chosen one that names the rows after
-                it.
+                <strong>Insert subheading</strong>, in the menu Row: a row above the chosen one that
+                names the rows after it.
               </li>
               <li>
-                <strong>Merge cells</strong> and split them again. Choose several cells by dragging,
-                <kbd>Shift</kbd>-clicking, or <kbd>Shift</kbd> and an arrow key at the edge of a
-                cell.
+                <strong>Merge</strong>, once several cells are chosen, and <strong>Split</strong> in
+                a merged cell. Choose several cells by dragging, <kbd>Shift</kbd>-clicking, or
+                <kbd>Shift</kbd> and an arrow key at the edge of a cell.
               </li>
               <li>
-                <strong>Stretch column</strong>: normally a column is as wide as its content; a
-                stretched column takes the room the others leave, and the table is as wide as the
-                text.
+                <strong>Stretch column</strong>, in the menu Column: normally a column is as wide as
+                its content; a stretched column takes the room the others leave, and the table is as
+                wide as the text.
               </li>
               <li><strong>Placement</strong> of the table (see <a href="#figures">Figures</a>).</li>
             </ul>
@@ -2547,10 +2554,11 @@
 
             <h3 id="proofing">Spelling and grammar</h3>
             <p>
-              The check is done by <a href="https://languagetool.org">LanguageTool</a>, which runs
-              on your computer. No text is sent anywhere. It checks the open sheet, and only while
-              the <span class="ui">Proofing</span> tab of the right sidebar is shown; after a short
-              pause in typing it checks the paragraphs you changed.
+              Your computer does the check, with the rules and dictionaries of
+              <a href="https://languagetool.org">LanguageTool</a>. No text is sent anywhere. It
+              checks the open sheet, and only while the <span class="ui">Proofing</span> tab of the
+              right sidebar is shown; after a short pause in typing it checks the paragraphs you
+              changed.
             </p>
             <figure class="wide">
               <img
@@ -2566,11 +2574,11 @@
               <li>
                 The line at the top counts the issues, with arrows that lead through them, a button
                 to check the sheet again, and a button for
-                <span class="ui">What is checked</span>: the variant of the language (British or
-                American English, German from Germany, Austria or Switzerland), the kinds (spelling,
-                grammar, style and typography), and <span class="ui">Meticulous mode</span>, which
-                gives more hints on style, wording and punctuation. The button is lit while a kind
-                is left out.
+                <span class="ui">What is checked</span>: the language (English from Britain, the
+                United States, Australia or Canada, German from Germany, Austria or Switzerland,
+                French, Spanish, Italian; the project's own first), the kinds (spelling, grammar,
+                style and typography), and <span class="ui">Meticulous mode</span>, which gives more
+                hints on style, wording and punctuation. The button is lit while a kind is left out.
               </li>
               <li>
                 An entry opens with its explanation and the suggestions as buttons; a click on one
@@ -2592,14 +2600,6 @@
               cross-references are read as the words they print, so the grammar around them stays
               right.
             </p>
-            <div class="note">
-              <p>
-                The first check after a start takes a few seconds while LanguageTool loads the
-                language; after that it is quick. The checker stops itself after a few idle minutes
-                to free memory.
-              </p>
-            </div>
-
             <h3 id="synonyms">Synonyms</h3>
             <p>
               A right click on a word offers <span class="ui">Synonyms …</span>. The dialog lists
@@ -2615,7 +2615,8 @@
             </figure>
             <p>
               The thesaurus is OpenThesaurus for German and WordNet for English, both read from
-              files on your computer.
+              files on your computer. A text that is checked in French, Spanish or Italian has no
+              synonyms.
             </p>
 
             <h3 id="statistics">Statistics</h3>
@@ -2645,8 +2646,8 @@
             <h2><span class="num">17</span>Find and replace</h2>
             <p>
               <kbd>Cmd</kbd><kbd>F</kbd> opens the search bar at the top right of the text;
-              <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>R</kbd> opens it with the replace row. Selected
-              words become the search.
+              <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>R</kbd>, or <span class="ui">Replace …</span> in
+              the bar, adds the line for replacing. Selected words become the search.
             </p>
             <figure class="wide">
               <img
@@ -2660,14 +2661,15 @@
             </figure>
             <ul>
               <li>
-                Three switches: <span class="ui">Match case</span>,
-                <span class="ui">Whole words</span> and
+                The dropdown under the field says how is searched. Its menu has where to look and
+                three switches: <span class="ui">Match case</span>,
+                <span class="ui">Whole words only</span> and
                 <span class="ui">Regular expression</span> (JavaScript syntax; <code>$1</code> and
                 <code>$&lt;name&gt;</code> in the replacement).
               </li>
               <li>
-                All matches are marked in the text, the current one stronger; the counter shows “3 /
-                12”. <kbd>Enter</kbd> or <kbd>Cmd</kbd><kbd>G</kbd> goes to the next,
+                All matches are marked in the text, the current one stronger; the counter shows “3
+                of 12”. <kbd>Enter</kbd> or <kbd>Cmd</kbd><kbd>G</kbd> goes to the next,
                 <kbd>Shift</kbd><kbd>Enter</kbd> or <kbd>Shift</kbd><kbd>Cmd</kbd><kbd>G</kbd> to
                 the previous.
               </li>
@@ -2684,12 +2686,12 @@
             </ul>
             <h3>The whole group or project</h3>
             <p>
-              The symbol after the three switches chooses where to search: the open
-              <span class="ui">Sheet</span>, the chosen <span class="ui">Group</span> with its
-              subgroups, or the whole <span class="ui">Project</span>. A wider search reads every
-              sheet there, the front matter and scrapsheets too. The counter counts all of them, the
-              arrows lead from sheet to sheet, and the matches are listed under the fields by sheet,
-              each with its line; a click opens the sheet at the match.
+              The same dropdown chooses where to search: <span class="ui">In the sheet</span> that
+              is open, <span class="ui">In the group</span> that is chosen, with its subgroups, or
+              <span class="ui">In the project</span>. A wider search reads every sheet there, the
+              front matter and scrapsheets too. The counter counts all of them, the arrows lead from
+              sheet to sheet, and the matches are listed under the fields by sheet, each with its
+              line; a click opens the sheet at the match.
               <span class="ui">List the matches</span> in the same menu hides the list.
             </p>
             <p>
@@ -3424,9 +3426,8 @@
             <dl>
               <dt>General</dt>
               <dd>
-                The language of the interface (English or German), what happens at the start (the
-                welcome page or the last project), and whether the welcome page shows the lines you
-                wrote last.
+                The language of the interface (English or German), and what happens at the start
+                (the welcome page or the last project).
               </dd>
               <dt>Text and view</dt>
               <dd>
@@ -3722,6 +3723,7 @@ name = "Jane Doe"
 affiliation = "University of Exampleton"
 
 [proofing]
+language = "en-US"              # of the check, if it is not the project's
 level = "default"               # or "picky"
 dictionary = "dictionary.txt"
 
@@ -3916,9 +3918,9 @@ goal = 1200</code></pre>
             <dl>
               <dt>The spelling check says it is not available.</dt>
               <dd>
-                LanguageTool needs Java, which the packages bring along. In a build from source it
-                needs <code>npm run fetch:dev-data</code> and a Java on the computer. The first
-                check after a start takes a few seconds.
+                The packages bring the checker along. In a build from source it has to be built with
+                <code>npm run build:proof</code>, which needs Rust, and its dictionaries come with
+                <code>npm run fetch:dev-data</code>.
               </dd>
               <dt>“Export as Word, LaTeX, HTML …” or “Import document” says Pandoc is missing.</dt>
               <dd>
