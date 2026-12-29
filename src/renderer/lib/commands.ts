@@ -309,6 +309,7 @@ const GROUP_OF: Record<string, CommandGroup> = {
   'editor-superscript': 'text',
   'editor-smallcaps': 'text',
   'editor-comment': 'text',
+  'editor-question': 'insert',
   'editor-link': 'text',
   'editor-footnote': 'insert',
   'editor-figure': 'insert',

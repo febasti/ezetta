@@ -28,6 +28,7 @@
   import SynonymDialog from './features/editor/SynonymDialog.svelte'
   import SettingsDialog from './features/settings/SettingsDialog.svelte'
   import { passages } from './features/passages/passages.svelte'
+  import { questions } from './features/questions/questions.svelte'
   import { settings } from './features/settings/settings.svelte'
   import Dialogs from './ui/Dialogs.svelte'
   import Guarded from './ui/Guarded.svelte'
@@ -45,6 +46,7 @@
     backup.init()
     zotero.init()
     passages.init()
+    questions.init(() => project.opened)
     conflicts.init()
     void project.init().then(() => void conflicts.refresh())
     window.api.on.app.settingsRequested(() => settings.show())

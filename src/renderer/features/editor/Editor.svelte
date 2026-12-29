@@ -28,6 +28,8 @@
   import { fits } from '../passages/fits.svelte'
   import { figureConfig, figureField, figureGridField } from '../../editor/figureState'
   import { citeConfig, citeField, missingField } from '../../editor/citeState'
+  import { questionInput } from '../../editor/questionInput'
+  import { questionConfig, questionField } from '../../editor/questionState'
   import { refConfig, refField } from '../../editor/refState'
   import { tableConfig, tableField } from '../../editor/tableState'
   import { mathConfig, mathField } from '../../editor/mathState'
@@ -87,6 +89,8 @@
   import { GRID_ROLES } from '@core/typst/figureGrids'
   import { rolePicker } from './roleMenu'
   import { footnoteLabels } from './footnoteLabels'
+  import { questionSettings, questions } from '../questions/questions.svelte'
+  import { questionCard } from './questionCard'
   import { quoteLabels } from './quoteLabels'
   import { tableLabels } from './tableLabels'
   import { mountCellEditor } from './cellEditor'
@@ -126,6 +130,7 @@
   const codes = new Compartment()
   const cites = new Compartment()
   const refs = new Compartment()
+  const asks = new Compartment()
   const proofC = new Compartment()
   const shortcuts = new Compartment()
   /**
@@ -435,6 +440,21 @@
   )
 
   reconfigureWhen(
+    asks,
+    () => [questions.version, questions.status],
+    () => questionConfig.of(questionSettings()),
+  )
+
+  /** The questions of the sheet are looked for. */
+  function syncQuestions(target: EditorView): void {
+    questions.seen(
+      'sheet',
+      target.state.field(questionField).map(({ question }) => question),
+      ui.showSource,
+    )
+  }
+
+  reconfigureWhen(
     quotes,
     () => [
       project.snapshot?.language,
@@ -587,6 +607,8 @@
       refField,
       refs.of(refSettings()),
       refEditor,
+      asks.of(questionConfig.of(questionSettings())),
+      questionCard,
       proofC.of(proofSettings()),
       proofing,
       searchExtension({ onState: (state) => search.receive(state), limited: limitedSearch }),
@@ -632,6 +654,7 @@
         })
         return true
       }),
+      questionInput(() => ui.showSource || !questions.ready),
       // Quotation marks are written as Typst sets them. With Quelltext on, what is typed stays
       // as typed.
       quoteInput(() => ui.showSource),
@@ -667,6 +690,8 @@
         if (update.docChanged) syncCitations(update.view)
         const found = update.state.field(footnoteField)
         if (found !== update.startState.field(footnoteField)) syncNotes(update.view)
+        if (update.state.field(questionField) !== update.startState.field(questionField))
+          syncQuestions(update.view)
       }),
       EditorView.domEventHandlers({
         blur: () => void editor.flushOnBlur(),
@@ -755,6 +780,7 @@
     editor.attach(handle)
     syncToolState(created)
     syncNotes(created)
+    syncQuestions(created)
     syncCitations(created, 0)
     // A sheet that was just created is being named; the name field keeps the focus.
     if (project.renaming === null) created.focus()
@@ -774,6 +800,7 @@
     }
     return () => {
       editor.setNotes([])
+      questions.seen('sheet', [])
       editor.setIssues([])
       editor.setNotesLayout('none')
       clearTimeout(citationsTimer)

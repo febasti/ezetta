@@ -1,0 +1,227 @@
+/* Questions to the literature in the text: the pill, and the card with the answers under its line
+ * (features/editor/questionCard.ts). Plain DOM inside the editor, so these classes are global. */
+
+/* As quiet as a comment. Only its sign changes, and every sign is as wide as the others, so no word
+ * moves when an answer comes while the writer writes on. */
+.cm-question {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  box-sizing: border-box;
+  max-width: min(100%, 21em);
+  height: 1.4em;
+  padding: 0 0.45em 0 0.3em;
+  border-radius: var(--r-sm);
+  background: var(--color-control);
+  color: var(--color-label-secondary);
+  font-size: 0.9em;
+  line-height: 1.3;
+  vertical-align: -0.2em;
+  cursor: default;
+  user-select: none;
+}
+.cm-question:hover {
+  background: var(--color-control-hover);
+}
+.cm-question .words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-question svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+.cm-question[data-sign='found'] svg {
+  color: var(--color-accent);
+  fill: currentColor;
+}
+.cm-question[data-sign='unsure'] svg {
+  color: var(--color-accent);
+}
+.cm-question[data-sign='several'] svg {
+  color: var(--color-warning);
+  fill: color-mix(in oklch, currentColor 30%, transparent);
+}
+.cm-question.open,
+.cm-question.selected {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cm-question[data-sign='busy'] svg {
+    animation: cm-question-look 1.6s ease-in-out infinite;
+  }
+  .cm-question.came svg {
+    animation: cm-question-came 0.5s ease-out;
+  }
+}
+@keyframes cm-question-look {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes cm-question-came {
+  0% {
+    transform: scale(0.3);
+  }
+  60% {
+    transform: scale(1.25);
+  }
+}
+
+/* --- the card ------------------------------------------------------------------------------------ */
+
+.cm-ask {
+  outline: none;
+  font: var(--type-body);
+}
+.cm-ask-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-8) var(--sp-8) 0 var(--sp-8);
+}
+.cm-ask input {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+  caret-color: var(--color-label);
+}
+.cm-ask input:hover {
+  background: var(--color-control);
+}
+.cm-ask input:focus {
+  background: var(--color-field);
+  box-shadow:
+    0 0 0 1px var(--color-field-border),
+    0 0 0 3px var(--color-focus);
+}
+.cm-ask-field {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--sp-4);
+  color: var(--color-label-secondary);
+}
+.cm-ask-field:focus {
+  color: var(--color-label);
+}
+.cm-ask-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+  padding: var(--sp-8);
+}
+.cm-ask input.cm-ask-words {
+  field-sizing: content;
+  min-width: 2em;
+  max-width: 100%;
+  padding: 0 var(--sp-4);
+  font: 400 var(--text-writing) / 1.5 var(--font-writing);
+}
+.cm-ask-cite {
+  padding: 1px var(--sp-4) 0;
+  border-radius: var(--r-sm);
+  background: color-mix(in oklch, var(--color-accent) 11%, transparent);
+  color: var(--color-accent);
+  font: 400 var(--text-writing) / 1.4 var(--font-writing);
+}
+.cm-ask-note {
+  color: var(--color-label-secondary);
+}
+.cm-ask-tools {
+  display: flex;
+  gap: var(--sp-4);
+  margin-left: auto;
+}
+.cm-ask p {
+  margin: 0;
+}
+.cm-ask-say {
+  padding: var(--sp-8) var(--sp-12) var(--sp-12);
+}
+.cm-ask-list {
+  padding: var(--sp-4);
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-panel);
+}
+.cm-ask-list:last-child {
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.cm-ask-count {
+  padding: var(--sp-4) var(--sp-8);
+  color: var(--color-label-secondary);
+  font: var(--type-caption);
+}
+.cm-ask-row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 2px var(--sp-12);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--sp-8);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+.cm-ask-row:hover {
+  background: var(--color-control);
+}
+.cm-ask-row[aria-pressed='true'] {
+  background: var(--color-selection);
+}
+.cm-ask-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+.cm-ask-row b {
+  font: var(--type-emphasis);
+}
+.cm-ask-row small {
+  display: block;
+  color: var(--color-label-secondary);
+  font: inherit;
+}
+.cm-ask-row q {
+  quotes: none;
+  overflow-wrap: anywhere;
+}
+.cm-ask-row mark {
+  background: var(--color-mark);
+  color: inherit;
+}
+@container (max-width: 480px) {
+  .cm-ask-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cm-ask-unsure {
+  margin: 0 var(--sp-8) var(--sp-8);
+}
+.cm-ask-list + .cm-ask-unsure {
+  margin-top: var(--sp-8);
+}
+.cm-ask-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  padding: var(--sp-8) var(--sp-12) var(--sp-12);
+}
+.cm-ask-none .quiet {
+  color: var(--color-label-secondary);
+}
+.cm-ask-none .k-button {
+  margin-top: var(--sp-4);
+}

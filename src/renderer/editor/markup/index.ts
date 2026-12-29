@@ -12,6 +12,7 @@ import { figureConfig, figureField, figureGridField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import { activeMathField, mathConfig, mathField } from '../mathState'
 import { armedQuoteField, quoteConfig, quoteField, smartQuoteField } from '../quoteState'
+import { activeQuestionField, questionConfig, questionField } from '../questionState'
 import { activeRefField, refConfig, refField } from '../refState'
 import { searchField } from '../search'
 import { cellMarksField, tableConfig, tableField } from '../tableState'
@@ -75,6 +76,8 @@ const FIELDS: readonly StateField<unknown>[] = [
   cellMarksField,
   refField,
   activeRefField,
+  questionField,
+  activeQuestionField,
   commentField,
   activeCommentField,
   marginRoomField,
@@ -93,6 +96,7 @@ const FACETS: readonly Facet<never, unknown>[] = [
   tableConfig,
   refConfig,
   commentConfig,
+  questionConfig,
   codeConfig,
 ]
 

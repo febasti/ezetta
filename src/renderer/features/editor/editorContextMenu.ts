@@ -10,6 +10,7 @@ import type { MenuItem } from '../../lib/menu.svelte'
 import { popupContextMenu } from '../../lib/menu.svelte'
 import { setShowSource, ui } from '../../lib/ui.svelte'
 import { fits } from '../passages/fits.svelte'
+import { questions } from '../questions/questions.svelte'
 import { passages } from '../passages/passages.svelte'
 import { proof } from '../proof/proof.svelte'
 import { editorCommands, paragraphMenu, runEditorCommand } from './editorCommands'
@@ -122,6 +123,8 @@ export function editorMenuItems(
       },
       { separator: true },
     )
+
+  if (questions.ready) items.push(command(view, 'question'), { separator: true })
 
   items.push(
     { ...command(view, 'undo'), disabled: !editor.canUndo },

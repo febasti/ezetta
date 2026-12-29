@@ -4,6 +4,7 @@ import { markupLabels } from '../../lib/markupLabels'
 import { ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { headingNumbering } from '../export/numbering.svelte'
+import { questionSettings } from '../questions/questions.svelte'
 import { project } from '../sidebar/project.svelte'
 import { citeLabels } from './citeLabels'
 import { crossRefSettings } from './crossRefs'
@@ -44,6 +45,7 @@ export function flowSettings(
       separator: headingNumbering.captionMark('tbl'),
       labels: tableLabels(),
     },
+    questions: questionSettings(),
     refs: crossRefSettings({ livePath: null }),
     cites: {
       lookup: bibliography.lookup,

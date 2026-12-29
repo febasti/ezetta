@@ -225,7 +225,10 @@ class FitsStore {
   }
 
   /** Whose the work is and when, as the lists of works say it. */
-  nameOf(work: FoundWork): { name: string; year: string } {
+  nameOf(work: Pick<FoundWork, 'key' | 'names' | 'title' | 'year'>): {
+    name: string
+    year: string
+  } {
     const entry = work.key === null ? undefined : bibliography.lookup(work.key)
     if (entry)
       return {
@@ -303,7 +306,7 @@ class FitsStore {
     })
   }
 
-  async read(place: FoundPlace): Promise<void> {
+  async read(place: Pick<FoundPlace, 'file' | 'count'>): Promise<void> {
     const answer = await call(
       window.api.zotero.show({ mark: null, page: { file: place.file, count: place.count } }),
     )

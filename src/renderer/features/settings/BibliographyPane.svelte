@@ -9,6 +9,8 @@
   import Select from '../../ui/kit/Select.svelte'
   import { project } from '../sidebar/project.svelte'
   import PassagesSetting from '../passages/PassagesSetting.svelte'
+  import { passages } from '../passages/passages.svelte'
+  import QuestionsSetting from '../questions/QuestionsSetting.svelte'
   import { zotero } from '../zotero/zotero.svelte'
   import ZoteroSetting from '../zotero/ZoteroSetting.svelte'
   import SettingsPage from './SettingsPage.svelte'
@@ -118,6 +120,7 @@
     <ZoteroSetting />
     {#if zotero.status !== null && zotero.status.state !== 'off'}
       <PassagesSetting />
+      {#if passages.ready}<QuestionsSetting />{/if}
     {/if}
   </div>
 </SettingsPage>

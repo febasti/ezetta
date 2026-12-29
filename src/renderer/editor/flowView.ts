@@ -10,6 +10,8 @@ import type { FigureConfig } from './figureState'
 import { footnoteConfig, footnoteField } from './footnoteState'
 import { citeConfig, citeField, missingField } from './citeState'
 import type { CiteConfig } from './citeState'
+import { questionConfig, questionField } from './questionState'
+import type { QuestionConfig } from './questionState'
 import { refConfig, refField } from './refState'
 import type { RefConfig } from './refState'
 import { mathConfig, mathField } from './mathState'
@@ -121,6 +123,10 @@ export interface FlowView {
   view: EditorView
   flow: FlowDoc
   setShowSource(show: boolean): void
+  /** How the questions in the text stand now: an answer came. */
+  setQuestions(questions: Partial<QuestionConfig>): void
+  /** The questions to the literature it shows. */
+  asked(): string[]
   /** One sheet only (`single`): shows new text for it, keeping the place scrolled to. */
   setContent(text: string): void
   destroy(): void
@@ -148,6 +154,7 @@ export function createFlowView(options: {
   tables: Pick<TableConfig, 'offset' | 'supplement' | 'separator' | 'labels'>
   /** Cross-references are chips as in the sheet; opening one opens its sheet. */
   refs: Partial<RefConfig>
+  questions: Partial<QuestionConfig>
   /** Citations are drawn as in the sheet; opening one opens its sheet. */
   cites: Pick<CiteConfig, 'lookup' | 'all' | 'language' | 'labels'>
   /** Quotation marks as in the sheet. There is no hint to make a block: the view only reads. */
@@ -162,7 +169,10 @@ export function createFlowView(options: {
   const flow = buildFlow(options.sources)
   const single = options.single === true && options.sources.length === 1
   const markup = new Compartment()
+  const questions = new Compartment()
   const builder = new RangeSetBuilder<Decoration>()
+  const questionsShown = (config: Partial<QuestionConfig>): Extension =>
+    questionConfig.of({ ...config, onOpen: (_view, from) => openAt(from) })
   /** Opens the sheet at a place of the view. */
   const openAt = (from: number): void => {
     if (single) return options.handlers.open(options.sources[0]!.path, from)
@@ -216,6 +226,8 @@ export function createFlowView(options: {
       livePath: null,
       onOpen: (_view, from) => openAt(from),
     }),
+    questionField,
+    questions.of(questionsShown(options.questions)),
     quoteField,
     quoteConfig.of(options.quotes),
     mathField,
@@ -269,6 +281,9 @@ export function createFlowView(options: {
           markupExtension({ showSource: show, labels: options.markupLabels }),
         ),
       }),
+    setQuestions: (config) =>
+      view.dispatch({ effects: questions.reconfigure(questionsShown(config)) }),
+    asked: () => view.state.field(questionField).map(({ question }) => question),
     setContent: (raw) => {
       if (!single) return
       // As the view holds it: every line ending one character (see `buildFlow`).

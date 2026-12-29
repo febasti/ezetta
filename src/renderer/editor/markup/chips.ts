@@ -2,6 +2,7 @@ import { citationGroups, groupExtent } from '@core/typst/citations'
 import type { Citation, MissingCitation } from '@core/typst/citations'
 import type { CrossRef } from '@core/typst/targets'
 import { referenceText } from '@core/typst/targets'
+import { askWords } from '@core/questions/ask'
 import type { SyntaxNode } from '@lezer/common'
 import { drawnField } from '../citeDrawn'
 import { SlotWidget } from '../lineCard'
@@ -17,6 +18,8 @@ import {
 } from '../citeState'
 import type { CiteConfig } from '../citeState'
 import { chipSides, CiteWidget, NeededWidget, groupChipFor } from '../citeWidget'
+import { activeQuestionField, questionConfig } from '../questionState'
+import { QuestionWidget } from '../questionWidget'
 import { activeRefField, chipText, refConfig, refField, resolve } from '../refState'
 import type { ActiveRef, RefConfig, RefIndex } from '../refState'
 import { RefWidget } from '../refWidget'
@@ -87,12 +90,13 @@ export class ChipMarkup {
 
   /**
    * A block comment that belongs to the citations: a check mark (drawn in its chip) or a marker of a
-   * missing citation (drawn as a chip). True if it is one, and so is not drawn as a comment.
+   * missing citation (drawn as a chip); or a question to the literature. True if it is one, and so is not drawn as a comment.
    */
   comment(node: SyntaxNode): boolean {
     const { b } = this
     if (node.name !== 'BlockComment' || b.showSource) return false
     if (this.checkMarks.has(node.from)) return true
+    if (this.question(node)) return true
     const needed = this.missingByStart.get(node.from)
     if (!needed) return false
     b.addWidget(
@@ -105,6 +109,25 @@ export class ChipMarkup {
       needed.from,
       needed.to,
       { from: needed.from, to: needed.to, block: false },
+    )
+    return true
+  }
+
+  /** A question to the literature is a pill, like a comment, with a sign that says how it stands. */
+  private question({ from, to }: SyntaxNode): boolean {
+    const { b } = this
+    const question = askWords(b.doc.sliceString(from, to))
+    if (question === null) return false
+    const { sign, labels } = b.state.facet(questionConfig)
+    const open = b.state.field(activeQuestionField, false)?.from === from
+    b.addWidget(
+      new QuestionWidget(question, sign(question), labels, {
+        open,
+        selected: b.selected(from, to),
+      }),
+      from,
+      to,
+      { from, to, block: false },
     )
     return true
   }

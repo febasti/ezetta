@@ -51,6 +51,7 @@ import { overGaps } from '../../editor/paragraphCaret'
 import { showSourceFacet } from '../../editor/markup'
 import { chooseCitation } from './citations'
 import { chooseCrossReference } from './crossRefCommand'
+import { askLiterature } from './questionCommand'
 import { insertTableCommand } from './tables'
 import { linkField } from './linkAddress.svelte'
 import type { LinkPlace } from './linkAddress.svelte'
@@ -76,6 +77,7 @@ export type EditorCommandId =
   | 'superscript'
   | 'smallcaps'
   | 'comment'
+  | 'question'
   | 'link'
   | 'footnote'
   | 'figure'
@@ -201,6 +203,11 @@ const DEFAULT_EDITOR_COMMANDS: readonly EditorCommand[] = [
       view.dispatch({ selection: { anchor: comment.to } })
       openComment(view, comment.from)
     },
+  },
+  {
+    id: 'question',
+    label: () => i18n.t('cmd.question'),
+    run: (view) => askLiterature(view),
   },
   {
     id: 'link',

@@ -12,6 +12,7 @@ import type { IconName } from '../../editor/icons'
 import { i18n } from '../../i18n/i18n.svelte'
 import { keysText, shortcutText } from '../../lib/shortcutText'
 import type { Shortcut } from '../../lib/shortcut'
+import { questions } from '../questions/questions.svelte'
 import { editorCommands, runEditorCommand } from './editorCommands'
 import type { EditorCommandId } from './editorCommands'
 
@@ -32,6 +33,8 @@ export interface SlashItem {
   label: () => string
   /** Other words that find it, in both languages, lower case. */
   words: string
+  /** Whether it is there at all: some things have to be switched on. */
+  offered?: () => boolean
   /** The keys that do it in the text, shown where the command has no shortcut of its own. */
   keys?: Shortcut
 }
@@ -190,6 +193,14 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     label: () => i18n.t('toolbar.comment'),
     words: 'kommentar comment notiz note',
   },
+  {
+    command: 'question',
+    section: 'insert',
+    icon: 'bookmark-question',
+    label: () => i18n.t('cmd.question'),
+    words: 'frage question literatur suche antwort answer ask',
+    offered: () => questions.ready,
+  },
 ]
 
 /** How well an item answers the query: 0 its name starts with it, 1 another word does, 2 it is inside a word; null no match. */
@@ -262,6 +273,7 @@ export function slashSource(context: CompletionContext): CompletionResult | null
   if (insideOpaque(syntaxTree(context.state), match.from)) return null
   const query = match.text.slice(1)
   const options = SLASH_ITEMS.flatMap((item, index) => {
+    if (item.offered?.() === false) return []
     const label = item.label()
     const rank = slashRank(item, query, label)
     return rank === null ? [] : [{ item, label, rank, index }]

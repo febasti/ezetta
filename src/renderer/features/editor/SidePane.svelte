@@ -6,6 +6,7 @@
   import { call } from '../../lib/api'
   import { ui } from '../../lib/ui.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
+  import { questionSettings, questions } from '../questions/questions.svelte'
   import { project } from '../sidebar/project.svelte'
   import { editor } from './editorSession.svelte'
   import { flowSettings } from './flowSettings'
@@ -40,6 +41,7 @@
       handlers: { open: (_path, offset) => void activate(offset) },
     })
     flow.view.scrollDOM.scrollTop = scroll
+    questions.seen('read', flow.asked())
   }
 
   async function activate(offset: number): Promise<void> {
@@ -70,7 +72,9 @@
       if (!flow || sameAsEditor) return
       const mine = ++ticket
       void call(window.api.project.readSheet({ path })).then((result) => {
-        if (mine === ticket && result) flow?.setContent(result.content)
+        if (mine !== ticket || !result || !flow) return
+        flow.setContent(result.content)
+        questions.seen('read', flow.asked())
       })
     })
   })
@@ -91,10 +95,17 @@
     flow?.setShowSource(showSource)
   })
 
+  // An answer to a question in the text came.
+  $effect(() => {
+    void questions.version
+    flow?.setQuestions(questionSettings())
+  })
+
   split.readScroll = () => flow?.view.scrollDOM.scrollTop ?? 0
 
   onDestroy(() => {
     ticket += 1
+    questions.seen('read', [])
     flow?.destroy()
     flow = null
     split.readScroll = () => 0

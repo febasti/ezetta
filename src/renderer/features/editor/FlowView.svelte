@@ -8,6 +8,7 @@
   import { call } from '../../lib/api'
   import { formatNumber } from '../../lib/format'
   import { ui } from '../../lib/ui.svelte'
+  import { questionSettings, questions } from '../questions/questions.svelte'
   import { project } from '../sidebar/project.svelte'
 
   let host = $state<HTMLDivElement>()
@@ -61,6 +62,7 @@
     })
     flow.view.scrollDOM.scrollTop = scroll
     status = 'ready'
+    questions.seen('read', flow.asked())
   }
 
   $effect(() => {
@@ -69,7 +71,14 @@
     flow?.setShowSource(show)
   })
 
+  // An answer to a question in the text came.
+  $effect(() => {
+    void questions.version
+    flow?.setQuestions(questionSettings())
+  })
+
   function release(): void {
+    questions.seen('read', [])
     flow?.destroy()
     flow = null
   }
