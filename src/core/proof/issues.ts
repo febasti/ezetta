@@ -80,7 +80,14 @@ const STYLE_CATEGORIES = new Set([
   'REDUNDANCIES',
   'COLLOQUIALISMS',
   'CAT_TOURS_CRITIQUES',
+  // the Italian categories are only numbered: expressions, sentences, readability, numbers
+  'CAT8',
+  'CAT9',
+  'CAT10',
+  'CAT11',
 ])
+/** "CAT6" is the Italian category of punctuation. */
+const TYPOGRAPHY_CATEGORIES = new Set(['TYPOGRAPHY', 'CAT6'])
 const TYPOGRAPHY_RULES = new Set(['FRENCH_WHITESPACE', 'FRENCH_WHITESPACE_STRICT'])
 
 export function categoryOf(match: CheckerMatch): ProofCategory {
@@ -88,7 +95,7 @@ export function categoryOf(match: CheckerMatch): ProofCategory {
   if (type === 'misspelling' || match.rule.category.id === 'TYPOS') return 'spelling'
   if (
     TYPOGRAPHY_TYPES.has(type) ||
-    match.rule.category.id === 'TYPOGRAPHY' ||
+    TYPOGRAPHY_CATEGORIES.has(match.rule.category.id) ||
     TYPOGRAPHY_RULES.has(match.rule.id)
   )
     return 'typography'
@@ -138,6 +145,12 @@ const SENTENCE_RULES: ReadonlySet<string> = new Set([
   'PUNCTUATION_PARAGRAPH_END2',
 ])
 
+/** "Grammatica - Articoli" is "Articoli": what the Italian categories are a part of is said already. */
+function categoryTitle(name: string): string {
+  const title = name.replace(/^(?:Grammatica|Stile|Ulteriori errori comuni) - /, '')
+  return title.charAt(0).toUpperCase() + title.slice(1)
+}
+
 /** The issues of one unit, with positions in the source. */
 export function issuesOf(
   unit: ProofUnit,
@@ -165,7 +178,7 @@ export function issuesOf(
       from,
       to,
       message: match.message,
-      shortMessage: match.shortMessage || match.rule.category.name,
+      shortMessage: match.shortMessage || categoryTitle(match.rule.category.name),
       // A suggestion would replace the markup the issue covers (not an apostrophe, which is a part
       // of the word), or add markup of its own.
       replacements: markup.some(([a, b]) => a < end && start < b && !isApostrophe(a))
@@ -243,12 +256,13 @@ export const LANGUAGE_VARIANTS = [
   'en-CA',
   'fr',
   'es',
+  'it',
 ] as const
 
 /**
  * The checker's language: the proofing setting, or the project language. A German or English
  * without a variant the checker knows ("en-NZ") gets the usual one, and is so checked all the same;
- * French and Spanish have one set of rules for all their variants.
+ * French, Spanish and Italian have one set of rules for all their variants.
  */
 export function checkerLanguage(projectLanguage: string, override?: string): string {
   const [language, region] = (
@@ -257,7 +271,7 @@ export function checkerLanguage(projectLanguage: string, override?: string): str
     .toLowerCase()
     .split('-')
   const code = region ? `${language}-${region.toUpperCase()}` : language!
-  if (language === 'fr' || language === 'es') return language
+  if (language === 'fr' || language === 'es' || language === 'it') return language
   if (language !== 'de' && language !== 'en') return code
   if (isCheckedLanguage(code)) return code
   return language === 'de' ? 'de-DE' : 'en-GB'

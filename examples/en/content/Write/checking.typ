@@ -1,6 +1,6 @@
 = Checking <sec-checking>
 
-While you write, the program helps without getting in your way. The check in the right sidebar lays out spelling and grammar of the open sheet as a list; the places are underlined in the text, and a click shows suggestions. The dictionary belongs to the project, so your own technical terms are quickly added. The text is checked in the language of the project; for a text in German, French or Spanish you choose its language under "What is checked". The check runs on your computer, and no text leaves it.
+While you write, the program helps without getting in your way. The check in the right sidebar lays out spelling and grammar of the open sheet as a list; the places are underlined in the text, and a click shows suggestions. The dictionary belongs to the project, so your own technical terms are quickly added. The text is checked in the language of the project; for a text in German, French, Spanish or Italian you choose its language under "What is checked". The check runs on your computer, and no text leaves it.
 
 With a right click on a word you open the synonyms in the form the sentence needs: "results" gives "outcomes", not "outcome". The search in that window takes other words too, and a click replaces the word in the text.
 

@@ -56,6 +56,20 @@ describe('issuesOf', () => {
     expect(offered("cosi*'")).toEqual([])
   })
 
+  it('names an issue without a short message by its category', () => {
+    const doc = 'Qual è?\n'
+    const unit = proofUnits(parseTypst(doc), doc, stand)[0]!
+    const title = (name: string, shortMessage = '') => {
+      const found = match(0, 4)
+      const rule = { ...found.rule, category: { id: 'X', name } }
+      return issuesOf(unit, [{ ...found, shortMessage, rule }], doc)[0]!.shortMessage
+    }
+    expect(title('Grammatik')).toBe('Grammatik')
+    expect(title('Grammatik', 'Falscher Artikel')).toBe('Falscher Artikel')
+    expect(title('Grammatica - Elisioni e troncamenti')).toBe('Elisioni e troncamenti')
+    expect(title('Ulteriori errori comuni - ortografia')).toBe('Ortografia')
+  })
+
   it('does not say of a cell of a table that it is no sentence', () => {
     const doc = '#table(columns: 1, [mittelwert der Tesst])\n'
     const [unit] = proofUnits(parseTypst(doc), doc, stand)
@@ -111,6 +125,10 @@ describe('categoryOf', () => {
     expect(categoryOf(type('uncategorized', 'MISC', 'FRENCH_WHITESPACE'))).toBe('typography')
     // and Spanish ones
     expect(categoryOf(type('uncategorized', 'REDUNDANCIES'))).toBe('style')
+    // Italian categories are numbered
+    expect(categoryOf(type('uncategorized', 'CAT3'))).toBe('grammar')
+    expect(categoryOf(type('uncategorized', 'CAT6'))).toBe('typography')
+    expect(categoryOf(type('uncategorized', 'CAT10'))).toBe('style')
   })
 })
 
@@ -161,8 +179,8 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('de', 'de-AT')).toBe('de-AT')
     expect(checkerLanguage('de-ch')).toBe('de-CH')
     expect(checkerLanguage('de', 'nonsense!')).toBe('de-DE')
-    expect(checkerLanguage('it-ch')).toBe('it-CH')
-    expect(checkerLanguage('it')).toBe('it')
+    expect(checkerLanguage('sv-fi')).toBe('sv-FI')
+    expect(checkerLanguage('sv')).toBe('sv')
   })
 
   it('takes the usual variant for one the checker does not know', () => {
@@ -173,6 +191,7 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('de', 'fr')).toBe('fr')
     expect(checkerLanguage('es-mx')).toBe('es')
     expect(checkerLanguage('es')).toBe('es')
+    expect(checkerLanguage('it-ch')).toBe('it')
   })
 })
 
@@ -188,13 +207,14 @@ describe('languageChoices', () => {
     expect(languageChoices('de')[0]).toBe('de-DE')
     expect(languageChoices('fr')[0]).toBe('fr')
     expect(languageChoices('es')[0]).toBe('es')
-    expect(languageChoices('it')).toHaveLength(languageChoices('de').length)
+    expect(languageChoices('it')[0]).toBe('it')
+    expect(languageChoices('sv')).toHaveLength(languageChoices('de').length)
     expect(languageChoices('de').every(isCheckedLanguage)).toBe(true)
   })
 
   it('knows a language that is not checked', () => {
-    expect(isCheckedLanguage(checkerLanguage('it'))).toBe(false)
-    expect(isCheckedLanguage(checkerLanguage('it', 'en-GB'))).toBe(true)
+    expect(isCheckedLanguage(checkerLanguage('sv'))).toBe(false)
+    expect(isCheckedLanguage(checkerLanguage('sv', 'en-GB'))).toBe(true)
   })
 })
 

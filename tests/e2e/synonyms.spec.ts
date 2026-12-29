@@ -190,6 +190,7 @@ test('the search looks up another word in the same place, and its synonyms repla
 for (const [name, code] of [
   ['French', 'fr'],
   ['Spanish', 'es'],
+  ['Italian', 'it'],
 ])
   test(`a text checked in ${name} offers no synonyms, since there is no thesaurus for it`, async () => {
     const toml = join(sandbox.projectDir, 'project.toml')
