@@ -74,7 +74,13 @@ export function contextParts(
 const STYLE_TYPES = new Set(['style', 'register', 'locale-violation', 'hint'])
 const TYPOGRAPHY_TYPES = new Set(['typographical', 'whitespace'])
 /** Categories and rules that the checker gives no type, or another one than what they are about. */
-const STYLE_CATEGORIES = new Set(['STYLE', 'REDUNDANCY', 'COLLOQUIALISMS', 'CAT_TOURS_CRITIQUES'])
+const STYLE_CATEGORIES = new Set([
+  'STYLE',
+  'REDUNDANCY',
+  'REDUNDANCIES',
+  'COLLOQUIALISMS',
+  'CAT_TOURS_CRITIQUES',
+])
 const TYPOGRAPHY_RULES = new Set(['FRENCH_WHITESPACE', 'FRENCH_WHITESPACE_STRICT'])
 
 export function categoryOf(match: CheckerMatch): ProofCategory {
@@ -234,12 +240,13 @@ export const LANGUAGE_VARIANTS = [
   'en-AU',
   'en-CA',
   'fr',
+  'es',
 ] as const
 
 /**
  * The checker's language: the proofing setting, or the project language. A German or English
  * without a variant the checker knows ("en-NZ") gets the usual one, and is so checked all the same;
- * French has one set of rules for all its variants.
+ * French and Spanish have one set of rules for all their variants.
  */
 export function checkerLanguage(projectLanguage: string, override?: string): string {
   const [language, region] = (
@@ -248,7 +255,7 @@ export function checkerLanguage(projectLanguage: string, override?: string): str
     .toLowerCase()
     .split('-')
   const code = region ? `${language}-${region.toUpperCase()}` : language!
-  if (language === 'fr') return 'fr'
+  if (language === 'fr' || language === 'es') return language
   if (language !== 'de' && language !== 'en') return code
   if (isCheckedLanguage(code)) return code
   return language === 'de' ? 'de-DE' : 'en-GB'

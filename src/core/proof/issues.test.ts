@@ -94,6 +94,8 @@ describe('categoryOf', () => {
     // French rules that have no type
     expect(categoryOf(type('uncategorized', 'CAT_TOURS_CRITIQUES'))).toBe('style')
     expect(categoryOf(type('uncategorized', 'MISC', 'FRENCH_WHITESPACE'))).toBe('typography')
+    // and Spanish ones
+    expect(categoryOf(type('uncategorized', 'REDUNDANCIES'))).toBe('style')
   })
 })
 
@@ -144,8 +146,8 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('de', 'de-AT')).toBe('de-AT')
     expect(checkerLanguage('de-ch')).toBe('de-CH')
     expect(checkerLanguage('de', 'nonsense!')).toBe('de-DE')
-    expect(checkerLanguage('es-mx')).toBe('es-MX')
-    expect(checkerLanguage('es')).toBe('es')
+    expect(checkerLanguage('it-ch')).toBe('it-CH')
+    expect(checkerLanguage('it')).toBe('it')
   })
 
   it('takes the usual variant for one the checker does not know', () => {
@@ -154,6 +156,8 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('en', 'en')).toBe('en-GB')
     expect(checkerLanguage('fr-ca')).toBe('fr')
     expect(checkerLanguage('de', 'fr')).toBe('fr')
+    expect(checkerLanguage('es-mx')).toBe('es')
+    expect(checkerLanguage('es')).toBe('es')
   })
 })
 
@@ -168,13 +172,14 @@ describe('languageChoices', () => {
     ])
     expect(languageChoices('de')[0]).toBe('de-DE')
     expect(languageChoices('fr')[0]).toBe('fr')
-    expect(languageChoices('es')).toHaveLength(languageChoices('de').length)
+    expect(languageChoices('es')[0]).toBe('es')
+    expect(languageChoices('it')).toHaveLength(languageChoices('de').length)
     expect(languageChoices('de').every(isCheckedLanguage)).toBe(true)
   })
 
   it('knows a language that is not checked', () => {
-    expect(isCheckedLanguage(checkerLanguage('es'))).toBe(false)
-    expect(isCheckedLanguage(checkerLanguage('es', 'en-GB'))).toBe(true)
+    expect(isCheckedLanguage(checkerLanguage('it'))).toBe(false)
+    expect(isCheckedLanguage(checkerLanguage('it', 'en-GB'))).toBe(true)
   })
 })
 

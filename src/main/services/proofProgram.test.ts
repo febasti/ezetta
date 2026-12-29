@@ -75,7 +75,7 @@ describe('findInstallation', () => {
     const there = new Set(
       folders.flatMap((folder) =>
         // written out: a language that is offered and has no data must be noticed
-        ['de', 'en', 'fr'].flatMap((code) => [
+        ['de', 'en', 'fr', 'es'].flatMap((code) => [
           join(folder, `${code}.tokenizer.bin`),
           join(folder, `${code}.rules.bin`),
         ]),

@@ -187,18 +187,22 @@ test('the search looks up another word in the same place, and its synonyms repla
   }
 })
 
-test('a text checked in French offers no synonyms, since there is no thesaurus for it', async () => {
-  const toml = join(sandbox.projectDir, 'project.toml')
-  const text = await readFile(toml, 'utf8')
-  await writeFile(toml, text.replace('language = "de"', 'language = "fr"'))
-  const { app, page } = await open()
-  try {
-    const { x, y } = await centerOf(page, 'Ergebnisse')
-    await page.mouse.click(x, y, { button: 'right' })
-    const labels = async () => (await lastMenu(app)).map((item) => item.label)
-    await expect.poll(labels).toContain('Rückgängig')
-    expect(await labels()).not.toContain('Synonyme …')
-  } finally {
-    await app.close()
-  }
-})
+for (const [name, code] of [
+  ['French', 'fr'],
+  ['Spanish', 'es'],
+])
+  test(`a text checked in ${name} offers no synonyms, since there is no thesaurus for it`, async () => {
+    const toml = join(sandbox.projectDir, 'project.toml')
+    const text = await readFile(toml, 'utf8')
+    await writeFile(toml, text.replace('language = "de"', `language = "${code}"`))
+    const { app, page } = await open()
+    try {
+      const { x, y } = await centerOf(page, 'Ergebnisse')
+      await page.mouse.click(x, y, { button: 'right' })
+      const labels = async () => (await lastMenu(app)).map((item) => item.label)
+      await expect.poll(labels).toContain('Rückgängig')
+      expect(await labels()).not.toContain('Synonyme …')
+    } finally {
+      await app.close()
+    }
+  })
