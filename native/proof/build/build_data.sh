@@ -18,11 +18,11 @@ set -euo pipefail
 VERSION=6.6
 PACKAGE_SHA256=53600506b399bb5ffe1e4c8dec794fd378212f14aaf38ccef9b6f89314d11631
 # LanguageTool's version and which data made from it
-DATA_VERSION=6.6-4
+DATA_VERSION=6.6-5
 SPELLER=languagetool-language-modules/de/src/main/java/org/languagetool/rules/de/GermanSpellerRule.java
 SPELLER_SHA256=dc892e2d6e29f041d323096a5f766589c19c7d78b8e8698f630f55e1100ac279
-LANGUAGES="de en fr es it"
-VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU fr es it"
+LANGUAGES="de en fr es it nl pl"
+VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU fr es it nl-NL,nl-BE pl"
 
 if [ $# -ne 1 ]; then
   sed -n '2,4p' "$0" >&2
@@ -84,12 +84,15 @@ done
 # the category, the kind and the description of the rules
 java -cp "$classpath" "$build/RuleInfoExporter.java" "$work/data" $VARIANTS
 # the order of the forms of a word
-java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US fr es it
+java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US fr es it nl-NL pl
 # the forms which LanguageTool makes from its lists of words
 java -cp "$classpath" "$build/ExpansionExporter.java" "$work/data/de/tags/expanded.txt"
 
 for language in $LANGUAGES; do
-  "$compile" --unpacked --build-dir "$work/data/$language" --tokenizer-out "$work/$language.tokenizer.bin" \
+  # the packed files load slower, which is only worth it for the largest: 16 MB in place of 37, and 3 s
+  unpacked=--unpacked
+  if [ "$language" = nl ]; then unpacked=; fi
+  "$compile" $unpacked --build-dir "$work/data/$language" --tokenizer-out "$work/$language.tokenizer.bin" \
     --rules-out "$work/$language.rules.bin" >"$work/$language.compile.log" 2>&1 ||
     { tail -30 "$work/$language.compile.log" >&2; exit 1; }
   mv "$work/$language.tokenizer.bin" "$work/$language.rules.bin" "$result/"
@@ -110,6 +113,12 @@ cp "$resources"/de/hunspell/*_frami_README.txt "$resources"/en/{12dicts-readme.h
 cp "$resources/fr/README_lexique.txt" "$resources/fr/hunspell/README_fr.txt" "$licenses/"
 cp "$resources/it/hunspell/README_it_IT.txt" "$licenses/"
 cp "$resources/it/README.txt" "$licenses/README_morph-it.txt"
+for name in "" spelling/; do
+  unzip -p "$languagetool/libs/dutch-pos-dict.jar" "org/languagetool/resource/nl/${name}README.txt" \
+    >"$licenses/README_nl_${name:+spelling_}dutch-pos-dict.txt"
+done
+cp "$resources/pl/README.txt" "$licenses/README_morfologik.txt"
+cp "$resources/pl/hunspell/README_en.txt" "$licenses/README_pl_PL.txt"
 "$python" -c 'import importlib.metadata as m; t = m.metadata("wordfreq").get_payload(); print(t[t.index("## License"):].strip())' >"$licenses/wordfreq.txt"
 echo "$DATA_VERSION" >"$result/VERSION"
 rm -f "$result"/ezetta-proof-data-*.tar.gz

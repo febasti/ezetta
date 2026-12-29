@@ -1,0 +1,9 @@
+{
+    "use_compound_split_heuristic": false,
+    "always_add_lower_tags": true,
+    "extra_tags": [
+        "_IS_URL"
+    ],
+    "retain_last": true,
+    "ignore_emphasis": true
+}

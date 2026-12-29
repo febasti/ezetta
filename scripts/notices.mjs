@@ -168,8 +168,9 @@ ezetta-proof (spelling, grammar and the forms of words; resources/proof)
 
 LanguageTool 6.6, the rules and dictionaries of the checker (resources/proof/data)
   Copyright (C) 2005-2025 the LanguageTool community and Daniel Naber. GNU Lesser General Public
-  License 2.1 or later. The rules, messages and words for German, English, French, Spanish and
-  Italian, in the form ezetta-proof reads; the scripts that make it are in native/proof/build.
+  License 2.1 or later. The rules, messages and words for German, English, French, Spanish,
+  Italian, Dutch and Polish, in the form ezetta-proof reads; the scripts that make it are in
+  native/proof/build.
   https://github.com/languagetool-org/languagetool and https://languagetool.org
   They include the German spelling dictionary igerman98 with the words of frami (GNU General Public
   License, version 2 or 3; used here under version 3), the German forms and tags of german-pos-dict
@@ -179,8 +180,12 @@ LanguageTool 6.6, the rules and dictionaries of the checker (resources/proof/dat
   Spanish forms and spelling dictionary of spanish-pos-dict by Jaume Ortolà (GNU Lesser General
   Public License 2.1), the Italian forms and tags of Morph-it! by Marco Baroni and Eros Zanchetta
   (GNU Lesser General Public License), the Italian spelling dictionary of Andrea Pescetti and others
-  (GNU General Public License, version 3), the words of jWordSplitter (Apache License 2.0), and the
-  word frequencies of wordfreq (Apache License 2.0 and Creative Commons Attribution-ShareAlike 4.0).
+  (GNU General Public License, version 3), the Dutch forms and spelling dictionary of dutch-pos-dict
+  by Ruud Baars, TaalTik (Creative Commons Attribution 3.0, and GNU Lesser General Public License 2.1
+  or later), the Polish forms of Morfologik by Marcin Miłkowski (BSD 2-Clause), the Polish spelling
+  dictionary of Marek Futrega (GNU Lesser General Public License), the words of jWordSplitter (Apache
+  License 2.0), and the word frequencies of wordfreq (Apache License 2.0 and Creative Commons
+  Attribution-ShareAlike 4.0).
   resources/proof/data/licenses/ says for each who made it and has the license texts.
 
 OpenThesaurus, the German thesaurus (resources/thesaurus/th_de_DE_v2.dat.br)

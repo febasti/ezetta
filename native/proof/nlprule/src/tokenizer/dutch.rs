@@ -13,9 +13,16 @@ fn without_accent(char: char) -> char {
 const PAIRS: &[&str] =
     &["áá", "áé", "áí", "áú", "éé", "éí", "éú", "íé", "óé", "óí", "óó", "óú", "úí", "úú", "íj"];
 
-/// Removes accents which only show emphasis. Returns `None` if there are none.
-pub(crate) fn without_emphasis(word: &str) -> Option<String> {
-    if !word.contains(|char| ACCENTED.contains(char)) {
+/// The word with the apostrophe which the dictionaries have (`fsa.dict.input-conversion`). `None` if it has no other one.
+pub(crate) fn with_plain_apostrophe(word: &str) -> Option<String> {
+    let is_apostrophe = |char| matches!(char, '`' | '’' | '‘' | '´');
+    Some(word).filter(|word| word.contains(is_apostrophe)).map(|word| word.replace(is_apostrophe, "'"))
+}
+
+/// Removes accents which only show emphasis, and hyphens between the parts of a compound if the last part is a word.
+/// Returns `None` if there are none.
+pub(crate) fn without_emphasis(word: &str, is_word: impl Fn(&str) -> bool) -> Option<String> {
+    if !word.contains(|char| char == '-' || ACCENTED.contains(char)) {
         return None;
     }
     let mut chars: Vec<char> = word.chars().collect();
@@ -33,6 +40,10 @@ pub(crate) fn without_emphasis(word: &str) -> Option<String> {
         }
     }
     let mut result: String = chars.iter().collect();
+    let last_part = result.rsplit_once('-').map(|(_, last)| last);
+    if last_part.map_or(true, |last| !is_word(last)) {
+        return Some(result).filter(|result| result != word);
+    }
     // a hyphen between lowercase letters
     let hyphens: Vec<usize> = (1..chars.len().saturating_sub(1))
         .filter(|i| {
@@ -53,9 +64,11 @@ mod tests {
     #[test]
     fn emphasis() {
         for (word, plain) in [("één", "een"), ("dít", "dit"), ("vóór", "voor"), ("zíjn", "zijn"), ("hélemaal", "helemaal")] {
-            assert_eq!(without_emphasis(word).as_deref(), Some(plain));
+            assert_eq!(without_emphasis(word, |_| false).as_deref(), Some(plain));
         }
-        assert_eq!(without_emphasis("een"), None);
-        assert_eq!(without_emphasis("ideeën"), None);
+        assert_eq!(without_emphasis("een", |_| true), None);
+        assert_eq!(without_emphasis("ideeën", |_| true), None);
+        assert_eq!(without_emphasis("video-opname", |part| part == "opname").as_deref(), Some("videoopname"));
+        assert_eq!(without_emphasis("video-xyz", |part| part == "opname"), None);
     }
 }

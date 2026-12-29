@@ -12,7 +12,7 @@ mod search;
 use crate::{
     builtins::{is_email, is_spelling_ignored_token, is_url, uppercase_first_char},
     rule::synthesizer::Synthesizer,
-    tokenizer::tag::Tagger,
+    tokenizer::{dutch::with_plain_apostrophe, tag::Tagger},
     types::*,
     utils::{dictionary::Dictionary, regex::Regex},
 };
@@ -104,7 +104,7 @@ struct Source {
 #[cfg(feature = "compile")]
 impl Spelling {
     /// Creates the spell checker from `spelling.json` and the lines of `spelling.txt`: a word, a tab and for each variant
-    /// two hexadecimal digits with its value, in ascending order. Dutch words have two more, see [dutch].
+    /// two hexadecimal digits with its value, in ascending order.
     pub(crate) fn from_files(json: &str, words: &str) -> Result<Self, serde_json::Error> {
         let source: Source = serde_json::from_str(json)?;
         let set = |words: Vec<String>| Dictionary::new(words.into_iter().map(|word| (word, vec![1])));
@@ -116,10 +116,7 @@ impl Spelling {
             });
             Some((word, values.collect::<Option<Vec<_>>>()?))
         });
-        let mut entries: Vec<_> = entries.collect();
-        if !source.compound_parts.is_empty() {
-            dutch::remove_compounds(&mut entries, &source.compound_parts);
-        }
+        let entries: Vec<_> = entries.collect();
         let texts = |pairs: Vec<(String, String)>| {
             Dictionary::new(pairs.into_iter().map(|(wrong, correct)| (wrong, correct.into_bytes())))
         };
@@ -208,6 +205,9 @@ impl Spelling {
         if self.language == "uk" && word.ends_with('-') {
             return !word.starts_with('-');
         }
+        if let Some(plain) = Some(word).filter(|_| self.language == "nl").and_then(with_plain_apostrophe) {
+            return self.is_misspelled(&plain);
+        }
         let is_single_symbol = word.chars().count() == 1 && !word.chars().all(char::is_alphabetic);
         let is_accepted = word.is_empty()
             || word == "LanguageTool"
@@ -227,7 +227,7 @@ impl Spelling {
         let is_compound = self.language == "en"
             && word.contains('-')
             && word.split('-').all(|part| part.is_empty() || !self.is_misspelled(part));
-        !is_other_casing && !is_compound && !(self.language == "nl" && self.is_dutch_compound(word))
+        !is_other_casing && !is_compound
     }
 
     pub(crate) fn is_prohibited(&self, word: &str) -> bool {
@@ -294,6 +294,9 @@ impl Spelling {
 
     /// The most similar words, the best first, `getWeightedSuggestionsFromDefaultDicts`
     fn weighted(&self, word: &str, max_distance: usize) -> Vec<Candidate> {
+        if let Some(plain) = Some(word).filter(|_| self.language == "nl").and_then(with_plain_apostrophe) {
+            return self.weighted(&plain, max_distance);
+        }
         let mut similar = Vec::new();
         if word.chars().count() < MAX_LENGTH_FOR_SUGGESTIONS {
             let frequency = |value: &[u8]| {
@@ -313,9 +316,9 @@ impl Spelling {
                 continue;
             }
             let mut found: Vec<_> = similar.iter().filter(|candidate| contains(&candidate.word)).cloned().collect();
-            found.extend(self.split(word, contains));
-            if flags == FREQUENCY && self.language == "nl" && max_distance == 1 {
-                found.extend(self.similar_compounds(word));
+            // the dictionary of Dutch has "runon-words=false"
+            if self.language != "nl" {
+                found.extend(self.split(word, contains));
             }
             for candidate in with_casing_of(word, found) {
                 if seen.insert(candidate.word.clone()) && candidate.word != word {
@@ -519,7 +522,7 @@ impl Spelling {
             }
             return None;
         }
-        if self.language == "nl" && self.accepts_dutch(word, tagger) {
+        if self.language == "nl" && (Self::is_english(&tokens[i]) || self.accepts_dutch(word, tagger)) {
             return None;
         }
         // this was already corrected together with the previous word

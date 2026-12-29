@@ -385,6 +385,8 @@ mod regex {
         full_match: bool,
     ) -> Result<String, Error> {
         let mut regex = normalize_classes(in_regex);
+        // the only possessive quantifier which matters: "SMSów", but not "SSkontaktuj" (Polish)
+        regex = regex.replace(r"\p{Lu}{1,2}+[i]*\p{Lu}+", r"(?:\p{Lu}{2}i*|\p{Lu}i+)\p{Lu}+");
         // decode Java surrogate pairs (`\ud83c\udc00`) to astral code
         // points (`\u{1f000}`); regex-syntax rejects lone surrogates
         // (de KOMMA_ZWISCHEN emoji classes)

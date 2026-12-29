@@ -313,7 +313,7 @@ pub(crate) mod build {
 
     impl Inflections {
         /// Like [Inflections::new], but leaves out compounds if they consist of a start and another word, and this
-        /// word gives them the same tags.
+        /// word gives them the same tags and lemmas.
         ///
         /// # Arguments
         /// * `tags`: The tags which the last part of a compound can have.
@@ -372,7 +372,14 @@ pub(crate) mod build {
                     if are_lemmas {
                         has_forms() || is_only_form()
                     } else {
-                        !forms.is_empty() && has_tags(&expected, &found) && has_tags(&found, &expected)
+                        // a word which is its own lemma is often only one because nobody named the right one
+                        let has_lemma = |(word, lemma, tag): &(&str, &str, u16)| {
+                            word == lemma || forms.iter().any(|(form, other)| form == lemma && other == tag)
+                        };
+                        !forms.is_empty()
+                            && has_tags(&expected, &found)
+                            && has_tags(&found, &expected)
+                            && words[*i].iter().all(has_lemma)
                     }
                 };
                 let left_out: Vec<usize> = same_length.par_iter().copied().filter(follows).collect();

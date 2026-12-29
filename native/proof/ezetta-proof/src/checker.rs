@@ -85,8 +85,13 @@ impl Language {
         }
         let file = |kind: &str| folder.join(format!("{language}.{kind}.bin"));
         let failed = |error: nlprule::Error| format!("the data of {code} cannot be read: {error}");
-        let mut tokenizer = Tokenizer::new(file("tokenizer")).map_err(failed)?;
-        let mut rules = Rules::new(file("rules")).map_err(failed)?;
+        // side by side, since the packed files of Dutch take some seconds
+        let (rules, tokenizer) = std::thread::scope(|scope| {
+            let tokenizer = scope.spawn(|| Tokenizer::new(file("tokenizer")));
+            (Rules::new(file("rules")), tokenizer.join())
+        });
+        let mut rules = rules.map_err(failed)?;
+        let mut tokenizer = tokenizer.map_err(|_| format!("the data of {code} are damaged"))?.map_err(failed)?;
         if !rules.variants().is_empty() && !rules.variants().iter().any(|variant| variant == code) {
             return Err(format!("no such variant: {code}"));
         }
@@ -623,5 +628,61 @@ mod tests {
         assert_eq!(said[1].0, "Non inserire uno spazio dopo l’apertura di parentesi.");
         // the variants of Italian have the same rules
         assert_eq!(hits(&mut checker, "it-CH", "Pultroppo no.").len(), 1);
+    }
+
+    #[test]
+    fn checks_dutch() {
+        let Some(mut checker) = checker() else { return };
+        // the answers are those of LanguageTool
+        for (text, expected) in [
+            ("De overheid heeft gefaalt en de burger is de dupe.", hit("MORFOLOGIK_RULE_NL_NL", 18, 7, "gefaald")),
+            ("Het meisje die daar slaapt, is mijn zus.", hit("HET_JE_DIE", 11, 3, "dat")),
+            ("De gemeente raad heeft besloten.", hit("NL_SPACE_IN_COMPOUND_GEMEENTE_RAAD", 3, 13, "gemeenteraad")),
+            ("De tachtigjarige oorlog duurde lang.", hit("NL_CHECKCASE_TACHTIGJARIGE_OORLOG", 3, 20, "Tachtigjarige Oorlog")),
+            ("Hij gaat naar huis,want hij is moe.", hit("COMMA_PARENTHESIS_WHITESPACE", 18, 5, ", want")),
+            // "Rusland" is a name and not a kind of "land"
+            ("Rusland ontkend alle misdaden.", hit("DT_CORRECTIES", 8, 7, "ontkent")),
+        ] {
+            assert_eq!(hits(&mut checker, "nl-NL", text), [expected], "{text}");
+        }
+        for text in [
+            "’s Ochtends drink ik koffie, 's avonds thee, en zo’n probleem los je niet in één dag op.",
+            "Zijn langetermijnplanning houdt geen rekening met de woningmarktproblematiek.",
+            "De foto’s van oma’s verjaardag zijn mislukt.",
+        ] {
+            assert_eq!(hits(&mut checker, "nl-NL", text), [], "{text}");
+        }
+        // some rules are only those of one variant
+        let text = "Ik stook met mazout.";
+        assert_eq!(hits(&mut checker, "nl-NL", text), []);
+        assert_eq!(hits(&mut checker, "nl-BE", text), [hit("ALLEEN_BE", 13, 6, "stookolie")]);
+        // what it says is in Dutch too
+        let found = check(&mut checker, &request("nl-NL", &["Me moeder komt morgen."])).remove(0);
+        assert_eq!(found[0].message, "‘Me moeder’ zou fout kunnen zijn. Misschien bedoelt u: “Mijn moeder”, “M’n moeder”");
+    }
+
+    #[test]
+    fn checks_polish() {
+        let Some(mut checker) = checker() else { return };
+        // the answers are those of LanguageTool
+        for (text, expected) in [
+            ("Poszłem wczoraj do kina z kolegą.", hit("PL_SIMPLE_REPLACE", 0, 7, "Poszedłem")),
+            ("Swetr leży na krześle.", hit("MORFOLOGIK_RULE_PL_PL", 0, 5, "Sweter")),
+            ("Nie wiem czy to prawda.", hit("BRAK_PRZECINKA_CZY", 4, 8, "wiem, czy")),
+            ("Tą książkę przeczytałem dwa razy.", hit("TA_KSIAZKA", 0, 2, "Tę")),
+            ("Kupiłem mleko mleko i chleb.", hit("WORD_REPEAT_RULE", 8, 11, "mleko")),
+            ("Idę do domu,bo jestem zmęczony.", hit("COMMA_PARENTHESIS_WHITESPACE", 11, 3, ", bo")),
+        ] {
+            assert_eq!(hits(&mut checker, "pl", text), [expected], "{text}");
+        }
+        for text in [
+            "Zdaniem Kowalskiego (2018, s. 45) jest to „nieuzasadnione założenie”.",
+            "W pierwszym rozdziale omówiono stan badań, w drugim metodę.",
+        ] {
+            assert_eq!(hits(&mut checker, "pl", text), [], "{text}");
+        }
+        // what it says is in Polish too
+        let found = check(&mut checker, &request("pl", &["to zdanie zaczyna się małą literą."])).remove(0);
+        assert!(!found[0].message.contains("sentence"), "{}", found[0].message);
     }
 }

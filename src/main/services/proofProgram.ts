@@ -102,9 +102,13 @@ export interface ProofProgramDeps {
   log: (message: string, cause?: unknown) => void
   /** How long one question may take before the program is taken to hang. */
   timeoutMs?: number
+  /** The same for one in another language than the last answer, whose data are read first. */
+  readingTimeoutMs?: number
 }
 
 const TIMEOUT_MS = 20_000
+/** Dutch is packed, since it is large: it takes 3 s to read, and many times that on an old computer. */
+const READING_TIMEOUT_MS = 90_000
 /** How often in a row the program may end without having answered anything before it is left alone. */
 const MAX_FAILURES = 3
 /** How often the program may be lost in one check before the rest of the check is given up. */
@@ -136,7 +140,12 @@ interface Running {
   child: ProgramProcess
   /** The questions without an answer yet, the oldest first. */
   waiting: Map<number, (outcome: Outcome) => void>
+  /** The language of the last answer. */
+  language?: string
 }
+
+/** What the program can be asked, each about a text in a language. */
+type Question = Record<string, { language: string } & Record<string, unknown>>
 
 /** A half of a character on its own is no text the program can read; the places stay the same. */
 const readable = (_key: string, value: unknown): unknown =>
@@ -229,18 +238,24 @@ export function createProofProgram(deps: ProofProgramDeps): ProofProgram {
     return starting
   }
 
-  async function ask(question: Record<string, unknown>): Promise<Outcome> {
+  async function ask(question: Question): Promise<Outcome> {
     const asked = await run()
     if (!asked) return { kind: 'lost' }
     const id = nextId++
+    const language = Object.values(question)[0]?.language
+    const limit =
+      language === asked.language
+        ? (deps.timeoutMs ?? TIMEOUT_MS)
+        : (deps.readingTimeoutMs ?? READING_TIMEOUT_MS)
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         failures += 1
         deps.log('the checker did not answer in time')
         lose(asked)
-      }, deps.timeoutMs ?? TIMEOUT_MS)
+      }, limit)
       asked.waiting.set(id, (outcome) => {
         clearTimeout(timer)
+        if (outcome.kind === 'answer') asked.language = language
         resolve(outcome)
       })
       asked.child.send(JSON.stringify({ id, ...question }, readable))
@@ -248,10 +263,7 @@ export function createProofProgram(deps: ProofProgramDeps): ProofProgram {
   }
 
   /** The answer in the shape it is meant to have, or null. */
-  async function askFor<T>(
-    question: Record<string, unknown>,
-    schema: z.ZodType<T>,
-  ): Promise<T | null> {
+  async function askFor<T>(question: Question, schema: z.ZodType<T>): Promise<T | null> {
     const outcome = await ask(question)
     if (outcome.kind !== 'answer') return null
     const answer = schema.safeParse(outcome.result)

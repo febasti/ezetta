@@ -760,6 +760,10 @@ impl Composition {
             }
         }
 
+        // an expression for the empty text can match nothing but the start of the sentence
+        if graph.groups.iter().all(|group| group.tokens(sentence).next().is_none()) {
+            return None;
+        }
         graph.fill_empty(sentence);
         Some(graph)
     }

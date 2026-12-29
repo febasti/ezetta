@@ -39,6 +39,8 @@ static SINGLE: Lazy<Vec<Replacement>> = Lazy::new(|| {
     ])
 });
 static GENITIVE: Lazy<Regex> = Lazy::new(|| Regex::new(r"‘s\b([^’])".to_string()));
+/// Dutch words which begin with an apostrophe
+static ELISION: Lazy<Regex> = Lazy::new(|| Regex::new(r"‘(em|k|m|n|ne|nen|r|t)\b([^’]|$)".to_string()));
 static DOUBLE: Lazy<Vec<Replacement>> =
     Lazy::new(|| all(&[(r#"([ (])""#, "$1<"), ("\"([\u{202f}\u{a0} !?,.;:)])", ">$1")]));
 static GERMAN_ABBREVIATION: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b([a-zA-Z]\.)([a-zA-Z]\.)".to_string()));
@@ -169,6 +171,56 @@ fn translate_to_italian(message: &str) -> Option<String> {
     Some(italian.to_string())
 }
 
+/// The same for texts in Dutch.
+fn translate_to_dutch(message: &str) -> Option<String> {
+    let dutch = match message.trim_end_matches('.') {
+        "This sentence does not start with an uppercase letter" => "Deze zin begint niet met een hoofdletter",
+        "Possible spelling mistake found" => "Er is een mogelijke spelfout gevonden.",
+        "Put a space after the comma" => "Zet een spatie na de komma",
+        "Put a space after the comma, but not before the comma" => "Zet een spatie na een komma, maar niet ervoor",
+        "Don't put a space before the full stop" => "Zet geen spatie voor een punt",
+        "Don't put a space after the opening parenthesis" => "Zet geen spatie na een haakje openen",
+        "Don't put a space before the closing parenthesis" => "Zet geen spatie voor een haakje sluiten",
+        "Don't put a space on both sides of a quote symbol" => {
+            "Gebruik geen spatie aan beide zijden van een aanhalingsteken"
+        }
+        "Two consecutive commas" => "Twee opeenvolgende komma's",
+        "Two consecutive dots" => "Twee of meer opeenvolgende punten; 1 of 3 is gebruikelijk.",
+        "Possible typo: you repeated a whitespace" => "Te veel witruimte",
+        "Possible typo: you repeated a word" => "Mogelijke typefout: herhaling van woord",
+        "Add a space between sentences" => "Tussen twee zinnen hoort witruimte",
+        _ => {
+            let symbol = message.strip_prefix("Unpaired symbol: '")?.strip_suffix("' seems to be missing")?;
+            return Some(format!("Niet-gecombineerd symbool: “{}” lijkt te ontbreken", symbol));
+        }
+    };
+    Some(dutch.to_string())
+}
+
+/// The same for texts in Polish. LanguageTool has no Polish words about the spaces around a quotation mark.
+fn translate_to_polish(message: &str) -> Option<String> {
+    let polish = match message.trim_end_matches('.') {
+        "This sentence does not start with an uppercase letter" => "To zdanie nie zaczyna się wielką literą",
+        "Possible spelling mistake found" => "Wykryto prawdopodobny błąd pisowni",
+        "Put a space after the comma" => "Po przecinku wstawiamy spację",
+        "Put a space after the comma, but not before the comma" => "Spację wstawiamy po przecinku, nie przed przecinkiem",
+        "Don't put a space before the full stop" => "Nie wstawiamy spacji przed kropką",
+        "Don't put a space after the opening parenthesis" => "Nie wstawiamy spacji po nawiasie otwierającym",
+        "Don't put a space before the closing parenthesis" => "Nie wstawiamy spacji przed nawiasem zamykającym",
+        "Don't put a space on both sides of a quote symbol" => "Nie wstawiamy spacji po obu stronach cudzysłowu",
+        "Two consecutive commas" => "Dwa przecinki",
+        "Two consecutive dots" => "Dwie kropki",
+        "Possible typo: you repeated a whitespace" => "Prawdopodobna literówka: wiele spacji z rzędu",
+        "Possible typo: you repeated a word" => "Prawdopodobna literówka: powtórzony wyraz",
+        "Add a space between sentences" => "Brak spacji między zdaniami",
+        _ => {
+            let symbol = message.strip_prefix("Unpaired symbol: '")?.strip_suffix("' seems to be missing")?;
+            return Some(format!("Brak niesparowanego symbolu: „{}”", symbol));
+        }
+    };
+    Some(polish.to_string())
+}
+
 /// The apostrophes of short words, also in the corrections and before a quotation mark
 static FRENCH_APOSTROPHES: Lazy<Vec<Replacement>> = Lazy::new(|| {
     let words = r"\b([cjnmtsldCJNMTSLD]|(?:qu|jusqu|lorsqu|puisqu|quoiqu|Qu|Jusqu|Lorsqu|Puisqu|Quoiqu|QU|JUSQU|LORSQU|PUISQU|QUOIQU))";
@@ -213,6 +265,8 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
         Some("fr") => translate_to_french(message),
         Some("es") => translate_to_spanish(message),
         Some("it") => translate_to_italian(message),
+        Some("nl") => translate_to_dutch(message),
+        Some("pl") => translate_to_polish(message),
         _ => None,
     };
     let message = translated.as_deref().unwrap_or(message);
@@ -223,7 +277,8 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
     }
     let marks = match language {
         Some("de") => Marks { double: ("„", "“"), single: ("‚", "‘") },
-        Some("en") | Some("it") => Marks { double: ("“", "”"), single: ("‘", "’") },
+        Some("en") | Some("it") | Some("nl") => Marks { double: ("“", "”"), single: ("‘", "’") },
+        Some("pl") => Marks { double: ("„", "”"), single: ("‚", "’") },
         Some("fr") | Some("es") => Marks { double: ("«", "»"), single: ("‘", "’") },
         _ => return message.replace(START, "“").replace(END, "”"),
     };
@@ -266,6 +321,9 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
         text = text.replacen(&format!("\\{}", i), &format!("{}{}{}", marks.double.0, correction, marks.double.1), 1);
     }
     text = text.replace(START, marks.double.0).replace(END, marks.double.1);
+    if language == Some("nl") {
+        text = ELISION.replace_all(&text, "’$1$2");
+    }
     if language == Some("de") {
         for _ in 0..2 {
             text = GERMAN_ABBREVIATION.replace_all(&text, "$1\u{a0}$2");
@@ -290,7 +348,10 @@ mod tests {
         assert_eq!(english("Use \u{E000}it's\u{E001} here."), "Use “it's” here.");
         assert_eq!(english("Don't write 'so', but \"this\" ..."), "Don’t write ‘so’, but “this” …");
         assert_eq!(finish("Meinten Sie \u{E000}das\u{E001}, z.B. 'dass'?", Some("de")), "Meinten Sie „das“, z.\u{a0}B.\u{a0}‚dass‘?");
-        assert_eq!(finish("\u{E000}a\u{E001}?", Some("nl")), "“a”?");
+        assert_eq!(finish("\u{E000}a\u{E001}?", Some("sv")), "“a”?");
+        assert_eq!(finish("Two consecutive commas", Some("nl")), "Twee opeenvolgende komma’s");
+        assert_eq!(finish("Bedoelt u \u{E000}is 't\u{E001}, 'het' of 'n?", Some("nl")), "Bedoelt u “is 't”, ‘het’ of ’n?");
+        assert_eq!(finish("Czy chodziło o \u{E000}mniej\u{E001}?", Some("pl")), "Czy chodziło o „mniej”?");
         let french = |text: &str| finish(text, Some("fr")).replace('\u{a0}', "~").replace('\u{202f}', "|");
         assert_eq!(french("Voulez-vous écrire \u{E000}sa\u{E001} ? L'« a » d'\"eau\"; non!"), "Voulez-vous écrire «~sa~»|? L’«~a~» d’«~eau~»|; non|!");
         assert_eq!(french("Après \"n'\", écrivez \u{E000}s'il\u{E001}."), "Après «~n’~», écrivez «~s’il~».");

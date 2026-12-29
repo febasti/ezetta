@@ -145,9 +145,14 @@ const SENTENCE_RULES: ReadonlySet<string> = new Set([
   'PUNCTUATION_PARAGRAPH_END2',
 ])
 
-/** "Grammatica - Articoli" is "Articoli": what the Italian categories are a part of is said already. */
+/**
+ * "Grammatica - Articoli" is "Articoli": what the Italian categories are a part of is said already.
+ * Some of the Dutch ones are sentences, and one names the book it is taken from.
+ */
 function categoryTitle(name: string): string {
-  const title = name.replace(/^(?:Grammatica|Stile|Ulteriori errori comuni) - /, '')
+  const title = name
+    .replace(/^(?:(?:Grammatica|Stile|Ulteriori errori comuni) - |Uit: .* : )/, '')
+    .replace(/\.$/, '')
   return title.charAt(0).toUpperCase() + title.slice(1)
 }
 
@@ -257,12 +262,22 @@ export const LANGUAGE_VARIANTS = [
   'fr',
   'es',
   'it',
+  'nl-NL',
+  'nl-BE',
+  'pl',
 ] as const
 
+/** The usual variant of a language that has several, or the only one. */
+const USUAL_VARIANTS = new Map([
+  ['de', 'de-DE'],
+  ['en', 'en-GB'],
+  ['nl', 'nl-NL'],
+  ...['fr', 'es', 'it', 'pl'].map((code) => [code, code] as const),
+])
+
 /**
- * The checker's language: the proofing setting, or the project language. A German or English
- * without a variant the checker knows ("en-NZ") gets the usual one, and is so checked all the same;
- * French, Spanish and Italian have one set of rules for all their variants.
+ * The checker's language: the proofing setting, or the project language. A variant the checker does
+ * not know ("en-NZ", "nl", "es-MX") gets the usual one, and is so checked all the same.
  */
 export function checkerLanguage(projectLanguage: string, override?: string): string {
   const [language, region] = (
@@ -271,10 +286,7 @@ export function checkerLanguage(projectLanguage: string, override?: string): str
     .toLowerCase()
     .split('-')
   const code = region ? `${language}-${region.toUpperCase()}` : language!
-  if (language === 'fr' || language === 'es' || language === 'it') return language
-  if (language !== 'de' && language !== 'en') return code
-  if (isCheckedLanguage(code)) return code
-  return language === 'de' ? 'de-DE' : 'en-GB'
+  return isCheckedLanguage(code) ? code : (USUAL_VARIANTS.get(language!) ?? code)
 }
 
 /** Whether the checker knows a language (as `checkerLanguage` names it). */

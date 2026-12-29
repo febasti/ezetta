@@ -187,15 +187,37 @@ const SPANISH: Config = Config {
     paragraph_end: None,
 };
 
+/// Only the rule for long sentences
+const DUTCH: Config = Config {
+    beginning_id: "",
+    three_same_words: "",
+    two_same_adverbs: "",
+    beginning_advice: "",
+    adverbs: &[],
+    knows_all_adverbs: false,
+    is_pronoun: |_| false,
+    before_pronoun: &[],
+    is_frequent: |_| false,
+    ignored_starts: &[],
+    long_sentence_id: "TOO_LONG_SENTENCE",
+    long_sentence: "Deze zin heeft meer dan 40 woorden. Overweeg herformulering.",
+    max_words: 40,
+    paragraph_end: None,
+};
+
 /// The matches of the rules in a text.
 pub(crate) fn apply_to_text(sentences: &[Sentence], language: Option<&str>) -> Vec<Suggestion> {
     let config = match language {
         Some("de") => &GERMAN,
         Some("en") => &ENGLISH,
         Some("es") => &SPANISH,
+        Some("nl") => &DUTCH,
         _ => return Vec::new(),
     };
-    let mut matches = guard::run(config.beginning_id, || same_beginnings(sentences, config));
+    let mut matches = Vec::new();
+    if !config.beginning_id.is_empty() {
+        matches.extend(guard::run(config.beginning_id, || same_beginnings(sentences, config)));
+    }
     matches.extend(guard::run(config.long_sentence_id, || {
         sentences.iter().filter_map(|sentence| long_sentence(sentence, config)).collect::<Vec<_>>()
     }));

@@ -11,7 +11,7 @@ Ezetta is in active development, and its releases so far (all below 1.0) are pre
 - **Citations** from a CSL-JSON or BibTeX file (from Zotero, for example), shown as chips, with a marker for places that still need one and a list of the works cited. Adding citations is easy from within Ezetta. A work can have a short form it is cited by, so that a passage prints as "Hdt. 1,5" or "KrV A 51/B 75" in every citation style.
 - **Cross-references** to headings, figures, tables, formulas and code listings, which say what the PDF will print ("Abbildung 3", "Abschnitt 2.1").
 - **Footnotes, images, tables and formulas**, edited where they stand. Formulas are drawn by Typst itself.
-- **Spelling and grammar** in German, English, French, Spanish and Italian, with the rules and dictionaries of [LanguageTool](https://languagetool.org), and **synonyms** in German and English; all of it on the machine, never sending text anywhere.
+- **Spelling and grammar** in German, English, French, Spanish, Italian, Dutch and Polish, with the rules and dictionaries of [LanguageTool](https://languagetool.org), and **synonyms** in German and English; all of it on the machine, never sending text anywhere.
 - **A title page and front matter** (title, authors, date, version, abstract, dedication, preface, acknowledgements) edited while writing, and printed by the template, on a page of its own or above the text.
 - **An example project** on the start screen: a tour of Ezetta, written in Ezetta, in German and English. It opens as a copy, so the original stays as it is however much is tried out.
 - **Versions** are kept automatically, and backups go to a folder of the writer's choice.

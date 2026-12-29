@@ -59,6 +59,22 @@ pub(crate) fn short_message(language: Option<&str>, suggestion: &Suggestion) -> 
             "DOUBLE_PUNCTUATION" => "Due punti consecutivi",
             _ => return None,
         },
+        "nl" => match id {
+            _ if is_speller => "Spelfout",
+            "UPPERCASE_SENTENCE_START" => "Hoofdlettergebruik",
+            "DUTCH_WORD_REPEAT_RULE" => "Herhaling",
+            "DOUBLE_PUNCTUATION" if suggestion.message().contains("comma") => "Te veel komma’s",
+            "DOUBLE_PUNCTUATION" => "Te veel punten",
+            _ => return None,
+        },
+        "pl" => match id {
+            _ if is_speller => "Błędna pisownia",
+            "UPPERCASE_SENTENCE_START" => "Pisownia małą i wielką literą",
+            "POLISH_WORD_REPEAT_RULE" | "WORD_REPEAT_RULE" => "Powtórzenie wyrazu",
+            "DOUBLE_PUNCTUATION" if suggestion.message().contains("comma") => "Dwa przecinki",
+            "DOUBLE_PUNCTUATION" => "Dwie kropki",
+            _ => return None,
+        },
         _ => return None,
     })
 }

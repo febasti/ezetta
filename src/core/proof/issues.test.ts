@@ -68,6 +68,8 @@ describe('issuesOf', () => {
     expect(title('Grammatik', 'Falscher Artikel')).toBe('Falscher Artikel')
     expect(title('Grammatica - Elisioni e troncamenti')).toBe('Elisioni e troncamenti')
     expect(title('Ulteriori errori comuni - ortografia')).toBe('Ortografia')
+    expect(title('Uit: Hoe bereidt je een paard? : clichés')).toBe('Clichés')
+    expect(title('Herhaling van woorden.')).toBe('Herhaling van woorden')
   })
 
   it('does not say of a cell of a table that it is no sentence', () => {
@@ -192,6 +194,10 @@ describe('checkerLanguage', () => {
     expect(checkerLanguage('es-mx')).toBe('es')
     expect(checkerLanguage('es')).toBe('es')
     expect(checkerLanguage('it-ch')).toBe('it')
+    expect(checkerLanguage('pl')).toBe('pl')
+    expect(checkerLanguage('nl')).toBe('nl-NL')
+    expect(checkerLanguage('nl-be')).toBe('nl-BE')
+    expect(checkerLanguage('de', 'nl-SR')).toBe('nl-NL')
   })
 })
 
@@ -208,6 +214,8 @@ describe('languageChoices', () => {
     expect(languageChoices('fr')[0]).toBe('fr')
     expect(languageChoices('es')[0]).toBe('es')
     expect(languageChoices('it')[0]).toBe('it')
+    expect(languageChoices('nl').slice(0, 2)).toEqual(['nl-NL', 'nl-BE'])
+    expect(languageChoices('pl')[0]).toBe('pl')
     expect(languageChoices('sv')).toHaveLength(languageChoices('de').length)
     expect(languageChoices('de').every(isCheckedLanguage)).toBe(true)
   })

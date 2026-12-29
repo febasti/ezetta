@@ -13,8 +13,8 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p .dev/thesaurus
 
-PROOF_DATA_VERSION=6.6-4
-PROOF_DATA_SHA256=6782b52ee22abbc6532f367f1efd698938058a27e32504950f9bb6882730a000
+PROOF_DATA_VERSION=6.6-5
+PROOF_DATA_SHA256=7fa35bb93ea45ad9dbbd599235725a5d40e9992f2cd4af5e8e7e107d14f5d2cc
 # A commit of https://github.com/LibreOffice/dictionaries (not its moving master branch).
 THESAURUS_COMMIT=67032ee957631908098a72edf48dc81cac27e369
 PANDOC_VERSION=3.15
@@ -31,7 +31,7 @@ if [ "$(cat .dev/proof/VERSION 2>/dev/null)" = "$PROOF_DATA_VERSION" ]; then
 else
   # An archive that lies there already (one just made, for example) is taken when it is the one.
   if [ ! -f ".dev/$archive" ]; then
-    echo "Downloading the checker's data $PROOF_DATA_VERSION (about 28 MB) ..."
+    echo "Downloading the checker's data $PROOF_DATA_VERSION (about 48 MB) ..."
     curl -fsSL -o ".dev/$archive" "https://github.com/febasti/ezetta/releases/download/proof-data-$PROOF_DATA_VERSION/$archive"
   fi
   if [ "$(sha256 ".dev/$archive")" != "$PROOF_DATA_SHA256" ]; then

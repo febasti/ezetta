@@ -412,6 +412,42 @@ test('a text in Italian is checked in a German project', async () => {
   }
 })
 
+test('a text in Dutch and one in Polish are checked in a German project', async () => {
+  // The words of Dutch are packed: each of its two variants takes some seconds to read.
+  test.setTimeout(150_000)
+  const text = [
+    "Zo'n probleem _los_ je niet op, en de overheid heeft gefaalt.",
+    'De gemeente raad vergadert.',
+    '',
+  ].join('\n\n')
+  await writeFile(join(sandbox.projectDir, SHEET), text)
+  const { app, page } = await open()
+  try {
+    await openProof(page)
+    await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
+    await panel(page).getByRole('button', { name: 'Was geprüft wird' }).click()
+    const language = panel(page).getByRole('combobox', { name: 'Sprache' })
+    await language.selectOption({ label: 'Niederländisch (Niederlande)' })
+    await expect(spelling(page)).toHaveText(['gefaalt'], { timeout: 45_000 })
+    await expect(grammar(page)).toHaveText(['gemeente raad'])
+    await expect.poll(() => read('project.toml')).toContain('language = "nl-NL"')
+    const entry = panel(page).locator('li', { hasText: 'gemeente raad' })
+    await entry.locator('[aria-expanded]').click()
+    await entry.getByRole('button', { name: 'gemeenteraad', exact: true }).click()
+    await expect.poll(() => read(SHEET)).toContain('De gemeenteraad vergadert.')
+    // Belgium has rules of its own
+    await language.selectOption({ label: 'Niederländisch (Belgien)' })
+    await expect.poll(() => read('project.toml')).toContain('language = "nl-BE"')
+    await expect(spelling(page)).toHaveText(['gefaalt'])
+
+    await language.selectOption({ label: 'Polnisch' })
+    await expect.poll(() => read('project.toml')).toContain('language = "pl"')
+    await expect.poll(() => spelling(page).count(), { timeout: 45_000 }).toBeGreaterThan(3)
+  } finally {
+    await app.close()
+  }
+})
+
 test('a language that cannot be checked is said to be one, and another can be chosen', async () => {
   const toml = await read('project.toml')
   await writeFile(
@@ -434,7 +470,7 @@ test('a language that cannot be checked is said to be one, and another can be ch
     await expect(language).toHaveValue('sv')
     await language.selectOption('de-DE')
     await expect(spelling(page).first()).toBeVisible({ timeout: 15_000 })
-    await expect(language.locator('option')).toHaveCount(10)
+    await expect(language.locator('option')).toHaveCount(13)
   } finally {
     await app.close()
   }
@@ -457,7 +493,7 @@ test('the language, the kinds and the meticulous mode are chosen in the Prüfung
     await settings.click()
     await expect(language).toBeVisible()
     // Every language the checker knows, those of the project's own first.
-    await expect(language.locator('option')).toHaveCount(10)
+    await expect(language.locator('option')).toHaveCount(13)
     await expect(language.locator('option').first()).toHaveText('Deutsch (Deutschland)')
     await expect(language).toHaveValue('de-DE')
     await language.selectOption('de-CH')

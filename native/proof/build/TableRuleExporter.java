@@ -178,17 +178,50 @@ public class TableRuleExporter {
         } else if (rule instanceof AbstractDashRule) {
             kind = "dashes";
             messages.add(((AbstractDashRule) rule).getMessage());
-            String path = "/" + rule.getId().substring(0, 2).toLowerCase() + "/compounds.txt";
+            // the last part of the package is the language
+            String path = "/" + rule.getClass().getPackageName().replaceAll(".*[.]", "") + "/compounds.txt";
             for (String line : new TreeSet<>(JLanguageTool.getDataBroker().getFromResourceDirAsLines(path))) {
                 // what is written together is no word with a hyphen
                 if (!line.isEmpty() && !line.startsWith("#") && !line.endsWith("+") && !line.endsWith("?")) {
                     entries.add(line.replaceFirst("[*$]$", "") + "\t-");
                 }
             }
+        } else if (rule.getClass().getSimpleName().equals("PreferredWordRule")) {
+            kind = "words";
+            shortMessage = "Gebruikelijker woord";
+            options.add("case_sensitive");
+            messages.add("Voor dit woord is een gebruikelijker alternatief.");
+            for (String line : JLanguageTool.getDataBroker().getFromResourceDirAsLines("/nl/preferredwords.csv")) {
+                if (!line.startsWith("#")) {
+                    entries.add(line.replace(';', '\t'));
+                }
+            }
+        } else if (rule.getClass().getSimpleName().equals("SpaceInCompoundRule")) {
+            kind = "spaces";
+            options.add("sub_ids");
+            Map<String, String> meanings = (Map<String, String>) field(rule, "normalizedCompound2message");
+            Method glue = Class.forName("org.languagetool.rules.nl.Tools").getDeclaredMethod("glueParts", String[].class);
+            Method split = rule.getClass().getDeclaredMethod("generateVariants", String.class, List.class, Set.class);
+            glue.setAccessible(true);
+            split.setAccessible(true);
+            for (String line : JLanguageTool.getDataBroker().getFromResourceDirAsLines("/nl/multipartcompounds.txt")) {
+                if (!line.startsWith("#")) {
+                    Set<String> spellings = new TreeSet<>();
+                    split.invoke(null, "", Arrays.asList(line.split("\\|")[0].split(" ")), spellings);
+                    for (String spelling : spellings) {
+                        String compound = (String) glue.invoke(null, (Object) spelling.split(" "));
+                        if (spelling.contains(" ") && meanings.containsKey(compound)) {
+                            entries.add(spelling + "\t" + compound + "\t" + meanings.get(compound));
+                        }
+                    }
+                }
+            }
         } else {
             return;
         }
-        lines.add("#rule\t" + kind + "\t" + rule.getId() + "\t" + String.join(" ", options));
+        // the matches of this rule have an ID of their own
+        String id = rule.getId().equals("NL_PREFERRED_WORD_RULE") ? "NL_PREFERRED_WORD_RULE_INTERNAL" : rule.getId();
+        lines.add("#rule\t" + kind + "\t" + id + "\t" + String.join(" ", options));
         messages.forEach(message -> lines.add("#message\t" + message));
         if (shortMessage != null && !shortMessage.isEmpty()) {
             lines.add("#short\t" + shortMessage);

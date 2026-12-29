@@ -2025,10 +2025,12 @@ mod multitoken {
         original_word: &str,
         are_tokens_accepted: bool,
     ) -> Vec<String> {
+        let original_word: &str = &original_word.replace(|char: char| char.is_whitespace(), " ");
         let word = original_word.replace("- ", "-").replace(" -", "-");
         if discard_run_on_words(ctx, &word) {
             return Vec::new();
         }
+        let is_dutch = ctx.data.spelling.as_ref().map_or(false, |spelling| spelling.language() == "nl");
         let normalized = MultitokenSuggester::normalize_key(&word);
         let mut weighted: Vec<(usize, String)> = Vec::new();
 
@@ -2037,7 +2039,7 @@ mod multitoken {
         suggester.for_each_similar(&normalized, |key, candidates| {
             if key.chars().filter(|char| *char != ' ').eq(no_spaces_key.chars()) {
                 weighted.extend(candidates.iter().map(|candidate| (0, candidate.clone())));
-                stop = stop || stop_searching(candidates, original_word);
+                stop = stop || stop_searching(candidates, original_word, is_dutch);
             }
             !stop
         });
@@ -2048,7 +2050,7 @@ mod multitoken {
         if weighted.is_empty() {
             let word_parts: Vec<&str> = normalized.split(' ').collect();
             suggester.for_each_similar(&normalized, |key, candidates| {
-                if stop_searching(candidates, original_word) {
+                if stop_searching(candidates, original_word, is_dutch) {
                     stop = true;
                     return false;
                 }
@@ -2102,7 +2104,15 @@ mod multitoken {
         results
     }
 
-    fn stop_searching(candidates: &[String], original: &str) -> bool {
+    fn stop_searching(candidates: &[String], original: &str, is_dutch: bool) -> bool {
+        // `DutchMultitokenSpeller.isException`: the genitive or the plural of a name, or the start of a compound
+        let is_exception = |candidate: &str| {
+            let ending = original.strip_prefix(candidate);
+            candidate.chars().count() > 2 && matches!(ending, Some("s") | Some("-") | Some("'s") | Some("’s"))
+        };
+        if is_dutch && candidates.iter().any(|candidate| is_exception(candidate)) {
+            return true;
+        }
         for c in candidates {
             if c == original {
                 return true;

@@ -191,6 +191,8 @@ for (const [name, code] of [
   ['French', 'fr'],
   ['Spanish', 'es'],
   ['Italian', 'it'],
+  ['Dutch', 'nl'],
+  ['Polish', 'pl'],
 ])
   test(`a text checked in ${name} offers no synonyms, since there is no thesaurus for it`, async () => {
     const toml = join(sandbox.projectDir, 'project.toml')

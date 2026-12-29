@@ -62,7 +62,10 @@ const request = (...texts: string[]): CheckRequest => ({
 const textOf = (question: Question) =>
   (question['check'] as { units: { text: string }[][] }).units[0]![0]!.text
 
-function service(launch: () => ProgramProcess, options: { timeoutMs?: number } = {}) {
+function service(
+  launch: () => ProgramProcess,
+  options: { timeoutMs?: number; readingTimeoutMs?: number } = {},
+) {
   const log = vi.fn()
   return {
     log,
@@ -75,7 +78,7 @@ describe('findInstallation', () => {
     const there = new Set(
       folders.flatMap((folder) =>
         // written out: a language that is offered and has no data must be noticed
-        ['de', 'en', 'fr', 'es', 'it'].flatMap((code) => [
+        ['de', 'en', 'fr', 'es', 'it', 'nl', 'pl'].flatMap((code) => [
           join(folder, `${code}.tokenizer.bin`),
           join(folder, `${code}.rules.bin`),
         ]),
@@ -216,9 +219,26 @@ describe('the checker', () => {
     const silent = fakeProgram(() => undefined)
     const good = fakeProgram(({ id }) => ({ id, result: [[]] }))
     const launch = vi.fn().mockReturnValueOnce(silent.child).mockReturnValue(good.child)
-    const { program } = service(launch, { timeoutMs: 10 })
+    const { program } = service(launch, { readingTimeoutMs: 10 })
     expect(await program.check(request('a', 'b'))).toEqual({ ok: true, results: [null, []] })
     expect(silent.child.kill).toHaveBeenCalled()
+  })
+
+  it('gives the program longer for the first question in a language, whose data it reads', async () => {
+    const slow = fakeProgram(({ id }) => {
+      const answer = { id, result: [[]] }
+      if (id === 1) return answer
+      // It hangs over the second question, in the language it has read.
+      return id === 2 ? undefined : answer
+    })
+    const good = fakeProgram(({ id }) => ({ id, result: [[]] }))
+    const launch = vi.fn().mockReturnValueOnce(slow.child).mockReturnValue(good.child)
+    const { program } = service(launch, { timeoutMs: 10, readingTimeoutMs: 60_000 })
+    expect(await program.check(request('a', 'b', 'c'))).toEqual({
+      ok: true,
+      results: [[], null, []],
+    })
+    expect(slow.child.kill).toHaveBeenCalled()
   })
 
   it('gives up on a program that never answers anything', async () => {
