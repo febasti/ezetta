@@ -328,7 +328,7 @@ export function reconcile(
   }
 
   const root = build('', disk, true)
-  // The row of all sheets: what it says, when it is not to say "Alle Blätter", and its look.
+  // The row of all sheets: what it says, when the writer named it, and its look.
   const all = own(spelled.items, '')
   root.name = all?.label ?? ''
   root.icon = all?.icon ?? null
@@ -396,7 +396,11 @@ export function flattenSheets<G extends GroupShape>(group: G): FlatRow<LeafOf<G>
 export interface ExportGroupShape extends GroupShape {
   export: boolean
   inExport: boolean
-  children: readonly (ExportGroupShape | { kind: 'sheet' | 'missing'; path: string })[]
+  children: readonly (
+    | ExportGroupShape
+    | { kind: 'sheet'; path: string; export: boolean }
+    | { kind: 'missing'; path: string }
+  )[]
 }
 
 /**
@@ -436,9 +440,14 @@ export function outsideGroups<G extends ExportGroupShape>(root: G): ExportGroupS
   return out
 }
 
-/** Sheets of a group and below it that are in the export or stand in the structure, for counting. */
+/**
+ * How many sheets a group and the groups below it have, as the rest of the app counts them: the
+ * writing sheets. In a group that stands outside the text every sheet counts.
+ */
 export function structureCount(group: ExportGroupShape): number {
-  return structureSheets(group).filter((row) => row.node.kind === 'sheet').length
+  return structureSheets(group).filter(
+    ({ node }) => node.kind === 'sheet' && (node.export || !group.inExport),
+  ).length
 }
 
 export function findNode<G extends GroupShape>(root: G, path: string): NodeOf<G> | null {

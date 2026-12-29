@@ -3,8 +3,8 @@ import { parse, stringify } from 'smol-toml'
 import { put } from '../own'
 import { isTable } from '../toml'
 import type { TomlTable } from '../toml'
-import { checkBinding } from '../export/profile'
-import type { ExportProfile } from '../export/profile'
+import { checkBinding, MARKS_CHOICES } from '../export/profile'
+import type { ExportProfile, MarksChoice } from '../export/profile'
 import { currentTemplateId } from '../export/legacy'
 import { checkPageSize, PAPERS } from '../export/paper'
 import type { FootnoteRestart } from '../typst/footnotes'
@@ -29,7 +29,7 @@ export interface ItemSettings {
   /** Colour of the folder icon (a name like `blue`). Default: the plain grey. */
   color?: string
   /**
-   * What the row that stands for all sheets says in place of "Alle Blätter". Only the item of
+   * What the row that stands for all sheets says in place of the app's own name. Only the item of
    * `content/` itself (the empty key) has one: every other folder is called what it is on disk.
    */
   label?: string
@@ -672,7 +672,7 @@ function readProfiles(
         name: str(raw['name'], 'Export'),
         template: currentTemplateId(str(raw['template'], 'monographie')),
         citationStyle: str(raw['citation_style'], citationStyle),
-        marks: raw['marks'] === 'show' ? 'show' : 'hide',
+        marks: isMarksChoice(raw['marks']) ? raw['marks'] : 'hide',
         comments: raw['comments'] === 'footnote' ? 'footnote' : 'remove',
         ...(typeof raw['hyphenate'] === 'boolean' ? { hyphenate: raw['hyphenate'] } : {}),
         ...bindingOf(raw['binding']),
@@ -681,7 +681,7 @@ function readProfiles(
       },
       extra: {
         ...takeKnown(raw, PROFILE_KEYS),
-        ...unread(raw, 'marks', (value) => value === 'show' || value === 'hide'),
+        ...unread(raw, 'marks', isMarksChoice),
         ...unread(raw, 'comments', (value) => value === 'footnote' || value === 'remove'),
         ...unread(raw, 'facing', (value) => value === 'facing' || value === 'single'),
         ...(Object.keys(otherOptions).length > 0 ? { options: otherOptions } : {}),
@@ -690,6 +690,9 @@ function readProfiles(
   }
   return out
 }
+
+const isMarksChoice = (value: unknown): value is MarksChoice =>
+  (MARKS_CHOICES as readonly unknown[]).includes(value)
 
 /** A binding offset from the file, kept only when it is one. */
 function bindingOf(value: unknown): { binding?: string } {

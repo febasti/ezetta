@@ -15,4 +15,4 @@ Under "Toolbar" you decide which buttons stand at the top of the window, and whi
 
 Under "Shortcuts" every command is listed with its key. You can change any of them: click the shortcut and press the new keys. If they are taken already, the window tells you.
 
-Under the name of the project stands what holds for this project only: the "Bibliography" with its files, "Versions and backup", and the "Quotation marks", when they should not follow the language. And under "About" are the version, the license and the licenses of all the programs and typefaces that Ezetta brings with it.
+Under the name of the project stands what holds for this project only: the "Bibliography" with its files, "Versions and backup", and the "Language of the text" with its quotation marks. And under "About" are the version, the license and the licenses of all the programs and typefaces that Ezetta brings with it.

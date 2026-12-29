@@ -180,7 +180,7 @@
   short={half === 'library'}
   {open}
   {lazy}
-  count={uses.length > 0 ? formatNumber(uses.length, i18n.locale) : ''}
+  count={uses.length > 0 ? `${formatNumber(uses.length, i18n.locale)}×` : ''}
   countTitle={i18n.t(`literature.citedIn.${scope}`, { count: uses.length })}
   label={uses.length > 0
     ? i18n.t('literature.showPlaces', {

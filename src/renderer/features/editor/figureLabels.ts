@@ -17,6 +17,7 @@ export function figureLabels(): FigureConfig['labels'] {
     tools: i18n.t('figure.tools'),
     width: i18n.t('figure.width'),
     widthOf: (value) => i18n.t('figure.widthOf', { value }),
+    widthValue: (value) => i18n.t('figure.widthValue', { value: value.replace('%', '') }),
     ...roleLabels(),
     cut: i18n.t('figure.cut'),
     beside: i18n.t('figure.beside'),

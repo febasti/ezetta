@@ -83,6 +83,9 @@ test('shows it all without Pandoc, with the way to it where the export would be'
   }
 })
 
+const marks = (page: Page) => dialog(page).getByLabel('Markierungen', { exact: true })
+const comments = (page: Page) => dialog(page).getByLabel('Kommentare', { exact: true })
+
 test('the sample follows the choices, each format has its own, and they are kept', async () => {
   const { app, page } = await launch(sandbox)
   try {
@@ -98,7 +101,7 @@ test('the sample follows the choices, each format has its own, and they are kept
     await expect(sample(page)).not.toContainText('Zahl noch prüfen')
     // A comment that is left out is still open; one that goes along is not.
     await expect(open(page)).toContainText('Kommentar')
-    await dialog(page).getByRole('radio', { name: 'Am Rand' }).click()
+    await comments(page).selectOption({ label: 'Am Rand' })
     await expect(sample(page)).toContainText('Zahl noch prüfen')
     await expect(open(page)).not.toContainText('Kommentar')
     await dialog(page).getByRole('checkbox', { name: 'Nummerieren' }).uncheck()
@@ -109,10 +112,15 @@ test('the sample follows the choices, each format has its own, and they are kept
     await dialog(page).getByRole('tab', { name: /^Word/ }).press('ArrowDown')
     await expect(sample(page)).toContainText('\\section{Die Stichprobe}')
     await expect(sample(page)).toContainText('\\autocite[42]{flick2019}. Wie')
-    await expect(dialog(page).getByRole('radio', { name: 'Weglassen' })).toBeChecked()
+    await expect(comments(page)).toHaveValue('remove')
     await expect(dialog(page).getByRole('checkbox', { name: 'Nummerieren' })).toBeChecked()
     await format(page, 'Markdown')
-    await dialog(page).getByRole('radio', { name: 'Zeigen' }).click()
+    await marks(page).selectOption({ label: 'Farbig markiert' })
+    await expect(sample(page)).toContainText('[leitfadengestützten]{.mark}')
+    // Left out, the word itself is gone.
+    await marks(page).selectOption({ label: 'Markierten Text weglassen' })
+    await expect(sample(page)).not.toContainText('leitfadengestützten')
+    await marks(page).selectOption({ label: 'Farbig markiert' })
     await expect(sample(page)).toContainText('[leitfadengestützten]{.mark}')
     // Markdown has no file for its look.
     await expect(dialog(page).getByLabel('Aussehen')).toHaveCount(0)
@@ -122,7 +130,7 @@ test('the sample follows the choices, each format has its own, and they are kept
     await openDialog(page)
     await expect(sample(page)).toContainText('[leitfadengestützten]{.mark}')
     await format(page, 'Word')
-    await expect(dialog(page).getByRole('radio', { name: 'Am Rand' })).toBeChecked()
+    await expect(comments(page)).toHaveValue('show')
     await expect(dialog(page).getByRole('checkbox', { name: 'Nummerieren' })).not.toBeChecked()
     await expect
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
@@ -163,7 +171,7 @@ test('exports a Word file to the place asked for, and says so beside the button'
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
     await expect(dialog(page)).toContainText(/Geschrieben von Pandoc \d+\.\d+/)
-    await dialog(page).getByRole('radio', { name: 'Zeigen' }).click()
+    await marks(page).selectOption({ label: 'Farbig markiert' })
     await dialog(page).getByRole('button', { name: 'Als Word exportieren …' }).click()
     await expect(dialog(page).getByText('Gespeichert')).toBeVisible()
     await dialog(page).getByRole('button', { name: 'Öffnen' }).click()
@@ -200,7 +208,7 @@ test('exports a page for the browser with the comments as footnotes', async () =
     await openSheet(page, 'methoden/design.typ')
     await openDialog(page)
     await format(page, 'HTML')
-    await dialog(page).getByRole('radio', { name: 'Als Fußnoten' }).click()
+    await comments(page).selectOption({ label: 'Als Fußnoten' })
     await dialog(page).getByRole('button', { name: 'Als HTML exportieren …' }).click()
     await expect(dialog(page).getByText('Gespeichert')).toBeVisible()
     const html = await readFile(target('html'), 'utf8')

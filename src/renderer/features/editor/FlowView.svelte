@@ -17,9 +17,7 @@
 
   const key = $derived(project.flowPaths.join('\u0000'))
   const title = $derived(
-    project.selectedGroup === ''
-      ? (project.snapshot?.title ?? '')
-      : basename(project.selectedGroup),
+    project.selectedGroup === '' ? project.allSheetsName : basename(project.selectedGroup),
   )
 
   $effect(() => {

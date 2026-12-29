@@ -70,8 +70,8 @@ test('is hidden until asked for, and lists the works of the open sheet with coun
     await expect(sidebar(page)).toContainText('2 Werke, 3 Belege')
     // Alphabetical by author, each a full reference; the count is the number of citations.
     await expect(works(page)).toHaveText([
-      /Jones, M\., & Müller, J\.\s*2019\s*1\s*Ein Buch\./,
-      /Smith, J\.\s*2020\s*2\s*Eine Studie\./,
+      /Jones, M\., & Müller, J\.\s*2019\s*1×\s*Ein Buch\./,
+      /Smith, J\.\s*2020\s*2×\s*Eine Studie\./,
     ])
     await expect(works(page).last().locator('.count')).toHaveAttribute(
       'title',
@@ -129,10 +129,10 @@ test('shows the group or the whole project, leaves out sheets that are not expor
     await scope(page, 'Projekt')
     // notizen is not exported: its two citations of adler2021 do not count, only the one in the caption.
     await expect(works(page)).toHaveText([
-      /A, B\., C, D\., & E, F\.\s*2018\s*1\s*Viele\./,
-      /Adler, A\.\s*2021\s*1\s*Zuerst\./,
-      /Jones, M\., & Müller, J\.\s*2019\s*3\s*Ein Buch\./,
-      /Smith, J\.\s*2020\s*3\s*Eine Studie\./,
+      /A, B\., C, D\., & E, F\.\s*2018\s*1×\s*Viele\./,
+      /Adler, A\.\s*2021\s*1×\s*Zuerst\./,
+      /Jones, M\., & Müller, J\.\s*2019\s*3×\s*Ein Buch\./,
+      /Smith, J\.\s*2020\s*3×\s*Eine Studie\./,
     ])
     await expect(sidebar(page)).toContainText('4 Werke, 8 Belege')
     // A key the bibliography does not have is no work: it is something open, and leads to its place.
@@ -329,7 +329,7 @@ test('an excluded sheet is listed when it is what is being looked at, and the bu
     await expect(sidebar(page)).toContainText('1 Werk, 2 Belege')
     await scope(page, 'Gruppe')
     await expect(sidebar(page)).toContainText('1 Werk, 2 Belege')
-    await expect(works(page)).toHaveText([/Adler, A\.\s*2021\s*2\s*Zuerst\./])
+    await expect(works(page)).toHaveText([/Adler, A\.\s*2021\s*2×\s*Zuerst\./])
     await toggle(page).click()
     await expect(sidebar(page)).toHaveCount(0)
   } finally {

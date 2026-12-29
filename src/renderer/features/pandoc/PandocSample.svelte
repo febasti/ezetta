@@ -21,6 +21,8 @@
   let { format, choice, citation, author }: Props = $props()
 
   /** The empty line of a source, and how Pandoc's Markdown marks words. */
+  /** A space the markup would drop at the end of a block. */
+  const SPACE = ' '
   const GAP = '\n\n'
   const MARK = '{.mark}'
 
@@ -47,7 +49,7 @@
 
 <!-- Written on one line each: a break between the pieces would be a space in the text. -->
 <!-- prettier-ignore -->
-{#snippet text()}{i18n.t('pandoc.sample.before')} <span class:marked={choice.marks}>{i18n.t('pandoc.sample.marked')}</span> {i18n.t('pandoc.sample.after')}{cite.note ? '' : ' '}{#if cite.note}<span class="sup">1</span>{:else}{@render cited()}{/if}.{#if noted}<span class="sup">{commentNumber}</span>{/if} {i18n.t('pandoc.sample.then')} {figure} 3.{/snippet}
+{#snippet text()}{i18n.t('pandoc.sample.before')} {#if choice.marks !== 'omit'}<span class:marked={choice.marks === 'show'}>{i18n.t('pandoc.sample.marked')}</span>{SPACE}{/if}{i18n.t('pandoc.sample.after')}{cite.note ? '' : ' '}{#if cite.note}<span class="sup">1</span>{:else}{@render cited()}{/if}.{#if noted}<span class="sup">{commentNumber}</span>{/if} {i18n.t('pandoc.sample.then')} {figure} 3.{/snippet}
 
 <div
   class="desk {format}"
@@ -57,10 +59,10 @@
 >
   {#if format === 'latex'}
     <!-- prettier-ignore -->
-    <pre><span class="code">\section</span>{`{${i18n.t('pandoc.sample.heading')}}`}<span class="quiet">{`\\label{sec-${i18n.t('pandoc.sample.id')}}`}</span>{GAP}{i18n.t('pandoc.sample.before')} {#if choice.marks}<span class="code">\hl</span>{`{${i18n.t('pandoc.sample.marked')}}`}{:else}{i18n.t('pandoc.sample.marked')}{/if} {i18n.t('pandoc.sample.after')} <span class="code">\autocite</span>{`[${SAMPLE_PAGE}]{${SAMPLE_KEY}}.`}{#if noted}<span class="code">\footnote</span>{`{${i18n.t('pandoc.sample.comment')}}`}{/if} {i18n.t('pandoc.sample.then')} {figure}~<span class="code">\ref</span>{`{fig-${i18n.t('pandoc.sample.figureId')}}.`}</pre>
+    <pre><span class="code">\section</span>{`{${i18n.t('pandoc.sample.heading')}}`}<span class="quiet">{`\\label{sec-${i18n.t('pandoc.sample.id')}}`}</span>{GAP}{i18n.t('pandoc.sample.before')} {#if choice.marks === 'show'}<span class="code">\hl</span>{`{${i18n.t('pandoc.sample.marked')}} `}{:else if choice.marks === 'hide'}{i18n.t('pandoc.sample.marked')}{SPACE}{/if}{i18n.t('pandoc.sample.after')} <span class="code">\autocite</span>{`[${SAMPLE_PAGE}]{${SAMPLE_KEY}}.`}{#if noted}<span class="code">\footnote</span>{`{${i18n.t('pandoc.sample.comment')}}`}{/if} {i18n.t('pandoc.sample.then')} {figure}~<span class="code">\ref</span>{`{fig-${i18n.t('pandoc.sample.figureId')}}.`}</pre>
   {:else if format === 'markdown'}
     <!-- prettier-ignore -->
-    <pre><span class="code">#</span> {i18n.t('pandoc.sample.heading')} <span class="quiet">{`{#sec-${i18n.t('pandoc.sample.id')}}`}</span>{GAP}{i18n.t('pandoc.sample.before')} {#if choice.marks}{`[${i18n.t('pandoc.sample.marked')}]`}<span class="code">{MARK}</span>{:else}{i18n.t('pandoc.sample.marked')}{/if} {i18n.t('pandoc.sample.after')} <span class="code">{`[@${SAMPLE_KEY}, ${i18n.t('pandoc.sample.page')}]`}</span>.{#if noted}<span class="code">[^1]</span>{/if} {i18n.t('pandoc.sample.then')} <span class="code">{`@fig-${i18n.t('pandoc.sample.figureId')}`}</span>.{#if noted}{GAP}<span class="code">[^1]:</span> {i18n.t('pandoc.sample.comment')}{/if}</pre>
+    <pre><span class="code">#</span> {i18n.t('pandoc.sample.heading')} <span class="quiet">{`{#sec-${i18n.t('pandoc.sample.id')}}`}</span>{GAP}{i18n.t('pandoc.sample.before')} {#if choice.marks === 'show'}{`[${i18n.t('pandoc.sample.marked')}]`}<span class="code">{MARK}</span>{SPACE}{:else if choice.marks === 'hide'}{i18n.t('pandoc.sample.marked')}{SPACE}{/if}{i18n.t('pandoc.sample.after')} <span class="code">{`[@${SAMPLE_KEY}, ${i18n.t('pandoc.sample.page')}]`}</span>.{#if noted}<span class="code">[^1]</span>{/if} {i18n.t('pandoc.sample.then')} <span class="code">{`@fig-${i18n.t('pandoc.sample.figureId')}`}</span>.{#if noted}{GAP}<span class="code">[^1]:</span> {i18n.t('pandoc.sample.comment')}{/if}</pre>
   {:else}
     <div class="paper">
       <h4>{heading}</h4>

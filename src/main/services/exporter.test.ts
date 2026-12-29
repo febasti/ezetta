@@ -806,6 +806,46 @@ describe.skipIf(!installed)('with the real Typst compiler', () => {
     expect(main).toContain('#footnote[Das ist noch offen]')
   }, 120_000)
 
+  it('leaves out highlighted text wherever it stands, and still compiles', async () => {
+    const { root, session, target } = await project({
+      'a/eins.typ': [
+        '= Eins ::ganz:: <sec-eins>',
+        '',
+        'Ein ::Wort::. ::Weg:: - da, siehe @fig-a::nn::s und "::so:: gut".',
+        '::Eine ganze',
+        'Zeile:: im Absatz.#footnote[::Nur das::]',
+        '',
+        '- ::Punkt::',
+        '- bleibt ::nicht::',
+        '',
+        '/ ::Begriff::: Erklärung',
+        '',
+        '== ::Weg damit:: <sec-weg>',
+        '',
+        '::*Alles* #footnote[mit ::allem:: darin] weg::',
+        '',
+        '#quote(block: true, attribution: [::vgl.:: @smith2020])[Zitat ::nein::]',
+        '',
+        '#figure(',
+        '  table(columns: 2, [::a::], [- ::b::], [c], [d]),',
+        '  caption: [Eine ::lange:: Tabelle],',
+        ') <tbl-a>',
+        '',
+        '#figure(rect(width: 100%, height: 1cm), caption: [Bild ::hier::]) <fig-a>',
+      ].join('\n'),
+    })
+    const result = await exporter(session, root, target).run({
+      profile: { ...defaultProfile('apa-7'), marks: 'omit' },
+      dialogTitle: 'x',
+      filterName: 'x',
+      fileName: 'x.pdf',
+    })
+    expect(result).toMatchObject({ ok: true })
+    const copy = await readFile(join(root, '_build/content/a/eins.typ'), 'utf8')
+    expect(copy).not.toMatch(/::|ganz|Wort|Nur das|Punkt|Weg|Alles|nein|lange/)
+    expect(await readFile(join(root, 'project.toml'), 'utf8')).toContain('marks = "omit"')
+  }, 120_000)
+
   it('says which sheet and line an error is in, and writes no PDF', async () => {
     const { root, session, target } = await project({
       'a/eins.typ': '= Eins\n\nAlles gut.\n',

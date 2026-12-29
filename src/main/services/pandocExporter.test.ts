@@ -196,7 +196,7 @@ describe('without Pandoc', () => {
       version: null,
       looks: {},
       format: null,
-      choices: { docx: { marks: false, comments: false, numberHeadings: true } },
+      choices: { docx: { marks: 'hide', comments: false, numberHeadings: true } },
     })
     expect(await none.run(REQUEST)).toEqual({
       ok: false,
@@ -227,6 +227,7 @@ describe('before the export', () => {
     expect(session.exportProfile().marks).toBe('hide')
     const { problems, citation } = await exporter(now, root, null, []).check({
       format: 'docx',
+      marks: 'hide',
       numberHeadings: true,
       language: 'de',
     })
@@ -247,7 +248,7 @@ describe('before the export', () => {
     const { root, session, target } = await project()
     const look = join(root, '..', 'Institut.docx')
     const made = exporter(session, root, target, [], { look })
-    const choice = { marks: true, comments: true, numberHeadings: false }
+    const choice = { marks: 'show' as const, comments: true, numberHeadings: false }
     await made.keep('docx', choice)
     const ask = { format: 'docx' as const, dialogTitle: '', filterName: '' }
     expect(await made.look({ ...ask, choose: true })).toEqual({ look: 'Institut.docx' })
@@ -257,8 +258,8 @@ describe('before the export', () => {
       looks: { docx: 'Institut.docx' },
       choices: {
         docx: choice,
-        html: { marks: true, comments: false, numberHeadings: false },
-        latex: { marks: false, comments: false, numberHeadings: true },
+        html: { marks: 'show', comments: false, numberHeadings: false },
+        latex: { marks: 'hide', comments: false, numberHeadings: true },
       },
     })
     expect(made.lookPath('docx')).toBe(look)
@@ -287,11 +288,32 @@ describe('a selection of the sheets, with Pandoc', () => {
     // Before the export only that sheet is looked at.
     const { problems } = await made.check({
       format: 'docx',
+      marks: 'hide',
       numberHeadings: true,
       language: 'de',
       ...only('methoden/design.typ'),
     })
     expect(problems).toEqual([])
+  })
+
+  it('writes the text without what is highlighted in it, and nothing in it is looked at', async ({
+    skip,
+  }) => {
+    if (!pandoc) skip()
+    const { root, target } = await project()
+    const sheet = 'methoden/design.typ'
+    await writeFile(
+      join(root, 'content', sheet),
+      '= Methoden\n\nBleibt ::geht mit #neu[Wort] und @niemand2020:: hier.\n',
+    )
+    const session = await open(root)
+    const made = exporter(session, root, target)
+    const asked = { ...REQUEST, ...only(sheet) }
+    const look = { format: 'docx' as const, numberHeadings: true, language: 'de', ...only(sheet) }
+    expect((await made.check({ ...look, marks: 'hide' })).problems).toHaveLength(2)
+    expect((await made.check({ ...look, marks: 'omit' })).problems).toEqual([])
+    expect(await made.run({ ...asked, marks: 'omit' })).toMatchObject({ ok: true, problems: [] })
+    expect(readBack(target).text).toContain('Bleibt hier.')
   })
 
   it('formats footnotes of a style as those of a document of its own', async ({ skip }) => {

@@ -28,8 +28,16 @@ test.afterEach(() => rm(sandbox.base, { recursive: true, force: true }))
 const read = () => readFile(join(sandbox.projectDir, SHEET), 'utf8')
 const panel = (page: Page) => page.getByRole('tabpanel', { name: 'Kommentare und Markierungen' })
 const rows = (page: Page) => panel(page).locator('ul').getByRole('button')
-const scope = (page: Page, name: string) =>
-  panel(page).getByRole('radiogroup', { name: 'Bereich' }).getByRole('radio', { name })
+/** Chooses what the list looks at, in the menu at the top. */
+async function scope(page: Page, name: 'Blatt' | 'Gruppe' | 'Projekt'): Promise<void> {
+  await panel(page)
+    .getByRole('button', { name: /^Bereich: / })
+    .click()
+  await page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: new RegExp(`^${name}`) })
+    .click()
+}
 const summary = (page: Page) => panel(page).locator('.summary')
 const filter = (page: Page) => panel(page).getByRole('button', { name: 'Filtern' })
 /** Chooses what the list shows, in the menu of the filter. */
@@ -59,7 +67,7 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
       'offene Frage',
       'Dieser Absatz fehlt noch.',
     ])
-    await expect(summary(page)).toHaveText('3 Kommentare · 2 Markierungen')
+    await expect(summary(page)).toHaveText('3 Kommentare, 2 Markierungen')
     // Every text is one line, cut where the pane ends.
     const heights = await rows(page).evaluateAll((els) =>
       els.map((el) => el.querySelector('.words')!.getBoundingClientRect().height),
@@ -77,7 +85,7 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
     await page.keyboard.type(` ==${long}==`)
     await expect(rows(page)).toHaveCount(6)
     await expect(rows(page).nth(3)).toHaveText(long)
-    await expect(summary(page)).toHaveText('4 Kommentare · 2 Markierungen')
+    await expect(summary(page)).toHaveText('4 Kommentare, 2 Markierungen')
     const cut = await rows(page)
       .nth(3)
       .locator('.words')
@@ -122,16 +130,16 @@ test('the Notizen tab lists the comments and highlights of the sheet, and follow
 test('the Notizen tab looks at the group or the project, by sheet, and opens a sheet at a place', async () => {
   const { app, page } = await open()
   try {
-    await scope(page, 'Gruppe').click()
+    await scope(page, 'Gruppe')
     // The sheets of the group that have any, each under its name.
     const design = panel(page).getByRole('region', { name: 'Die Studie folgt einem' })
     const later = panel(page).getByRole('region', { name: 'Die Auswertung folgt später.' })
     await expect(design.getByRole('button')).toHaveCount(5)
     await expect(later.getByRole('button')).toHaveText(['Zeitplan ergänzen'])
-    await expect(summary(page)).toHaveText('4 Kommentare · 2 Markierungen')
+    await expect(summary(page)).toHaveText('4 Kommentare, 2 Markierungen')
 
     // The project: the same here, since the sheet of notes is not in the export.
-    await scope(page, 'Projekt').click()
+    await scope(page, 'Projekt')
     await expect(rows(page)).toHaveCount(6)
     await expect(panel(page)).not.toContainText('nur für mich')
 
@@ -142,7 +150,7 @@ test('the Notizen tab looks at the group or the project, by sheet, and opens a s
     await expect(rows(page)).toHaveCount(6)
 
     // The sheet alone: only its own.
-    await scope(page, 'Blatt').click()
+    await scope(page, 'Blatt')
     await expect(rows(page)).toHaveText(['Zeitplan ergänzen'])
   } finally {
     await app.close()
@@ -154,12 +162,13 @@ test('the Notizen tab says when there is nothing, and its tabs fit the narrowest
   try {
     await openSheet(page, 'methoden/daten/interviews.typ')
     await expect(rows(page)).toHaveCount(0)
-    await expect(panel(page)).toContainText('Keine Kommentare oder Markierungen')
-    await expect(summary(page)).toHaveText('0 Kommentare · 0 Markierungen')
-    await show(page, 'Nur Markierungen')
-    await expect(panel(page)).toContainText('Keine Markierungen')
-    await expect(panel(page)).not.toContainText('Keine Kommentare')
-    await expect(summary(page)).toHaveText('0 Markierungen')
+    // Nothing is counted: the pane says where there is something, and leads there.
+    await expect(panel(page)).toContainText('Nichts in diesem Blatt')
+    await expect(panel(page)).toContainText('Im ganzen Projekt: 4 Kommentare und 2 Markierungen.')
+    await expect(summary(page)).toHaveCount(0)
+    await expect(filter(page)).toHaveCount(0)
+    await panel(page).getByRole('button', { name: 'Im Projekt zeigen' }).click()
+    await expect(rows(page)).toHaveCount(6)
 
     // The four tabs stand in one row at the sidebar's smallest width.
     const resizer = page.getByRole('separator').last()

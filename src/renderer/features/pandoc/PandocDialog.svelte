@@ -1,5 +1,6 @@
 <script lang="ts">
   import { MIN_PANDOC, PANDOC_FORMATS, PANDOC_TRAITS } from '@core/export/pandoc/program'
+  import { MARKS_CHOICES } from '@core/export/profile'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
@@ -10,7 +11,6 @@
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import PageList from '../../ui/kit/PageList.svelte'
-  import Segmented from '../../ui/kit/Segmented.svelte'
   import Select from '../../ui/kit/Select.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import OpenPlaces from '../export/OpenPlaces.svelte'
@@ -196,26 +196,24 @@
               {i18n.t('pandoc.numberHeadings')}
             </Checkbox>
           </FormRow>
-          <FormRow label={i18n.t('export.marks')}>
+          <FormRow label={i18n.t('export.marks')} for="pandoc-marks">
             <span class="control">
-              <Segmented
-                stretch
-                label={i18n.t('export.marks')}
-                value={choice.marks ? 'show' : 'hide'}
-                options={[
-                  { value: 'hide', label: i18n.t('export.marks.hide') },
-                  { value: 'show', label: i18n.t('export.marks.show') },
-                ]}
+              <Select
+                id="pandoc-marks"
+                value={choice.marks}
+                options={MARKS_CHOICES.map((value) => ({
+                  value,
+                  label: i18n.t(`export.marks.${value}`),
+                }))}
                 disabled={pandoc.busy}
-                onchange={(value) => pandoc.choose({ marks: value === 'show' })}
+                onchange={(marks) => pandoc.choose({ marks })}
               />
             </span>
           </FormRow>
-          <FormRow label={i18n.t('export.comments')}>
+          <FormRow label={i18n.t('export.comments')} for="pandoc-comments">
             <span class="control">
-              <Segmented
-                stretch
-                label={i18n.t('export.comments')}
+              <Select
+                id="pandoc-comments"
                 value={choice.comments ? 'show' : 'remove'}
                 options={[
                   { value: 'remove', label: i18n.t('export.comments.remove') },

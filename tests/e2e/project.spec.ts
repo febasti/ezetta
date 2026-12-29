@@ -58,7 +58,7 @@ test('opens the last project with groups, sheets, status, counts, and export mar
     await expect(row(page, 'methoden/design.typ')).toContainText('Design')
     await expect(row(page, 'methoden/design.typ').locator('.dot')).toHaveClass(/revised/)
     await expect(row(page, 'methoden/design.typ')).toContainText('Das Design der Studie')
-    await expect(page.getByText('Projekt: 36 von 80.000')).toBeVisible()
+    await expect(page.getByText('Projekt: 36 von 80.000 Wörtern')).toBeVisible()
   } finally {
     await app.close()
   }
@@ -152,9 +152,9 @@ test('the look of a group is edited in a card beside its row', async () => {
   }
 })
 
-test('„Alle Blätter“ has the same card, and a name that is not the project’s', async () => {
+test('the row of all sheets has the same card, and a name that is not the project’s', async () => {
   const { app, page } = await launch(sandbox)
-  const card = page.getByRole('dialog', { name: '„Alle Blätter“ bearbeiten' })
+  const card = page.getByRole('dialog', { name: /^„.*“ bearbeiten$/ })
   const name = card.getByRole('textbox', { name: 'Name' })
   try {
     const title = await page.locator('.project-name').textContent()
@@ -162,7 +162,7 @@ test('„Alle Blätter“ has the same card, and a name that is not the project�
     await page.getByRole('menuitem', { name: 'Bearbeiten …' }).click()
     await expect(name).toBeFocused()
     await expect(name).toHaveValue('')
-    await expect(name).toHaveAttribute('placeholder', 'Alle Blätter')
+    await expect(name).toHaveAttribute('placeholder', 'Manuskript')
     await expect(card.getByRole('button', { name: /^Zahl/ })).toHaveCount(0)
     await card.getByRole('button', { name: 'Buch', exact: true }).click()
     await card.getByRole('radio', { name: 'Türkis' }).click()
@@ -179,7 +179,7 @@ test('„Alle Blätter“ has the same card, and a name that is not the project�
     await expect(name).toHaveValue('Manuskript')
     await name.fill('')
     await name.press('Enter')
-    await expect(group(page, '')).toContainText('Alle Blätter')
+    await expect(group(page, '')).toContainText('Manuskript')
   } finally {
     await app.close()
   }
@@ -475,7 +475,7 @@ test('selecting a group shows its sheets as one continuous read-only document', 
       [...order.map((t) => text.indexOf(t))].sort((a, b) => a - b),
     )
     expect(order.every((t) => text.includes(t))).toBe(true)
-    await expect(page.getByText('4 Blätter · 24 Wörter')).toBeVisible()
+    await expect(page.getByText('4 Blätter, 24 Wörter')).toBeVisible()
 
     // Read-only: typing changes nothing, on screen or on disk.
     await expect(flow).toHaveAttribute('contenteditable', 'false')
@@ -581,7 +581,7 @@ test('renames the project from the project menu, without renaming its folder', a
   const { app, page } = await launch(sandbox)
   try {
     // The top row stands for all the sheets and has no name of its own to change.
-    await expect(group(page, '')).toContainText('Alle Blätter')
+    await expect(group(page, '')).toContainText('Manuskript')
     await group(page, '').press('F2')
     await expect(page.getByRole('textbox', { name: 'Umbenennen' })).toHaveCount(0)
     await expect(page.locator('.project-name')).toHaveText('Dissertation')

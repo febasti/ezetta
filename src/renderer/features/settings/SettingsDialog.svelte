@@ -8,7 +8,7 @@
   import AppearancePane from './AppearancePane.svelte'
   import BibliographyPane from './BibliographyPane.svelte'
   import GeneralPane from './GeneralPane.svelte'
-  import QuotesPane from './QuotesPane.svelte'
+  import TextLanguagePane from './TextLanguagePane.svelte'
   import ShortcutsPane from './ShortcutsPane.svelte'
   import ToolbarPane from './ToolbarPane.svelte'
   import VersionsPane from './VersionsPane.svelte'
@@ -67,8 +67,8 @@
         <BibliographyPane />
       {:else if page === 'versions'}
         <VersionsPane />
-      {:else if page === 'quotes'}
-        <QuotesPane />
+      {:else if page === 'text'}
+        <TextLanguagePane />
       {:else}
         <AboutPane />
       {/if}

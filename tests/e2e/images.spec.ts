@@ -369,7 +369,7 @@ test('the tools over a picture name where it stands on the page and offer the ro
       ['Textbreite', 'text-width'],
       ['Text und Rand', 'text-and-margin'],
       ['Seitenbreite', 'page-width'],
-      ['Rand', 'margin'],
+      ['Am Rand', 'margin'],
       ['Eigene Seite', 'own-page'],
       ['Ganze Seite', 'full-page'],
     ] as const) {
@@ -397,7 +397,7 @@ test('the tools over a picture name where it stands on the page and offer the ro
       'Textbreite',
       'Text und Rand',
       'Seitenbreite',
-      'Rand',
+      'Am Rand',
       'Eigene Seite',
       'Ganze Seite',
     ])
@@ -427,7 +427,7 @@ test('the tools over a picture name where it stands on the page and offer the ro
 test('a role survives a change of the caption and of the width, and a role the app does not know stays until another is chosen', async () => {
   const { app, page } = await open()
   try {
-    await place(page, 0, 'Rand')
+    await place(page, 0, 'Am Rand')
     await expect.poll(read).toContain('<fig-a> /* #layout: margin */')
     await caption(page, 0).fill('Am Rand')
     await expect.poll(read).toContain('caption: [Am Rand],\n) <fig-a> /* #layout: margin */')
@@ -438,7 +438,7 @@ test('a role survives a change of the caption and of the width, and a role the a
       .toContain(
         'image("assets/a.png", width: 75%),\n  caption: [Am Rand],\n) <fig-a> /* #layout: margin */',
       )
-    await expect(figures(page).nth(0).locator('.cm-figure-role')).toHaveText('Rand')
+    await expect(figures(page).nth(0).locator('.cm-figure-role')).toHaveText('Am Rand')
   } finally {
     await app.close()
   }

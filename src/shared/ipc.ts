@@ -16,6 +16,7 @@ import {
   exportRequestSchema,
   exportSelectionSchema,
   exportResultSchema,
+  marksSchema,
   pandocCheckSchema,
   pandocChoiceSchema,
   pandocFormatSchema,
@@ -489,7 +490,7 @@ export const ipc = {
             .regex(/^[a-z]{1,16}$/)
             .nullable()
             .optional(),
-          /** What the row of all sheets (the empty path) says; null for "Alle Blätter". */
+          /** What the row of all sheets (the empty path) says; null for the app's own name. */
           label: z.string().trim().min(1).max(100).nullable().optional(),
         })
         .strict(),
@@ -533,6 +534,12 @@ export const ipc = {
     setFootnoteRestart: defineInvoke(
       'project:set-footnote-restart',
       z.object({ restart: z.enum(['continuous', 'chapter']) }).strict(),
+      withSnapshot,
+    ),
+    /** The language of the text, one the app has its own words for. */
+    setLanguage: defineInvoke(
+      'project:set-language',
+      z.object({ language: z.enum(['de', 'en']) }).strict(),
       withSnapshot,
     ),
     /** Whether block quotes get quotation marks (the marks come from the project language). */
@@ -717,6 +724,8 @@ export const ipc = {
       z
         .object({
           format: pandocFormatSchema,
+          /** What is left out is not looked at. */
+          marks: marksSchema,
           numberHeadings: z.boolean(),
           selection: exportSelectionSchema.optional(),
           /** The language of the sample. */
@@ -782,7 +791,13 @@ export const ipc = {
     /** What the export dialog shows: the templates, the styles, the profile in use, and what is open in the sheets (with `selection`, in those). */
     info: defineInvoke(
       'export:info',
-      z.object({ selection: exportSelectionSchema.optional() }).strict(),
+      z
+        .object({
+          selection: exportSelectionSchema.optional(),
+          /** What becomes of highlights: what is left out has nothing open. Absent: as in the profile. */
+          marks: marksSchema.optional(),
+        })
+        .strict(),
       exportInfoSchema,
     ),
     /**

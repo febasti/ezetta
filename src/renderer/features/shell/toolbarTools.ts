@@ -1,14 +1,15 @@
 import { nextHeadingStyle } from '@core/typst/edit'
 import { GRID_PICKER } from '@core/typst/figureGrids'
 import { i18n } from '../../i18n/i18n.svelte'
+import type { MessageKey } from '../../i18n/translate'
 import { allCommands } from '../../lib/commands'
 import { shortcutText } from '../../lib/shortcutText'
 import type { Shortcut } from '../../lib/commands'
 import { openDropdown } from '../../lib/menu.svelte'
 import type { MenuItem } from '../../lib/menu.svelte'
 import { toolbar } from '../../lib/toolbar.svelte'
-import { hiddenTools } from '../../lib/toolbarLayout'
-import type { ToolId } from '../../lib/toolbarLayout'
+import { hiddenTools, TOOLBAR_GROUPS } from '../../lib/toolbarLayout'
+import type { ToolbarGroupId, ToolId } from '../../lib/toolbarLayout'
 import {
   proofActive,
   setGroupsVisible,
@@ -378,13 +379,38 @@ export function toolFor(id: ToolId): Tool {
 }
 
 /**
+ * Three tools stand elsewhere in the menu than in the toolbar, where they are told by their place:
+ * under a heading that says what they are, and with a name that says what they do.
+ */
+const IN_MORE: Partial<Record<ToolId, { group?: ToolbarGroupId | 'project'; label?: MessageKey }>> =
+  {
+    outline: { group: 'view' },
+    export: { group: 'project', label: 'project.export' },
+    proof: { label: 'toolbar.proof.more' },
+  }
+
+/** What is hidden, by the headings of the menu, in their order; the project's comes last. */
+function hiddenByHeading(): { group: ToolbarGroupId | 'project'; tools: ToolId[] }[] {
+  const hidden = hiddenTools(toolbar.choices).flatMap(({ tools, group }) =>
+    tools.map((id) => ({ id, group: IN_MORE[id]?.group ?? group })),
+  )
+  return [...TOOLBAR_GROUPS.map(({ id }) => id), 'project' as const]
+    .map((group) => ({ group, tools: hidden.filter((tool) => tool.group === group) }))
+    .filter(({ tools }) => tools.length > 0)
+    .map(({ group, tools }) => ({ group, tools: tools.map(({ id }) => id) }))
+}
+
+/**
  * The "More" menu: everything that is not in the toolbar, under the names of the toolbar's groups.
  * A hidden tool with a menu of its own has its entries under its own name (the app's menu does not
  * nest). `anchor` is the More button, for what opens something of its own.
  */
 export function moreItems(anchor: HTMLElement): MenuItem[] {
-  return hiddenTools(toolbar.choices).flatMap(({ group, tools }) => {
-    const found = tools.map(toolFor)
+  return hiddenByHeading().flatMap(({ group, tools }) => {
+    const found = tools.map((id) => {
+      const label = IN_MORE[id]?.label
+      return label ? { ...toolFor(id), label: i18n.t(label) } : toolFor(id)
+    })
     const single = found.filter((tool) => !tool.menu)
     const items: MenuItem[] =
       single.length > 0 ? [{ heading: true, label: i18n.t(`toolbar.${group}`) }] : []

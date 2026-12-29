@@ -32,9 +32,9 @@
   )
   const selected = $derived(project.selectedGroup === node.path)
   const isRoot = $derived(node.path === '')
-  // The top row stands for the whole project: all its sheets, unless the writer calls it something
-  // else. The project is named in the menu above.
-  const label = $derived(node.name || i18n.t('sidebar.allSheets'))
+  // The top row stands for the whole text: all its sheets, under the name the writer gives it. The
+  // project is named in the menu above.
+  const label = $derived(node.path === '' ? project.allSheetsName : node.name)
   const marked = $derived(dropTarget.path === node.path ? dropTarget.position : null)
 
   function menuItems() {
@@ -50,7 +50,7 @@
           ]
         : []),
       { separator: true },
-      // The goal of "Alle Blätter" is the project's; a folder of the material has none.
+      // The goal of all sheets is the project's; a folder of the material has none.
       ...(isMaterial(node.path)
         ? []
         : [

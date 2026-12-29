@@ -30,8 +30,8 @@
     id: string
     /** The name of the setting, for a control that has none of its own (a checkbox in a row). */
     label?: string
-    /** A checkbox with its name after it, as in a list of switches. */
-    named?: boolean
+    /** A checkbox with its name after it, as in a list of switches: its own, or another. */
+    named?: boolean | string
   }
   let { field, id, label, named = false }: Props = $props()
 
@@ -281,7 +281,7 @@
       disabled={exporting.busy}
       onchange={(on) => (profile.options[option.id] = on)}
     >
-      {#if named}{option.label[lang]}{/if}
+      {#if named}{typeof named === 'string' ? named : option.label[lang]}{/if}
     </Checkbox>
   {:else if option}
     <TextField

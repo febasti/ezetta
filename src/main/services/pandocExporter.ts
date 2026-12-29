@@ -27,6 +27,7 @@ import {
 import type { PandocFormat, PandocTraits } from '@core/export/pandoc/program'
 import { sampleCitation } from '@core/export/pandoc/sample'
 import type { SampleCitation } from '@core/export/pandoc/sample'
+import type { MarksChoice } from '@core/export/profile'
 import type { ExportSelection } from '@core/export/selection'
 import { previewProblem } from '@core/typst/math'
 import { supplementsFor } from '@core/typst/targets'
@@ -242,13 +243,14 @@ export function createPandocExporter(deps: PandocExporterDeps): {
   /** What an export would find in the text, without Pandoc, and the citation of the sample. */
   check(request: {
     format: PandocFormat
+    marks: MarksChoice
     numberHeadings: boolean
     language: string
     selection?: ExportSelection | undefined
   }): Promise<PandocCheck>
   run(request: {
     format: PandocFormat
-    marks: 'hide' | 'show'
+    marks: MarksChoice
     comments: 'remove' | 'footnote'
     numberHeadings: boolean
     /** Only these sheets are written (`core/export/selection.ts`). */
@@ -259,7 +261,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
   }): Promise<PandocResult>
 } {
   /** A format as it is until the writer chooses: the text alone, with its headings numbered. */
-  const START: PandocChoice = { marks: false, comments: false, numberHeadings: true, look: null }
+  const START: PandocChoice = { marks: 'hide', comments: false, numberHeadings: true, look: null }
   const choiceOf = (format: PandocFormat): PandocChoice => {
     const kept = deps.host.root ? deps.kept(deps.host.root) : null
     return own(kept?.choices ?? {}, format) ?? START
@@ -431,7 +433,9 @@ export function createPandocExporter(deps: PandocExporterDeps): {
       const root = deps.host.root
       if (!root) throw new IpcFailure('no_project', 'No project is open')
       const traits = PANDOC_TRAITS[request.format]
-      const sources = unwrap(await session.pandocSources(undefined, request.selection))
+      const sources = unwrap(
+        await session.pandocSources(undefined, request.selection, request.marks === 'omit'),
+      )
       const input: PandocInput = {
         ...documentOf(sources, traits),
         marks: 'hide',
@@ -553,6 +557,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
               }
             : undefined,
           request.selection,
+          request.marks === 'omit',
         ),
       )
       const dir = await mkdtemp(join(tmpdir(), 'ezetta-pandoc-'))
@@ -578,7 +583,7 @@ export function createPandocExporter(deps: PandocExporterDeps): {
         }
         const input: PandocInput = {
           ...documentOf(sources, traits),
-          marks: request.marks,
+          marks: request.marks === 'show' ? 'show' : 'hide',
           comments: request.comments === 'footnote' ? traits.comments : 'remove',
           citations: traits.citations,
           cited: sources.cited,

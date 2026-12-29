@@ -1,6 +1,6 @@
 = The window <sec-layout>
 
-On the left are two columns. In the first, the *groups*, you arrange your project as in folders. With "Edit …" in the right-click menu a group gets another name, a colour and a symbol, and so does "All sheets". "Show in folder" in the same menu leads to the folder of a group, or the file of a sheet, on your computer. Above them stands the *front matter*: there you enter the title, subtitle, authors, date and version and write the texts that come before the work, such as abstract, dedication and preface. The template later prints these on the title page.
+On the left are two columns. In the first, the *groups*, you arrange your project as in folders. With "Edit …" in the right-click menu a group gets another name, a colour and a symbol, and so does the top row, "Manuscript": call it what you like. "Show in folder" in the same menu leads to the folder of a group, or the file of a sheet, on your computer. Above them stands the *front matter*: there you enter the title, subtitle, authors, date and version and write the texts that come before the work, such as abstract, dedication and preface. The template later prints these on the title page.
 
 #figure(
   image("assets/window.png", width: 100%),
@@ -19,4 +19,4 @@ Not everything belongs in the finished work. A sheet you mark as a *scrapsheet* 
 
 == Goals and numbers <sec-goals>
 
-For the project, for each group and for each sheet you can set a word goal, each in its context menu; the project's goal is in the one of “All sheets” and in the project menu. The group “Write” has one. The statistics in the right sidebar show how far you are: for the sheet, the group and the whole project. They also count the characters, with and without spaces. Words in comments and in the bibliography are not counted.
+For the project, for each group and for each sheet you can set a word goal, each in its context menu; the project's goal is in the one of “Manuscript” and in the project menu. The group “Write” has one. The statistics in the right sidebar show how far you are: for the sheet, the group and the whole project. They also count the characters, with and without spaces. Words in comments and in the bibliography are not counted.

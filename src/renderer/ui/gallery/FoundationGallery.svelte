@@ -298,7 +298,7 @@
       </div>
       <div class="list" role="listbox" aria-label="Gruppen">
         <ListRow
-          title="Alle Blätter"
+          title="Manuskript"
           icon="file"
           selected={chosen === ''}
           onclick={() => (chosen = '')}

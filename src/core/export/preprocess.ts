@@ -10,6 +10,7 @@ import { layoutOf, placedMarker } from '../typst/figureLayout'
 import { scanFigureGrids, scanFigures } from '../typst/figures'
 import { originalOf, scanQuotes } from '../typst/quotes'
 import { parseTypst } from '../typst/parser'
+import { scanHighlights } from './marked'
 import { scanAllCrossRefs } from '../typst/targets'
 
 /**
@@ -17,7 +18,9 @@ import { scanAllCrossRefs } from '../typst/targets'
  * and nowhere else, and every change keeps the number of line breaks, so a line in the copy is the
  * same line in the sheet and the compiler's messages map back to it:
  *
- *  - Highlights (`::text::`) are not Typst: they are taken out (their marks), or made `#highlight[…]`.
+ *  - Highlights (`::text::`) are not Typst: their marks are taken out, or they are made
+ *    `#highlight[…]`. An export without the highlighted text gets sheets that no longer have it
+ *    (`marked.ts`), so nothing in it is counted or cited.
  *  - Comments are Typst comments and print nothing; for a review they become footnotes.
  *  - A reference to a heading becomes a link with the text the app has worked out ("Abschnitt 2.1"),
  *    so it needs no numbering from the template.
@@ -168,16 +171,6 @@ export function preprocessSheet(
 
   parsed.iterate({
     enter: (ref) => {
-      if (ref.name === 'Highlight') {
-        const open = ref.node.firstChild
-        const close = ref.node.lastChild
-        if (!open || !close || open === close) return undefined
-        counts.highlights += 1
-        const show = options.marks === 'show'
-        edits.push({ from: open.from, to: open.to, insert: show ? '#highlight[' : '' })
-        edits.push({ from: close.from, to: close.to, insert: show ? ']' : '' })
-        return undefined
-      }
       if (ref.name === 'BlockComment' || ref.name === 'LineComment') {
         const raw = text.slice(ref.from, ref.to)
         if (isMarker(raw)) {
@@ -208,6 +201,14 @@ export function preprocessSheet(
       return undefined
     },
   })
+
+  // Also those in a caption or a table's cell, where the marks would be printed as they are written.
+  for (const { from, to } of scanHighlights(text, parsed)) {
+    counts.highlights += 1
+    const show = options.marks === 'show'
+    edits.push({ from, to: from + 2, insert: show ? '#highlight[' : '' })
+    edits.push({ from: to - 2, to, insert: show ? ']' : '' })
+  }
 
   // Also those in a caption or a table's cell: left as they are, one that leads into a sheet that
   // is not printed, or to a heading without a number, would stop the compiler.

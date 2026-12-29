@@ -91,7 +91,7 @@ test('a new sheet goes right behind the one in the editor, and without one to th
   sandbox = await createSandbox(many)
   const { app, page } = await launch(sandbox)
   try {
-    // "Alle Blätter", no sheet open: the new one is the last of the top level, and its card shows.
+    // All sheets, no sheet open: the new one is the last of the top level, and its card shows.
     await page.getByRole('button', { name: 'Neues Blatt' }).click()
     const last = page.locator('[role=option][data-path^="s-"]')
     await expect(last).toHaveCount(1)

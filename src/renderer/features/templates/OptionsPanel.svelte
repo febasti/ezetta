@@ -18,9 +18,10 @@
 </script>
 
 {#if detail}
-  {#if !readOnly}
-    <Callout>{i18n.t('templates.options.help')}</Callout>
-  {/if}
+  <Callout>
+    {i18n.t('templates.options.help')}
+    {#if !readOnly}{i18n.t('templates.options.change')}{/if}
+  </Callout>
   <div class="options">
     <div class="option option-head" aria-hidden="true">
       <span></span>

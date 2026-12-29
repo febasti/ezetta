@@ -1,8 +1,19 @@
+import { TITELEI } from '@core/project/paths'
 import { flattenSheets } from '@core/project/tree'
 import type { SheetNodeDto } from '@shared/project'
 import type { Scope } from '../../lib/ui.svelte'
 import { editor } from '../editor/editorSession.svelte'
 import { project } from './project.svelte'
+
+/** What each scope is called: the sheet as the app names it, the group, the project's title. */
+export function scopeName(scope: Scope): string {
+  const title = project.snapshot?.title ?? ''
+  if (scope === 'sheet') return editor.path ? project.sheetLabel(editor.path) : ''
+  if (scope === 'project' || project.selectedGroup === TITELEI) return title
+  return project.selectedGroup === ''
+    ? project.allSheetsName
+    : (project.currentGroup?.name ?? title)
+}
 
 /**
  * The sheets a list of the right sidebar looks at, in the order of the project: the open sheet, the

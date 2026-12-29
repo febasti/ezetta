@@ -3,13 +3,16 @@ import { z } from 'zod'
 
 const localText = z.object({ de: z.string(), en: z.string() }).strict()
 
+/** Highlighted text: printed as any other (`hide`), highlighted, or left out. */
+export const marksSchema = z.enum(['hide', 'show', 'omit'])
+
 export const profileSchema = z
   .object({
     name: z.string().max(100),
     template: z.string().max(60),
     // An id of the app's styles, or the path of a style of the project's own (`styles/….csl`).
     citationStyle: z.string().max(200),
-    marks: z.enum(['hide', 'show']),
+    marks: marksSchema,
     comments: z.enum(['remove', 'footnote']),
     hyphenate: z.boolean().optional(),
     binding: z.string().max(20).optional(),
@@ -311,9 +314,9 @@ export const typstFolderResultSchema = z.discriminatedUnion('ok', [
 /** The formats the export through Pandoc offers. */
 export const pandocFormatSchema = z.enum(['docx', 'latex', 'markdown', 'html', 'epub'])
 
-/** What the writer chose for a format: highlights and comments shown, headings numbered. */
+/** What the writer chose for a format: what becomes of highlights, comments shown, headings numbered. */
 export const pandocChoiceSchema = z
-  .object({ marks: z.boolean(), comments: z.boolean(), numberHeadings: z.boolean() })
+  .object({ marks: marksSchema, comments: z.boolean(), numberHeadings: z.boolean() })
   .strict()
 
 /** Something of a sheet the document could not take as it is. `detail`: the label, key, function or path. */
@@ -373,7 +376,7 @@ export const pandocCheckSchema = z
 export const pandocRequestSchema = z
   .object({
     format: pandocFormatSchema,
-    marks: z.enum(['hide', 'show']),
+    marks: marksSchema,
     comments: z.enum(['remove', 'footnote']),
     /** Headings carry their number, and a reference names it. */
     numberHeadings: z.boolean(),

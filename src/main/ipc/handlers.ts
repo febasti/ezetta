@@ -280,6 +280,10 @@ export function createHandlers({
         if (host.root) await settings.addRecent({ path: host.root, title: snapshot.title })
         return { snapshot }
       },
+      setLanguage: async ({ language }) => {
+        unwrap(await host.session().setLanguage(language))
+        return { snapshot: snapshotOrThrow() }
+      },
       setQuoteBlockMarks: async ({ blockMarks }) => {
         unwrap(await host.session().setQuoteBlockMarks(blockMarks))
         return { snapshot: snapshotOrThrow() }
@@ -342,7 +346,7 @@ export function createHandlers({
       },
     },
     export: {
-      info: ({ selection }) => exporter.info(selection),
+      info: ({ selection, marks }) => exporter.info(selection, marks),
       numbering: async () => {
         const { numbering, supplements, captionSeparators, page } = await exporter.numbering()
         return {
