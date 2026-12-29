@@ -17,6 +17,13 @@ import {
   passagesStatusSchema,
 } from './passages'
 import {
+  lookQuestionsSchema,
+  oneQuestionSchema,
+  questionEntriesSchema,
+  questionEntrySchema,
+  questionsStatusSchema,
+} from './questions'
+import {
   exportInfoSchema,
   headingNumberingSchema,
   exportPreviewSchema,
@@ -1336,6 +1343,20 @@ export const ipc = {
       passagesStatusSchema,
     ),
   },
+  questions: {
+    /** Whether the questions in the text are answered. */
+    status: defineInvoke('questions:status', empty, questionsStatusSchema),
+    /** A setting of the app, off until the writer turns it on; off, the answers are deleted. */
+    setOn: defineInvoke(
+      'questions:set-on',
+      z.object({ on: z.boolean() }).strict(),
+      questionsStatusSchema,
+    ),
+    /** What is known of these questions; one that was never asked is looked for from now on. */
+    look: defineInvoke('questions:look', lookQuestionsSchema, questionEntriesSchema),
+    /** Looks for the answers to one once more. */
+    again: defineInvoke('questions:again', oneQuestionSchema, questionEntriesSchema),
+  },
 } as const satisfies InvokeTree
 
 export const events = {
@@ -1386,6 +1407,10 @@ export const events = {
   passages: {
     /** Another PDF was gone through, or it stopped, or went on. */
     changed: defineEvent('passages:changed', passagesStatusSchema),
+  },
+  questions: {
+    /** A question was answered, or given up. */
+    changed: defineEvent('questions:changed', questionEntrySchema),
   },
   project: {
     /** The project changed on disk or in the main process. */

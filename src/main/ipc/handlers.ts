@@ -21,6 +21,7 @@ import type { createTemplateStore } from '../services/templateStore'
 import { pictureName } from '@core/zotero/picture'
 import type { PassagesService } from '../services/passageIndex'
 import type { PassageSearch } from '../services/passageSearch'
+import type { QuestionsService } from '../services/questions'
 import type { ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
@@ -35,6 +36,7 @@ export interface HandlerDeps {
   zotero: ZoteroService
   passages: PassagesService
   passageSearch: PassageSearch
+  questions: QuestionsService
   /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
   /** Brings Zotero to the front: with a mark in its file, or a work chosen, or as it is. */
   showZotero: (
@@ -88,6 +90,7 @@ export function createHandlers({
   zotero,
   passages,
   passageSearch,
+  questions,
   showZotero,
   synonyms,
   flushStarted,
@@ -126,6 +129,8 @@ export function createHandlers({
     const kept = { ...settings.passagesKept(), ...change }
     await settings.setPassages(kept)
     await passages.choose(kept)
+    // Without passages there is nothing to answer a question from.
+    if (change.on === false) await questions.switched()
     return passages.status()
   }
 
@@ -141,6 +146,16 @@ export function createHandlers({
         if (!paused) passages.goOn()
         return passages.status()
       },
+    },
+    questions: {
+      status: () => questions.status(),
+      setOn: async ({ on }) => {
+        await settings.setQuestionsOn(on)
+        await questions.switched()
+        return questions.status()
+      },
+      look: ({ questions: asked }) => questions.look(asked),
+      again: ({ question }) => questions.again(question),
     },
     zotero: {
       status: () => zotero.status(),

@@ -102,6 +102,7 @@ const KNOWN = [
   'reopenLast',
   'zotero',
   'passages',
+  'questions',
   'computer',
   'view',
 ]
@@ -210,6 +211,8 @@ export class SettingsStore {
   private zotero = false
   /** The index of passages in the PDFs from Zotero: whether there is one, and of which collections. */
   private passages: PassagesKept = { on: false, collections: [], paused: false }
+  /** Whether questions in the text are answered from those passages. */
+  private questions = false
   /** What names this computer in the versions of a project (see `ProjectHistory`). */
   private computer: string | null = null
   /** What the window keeps. */
@@ -328,6 +331,7 @@ export class SettingsStore {
       this.reopenLast = (data as { reopenLast?: unknown }).reopenLast === true
       this.zotero = (data as { zotero?: unknown }).zotero === true
       this.passages = passagesOf((data as { passages?: unknown }).passages)
+      this.questions = (data as { questions?: unknown }).questions === true
       const computer = (data as { computer?: unknown }).computer
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
@@ -352,6 +356,7 @@ export class SettingsStore {
       this.reopenLast = false
       this.zotero = false
       this.passages = passagesOf(null)
+      this.questions = false
       this.computer = null
       this.view = {}
       this.extra = {}
@@ -478,6 +483,16 @@ export class SettingsStore {
 
   async setPassages(kept: PassagesKept): Promise<void> {
     this.passages = kept
+    await this.save()
+  }
+
+  /** Whether questions are answered: only while there are passages to answer them from. */
+  questionsOn(): boolean {
+    return this.questions && this.passages.on
+  }
+
+  async setQuestionsOn(on: boolean): Promise<void> {
+    this.questions = on
     await this.save()
   }
 
@@ -611,6 +626,7 @@ export class SettingsStore {
             reopenLast: this.reopenLast,
             zotero: this.zotero,
             passages: this.passages,
+            questions: this.questions,
             computer: this.computer,
             view: this.view,
           },

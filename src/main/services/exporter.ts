@@ -639,6 +639,8 @@ export function createExporter(deps: ExporterDeps): {
     dialogTitle: string
     name: string
   }): Promise<TypstFolderResult>
+  /** Resolves when the previews and exports that were asked for so far are done. */
+  free(): Promise<unknown>
   /** Takes away the folders Typst templates and the sample were compiled in. */
   dispose(): Promise<void>
   run(request: {
@@ -1254,6 +1256,8 @@ export function createExporter(deps: ExporterDeps): {
       buildQueue = result.catch(() => undefined)
       return result
     },
+
+    free: () => buildQueue,
   }
 }
 

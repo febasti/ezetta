@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import { app, clipboard, dialog, nativeTheme, powerMonitor, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
+import { flattenSheets } from '@core/project/tree'
+import { sameQuestion, scanAsks } from '@core/questions/ask'
+import { parseTypst } from '@core/typst/parser'
 import { events } from '@shared/ipc'
 import { sendEvent } from './ipc/events'
 import { createLimitedSearch } from './services/limitedSearch'
@@ -35,6 +38,8 @@ import { createImporter } from './services/importer'
 import { createEmbedder } from './services/embedder'
 import { createPassages } from './services/passageIndex'
 import { createPassageSearch, passageThread } from './services/passageSearch'
+import { createQuestions } from './services/questions'
+import { createReader, findReader } from './services/reader'
 import { isEngine, openEngine } from './engineWindow'
 import { createPdfPages } from './services/pdfPages'
 import { spawnCutter } from './services/pdfCutter'
@@ -468,6 +473,55 @@ void app.whenReady().then(async () => {
     corrections: (file) => zotero.corrections(file),
     thread: passageThread(join(__dirname, 'passageSearchWorker.js')),
   })
+  // The questions in the text, and the model that reads the passages for them. Neither it nor its
+  // program is in the app: a checkout has the model beside the other data, and the program is the
+  // one that is installed.
+  const readerModel =
+    devEnv('EZETTA_READER_MODEL') ??
+    (app.isPackaged
+      ? join(app.getPath('userData'), 'models', 'questions', 'model.gguf')
+      : join(app.getAppPath(), '.dev', 'questions', 'model.gguf'))
+  const reader = (): ReturnType<typeof findReader> =>
+    findReader({
+      programs: devEnv('EZETTA_READER')
+        ? [devEnv('EZETTA_READER')]
+        : [
+            '/opt/homebrew/bin/llama-server',
+            '/usr/local/bin/llama-server',
+            '/usr/bin/llama-server',
+          ],
+      model: readerModel,
+    })
+  const questions = createQuestions({
+    dir: join(app.getPath('userData'), 'questions'),
+    reader: createReader({ find: reader, log }),
+    on: () => settings.questionsOn(),
+    hasModel: () => reader() !== null,
+    root: () => host.root,
+    search: (question) =>
+      passageSearch.find(
+        { words: question, around: '', cited: [] },
+        host.session().library().entries,
+      ),
+    free: () => exporter.free(),
+    stillAsked: async () => {
+      const session = host.session()
+      const { tree, titelei } = session.snapshot()
+      const slots = Object.values(titelei.slots).flatMap((slot) => (slot ? [slot.path] : []))
+      const read = await session.readSheets([
+        ...flattenSheets(tree).map(({ node }) => node.path),
+        ...slots,
+      ])
+      if (!read.ok) throw new Error('the sheets could not be read')
+      return new Set(
+        read.value.flatMap(({ content }) =>
+          scanAsks(parseTypst(content), content).map((ask) => sameQuestion(ask.question)),
+        ),
+      )
+    },
+    emit: (entry) => sendEvent(contents(), events.questions.changed, entry),
+    log,
+  })
   await passages.choose(settings.passagesKept())
   if (settings.zoteroOn()) void zotero.switch(true)
   // Whoever comes back to the window may come from Zotero, with a new mark there.
@@ -475,6 +529,7 @@ void app.whenReady().then(async () => {
   app.on('will-quit', () => {
     passages.stop()
     passageSearch.stop()
+    questions.stop()
     zotero.stop()
     pdfPages.stop()
   })
@@ -493,6 +548,7 @@ void app.whenReady().then(async () => {
       zotero,
       passages,
       passageSearch,
+      questions,
       showZotero: async (mark, work, page) => {
         // Zotero's own addresses; the keys are eight capitals and digits (`shared/zotero.ts`).
         const url = mark

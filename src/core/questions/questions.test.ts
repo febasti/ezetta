@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest'
+import { parseTypst } from '../typst/parser'
+import { scanAnnotations } from '../typst/annotations'
+import { scanComments } from '../typst/comments'
+import { preprocessSheet } from '../export/preprocess'
+import {
+  answerChange,
+  askInputRule,
+  insertAsk,
+  askSource,
+  askWords,
+  sameQuestion,
+  scanAsks,
+} from './ask'
+import { nameStands, namesIn, numbersStand, passageOf, saidIn } from './check'
+import { groupAnswers, outcomeOf, sameAnswer } from './merge'
+import { findPrompt, judgePrompt } from './prompt'
+
+const asksOf = (doc: string) => scanAsks(parseTypst(doc), doc)
+
+describe('a question in the text', () => {
+  it('is a comment with a mark, whatever its words are', () => {
+    for (const words of ['wann war das', 'a*/b', 'a/*b', 'ends in /', 'ends in *', '*/*/', '']) {
+      const doc = `Vor ${askSource(words)} nach.`
+      expect(asksOf(doc)).toHaveLength(1)
+      expect(doc.slice(asksOf(doc)[0]!.to)).toBe(' nach.')
+    }
+    expect(askWords(askSource('  wann\nwar   das '))).toBe('wann war das')
+    expect(askWords('/* ask: nein */')).toBeNull()
+    expect(askWords('/*#check: x*/')).toBeNull()
+  })
+
+  it('is not one of the comments, and does not print where they do', () => {
+    const doc = `Gegraben wurde /*#ask: wann war das*/ dort. /* ein Kommentar */`
+    const tree = parseTypst(doc)
+    expect(scanComments(tree, doc).map((c) => c.text)).toEqual(['ein Kommentar'])
+    expect(scanAnnotations(tree, doc)).toHaveLength(1)
+    const printed = preprocessSheet(doc, {
+      marks: 'hide',
+      comments: 'footnote',
+      headingText: () => null,
+    })
+    expect(printed.text).not.toMatch(/footnote\[.*ask/)
+    expect(printed.counts.comments).toBe(1)
+  })
+
+  it('is found in a note too, and not in raw text', () => {
+    expect(asksOf('Text#footnote[Siehe /*#ask: wer*/.] und `/*#ask: nein*/`')).toMatchObject([
+      { question: 'wer' },
+    ])
+  })
+})
+
+describe('typing ??…??', () => {
+  const typed = (before: string, after = '') =>
+    askInputRule(before + after, before.length, '?', parseTypst(before + after))
+
+  it('makes a question of what stands between the signs', () => {
+    expect(typed('Im Jahr ??wann war das?')).toEqual({
+      from: 8,
+      to: 23,
+      insert: '/*#ask: wann war das*/',
+    })
+    expect(typed('??wer?', ' weiter')?.insert).toBe('/*#ask: wer*/')
+    expect(typed('Zeile\n??wann? und wo?')?.insert).toBe('/*#ask: wann? und wo*/')
+  })
+
+  it('leaves everything else as typed', () => {
+    for (const text of ['Wirklich??', 'Was???', '?? ?', '??wer ?', '?? wer?', '??wer', 'a??b\nc?'])
+      expect(typed(text)).toBeNull()
+    expect(typed('`??wer?', '`')).toBeNull()
+  })
+})
+
+describe('the answer in the place of the question', () => {
+  const doc = 'Gegraben wurde /*#ask: wann*/, unter Kellern.'
+  const written = (answer: Parameters<typeof answerChange>[2], text = doc) => {
+    const change = answerChange(text, asksOf(text)[0]!, answer)
+    return change && text.slice(0, change.from) + change.insert + text.slice(change.to)
+  }
+
+  it('is the words with the citation, or one of them', () => {
+    const place = 'S. 257'
+    expect(written({ words: ' 1976 bis  1981 ', work: 'addyman2003', place })).toBe(
+      'Gegraben wurde 1976 bis 1981 @addyman2003[S. 257], unter Kellern.',
+    )
+    expect(written({ words: null, work: 'addyman2003', place: null })).toBe(
+      'Gegraben wurde @addyman2003, unter Kellern.',
+    )
+    expect(written({ words: 'über #3', work: null, place })).toBe(
+      'Gegraben wurde über \\#3, unter Kellern.',
+    )
+    expect(written({ words: ' ', work: null, place: null })).toBeNull()
+  })
+
+  it('does not join the word behind it', () => {
+    expect(
+      written({ words: '3', work: 'a2003', place: null }, 'Es sind /*#ask: wie viele*/Menschen.'),
+    ).toBe('Es sind 3 #cite(<a2003>)Menschen.')
+  })
+})
+
+describe('a question from the menu', () => {
+  const made = (doc: string, from: number, to = from) => {
+    const change = insertAsk({ doc, tree: parseTypst(doc), from, to })
+    return change && doc.slice(0, change.from) + change.insert + doc.slice(change.to)
+  }
+  it('is empty, or has the words that were chosen', () => {
+    expect(made('Im Jahr ', 8)).toBe('Im Jahr /*#ask: */')
+    expect(made('Im Jahr', 7)).toBe('Im Jahr /*#ask: */')
+    expect(made('Im wann war das dort.', 3, 15)).toBe('Im /*#ask: wann war das*/ dort.')
+    expect(made('Im Jahr und', 2, 8)).toBe('Im /*#ask: Jahr*/ und')
+  })
+  it('is not made in code, over a line, or of another question', () => {
+    expect(made('`code`', 3)).toBeNull()
+    expect(made('eins\n\nzwei', 2, 8)).toBeNull()
+    expect(made('a /*#ask: b*/ c', 0, 15)).toBeNull()
+  })
+})
+
+it('takes two questions with the same words for one', () => {
+  expect(sameQuestion('Wann  war das?')).toBe(sameQuestion('wann war das'))
+  expect(sameQuestion('wann war dies')).not.toBe(sameQuestion('wann war das'))
+})
+
+describe('what the program checks itself', () => {
+  const passages = [
+    { text: 'Etwas anderes steht hier.' },
+    { text: 'The excavation, held be-\ntween 1976 and 1981, drew crowds.' },
+  ]
+
+  it('finds a sentence word for word, also in another passage than was named', () => {
+    const sentence = 'The excavation, held between 1976 and 1981'
+    expect(passageOf(sentence, 1, passages)).toBe(1)
+    expect(passageOf(sentence, 0, passages)).toBe(1)
+    expect(passageOf(sentence, 77, passages)).toBe(1)
+    expect(passageOf('The excavation was held in 1976', 1, passages)).toBe(-1)
+    expect(passageOf('1976', 1, passages)).toBe(-1)
+  })
+
+  it('wants every number of the answer in the sentence', () => {
+    expect(numbersStand('889.056', 'people (889056 in its first year)')).toBe(true)
+    expect(numbersStand('1976 bis 1982', 'between 1976 and 1981')).toBe(false)
+    expect(numbersStand('Artur Hazelius', 'founded by Artur Hazelius')).toBe(true)
+  })
+
+  it('takes only names that stand in the question', () => {
+    expect(
+      namesIn('wer schrieb über Troja und die Helena', [
+        'Troja',
+        'Troy',
+        'Erving Goffman',
+        'Troja',
+      ]),
+    ).toEqual(['Troja'])
+  })
+
+  it('finds a name in another language, and the name in a compound', () => {
+    const text = 'Lord Eglinton held a tournament; Helen of Troy was not there.'
+    const stands = (...names: string[]) => nameStands(names, { title: 'Ein Buch', text })
+    expect(stands('Eglinton-Turnier')).toBe(true)
+    expect(stands('Helena')).toBe(true)
+    expect(stands('Astley-Turnier')).toBe(false)
+    expect(stands('Buch')).toBe(true)
+    expect(stands()).toBe(true)
+  })
+})
+
+it('marks where a sentence says the answer', () => {
+  const marked = (answer: string, sentence: string) =>
+    saidIn(answer, sentence).map(({ from, to }) => sentence.slice(from, to))
+  expect(marked('artur hazelius', 'Founded by Artur Hazelius.')).toEqual(['Artur Hazelius'])
+  expect(marked('1976 bis 1981', 'held between 1976 and 1981')).toEqual(['1976', '1981'])
+  expect(marked('889.056', 'people (889056 in its first year)')).toEqual(['889056'])
+  expect(marked('vier', 'four of them')).toEqual([])
+})
+
+describe('answers that say the same', () => {
+  it('are one, however a span or a number is written', () => {
+    expect(sameAnswer('1976 bis 1981', 'between 1976 and 1981')).toBe(true)
+    expect(sameAnswer('1976–1981', '1976 bis 1981')).toBe(true)
+    expect(sameAnswer('889.056', '889056')).toBe(true)
+    expect(sameAnswer('Hazelius', 'Artur Hazelius')).toBe(true)
+    expect(sameAnswer('1891', '1891, Artur Hazelius')).toBe(true)
+  })
+  it('are two when a word or a number parts them', () => {
+    expect(sameAnswer('knapp 900.000', 'über 900.000')).toBe(false)
+    expect(sameAnswer('900.000', 'über 900.000')).toBe(false)
+    expect(sameAnswer('1976', '1976 bis 1981')).toBe(false)
+    expect(sameAnswer('William Harvey', 'Edward Lane')).toBe(false)
+  })
+
+  const find = (answer: string, sure = true) => ({ answer, sentence: '', sure })
+  it('make the sign of the question', () => {
+    expect(outcomeOf([])).toBe('none')
+    expect(outcomeOf([find('1976', false)])).toBe('unsure')
+    expect(outcomeOf([find('1976'), find('1976'), find('1980', false)])).toBe('found')
+    expect(outcomeOf([find('1976'), find('1980')])).toBe('several')
+    expect(groupAnswers([find('a b'), find('c'), find('b')])).toHaveLength(2)
+  })
+})
+
+describe('what the model is told', () => {
+  it('numbers the passages from 1, each on one line', () => {
+    const { user } = findPrompt('wann', [
+      { title: 'Ein Buch', year: null, text: 'Zwei\nZeilen' },
+      { title: 'x'.repeat(100), year: '1999', text: 'b' },
+    ])
+    expect(user).toContain('[1] (Ein Buch, o. J.)\nZwei Zeilen')
+    expect(user).toContain(`[2] (${'x'.repeat(70)}, 1999)\nb`)
+    expect(user.endsWith('Frage: wann')).toBe(true)
+  })
+  it('shows the second look what stands around the sentence', () => {
+    const text = `${'a '.repeat(600)}Der Satz steht hier.${' z'.repeat(600)}`
+    const { user } = judgePrompt(
+      'wer',
+      { answer: 'x', sentence: 'Der Satz steht hier.' },
+      { title: 'B', year: null, text },
+    )
+    expect(user).toContain('a Der Satz steht hier. z')
+    expect(user.length).toBeLessThan(1000)
+  })
+})
