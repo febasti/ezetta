@@ -9,6 +9,8 @@ and this folder is what stands in for Electron.
 | `electron.ts`                                                      | The part of Electron that `src/main` uses. The build puts it in the place of `electron`. `electron.test.ts` finds what is missing in it.               |
 | `server.ts`                                                        | Serves the page, the project's images and the calls of the IPC contract to the window, and to nobody else on the computer.                             |
 | `page.ts`, `haiku.css`, `controls.css`, `widgets.css`, `marks.css` | What `src/preload` is for Electron, and the few things Haiku's web view draws differently.                                                             |
+| `stay.ts`                                                          | Keeps the window on the app's page: a dropped file does not open in it, and a link goes to the browser.                                                |
+| `savePath.ts`                                                      | Asks again when a name typed without its ending is one that is there already with it.                                                                  |
 | `system.ts`                                                        | Haiku's `src/shared/system.ts`: the names of the modifier keys, and where the images are.                                                              |
 | `icons.ts`, `iconNames.ts`, `icons/`                               | Haiku's `src/shared/icons.ts`: the app's icons as Haiku draws them, and which is which.                                                                |
 | `nativeWindow.ts`, `lines.ts`                                      | The host's side of the talk with the window: a line for each message, over standard input and output.                                                  |
@@ -21,6 +23,10 @@ there with everything else by `native/package.sh`, which says what it needs.
 
 Without the window, `node out-haiku/main/index.js` prints an address that a browser can open: enough to
 work on the host on another system. `EZETTA_USER_DATA` names a folder of its own for the settings.
+
+`npm run test:haiku` builds it and tries it in this way, in a window of Electron's Chromium (`tests/haiku`):
+that it opens, its search bar, and that nothing leads away from its page. What Haiku's own window and
+WebKit do is tried by hand on Haiku only. The unit tests of this folder run with all the others.
 
 ## Typst
 
@@ -94,13 +100,13 @@ never did (13 runs of `jsc`, 95,000 keys in Ezetta).
 
 ## Known gaps
 
-- Spelling and grammar need LanguageTool in `resources/languagetool` and a Java (`openjdk17`); the
-  package does not bring them yet, and it has not been tried.
-- Pandoc has no program for 64-bit Haiku, and Ezetta's package does not bring one. Its official
-  WebAssembly module (`pandoc-wasm` on npm, tried with 3.14) runs in Node: with a script `pandoc` in the
-  search path that starts it, Ezetta's import and export work once their menu entries are let go of
-  (`never` in `appMenu.svelte.ts`).
+- Spelling, grammar and synonyms need the checker (`native/proof`, in Rust), its data and the thesaurus
+  files. The checker has not been built for Haiku, and the package brings none of the three.
+- Pandoc comes with the app as WebAssembly on the other systems. `native/package.sh` does not bring its
+  file yet, so the import and the export through Pandoc stay grey in the menus (`never` in
+  `appMenu.svelte.ts`).
+- There is no sandbox around the page, as Electron has one on the other systems.
 - libuv has no file events on Haiku, so the project's files are looked at once a second.
 - Once, "No backup" was missing from the status bar after a start. Its text was not in the page at all,
   so it was not a matter of drawing; it did not happen again in the starts after it.
-- Never tried: a real computer, dropping files on the window, Zotero, a German keyboard.
+- Never tried: a real computer, dropping files on Haiku's own window, Zotero, a German keyboard.

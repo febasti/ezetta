@@ -16,5 +16,5 @@
     "src/shared/**/*",
     "src/core/**/*"
   ],
-  "exclude": ["src/haiku/page.ts", "src/haiku/icons.ts"]
+  "exclude": ["src/haiku/page.ts", "src/haiku/stay.ts", "src/haiku/icons.ts"]
 }
