@@ -105,7 +105,11 @@ never did (13 runs of `jsc`, 95,000 keys in Ezetta).
 - Pandoc comes with the app as WebAssembly on the other systems. `native/package.sh` does not bring its
   file yet, so the import and the export through Pandoc stay grey in the menus (`never` in
   `appMenu.svelte.ts`).
-- There is no sandbox around the page, as Electron has one on the other systems.
+- There is no sandbox around the page, as Electron has one on the other systems: Haiku's WebKit runs the
+  page in the window's own process. This is accepted for Haiku only. The page has the same content policy
+  as elsewhere, its requests are checked in the same way, and nothing leads away from it; but harmful code
+  that came in through a fault in WebKit would have all the rights of the person who runs the app. The
+  download page and the release notes of the Haiku version say so.
 - libuv has no file events on Haiku, so the project's files are looked at once a second.
 - Once, "No backup" was missing from the status bar after a start. Its text was not in the page at all,
   so it was not a matter of drawing; it did not happen again in the starts after it.
