@@ -235,6 +235,47 @@ test('from an excerpt a passage is sorted into a sheet and a section', async () 
   }
 })
 
+test('only scrapsheets that hold passages are offered, the others behind a row of their own', async () => {
+  // A quick note and another version of a chapter, and nothing that holds a passage yet.
+  await writeFile(file(), '= Andere Fassung\n\n== Teil\n\nText.\n')
+  const { app, page } = await launchAt(sandbox, PATH)
+  try {
+    await openExcerpt(page)
+    const [first, second] = [passages(page).nth(0), passages(page).nth(1)]
+    const sort = page.getByRole('button', { name: 'Einsortieren' })
+    const rows = page.getByRole('menuitem')
+    await first.locator('p').click()
+    await sort.click()
+    await expect(rows).toHaveText(['Neues Notizblatt …', 'Anderes Notizblatt …'])
+    await rows.nth(1).click()
+    await expect(rows).toHaveText([/^\s*Andere Fassung/, /^\s*Eine lose Idee/])
+    await rows.nth(1).click()
+    // Its headings, as of any sheet that is chosen.
+    await expect(rows.nth(0)).toHaveText(/^\s*Eine lose Idee/)
+    await page.getByRole('menuitem', { name: 'Ohne Abschnitt' }).click()
+    await expect(first).toContainText('In Eine lose Idee')
+
+    // Now it is the one that is offered, and the other version still is not.
+    await second.locator('p').click()
+    await sort.click()
+    await expect(rows.nth(0)).toHaveText(/^\s*Eine lose Idee/)
+    await rows.nth(0).click()
+    await expect(rows).toHaveText([
+      /^\s*Eine lose Idee/,
+      'Neues Notizblatt …',
+      'Anderes Notizblatt …',
+    ])
+    await rows.nth(1).click()
+    await page.getByRole('textbox', { name: 'Überschrift' }).fill('Kapitel 4')
+    await page.getByRole('button', { name: 'Anlegen' }).click()
+    await expect(second).toContainText('In Kapitel 4')
+    expect(await readFile(file(), 'utf8')).toBe('= Andere Fassung\n\n== Teil\n\nText.\n')
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('a passage that is cited says so, and the read views show it folded', async () => {
   await writeFile(
     file('content/methoden/design.typ'),

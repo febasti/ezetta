@@ -36,11 +36,15 @@ class Sorting {
         )
       : [],
   )
-  /** The scrapsheets; a writing sheet that holds passages counts as one, too. */
-  private readonly targets = $derived(
-    this.sheets.filter((node) => !node.inExport || node.passages?.length),
-  )
   private readonly holding = $derived(this.sheets.filter((node) => node.passages?.length))
+  private readonly scraps = $derived(this.sheets.filter((node) => !node.inExport))
+  /**
+   * The scrapsheets that hold passages. Only these are offered: what a scrapsheet is for is the
+   * writer's to know (a quick note, another version of a chapter), and a passage in it says so.
+   */
+  private readonly targets = $derived(this.scraps.filter((node) => node.passages?.length))
+  /** The others, which are found behind a row of their own. */
+  private readonly rest = $derived(this.scraps.filter((node) => !node.passages?.length))
 
   /** Where passages stand already. */
   private placesOf(
@@ -100,22 +104,22 @@ class Sorting {
         return isSaid ? links : [...links, passageUses.link(use)]
       },
       sort: (view, passage, button) => {
+        if (this.scraps.length === 0) return void this.sortNew(view, passage)
         const sheet = this.usual()
-        if (!sheet) return void this.sortNew(view, passage)
-        openDropdown(button, () => this.items(view, passage, sheet.path, button))
+        openDropdown(button, () =>
+          sheet
+            ? this.items(view, passage, sheet.path, button)
+            : this.sheetItems(view, passage, null, button),
+        )
       },
     }
   }
 
-  /** The sheet that is offered: the last one, the first that holds passages, or the first at all. */
+  /** The sheet whose sections are offered: the last one, or the only one. None is guessed. */
   private usual(): SheetNodeDto | null {
     const { targets } = this
-    return (
-      targets.find((one) => one.path === this.last) ??
-      targets.find((one) => one.passages?.length) ??
-      targets[0] ??
-      null
-    )
+    const last = targets.find((one) => one.path === this.last)
+    return last ?? (targets.length === 1 ? targets[0]! : null)
   }
 
   /** The menu: the sheet, its sections, and the headings of the text it has not got. */
@@ -190,30 +194,50 @@ class Sorting {
     return all.filter((one, i) => all.findIndex(({ title }) => title === one.title) === i)
   }
 
+  /** The sheets that hold passages, and the ways to another one. */
   private sheetItems(
     view: EditorView,
     passage: ExcerptPassage,
-    path: string,
+    path: string | null,
     button: HTMLElement,
   ): MenuItem[] {
-    return [
-      ...this.targets.map((one): MenuItem => ({
-        label: project.sheetLabel(one.path),
-        name: basename(dirname(one.path)),
+    const { targets, rest } = this
+    const items = targets.map((one) =>
+      this.sheetItem(view, passage, one, one.path === path, button),
+    )
+    if (items.length > 0) items.push({ separator: true })
+    items.push({
+      label: i18n.t('passages.newSheet'),
+      icon: 'plus',
+      onselect: () => void this.sortNew(view, passage),
+    })
+    if (rest.length > 0)
+      items.push({
+        label: i18n.t('passages.otherSheet'),
         icon: 'note',
-        checked: one.path === path,
-        onselect: () => {
-          this.last = one.path
-          openDropdown(button, () => this.items(view, passage, one.path, button))
-        },
-      })),
-      { separator: true },
-      {
-        label: i18n.t('passages.newSheet'),
-        icon: 'plus',
-        onselect: () => void this.sortNew(view, passage),
-      },
-    ]
+        more: true,
+        onselect: () =>
+          openDropdown(button, () =>
+            this.rest.map((one) => this.sheetItem(view, passage, one, one.path === path, button)),
+          ),
+      })
+    return items
+  }
+
+  private sheetItem(
+    view: EditorView,
+    passage: ExcerptPassage,
+    { path }: SheetNodeDto,
+    checked: boolean,
+    button: HTMLElement,
+  ): MenuItem {
+    return {
+      label: project.sheetLabel(path),
+      name: basename(dirname(path)),
+      icon: 'note',
+      checked,
+      onselect: () => openDropdown(button, () => this.items(view, passage, path, button)),
+    }
   }
 
   /** Makes a scrapsheet beside the one that is offered, and puts the passage into it. */
