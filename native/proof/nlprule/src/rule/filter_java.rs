@@ -276,7 +276,8 @@ impl<'a, 't> FilterCtx<'a, 't> {
             let mut i = 0;
             while i < self.matched_tokens.len() {
                 let token = self.sentence.index(self.matched_tokens[i]);
-                if token.span().char().start >= self.span.char().start {
+                let is_sentence_start = token.span().char().start == token.span().char().end;
+                if token.span().char().start >= self.span.char().start && !is_sentence_start {
                     break;
                 }
                 i += 1;
@@ -727,14 +728,10 @@ pub(crate) fn uppercase_first(s: &str) -> String {
     }
 }
 
+/// `StringTools.isCapitalizedWord`
 pub(crate) fn is_capitalized(s: &str) -> bool {
     let mut chars = s.chars();
-    match chars.next() {
-        Some(c) => {
-            c.is_uppercase() && !chars.as_str().is_empty() && chars.all(|x| x.is_lowercase())
-        }
-        None => false,
-    }
+    chars.next().map_or(false, char::is_uppercase) && !chars.any(|char| char.is_alphabetic() && !char.is_lowercase())
 }
 
 pub(crate) fn is_all_uppercase(s: &str) -> bool {
@@ -2314,7 +2311,7 @@ fn find_suggestions(ctx: &mut FilterCtx, variant: FindSuggVariant) -> Option<Jav
         }
         w
     } else {
-        let pos: usize = word_from.parse().ok()?;
+        let pos = ctx.get_position(&word_from)?;
         let tokens = ctx.matched_token_refs();
         let token = tokens.get(pos.checked_sub(1)?)?;
         is_word_tagged = token.word().tags().iter().any(|reading| !matches!(reading.pos().as_str(), "" | "UNKNOWN"));
@@ -2334,6 +2331,7 @@ fn find_suggestions(ctx: &mut FilterCtx, variant: FindSuggVariant) -> Option<Jav
     let readings_of = |word: &str| -> Vec<(String, String)> {
         let readings = match variant {
             FindSuggVariant::Fr => crate::tokenizer::french::tags(ctx.tagger, word),
+            FindSuggVariant::Es => crate::tokenizer::spanish::tags(ctx.tagger, word),
             _ => ctx.tagger.get_tags_with_options(word, Some(false), Some(false)).collect(),
         };
         let text_of = |reading: &WordData| (reading.lemma().as_str().to_string(), reading.pos().as_str().to_string());
@@ -2412,8 +2410,8 @@ fn find_suggestions(ctx: &mut FilterCtx, variant: FindSuggVariant) -> Option<Jav
             }
         }
 
-        // try with the synthesizer
-        if !used {
+        // only the filter of French has a synthesizer
+        if !used && variant == FindSuggVariant::Fr {
             if let Some(synth) = ctx.synth {
                 if !synth.is_empty() {
                     let mut synth_forms: Vec<String> = Vec::new();
@@ -2960,12 +2958,13 @@ fn add_commas(ctx: &mut FilterCtx) -> Option<JavaOutcome> {
         postag_to += 1;
     }
 
+    // a match which ends behind the last word
+    let postag_to = postag_to.min(tokens.len() - 1);
+
+    // `StringTools.isPunctuationMark`
     let is_punct = |s: &str| {
-        s.chars().count() == 1
-            && s.chars()
-                .next()
-                .map(|c| c.is_ascii_punctuation())
-                .unwrap_or(false)
+        static PUNCTUATION: OnceLock<Regex> = OnceLock::new();
+        PUNCTUATION.get_or_init(|| Regex::new(r"\A[\p{P}']\z".to_string())).is_match(s)
     };
     let opening_quote =
         |s: &str| s.chars().count() == 1 && "«“\"‘'„¿¡".contains(s.chars().next().unwrap());
@@ -4981,7 +4980,7 @@ const ES_ADJ: AdjPatterns = AdjPatterns {
     level_prep: "de|del|en|sobre|a|entre|por|con|sin|contra|para",
     verb: "V.[^P].*|_GV_", gv: "_GV_", infinitive: "", plus_word: "más",
     add_comma_variant: true,
-    synth_adj_cs: "", synth_adj_cp: "", synth_adj_p: "A..P.|V.P..P|PX..P.*",
+    synth_adj_cs: "A..CP.", synth_adj_cp: "A..CS.", synth_adj_p: "A...P.|V.P..P.|PX..P.*",
     synth_adj_ms: "A..MS.|V.P..SM|PX.MS.*", synth_adj_fs: "A..FS.|V.P..SF|PX.FS.*",
     synth_adj_mp: "A..MP.|V.P..PM|PX.MP.*", synth_adj_fp: "A..FP.|V.P..PF|PX.FP.*",
 };
@@ -5062,6 +5061,7 @@ fn postponed_adjective(
             .unwrap_or(false)
     };
 
+    let is_spanish = matches!(lang, PostponedAdjLang::Es);
     const MAX_LEVELS: usize = 4;
     let mut is_plural = true;
     let mut is_prev_noun = false;
@@ -5094,7 +5094,8 @@ fn postponed_adjective(
     macro_rules! keep_counting {
         ($idx:expr) => {{
             let idx = $idx;
-            if word_matches(idx, p.level_prep) || tokens.get(idx).map(|t| t.word().as_str() == ".").unwrap_or(false) {
+            let is_new_level = || word_matches(idx, p.level_prep) || tokens.get(idx).map_or(false, |t| t.word().as_str() == ".");
+            if !is_spanish && is_new_level() {
                 true
             } else if (adverb_appeared && conjunction_appeared)
                 || (adverb_appeared && punctuation_appeared)
@@ -5141,6 +5142,21 @@ fn postponed_adjective(
             && pos_matches(idx - 1, p.det)
             && word_matches(idx + 1, p.plus_word);
         j + is_repeated as usize
+    };
+
+    // behind a preposition the words between "y" and another preposition do not count: "de la casa y del jardín"
+    let before_coordination = |j: usize| -> usize {
+        let idx = i - j;
+        if !word_matches(idx, p.coordination) {
+            return j;
+        }
+        let is_counted = |k: &usize| {
+            let before = idx - k;
+            (pos_matches(before, p.keep_count) || word_matches(before, p.keep_count2) || pos_matches(before, p.accepted_adverbs))
+                && !word_matches(before, p.stop_count)
+        };
+        let preposition = (1..idx.min(4)).take_while(is_counted).find(|k| pos_matches(idx - k, p.prepositions));
+        j + preposition.unwrap_or(0)
     };
 
     let mut j = 1usize;
@@ -5214,7 +5230,7 @@ fn postponed_adjective(
                 can_be_fs = true;
             }
         }
-        if pos_matches(idx, p.det_cp) {
+        if !is_spanish && pos_matches(idx, p.det_cp) {
             if pos_matches(idx + 1, p.nom_mp) {
                 c_dms[level] += 1;
                 can_be_mp = true;
@@ -5242,10 +5258,9 @@ fn postponed_adjective(
                 can_be_fp = true;
             }
         }
-        if idx > 1 {
+        if idx > 1 || is_spanish {
             let changes_level = word_matches(idx, p.level_prep)
-                && pos_matches(idx, p.prepositions)
-                && !pos_matches(idx, p.conj)
+                && (is_spanish || pos_matches(idx, p.prepositions) && !pos_matches(idx, p.conj))
                 && !word_matches(idx - 1, p.coordination)
                 && !pos_matches(idx + 1, p.adverb);
             let is_environ = matches!(lang, PostponedAdjLang::Fr)
@@ -5255,7 +5270,11 @@ fn postponed_adjective(
                 level += 1;
             }
         }
-        j = next_j(j);
+        j = match (is_spanish, level) {
+            (true, 0) => j,
+            (true, _) => before_coordination(j),
+            (false, _) => next_j(j),
+        };
         update_appeared!(i.saturating_sub(j));
         j += 1;
     }
@@ -5333,7 +5352,7 @@ fn postponed_adjective(
 
     // context check on the previous token
     let prev_ok = (i >= 1 && pos_matches(i - 1, p.nom) && !pos_matches(i - 1, subst_pattern))
-        || (i >= 1 && pos_matches(i - 1, p.gn_) && !pos_matches(i - 1, gn_pattern))
+        || (i >= 1 && pos_matches(i - 1, if is_spanish { p.adj } else { p.gn_ }) && !pos_matches(i - 1, gn_pattern))
         || (i >= 1 && pos_matches(i - 1, p.adj) && !pos_matches(i - 1, adj_pattern))
         || (i > 2
             && pos_matches(i - 1, p.accepted_adverbs)
@@ -5364,7 +5383,9 @@ fn postponed_adjective(
             } else if pos_matches(idx, gn_pattern) {
                 return None;
             }
-            j = next_j(j);
+            if !is_spanish {
+                j = next_j(j);
+            }
             update_appeared!(i.saturating_sub(j));
             j += 1;
         }
@@ -5430,7 +5451,7 @@ fn postponed_adjective(
     let lower_original = original_token.to_lowercase();
     suggestions.retain(|s| *s != lower_original);
 
-    if p.add_comma_variant {
+    if p.add_comma_variant && ctx.arg("addComma").map_or(false, |arg| arg.eq_ignore_ascii_case("true")) {
         let mut definitive: Vec<String> = Vec::new();
         definitive.push(format!(", {}", original_token));
         for s in &suggestions {

@@ -340,6 +340,11 @@ fn get_exceptions(
         }
 
         let text = exception.text.as_ref().map(|text| text.as_str());
+        // LT: without a text, a negated exception and one without a postag never match
+        let is_negated = exception.negate.as_deref() == Some("yes");
+        if text.map_or(true, |text| text.trim().is_empty()) && (is_negated || exception.postag.is_none()) {
+            continue;
+        }
         let mut atom = parse_match_attribs(exception, text, case_sensitive, None, None, info)?;
 
         // LT: an exception whose postag lists SENT_END as an
@@ -617,6 +622,7 @@ fn parse_suggestion(
     info: &mut BuildInfo,
 ) -> Result<Synthesizer, Error> {
     let suppresses_misspelled = is_suppressed_by_rule || data.suppress_misspelled.as_deref() == Some("yes");
+    let suppresses_misspelled = Some(info.lang().trim().to_string()).filter(|_| suppresses_misspelled);
     let mut parts = Vec::new();
     for part in data.parts {
         match part {
@@ -1023,7 +1029,7 @@ impl Rule {
             suggesters,
             needs_correction,
             message: Synthesizer {
-                suppresses_misspelled: false,
+                suppresses_misspelled: None,
                 parts: message_parts,
                 case: CaseSource::SentenceStart,
             },
@@ -1112,7 +1118,7 @@ fn parse_post_filter(filter: &structure::Filter, info: &mut BuildInfo) -> Result
         .next()
         .unwrap_or("")
         .to_string();
-    let _lang = info.lang().trim().to_string();
+    let language = info.lang().trim().to_string();
 
     let date_lang = |package: &str| -> Option<DateLang> {
         match package {
@@ -1156,7 +1162,8 @@ fn parse_post_filter(filter: &structure::Filter, info: &mut BuildInfo) -> Result
         let mut regex_args = Vec::new();
         for key in regex_keys {
             if let Some((_, value)) = args.iter().find(|(k, _)| k == key) {
-                let regex = Regex::from_java_regex(value, false, false)?;
+                // only the filter of French which is named after it ignores the case
+                let regex = Regex::from_java_regex(value, false, *key != "RemoveSuggestionsRegexp")?;
                 regex_args.push((key.to_string(), regex));
             }
         }
@@ -1196,7 +1203,7 @@ fn parse_post_filter(filter: &structure::Filter, info: &mut BuildInfo) -> Result
                 .map(|x| Regex::from_java_regex(x, false, false))
                 .collect::<Result<Vec<_>, Error>>()?,
         }),
-        "AdaptSuggestionsFilter" => Ok(PostFilter::AdaptSuggestions { ca: package == "ca" }),
+        "AdaptSuggestionsFilter" => Ok(PostFilter::AdaptSuggestions { language }),
         "SuppressIfAnyRuleMatchesFilter" => Ok(PostFilter::SuppressIfAny {
             rule_ids: arg_value("ruleIDs")
                 .unwrap_or("")

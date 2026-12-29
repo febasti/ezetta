@@ -4,7 +4,7 @@
 //! `MorfologikRussianSpellerRule` and `MorfologikUkrainianSpellerRule` of [LanguageTool](https://languagetool.org) (LGPL 2.1 or later).
 
 use super::*;
-use crate::tokenizer::french;
+use crate::tokenizer::{french, spanish};
 
 macro_rules! regex {
     ($pattern:expr) => {{
@@ -136,6 +136,7 @@ impl Spelling {
     fn is_known(&self, tagger: &Tagger, word: &str) -> bool {
         match self.language.as_str() {
             "fr" => !french::tags(tagger, word).is_empty(),
+            "es" => !spanish::tags(tagger, word).is_empty(),
             _ => has_tag(tagger, word, |tag| !tag.is_empty()),
         }
     }

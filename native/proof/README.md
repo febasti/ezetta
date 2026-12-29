@@ -1,7 +1,7 @@
 # ezetta-proof
 
 Checks spelling and grammar for Ezetta, and knows the forms of words for its synonyms: LanguageTool's rules and
-dictionaries for German, English and French, applied by a program in Rust. The app starts it as a child process
+dictionaries for German, English, French and Spanish, applied by a program in Rust. The app starts it as a child process
 (`src/main/services/proofProgram.ts`). `npm run build:proof` builds it.
 
 ## The program
@@ -24,7 +24,7 @@ case and the number and has its own gender. The forms come in LanguageTool's ord
 
 ## The data
 
-`npm run fetch:dev-data` downloads them to `.dev/proof`: six files (43 MB) and the licenses of what is in them. They are
+`npm run fetch:dev-data` downloads them to `.dev/proof`: eight files (55 MB) and the licenses of what is in them. They are
 made from LanguageTool 6.6 with
 
 ```bash

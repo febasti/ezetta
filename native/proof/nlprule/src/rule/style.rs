@@ -1,7 +1,7 @@
-//! Rules about style which look at several sentences or at a whole one, for German and English.
+//! Rules about style which look at several sentences or at a whole one, for German, English and Spanish.
 //!
 //! The logic is a port of LanguageTool's `WordRepeatBeginningRule`, `LongSentenceRule` and
-//! `PunctuationMarkAtParagraphEnd` with their versions for both languages, and of `RepeatedPatternRuleTransformer`
+//! `PunctuationMarkAtParagraphEnd` with their versions for these languages, and of `RepeatedPatternRuleTransformer`
 //! (LGPL 2.1 or later).
 
 use crate::builtins::is_url;
@@ -49,15 +49,35 @@ impl Repetitions {
     }
 }
 
+/// Adverbs with the same meaning at the start of a sentence, and what is suggested in place of one of them
+struct Adverbs {
+    words: &'static [&'static str],
+    /// Whether the other adverbs are suggested
+    suggests_others: bool,
+    phrases: &'static [&'static str],
+}
+
 /// What differs between the languages
 struct Config {
     beginning_id: &'static str,
     three_same_words: &'static str,
     two_same_adverbs: &'static str,
     beginning_advice: &'static str,
+    adverbs: &'static [Adverbs],
+    /// Whether all adverbs are written once in a row, not only those of the list
+    knows_all_adverbs: bool,
+    /// Whether the word is a pronoun, and what can stand before it
+    is_pronoun: fn(&Token) -> bool,
+    before_pronoun: &'static [&'static str],
+    /// Words which often start a sentence
+    is_frequent: fn(&str) -> bool,
+    /// The starts of sentences which are never compared, in lowercase
+    ignored_starts: &'static [&'static str],
     long_sentence_id: &'static str,
     long_sentence: &'static str,
-    paragraph_end: &'static str,
+    /// The most words of a sentence which is not too long
+    max_words: usize,
+    paragraph_end: Option<&'static str>,
 }
 
 const GERMAN: Config = Config {
@@ -65,10 +85,24 @@ const GERMAN: Config = Config {
     three_same_words: "Drei aufeinanderfolgende Sätze beginnen mit dem gleichen Wort.",
     two_same_adverbs: "Zwei aufeinanderfolgende Sätze beginnen mit dem gleichen Adverb.",
     beginning_advice: "Evtl. können Sie den Satz umformulieren, zum Beispiel, indem Sie ein Synonym nutzen.",
+    adverbs: &[Adverbs {
+        words: &[
+            "Auch", "Anschließend", "Außerdem", "Danach", "Ferner", "Nebenher", "Nebenbei", "Überdies", "Weiterführend",
+            "Zudem", "Zusätzlich",
+        ],
+        suggests_others: false,
+        phrases: &[],
+    }],
+    knows_all_adverbs: false,
+    is_pronoun: |_| false,
+    before_pronoun: &[],
+    is_frequent: |_| false,
+    ignored_starts: &[],
     long_sentence_id: "TOO_LONG_SENTENCE_DE",
     long_sentence: "Dieser Satz hat mehr als 40 Wörter. Kürzen Sie den Satz oder teilen Sie ihn, um die Lesbarkeit zu \
                     verbessern.",
-    paragraph_end: "Bitte ein Satzzeichen am Ende des Absatzes einfügen.",
+    max_words: 40,
+    paragraph_end: Some("Bitte ein Satzzeichen am Ende des Absatzes einfügen."),
 };
 
 const ENGLISH: Config = Config {
@@ -76,28 +110,98 @@ const ENGLISH: Config = Config {
     three_same_words: "Three successive sentences begin with the same word.",
     two_same_adverbs: "Two successive sentences begin with the same adverb.",
     beginning_advice: "Consider rewording the sentence or use a thesaurus to find a synonym.",
+    adverbs: &[
+        Adverbs {
+            words: &["Besides", "Moreover", "Also", "Additionally", "Furthermore"],
+            suggests_others: true,
+            phrases: &["In addition", "As well as"],
+        },
+        Adverbs {
+            words: &["Nonetheless", "Alternatively", "Nevertheless"],
+            suggests_others: true,
+            phrases: &["Even so", "On the other hand"],
+        },
+        Adverbs {
+            words: &["Absolutely", "Clearly", "Obviously", "Definitely", "Indeed", "Importantly", "Undoubtedly"],
+            suggests_others: true,
+            phrases: &[],
+        },
+        Adverbs { words: &["Especially", "Specifically", "Particularly"], suggests_others: true, phrases: &[] },
+    ],
+    knows_all_adverbs: false,
+    is_pronoun: |token| token.word().tags().iter().any(|data| data.pos().as_str() == "PRP"),
+    before_pronoun: &["Furthermore,", "Likewise,", "Not only that, but"],
+    is_frequent: |text| matches!(text, "The" | "A" | "An"),
+    ignored_starts: &[],
     long_sentence_id: "TOO_LONG_SENTENCE",
     long_sentence: "This sentence is over 40 words long. Consider splitting it up, as shorter sentences make the text \
                     easier to read.",
-    paragraph_end: "Please add a punctuation mark at the end of paragraph.",
+    max_words: 40,
+    paragraph_end: Some("Please add a punctuation mark at the end of paragraph."),
 };
 
-/// The most words of a sentence which is not too long
-const MAX_WORDS: usize = 40;
+const SPANISH: Config = Config {
+    beginning_id: "SPANISH_WORD_REPEAT_BEGINNING_RULE",
+    three_same_words: "Tres frases consecutivas comienzan con la misma palabra.",
+    two_same_adverbs: "Dos frases consecutivas comienzan con el mismo elemento.",
+    beginning_advice: "Considere reescribir la frase o usar un sinónimo.",
+    adverbs: &[
+        Adverbs {
+            words: &["Adicionalmente", "También", "Asimismo", "Además", "Igualmente"],
+            suggests_others: true,
+            phrases: &["Así mismo"],
+        },
+        Adverbs {
+            words: &["Pero", "Empero", "Mas"],
+            suggests_others: false,
+            phrases: &["Aun así", "Por otra parte", "Sin embargo"],
+        },
+        Adverbs {
+            words: &["Claramente", "Obviamente", "Definitivamente", "Absolutamente"],
+            suggests_others: true,
+            phrases: &[],
+        },
+        Adverbs {
+            words: &["Específicamente", "Particularmente", "Concretamente", "Precisamente"],
+            suggests_others: true,
+            phrases: &[],
+        },
+    ],
+    knows_all_adverbs: true,
+    is_pronoun: |token| {
+        const PRONOUNS: [&str; 12] = [
+            "yo", "tú", "él", "ella", "usted", "nosotros", "nosotras", "vosotros", "vosotras", "ellos", "ellas", "ustedes",
+        ];
+        PRONOUNS.contains(&text_of(token).to_lowercase().as_str())
+    },
+    before_pronoun: &["Además,", "Igualmente,", "No solo eso, sino que"],
+    is_frequent: |text| {
+        const FREQUENT: [&str; 12] =
+            ["el", "la", "los", "las", "punto", "artículo", "módulo", "parte", "sesión", "unidad", "tema", "n"];
+        text.starts_with(char::is_numeric) || FREQUENT.contains(&text.to_lowercase().as_str())
+    },
+    ignored_starts: &["por un", "por otro", "por otra", "por una"],
+    long_sentence_id: "TOO_LONG_SENTENCE",
+    long_sentence: "Esta frase tiene más de 60 palabras. Considere la posibilidad de revisarla.",
+    max_words: 60,
+    paragraph_end: None,
+};
 
 /// The matches of the rules in a text.
 pub(crate) fn apply_to_text(sentences: &[Sentence], language: Option<&str>) -> Vec<Suggestion> {
     let config = match language {
         Some("de") => &GERMAN,
         Some("en") => &ENGLISH,
+        Some("es") => &SPANISH,
         _ => return Vec::new(),
     };
-    let is_german = language == Some("de");
-    let mut matches = guard::run(config.beginning_id, || same_beginnings(sentences, config, is_german));
+    let mut matches = guard::run(config.beginning_id, || same_beginnings(sentences, config));
     matches.extend(guard::run(config.long_sentence_id, || {
         sentences.iter().filter_map(|sentence| long_sentence(sentence, config)).collect::<Vec<_>>()
     }));
-    matches.extend(guard::run("PUNCTUATION_PARAGRAPH_END", || paragraph_ends(sentences, config)));
+    if let Some(message) = config.paragraph_end {
+        matches.extend(guard::run("PUNCTUATION_PARAGRAPH_END", || paragraph_ends(sentences, message)));
+    }
     matches
 }
 
@@ -105,29 +209,23 @@ fn text_of<'a>(token: &'a Token) -> &'a str {
     token.word().as_str()
 }
 
-/// Adverbs which can replace each other at the start of an English sentence, and phrases which can do so as well.
-const ENGLISH_ADVERBS: &[(&[&str], &[&str])] = &[
-    (&["Besides", "Moreover", "Also", "Additionally", "Furthermore"], &["In addition", "As well as"]),
-    (&["Nonetheless", "Alternatively", "Nevertheless"], &["Even so", "On the other hand"]),
-    (&["Absolutely", "Clearly", "Obviously", "Definitely", "Indeed", "Importantly", "Undoubtedly"], &[]),
-    (&["Especially", "Specifically", "Particularly"], &[]),
-];
-
-const GERMAN_ADVERBS: &[&str] = &[
-    "Auch", "Anschließend", "Außerdem", "Danach", "Ferner", "Nebenher", "Nebenbei", "Überdies", "Weiterführend", "Zudem",
-    "Zusätzlich",
-];
-
 /// Three sentences which begin with the same word, or two with the same adverb.
-fn same_beginnings(sentences: &[Sentence], config: &Config, is_german: bool) -> Vec<Suggestion> {
+fn same_beginnings(sentences: &[Sentence], config: &Config) -> Vec<Suggestion> {
     let is_exception = |text: &str| {
-        matches!(text, ":" | "–" | "-" | "✔️" | "➡️" | "—" | "⭐️" | "⚠️")
-            || !is_german && matches!(text, "The" | "A" | "An")
+        matches!(text, ":" | "–" | "-" | "✔️" | "➡️" | "—" | "⭐️" | "⚠️") || (config.is_frequent)(text)
     };
     let mut matches = Vec::new();
     let (mut last, mut before_last) = ("", "");
     let mut previous: Option<&Sentence> = None;
     for sentence in sentences {
+        let has_ignored_start = !config.ignored_starts.is_empty() && {
+            let text = sentence.text().to_lowercase();
+            config.ignored_starts.iter().any(|start| text.starts_with(start))
+        };
+        if has_ignored_start {
+            previous = None;
+            continue;
+        }
         let tokens = sentence.tokens();
         let first = tokens.first().map_or("", text_of);
         let is_word = first.chars().nth(1).is_some() || first.chars().all(char::is_alphabetic);
@@ -141,8 +239,12 @@ fn same_beginnings(sentences: &[Sentence], config: &Config, is_german: bool) -> 
             && !tokens[..3].iter().any(|token| is_exception(text_of(token)))
             && previous.map_or(false, ends)
         {
-            let group = ENGLISH_ADVERBS.iter().filter(|_| !is_german).find(|(adverbs, _)| adverbs.contains(&first));
-            let is_adverb = if is_german { GERMAN_ADVERBS.contains(&first) } else { group.is_some() };
+            let group = config.adverbs.iter().find(|group| group.words.contains(&first));
+            let is_tagged_adverb = || {
+                let mut tags = tokens[0].word().tags().iter().map(|data| data.pos().as_str());
+                config.knows_all_adverbs && tags.any(|tag| matches!(tag, "RG" | "LOC_ADV"))
+            };
+            let is_adverb = group.is_some() || is_tagged_adverb();
             let problem = if is_adverb {
                 Some(config.two_same_adverbs)
             } else if before_last == first {
@@ -150,14 +252,12 @@ fn same_beginnings(sentences: &[Sentence], config: &Config, is_german: bool) -> 
             } else {
                 None
             };
-            let is_pronoun = !is_german && tokens[0].word().tags().iter().any(|data| data.pos().as_str() == "PRP");
-            let replacements = if is_pronoun {
+            let replacements = if (config.is_pronoun)(&tokens[0]) {
                 let pronoun = if first == "I" { first.to_string() } else { first.to_lowercase() };
-                let starts = ["Furthermore,", "Likewise,", "Not only that, but"];
-                starts.iter().map(|start| format!("{} {}", start, pronoun)).collect()
-            } else if let Some((adverbs, phrases)) = group {
-                let others = adverbs.iter().filter(|adverb| **adverb != first);
-                others.chain(phrases.iter()).map(|text| text.to_string()).collect()
+                config.before_pronoun.iter().map(|start| format!("{} {}", start, pronoun)).collect()
+            } else if let Some(group) = group {
+                let others = group.words.iter().filter(|word| group.suggests_others && **word != first);
+                others.chain(group.phrases.iter()).map(|text| text.to_string()).collect()
             } else {
                 Vec::new()
             };
@@ -179,13 +279,13 @@ fn same_beginnings(sentences: &[Sentence], config: &Config, is_german: bool) -> 
     matches
 }
 
-/// A sentence with more than [MAX_WORDS] words, not counting those in quotation marks or brackets. A colon, a semicolon
+/// A sentence with more than `max_words` words, not counting those in quotation marks or brackets. A colon, a semicolon
 /// or the end of a line starts a new one.
 fn long_sentence(sentence: &Sentence, config: &Config) -> Option<Suggestion> {
     const OPENING: [&str; 8] = ["\"", "“", "„", "«", "(", "[", "{", "—"];
     const CLOSING: [&str; 8] = ["\"", "”", "“", "»", ")", "]", "}", "—"];
     let tokens = sentence.tokens();
-    if tokens.len() < MAX_WORDS {
+    if tokens.len() < config.max_words {
         return None;
     }
     let chars: Vec<char> = sentence.text().chars().collect();
@@ -217,7 +317,7 @@ fn long_sentence(sentence: &Sentence, config: &Config) -> Option<Suggestion> {
             continue;
         }
         let first = *first_word.get_or_insert(token);
-        if words == MAX_WORDS {
+        if words == config.max_words {
             let last = tokens.iter().rposition(|token| is_word(token))?;
             let is_end = |token: &&Token| matches!(text_of(token), "." | "?" | "!");
             let last = tokens.get(last + 1).filter(is_end).unwrap_or(&tokens[last]);
@@ -231,7 +331,7 @@ fn long_sentence(sentence: &Sentence, config: &Config) -> Option<Suggestion> {
 }
 
 /// Paragraphs of several sentences whose last one has no end.
-fn paragraph_ends(sentences: &[Sentence], config: &Config) -> Vec<Suggestion> {
+fn paragraph_ends(sentences: &[Sentence], message: &str) -> Vec<Suggestion> {
     const MARKS: [&str; 6] = [".", "!", "?", ":", ",", ";"];
     let is_mark = |token: &Token| MARKS.contains(&text_of(token));
     let is_quote = |token: &Token| {
@@ -265,7 +365,7 @@ fn paragraph_ends(sentences: &[Sentence], config: &Config) -> Vec<Suggestion> {
         if starts_with_word && !is_address && (is_word(last) || is_quote(last) && is_word(before_last)) {
             matches.push(Suggestion::new(
                 "PUNCTUATION_PARAGRAPH_END".to_string(),
-                config.paragraph_end.to_string(),
+                message.to_string(),
                 last.span().clone(),
                 MARKS.iter().map(|mark| format!("{}{}", text_of(last), mark)).collect(),
             ));

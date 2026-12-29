@@ -9,6 +9,7 @@ use crate::rule::filter_data::FilterData;
 use crate::tokenizer::tag::Tagger;
 use crate::types::Span;
 use crate::utils::regex::Regex;
+use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -23,8 +24,8 @@ pub enum PostFilter {
     RegexAntiPattern { regexes: Vec<Regex> },
     /// Mirrors `AdaptSuggestionsFilter` (`Language.adaptSuggestion`).
     /// The base implementation is the identity; Catalan rewrites
-    /// contractions and apostrophes.
-    AdaptSuggestions { ca: bool },
+    /// contractions and apostrophes, Spanish only contractions.
+    AdaptSuggestions { language: String },
     /// Mirrors `*SuppressMisspelledSuggestionsFilter`: drops replacements that
     /// are not in the analyzer dictionary (approximating LT's spellchecker check).
     /// If all replacements are dropped, the match is suppressed entirely
@@ -165,17 +166,13 @@ impl PostFilter {
                     message: None,
                 })
             }
-            PostFilter::AdaptSuggestions { ca } => {
-                let replacements = if *ca {
-                    replacements
-                        .into_iter()
-                        .map(|replacement| {
-                            crate::rule::filter_java::ca_adapt_suggestion(&replacement)
-                        })
-                        .collect()
-                } else {
-                    replacements
+            PostFilter::AdaptSuggestions { language } => {
+                let adapt = |text: String| match language.as_str() {
+                    "ca" => crate::rule::filter_java::ca_adapt_suggestion(&text),
+                    "es" => contract_spanish(&text),
+                    _ => text,
                 };
+                let replacements = replacements.into_iter().map(adapt).collect();
 
                 Some(FilteredMatch {
                     span,
@@ -218,6 +215,14 @@ impl PostFilter {
             }),
         }
     }
+}
+
+/// "a el" and "de el" are "al" and "del", `Spanish.adaptSuggestion`
+fn contract_spanish(text: &str) -> String {
+    lazy_static! {
+        static ref CONTRACTION: Regex = Regex::new(r"\b([Aa]|[Dd]e) e(l)\b".into());
+    }
+    CONTRACTION.replace_all(text, "$1$2")
 }
 
 /// Copies the case of `sample` onto `input` (all-upper, first-upper or as-is),

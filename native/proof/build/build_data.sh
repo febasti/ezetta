@@ -18,11 +18,11 @@ set -euo pipefail
 VERSION=6.6
 PACKAGE_SHA256=53600506b399bb5ffe1e4c8dec794fd378212f14aaf38ccef9b6f89314d11631
 # LanguageTool's version and which data made from it
-DATA_VERSION=6.6-2
+DATA_VERSION=6.6-3
 SPELLER=languagetool-language-modules/de/src/main/java/org/languagetool/rules/de/GermanSpellerRule.java
 SPELLER_SHA256=dc892e2d6e29f041d323096a5f766589c19c7d78b8e8698f630f55e1100ac279
-LANGUAGES="de en fr"
-VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU fr"
+LANGUAGES="de en fr es"
+VARIANTS="de-DE,de-AT,de-CH en-US,en-GB,en-CA,en-AU fr es"
 
 if [ $# -ne 1 ]; then
   sed -n '2,4p' "$0" >&2
@@ -84,7 +84,7 @@ done
 # the category, the kind and the description of the rules
 java -cp "$classpath" "$build/RuleInfoExporter.java" "$work/data" $VARIANTS
 # the order of the forms of a word
-java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US fr
+java -cp "$classpath" "$build/SynthesizerTagExporter.java" "$work/data" de-DE en-US fr es
 # the forms which LanguageTool makes from its lists of words
 java -cp "$classpath" "$build/ExpansionExporter.java" "$work/data/de/tags/expanded.txt"
 

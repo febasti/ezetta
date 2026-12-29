@@ -290,7 +290,7 @@ export const PROOF: string | null = (() => {
       process.platform === 'win32' ? 'ezetta-proof.exe' : 'ezetta-proof',
     )
   const data = process.env['EZETTA_PROOF_DATA'] ?? resolve('.dev/proof')
-  const rules = ['de', 'en', 'fr'].map((code) => join(data, `${code}.rules.bin`))
+  const rules = ['de', 'en', 'fr', 'es'].map((code) => join(data, `${code}.rules.bin`))
   return [program, ...rules].every(existsSync) ? program : null
 })()
 

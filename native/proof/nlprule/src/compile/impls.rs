@@ -415,9 +415,7 @@ impl Rules {
                     let category = category.expect("grammar rules must have category");
                     let is_enabled = !super::structure::is_off(&rule_structure, group.as_ref(), &category);
                     let repetition = super::structure::repetition(&rule_structure, group.as_ref());
-                    // LanguageTool forgets the tags of rules for repeated phrases
-                    let is_picky =
-                        repetition.is_none() && super::structure::is_picky(&rule_structure, group.as_ref(), &category);
+                    let is_picky = super::structure::is_picky(&rule_structure, group.as_ref(), &category);
                     if !is_enabled && !is_main_file {
                         return None;
                     }

@@ -102,11 +102,9 @@ impl Matcher {
         case_sensitive: Option<bool>,
     ) -> bool {
         if input.is_empty() {
-            return if self.empty_always_false {
-                false
-            } else {
-                self.negate
-            };
+            // the start of a sentence is a word without a text, which a pattern as `[^.,]*` matches
+            let is_match = matches!(&self.matcher, either::Right(regex) if regex.is_match(input));
+            return !self.empty_always_false && is_match != self.negate;
         }
         let case_sensitive = case_sensitive.unwrap_or(self.case_sensitive);
 

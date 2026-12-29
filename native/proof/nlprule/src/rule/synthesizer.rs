@@ -32,6 +32,8 @@ pub enum SynthesizerKind {
     Polish,
     /// FrenchSynthesizer: some forms of the dictionary are never used.
     French,
+    /// SpanishSynthesizer: only the first word of a verb such as "echar de menos" is inflected.
+    Spanish,
     /// ArabicSynthesizer: conjunctions, prepositions and the article are not in the dictionary.
     Arabic,
 }
@@ -109,6 +111,11 @@ impl Synthesizer {
     pub fn synthesize_regex(&self, lemma: &str, pos_regex: &Regex) -> Vec<String> {
         if self.kind == SynthesizerKind::Catalan {
             return self.synthesize_regex_catalan(lemma, pos_regex);
+        }
+        if let (SynthesizerKind::Spanish, true, Some((verb, rest))) =
+            (self.kind, pos_regex.as_str().trim_start_matches("^(?:").starts_with('V'), lemma.split_once(' '))
+        {
+            return self.forms_by_tag(verb, pos_regex).iter().map(|form| format!("{} {}", form, rest)).collect();
         }
         self.forms_by_tag(lemma, pos_regex)
     }

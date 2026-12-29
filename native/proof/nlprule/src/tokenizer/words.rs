@@ -370,7 +370,13 @@ fn spanish(text: &str, tagger: &Tagger) -> Vec<String> {
     let text = MASKS.apply(&text.replace(|char| "\u{2010}\u{2011}".contains(char), "-"));
     let mut tokens = Vec::new();
     for word in split_words(&text, ROMANCE_WORD_CHARACTERS) {
-        add_compound(&unmask(&word), tagger, &mut tokens);
+        let word = unmask(&word);
+        // "económico-social" is only known to the tagger of Spanish
+        if word.contains('-') && !super::spanish::tags(tagger, &word.replace('\u{AD}', "")).is_empty() {
+            tokens.push(word);
+        } else {
+            add_compound(&word, tagger, &mut tokens);
+        }
     }
     tokens
 }

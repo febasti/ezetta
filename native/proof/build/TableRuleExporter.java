@@ -102,7 +102,9 @@ public class TableRuleExporter {
             addOption(options, "lemmas", replaceRule.isCheckLemmas());
             addOption(options, "synthesizes", replaceRule.getSynthesizer() != null);
             addOption(options, "ignores_tagged", field(rule, "ignoreTaggedWords"));
-            messages.add(replaceRule.getMessage("$match", new ArrayList<>(List.of("$suggestions"))));
+            // some messages have all suggestions, some only the first
+            String message = replaceRule.getMessage("$match", new ArrayList<>(List.of("$suggestion", "$other")));
+            messages.add(message.contains("$other") ? message.replace("$suggestion, $other", "$suggestions") : message);
             new TreeMap<>(replaceRule.getWrongWords())
                 .forEach((wrong, correct) -> entries.add(wrong + "\t" + String.join("|", correct)));
         } else if (rule instanceof AbstractCompoundRule) {

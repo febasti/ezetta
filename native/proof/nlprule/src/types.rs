@@ -716,8 +716,10 @@ impl Suggestion {
         source: String,
         message: String,
         span: Span,
-        replacements: Vec<String>,
+        mut replacements: Vec<String>,
     ) -> Self {
+        let mut seen = std::collections::HashSet::new();
+        replacements.retain(|replacement| seen.insert(replacement.clone()));
         Suggestion {
             source,
             message,

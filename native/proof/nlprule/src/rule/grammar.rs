@@ -193,7 +193,7 @@ pub enum IncludeSkipped {
 /// POS tags marking special pseudo-readings. Synthesis is skipped for these
 /// (mirroring `toFinalString`'s `oneForm` handling).
 /// Tags which are no tags of the word in LanguageTool. The last two mark words without a tag.
-const SPECIAL_TAGS: [&str; 5] = ["SENT_START", "SENT_END", "PARAGRAPH_END", "", "UNKNOWN"];
+pub(crate) const SPECIAL_TAGS: [&str; 5] = ["SENT_START", "SENT_END", "PARAGRAPH_END", "", "UNKNOWN"];
 
 
 // ---------------------------------------------------------------------------
@@ -579,8 +579,8 @@ pub enum CaseSource {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Synthesizer {
     pub(crate) case: CaseSource,
-    /// Whether corrections with words which the tagger does not know are left out (`suppress_misspelled`)
-    pub(crate) suppresses_misspelled: bool,
+    /// The language if corrections with words which its tagger does not know are left out (`suppress_misspelled`)
+    pub(crate) suppresses_misspelled: Option<String>,
     pub(crate) parts: Vec<SynthesizerPart>,
 }
 
@@ -658,8 +658,14 @@ impl Synthesizer {
                 }
                 SynthesizerPart::Match(m) => {
                     let mut forms = m.apply(sentence, graph, synth);
-                    if self.suppresses_misspelled {
-                        forms.retain(|form| form.is_empty() || sentence.tagger().get_tags(form).next().is_some());
+                    if let Some(language) = &self.suppresses_misspelled {
+                        let tagger = sentence.tagger();
+                        let has_tags = |word: &str| match language.as_str() {
+                            "es" => !crate::tokenizer::spanish::tags(tagger, word).is_empty(),
+                            "fr" => !crate::tokenizer::french::tags(tagger, word).is_empty(),
+                            _ => tagger.get_tags(word).next().is_some(),
+                        };
+                        forms.retain(|form| form.is_empty() || has_tags(form));
                     }
 
                     if forms.is_empty() {
@@ -704,7 +710,7 @@ impl Synthesizer {
             }
         }
 
-        if self.suppresses_misspelled {
+        if self.suppresses_misspelled.is_some() {
             // forms which could not be synthesized are in parentheses
             outputs.retain(|output| output.find('(').map_or(true, |start| !output[start..].contains(')')));
         }

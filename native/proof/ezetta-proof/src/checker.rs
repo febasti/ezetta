@@ -536,4 +536,49 @@ mod tests {
         request.level = Level::Picky;
         assert_eq!(check(&mut checker, &request)[0][0].rule.id, "POINTS_SUSPENSION");
     }
+
+    #[test]
+    fn checks_spanish() {
+        let Some(mut checker) = checker() else { return };
+        // the answers are those of LanguageTool
+        for (text, expected) in [
+            ("Las entrevista se realizaron en junio.", hit("AGREEMENT_DET_NOUN", 0, 14, "La entrevista")),
+            ("El análisis cualitativa permite comprender el contexto.", hit("AGREEMENT_POSTPONED_ADJ", 12, 11, "cualitativo")),
+            ("Habían muchas personas en la sala.", hit("ID_HUBO_HUBIERON", 0, 6, "Había")),
+            ("La hipotesis no se confirmó.", hit("MORFOLOGIK_RULE_ES", 3, 9, "hipótesis")),
+            // words which are confused, by the words around them
+            ("La baca da leche en el establo.", hit("SPANISH_WRONG_WORD_IN_CONTEXT_BACA_VACA", 3, 4, "vaca")),
+            // a listed word at the end of a text without a full stop, as in a heading
+            ("Yolanda Perez", hit("ES_SIMPLE_REPLACE_SIMPLE_PEREZ", 8, 5, "Pérez")),
+            ("Son ácidos grasos omega 3.", hit("ES_COMPOUNDS_OMEGA__", 18, 7, "omega-3")),
+            // a word with a prefix that is not in the dictionary
+            ("Se autoralentizan.", hit("R_RR", 3, 14, "autorralentizan")),
+            // the space before a comma which is missing is a part of the match
+            ("Yo cante esto.", hit("SUBJUNTIVO_PASADO", 2, 6, " canté")),
+        ] {
+            assert_eq!(hits(&mut checker, "es", text), [expected], "{text}");
+        }
+        for text in [
+            "Según García Márquez, «la memoria del corazón elimina los malos recuerdos».",
+            "Los rasgos de la cultura y la historia japonesas.",
+            "Las relaciones teórico-prácticas se describen rápidamente.",
+            "El agua clara y el alma rusa aparecen en varios poemas.",
+        ] {
+            assert_eq!(hits(&mut checker, "es", text), [], "{text}");
+        }
+        // of three matches which overlap only the last is left
+        let found = hits(&mut checker, "es", "« Ola como estais?");
+        assert_eq!(found.iter().map(|found| found.0.as_str()).collect::<Vec<_>>(), ["HOLA_COMO_ESTAS"]);
+        // what it says is in Spanish too
+        let found = check(&mut checker, &request("es", &["los habitantes llegan. La hipotesis no vale."])).remove(0);
+        let said: Vec<_> = found.iter().map(|found| (found.message.as_str(), found.short_message.as_str())).collect();
+        assert_eq!(said[0].1, "Mayúsculas y minúsculas");
+        assert_eq!(said[1].1, "Error de ortografía");
+        // the message of a compound of one letter and a word, and of a word with several corrections
+        let found = check(&mut checker, &request("es", &["Su e mail es breve. Es un boicó claro."])).remove(0);
+        let said: Vec<_> = found.iter().map(|found| found.message.as_str()).collect();
+        assert_eq!(said, ["Se escribe con un guion.", "¿Quería decir «boicot»?"]);
+        // the variants of Spanish have the same rules
+        assert_eq!(hits(&mut checker, "es-MX", "La hipotesis no vale.").len(), 1);
+    }
 }

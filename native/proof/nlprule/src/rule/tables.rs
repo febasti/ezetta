@@ -10,6 +10,7 @@ use crate::builtins::parts_known;
 use crate::guard;
 use crate::rule::filter_data::SpellerDict;
 use crate::rule::german::Immunization;
+use crate::rule::grammar::SPECIAL_TAGS;
 use crate::rule::spelling::Spelling;
 use crate::rule::synthesizer::Synthesizer;
 use crate::rule::Exceptions;
@@ -127,7 +128,8 @@ fn to_id(text: &str, language: &str) -> String {
     if language == "de" {
         id = id.replace('Ä', "AE").replace('Ü', "UE").replace('Ö', "OE");
     }
-    id.chars().map(|char| if char.is_alphanumeric() || char == '_' { char } else { '_' }).collect()
+    let is_kept = |char: char| char.is_ascii_uppercase() || ('\u{c0}'..='\u{de}').contains(&char) && char != '\u{d7}';
+    id.chars().map(|char| if is_kept(char) { char } else { '_' }).collect()
 }
 
 fn text_of<'a>(token: &'a Token) -> &'a str {
@@ -171,7 +173,8 @@ impl TableRule {
     }
 
     fn message(&self, matched: &str, suggestions: &[String]) -> String {
-        self.messages[0].replace("$match", matched).replace("$suggestions", &suggestions.join(", "))
+        let message = self.messages[0].replace("$match", matched).replace("$suggestions", &suggestions.join(", "));
+        message.replace("$suggestion", suggestions.first().map_or("", String::as_str))
     }
 
     /// The ID of the rule, or of the part of the rule for a text.
@@ -317,7 +320,7 @@ impl TableRule {
 
     fn word(&self, token: &Token, resources: Resources) -> Option<Suggestion> {
         let text = text_of(token);
-        let readings = token.word().tags().iter().filter(|data| !matches!(data.pos().as_str(), "" | "UNKNOWN"));
+        let readings = token.word().tags().iter().filter(|data| !SPECIAL_TAGS.contains(&data.pos().as_str()));
         let clean = |word: &str| match self.has("case_sensitive") {
             true => word.to_string(),
             false => word.to_lowercase(),
@@ -348,23 +351,15 @@ impl TableRule {
         {
             return None;
         }
-        let mut replacements: Vec<String> = Vec::new();
-        for word in found {
-            let word = if is_all_uppercase(text) { word.to_uppercase() } else { word };
-            if word != text {
-                let word = match !self.has("case_sensitive") && starts_uppercase(text) {
-                    true => uppercase_first(&word),
-                    false => word,
-                };
-                if !replacements.contains(&word) {
-                    replacements.push(word);
-                }
-            }
-        }
+        let adjusted = found.into_iter().map(|word| if is_all_uppercase(text) { word.to_uppercase() } else { word });
+        let mut replacements: Vec<String> = adjusted.filter(|word| word != text).collect();
         if replacements.is_empty() {
             return None;
         }
         let message = self.message(text, &replacements);
+        if !self.has("case_sensitive") && starts_uppercase(text) {
+            replacements.iter_mut().for_each(|word| *word = uppercase_first(word));
+        }
         Some(Suggestion::new(self.id_for(text, resources.language), message, token.span().clone(), replacements))
     }
 
@@ -436,7 +431,11 @@ impl TableRule {
                     if !replacements.is_empty() && !words.iter().any(|index| *index <= last && immunization.contains(*index)) {
                         let start = span.byte().start;
                         if last_start != Some(start) {
+                            // a compound of one letter and a word only has a hyphen: "e-mail"
+                            let has_letter = key.split(' ').next().map_or(false, |part| part.chars().count() == 1);
+                            let has_uppercase_part = text.split(' ').any(|part| part != "-" && is_all_uppercase(part));
                             let message = match (spellings & JOINED != 0, spellings & HYPHEN != 0) {
+                                _ if has_letter || has_uppercase_part => 0,
                                 (true, false) => 1,
                                 (false, true) => 0,
                                 _ => 2,

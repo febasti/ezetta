@@ -408,11 +408,8 @@ impl<'a, 't> Iterator for Suggestions<'a, 't> {
                 return None;
             }
 
-            let mut start = if replacements
-                .iter()
-                .all(|x| utils::no_space_chars().chars().any(|c| x.starts_with(c)))
-                && replacements.iter().any(|x| !x.is_empty())
-            {
+            // the space before a comma is a part of the match
+            let mut start = if replacements.iter().any(|x| utils::no_space_chars().chars().any(|c| x.starts_with(c))) {
                 let first_token = graph.groups()[graph.get_index(start)..]
                     .iter()
                     .find_map(|x| x.tokens(sentence).next())

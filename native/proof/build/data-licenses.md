@@ -1,8 +1,8 @@
 # Where the data of the checker come from
 
-The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`), English (`en`) and French (`fr`) are made
-from the sources below by `native/proof/build/build_data.sh` in the source code of Ezetta (https://github.com/febasti/ezetta). They hold the same
-rules and words in another form; what is changed or left out is said in that folder.
+The files `<language>.tokenizer.bin` and `<language>.rules.bin` for German (`de`), English (`en`), French (`fr`) and Spanish
+(`es`) are made from the sources below by `native/proof/build/build_data.sh` in the source code of Ezetta
+(https://github.com/febasti/ezetta). They hold the same rules and words in another form; what is changed or left out is said in that folder.
 
 - **LanguageTool 6.6**: the rules, their messages and the lists of words. Copyright (C) 2005-2025 the LanguageTool
   community and Daniel Naber. GNU Lesser General Public License 2.1 or later (`LGPL-2.1.txt`).
@@ -21,6 +21,9 @@ rules and words in another form; what is changed or left out is said in that fol
   Olivier R. and the contributors of Dicollecte (https://grammalecte.net). Mozilla Public License 2.0 (`MPL-2.0.txt`);
   `README_lexique.txt`, `README_fr.txt`. In the version of LanguageTool, by Jaume Ortolà, Creative Commons
   Attribution-ShareAlike 4.0 (`CC-BY-SA-4.0.txt`). https://github.com/languagetool-org/french-pos-dict
+- **spanish-pos-dict 1.4**: the forms and tags of Spanish words, and the Spanish spelling dictionary. By Jaume Ortolà
+  (Softcatalà). GNU Lesser General Public License 2.1 (`LGPL-2.1.txt`). The project does not say which older word lists it
+  goes back to. https://github.com/jaumeortola/spanish-dict-tools
 - **jWordSplitter 4.5**: the words German compounds are made of. By Daniel Naber and others. Apache License 2.0
   (`Apache-2.0.txt`). https://github.com/danielnaber/jwordsplitter
 - **wordfreq 3.1.1**: which words are common. By Robyn Speer. Apache License 2.0, its data Creative Commons

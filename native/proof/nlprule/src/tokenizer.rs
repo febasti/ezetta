@@ -26,6 +26,7 @@ pub mod chunk;
 pub(crate) mod dutch;
 pub(crate) mod english;
 pub(crate) mod esperanto;
+pub(crate) mod spanish;
 pub(crate) mod splitter;
 pub(crate) mod german;
 pub mod cjk;
@@ -374,6 +375,8 @@ impl Tokenizer {
                 };
                 let mut tags: Vec<_> = if is_french {
                     french::tags(&self.tagger, &word_text)
+                } else if self.lang_options.language == "es" {
+                    spanish::tags(&self.tagger, &word_text.replace('’', "'"))
                 } else if self.tagger.lang_options().german && !is_sentence_start {
                     let before = token_strs[..i].iter().map(|range| &sentence[range.clone()]);
                     let after = token_strs[i + 1..].iter().map(|range| &sentence[range.clone()]);

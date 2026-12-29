@@ -589,16 +589,13 @@ impl Rules {
     }
 
     pub fn apply(&self, sentence: &Sentence) -> Vec<Suggestion> {
-        self.apply_with_context(
-            sentence,
-            &crate::builtins::TextRuleContext::default(),
-            &CheckOptions::default(),
-            &mut SentenceCache::default(),
-            &mut Repetitions::default(),
-        )
+        let context = crate::builtins::TextRuleContext::default();
+        let (mut cache, mut repetitions) = (SentenceCache::default(), Repetitions::default());
+        let options = CheckOptions::default();
+        self.without_overlaps(self.apply_with_context(sentence, &context, &options, &mut cache, &mut repetitions))
     }
 
-    /// Like [Rules::apply], with the text-level context of the built-in rules
+    /// Like [Rules::apply], but with matches which overlap and with the text-level context of the built-in rules
     /// (position of this sentence within the checked text).
     fn apply_with_context(
         &self,
@@ -696,6 +693,10 @@ impl Rules {
             .collect();
 
         keep_first_of_group(&mut suggestions);
+        suggestions
+    }
+
+    fn without_overlaps(&self, suggestions: Vec<Suggestion>) -> Vec<Suggestion> {
         clean_overlapping(suggestions, |suggestion| self.priority(suggestion))
     }
 
@@ -939,17 +940,19 @@ impl Rules {
             let _ = i;
         }
 
+        if !has_text_rules {
+            suggestions = self.without_overlaps(suggestions);
+        }
         suggestions.extend(ws_text);
         if has_text_rules {
             let mut matches = crate::rule::text::apply_to_text(&sentences, language);
             matches.extend(crate::rule::style::apply_to_text(&sentences, language));
             matches.iter_mut().for_each(|suggestion| self.add_info(suggestion));
             matches.retain(|suggestion| !self.is_disabled(suggestion, options));
-            if !matches.is_empty() {
-                suggestions.splice(0..0, matches);
-                suggestions.sort_by_key(|suggestion| suggestion.span().char().start);
-                suggestions = clean_overlapping(suggestions, |suggestion| self.priority(suggestion));
-            }
+            // the overlaps of all matches are looked at once: a match which gives way to another can take a third with it
+            suggestions.splice(0..0, matches);
+            suggestions.sort_by_key(|suggestion| suggestion.span().char().start);
+            suggestions = self.without_overlaps(suggestions);
         }
         suggestions
     }

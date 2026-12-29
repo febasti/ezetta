@@ -144,10 +144,9 @@ fn rules_can_be_disabled_enabled() {
         )
         .for_each(|x| x.disable());
 
-    // disabled now
-    assert!(rules
-        .suggest("I can due his homework", tokenizer)
-        .is_empty());
+    // disabled now: another rule finds the word, as in LanguageTool
+    let suggestions = rules.suggest("I can due his homework", tokenizer);
+    assert!(suggestions.iter().all(|suggestion| !suggestion.source().to_lowercase().contains("confusion_due_do")));
 
     // disabled by default
     assert!(rules.suggest("I can not go", tokenizer).is_empty());

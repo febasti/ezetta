@@ -136,8 +136,9 @@ function smokeTest() {
     check(1, 'de-DE', 'Das ist ein Tesst.'),
     check(2, 'en-US', 'This is a tset.'),
     check(3, 'fr', 'Cependent, la ville dort.'),
+    check(4, 'es', 'La hipotesis no se confirmó.'),
     {
-      id: 4,
+      id: 5,
       analyze: { language: 'de-DE', text: 'Die Ergebnisse sind gut.', from: 4, to: 14 },
     },
   ]
@@ -146,7 +147,7 @@ function smokeTest() {
     stdio: ['pipe', 'pipe', 'inherit'],
     timeout: 60_000,
   })
-  const [german, english, french, forms] = answers
+  const [german, english, french, spanish, forms] = answers
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
@@ -154,6 +155,7 @@ function smokeTest() {
     [german, 12, 5],
     [english, 10, 4],
     [french, 0, 9],
+    [spanish, 3, 9],
   ])
     if (!answer.result?.[0]?.some((match) => match.offset === at && match.length === length))
       throw new Error(`The checker did not find a typo: ${JSON.stringify(answer)}`)

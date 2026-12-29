@@ -41,6 +41,16 @@ pub(crate) fn short_message(language: Option<&str>, suggestion: &Suggestion) -> 
             "DOUBLE_PUNCTUATION" => "Deux points consécutifs",
             _ => return None,
         },
+        "es" => match id {
+            _ if is_speller => "Error de ortografía",
+            "UPPERCASE_SENTENCE_START" => "Mayúsculas y minúsculas",
+            "SPANISH_WORD_REPEAT_RULE" => "Repetición de una palabra",
+            "DOUBLE_PUNCTUATION" if suggestion.message().contains("comma") => "Dos comas consecutivas",
+            "DOUBLE_PUNCTUATION" => "Dos puntos consecutivos",
+            _ if id.starts_with("ES_COMPOUNDS_") => "Error de palabra compuesta",
+            _ if id.starts_with("ES_SIMPLE_REPLACE_SIMPLE_") => "Palabra incorrecta",
+            _ => return None,
+        },
         _ => return None,
     })
 }

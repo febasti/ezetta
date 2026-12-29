@@ -109,6 +109,35 @@ fn translate_to_french(message: &str) -> Option<String> {
     Some(french.to_string())
 }
 
+/// The same for texts in Spanish.
+fn translate_to_spanish(message: &str) -> Option<String> {
+    let spanish = match message.trim_end_matches('.') {
+        "This sentence does not start with an uppercase letter" => "Esta frase no empieza con mayúscula.",
+        "Possible spelling mistake found" => "Se ha encontrado un posible error ortográfico.",
+        "Put a space after the comma" => "Deje un espacio después de coma.",
+        "Put a space after the comma, but not before the comma" => {
+            "Se deja un espacio después de coma y nunca antes del signo ortográfico."
+        }
+        "Don't put a space before the full stop" => "No se deja un espacio antes del punto.",
+        "Don't put a space after the opening parenthesis" => {
+            "No se deja un espacio después de un paréntesis izquierdo."
+        }
+        "Don't put a space before the closing parenthesis" => {
+            "No se deja un espacio antes de un paréntesis derecho."
+        }
+        "Don't put a space on both sides of a quote symbol" => "No se deja un espacio a ambos lados de las comillas.",
+        "Two consecutive commas" => "Dos comas consecutivas",
+        "Two consecutive dots" => "Dos puntos consecutivos",
+        "Possible typo: you repeated a whitespace" => "Posible error tipográfico: múltiples espacios en blanco",
+        "Possible typo: you repeated a word" => "Posible error: repetición de una palabra",
+        _ => {
+            let symbol = message.strip_prefix("Unpaired symbol: '")?.strip_suffix("' seems to be missing")?;
+            return Some(format!("Símbolo desparejado: Parece que falta un ‘{}’.", symbol));
+        }
+    };
+    Some(spanish.to_string())
+}
+
 /// The apostrophes of short words, also in the corrections and before a quotation mark
 static FRENCH_APOSTROPHES: Lazy<Vec<Replacement>> = Lazy::new(|| {
     let words = r"\b([cjnmtsldCJNMTSLD]|(?:qu|jusqu|lorsqu|puisqu|quoiqu|Qu|Jusqu|Lorsqu|Puisqu|Quoiqu|QU|JUSQU|LORSQU|PUISQU|QUOIQU))";
@@ -151,6 +180,7 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
     let translated = match language {
         Some("de") => translate_to_german(message),
         Some("fr") => translate_to_french(message),
+        Some("es") => translate_to_spanish(message),
         _ => None,
     };
     let message = translated.as_deref().unwrap_or(message);
@@ -162,7 +192,7 @@ pub(crate) fn finish(message: &str, language: Option<&str>) -> String {
     let marks = match language {
         Some("de") => Marks { double: ("„", "“"), single: ("‚", "‘") },
         Some("en") => Marks { double: ("“", "”"), single: ("‘", "’") },
-        Some("fr") => Marks { double: ("«", "»"), single: ("‘", "’") },
+        Some("fr") | Some("es") => Marks { double: ("«", "»"), single: ("‘", "’") },
         _ => return message.replace(START, "“").replace(END, "”"),
     };
     let mut text = message.to_string();
@@ -233,6 +263,9 @@ mod tests {
         assert_eq!(french("Voulez-vous écrire \u{E000}sa\u{E001} ? L'« a » d'\"eau\"; non!"), "Voulez-vous écrire «~sa~»|? L’«~a~» d’«~eau~»|; non|!");
         assert_eq!(french("Après \"n'\", écrivez \u{E000}s'il\u{E001}."), "Après «~n’~», écrivez «~s’il~».");
         assert_eq!(french("Possible spelling mistake found."), "Faute de frappe possible trouvée.");
+        let spanish = |text: &str| finish(text, Some("es"));
+        assert_eq!(spanish("¿Quería decir \u{E000}a ver\u{E001} ('mirar')?"), "¿Quería decir «a ver» (‘mirar’)?");
+        assert_eq!(spanish("Unpaired symbol: '\"' seems to be missing"), "Símbolo desparejado: Parece que falta un ‘\"’.");
         let unpaired = "Unpaired symbol: ')' seems to be missing";
         assert_eq!(finish(unpaired, Some("de")), "Zeichen ohne sein Gegenstück: ‚)‘ scheint zu fehlen");
     }

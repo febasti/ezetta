@@ -64,13 +64,6 @@ def portuguese():
                     "Nomes de cores são palavras compostas e devem ser hifenizados.", **sub_ids)
 
 
-def spanish():
-    yield words("ES_SIMPLE_REPLACE_SIMPLE", ["replace.txt", "replace_custom.txt"], "¿Quería decir «$suggestions»?",
-                ignores_tagged=True, checks_lemmas=False, has_sub_ids=True)
-    yield compounds("ES_COMPOUNDS", "compounds.txt", "Error de palabra compuesta", has_sub_ids=True,
-                    suggests_known_words=True)
-
-
 def galician():
     yield words("GL_SIMPLE_REPLACE", ["words.txt"], "'$match' non existe en galego. Talvez quería vostede dicir: "
                 "$suggestions.")
@@ -155,7 +148,7 @@ def ukrainian():
 
 
 LANGUAGES = {"be": belarusian, "el": greek, "ru": russian, "sr": serbian, "sk": slovak, "uk": ukrainian}
-LANGUAGES |= {"pt": portuguese, "es": spanish, "gl": galician, "ro": romanian, "ca": catalan}
+LANGUAGES |= {"pt": portuguese, "gl": galician, "ro": romanian, "ca": catalan}
 
 
 def read_entries(kind, paths):

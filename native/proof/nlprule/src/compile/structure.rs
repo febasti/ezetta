@@ -1393,7 +1393,7 @@ pub fn read_rules<P: AsRef<std::path::Path>>(
     let raw_xml = expand_phrases(&raw_xml);
     let regex_defs = extract_regex_rule_defs(&raw_xml);
 
-    let sanitized = preprocess::sanitize(raw_xml.as_bytes(), &["suggestion"]);
+    let sanitized = preprocess::sanitize(raw_xml.as_bytes(), &["suggestion", "message"]);
     let rules = preprocess::extract_rules(sanitized.as_bytes());
 
     let mut unifications = Vec::new();
