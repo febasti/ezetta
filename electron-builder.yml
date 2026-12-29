@@ -17,6 +17,8 @@ electronLanguages: [de, en]
 extraResources:
   - from: dist-resources/typst
     to: typst
+  - from: dist-resources/pandoc
+    to: pandoc
   - from: dist-resources/proof
     to: proof
   - from: dist-resources/thesaurus

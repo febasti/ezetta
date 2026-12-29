@@ -15,11 +15,11 @@
   import { project } from './project.svelte'
 
   /**
-   * The look of a group, or of "Alle Blätter", in a card beside its row, which stays in sight and
+   * The look of a group, or of all sheets, in a card beside its row, which stays in sight and
    * shows what is chosen at once: its name, the colour of its symbol, and the symbol, a few that fit
    * and all of them on request. The name applies with Return or when the card is left, since it
    * renames the folder on disk; Escape keeps the old one. The row of all sheets has no folder of its
-   * own: its name is only what the row says, and without one it says "Alle Blätter".
+   * own: its name is only what the row says, and without one it says the app's own ("Manuskript").
    */
   const GAP = 8
   const SUGGESTED = 6
@@ -236,7 +236,9 @@
     class="card"
     role="dialog"
     tabindex="-1"
-    aria-label={i18n.t(all ? 'groupEditor.title.all' : 'groupEditor.title')}
+    aria-label={all
+      ? i18n.t('groupEditor.title.all', { name: project.allSheetsName })
+      : i18n.t('groupEditor.title')}
     style:left="{place.left}px"
     style:top="{place.top}px"
     bind:this={card}

@@ -281,10 +281,10 @@ test('the quotation marks of block quotes are a project setting kept in the proj
     await expect(own.getByRole('tab')).toHaveText([
       'Bibliografie',
       'Versionen und Sicherung',
-      'Anführungszeichen',
+      'Sprache des Textes',
     ])
-    await own.getByRole('tab', { name: 'Anführungszeichen' }).click()
-    await expect(dialog(page).getByRole('heading', { name: 'Anführungszeichen' })).toBeVisible()
+    await own.getByRole('tab', { name: 'Sprache des Textes' }).click()
+    await expect(dialog(page).getByRole('heading', { name: 'Sprache des Textes' })).toBeVisible()
     await dialog(page).getByRole('checkbox', { name: 'Blockzitate mit Anführungszeichen' }).click()
     await expect
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
@@ -298,13 +298,35 @@ test('the kind of quotation marks is a project setting kept in the project file'
   const { app, page } = await open()
   try {
     await page.keyboard.press(`${MOD}+,`)
-    await dialog(page).getByRole('tab', { name: 'Anführungszeichen' }).click()
+    await dialog(page).getByRole('tab', { name: 'Sprache des Textes' }).click()
     await dialog(page)
-      .getByRole('combobox', { name: 'Zeichen', exact: true })
+      .getByRole('combobox', { name: 'Anführungszeichen', exact: true })
       .selectOption('de-guillemets')
     await expect
       .poll(() => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8'))
       .toContain('style = "de-guillemets"')
+  } finally {
+    await app.close()
+  }
+})
+
+test('the language of the text is a project setting, and what follows it changes with it', async () => {
+  const { app, page } = await open()
+  const toml = () => readFile(join(sandbox.projectDir, 'project.toml'), 'utf8')
+  try {
+    await page.keyboard.press(`${MOD}+,`)
+    await dialog(page).getByRole('tab', { name: 'Sprache des Textes' }).click()
+    const language = dialog(page).getByRole('combobox', { name: 'Sprache', exact: true })
+    const marks = dialog(page).getByRole('combobox', { name: 'Anführungszeichen', exact: true })
+    await expect(language).toHaveValue('de')
+    await expect(marks.locator('option:checked')).toHaveText('Wie im Deutschen: „…“')
+    await expect(dialog(page).locator('.sample')).toContainText('„selbstverschuldete')
+    await language.selectOption({ label: 'Englisch' })
+    await expect(marks.locator('option:checked')).toHaveText('Wie im Englischen: “…”')
+    await expect(dialog(page).locator('.sample')).toContainText('“selbstverschuldete')
+    await expect.poll(toml).toContain('language = "en"')
+    // The interface stays in its own language.
+    await expect(dialog(page).getByRole('heading', { name: 'Sprache des Textes' })).toBeVisible()
   } finally {
     await app.close()
   }

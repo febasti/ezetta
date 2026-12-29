@@ -491,7 +491,7 @@ export class FigureWidget extends WidgetType {
     sizes.setAttribute('role', 'radiogroup')
     sizes.setAttribute('aria-label', labels.width)
     for (const value of WIDTHS) {
-      const button = el('button', 'cm-figure-width', value.replace('%', ''))
+      const button = el('button', 'cm-figure-width', labels.widthValue(value))
       button.type = 'button'
       button.dataset['width'] = value
       button.setAttribute('role', 'radio')

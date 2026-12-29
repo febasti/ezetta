@@ -198,7 +198,7 @@ test('without Zotero the Bibliothek holds every work of the literature, in one l
     await expect(switcher(page)).toHaveCount(0)
     await expect(shelved(page)).toHaveText([/Alt, C\./, /Anders, B\./, /Leer, D\./, /Muster, A\./])
     // The one cited has its number; the others none.
-    await expect(pane(page).locator('.library .count')).toHaveText(['1'])
+    await expect(pane(page).locator('.library .count')).toHaveText(['1×'])
     // Only what has nothing to do with marks.
     await pane(page).getByRole('button', { name: 'Werke auswählen' }).click()
     await expect(page.getByRole('menuitem')).toHaveText(['Alle Werke', 'Noch nicht zitiert'])
@@ -277,7 +277,7 @@ test('the Bibliothek lists every work of a collection, chosen in a menu, and a f
     ])
     // One line of the reference; the edge also closed; the number of its citations in the project.
     await expect(book(page, 'Anders').locator('.reference')).toHaveCSS('white-space', 'nowrap')
-    await expect(book(page, 'Anders').locator('.count')).toHaveText('1')
+    await expect(book(page, 'Anders').locator('.count')).toHaveText('1×')
     await expect(book(page, 'Anders').locator('.count')).toHaveAttribute(
       'title',
       'Einmal im Projekt zitiert',
@@ -526,14 +526,13 @@ test('the way to a collection stays over its works while they scroll', async () 
   try {
     await half(page, 'Bibliothek').click()
     await expect(headings(page).first()).toHaveCSS('position', 'sticky')
-    await expect(pane(page).locator('.switch')).toHaveCSS('position', 'sticky')
-    // Scrolled to the end: the last heading stands under the switcher, not under it hidden.
+    // Scrolled to the end: the last heading stands at the top of the list, under the switcher.
     const body = pane(page).locator('.body')
     await page.setViewportSize({ width: 1280, height: 420 })
     await body.evaluate((node) => (node.scrollTop = node.scrollHeight))
-    const under = await pane(page).locator('.switch').boundingBox()
+    const under = await switcher(page).boundingBox()
     const last = await headings(page).last().boundingBox()
-    expect(last!.y).toBeGreaterThanOrEqual(under!.y + under!.height - 1)
+    expect(last!.y).toBeGreaterThanOrEqual(under!.y + under!.height)
   } finally {
     await app.close()
   }
@@ -586,7 +585,7 @@ test('each group shows its own collection, kept by the project on this computer'
     await switcher(page).click()
     await item(page, 'Lektüre').click()
     // All sheets have one of their own too.
-    await page.locator('[role=treeitem]').filter({ hasText: 'Alle Blätter' }).click()
+    await page.locator('[role=treeitem]').filter({ hasText: 'Manuskript' }).click()
     await expect(switcher(page)).toHaveText('Alle Sammlungen')
     await group('methoden').click()
     await expect(switcher(page)).toHaveText('Dissertation › Großstadt')
@@ -611,17 +610,17 @@ test('the number of a work counts the scope in Zitiert, and the project in the B
   const { app, page } = await open()
   try {
     const count = () => book(page, 'Anders').locator('.count')
-    await expect(count()).toHaveText('1')
+    await expect(count()).toHaveText('1×')
     await expect(count()).toHaveAttribute('title', 'Einmal in diesem Blatt zitiert')
     await pane(page)
       .getByRole('button', { name: /^Bereich: / })
       .click()
     await page.getByRole('menuitem', { name: /^Gruppe / }).click()
-    await expect(count()).toHaveText('3')
+    await expect(count()).toHaveText('3×')
     await expect(count()).toHaveAttribute('title', '3-mal in dieser Gruppe zitiert')
     // A work that is not cited has no number.
     await half(page, 'Bibliothek').click()
-    await expect(count()).toHaveText('3')
+    await expect(count()).toHaveText('3×')
     await expect(book(page, 'Muster').locator('.count')).toHaveCount(0)
     // Both pages that are cited have a tick, from all sheets.
     await expect(book(page, 'Anders').locator('.book .tick')).toHaveCount(2)
@@ -892,9 +891,10 @@ test('the search finds works by name, title and year, and by the words of their 
       'Name, Titel oder Wort aus einer Markierung',
     )
     await page.keyboard.type('fahrplan')
-    // A work, with what of it has the words under it; in every collection, the switcher away.
+    // A work, with what of it has the words under it; in every collection, as the switcher says.
     await expect(shelved(page)).toHaveText([/Muster, A\./])
-    await expect(switcher(page)).toHaveCount(0)
+    await expect(switcher(page)).toHaveText('Alle Sammlungen')
+    await expect(switcher(page)).toBeDisabled()
     const found = pane(page).locator('.found')
     await expect(found.locator('.passage')).toHaveCount(1)
     await expect(found.locator('strong')).toHaveText('Fahrplan')

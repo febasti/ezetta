@@ -3,18 +3,22 @@
 //
 //   typst/typst     the Typst compiler (the one in EZETTA_TYPST, else on the PATH; 0.15.1, the
 //                   version the golden tests pin); `typst.exe` on Windows
+//   pandoc/         Pandoc as WebAssembly, one file for every system, from `.dev/pandoc`, with its
+//                   license and the names of its authors
 //   proof/          the checker for spelling, grammar and the forms of words: `ezetta-proof`, built
 //                   here from `native/proof` with Rust, or the one in EZETTA_PROOF; its data and
 //                   their licenses from `.dev/proof`, in `proof/data`
 //   thesaurus/      the thesaurus files from `.dev/thesaurus`, compressed with Brotli (4 MB in place
 //                   of 50), and their licenses as they are
 //
-// At the end the checker is asked to check a German and an English sentence and to find a base
-// form, so a package that cannot check is never made. Run `npm run fetch:dev-data` first.
+// At the end Pandoc makes a Word file of a sentence and reads it again, through the app's own code
+// (`out/`, so build first), and the checker is asked to check a sentence in each language and to
+// find a base form: a package that cannot do either is never made. Run `npm run fetch:dev-data`
+// first.
 //
 // With `--linux` the resources are those of the Linux package. On a Mac or on Windows EZETTA_TYPST
-// and EZETTA_PROOF then have to name Linux programs, and the check at the end is left out, since
-// they cannot run there.
+// and EZETTA_PROOF then have to name Linux programs, and the checker is not tried at the end, since
+// they cannot run there. Pandoc's module runs everywhere.
 //
 // On Windows the script runs as it is (the release workflow builds the installer on a Windows
 // runner): the programs are named with `.exe`.
@@ -36,6 +40,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { Worker } from 'node:worker_threads'
 import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib'
 
 const root = resolve(import.meta.dirname, '..')
@@ -129,6 +134,53 @@ function thesaurus() {
   step('Thesaurus: German and English, compressed')
 }
 
+function pandoc() {
+  const from = join(root, '.dev', 'pandoc')
+  const pinned = /^PANDOC_VERSION=(\S+)$/m.exec(
+    readFileSync(join(root, 'scripts', 'fetch-dev-data.sh'), 'utf8'),
+  )?.[1]
+  const version = existsSync(join(from, 'VERSION'))
+    ? readFileSync(join(from, 'VERSION'), 'utf8').trim()
+    : 'none'
+  if (version !== pinned)
+    throw new Error(
+      `Pandoc ${pinned} is needed, there is ${version}: run \`npm run fetch:dev-data\``,
+    )
+  mkdirSync(join(out, 'pandoc'))
+  for (const name of ['pandoc.wasm', 'COPYING.md', 'COPYRIGHT'])
+    copyFileSync(join(from, name), join(out, 'pandoc', name))
+  step(`Pandoc: ${version}`)
+}
+
+/** One call of Pandoc in the thread the app runs it in (`src/main/pandocWorker.ts`, built). */
+function askPandoc(args, files) {
+  const file = join(root, 'out', 'main', 'pandocWorker.js')
+  if (!existsSync(file)) throw new Error('The app is not built: run `npm run build`')
+  const wasmFile = join(out, 'pandoc', 'pandoc.wasm')
+  return new Promise((settle, fail) => {
+    const worker = new Worker(file, {
+      workerData: { wasmFile, args, cwd: '/', files, folders: {} },
+    })
+    worker.once('message', settle)
+    worker.once('error', fail)
+    worker.once('exit', () => fail(new Error('Pandoc gave no answer')))
+  })
+}
+
+/** Has Pandoc make a Word file and read it again. */
+async function tryPandoc() {
+  const text = 'Ein *kurzer* Satz.'
+  const made = await askPandoc(['-f', 'markdown', '-t', 'docx', '-o', '/a.docx', '/a.md'], {
+    '/a.md': new TextEncoder().encode(text),
+  })
+  const word = made.written?.get('/a.docx')
+  if (!word) throw new Error(`Pandoc made no Word file: ${made.broken ?? made.stderr}`)
+  const read = await askPandoc(['-f', 'docx', '-t', 'markdown', '/a.docx'], { '/a.docx': word })
+  if (read.stdout?.trim() !== text)
+    throw new Error(`Pandoc did not read its Word file: ${read.broken ?? read.stderr}`)
+  step('Tried: Pandoc makes a Word file and reads it')
+}
+
 /** Asks the checker as the app does, one line a question, and sees that it ends with its input. */
 function smokeTest() {
   const check = (id, language, text) => ({ id, check: { language, units: [[{ text }]] } })
@@ -163,14 +215,16 @@ function smokeTest() {
       throw new Error(`The checker did not find a typo: ${JSON.stringify(answer)}`)
   if (!forms.result?.some((reading) => reading.lemma === 'Ergebnis'))
     throw new Error(`The checker did not find a base form: ${JSON.stringify(forms)}`)
-  step('Checked: the checker finds a typo in each language, and the base form of a word')
+  step('Tried: the checker finds a typo in each language, and the base form of a word')
 }
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out)
 typst()
+pandoc()
 proof()
 thesaurus()
+await tryPandoc()
 if (foreign) step('Not checked: the Linux programs cannot run on this machine')
 else smokeTest()
 /** The size of a folder in megabytes (`du` is not on every system). */

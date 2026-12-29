@@ -16,7 +16,7 @@ export function groupMenuItems(): MenuItem[] {
   ]
   const walk = (node: GroupNodeDto, depth: number): void => {
     items.push({
-      label: `${' '.repeat(depth)}${node.path === '' ? (project.snapshot?.title ?? '') : node.name}`,
+      label: `${' '.repeat(depth)}${node.path === '' ? project.allSheetsName : node.name}`,
       checked: node.path === project.selectedGroup,
       onselect: () => project.selectGroup(node.path),
     })

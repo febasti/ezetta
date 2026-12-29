@@ -1,6 +1,13 @@
 import type { OptionValues } from './template'
 
 /**
+ * What an export does with highlighted text (Markierungen): it prints it like any other text
+ * (`hide`: the highlight is hidden), prints it highlighted, or leaves the text itself out.
+ */
+export type MarksChoice = 'hide' | 'show' | 'omit'
+export const MARKS_CHOICES: readonly MarksChoice[] = ['hide', 'show', 'omit']
+
+/**
  * An export profile: a named combination of template, its options, the citation style,
  * and what happens to highlights and comments. Stored as `[[export]]` in `project.toml`.
  */
@@ -9,8 +16,7 @@ export interface ExportProfile {
   template: string
   /** An id from `CITATION_STYLES`. */
   citationStyle: string
-  /** Highlights (Markierungen): hidden, or shown as marked text. */
-  marks: 'hide' | 'show'
+  marks: MarksChoice
   /** Comments (Kommentare): left out, or put in as footnotes (for a review). */
   comments: 'remove' | 'footnote'
   /** Hyphenation of the whole document; absent: what the template's body text says. */

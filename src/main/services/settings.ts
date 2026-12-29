@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { MARKS_CHOICES } from '@core/export/profile'
+import type { MarksChoice } from '@core/export/profile'
 import { own, put } from '@core/own'
 import { viewValuesFit } from '@shared/settings'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
@@ -51,7 +53,7 @@ export interface ProjectPlace {
 
 /** What a format of the export through Pandoc is written with: the writer's choices for it. */
 export interface PandocChoice {
-  marks: boolean
+  marks: MarksChoice
   comments: boolean
   numberHeadings: boolean
   /** The writer's file that sets the look, or null for Pandoc's own. */
@@ -131,6 +133,10 @@ function zoteroCollectionsOf(stored: unknown): Map<string, Record<string, string
   return out
 }
 
+/** What becomes of highlights. Up to 0.18 the file said only whether they are shown. */
+const marksOf = (stored: unknown): MarksChoice =>
+  stored === true ? 'show' : (MARKS_CHOICES.find((choice) => choice === stored) ?? 'hide')
+
 /** The choices of the export as the file has them; what is none is left out. */
 function pandocOf(stored: unknown): Map<string, PandocKept> {
   const out = new Map<string, PandocKept>()
@@ -143,7 +149,7 @@ function pandocOf(stored: unknown): Map<string, PandocKept> {
       const c = choice as Partial<PandocChoice> | null
       if (!c || typeof c !== 'object') continue
       put(choices, format, {
-        marks: c.marks === true,
+        marks: marksOf(c.marks),
         comments: c.comments === true,
         numberHeadings: c.numberHeadings !== false,
         look: typeof c.look === 'string' ? c.look : null,
@@ -497,7 +503,7 @@ export class SettingsStore {
 
   /**
    * The collection from Zotero each group of the project in this folder shows, by the group's path
-   * ('' for "Alle Blätter"). It belongs to this computer and its Zotero, not to the project: the
+   * ('' for all sheets). It belongs to this computer and its Zotero, not to the project: the
    * project file goes to others, whose Zotero has other collections, and its versions do not
    * change for it.
    */

@@ -1,68 +1,12 @@
 /**
- * The Pandoc program: where it may be installed, which version it is, and how it is called. Pandoc
- * is not part of the app; the writer installs it.
+ * How Pandoc is called, which comes with the app (`main/services/pandocProgram.ts`), and what each
+ * format asks of it.
  */
 
 import { isNoteStyle } from '../styles'
 
-/**
- * The oldest Pandoc the export takes. Its document format (pandoc-types 1.23) is read from 3.0 on,
- * but older versions read the formulas wrongly and say nothing: before 3.1.12 the bar of
- * `overline(x)` stands under the letter, and before 3.6.4 a matrix loses its brackets.
- */
-export const MIN_PANDOC = [3, 6, 4] as const
-
-export const PANDOC_URL = 'https://pandoc.org/installing.html'
-
-/**
- * Where to look for Pandoc, best first: a path that was named, then the usual places of each
- * system, then the name alone (the search path). An app started from the desktop does not have the
- * shell's search path, so Homebrew's folders are named.
- */
-export function pandocCandidates(options: {
-  platform: string
-  home: string
-  override?: string | undefined
-  /** `LOCALAPPDATA` and `ProgramFiles` on Windows. */
-  env?: Readonly<Record<string, string | undefined>>
-}): string[] {
-  const { platform, home, env = {} } = options
-  const own = options.override ? [options.override] : []
-  if (platform === 'win32') {
-    const local = env['LOCALAPPDATA']
-    const programs = env['ProgramFiles']
-    return [
-      ...own,
-      ...(local ? [`${local}\\Pandoc\\pandoc.exe`] : []),
-      ...(programs ? [`${programs}\\Pandoc\\pandoc.exe`] : []),
-      'pandoc.exe',
-    ]
-  }
-  return [
-    ...own,
-    ...(platform === 'darwin' ? ['/opt/homebrew/bin/pandoc'] : []),
-    '/usr/local/bin/pandoc',
-    '/usr/bin/pandoc',
-    `${home}/.local/bin/pandoc`,
-    ...(platform === 'linux' ? ['/home/linuxbrew/.linuxbrew/bin/pandoc', '/snap/bin/pandoc'] : []),
-    'pandoc',
-  ]
-}
-
-/** The version from what `pandoc --version` prints ("pandoc 3.1.6.2"), or null. */
-export function parsePandocVersion(output: string): string | null {
-  return /^pandoc(?:\.exe)?\s+(\d+(?:\.\d+)*)/m.exec(output)?.[1] ?? null
-}
-
-/** Whether a version is new enough for the export. */
-export function pandocSupported(version: string): boolean {
-  const parts = version.split('.').map(Number)
-  for (const [index, needed] of MIN_PANDOC.entries()) {
-    const part = parts[index] ?? 0
-    if (part !== needed) return part > needed
-  }
-  return true
-}
+/** The version that comes with the app; `scripts/fetch-dev-data.sh` names the same. */
+export const PANDOC_VERSION = '3.15'
 
 /** The formats the export offers, in the order the dialog lists them. */
 export const PANDOC_FORMATS = ['docx', 'latex', 'markdown', 'html', 'epub'] as const
@@ -181,10 +125,11 @@ export const PANDOC_TRAITS: Readonly<Record<PandocFormat, PandocTraits>> = {
     footnotes: 'document',
   },
   html: {
-    // One file: the images and the stylesheet are in it, and the formulas are MathML.
+    // One file: the stylesheet is in it, the formulas are MathML, and the app puts the images in
+    // (`pictures.ts`).
     to: 'html',
     extension: 'html',
-    args: ['--standalone', '--embed-resources', '--mathml'],
+    args: ['--standalone', '--embed-resources', '--math-method=mathml'],
     styles: 'class',
     listing: 'figure',
     comments: 'note',
@@ -259,16 +204,15 @@ export function filesFolder(fileName: string): string {
 /**
  * The arguments that write the document (`input`, the JSON file) as `output`. Pandoc formats no
  * citation: they are text already, or, with a bibliography beside the output (`citations`), left
- * to biblatex or kept as keys, as the format has it. Images are looked for in `resourcePath`; the look comes from
- * the writer's file (`look`: a Word file, a template, a stylesheet) when there is one. `header` is
- * the file with `pandocHeader`, for a format that has one. Where the output counts for itself,
- * `numberHeadings` has it number the headings.
+ * to biblatex or kept as keys, as the format has it. The look comes from the writer's file (`look`:
+ * a Word file, a template, a stylesheet) when there is one. `header` is the file with
+ * `pandocHeader`, for a format that has one. Where the output counts for itself, `numberHeadings`
+ * has it number the headings.
  */
 export function pandocArgs(options: {
   format: PandocFormat
   input: string
   output: string
-  resourcePath: string
   citations: boolean
   numberHeadings?: boolean
   look?: string | null
@@ -289,8 +233,6 @@ export function pandocArgs(options: {
     ...(options.format === 'epub' && options.titlePage === false
       ? ['--epub-title-page=false']
       : []),
-    '--resource-path',
-    options.resourcePath,
     ...(traits.look && options.look ? [traits.look.option, options.look] : []),
     ...(options.header ? ['--include-in-header', options.header] : []),
     '--output',

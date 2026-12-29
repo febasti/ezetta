@@ -16,8 +16,9 @@ export interface Comment {
   text: string
 }
 
-/** The comments the app writes itself: `#cite-needed`, `#check`, `#check: …`, `#layout: …`. */
-export const RESERVED = /^#\s*(cite-needed|check(:[^]*)?|layout:[^]*)$/
+/** The comments the app writes itself: `#cite-needed`, `#check`, `#check: …`, `#layout: …`, and
+ * `#omitted` in the copy of a sheet that is exported (`export/marked.ts`). */
+export const RESERVED = /^#\s*(cite-needed|check(:[^]*)?|layout:[^]*|omitted)$/
 
 /** The words of a block comment, given its source. */
 export function commentWords(source: string): string {

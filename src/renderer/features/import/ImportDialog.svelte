@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MIN_PANDOC } from '@core/export/pandoc/program'
+  import { PANDOC_VERSION } from '@core/export/pandoc/program'
   import { i18n } from '../../i18n/i18n.svelte'
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
@@ -8,11 +8,12 @@
   import Form from '../../ui/kit/Form.svelte'
   import FormRow from '../../ui/kit/FormRow.svelte'
   import Link from '../../ui/kit/Link.svelte'
+  import Meter from '../../ui/kit/Meter.svelte'
   import Select from '../../ui/kit/Select.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import { IMPORT_DEPTHS, importer } from './importer.svelte'
 
-  const info = $derived(importer.info)
+  const asked = $derived(importer.asked)
   const result = $derived(importer.result)
   const depths = $derived(
     IMPORT_DEPTHS.map((depth) => ({
@@ -20,43 +21,79 @@
       label: i18n.t(`import.depth.${depth}`),
     })),
   )
+  const running = $derived(importer.share !== null)
+  let question = $state<HTMLElement | null>(null)
+  // A question takes the focus, so a key meant for the button before answers nothing.
+  $effect(() => {
+    if (asked) question?.focus()
+  })
 </script>
 
 {#snippet actions()}
-  <span class="version">{i18n.t('pandoc.version', { version: importer.info?.version ?? '' })}</span>
+  {#if importer.share !== null}
+    <span class="way" role="status">{i18n.t('import.running')}</span>
+    <span class="bar"><Meter value={importer.share} label={i18n.t('import.running')} /></span>
+  {:else}
+    <span class="version">{i18n.t('pandoc.version', { version: PANDOC_VERSION })}</span>
+  {/if}
   {#if result?.ok}
     <Button onclick={() => void importer.copy()}>
       {importer.copied ? i18n.t('import.copied') : i18n.t('import.copy')}
     </Button>
     <Button variant="primary" onclick={() => importer.close()}>{i18n.t('export.close')}</Button>
   {:else}
-    <Button variant="primary" disabled={importer.busy} onclick={() => void importer.run()}>
-      {importer.busy ? i18n.t('import.running') : i18n.t('import.run')}
+    {#if asked && !running}
+      <Button
+        onclick={() => {
+          void importer.answer(false)
+          // This button goes.
+          question?.focus()
+        }}
+      >
+        {i18n.t('import.parts.without')}
+      </Button>
+    {/if}
+    <!-- One button in one place, never disabled, so the keyboard stays where it is. -->
+    <Button
+      variant={running ? undefined : 'primary'}
+      onclick={() =>
+        void (running ? importer.cancel() : asked ? importer.answer(true) : importer.run())}
+    >
+      {running
+        ? i18n.t('confirm.cancel')
+        : asked
+          ? i18n.t('import.parts.read')
+          : i18n.t('import.run')}
     </Button>
   {/if}
 {/snippet}
 
-{#if importer.open && info}
+{#if importer.open}
   <Dialog
     title={i18n.t('import.title')}
     closeLabel={i18n.t('export.close')}
     width="medium"
-    footer={info.state === 'ready' ? actions : undefined}
+    footer={actions}
     onclose={() => importer.close()}
   >
     <div class="body">
-      {#if info.state !== 'ready'}
-        <Callout tone="warning">
-          {info.state === 'missing'
-            ? i18n.t('pandoc.missing')
-            : i18n.t('import.old', { version: info.version ?? '', needed: MIN_PANDOC.join('.') })}
-        </Callout>
-        <p class="note">{i18n.t('import.install')}</p>
-        <div class="buttons">
-          <Button onclick={() => void importer.openInstallPage()}>
-            {i18n.t('pandoc.install.open')}
-          </Button>
-          <Button onclick={() => void importer.check()}>{i18n.t('pandoc.check')}</Button>
+      {#if asked}
+        <div
+          class="result"
+          role="group"
+          aria-labelledby="import-asked"
+          tabindex="-1"
+          bind:this={question}
+        >
+          <p class="note asked" id="import-asked">
+            {i18n.t('import.parts.ask', { file: asked.file, count: asked.parts.length })}
+          </p>
+          <ul class="problems" use:scrollbar>
+            {#each asked.parts as part (part)}
+              <li class="selectable">{part}</li>
+            {/each}
+          </ul>
+          <p class="note">{i18n.t('import.parts.about')}</p>
         </div>
       {:else if result?.ok}
         <div class="result" role="status" aria-live="polite">
@@ -81,7 +118,7 @@
           {/if}
         </div>
       {:else}
-        {#if result && !result.ok}
+        {#if result && !result.ok && result.reason !== 'parts'}
           <div role="status" aria-live="polite">
             <Callout tone="danger">{i18n.t(`import.failed.${result.reason}`)}</Callout>
             {#if result.message}<p class="message selectable">{result.message}</p>{/if}
@@ -115,11 +152,9 @@
     color: var(--color-label-secondary);
     font: var(--type-body);
   }
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-8);
+  .asked {
+    color: var(--color-label);
+    overflow-wrap: anywhere;
   }
   .result {
     display: flex;
@@ -161,6 +196,21 @@
     flex-direction: column;
     gap: var(--sp-4);
     overflow-wrap: anywhere;
+  }
+  .result:focus {
+    outline: none;
+  }
+  .way,
+  .bar,
+  .version {
+    align-self: center;
+  }
+  .way {
+    color: var(--color-label-secondary);
+    font: var(--type-body);
+  }
+  .bar {
+    flex: 1;
   }
   .version {
     margin-right: auto;

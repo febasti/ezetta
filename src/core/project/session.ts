@@ -13,6 +13,7 @@ import { isNoteStyle } from '../cite/format'
 import { passageText } from '../cite/passage'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
+import { withoutHighlighted } from '../export/marked'
 import { defaultProfile } from '../export/profile'
 import { selectionOptions } from '../export/selection'
 import {
@@ -24,7 +25,7 @@ import {
 } from '../export/styles'
 import type { ExportSelection } from '../export/selection'
 import { TITLE_PLACE, resolveOptions } from '../export/template'
-import type { ExportProfile } from '../export/profile'
+import type { ExportProfile, MarksChoice } from '../export/profile'
 import { citationOverview } from '../typst/citations'
 import type { QuoteStyle } from '../typst/quoteStyle'
 import { bibliographyForTypst } from '../bib/forTypst'
@@ -1334,6 +1335,29 @@ export class ProjectSession {
     })
   }
 
+  /**
+   * The language of the text: hyphenation, quotation marks, citations and the words the PDF sets
+   * follow it. So does the check, unless the writer chose another language for it: a variant of the
+   * language the text had is none for the new one.
+   */
+  async setLanguage(language: string): Promise<Outcome<null>> {
+    const familyOf = (code: string): string => code.toLowerCase().split('-')[0]!
+    return this.mutate(async () => {
+      const { project, proofing } = this.manifest
+      const next = { ...proofing }
+      if (
+        proofing.language !== undefined &&
+        familyOf(proofing.language) === familyOf(project.language) &&
+        familyOf(language) !== familyOf(project.language)
+      )
+        delete next.language
+      this.manifest = { ...this.manifest, project: { ...project, language }, proofing: next }
+      // The dates and titles of a .bib file are read in the language of the text.
+      await this.reloadBibliography()
+      return ok(null)
+    })
+  }
+
   async setQuoteBlockMarks(blockMarks: boolean): Promise<Outcome<null>> {
     return this.mutate(async () => {
       this.manifest = { ...this.manifest, quotes: { ...this.manifest.quotes, blockMarks } }
@@ -1428,9 +1452,13 @@ export class ProjectSession {
    * The texts of an export as they are on disk: the sheets in export order, the Titelei's sheets,
    * and every citation in them. With a selection, `sheets` is still all of them (the numbers are
    * counted from them), but only the chosen ones, and the Titelei only if it is printed, are checked
-   * and cited.
+   * and cited. With `omit` they come without the text that is highlighted in them, each line in its
+   * place (`export/marked.ts`): everything that is counted or cited is what is printed.
    */
-  private async exportTexts(selection?: ExportSelection): Promise<{
+  private async exportTexts(
+    selection?: ExportSelection,
+    omit = false,
+  ): Promise<{
     sheets: BuildInput['sheets']
     parts: { slot: TiteleiSlot; text: string }[]
     /** The sheets and the Titelei's, for the labels a citation is told from. */
@@ -1442,11 +1470,15 @@ export class ProjectSession {
     known: Set<string>
     citedKeys: Set<string>
   }> {
+    const read = async (path: string): Promise<string> => {
+      const text = await this.fs.readFile(path)
+      return omit ? withoutHighlighted(text) : text
+    }
     const sheets: BuildInput['sheets'] = []
     for (const sheet of exportOrder(this.reconciled().root)) {
       let text = ''
       try {
-        text = await this.fs.readFile(projectFile(sheet.path))
+        text = await read(projectFile(sheet.path))
       } catch {
         // A sheet that vanished since the tree was read counts as empty.
       }
@@ -1457,7 +1489,7 @@ export class ProjectSession {
     for (const slot of TITELEI_SLOTS) {
       if (!this.slotFiles.has(slot)) continue
       try {
-        parts.push({ slot, text: await this.fs.readFile(projectFile(slotPath(slot))) })
+        parts.push({ slot, text: await read(projectFile(slotPath(slot))) })
       } catch {
         // gone since the last scan: the slot counts as empty
       }
@@ -1553,15 +1585,20 @@ export class ProjectSession {
    * sheets are still all of them, for their numbers; the works are those of the chosen ones, and
    * the citations keep the numbers and letters of the whole document. Only where the style sets
    * them in footnotes are they those of a document of its own: the output counts its footnotes
-   * from one, so a citation could not name one of the sheets left out. Nothing is written.
+   * from one, so a citation could not name one of the sheets left out. With `omit` the text that is
+   * highlighted is left out. Nothing is written.
    */
   async pandocSources(
     citeproc?: CiteWith,
     selection?: ExportSelection,
+    omit = false,
   ): Promise<Outcome<PandocSources>> {
     return this.serial(async () => {
       try {
-        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts(selection)
+        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts(
+          selection,
+          omit,
+        )
         const cites = citeproc && selection && isNoteStyle(citeproc.style) ? checked : all
         return ok({
           title: this.manifest.project.title,
@@ -1605,8 +1642,10 @@ export class ProjectSession {
     const selection = options.selection
     return this.serial(async () => {
       try {
-        const { sheets, parts, all, checked, cited, known, citedKeys } =
-          await this.exportTexts(selection)
+        const { sheets, parts, all, checked, cited, known, citedKeys } = await this.exportTexts(
+          selection,
+          profile.marks === 'omit',
+        )
         // The compiler gets a clean copy of the bibliography (bib/forTypst.ts): only the cited works,
         // each once, with readable dates, so one flaw elsewhere in the writer's file does not stop
         // the whole document. It is written into `_build/`, which the compiler may read; the
@@ -1743,8 +1782,9 @@ export class ProjectSession {
   async typstProject(
     options: Pick<
       TypstProjectInput,
-      'marks' | 'comments' | 'citationStyle' | 'footnoteStyle' | 'ownStyle'
+      'comments' | 'citationStyle' | 'footnoteStyle' | 'ownStyle'
     > & {
+      marks: MarksChoice
       /** The app formats the citations, with this style and these language files (`prepareExport`). */
       citeproc?: CiteWith
     },
@@ -1753,8 +1793,11 @@ export class ProjectSession {
   ): Promise<Outcome<TypstProject>> {
     return this.serial(async () => {
       try {
-        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts(selection)
-        const { citeproc, ...rest } = options
+        const { citeproc, marks, ...rest } = options
+        const { sheets, parts, all, checked, known, citedKeys } = await this.exportTexts(
+          selection,
+          marks === 'omit',
+        )
         const cited = citeproc
           ? await this.citedBy(citeproc, all, checked, sheets, known)
           : undefined
@@ -1766,6 +1809,7 @@ export class ProjectSession {
             titelei: { ...this.manifest.titelei, parts },
             bibliography: await this.bibliographyCopy(known, citedKeys),
             works: known,
+            marks: marks === 'show' ? 'show' : 'hide',
             ...rest,
             blockQuoteMarks: this.manifest.quotes.blockMarks,
             quoteStyle: this.manifest.quotes.style,
@@ -1855,12 +1899,13 @@ export class ProjectSession {
     for (const path of paths) texts.push(await this.readBibliographyText(path))
     const listOf = (path: string): WorkList | undefined =>
       listOfFile(this.manifest.bibliographyLists, path)
-    const stamp = paths
-      .map((path, i) => {
+    const stamp = [
+      this.manifest.project.language,
+      ...paths.map((path, i) => {
         const text = texts[i] ?? null
         return `${path}:${listOf(path) ?? ''}:${text === null ? '-' : `${text.length}:${contentHash(text)}`}`
-      })
-      .join('|')
+      }),
+    ].join('|')
     if (stamp === this.bibliography.stamp) return
     // A work's data is that of the first file that holds it; its list, that of the first file in a
     // list that holds it. So a key counts twice only within one kind of file.

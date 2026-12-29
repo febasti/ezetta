@@ -1,11 +1,9 @@
 <script lang="ts">
   import { matchesQuery } from '@core/bib/cite'
-  import { collectionRows } from '@core/zotero/collections'
   import type { LibraryMark } from '@core/zotero/library'
   import { wordSearch } from '@core/zotero/search'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber } from '../../lib/format'
-  import type { MenuItem } from '../../lib/menu.svelte'
   import { roving } from '../../lib/roving'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import Link from '../../ui/kit/Link.svelte'
@@ -16,7 +14,6 @@
   import { library } from './library.svelte'
   import type { ShelfPart, ShelfWork } from './library.svelte'
   import { literature } from './literature.svelte'
-  import Switcher from './Switcher.svelte'
   import WorkEntry from './WorkEntry.svelte'
 
   /**
@@ -71,32 +68,6 @@
     observer.observe(node)
     return { destroy: () => observer.disconnect() }
   }
-
-  /** The menu of the collections: all, then each with works the filter lets through, at its depth. */
-  const menu = (): MenuItem[] => [
-    {
-      label: i18n.t('finds.allCollections'),
-      icon: 'books',
-      detail: formatNumber(library.total, i18n.locale),
-      checked: library.chosen === null,
-      onselect: () => void finds.setCollection(library.group, null),
-    },
-    { separator: true },
-    ...collectionRows(library.tree).flatMap(({ collection, depth }): MenuItem[] =>
-      library.countOf(collection) > 0 || collection.key === library.chosenKey
-        ? [
-            {
-              label: collection.name,
-              icon: 'folder',
-              depth,
-              detail: formatNumber(library.countOf(collection), i18n.locale),
-              checked: collection.key === library.chosenKey,
-              onselect: () => void finds.setCollection(library.group, collection.key),
-            },
-          ]
-        : [],
-    ),
-  ]
 
   const search = $derived(wordSearch(query))
   /** The works found, each with the marks of it that have the words. */
@@ -178,14 +149,6 @@
       <EmptyState icon="book" title={i18n.t('library.noMatch')} />
     {/if}
   {:else}
-    {#if library.zotero && library.tree.length > 0}
-      <Switcher
-        icon={library.chosen ? 'folder' : 'books'}
-        name={library.chosenName}
-        label={i18n.t('finds.collection', { name: library.chosenName })}
-        items={menu}
-      />
-    {/if}
     {#if shown.length > 0}
       <!-- The works are one stop of the Tab key; the arrows go through them. -->
       <div class="parts" role="presentation" use:roving={rows}>
@@ -261,10 +224,10 @@
     list-style: none;
   }
   /* The way to a collection below the chosen one, over its works: it stays at the top while they
-     scroll by, under the switcher, until the next one takes its place. */
+     scroll by, until the next one takes its place. */
   .part {
     position: sticky;
-    top: calc(var(--control-md) + var(--sp-4));
+    top: 0;
     z-index: 1;
     overflow: hidden;
     background: var(--color-sidebar);

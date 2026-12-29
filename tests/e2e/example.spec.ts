@@ -67,7 +67,7 @@ test('the Welcome screen opens a copy of the example project, and what is tried 
     await expect(page.getByRole('button', { name: 'Beispielprojekt ansehen' })).toBeVisible()
     await openExample(page)
     // The project opens in the folder of the copy, not in the examples folder.
-    await expect(page.locator('[role=treeitem][data-path=""]')).toContainText('Alle Blätter')
+    await expect(page.locator('[role=treeitem][data-path=""]')).toContainText('Manuskript')
     expect(existsSync(join(sandbox.userData, 'examples', 'de', 'project.toml'))).toBe(true)
     await page.locator('[role=treeitem]', { hasText: 'Titelei' }).first().click()
     await expect(page.getByLabel('Untertitel', { exact: true })).toHaveValue(

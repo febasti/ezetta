@@ -479,7 +479,8 @@ export function buildExport(input: BuildInput): BuildOutput {
       })
     : undefined
   const cleaned = cleanTexts(input, {
-    marks: profile.marks,
+    // Without the highlighted text the sheets come without it (`marked.ts`).
+    marks: profile.marks === 'show' ? 'show' : 'hide',
     comments: profile.comments,
     headingText,
     ...(elsewhere ? { elsewhere } : {}),

@@ -5,9 +5,8 @@
   import type { IconName } from '../../ui/Icon.svelte'
 
   /**
-   * What a list of the Literatur tab shows, chosen in a menu as wide as the pane: the sheet, the
-   * group or the project in Zitiert, a collection in the Bibliothek. As the sheet list switches its
-   * group. It stays over the list while it scrolls.
+   * What a list of the right sidebar shows, chosen in a menu as wide as the pane: the sheet, the
+   * group or the project, or a collection of the Bibliothek. As the sheet list switches its group.
    */
   interface Props {
     icon: IconName
@@ -16,42 +15,34 @@
     name: string
     /** What a screen reader says of it. */
     label: string
+    disabled?: boolean
     items: () => MenuItem[]
   }
-  let { icon, kind, name, label, items }: Props = $props()
+  let { icon, kind, name, label, disabled = false, items }: Props = $props()
 
   let button = $state<HTMLElement>()
 </script>
 
-<div class="switch">
-  <!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the name of what the list shows, which opens the menu to choose another -->
-  <button
-    type="button"
-    class="switcher"
-    aria-haspopup="menu"
-    aria-expanded={menuState.current !== null && menuState.current.opener === button}
-    aria-label={label}
-    bind:this={button}
-    title={kind ? `${kind} ${name}` : name}
-    onclick={(event) => openDropdown(event.currentTarget, items, { wide: true })}
+<!-- eslint-disable-next-line svelte/no-restricted-html-elements -- the name of what the list shows, which opens the menu to choose another -->
+<button
+  type="button"
+  class="switcher"
+  {disabled}
+  aria-haspopup="menu"
+  aria-expanded={menuState.current !== null && menuState.current.opener === button}
+  aria-label={label}
+  bind:this={button}
+  title={kind ? `${kind} ${name}` : name}
+  onclick={(event) => openDropdown(event.currentTarget, items, { wide: true })}
+>
+  <Icon name={icon} size={16} />
+  <span class="name"
+    >{#if kind}<span class="kind">{kind}</span>{/if}<span class="what">{name}</span></span
   >
-    <Icon name={icon} size={16} />
-    <span class="name"
-      >{#if kind}<span class="kind">{kind}</span>{/if}<span class="what">{name}</span></span
-    >
-    <Icon name="chevron-down" size={14} />
-  </button>
-</div>
+  <Icon name="chevron-down" size={14} />
+</button>
 
 <style>
-  .switch {
-    position: sticky;
-    top: calc(-1 * var(--sp-4));
-    z-index: 2;
-    margin: calc(-1 * var(--sp-4)) 0 var(--sp-4);
-    padding-top: var(--sp-4);
-    background: var(--color-sidebar);
-  }
   .switcher {
     display: flex;
     align-items: center;
@@ -67,7 +58,10 @@
     cursor: default;
     transition: background var(--duration);
   }
-  .switcher:hover,
+  .switcher:disabled .name {
+    color: var(--color-label-secondary);
+  }
+  .switcher:hover:enabled,
   .switcher[aria-expanded='true'] {
     background: var(--color-control-hover);
   }

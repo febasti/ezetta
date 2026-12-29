@@ -26,9 +26,7 @@
     const node = project.node(folder)
     return node?.kind === 'group' ? node : null
   }
-  const title = $derived(
-    project.selectedGroup === '' ? (project.snapshot?.title ?? '') : (group?.name ?? ''),
-  )
+  const title = $derived(project.selectedGroup === '' ? project.allSheetsName : (group?.name ?? ''))
 
   interface Section {
     folder: string

@@ -29,10 +29,13 @@
   const slot = $derived(written ? slotOf(written.path) : null)
   /** The group of the continuous view: the text shows its sheets, so this says which group it is. */
   const flowName = $derived(
-    project.selectedGroup === ''
-      ? (project.snapshot?.title ?? '')
-      : basename(project.selectedGroup),
+    project.selectedGroup === '' ? project.allSheetsName : basename(project.selectedGroup),
   )
+  /** What the check beside a number means: the goal, which the number itself no longer names. */
+  const reachedGoal = (words: number, target: number | null): string | undefined =>
+    target !== null && words >= target
+      ? i18n.t('goal.reachedOf', { count: num(target) })
+      : undefined
   const sheetWords = $derived(editor.liveStats.words)
   const progress = $derived(goal ? Math.min(1, sheetWords / goal) : null)
   const flowSheets = $derived(project.mode === 'flow' ? project.flowPaths : [])
@@ -95,6 +98,13 @@
   })
 </script>
 
+<!-- A goal that is reached: the check, and for a screen reader what it means. -->
+{#snippet check(reached: string | undefined)}
+  {#if reached}
+    <span class="reached" role="img" aria-label={reached}><Icon name="check" size={13} /></span>
+  {/if}
+{/snippet}
+
 <!-- The few things worth seeing at all times: the status and the words of the sheet, the words of
      the project, and the switches and states of the text (in words alone on Haiku). Everything else is in the Statistik tab and the export. -->
 <footer>
@@ -135,12 +145,10 @@
     {/if}
     {#if project.mode === 'flow'}
       <span class="item fixed" title={i18n.t('flow.hint')}>{flowName}</span>
-      <span class="item">
-        {#if project.flowGoal && flowWords >= project.flowGoal}
-          <span class="reached" title={i18n.t('goal.reached')}><Icon name="check" size={13} /></span
-          >
-        {/if}
-        {project.flowGoal
+      {@const reached = reachedGoal(flowWords, project.flowGoal)}
+      <span class="item" title={reached}>
+        {@render check(reached)}
+        {project.flowGoal && !reached
           ? i18n.t('statusbar.flowOfGoal', {
               sheets: num(flowSheets.length),
               count: num(flowWords),
@@ -149,14 +157,12 @@
           : i18n.t('statusbar.flow', { sheets: num(flowSheets.length), words: num(flowWords) })}
       </span>
     {:else if editor.path}
-      <span class="item">
-        {#if goal && sheetWords >= goal}
-          <span class="reached" title={i18n.t('goal.reached')}><Icon name="check" size={13} /></span
-          >
-        {/if}
-        {goal
+      {@const reached = reachedGoal(sheetWords, goal)}
+      <span class="item" title={reached}>
+        {@render check(reached)}
+        {goal && !reached
           ? i18n.t('statusbar.wordsOfGoal', { count: num(sheetWords), goal: num(goal) })
-          : i18n.t('statusbar.words', { count: num(sheetWords) })}
+          : i18n.t('statusbar.sheetWords', { count: num(sheetWords) })}
       </span>
       {#if progress !== null}
         <span
@@ -171,8 +177,10 @@
       {/if}
     {/if}
     {#if project.snapshot}
-      <span class="item muted">
-        {projectGoal
+      {@const reached = reachedGoal(project.snapshot.totalWords, projectGoal)}
+      <span class="item muted" title={reached}>
+        {@render check(reached)}
+        {projectGoal && !reached
           ? i18n.t('statusbar.projectOfGoal', {
               count: num(project.snapshot.totalWords),
               goal: num(projectGoal),

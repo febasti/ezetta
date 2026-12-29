@@ -12,16 +12,16 @@
 <div class="note">
   <p>{i18n.t('templates.readonly')}</p>
   <Button size="sm" disabled={exporting.busy} onclick={() => void exporting.duplicate()}>
-    {i18n.t('templates.duplicate')}
+    {i18n.t('templates.duplicate.own')}
   </Button>
 </div>
 
 <style>
   .note {
     display: flex;
+    flex-direction: column;
     gap: var(--sp-8);
-    align-items: center;
-    justify-content: space-between;
+    align-items: flex-start;
     color: var(--color-label-secondary);
     font: var(--type-body);
   }

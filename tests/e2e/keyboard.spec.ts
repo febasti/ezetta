@@ -74,7 +74,7 @@ test('groups, sheets and the Titelei are one Tab stop each, at what is open or c
     const titelei = page.locator('[role=treeitem]', { hasText: 'Titelei' }).first()
     await expect(titelei).toBeFocused()
     await page.keyboard.press('ArrowDown')
-    await expect(page.locator('[role=treeitem]', { hasText: 'Alle Blätter' })).toBeFocused()
+    await expect(page.locator('[role=treeitem]', { hasText: 'Manuskript' })).toBeFocused()
     await page.keyboard.press('ArrowUp')
     await expect(titelei).toBeFocused()
     await page.keyboard.press('Enter')

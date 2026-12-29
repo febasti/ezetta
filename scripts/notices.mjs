@@ -1,6 +1,6 @@
 // Writes THIRD-PARTY-NOTICES.txt: the licenses of everything Ezetta ships that is not its own code.
 //
-//   1. The programs and data the package carries besides the app (Typst, the checker with
+//   1. The programs and data the package carries besides the app (Typst, Pandoc, the checker with
 //      LanguageTool's rules and dictionaries, the thesaurus files, Marginalia, Electron), described
 //      below by hand.
 //   2. The libraries and fonts bundled into the app's code (out/), found by reading the source:
@@ -9,6 +9,8 @@
 //   3. The libraries built into the checker, which is written in Rust. `--proof` writes them to
 //      native/proof/THIRD-PARTY-NOTICES.txt (that needs Rust, and its packages fetched); the file
 //      names the Cargo.lock it was made from, so an update of a library is not forgotten.
+//   4. The libraries built into Pandoc. scripts/pandoc-notices.mjs writes them to
+//      licenses/Pandoc.txt (that needs the module and the network); the file names the Pandoc it is of.
 //
 // The file is committed so that it can be read in a checkout and is shown by the About tab in
 // development; the package ships it as well. `node scripts/notices.mjs` writes it, and
@@ -18,6 +20,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { PANDOC_NOTICES, pandocMark } from './pandoc-notices.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const OUTPUT = join(root, 'THIRD-PARTY-NOTICES.txt')
@@ -34,7 +37,7 @@ const NOT_BUNDLED = new Set(['electron'])
 const NOT_SHIPPED = /^@napi-rs\/canvas/
 /** Where the app's own code lives; tests and the component gallery are not part of the package. */
 const SOURCE = 'src'
-const SKIPPED = /(\.test\.ts|\.spec\.ts|\/testing\/|\/gallery\/|gallery\.html|\.d\.ts)$/
+const SKIPPED = /\/(testing|gallery)\/|(\.test\.ts|\.spec\.ts|gallery\.html|\.d\.ts)$/
 
 function* sourceFiles(dir) {
   for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
@@ -137,6 +140,21 @@ Typst 0.15.1 (the typesetting compiler; resources/typst/typst)
   Typst is run as a separate program. It carries its own libraries, which have their own licenses
   (listed in the repository above), and the fonts Libertinus Serif and New Computer Modern (SIL
   Open Font License 1.1) and DejaVu Sans Mono (Bitstream Vera license / public domain additions).
+
+Pandoc 3.15 (converts texts between formats; resources/pandoc/pandoc.wasm)
+  Copyright (C) 2006-2024 John MacFarlane and others. GNU General Public License, version 2 or
+  later. resources/pandoc/COPYRIGHT names its parts with other authors or licenses, and
+  resources/pandoc/COPYING.md has the license text.
+  Source code: https://github.com/jgm/pandoc/tree/3.15
+  The module is the one Pandoc publishes, unchanged. It is made from that source with the folder
+  wasm and its patches, and from the packages on https://hackage.haskell.org that section 4 names
+  with their versions and licenses. Pandoc is run as a program of its own.
+  It holds the syntax definitions of KDE's KSyntaxHighlighting, each under the license its file
+  names, most of them the GNU Lesser General Public License 2 or later or the MIT License, some the
+  GNU General Public License. https://invent.kde.org/frameworks/syntax-highlighting
+  It holds the language files of the Citation Style Language and the style of the Chicago Manual of
+  Style: Creative Commons Attribution-ShareAlike 3.0,
+  https://creativecommons.org/licenses/by-sa/3.0/
 
 ezetta-proof (spelling, grammar and the forms of words; resources/proof)
   A program of the app's own, run separately, with the source code in native/proof of the
@@ -434,6 +452,18 @@ function proofNotices() {
   return rest.join('\n').trim()
 }
 
+/** The same for the libraries of Pandoc: they have to be those of the Pandoc that is shipped. */
+function pandocNotices() {
+  const [first, ...rest] = readFileSync(PANDOC_NOTICES, 'utf8').split('\n')
+  if (first !== pandocMark()) {
+    console.error(
+      'licenses/Pandoc.txt is out of date. Run `npm run notices:pandoc`, then `npm run notices`, and commit the results.',
+    )
+    process.exit(1)
+  }
+  return rest.join('\n').trim()
+}
+
 function build() {
   return [
     HEADER,
@@ -445,7 +475,13 @@ the choice between licenses, the MIT License is taken.
 
 ${proofNotices()}
 `,
-    `${section('4. Apache License 2.0 (Typst, jWordSplitter, wordfreq)')}\n${read('licenses/Apache-2.0.txt').trim()}\n`,
+    `${section('4. Libraries built into Pandoc')}
+The packages are on https://hackage.haskell.org/package/<name>-<version>, with their source code.
+The libraries in C are at the end.
+
+${pandocNotices()}
+`,
+    `${section('5. Apache License 2.0 (Typst, jWordSplitter, wordfreq)')}\n${read('licenses/Apache-2.0.txt').trim()}\n`,
   ].join('\n')
 }
 

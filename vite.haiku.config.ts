@@ -66,6 +66,7 @@ export default defineConfig(({ mode }) => {
           index: resolve('src/main/index.ts'),
           searchWorker: resolve('src/main/searchWorker.ts'),
           pdfPagesWorker: resolve('src/main/pdfPagesWorker.ts'),
+          pandocWorker: resolve('src/main/pandocWorker.ts'),
         },
         external: [...builtinModules, /^node:/],
         output: { format: 'cjs' as const, entryFileNames: '[name].js' },

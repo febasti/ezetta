@@ -659,10 +659,9 @@
             <p>
               The packages are on the
               <a href="https://github.com/febasti/ezetta/releases">releases page</a>. They bring
-              everything Ezetta needs: the Typst compiler, the checker for spelling and grammar with
-              its dictionaries, and the thesaurus files. Nothing else has to be installed. Only the
-              export to Word, LaTeX, Markdown, HTML and EPUB and the import of documents need
-              <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, which you install yourself.
+              everything Ezetta needs: the Typst compiler, Pandoc for other formats than PDF, the
+              checker for spelling and grammar with its dictionaries, and the thesaurus files.
+              Nothing else has to be installed.
             </p>
             <table>
               <tr>
@@ -741,7 +740,7 @@
               Each shows its symbol, how many words it has, the folder it lies in and the day you
               last had it open. A click opens a project where you stopped; <kbd>↑</kbd>,
               <kbd>↓</kbd> and <kbd>Return</kbd> do the same. The symbol is the one you gave
-              <span class="ui">All sheets</span> in the project, and a small cloud or drive before
+              <span class="ui">Manuscript</span> in the project, and a small cloud or drive before
               the folder marks a project in a cloud folder or on another drive. The whole path shows
               when the pointer rests on a project. At the left are the other ways in:
             </p>
@@ -894,9 +893,9 @@
               <span class="ui">Toolbar</span>, or with a right click on a tool (<span class="ui"
                 >Show name</span
               >, hide it, or <span class="ui">Customize toolbar …</span>). The places of the tools
-              are fixed. Outline, Divider, Line break, Proofing, Find, Export and More are off to
-              begin with. <span class="ui">More</span> lists everything that is not in the bar. In a
-              narrow window the tools show their symbols only.
+              are fixed. Outline, Divider, Line break, Proofing and Export are off to begin with.
+              <span class="ui">More</span> lists everything that is not in the bar. In a narrow
+              window the tools show their symbols only.
             </p>
 
             <h3 id="left-sidebar">The left sidebar</h3>
@@ -917,8 +916,9 @@
                 work (see <a href="#front-matter">Front matter and title</a>).
               </li>
               <li>
-                <span class="ui">All sheets</span>: every sheet of the project, and under it the
-                tree of groups, each with the number of its sheets.
+                <span class="ui">Manuscript</span>: every sheet of the project, and under it the
+                tree of groups, each with the number of its sheets. You can give this row a name of
+                your own.
               </li>
               <li>
                 <span class="ui">Material</span>: folders that stay out of the export (see
@@ -1043,9 +1043,10 @@
                 of a group or a sheet shows its folder or file in the Finder or your file manager.
               </li>
               <li>
-                <strong>All sheets has the same card.</strong> Its name is only what the row says,
-                “Manuscript” for example. The project's title, which is printed on the title page,
-                stays as it is. Leave the name empty and the row says “All sheets” again.
+                <strong>“Manuscript”, the row of all sheets, has the same card.</strong> Call it
+                what you like, “Thesis” or “Novel” for example. The project's title, which is
+                printed on the title page, stays as it is. Leave the name empty and the row says
+                “Manuscript” again.
               </li>
               <li>
                 <strong>Move, nest:</strong> drag a group to reorder it or drop it onto another
@@ -1123,9 +1124,11 @@
                 >Set word goal …</span
               >
               in their context menu) and for the whole project (in the project menu, or the context
-              menu of “All sheets”). A group's goal counts its writing sheets. The status bar and
-              the Statistics tab show how far you are. Words in comments, code and the list of works
-              are not counted; a citation counts as the words it prints.
+              menu of “Manuscript”). A group's goal counts its writing sheets. The status bar and
+              the Statistics tab show how far you are. Once a goal is reached, the status bar shows
+              a check mark and the words alone; the Statistics tab goes on naming the goal. Words in
+              comments, code and the list of works are not counted; a citation counts as the words
+              it prints.
             </p>
 
             <h3 id="scrapsheets">Scrapsheets and material</h3>
@@ -1215,7 +1218,7 @@
             <p>
               What stands before the text (the title page, the abstract, the dedication) is not
               written in a sheet of the text but in the <strong>front matter</strong>, the row above
-              “All sheets”. Choose it, and the sheets column shows
+              “Manuscript”. Choose it, and the sheets column shows
               <span class="ui">Details</span> and the four texts.
             </p>
             <figure class="wide">
@@ -1705,9 +1708,9 @@
               Such a work appears in the list of works when its entry names an edition (an editor, a
               translator, a publisher, or the archive). The template can print a
               <strong>list of short forms</strong> (switch it on in
-              <a href="#document-setup">Document</a> under
-              <span class="ui">Lists and setting</span>); the works then stand there and not in the
-              list of works. A passage is never shortened to “ibid.”.
+              <a href="#document-setup">Document</a> under <span class="ui">Lists</span>); the works
+              then stand there and not in the list of works. A passage is never shortened to
+              “ibid.”.
             </p>
 
             <h3 id="sources">Sources and literature</h3>
@@ -1739,10 +1742,10 @@
               </li>
               <li>
                 A citation style that numbers its works prints one list, since a number in the text
-                must lead to a work in order; the export says so. The template option
-                <span class="ui">Sources and literature in one list</span> prints one list in any
-                case. The titles of the lists are values of the element
-                <span class="ui">Bibliography</span>.
+                must lead to a work in order; the export says so. The choice
+                <span class="ui">Sources and literature together</span> under
+                <span class="ui">Lists</span> prints one list in any case. The titles of the lists
+                are values of the element <span class="ui">Bibliography</span>.
               </li>
               <li>
                 Word, HTML and EPUB get the lists as the PDF does. LaTeX and Markdown keep one list.
@@ -1765,7 +1768,7 @@
             <ul>
               <li>
                 <strong>Cited</strong> lists the works cited in the open sheet, the chosen group or
-                the whole project. The field over the list says which and opens a menu of the three,
+                the whole project. The field at the top says which and opens a menu of the three,
                 each with its name and how many works it cites. While a cited work is in a list of
                 sources, the works stand under the names of their lists. A work cited by its short
                 form alone shows no year.
@@ -1845,7 +1848,7 @@
               <li>
                 Each group of the sidebar keeps the collection you chose for it, for example the one
                 with the sources of the chapter you are writing: when you come back to the group, it
-                is shown again. “All sheets” and the title pages keep one of their own. This is kept
+                is shown again. “Manuscript” and the title pages keep one of their own. This is kept
                 on this computer, not in the project.
               </li>
               <li>
@@ -2036,10 +2039,11 @@
               </dd>
             </dl>
             <p>
-              Which quotation marks are printed follows the language of the project. In the settings
-              under <span class="ui">Quotation marks</span> you can choose others (German, German
-              guillemets, Swiss, French, English double or single, Swedish, Polish, Japanese), and
-              whether block quotations get marks too. A change there changes every mark you typed.
+              Which quotation marks are printed follows the language of the text. In the settings
+              under <span class="ui">Language of the text</span> you set that language, and there
+              you can choose other marks (German, German guillemets, Swiss, French, English double
+              or single, Swedish, Polish, Japanese), and whether block quotations get marks too. A
+              change there changes every mark you typed.
             </p>
             <p>
               Whether a mark opens or closes is decided as the PDF is set: the editor shows each
@@ -2536,15 +2540,15 @@
             </figure>
             <p>
               The Notes tab in the right sidebar lists the highlights and comments of the sheet, the
-              group or the project, in the order of the text, each on one line. The filter symbol at
-              the end of the counting line shows both, only comments, or only highlights. A click on
-              a row opens the sheet at the place.
+              group or the project, chosen in the field at its top, in the order of the text, each
+              on one line. The filter symbol at the end of the counting line shows both, only
+              comments, or only highlights. A click on a row opens the sheet at the place.
             </p>
             <p>
-              <strong>In the export</strong> you decide whether highlights are hidden (the default)
-              or shown as marked text, and whether comments are left out (the default) or shown as
-              footnotes, for a copy to be reviewed. Either way, the export dialog says how many
-              comments are still open.
+              <strong>In the export</strong> you decide what becomes of highlighted text: it is
+              printed as normal text (the default), printed highlighted, or left out. And you decide
+              whether comments are left out (the default) or shown as footnotes, for a copy to be
+              reviewed. Either way, the export dialog says how many comments are still open.
             </p>
           </section>
 
@@ -2904,15 +2908,17 @@
                 matter and the text each start on a right page, so the odd numbers stand on the
                 right; a left page over before them stays empty.
               </dd>
-              <dt>Lists and setting</dt>
+              <dt>Lists</dt>
               <dd>
-                Table of contents, list of figures, list of tables, list of listings, list of short
-                forms, hyphenation, and chapters on a new page.
+                Which lists are printed: the contents, figures, tables, listings, short forms, and
+                whether sources and literature stand together.
               </dd>
+              <dt>Typesetting</dt>
+              <dd>Chapters on a new page, and hyphenation.</dd>
               <dt>Citations, highlights and comments</dt>
               <dd>
-                The <a href="#citation-style">citation style</a>; highlights hidden or shown;
-                comments left out or shown as footnotes.
+                The <a href="#citation-style">citation style</a>; highlighted text as normal text,
+                highlighted, or left out; comments left out or as footnotes.
               </dd>
               <dt>What is still open</dt>
               <dd>See <a href="#open-items">below</a>.</dd>
@@ -3258,8 +3264,10 @@
               <span class="ui">Export as Word, LaTeX, HTML …</span>. It writes the project as
               <strong>Word</strong>, <strong>LaTeX</strong>, <strong>Markdown</strong>,
               <strong>HTML</strong> or <strong>EPUB</strong>. The work is done by
-              <a href="https://pandoc.org">Pandoc</a> 3.6.4 or newer, a free program you install
-              yourself; if it is missing, the dialog says so and leads to it.
+              <a href="https://pandoc.org">Pandoc</a>, a free program that comes with Ezetta; one
+              you installed yourself is not used. While it works, a bar beside the button shows how
+              far it is, and the button stops it. A long book with many pictures can take a minute
+              or more.
             </p>
             <figure>
               <img
@@ -3359,6 +3367,12 @@
                 key the project has already keeps the project's work.
               </li>
               <li>
+                <strong>A document of several files</strong>: a LaTeX document often takes in others
+                (<code>\input</code>, <code>\include</code>). Those in its folder and below are read
+                with it. When it uses files outside its folder, the dialog lists them and asks
+                before it reads them; without them the rest is imported.
+              </li>
+              <li>
                 <strong>The front matter</strong>: the abstract goes into the empty abstract slot,
                 and subtitle, authors and date into the fields that are empty; the project's title
                 stays.
@@ -3368,11 +3382,11 @@
               Afterwards the dialog lists what did not come over as it was, each with its place: a
               formula Pandoc could not read (its TeX stays in a comment), an element Ezetta does not
               have (underline, a LaTeX environment such as <code>theorem</code>), a picture that was
-              not found, is on the web, or lies outside the document's folder, which Ezetta does not
-              read (an empty frame stands in its place), a citation of a work in no literature file.
-              <span class="ui">Copy report</span> puts the list on the clipboard. Citations typed as
-              plain text stay text, and a LaTeX command Pandoc does not know is left out by Pandoc
-              without a word.
+              not found, is on the web, or lies outside the document's folder and was left out (an
+              empty frame stands in its place), a part of the document that is missing, a citation
+              of a work in no literature file. <span class="ui">Copy report</span> puts the list on
+              the clipboard. Citations typed as plain text stay text, and a LaTeX command Pandoc
+              does not know is left out by Pandoc without a word.
             </p>
           </section>
 
@@ -3453,11 +3467,12 @@
                 >, to send along with a problem) and the licenses of everything Ezetta brings with
                 it.
               </dd>
-              <dt>Bibliography, Versions and backup, Quotation marks</dt>
+              <dt>Bibliography, Versions and backup, Language of the text</dt>
               <dd>
                 For the open project only, under its name: the literature files; whether versions
-                are saved automatically and the backup folder; the quotation marks and whether block
-                quotations get them.
+                are saved automatically and the backup folder; the language you write in (German or
+                English), which hyphenation, quotation marks, citations and the spelling check
+                follow, the kind of quotation marks, and whether block quotations get them.
               </dd>
             </dl>
           </section>
@@ -3922,10 +3937,10 @@ goal = 1200</code></pre>
                 <code>npm run build:proof</code>, which needs Rust, and its dictionaries come with
                 <code>npm run fetch:dev-data</code>.
               </dd>
-              <dt>“Export as Word, LaTeX, HTML …” or “Import document” says Pandoc is missing.</dt>
+              <dt>“Export as Word, LaTeX, HTML …” or “Import document” does not work.</dt>
               <dd>
-                Install Pandoc 3.6.4 or newer from <a href="https://pandoc.org">pandoc.org</a> (on a
-                Mac also with <code>brew install pandoc</code>) and open the dialog again.
+                The packages bring Pandoc along. In a build from source it comes with
+                <code>npm run fetch:dev-data</code>.
               </dd>
               <dt>A citation shows its key in brackets with a question mark in the PDF.</dt>
               <dd>

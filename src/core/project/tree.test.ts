@@ -270,7 +270,9 @@ describe('structureSheets and outsideGroups', () => {
       'methoden/design.typ',
       'methoden/auswertung.typ',
     ])
-    expect(structureCount(root)).toBe(3)
+    // A scrapsheet is no part of the text, and not counted with it.
+    expect(structureCount(root)).toBe(2)
+    expect(structureCount(findNode(root, 'methoden/daten') as GroupNode)).toBe(2)
   })
 
   it('lists everything of an excluded folder when it is the one chosen', () => {

@@ -33,6 +33,8 @@ export interface FigureConfig {
     tools: string
     width: string
     widthOf: (value: string) => string
+    /** The width by itself, as its button has it ("25 %"). */
+    widthValue: (value: string) => string
     /** The name of the tool that says where the figure stands on the page, and of each role. */
     role: string
     roleName: (role: FigureRole | null) => string
@@ -94,6 +96,7 @@ const DEFAULT_CONFIG: FigureConfig = {
     tools: '',
     width: '',
     widthOf: (value) => value,
+    widthValue: (value) => value,
     role: '',
     roleName: (role) => role ?? '',
     cut: '',

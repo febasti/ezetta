@@ -3,14 +3,15 @@
   import { openDropdown } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
   import { setAnnotationFilter, setAnnotationScope, ui } from '../../lib/ui.svelte'
+  import Button from '../../ui/kit/Button.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
   import Section from '../../ui/kit/Section.svelte'
-  import Segmented from '../../ui/kit/Segmented.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
+  import ScopeSwitcher from '../sidebar/ScopeSwitcher.svelte'
   import { annotations } from './annotations.svelte'
 
   /**
@@ -20,11 +21,28 @@
    * Every row is one line, cut where the pane ends (the whole text is its tooltip). A click opens
    * the sheet at the place.
    */
-  const SCOPES = ['sheet', 'group', 'project'] as const
-
   const counts = $derived(annotations.counts)
   const filter = $derived(ui.annotationFilter)
   const none = $derived(annotations.sheets.length === 0)
+  /** Nothing of either kind: there is nothing to count or to filter then. */
+  const empty = $derived(counts.comments + counts.highlights === 0)
+  /** What there is, in words: a kind the text has none of is not named. */
+  const inWords = ({ comments, highlights }: typeof counts): string[] => [
+    ...(comments > 0 ? [i18n.t('annotations.comments', { count: comments })] : []),
+    ...(highlights > 0 ? [i18n.t('annotations.highlights', { count: highlights })] : []),
+  ]
+  const summary = $derived(
+    inWords({
+      comments: filter === 'highlights' ? 0 : counts.comments,
+      highlights: filter === 'comments' ? 0 : counts.highlights,
+    }).join(', '),
+  )
+  /** What the rest of the project has, where the sheet or the group has nothing. */
+  const elsewhere = $derived(
+    ui.annotationScope === 'project'
+      ? ''
+      : new Intl.ListFormat(i18n.locale).format(inWords(annotations.inProject)),
+  )
 
   /** What the list can show: both kinds, or one. The chosen one has the check mark. */
   const filterItems = (): MenuItem[] => [
@@ -55,49 +73,54 @@
     void project.openSheet(path, at, { shown: path === editor.path })
 </script>
 
+{#snippet toProject()}
+  <Button size="sm" onclick={() => setAnnotationScope('project')}>
+    {i18n.t('annotations.toProject')}
+  </Button>
+{/snippet}
+
 <div class="notes" role="tabpanel" aria-label={i18n.t('annotations.title')}>
   <header>
-    <Segmented
-      label={i18n.t('literature.scope')}
-      size="sm"
-      stretch
-      options={SCOPES.map((scope) => ({
-        value: scope,
-        label: i18n.t(`literature.scope.${scope}`),
-      }))}
-      value={ui.annotationScope}
+    <ScopeSwitcher
+      scope={ui.annotationScope}
+      counts={annotations.totals}
       onchange={setAnnotationScope}
     />
-    <div class="line">
-      <p class="summary">
-        {#if filter === 'comments'}
-          {i18n.t('annotations.comments', { count: counts.comments })}
-        {:else if filter === 'highlights'}
-          {i18n.t('annotations.highlights', { count: counts.highlights })}
-        {:else}
-          {i18n.t('annotations.comments', { count: counts.comments })} ·
-          {i18n.t('annotations.highlights', { count: counts.highlights })}
-        {/if}
-      </p>
-      <!-- Pressed while the list leaves a kind out, so a short list is not taken for all there is. -->
-      <IconButton
-        icon="filter"
-        word={i18n.t('annotations.filter')}
-        menu
-        size="sm"
-        label={i18n.t('annotations.filter')}
-        pressed={filter !== 'all'}
-        onclick={(e) => openDropdown(e.currentTarget as HTMLElement, filterItems)}
-      />
-    </div>
+    {#if !empty}
+      <div class="line">
+        <p class="summary">{summary}</p>
+        <!-- Pressed while the list leaves a kind out, so a short list is not taken for all there is. -->
+        <IconButton
+          icon="filter"
+          word={i18n.t('annotations.filter')}
+          menu
+          size="sm"
+          label={i18n.t('annotations.filter')}
+          pressed={filter !== 'all'}
+          onclick={(e) => openDropdown(e.currentTarget as HTMLElement, filterItems)}
+        />
+      </div>
+    {/if}
   </header>
 
   <div class="body" use:scrollbar>
-    {#if none}
+    {#if noSheet && empty}
+      <EmptyState icon="comment" title={i18n.t('stats.noSheet')} />
+    {:else if empty}
       <EmptyState
         icon="comment"
-        title={noSheet ? i18n.t('stats.noSheet') : i18n.t(`annotations.empty.${filter}`)}
-        text={noSheet || filter !== 'all' ? undefined : i18n.t('annotations.emptyHint')}
+        title={i18n.t(`annotations.none.${ui.annotationScope}`)}
+        text={elsewhere
+          ? i18n.t('annotations.inProject', { what: elsewhere })
+          : i18n.t('annotations.emptyHint')}
+        action={elsewhere ? toProject : undefined}
+      />
+    {:else if none}
+      <EmptyState
+        icon="comment"
+        title={i18n.t(
+          filter === 'comments' ? 'annotations.empty.comments' : 'annotations.empty.highlights',
+        )}
       />
     {:else}
       {#each annotations.sheets as sheet (sheet.path)}

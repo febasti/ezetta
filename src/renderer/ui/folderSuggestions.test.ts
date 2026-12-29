@@ -35,8 +35,8 @@ describe('suggestSymbols', () => {
 
   it('has no number where the place says nothing, or is beyond nine', () => {
     for (const position of [null, 0, 10])
-      expect(suggest('Alle Blätter', { position }).join()).not.toContain('number')
-    expect(suggest('Alle Blätter', { position: null })).toContain('files')
+      expect(suggest('Manuskript', { position }).join()).not.toContain('number')
+    expect(suggest('Manuskript', { position: null })).toContain('book')
   })
 
   it('always fills the row, and always has the symbol that is chosen', () => {

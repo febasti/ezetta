@@ -61,7 +61,8 @@ async function choose(page: Page, name: string) {
 /** The button of a built-in template's note; the menu of a template offers the same. */
 const copyButton = (page: Page) => editor(page).getByRole('button', { name: 'Kopie anlegen …' })
 /** The note of a built-in template: gone when a template of the writer's own is chosen. */
-const readOnlyNote = (page: Page) => editor(page).getByText('Mitgeliefert: nur zum Ansehen')
+const readOnlyNote = (page: Page) =>
+  editor(page).getByText('Hier siehst du, wie die Vorlage gemacht ist')
 /**
  * Starts the app with the system's menus, caught. The menu of a template opens in the export
  * dialog, which is modal: the app's own menu, which the tests use elsewhere, cannot be clicked
@@ -150,7 +151,9 @@ test('a bundled template is read-only; a copy of it can be changed, and the prev
   const { app, page } = await openWithMenus()
   try {
     await openEditor(page)
-    await expect(editor(page).getByText('Mitgeliefert: nur zum Ansehen')).toBeVisible()
+    await expect(
+      editor(page).getByText('Hier siehst du, wie die Vorlage gemacht ist'),
+    ).toBeVisible()
     // The template at the top of the list leads to all of them.
     await showTemplates(page)
     await expect(cards(page)).toHaveText([
@@ -326,9 +329,7 @@ test("the document's own settings are on the element pages too, also with a bund
     await choose(page, 'Inhaltsverzeichnis')
     await own.getByLabel('Inhaltsverzeichnis', { exact: true }).uncheck()
     await showExport(page)
-    await expect(
-      editor(page).getByRole('checkbox', { name: 'Inhaltsverzeichnis', exact: true }),
-    ).not.toBeChecked()
+    await expect(editor(page).locator('#export-option-contents')).not.toBeChecked()
     // An element the document sets nothing about has no such section.
     await choose(page, 'Code')
     await expect(own).toHaveCount(0)
@@ -1178,13 +1179,13 @@ test('the options of the export dialog can get another default, or not be offere
         () => '',
       )
 
-    await choose(page, 'Optionen')
+    await choose(page, 'Was unter „Dokument“ steht')
     // Where the title stands is a choice of three: here its default becomes "above the text".
     const title = editor(page).locator('#option-title_place')
     await expect(title).toHaveValue('page')
     await title.selectOption({ label: 'Über dem Text' })
     const figures = editor(page).locator('.option', { hasText: 'Abbildungsverzeichnis' })
-    await figures.getByLabel('Im Exportdialog anbieten').uncheck()
+    await figures.getByLabel('Unter „Dokument“ zur Wahl stellen').uncheck()
     const contents = editor(page).getByLabel('Inhaltsverzeichnis', { exact: true })
     await expect(contents).toBeChecked()
     await contents.uncheck()
@@ -1196,14 +1197,14 @@ test('the options of the export dialog can get another default, or not be offere
     await showExport(page)
     const dialog = editor(page)
     await expect(dialog.locator('#export-option-title_place')).toHaveValue('head')
-    await expect(dialog.getByLabel('Inhaltsverzeichnis')).not.toBeChecked()
-    await expect(dialog.getByLabel('Abbildungsverzeichnis')).toHaveCount(0)
+    await expect(dialog.locator('#export-option-contents')).not.toBeChecked()
+    await expect(dialog.locator('#export-option-list_of_figures')).toHaveCount(0)
 
     // The bundled template is not changed.
     await showTemplates(page)
     await card(page, 'Monographie').click()
     await showExport(page)
-    await expect(dialog.getByLabel('Abbildungsverzeichnis')).toHaveCount(1)
+    await expect(dialog.locator('#export-option-list_of_figures')).toHaveCount(1)
     await expect(dialog.locator('#export-option-title_place')).toHaveValue('page')
   } finally {
     await app.close()
@@ -1642,7 +1643,7 @@ test('the list has a row with a symbol for each thing, and what belongs to it fo
       ...['Querverweise', 'Belege', 'Fußnote', 'Links'],
       ...['Inhaltsverzeichnis', 'Literaturverzeichnis'],
       ...['Tabelle', 'Abbildung', 'Formeln', 'Code'],
-      'Optionen',
+      'Was unter „Dokument“ steht',
     ]
     expect(await names()).toEqual(closed)
     for (const row of await rows.all()) await expect(row.locator('svg').first()).toBeVisible()

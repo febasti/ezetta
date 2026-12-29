@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { PANDOC_TRAITS, PANDOC_URL } from '@core/export/pandoc/program'
+import { PANDOC_TRAITS } from '@core/export/pandoc/program'
 import type { PandocFormat } from '@core/export/pandoc/program'
 import { styleFileOf } from '@core/export/styles'
 import type {
@@ -24,18 +24,20 @@ type Selection = z.infer<typeof exportSelectionSchema>
 type Warnings = z.infer<typeof exportInfoSchema>['warnings']
 
 /** A format until something is chosen for it: the text alone, with its headings numbered. */
-const START: PandocChoice = { marks: false, comments: false, numberHeadings: true }
+const START: PandocChoice = { marks: 'hide', comments: false, numberHeadings: true }
 
 /**
  * The export through Pandoc, in the format the writer chooses (Word, LaTeX, Markdown, HTML, EPUB).
- * Pandoc writes the file, and the writer installs Pandoc: the dialog says when it is missing. The
- * export takes the text and its structure, not the look of a template. Each format has choices of
- * its own, apart from the PDF's, and this computer remembers them for the project.
+ * Pandoc comes with the app and writes the file. The export takes the text and its structure, not
+ * the look of a template. Each format has choices of its own, apart from the PDF's, and this
+ * computer remembers them for the project.
  */
 class PandocStore {
   open = $state(false)
   info = $state.raw<PandocInfo | null>(null)
   busy = $state(false)
+  /** How far the export is, once the writer has named its file; null while none runs. */
+  share = $state<number | null>(null)
   result = $state.raw<PandocResult | null>(null)
   format = $state<PandocFormat>('docx')
   /** What the text would not bring along, as far as it is known without Pandoc. */
@@ -75,13 +77,12 @@ class PandocStore {
     if (!project.snapshot) return
     await editor.flush()
     this.selection = sheets ? { sheets: [...sheets], titelei: false } : null
-    const [info, exportInfo] = await Promise.all([
-      call(window.api.pandoc.info({})),
-      call(window.api.export.info(this.scope())),
-    ])
-    if (!info || !exportInfo) return
+    const info = await call(window.api.pandoc.info({}))
+    if (!info) return
     this.info = info
     this.format = info.format ?? 'docx'
+    const exportInfo = await call(window.api.export.info(this.scope()))
+    if (!exportInfo) return
     this.warnings = exportInfo.warnings
     // A style only a Typst template can mean is the app's first one here. What the app adds to the
     // names of its own, "(Autor, Jahr)", the sample shows.
@@ -97,9 +98,19 @@ class PandocStore {
     this.open = true
   }
 
-  /** What the main process is told of the selection: nothing for the whole project. */
-  private scope(): { selection?: Selection } {
-    return this.selection ? { selection: $state.snapshot(this.selection) as Selection } : {}
+  /** What is exported, for the main process: the selection, if there is one, and the highlights. */
+  private scope(): { selection?: Selection; marks: PandocChoice['marks'] } {
+    return {
+      ...(this.selection ? { selection: $state.snapshot(this.selection) as Selection } : {}),
+      marks: this.choice.marks,
+    }
+  }
+
+  /** Looks again at what is open: a text that is left out has nothing open. */
+  private async readWarnings(): Promise<void> {
+    const format = this.format
+    const info = await call(window.api.export.info(this.scope()))
+    if (info && this.open && this.format === format) this.warnings = info.warnings
   }
 
   /** Whether a selection brings the Titelei along; null forgets it, for the whole project. */
@@ -108,11 +119,7 @@ class PandocStore {
     if (titelei === null) this.selection = null
     else this.selection = { ...this.selection, titelei }
     this.result = null
-    const [exportInfo] = await Promise.all([
-      call(window.api.export.info(this.scope())),
-      this.check(),
-    ])
-    if (exportInfo && this.open) this.warnings = exportInfo.warnings
+    await Promise.all([this.readWarnings(), this.check()])
   }
 
   close(): void {
@@ -136,16 +143,6 @@ class PandocStore {
     this.citation = answer.citation
   }
 
-  /** Looks for Pandoc again, after the writer installed it. */
-  async lookAgain(): Promise<void> {
-    const info = await call(window.api.pandoc.info({}))
-    if (info) this.info = info
-  }
-
-  async openInstallPage(): Promise<void> {
-    await call(window.api.app.openExternal({ url: PANDOC_URL }))
-  }
-
   /** The name of the file that sets the look of the chosen format, or null for Pandoc's own. */
   get look(): string | null {
     return this.info?.looks[this.format] ?? null
@@ -162,20 +159,25 @@ class PandocStore {
   /** Another format: what the last export said was about the other one. */
   setFormat(format: PandocFormat): void {
     if (this.busy || format === this.format) return
+    const before = this.choice.marks
     this.format = format
     this.result = null
     void this.keep()
     void this.check()
+    if ((before === 'omit') !== (this.choice.marks === 'omit')) void this.readWarnings()
   }
 
   /** Changes what is chosen for the format. */
   choose(change: Partial<PandocChoice>): void {
     if (!this.info) return
+    const before = this.choice.marks
     const choice = { ...this.choice, ...change }
     this.info = { ...this.info, choices: { ...this.info.choices, [this.format]: choice } }
     void this.keep()
+    const omitted = (before === 'omit') !== (choice.marks === 'omit')
+    if (omitted) void this.readWarnings()
     // A reference to a heading without a number is another one.
-    if (change.numberHeadings !== undefined) void this.check()
+    if (omitted || change.numberHeadings !== undefined) void this.check()
   }
 
   private async keep(): Promise<void> {
@@ -213,20 +215,20 @@ class PandocStore {
   }
 
   async run(): Promise<void> {
-    if (this.busy || this.info?.state !== 'ready') return
+    if (this.busy || !this.info) return
     this.busy = true
     this.result = null
+    const quiet = window.api.on.pandoc.progress(({ share }) => (this.share = share))
     try {
       await editor.flush()
       const name = project.snapshot?.title ?? 'Export'
       const title = (
         this.selection ? i18n.t('export.selectionFile', { title: name }) : name
       ).replace(/[\\/:*?"<>|]/g, '-')
-      const { marks, comments, numberHeadings } = this.choice
+      const { comments, numberHeadings } = this.choice
       this.result = await call(
         window.api.pandoc.run({
           format: this.format,
-          marks: marks ? 'show' : 'hide',
           comments: comments ? 'footnote' : 'remove',
           numberHeadings,
           ...this.scope(),
@@ -236,8 +238,15 @@ class PandocStore {
         }),
       )
     } finally {
+      quiet()
+      this.share = null
       this.busy = false
     }
+  }
+
+  /** Ends the export that runs: nothing is written. */
+  async cancel(): Promise<void> {
+    await call(window.api.pandoc.cancel({}))
   }
 
   /** Opens the file the last export wrote, or shows it (or the file for the look) in its folder. */

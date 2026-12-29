@@ -8,7 +8,7 @@ The app is made for macOS, Linux and Windows. The Windows version has been relea
 
 - **Node 22.12 or newer** (`nvm use` reads `.nvmrc`) and npm.
 - **Typst 0.15.1**, the version the app ships, for formula previews, the export and the golden tests: `brew install typst`, or point `EZETTA_TYPST` at another binary. Without it, formulas show as source.
-- **Pandoc 3.6.4 or newer**, for the export to Word, LaTeX, Markdown, HTML and EPUB and for the import of Markdown, LaTeX and Word: `brew install pandoc`, or point `EZETTA_PANDOC` at another binary. The app does not ship it; without it the tests of the export and the import are skipped.
+- **Pandoc** writes Word, LaTeX, Markdown, HTML and EPUB, and reads the Markdown, LaTeX and Word files that are imported. It is Pandoc's own WebAssembly build (`src/main/services/pandocProgram.ts`), which `npm run fetch:dev-data` downloads into `.dev/pandoc`; without it the export and the import fail and their tests are skipped. `EZETTA_PANDOC_WASM` can name another file.
 - **Spelling, grammar and synonyms** need the checker, a program in [Rust](https://rustup.rs) (1.93 or newer) in `native/proof`: `npm run build:proof` builds it. Its data (the rules and dictionaries of LanguageTool) and the thesaurus files are downloaded into `.dev/` (not in git) by `npm run fetch:dev-data`. `EZETTA_PROOF` and `EZETTA_PROOF_DATA` can name others. Without them nothing is checked, and the tests that need them are skipped.
 
 ```bash
@@ -81,17 +81,18 @@ The stack, the architecture and the design system are settled; a change to one o
 | `npm run check:design`                                | The styles keep to the design tokens                                                                                         |
 | `npm run notices`, `npm run check:notices`            | Write `THIRD-PARTY-NOTICES.txt` (the licenses of the libraries and fonts built into the app), or check that it is up to date |
 | `npm run notices:proof`                               | Write the licenses of the checker's Rust libraries, after a change of its `Cargo.lock` and before `npm run notices`          |
+| `npm run notices:pandoc`                              | Write the licenses of the libraries inside Pandoc, after a change of its version and before `npm run notices`                |
 | `npm run gallery`                                     | The component gallery in the browser (`gallery:app` in the app's own Electron)                                               |
 | `npm run test:gallery`                                | Screenshot tests of the gallery in every theme (`-- -u` writes new pictures)                                                 |
 | `npm run bench:core`, `npm run bench:app`             | Timings and memory on a large generated project (`bench:app` needs `npm run build` first)                                    |
 | `npm run bench:history`                               | A simulated year of versions: the files and size of the version store (about 4 minutes)                                      |
-| `npm run fetch:dev-data`                              | Download the checker's data and the thesaurus files into `.dev/`                                                             |
+| `npm run fetch:dev-data`                              | Download the checker's data, the thesaurus files and Pandoc into `.dev/`                                                     |
 
 ## Releases
 
 Pushing a tag such as `v0.9.0` (the version in `package.json`, on `main`) runs `.github/workflows/release.yml`. It builds the macOS dmg for Apple Silicon and for Intel, the Linux AppImage and the Windows installer, each on a machine of its own, and attaches them with a `SHA256SUMS.txt` to a draft release. Nothing is published until the maintainer reads the draft and publishes it. Versions below 1.0 are marked as pre-releases.
 
-The release uses the same inputs everywhere: Typst 0.15.1 (the workflow checks each download against its published SHA-256), Rust 1.93.0, and the versions of the checker's data and the thesaurus that `npm run fetch:dev-data` pins and checks. To move one of them, change its pin and run the tests. The checker's data are made on a developer's computer (`native/proof/build/build_data.sh` says how) and attached to a release of their own, `proof-data-<version>`, which has to be there before anything that names it is pushed.
+The release uses the same inputs everywhere: Typst 0.15.1 (the workflow checks each download against its published SHA-256), Rust 1.93.0, and the versions of Pandoc, the checker's data and the thesaurus that `npm run fetch:dev-data` pins and checks. To move one of them, change its pin and run the tests (for Pandoc, `npm run notices:pandoc` too). The checker's data are made on a developer's computer (`native/proof/build/build_data.sh` says how) and attached to a release of their own, `proof-data-<version>`, which has to be there before anything that names it is pushed.
 
 ## License
 

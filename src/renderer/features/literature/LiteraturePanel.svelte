@@ -4,10 +4,8 @@
   import { matchesQuery } from '@core/bib/cite'
   import type { BibEntry } from '@core/bib/bibtex'
   import { PRINTED_LISTS } from '@core/bib/lists'
-  import { TITELEI } from '@core/project/paths'
   import { tick } from 'svelte'
   import { i18n } from '../../i18n/i18n.svelte'
-  import { formatNumber } from '../../lib/format'
   import { openDropdown } from '../../lib/menu.svelte'
   import type { MenuItem } from '../../lib/menu.svelte'
   import {
@@ -19,9 +17,7 @@
     setLiteratureView,
     ui,
   } from '../../lib/ui.svelte'
-  import type { Scope } from '../../lib/ui.svelte'
   import Icon from '../../ui/Icon.svelte'
-  import type { IconName } from '../../ui/Icon.svelte'
   import EmptyState from '../../ui/kit/EmptyState.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import Link from '../../ui/kit/Link.svelte'
@@ -29,28 +25,23 @@
   import TextField from '../../ui/kit/TextField.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import { settings } from '../settings/settings.svelte'
-  import { editor } from '../editor/editorSession.svelte'
   import { project } from '../sidebar/project.svelte'
+  import ScopeSwitcher from '../sidebar/ScopeSwitcher.svelte'
   import { finds } from '../zotero/finds.svelte'
   import { zotero } from '../zotero/zotero.svelte'
+  import CollectionSwitcher from './CollectionSwitcher.svelte'
   import LibraryView from './LibraryView.svelte'
   import { library } from './library.svelte'
   import { literature } from './literature.svelte'
   import OpenMarks from './OpenMarks.svelte'
-  import Switcher from './Switcher.svelte'
   import WorkEntry from './WorkEntry.svelte'
 
   /**
    * The Literatur tab in two halves. Zitiert: the works cited in the open sheet, the group or the
-   * project, chosen in a menu over the list; on top what is still open, then the works, each an
+   * project, chosen in a menu at the top; over the list what is still open, then the works, each an
    * entry that opens to the places it is cited at. Bibliothek: every work of the literature, cited
    * or not (`LibraryView`). Both can be searched and put in another order.
    */
-  const SCOPES: readonly { scope: Scope; icon: IconName }[] = [
-    { scope: 'sheet', icon: 'file' },
-    { scope: 'group', icon: 'folder' },
-    { scope: 'project', icon: 'books' },
-  ]
   $effect(() => void zotero.refresh())
   finds.follow()
   const inLibrary = $derived(ui.literatureView === 'library')
@@ -58,25 +49,6 @@
     query = null
     setLiteratureView(view)
   }
-
-  /** What each scope is called: the sheet as the app names it, the group, the project's title. */
-  const scopeName = (scope: Scope): string => {
-    const title = project.snapshot?.title ?? ''
-    if (scope === 'sheet') return editor.path ? project.sheetLabel(editor.path) : ''
-    if (scope === 'project') return title
-    if (project.selectedGroup === TITELEI) return title
-    return project.currentGroup?.name ?? title
-  }
-  const scopeItems = (): MenuItem[] =>
-    SCOPES.map(({ scope, icon }) => ({
-      label: i18n.t(`literature.scope.${scope}`),
-      name: scopeName(scope),
-      icon,
-      detail: formatNumber(literature.counts[scope], i18n.locale),
-      checked: ui.literatureScope === scope,
-      onselect: () => setLiteratureScope(scope),
-    }))
-  const scope = $derived(SCOPES.find((one) => one.scope === ui.literatureScope)!)
 
   /** The filter of the Bibliothek: with Zotero four, without it two. */
   const filterItems = (): MenuItem[] =>
@@ -184,6 +156,16 @@
       value={ui.literatureView}
       onchange={swapView}
     />
+    <!-- What the list is of, over how much of it there is. -->
+    {#if !inLibrary}
+      <ScopeSwitcher
+        scope={ui.literatureScope}
+        counts={literature.counts}
+        onchange={setLiteratureScope}
+      />
+    {:else if library.zotero && library.tree.length > 0}
+      <CollectionSwitcher {searching} />
+    {/if}
     <!-- How much is listed, and what chooses, finds and orders it; the search takes the place of the count. -->
     <div class="line">
       {#if query === null}
@@ -259,18 +241,6 @@
     {#if inLibrary}
       <LibraryView query={query ?? ''} />
     {:else}
-      {#if !searching}
-        <Switcher
-          icon={scope.icon}
-          kind={i18n.t(`literature.scope.${scope.scope}`)}
-          name={scopeName(scope.scope)}
-          label={i18n.t('literature.scopeLabel', {
-            kind: i18n.t(`literature.scope.${scope.scope}`),
-            name: scopeName(scope.scope),
-          })}
-          items={scopeItems}
-        />
-      {/if}
       {#if isOpen && !searching}
         <OpenMarks
           missing={summary.missing}
