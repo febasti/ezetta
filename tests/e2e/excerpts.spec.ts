@@ -1,9 +1,18 @@
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { fakeMark } from '../../src/core/testing/fakeZotero'
-import { createSandbox, fileText, launchAt, MOD, TYPST, uncaughtErrors } from './helpers'
+import {
+  createSandbox,
+  fileText,
+  launchAt,
+  makePng,
+  MOD,
+  quietFor,
+  TYPST,
+  uncaughtErrors,
+} from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 
@@ -126,6 +135,77 @@ test('what a chosen passage asks lies over nothing else', async () => {
       await expectApart(page, n)
       expect((await words.boundingBox())!.y).toBeCloseTo(y, 0)
     }
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('a passage that is pressed stays where it is, also where it is cut by the window', async () => {
+  await mkdir(join(sandbox.projectDir, 'assets'), { recursive: true })
+  await writeFile(join(sandbox.projectDir, 'assets/simmel.png'), makePng(600, 300))
+  const source = '/*#marked blue MARK0007*/#image("/assets/simmel.png")/*#end*/'
+  const picture = `#quote(block: true, attribution: [@simmel1903[S. 200]])[${source}]`
+  await writeFile(
+    file(),
+    `/*#excerpt simmel1903*/\n\n${FIRST}\n\n${picture}\n\n${'Ein Absatz.\n\n'.repeat(30)}`,
+  )
+  const { app, page } = await openExcerpt()
+  try {
+    const scroller = page.locator('.cm-scroller').first()
+    const second = passages(page).nth(1)
+    const view = (await scroller.boundingBox())!
+    await expect
+      .poll(async () => (await second.locator('img').boundingBox())?.height)
+      .toBeGreaterThan(200)
+    // Its upper part is over the edge of the window.
+    const far = (await second.locator('img').boundingBox())!.y - view.y + 60
+    await scroller.evaluate((one, by) => (one.scrollTop += by), far)
+    await quietFor(page, 200)
+    const top = (): Promise<number> => scroller.evaluate((one) => one.scrollTop)
+    const before = await top()
+    const shown = (await second.locator('img').boundingBox())!
+    expect(shown.y).toBeLessThan(view.y - 30)
+    await page.mouse.click(shown.x + 40, shown.y + shown.height - 40)
+    await expect(passages(page).nth(1)).toHaveClass(/chosen/)
+    await quietFor(page, 200)
+    expect(await top()).toBeCloseTo(before, 0)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('it shows whether a note is written or the passage is chosen', async () => {
+  await writeFile(file(), `/*#excerpt simmel1903*/\n\n${FIRST}\n\nMeine Notiz.\n${SECOND}\n`)
+  const { app, page } = await openExcerpt()
+  try {
+    const [first, second] = [passages(page).nth(0), passages(page).nth(1)]
+    const writing = page.locator('.cm-passage-note.writing')
+    await page.getByText('Meine Notiz.').click()
+    await expect(writing).toHaveText('Meine Notiz.')
+    await expect(second).not.toHaveClass(/chosen/)
+    await second.locator('p').click()
+    await expect(second).toHaveClass(/chosen/)
+    await expect(writing).toHaveCount(0)
+
+    // The prompt over a passage is a field once it is pressed.
+    await first.locator('p').click()
+    const prompt = first.locator('.cm-passage-hint')
+    await expect(prompt).not.toHaveClass(/writing/)
+    await prompt.click()
+    await expect(prompt).toHaveClass(/writing/)
+    await expect(first.locator('.cm-passage-rail')).toHaveCount(0)
+    // An empty field has nothing to take out, least of all the passage.
+    const now = await readFile(file(), 'utf8')
+    await page.keyboard.press('Backspace')
+    await expect(prompt).not.toHaveClass(/writing/)
+    await expect(first).toHaveClass(/chosen/)
+    expect(await readFile(file(), 'utf8')).toBe(now)
+    await prompt.click()
+    await page.keyboard.type('Neu')
+    await expect(writing).toHaveText('Neu')
+    await expect.poll(text()).toContain(`Neu\n${FIRST}`)
     expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()

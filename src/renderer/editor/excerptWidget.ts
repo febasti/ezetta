@@ -79,6 +79,8 @@ interface PassageLook {
   described: boolean
   /** What stands in the place of the description while it has none. */
   hint: string | null
+  /** That is pressed, and shows a caret. */
+  writing: boolean
   readOnly: boolean
   corrected: boolean
   /** Its page can be shown. */
@@ -144,6 +146,7 @@ export class PassageWidget extends WidgetType {
     root.setAttribute('aria-label', label)
     if (hint !== null) {
       const line = root.appendChild(el('div', 'cm-passage-hint', hint))
+      line.classList.toggle('writing', this.look.writing)
       line.setAttribute('aria-hidden', 'true')
     }
     const body = root.appendChild(el('div', 'cm-passage-body'))
@@ -579,7 +582,26 @@ const theme = EditorView.theme({
     width: '2px',
     backgroundColor: 'var(--color-separator)',
   },
-  '.cm-line.cm-passage-note.chosen::before': { backgroundColor: 'var(--color-accent)' },
+  '.cm-line.cm-passage-note.chosen::before, .cm-line.cm-passage-note.writing::before': {
+    backgroundColor: 'var(--color-accent)',
+  },
+  // A note that is written in has the ground of what is worked on, as every field in the text.
+  '.cm-line.cm-passage-note, .cm-line.cm-note-slot, .cm-passage-hint': { isolation: 'isolate' },
+  '&.cm-focused .cm-line.cm-passage-note.writing::after, &.cm-focused .cm-line.cm-note-describe.cm-note-here::after, &.cm-focused .cm-passage-hint.writing::after':
+    {
+      content: '""',
+      position: 'absolute',
+      zIndex: '-1',
+      inset: '0 calc(-1 * var(--sp-4))',
+      borderRadius: 'var(--r-sm)',
+      backgroundColor: 'var(--color-selection)',
+    },
+  '&.cm-focused .cm-line.cm-passage-note.writing.first::after': {
+    top: 'calc(var(--control-sm) + var(--sp-8))',
+  },
+  '&.cm-focused.cm-sheet-passages .cm-line.cm-passage-note.writing.first::after': {
+    top: 'var(--sp-24)',
+  },
   '.cm-passage.described': { paddingTop: 'var(--sp-8)' },
   '.cm-passage.described .cm-passage-body::before': { top: 'calc(-1 * var(--sp-8) - 1px)' },
   // The tools of the passage have their room over it.
@@ -588,8 +610,21 @@ const theme = EditorView.theme({
   '.cm-passage-hint': {
     position: 'absolute',
     top: 'calc(-1 * var(--control-sm) + var(--sp-4))',
+    right: '0',
+    left: '0',
     color: 'var(--color-label-tertiary)',
+    cursor: 'text',
     lineHeight: 'var(--control-sm)',
+  },
+  // The passage is what is chosen, so the caret over it is drawn here.
+  '&.cm-focused .cm-passage-hint.writing::before': {
+    content: '""',
+    position: 'absolute',
+    top: '10%',
+    bottom: '10%',
+    left: '0',
+    borderLeft: '1px solid var(--color-label)',
+    animation: 'cm-prompt-caret 1.2s steps(1) infinite',
   },
   // The rule goes on beside what a description would be written on.
   '.cm-passage.hinted .cm-passage-body::before': { top: 'calc(-1 * var(--control-sm))' },

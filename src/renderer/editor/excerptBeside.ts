@@ -1,4 +1,4 @@
-import { EditorSelection, Prec } from '@codemirror/state'
+import { Prec } from '@codemirror/state'
 import type { EditorState, Extension } from '@codemirror/state'
 import { EditorView, keymap, WidgetType } from '@codemirror/view'
 import { shownText, wholeWords } from '@core/excerpts/quote'
@@ -7,12 +7,14 @@ import type { ExcerptPassage } from '@core/excerpts/read'
 import { el } from './dom'
 import {
   choose,
+  chooseInPlace,
   chosenBlock,
   excerptConfig,
   excerptField,
   formField,
   isBeside,
   layoutOf,
+  setPrompt,
   setTaken,
   takenField,
 } from './excerptState'
@@ -111,16 +113,13 @@ export function pressPassage(
   const start = placeAt(root, press.clientX, press.clientY)
   const taken = state.field(takenField)
   if (!isBeside(state)) {
-    // Beside its words a press shows the whole passage; at them it stays under the pointer.
-    if (start === null) choose(view, block)
-    else
-      view.dispatch({
-        selection: EditorSelection.range(block.from, block.to),
-        userEvent: 'select',
-      })
+    chooseInPlace(view, block)
     view.focus()
-  } else if (taken.at !== passage.from || taken.words)
-    view.dispatch({ effects: setTaken.of({ at: passage.from, words: null }) })
+    if ((press.target as Element).closest('.cm-passage-hint')) {
+      view.dispatch({ effects: setPrompt.of(true) })
+      return
+    }
+  } else if (taken.at !== passage.from || taken.words) chooseInPlace(view, block)
   if (start === null) return
   const at = passage.from
 

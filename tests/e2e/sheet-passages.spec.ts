@@ -103,6 +103,26 @@ test('a passage is shown whole, and is described over it', async () => {
   }
 })
 
+test('nothing moves when a passage is pressed with the caret on the empty line over it', async () => {
+  await writeFile(file(), `= Stoff\n\n${A}\n\n${C}\n\nEin Gedanke.\n`)
+  const { app, page } = await launchAt(sandbox, PATH)
+  try {
+    const [first, second] = [passages(page).nth(0), passages(page).nth(1)]
+    const top = async (): Promise<number> => (await second.locator('p').boundingBox())!.y
+    const before = await top()
+    const over = (await first.boundingBox())!
+    await page.mouse.click(over.x + 40, over.y + over.height + 6)
+    await expect(first).not.toHaveClass(/chosen/)
+    expect(await top()).toBeCloseTo(before, 0)
+    await second.locator('p').click()
+    await expect(second).toHaveClass(/chosen/)
+    expect(await top()).toBeCloseTo(before, 0)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('the arrow keys go through text and passages', async () => {
   const { app, page } = await launchAt(sandbox, PATH)
   try {

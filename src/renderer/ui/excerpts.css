@@ -256,3 +256,8 @@
   color: var(--color-label-secondary);
   font: var(--type-body);
 }
+@keyframes cm-prompt-caret {
+  50% {
+    opacity: 0;
+  }
+}

@@ -8,6 +8,7 @@ import {
   formField,
   formPassage,
   layoutOf,
+  promptField,
   linksOf,
   openBlock,
 } from '../excerptState'
@@ -78,11 +79,11 @@ export class ExcerptMarkup {
         const inside = matches.filter((m) => m.from < passage.to && m.to > passage.from)
         const context = shownContext(state, passage)
         const form = atForm === passage ? open!.form : null
-        const isOpen = worked === block || form !== null
-        const isChosen = isOpen || b.selected(block.from, block.to)
+        const isChosen = chosen === block || form !== null || b.selected(block.from, block.to)
+        const writing = chosen === block && state.field(promptField)
         const keys = marksOf(passage)
         const { sheet, tools } = config
-        if (passage.note) this.describe(passage.note, isChosen)
+        if (passage.note) this.describe(passage.note, isChosen, worked === block && !isChosen)
         widget = new PassageWidget(
           {
             words: wordsOf(doc, shownRuns(passage, context), inside, current),
@@ -96,6 +97,7 @@ export class ExcerptMarkup {
             beforeText: !sheet && isTextUnder(block),
             described: passage.note !== null,
             hint: chosen === block && !readOnly && !passage.note ? config.labels.describe : null,
+            writing,
             readOnly,
             corrected: passage.corrected && !sheet,
             links: linksOf(config, passage, block.passage).map(({ said, name, cited }) => ({
@@ -106,8 +108,9 @@ export class ExcerptMarkup {
             picked: chosen === block ? pickedWords(state, passage) : null,
             hasPage:
               tools?.workOf(passage.work)?.marks.some((mark) => keys.includes(mark.key)) ?? false,
+            // They would lie over the line that is written on.
             tools:
-              chosen === block && (form === null || form.kind === 'page')
+              chosen === block && !writing && (form === null || form.kind === 'page')
                 ? passageTools(state, passage)
                 : [],
           },
@@ -146,7 +149,7 @@ export class ExcerptMarkup {
       b.ranges.push(
         Decoration.line({
           class:
-            (kind === 'intro' ? 'cm-note-slot cm-note-intro' : 'cm-note-slot') +
+            (kind === 'note' ? 'cm-note-slot' : `cm-note-slot cm-note-${kind}`) +
             (head === from ? ' cm-note-here' : ''),
           attributes: { 'data-hint': config.labels[kind] },
         }).range(from),
@@ -155,22 +158,26 @@ export class ExcerptMarkup {
 
   /** The empty line under a passage of a sheet is a gap, as that under a paragraph. */
   private gaps(blocks: readonly Block[]): void {
-    const { doc, selection } = this.b.state
+    const { doc } = this.b.state
     for (const { coverTo } of blocks) {
       if (coverTo === doc.length) continue
       const { from, text } = doc.lineAt(coverTo + 1)
+      // As high with the caret as without it, or everything under it would move with a press.
       if (text.trim() !== '' || from + text.length === doc.length) continue
-      if (selection.main.head !== from)
-        this.b.ranges.push(Decoration.line({ class: 'cm-gap' }).range(from))
+      this.b.ranges.push(Decoration.line({ class: 'cm-gap' }).range(from))
     }
   }
 
   /** The lines of a description: the rule of the passage under them goes on beside them. */
-  private describe({ from, to }: { from: number; to: number }, chosen: boolean): void {
+  private describe(
+    { from, to }: { from: number; to: number },
+    chosen: boolean,
+    writing: boolean,
+  ): void {
     const { doc } = this.b.state
     const first = doc.lineAt(from)
     for (let line = first; ; line = doc.line(line.number + 1)) {
-      const names = ['cm-passage-note', chosen && 'chosen']
+      const names = ['cm-passage-note', chosen && 'chosen', writing && 'writing']
       if (line.number === first.number) names.push('first')
       const deco = Decoration.line({ class: names.filter(Boolean).join(' ') })
       this.b.ranges.push(deco.range(line.from))

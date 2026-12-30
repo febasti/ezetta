@@ -2,7 +2,7 @@ import { ViewPlugin } from '@codemirror/view'
 import type { EditorView, ViewUpdate } from '@codemirror/view'
 import { moveTo, placesIn } from '@core/excerpts/sheet'
 import { el } from './dom'
-import { choose, excerptField } from './excerptState'
+import { chooseInPlace, excerptField } from './excerptState'
 import { movePassage } from './excerptTools'
 import { fullTree, sourceText } from './source'
 
@@ -18,7 +18,7 @@ export function dragPassage(
   block: { from: number; to: number },
   press: MouseEvent,
 ): void {
-  choose(view, block)
+  chooseInPlace(view, block)
   view.focus()
   const { doc } = view.state
   const excerpt = view.state.field(excerptField)

@@ -276,6 +276,18 @@ export const takenField = StateField.define<Taken>({
     return tr.docChanged ? { at: tr.changes.mapPos(value.at, 1), words: null } : value
   },
 })
+/**
+ * Whether the writer pressed the prompt over the chosen passage: what is typed goes there anyway,
+ * and now it looks like the field it is, with a caret. Any other change ends that.
+ */
+export const setPrompt = StateEffect.define<boolean>()
+export const promptField = StateField.define<boolean>({
+  create: () => false,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setPrompt)) return effect.value
+    return value && !tr.docChanged && !tr.selection
+  },
+})
 export const isBeside = (state: EditorState): boolean =>
   state.facet(excerptConfig)?.beside !== undefined
 
@@ -427,6 +439,43 @@ export function choose(view: EditorView, { from, to }: { from: number; to: numbe
 }
 
 /**
+ * Chooses a passage that was pressed. It is in sight already, so nothing moves: neither is it
+ * scrolled to, nor does it leave the pointer when lines over it take less room without the caret.
+ */
+export function chooseInPlace(view: EditorView, block: { from: number; to: number }): void {
+  const { from, to } = block
+  const topOf = (): number | null => {
+    const shown = [...view.contentDOM.querySelectorAll('.cm-passage')]
+    return shown.find((one) => view.posAtDOM(one) === from)?.getBoundingClientRect().top ?? null
+  }
+  const before = topOf()
+  view.dispatch(
+    isBeside(view.state)
+      ? { effects: setTaken.of({ at: from, words: null }) }
+      : { selection: EditorSelection.range(from, to), userEvent: 'select' },
+  )
+  view.requestMeasure({
+    read: () => {
+      const after = topOf()
+      return before === null || after === null ? 0 : after - before
+    },
+    write: (moved) => {
+      if (Math.abs(moved) >= 1) view.scrollDOM.scrollTop += moved
+    },
+  })
+}
+
+/** While the prompt is written on, the keys that would act on the passage only leave it. */
+const promptKeys = EditorView.domEventHandlers({
+  keydown: (event, view) => {
+    if (!view.state.field(promptField)) return false
+    if (!['Backspace', 'Delete', 'Enter', 'Escape'].includes(event.key)) return false
+    view.dispatch({ effects: setPrompt.of(false) })
+    return true
+  },
+})
+
+/**
  * Enter at a passage begins a paragraph under it: on the line that is there, or on a new one. At
  * the end of its description it goes on to the passage.
  */
@@ -517,6 +566,7 @@ const typeNote = EditorView.inputHandler.of((view, _from, _to, insert) => {
 /** What an excerpt's editor has beside the markup, which draws the passages. */
 export const excerptEditing: Extension = [
   lock,
+  Prec.highest(promptKeys),
   Prec.highest(typeNote),
   Prec.highest(
     keymap.of([
@@ -534,6 +584,7 @@ export const excerptView: Extension = [
   excerptField,
   formField,
   takenField,
+  promptField,
   EditorView.clipboardOutputFilter.of(copied),
   EditorView.editorAttributes.compute(
     ['selection', excerptField, takenField, excerptConfig, showSourceFacet],
