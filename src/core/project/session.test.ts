@@ -1873,7 +1873,7 @@ describe('passages in the writer’s own sheets', () => {
     '#quote(block: true, attribution: [@smith2020[S. 1]])[/*#around*/Ganz am Rand./*#end*/ /*#marked blue AAAA1111*/Ein Wort/*#end*/ davon.]'
   const SHEET = 'methoden/design.typ'
 
-  it('are sorted in under a heading, of the sheet or of another one', async () => {
+  it('are sorted in under a heading, one of the sheet or a new one', async () => {
     const fs = project()
     const session = await open(fs)
     const { path } = expectOk(await session.createScrapsheet('methoden', ' Mein  Stoff '))
@@ -1885,9 +1885,9 @@ describe('passages in the writer’s own sheets', () => {
         .find((one) => one.path === path)
     expect(node()).toMatchObject({ kind: 'sheet', export: false, title: 'Mein Stoff' })
 
-    fs.put(`content/${SHEET}`, '= Design\n\n== Der Aufbau\n\nText.\n')
-    const from = { sheet: SHEET, at: 10 }
-    const { file, at } = expectOk(await session.sortPassage(path, PASSAGE, from))
+    const { file, at } = expectOk(
+      await session.sortPassage(path, PASSAGE, { heading: 'Der Aufbau' }),
+    )
     expect(fs.files.get(file)).toBe(`= Mein Stoff\n\n== Der Aufbau\n\n${PASSAGE}\n`)
     expect(fs.files.get(file)!.slice(at)).toBe(`${PASSAGE}\n`)
     // The window is told by the look at the disk that follows.
@@ -1914,7 +1914,6 @@ describe('passages in the writer’s own sheets', () => {
     for (const [path, source, section] of [
       [SHEET, '#read("/etc/passwd")', null],
       [SHEET, PASSAGE, { title: 'Gibt es nicht', at: 0 }],
-      [SHEET, PASSAGE, { sheet: '../x.typ', at: 0 }],
       ['../x.typ', PASSAGE, null],
       [':excerpts/x.typ', PASSAGE, null],
     ] as const)

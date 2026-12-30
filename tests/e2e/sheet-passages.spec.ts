@@ -210,7 +210,18 @@ test('from an excerpt a passage is sorted into a sheet and a section', async () 
       'aria-current',
       'true',
     )
-    await page.getByRole('menuitem', { name: 'Design' }).click()
+    // The menu has the headings of this sheet and no others; a new one is typed.
+    await expect(page.getByRole('menuitem')).toHaveText([
+      /^\s*Stoff zum Tempo/,
+      'Ohne Überschrift',
+      'Beschleunigung',
+      /^\s*Gewöhnung/,
+      'Neue Überschrift …',
+    ])
+    await page.getByRole('menuitem', { name: 'Neue Überschrift …' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Neue Überschrift' })
+    await dialog.getByRole('textbox', { name: 'Überschrift' }).fill('Design')
+    await dialog.getByRole('button', { name: 'Einsortieren' }).click()
     await expect(second).toContainText('In Stoff zum Tempo, Design')
     await expect.poll(text()).toBe(`${SHEET}\n== Design\n\n${B}\n`)
 
@@ -252,7 +263,7 @@ test('only scrapsheets that hold passages are offered, the others behind a row o
     await rows.nth(1).click()
     // Its headings, as of any sheet that is chosen.
     await expect(rows.nth(0)).toHaveText(/^\s*Eine lose Idee/)
-    await page.getByRole('menuitem', { name: 'Ohne Abschnitt' }).click()
+    await page.getByRole('menuitem', { name: 'Ohne Überschrift' }).click()
     await expect(first).toContainText('In Eine lose Idee')
 
     // Now it is the one that is offered, and the other version still is not.

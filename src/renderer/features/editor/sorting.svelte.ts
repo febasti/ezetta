@@ -122,7 +122,7 @@ class Sorting {
     return last ?? (targets.length === 1 ? targets[0]! : null)
   }
 
-  /** The menu: the sheet, its sections, and the headings of the text it has not got. */
+  /** The menu: the sheet, the sections it has, and a new one. */
   private items(
     view: EditorView,
     passage: ExcerptPassage,
@@ -137,7 +137,7 @@ class Sorting {
     // Two sections of one name are told apart by their place: the passage is in the nearer one over it.
     const current = there && sections.findLast((one) => one.at < there.at)
     const highest = Math.min(...sections.map((one) => one.level))
-    const items: MenuItem[] = [
+    return [
       {
         label: project.sheetLabel(path),
         icon: 'note',
@@ -146,7 +146,7 @@ class Sorting {
       },
       { separator: true },
       {
-        label: i18n.t('passages.noSection'),
+        label: i18n.t('passages.noHeading'),
         checked: there !== undefined && there.section === '',
         onselect: under(null),
       },
@@ -156,42 +156,13 @@ class Sorting {
         checked: one === current,
         onselect: under({ title: one.title, at: one.at }),
       })),
+      { separator: true },
+      {
+        label: i18n.t('passages.newHeading'),
+        icon: 'plus',
+        onselect: () => void this.sortUnderNew(view, passage, path),
+      },
     ]
-    const known = new Set(sections.map((one) => one.title))
-    const fromText = this.headingsNear(path).filter((one) => !known.has(one.title))
-    if (fromText.length > 0)
-      items.push(
-        { separator: true },
-        { heading: true, label: i18n.t('passages.fromText') },
-        ...fromText.map((one): MenuItem => ({
-          label: one.title,
-          icon: 'plus',
-          onselect: under({ sheet: one.sheet, at: one.at }),
-        })),
-      )
-    return items
-  }
-
-  /**
-   * The headings of the writing sheets beside a scrapsheet, which it can get. When it shares one
-   * with a sheet it belongs to that, and only the headings of such sheets are offered.
-   */
-  private headingsNear(path: string): { title: string; sheet: string; at: number }[] {
-    const known = new Set(
-      this.sheets
-        .find((one) => one.path === path)!
-        .targets.flatMap(([kind, , , title]) => (kind === 'sec' ? [title] : [])),
-    )
-    const near = this.sheets
-      .filter((one) => one.path !== path && one.inExport && dirname(one.path) === dirname(path))
-      .map((one) =>
-        one.targets.flatMap(([kind, , , title, at]) =>
-          kind === 'sec' && title !== '' ? [{ title, sheet: one.path, at }] : [],
-        ),
-      )
-    const own = near.filter((headings) => headings.some((one) => known.has(one.title)))
-    const all = (own.length > 0 ? own : near).flat()
-    return all.filter((one, i) => all.findIndex(({ title }) => title === one.title) === i)
   }
 
   /** The sheets that hold passages, and the ways to another one. */
@@ -255,6 +226,22 @@ class Sorting {
     if (!made) return
     project.apply(made.snapshot)
     await this.sort(view, passage, made.path, null)
+  }
+
+  /** Asks for a heading, which the sheet gets at its end, and puts the passage under it. */
+  private async sortUnderNew(
+    view: EditorView,
+    passage: ExcerptPassage,
+    path: string,
+  ): Promise<void> {
+    const heading = await promptDialog({
+      title: i18n.t('passages.newHeadingTitle'),
+      label: i18n.t('passages.newLabel'),
+      initial: '',
+      confirm: i18n.t('passages.sort'),
+    })
+    if (heading === null || heading.trim() === '') return
+    await this.sort(view, passage, path, { heading: heading.trim() })
   }
 
   private async sort(

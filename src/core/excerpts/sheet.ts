@@ -314,7 +314,3 @@ export function sortIn(
   )
   return at ? { text, at: at.from } : null
 }
-
-/** All of a heading's words, which the project keeps only the beginning of. */
-export const headingAt = (doc: string, at: number): string | null =>
-  headingsOf(parseTypst(doc), doc, Infinity).find((one) => one.at === at)?.title ?? null

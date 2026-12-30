@@ -13,7 +13,7 @@ import { isNoteStyle } from '../cite/format'
 import { passageText } from '../cite/passage'
 import type { TypstProject, TypstProjectInput } from '../export/typstProject'
 import { lockedParts, mayHoldPassages, ownText, readExcerpt, readPassages } from '../excerpts/read'
-import { headingAt, passagesIn, printedText, sortIn, textInDocument } from '../excerpts/sheet'
+import { passagesIn, printedText, sortIn, textInDocument } from '../excerpts/sheet'
 import type { SortSection } from '../excerpts/sheet'
 import { excerptName } from '../excerpts/write'
 import type { BuildInput, BuildOutput, TiteleiInput } from '../export/build'
@@ -1065,30 +1065,22 @@ export class ProjectSession {
 
   /**
    * Sorts a passage of an excerpt into a sheet (`excerpts/sheet.ts`). `section`: a heading it has,
-   * one of another sheet, which it gets too, or none. `source` is refused when it is anything but
-   * a passage. The caller tells the window of the change, as after `replaceInSheets`.
+   * a new one, or none. `source` is refused when it is anything but a passage. The caller tells the
+   * window of the change, as after `replaceInSheets`.
    */
   async sortPassage(
     path: string,
     source: string,
-    section: { title: string; at: number } | { sheet: string; at: number } | null,
+    section: SortSection,
   ): Promise<Outcome<{ file: string; at: number }>> {
     return this.serial(async () => {
       if (isExcerpt(path)) return fail('invalid_path', path)
       const bad = this.checkSheetPath(path)
       if (bad) return bad
       try {
-        let under: SortSection = null
-        if (section && 'sheet' in section) {
-          const other = this.checkSheetPath(section.sheet)
-          if (other) return other
-          const heading = headingAt(await this.fs.readFile(projectFile(section.sheet)), section.at)
-          if (heading === null) return fail('not_found', section.sheet)
-          under = { heading }
-        } else under = section
         const file = projectFile(path)
         const before = await this.fs.readFile(file)
-        const sorted = sortIn(before, source, under)
+        const sorted = sortIn(before, source, section)
         if (!sorted) return fail('not_found', path)
         if (sorted.text !== before) await this.fs.writeFileAtomic(file, sorted.text)
         this.revision += 1

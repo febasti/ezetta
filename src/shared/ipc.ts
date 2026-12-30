@@ -560,7 +560,7 @@ export const ipc = {
     ),
     /**
      * Sorts a passage (`source`, as its excerpt has it) into a sheet, at the end of a section: one
-     * the sheet has, one it gets from another sheet, or none. `at`: where it stands then.
+     * the sheet has, a new one with the words of `heading`, or none. `at`: where it stands then.
      */
     sortPassage: defineInvoke(
       'project:sort-passage',
@@ -571,7 +571,7 @@ export const ipc = {
           section: z
             .union([
               z.object({ title: z.string().max(400), at: z.number().int().min(0) }).strict(),
-              z.object({ sheet: relPath, at: z.number().int().min(0) }).strict(),
+              z.object({ heading: z.string().trim().min(1).max(200) }).strict(),
             ])
             .nullable(),
         })
