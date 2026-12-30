@@ -180,7 +180,9 @@ export function createFlowView(options: {
     if (segment) options.handlers.open(segment.path, Math.max(0, from - segment.from))
   }
   const opening = (config: ExcerptConfig): ExcerptConfig =>
-    config.sheet ? { ...config, sheet: { ...config.sheet, open: openAt } } : config
+    config.sheet && !config.beside
+      ? { ...config, sheet: { ...config.sheet, open: openAt } }
+      : config
   for (const segment of single ? [] : flow.segments) {
     builder.add(
       segment.from,
@@ -286,7 +288,7 @@ export function createFlowView(options: {
         ),
       }),
     setExcerpt: (config) =>
-      view.dispatch({ effects: excerpt.reconfigure(excerptConfig.of(config)) }),
+      view.dispatch({ effects: excerpt.reconfigure(excerptConfig.of(opening(config))) }),
     setContent: (raw) => {
       if (!single) return
       // As the view holds it: every line ending one character (see `buildFlow`).

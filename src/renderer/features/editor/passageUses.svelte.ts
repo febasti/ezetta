@@ -25,7 +25,7 @@ class PassageUses {
   /** How many views want to know; without any nothing is read. */
   private followers = $state(0)
   /** The works of passages that stand in a sheet, which need not have an excerpt. */
-  works = $state.raw<readonly string[]>([])
+  private named = $state.raw<Readonly<Record<string, readonly string[]>>>({})
   private others = $state.raw<readonly { path: string; sheet: ReadSheet }[]>([])
   private here = $state.raw<ReadSheet | null>(null)
 
@@ -45,7 +45,10 @@ class PassageUses {
         if (isAsked) this.readHere()
       })
       const works = $derived(
-        new Set([...this.works, ...project.excerpts.flatMap((one) => one.work ?? [])]),
+        new Set([
+          ...Object.values(this.named).flat(),
+          ...project.excerpts.flatMap((one) => one.work ?? []),
+        ]),
       )
       const citing = $derived(
         isAsked
@@ -97,6 +100,11 @@ class PassageUses {
       // A place in the open sheet was counted in the text as the editor has it.
       open: () => void project.openSheet(use.sheet, use.at, { shown: isHere }),
     }
+  }
+
+  /** Says which works the passages of a view are of. */
+  name(view: string, works: readonly string[]): void {
+    this.named = { ...untrack(() => this.named), [view]: works }
   }
 
   readHere(): void {

@@ -71,7 +71,7 @@ export function wordsToTake(state: EditorState, passage: ExcerptPassage): string
 /** What a passage can give to the text, the first as the button with its name. */
 export function besideTools(
   passage: ExcerptPassage,
-  { labels }: ExcerptBeside,
+  { labels, correct }: ExcerptBeside,
   names: { copy: string; page: string; correct: string; typeOff: string },
   hasPage: boolean,
 ): PassageTool[] {
@@ -93,12 +93,16 @@ export function besideTools(
     ...(hasPage
       ? [{ id: 'page', label: names.page, icon: 'book-2', disabled: false, apart: true } as const]
       : []),
-    {
-      id: 'correct',
-      label: picture ? names.typeOff : names.correct,
-      icon: 'pencil',
-      disabled: false,
-      apart: !hasPage,
-    },
+    ...(correct
+      ? [
+          {
+            id: 'correct',
+            label: picture ? names.typeOff : names.correct,
+            icon: 'pencil',
+            disabled: false,
+            apart: !hasPage,
+          } as const,
+        ]
+      : []),
   ]
 }

@@ -98,7 +98,7 @@ export interface ExcerptSorting {
 /** What a passage gives to the text: a quotation in it or as a block, its citation, or its picture. */
 export type TakeKind = 'quote' | 'block' | 'cite' | 'figure'
 
-/** What an excerpt needs that stands beside a sheet. Passages are named by their number. */
+/** What an excerpt, or a scrapsheet with passages, needs beside a sheet. Passages are named by their number. */
 export interface ExcerptBeside {
   /** Where a passage stands in the text already. */
   use: (passage: number) => PassageLink | null
@@ -109,8 +109,8 @@ export interface ExcerptBeside {
   /** Another passage was chosen, or none. */
   onChoose: (passage: number | null) => void
   take: (view: EditorView, passage: number, kind: TakeKind, words: string) => void
-  /** Moves the editor over to put the wording right there. */
-  correct: (passage: number) => void
+  /** Moves the editor over to put the wording right there; null where that is not done. */
+  correct: ((passage: number) => void) | null
   /** Goes back to the text. */
   leave: () => void
   labels: Record<TakeKind, string> & {

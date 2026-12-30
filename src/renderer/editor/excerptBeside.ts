@@ -19,6 +19,7 @@ import {
 import { leaveForm } from './excerptTools'
 import type { Block } from './excerptLayout'
 import { shownContext, wordsToTake } from './excerptTaken'
+import { showSourceFacet } from './markup/facets'
 
 /**
  * Choosing a passage, or some of its words, with the pointer; and an excerpt that stands beside a
@@ -165,6 +166,7 @@ const next =
   (view: EditorView): boolean => {
     const { state } = view
     const beside = state.facet(excerptConfig)?.beside
+    if (state.facet(showSourceFacet)) return false
     const shown = layoutOf(state)?.blocks.filter(
       ({ passage }) => passage >= 0 && !beside?.isHidden(passage),
     )
@@ -180,7 +182,7 @@ const takeChosen = (view: EditorView): boolean => {
   const { state } = view
   const passage = passageAt(state, chosenBlock(state)?.passage)
   const beside = state.facet(excerptConfig)?.beside
-  if (!passage || !beside) return false
+  if (!passage || !beside || state.facet(showSourceFacet)) return false
   const words = wordsToTake(state, passage)
   beside.take(view, chosenBlock(state)!.passage, words === '' ? 'figure' : 'quote', words)
   return true

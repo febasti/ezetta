@@ -9,17 +9,22 @@
   import { project } from '../sidebar/project.svelte'
   import { editor } from './editorSession.svelte'
   import { flowSettings } from './flowSettings'
+  import { besidePassages } from './sheetPassages.svelte'
   import { split } from './split.svelte'
 
   /**
    * The pane read beside the editor: a sheet drawn like the text, read-only. A click into it moves
    * the editor here (`split.activate`). It shows the file as it is on disk, and follows it when it
    * changes; when the editor has the same sheet open, it follows the typing instead.
+   *
+   * The passages of a scrapsheet are for the text beside it: a press chooses one, and it goes in at
+   * the caret, as from an excerpt (`gives`).
    */
   interface Props {
     path: string
+    gives?: boolean
   }
-  let { path }: Props = $props()
+  let { path, gives = false }: Props = $props()
 
   let host = $state<HTMLDivElement>()
   let flow: FlowView | null = null
@@ -27,11 +32,24 @@
   const sameAsEditor = $derived(path === editor.path)
   const name = $derived(project.sheetLabel(path))
 
+  if (untrack(() => gives)) besidePassages.follow()
+  $effect(() => {
+    void besidePassages.signature
+    void i18n.locale
+    if (gives) untrack(() => flow?.setExcerpt(besidePassages.besideSettings()))
+  })
+  /** Shows new text of the sheet. */
+  function setContent(text: string): void {
+    flow?.setContent(text)
+    if (gives && flow) besidePassages.attach(flow.view)
+  }
+
   /** Builds the view for the sheet's text. */
   function show(text: string, scroll: number): void {
     flow?.destroy()
     flow = createFlowView({
       ...flowSettings(path),
+      ...(gives ? { excerpt: besidePassages.besideSettings() } : {}),
       parent: host!,
       sources: [{ path, title: '', content: text }],
       label: i18n.t('split.label', { name }),
@@ -40,6 +58,7 @@
       handlers: { open: (_path, offset) => void activate(offset) },
     })
     flow.view.scrollDOM.scrollTop = scroll
+    if (gives) besidePassages.attach(flow.view)
   }
 
   async function activate(offset: number): Promise<void> {
@@ -70,7 +89,7 @@
       if (!flow || sameAsEditor) return
       const mine = ++ticket
       void call(window.api.project.readSheet({ path })).then((result) => {
-        if (mine === ticket && result) flow?.setContent(result.content)
+        if (mine === ticket && result) setContent(result.content)
       })
     })
   })
@@ -81,7 +100,7 @@
     if (!sameAsEditor) return
     const timer = setTimeout(() => {
       const text = editor.currentText()
-      if (text !== null) flow?.setContent(text)
+      if (text !== null) setContent(text)
     }, 300)
     return () => clearTimeout(timer)
   })
@@ -97,6 +116,7 @@
     ticket += 1
     flow?.destroy()
     flow = null
+    if (gives) besidePassages.detach()
     split.readScroll = () => 0
   })
 </script>

@@ -77,7 +77,10 @@ export class ExcerptMarkup {
         const { sheet, tools } = config
         const folded = sheet !== undefined && !isOpen && !(current && inside.includes(current))
         if (passage.note)
-          this.describe(passage.note, { chosen: isChosen, open: isOpen && !readOnly })
+          this.describe(passage.note, {
+            chosen: isChosen,
+            open: isOpen && (!readOnly || config.beside !== undefined),
+          })
         widget = new PassageWidget(
           {
             words: wordsOf(doc, shownRuns(passage, folded ? 'marks' : context), inside, current),

@@ -335,7 +335,7 @@ export function runPassageTool(view: EditorView, id: PassageToolId, button?: HTM
     beside?.take(view, block.passage, id, wordsToTake(state, passage))
   else if (id === 'sort') sorting?.sort(view, passage, button ?? view.contentDOM)
   else if (id === 'origin') sheet?.openOrigin(passage)
-  else if (id === 'correct' && beside) beside.correct(block.passage)
+  else if (id === 'correct' && beside) beside.correct?.(block.passage)
   else if (edge) {
     change(view, moveEdge(sourceText(state), passage, ...edge))
     chooseAgain(view, block.passage)

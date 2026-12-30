@@ -314,7 +314,7 @@ test('a passage that is cited says so, and the read views show it folded', async
     await expect(page.locator('.cm-content')).toContainText('Er nennt es')
     await openExcerpt(page)
     await expect(first).toContainText('Zitiert in Design')
-    // In the continuous view, as in the pane beside, a press opens the sheet at the passage.
+    // In the continuous view a press opens the sheet at the passage; beside the text it chooses it.
     await openSheet(page)
     const card = page.locator(`[role=option][data-path="${PATH}"]`)
     const folded = page.locator('.cm-passage.folded')
@@ -327,7 +327,7 @@ test('a passage that is cited says so, and the read views show it folded', async
     await card.click({ modifiers: ['Alt'] })
     await expect(folded).toHaveCount(2)
     await folded.nth(0).click()
-    await expect(page.locator('.cm-passage.chosen')).toContainText('Die Steigerung')
+    await expect(page.locator('.read .cm-passage.chosen')).toContainText('Die Steigerung')
     expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()

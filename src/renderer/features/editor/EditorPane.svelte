@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { basename, isExcerpt } from '@core/project/paths'
+  import { basename, isExcerpt, slotOf } from '@core/project/paths'
   import { i18n } from '../../i18n/i18n.svelte'
   import { ui } from '../../lib/ui.svelte'
   import { project } from '../sidebar/project.svelte'
@@ -18,6 +18,12 @@
   const name = $derived(editor.path ? basename(editor.path).replace(/\.typ$/i, '') : '')
   /** A sheet is read beside the one in the editor. */
   const beside = $derived(project.mode === 'editor' && editor.path !== null ? split.other : null)
+  /** It is a scrapsheet: what it holds of other works is for the sheet that is written in. */
+  const gives = $derived.by(() => {
+    if (beside === null || beside === editor.path || slotOf(beside) !== null) return false
+    const node = project.node(beside)
+    return node?.kind === 'sheet' && !node.inExport && !isExcerpt(editor.path ?? '')
+  })
   $effect(() => {
     ui.splitOpen = beside !== null
   })
@@ -99,7 +105,7 @@
           {#if isExcerpt(beside) && !isExcerpt(editor.path ?? '')}
             <ExcerptPane path={beside} />
           {:else}
-            <SidePane path={beside} />
+            {#key gives}<SidePane path={beside} {gives} />{/key}
           {/if}
         {/key}
       </div>

@@ -1,5 +1,4 @@
 import type { EditorView } from '@codemirror/view'
-import { placeOf } from '@core/excerpts/make'
 import { marksOf, readExcerpt } from '@core/excerpts/read'
 import type { Excerpt, ExcerptPassage } from '@core/excerpts/read'
 import { colorOf } from '@core/excerpts/write'
@@ -7,18 +6,15 @@ import { parseTypst } from '@core/typst/parser'
 import { untrack } from 'svelte'
 import type { LibraryMark, MarkedWork } from '@core/zotero/library'
 import type { ExcerptBeside, TakeKind } from '../../editor/excerptState'
-import { askPrinted } from '../../editor/excerptTools'
-import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { bibliography } from '../bibliography/bibliography.svelte'
 import { project } from '../sidebar/project.svelte'
 import { zotero } from '../zotero/zotero.svelte'
 import { editor } from './editorSession.svelte'
 import { excerptDesk } from './excerptDesk.svelte'
-import { sourceOf } from './excerptSettings'
 import { passageUses } from './passageUses.svelte'
-import { printPicture, putFigure, putQuotation } from './putIn'
 import { split } from './split.svelte'
+import { besideLabels, takePassage } from './takePassage'
 
 /** A pause while Zotero's page numbers are looked up. */
 const PAUSE_MS = 250
@@ -102,59 +98,24 @@ class ExcerptBesideDesk {
       take: (view, number, kind, words) => this.take(view, number, kind, words),
       correct: (number) => void this.edit(number, true),
       leave: () => editor.view?.focus(),
-      labels: {
-        quote: i18n.t('excerpt.insert.quote'),
-        block: i18n.t('excerpt.insert.block'),
-        cite: i18n.t('excerpt.insert.cite'),
-        figure: i18n.t('excerpt.insert.figure'),
-        hidden: (count) => i18n.t('excerpt.hidden', { count }),
-        showAll: i18n.t('excerpt.showAll'),
-      },
+      labels: besideLabels(),
     }
   }
 
   /* ---- into the text ---- */
 
-  private marksIn = (passage: ExcerptPassage): LibraryMark[] =>
-    marksOf(passage).flatMap((key) => this.work?.marks.find((mark) => mark.key === key) ?? [])
-
-  /**
-   * Puts something of a passage into the text where the writer is writing. Where only the page of
-   * the PDF is known the writer is asked for the printed number first, once for a file.
-   */
   private take(view: EditorView, number: number, kind: TakeKind, words: string): void {
     const passage = this.excerpt?.passages[number]
     if (!passage) return
-    const place = this.placeNow(passage)
-    const mark = this.marksIn(passage).find((one) => one.page.state === 'unknown')
-    const count = mark?.page.state === 'unknown' ? mark.page.count : null
-    if (place !== null || !mark || count === null) return this.put(passage, kind, words, place)
-    const back = editor.holdSpot()
-    askPrinted(view, passage, { mark, count }, (printed) => {
-      void (async () => {
-        if (printed !== null) await this.setPrinted(mark, printed)
-        if (await back()) this.put(passage, kind, words, this.placeNow(passage))
-      })()
-    })
-  }
-
-  private placeNow = (passage: ExcerptPassage): string | null =>
-    passage.place ?? placeOf(this.marksIn(passage), project.snapshot?.language ?? i18n.locale)
-
-  private put(passage: ExcerptPassage, kind: TakeKind, words: string, place: string | null): void {
-    const { work, picture } = sourceOf(passage)
-    if (kind !== 'figure') putQuotation({ words, work, place }, kind)
-    else if (picture !== null) {
-      const comment = this.marksIn(passage)[0]?.comment ?? ''
-      const { path } = editor
-      void printPicture(picture).then((file) => {
-        // It took a moment: the writer may have gone to another sheet.
-        if (file === null || editor.path !== path || !editor.view) return
-        putFigure({ path: file, comment, work, place })
-        passageUses.readHere()
-      })
-    }
-    passageUses.readHere()
+    takePassage(
+      view,
+      passage,
+      { kind, words },
+      {
+        workOf: () => this.work,
+        setPrinted: (mark, printed) => this.setPrinted(mark, printed),
+      },
+    )
   }
 
   async setPrinted(mark: LibraryMark, printed: number): Promise<MarkedWork | null> {

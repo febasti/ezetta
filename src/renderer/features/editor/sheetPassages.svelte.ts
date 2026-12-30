@@ -5,7 +5,7 @@ import type { ExcerptPassage } from '@core/excerpts/read'
 import { isSame, namesOf } from '@core/excerpts/sheet'
 import { shownText } from '@core/lineEndings'
 import { parseTypst } from '@core/typst/parser'
-import type { MarkedWork } from '@core/zotero/library'
+import type { LibraryMark, MarkedWork } from '@core/zotero/library'
 import { excerptField } from '../../editor/excerptState'
 import type { ExcerptConfig, SheetPassages } from '../../editor/excerptState'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -17,6 +17,7 @@ import { excerptSettings, excerptTools } from './excerptSettings'
 import { passageUses } from './passageUses.svelte'
 import { editor } from './editorSession.svelte'
 import type { Use } from './passageUses.svelte'
+import { besideLabels, takePassage } from './takePassage'
 
 /** While page numbers are looked up the marks change with every file: they are not asked for each time. */
 const PAUSE_MS = 400
@@ -63,8 +64,11 @@ export const readPassageSettings = (): ExcerptConfig => ({
   sheet: words(),
 })
 
-/** What the passages in the open sheet need to know of the project and of Zotero. */
+/** What the passages in a sheet need to know of the project and of Zotero. */
 class SheetPassageDesk {
+  /** `editor`: of the sheet that is written in; `beside`: of the scrapsheet that stands beside it. */
+  constructor(private readonly where: 'editor' | 'beside') {}
+
   private passages = $state.raw<readonly ExcerptPassage[]>([])
   private works = $state.raw<ReadonlyMap<string, MarkedWork>>(new Map())
   /** The works of the passages, as one word that changes with them. */
@@ -76,7 +80,8 @@ class SheetPassageDesk {
   private readonly uses: ReadonlyMap<string, Use> = $derived.by(() => {
     if (this.sign === '') return new Map()
     const { passages } = this
-    const uses = passageUses.of(passages, editor.path)
+    // A sheet that is written in says nothing of where its own passages are cited.
+    const uses = passageUses.of(passages, this.where === 'editor' ? editor.path : null)
     return new Map(passages.flatMap((one, i) => (uses[i] ? [[nameOf(one), uses[i]]] : [])))
   })
 
@@ -121,7 +126,52 @@ class SheetPassageDesk {
     }
   }
 
-  /** Called by the editor of a sheet that is no excerpt. */
+  /** The same beside the sheet that is written in: its passages go into that, at the caret. */
+  besideSettings(): ExcerptConfig {
+    const config = this.settings()
+    return {
+      ...config,
+      beside: {
+        use: () => null,
+        isHidden: () => false,
+        narrowed: false,
+        showAll: () => undefined,
+        onChoose: () => undefined,
+        take: (view, number, kind, words) => {
+          const passage = view.state.field(excerptField)?.passages[number]
+          if (!passage) return
+          takePassage(
+            view,
+            passage,
+            { kind, words },
+            {
+              workOf: (key) => (key === null ? null : (this.works.get(key) ?? null)),
+              setPrinted: (mark, printed) => this.setPrinted(passage.work, mark, printed),
+            },
+          )
+        },
+        // Its wording is put right in the excerpt.
+        correct: null,
+        leave: () => editor.view?.focus(),
+        labels: besideLabels(),
+      },
+    }
+  }
+
+  private async setPrinted(
+    work: string | null,
+    mark: LibraryMark,
+    printed: number,
+  ): Promise<MarkedWork | null> {
+    if (work === null || mark.page.state !== 'unknown' || mark.page.count === null) return null
+    const page = { count: mark.page.count, printed }
+    const said = await call(window.api.zotero.setPage({ file: mark.file, mark: mark.key, page }))
+    if (!said) return null
+    await this.load(this.keys.split(' '))
+    return this.works.get(work) ?? null
+  }
+
+  /** Called by the view of a sheet that is no excerpt. */
   follow(): void {
     const isAsked = $derived(this.keys !== '')
     $effect(() => {
@@ -131,7 +181,7 @@ class SheetPassageDesk {
       void zotero.status?.revision
       void bibliography.version
       const keys = this.keys === '' ? [] : this.keys.split(' ')
-      passageUses.works = keys
+      passageUses.name(this.where, keys)
       if (keys.length === 0) return
       const timer = setTimeout(() => void this.load(keys), PAUSE_MS)
       return () => clearTimeout(timer)
@@ -149,4 +199,5 @@ class SheetPassageDesk {
   }
 }
 
-export const sheetPassages = new SheetPassageDesk()
+export const sheetPassages = new SheetPassageDesk('editor')
+export const besidePassages = new SheetPassageDesk('beside')
