@@ -539,6 +539,10 @@
               <li><a href="#sources">Sources and literature</a></li>
               <li><a href="#literature-tab">The Literature tab</a></li>
               <li><a href="#zotero">Highlights from Zotero</a></li>
+              <li><a href="#excerpts">Excerpts</a></li>
+              <li><a href="#sorting-passages">Passages in a scrapsheet</a></li>
+              <li><a href="#quoting-passages">Quoting from beside the text</a></li>
+              <li><a href="#cited-page">The page of a citation</a></li>
               <li><a href="#citation-style">Citation styles</a></li>
             </ol>
           </li>
@@ -924,6 +928,10 @@
                 <span class="ui">Material</span>: folders that stay out of the export (see
                 <a href="#scrapsheets">Scrapsheets and material</a>).
               </li>
+              <li>
+                <span class="ui">Excerpts</span>: the passages you collected from single works, once
+                there are any (see <a href="#excerpts">Excerpts</a>).
+              </li>
             </ul>
             <p>
               The <strong>sheets</strong> column lists the sheets of the chosen group and of all
@@ -1143,11 +1151,12 @@
                 <span class="ui">Mark as scrapsheet</span> in its context menu. Its words are in
                 italics, and a note symbol stands in the place of the status.
                 <span class="ui">Mark as writing sheet</span> takes it back. Good for ideas,
-                leftovers and cut passages.
+                leftovers and cut text. It can also hold passages from your excerpts (see
+                <a href="#sorting-passages">Passages in a scrapsheet</a>).
               </li>
               <li>
                 The <strong>material</strong> is a place under the groups for whole folders that
-                stay out: research notes, drafts, excerpts. Move a group there with
+                stay out: research notes, drafts, minutes. Move a group there with
                 <span class="ui">Move to the material</span> or by dragging it there; make a new
                 folder there with <span class="ui">New folder in the material</span>.
               </li>
@@ -1155,11 +1164,11 @@
             <figure class="medium">
               <img
                 src="images/scrapsheet.png"
-                alt="A scrapsheet at the end of the sheets"
+                alt="Two scrapsheets at the end of the sheets"
                 loading="lazy"
               />
               <figcaption>
-                A scrapsheet (in italics, at the bottom) among the sheets of a group, and the
+                Two scrapsheets (in italics, at the bottom) among the sheets of a group, and the
                 material under the groups
               </figcaption>
             </figure>
@@ -1187,7 +1196,9 @@
               <span class="ui">Open Beside</span> in its context menu. It stands beside the one you
               write in, for reading. A click into it swaps the two: now that one is written in.
               <kbd>Cmd</kbd><kbd>4</kbd> opens and closes the second view; with no other sheet
-              chosen it shows the same sheet twice, to look at two places of a long sheet.
+              chosen it shows the same sheet twice, to look at two places of a long sheet. An
+              excerpt, or a scrapsheet with passages, gives its passages as quotations from there
+              (see <a href="#quoting-passages">Quoting from beside the text</a>).
             </p>
             <figure class="wide">
               <img src="images/side-by-side.png" alt="Two sheets side by side" loading="lazy" />
@@ -1590,7 +1601,8 @@
               </li>
               <li>
                 <strong>The row below</strong> is about the chosen work: its reference, the flag
-                that marks it for checking later (see below), and the button that takes it out.
+                that marks it for checking later (see below), the book that opens
+                <a href="#cited-page">the page it names</a>, and the button that takes it out.
               </li>
               <li>
                 <strong>The form</strong> at the end of the line holds for the whole citation (see
@@ -1793,6 +1805,10 @@
                 <span class="ui">Cite here</span> puts the work where you are writing: in the text,
                 in an open footnote or in a table cell.
               </li>
+              <li>
+                <span class="ui">Make an excerpt</span> starts a sheet with the passages of the work
+                (see <a href="#excerpts">Excerpts</a>); once there is one, the button opens it.
+              </li>
               <li><span class="ui">Copy reference</span> puts the reference on the clipboard.</li>
             </ul>
             <p>
@@ -1891,6 +1907,173 @@
             <p>
               Works that are in Zotero but not in your literature files cannot be cited, so they are
               only counted, at the end of the Library.
+            </p>
+
+            <h3 id="excerpts">Excerpts</h3>
+            <p>
+              An excerpt holds the passages of one work that matter to you, with your notes. It is a
+              sheet of its own kind: it stands under <span class="ui">Excerpts</span> in the groups
+              column, is never exported and is not counted. The example project has two.
+            </p>
+            <figure class="wide">
+              <img src="images/excerpt.png" alt="An excerpt" loading="lazy" />
+              <figcaption>
+                An excerpt: your notes in the size of the text, the passages under them smaller
+              </figcaption>
+            </figure>
+            <p>
+              To make one, open the work in the Literature tab and choose
+              <span class="ui">Make an excerpt</span>. With highlights from Zotero turned on, it
+              starts with everything you marked in the work, in the order of the pages; what you
+              noted at a mark becomes the note over its passage. Zotero has to be open for this. A
+              work without highlights gets an empty excerpt, to which you add passages by hand.
+            </p>
+            <ul>
+              <li>
+                <strong>Your notes.</strong> The first line is for what the work is about and what
+                you need it for. Click a passage and type: that is its note, and it stands right
+                above it, joined to it by one rule at the side. Between the passages you can write
+                as in any sheet.
+              </li>
+              <li>
+                <strong>The wording is protected.</strong> Nothing you type, replace or correct in
+                the text changes the words of a passage.
+              </li>
+              <li>
+                <strong>How much is shown:</strong> only the <span class="ui">Highlight</span>, its
+                <span class="ui">Sentence</span> or the <span class="ui">Paragraph</span> around it.
+                The marked words keep their colour from Zotero.
+              </li>
+              <li>
+                <strong>The edge of the book</strong> at the top has a flag for each highlight. A
+                click goes to its passage. An empty flag under the line is a highlight that is not
+                in the excerpt, because you took it out or left it out; click it to bring it back.
+                Highlights you add in Zotero later are offered, never taken in on their own.
+              </li>
+              <li>
+                <span class="ui">+ Passage</span> takes in a passage by hand, with its page, for a
+                book that is on your shelf and not in Zotero.
+              </li>
+            </ul>
+            <p>A click on a passage chooses it and shows its tools:</p>
+            <ul>
+              <li>
+                <span class="ui">Sort in</span> puts it into a scrapsheet (see
+                <a href="#sorting-passages">Passages in a scrapsheet</a>).
+              </li>
+              <li>
+                While <span class="ui">Sentence</span> is chosen, take in the sentence before or
+                after it, or leave it out again.
+              </li>
+              <li>
+                <span class="ui">Copy quotation with citation</span> copies the marked words. To
+                copy only some of them, drag over these first.
+              </li>
+              <li>
+                <span class="ui">Open the page</span> shows the page of the PDF with your highlights
+                on it.
+              </li>
+              <li>
+                <span class="ui">Correct the wording</span> is for a PDF whose text was read
+                wrongly, as in many scans. The correction is used wherever the passage is quoted;
+                Zotero keeps its own.
+              </li>
+              <li>Take the passage out of the excerpt. The highlight in Zotero stays as it is.</li>
+            </ul>
+            <p>
+              A passage you have cited says so under it: “Quoted in” a sheet when its words stand
+              there, “Page cited in” a sheet when only its page is cited. If you delete an excerpt,
+              it goes to the trash with your notes; nothing changes in Zotero.
+            </p>
+            <div class="tip">
+              <p>
+                An excerpt keeps the text around your highlights in the project folder. Think of
+                that when you hand the folder on: it holds more of a source than a citation does.
+              </p>
+            </div>
+
+            <h3 id="sorting-passages">Passages in a scrapsheet</h3>
+            <p>
+              An excerpt follows one work. To bring together what several works say about one thing,
+              put their passages into a <a href="#scrapsheets">scrapsheet</a>.
+              <span class="ui">Sort in</span> at a passage lists the headings of the scrapsheet;
+              choose one, or make a new heading. Offered are the scrapsheets that hold passages
+              already. The others are under <span class="ui">Another scrapsheet …</span>, and
+              <span class="ui">New scrapsheet …</span> starts one.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/passages.png"
+                alt="A scrapsheet with passages of two works"
+                loading="lazy"
+              />
+              <figcaption>
+                Passages of two works under headings of your own, each with its source beside it
+              </figcaption>
+            </figure>
+            <ul>
+              <li>
+                The source of each passage stands beside it. Its note comes along from the excerpt,
+                and you can change it here without changing it there.
+              </li>
+              <li>
+                Move a passage by its grip, or with <kbd>Option</kbd> and the arrow keys. Its note
+                goes with it.
+              </li>
+              <li>
+                A passage can be in several scrapsheets, once in each. The excerpt says in which
+                ones, and how many of its passages are in none yet.
+                <span class="ui">Show in the excerpt</span> leads back.
+              </li>
+              <li>
+                Passages in a scrapsheet are not counted, neither as words nor as citations. If you
+                mark the sheet as a writing sheet, each is printed as a block quote of its marked
+                words.
+              </li>
+            </ul>
+
+            <h3 id="quoting-passages">Quoting from beside the text</h3>
+            <p>
+              Open an excerpt or a scrapsheet with passages beside the sheet you are writing, with
+              an <kbd>Option</kbd>-click in the list or <span class="ui">Open Beside</span> (see
+              <a href="#side-by-side">Two sheets side by side</a>). A click on a passage chooses it,
+              and your cursor stays where it is in the text.
+            </p>
+            <figure class="wide">
+              <img
+                src="images/excerpt-beside.png"
+                alt="An excerpt beside the sheet that is written"
+                loading="lazy"
+              />
+              <figcaption>
+                Writing on the left, and the excerpt on the right that gives its passages
+              </figcaption>
+            </figure>
+            <ul>
+              <li>
+                <span class="ui">Insert quotation</span> puts the marked words and their citation at
+                the cursor. You can also insert them as a block quote, or only the citation; a
+                picture goes in as a figure.
+              </li>
+              <li>To quote only some words of the passage, drag over them first.</li>
+              <li>
+                Beside an excerpt, <span class="ui">Not cited yet</span> and the colours narrow what
+                is shown.
+              </li>
+            </ul>
+            <p>
+              When the excerpt is open on its own, a passage can be copied but not inserted, since
+              there is no cursor in a text to put it at.
+            </p>
+
+            <h3 id="cited-page">The page of a citation</h3>
+            <p>
+              To check a citation, click it and press the book in the row of the chosen work:
+              <span class="ui">Open the page</span>. Under the line you see the page the citation
+              names, with your highlights and notes from Zotero. Turn the pages with the arrows;
+              <span class="ui">Use as the place</span> takes the page you turned to into the
+              citation. This needs highlights from Zotero turned on, Zotero open, and the PDF of the
+              work on this computer.
             </p>
 
             <h3 id="citation-style">Citation styles</h3>
@@ -3703,6 +3886,7 @@
       Data/
         s-z7c1wd.typ
   material/             folders that are kept out of the export
+  excerpts/             the excerpts, one file for each work, and their small pictures
   titelei/              the texts of the front matter (abstract.typ …)
   assets/               pictures
   styles/               citation styles of your own (.csl)
@@ -3872,6 +4056,13 @@ goal = 1200</code></pre>
                 <td><code>/* a note to yourself */</code></td>
               </tr>
               <tr>
+                <td>Passage</td>
+                <td>
+                  <code>/*#marked yellow …*/words/*#end*/</code> in a block quote; what stands
+                  around them is in <code>/*#around*/…/*#end*/</code>
+                </td>
+              </tr>
+              <tr>
                 <td>Divider</td>
                 <td><code>#divider()</code></td>
               </tr>
@@ -3889,7 +4080,8 @@ goal = 1200</code></pre>
               <li>
                 <strong>Everything stays on your computer.</strong> The spelling check, the
                 synonyms, the formulas and the export all run locally. The only use of the network
-                is Typst fetching the packages that a Typst template from outside needs.
+                is Typst fetching the packages that a Typst template from outside needs. Zotero is
+                asked on this computer, and only read.
               </li>
               <li>
                 <strong>Nothing is written halfway.</strong> Every change is first written to a

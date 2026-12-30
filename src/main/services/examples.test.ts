@@ -54,6 +54,15 @@ const FEATURES: [name: string, pattern: RegExp][] = [
     'the sources apart from the literature, by a bibliography file of their own',
     /(„Gedruckte Quellen“|"Published Sources")[\s\S]*(Better BibTeX)/,
   ],
+  [
+    'an excerpt: passages of a work with notes over them, one with what stands around it',
+    /^\/\*#excerpt kant1784\*\/[\s\S]*^[^\n]+\n#quote\(block: true, attribution: \[@kant1784\[[^\]]+\]\]\)\[\/\*#marked yellow \w{8}\*\/[^\n]*\/\*#around\*\//m,
+  ],
+  ['a passage taken in by hand', /^\/\*#excerpt aristoteles\*\/[\s\S]*\/\*#marked hand\*\//m],
+  [
+    'excerpts, sorting passages into a scrapsheet, and quoting from beside the text',
+    /(„Exzerpt anlegen“|"Make an excerpt")[\s\S]*(„Einsortieren“|"Sort in")[\s\S]*(„Zitat einfügen“|"Insert quotation")/,
+  ],
   ['a place that still needs a citation', /\/\*#cite-needed\*\//],
   ['a citation marked to check', /\/\*#check: [^*]+\*\//],
   ['a footnote', /#footnote\[/],
@@ -210,6 +219,19 @@ describe('the example project', () => {
         // A scrapsheet and a folder of the material, which are there to be found.
         expect(sheets.some((sheet) => !sheet.export)).toBe(true)
         expect(snapshot.tree.children.some((child) => child.path === ':material')).toBe(true)
+      })
+
+      it('has excerpts, and a scrapsheet with passages of two works, none of them printed', async () => {
+        const session = await open(await copyOf(language))
+        const { excerpts, tree } = session.snapshot()
+        expect(excerpts.map((one) => one.passages).sort()).toEqual([2, 3])
+        const holding = flattenSheets(tree).flatMap((row) =>
+          row.node.kind === 'sheet' && row.node.passages ? [row.node] : [],
+        )
+        expect(holding).toHaveLength(1)
+        expect(holding[0]?.export).toBe(false)
+        expect(holding[0]?.passages).toHaveLength(3)
+        expect(holding[0]?.citations).toEqual([])
       })
 
       it('shows the Titelei: title, subtitle, authors, version and three texts', async () => {

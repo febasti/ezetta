@@ -18,8 +18,18 @@ Manche Werke belegt man nicht mit Autor und Jahr, sondern mit einer festen Kurzf
 
 Viele Arbeiten trennen im Verzeichnis am Ende die Quellen von der Literatur. Dafür gibst du in den Einstellungen unter „Bibliografie“ jeder Bibliografiedatei ein Verzeichnis: Literatur, Quellen, Ungedruckte Quellen oder Gedruckte Quellen. Hier steht Kants Aufsatz noch einmal in `quellen.json`, die zu den gedruckten Quellen gehört. Im PDF steht er darum unter „Gedruckte Quellen“, obwohl `library.json` ihn auch enthält; seine Angaben kommen weiter aus der oberen Datei. In Zotero legst du für die Quellen eine eigene Sammlung an und exportierst sie mit Better BibTeX in eine eigene Datei, die aktuell bleibt. Ein Zitierstil, der seine Werke nummeriert, druckt ein einziges Verzeichnis, und in der Vorlage kannst du das auch sonst einstellen.
 
+== Exzerpte <sec-exzerpte>
+
+Was du beim Lesen anstreichst, kannst du in Ezetta weiterverwenden. Liest du deine PDFs in Zotero, schalte in den Einstellungen unter „Bibliografie“ die Markierungen aus Zotero ein: Sie stehen dann in der Karte „Literatur“ bei ihrem Werk und lassen sich mit Beleg in den Text setzen. Ezetta liest Zotero nur und ändert dort nichts.
+
+Ein *Exzerpt* sammelt die Stellen eines Werks mit deinen Notizen. Du legst es bei seinem Werk in der Karte „Literatur“ mit „Exzerpt anlegen“ an; danach steht es links unter „Exzerpte“. Zwei findest du dort schon, zu Kant und zu Aristoteles. Der Wortlaut einer Stelle ist geschützt, deine Notiz schreibst du darüber. Mit „Markiertes“, „Satz“ und „Absatz“ bestimmst du, wie viel um die Markierung herum zu sehen ist. Eine Stelle aus einem Buch, zu dem es keine PDF gibt, nimmst du mit „+ Stelle“ von Hand auf.
+
+Mit „Einsortieren“ kommt eine Stelle in ein Notizblatt, unter eine seiner Überschriften. So stehen Stellen aus mehreren Werken beisammen, in deiner Ordnung: Schau dir das Blatt „Stoff“ in diesem Ordner an. Öffnest du ein Exzerpt oder ein solches Notizblatt neben dem Blatt, an dem du schreibst, setzt „Zitat einfügen“ die gewählte Stelle mit ihrem Beleg an den Cursor. Exzerpte und Notizblätter kommen nicht in den Export und zählen nicht mit.
+
+Liegt die PDF in Zotero, zeigt das Buch in der Zeile unter einem geöffneten Beleg die Seite, die er nennt. So prüfst du ein Zitat, ohne Ezetta zu verlassen.
+
 == Offene und zu prüfende Belege <sec-offen>
 
 Zwei Marken helfen, wenn der Beleg noch fehlt oder noch geprüft werden muss. Hier fehlt ein Beleg: Die Zahl der Abschlussarbeiten pro Jahr steigt/*#cite-needed*/. Und hier ist eine Seitenzahl noch nicht gesichert: @knuth1984[S. 97]/*#check: Seitenzahl prüfen*/. Beide sind Absicht; der Export zählt sie vor dem Speichern und sagt dir, was noch offen ist.
 
-Die Karte „Literatur“ in der rechten Seitenleiste listet die Werke, die im Blatt, in der Gruppe oder im Projekt vorkommen, mit der Zahl der Belege. Ein Klick auf ein Werk zeigt, in welchen Blättern und mit welchen Seiten es belegt ist, und eine Seite führt zu ihrer Stelle. „Hier zitieren“ setzt das Werk an den Cursor. Farbige Marken zeigen oben, was noch offen ist, und am Ende der Projektansicht stehen die Werke, die du noch nicht zitiert hast.
+Die Karte „Literatur“ in der rechten Seitenleiste listet die Werke, die im Blatt, in der Gruppe oder im Projekt vorkommen, mit der Zahl der Belege. Ein Klick auf ein Werk zeigt, in welchen Blättern und mit welchen Seiten es belegt ist, und eine Seite führt zu ihrer Stelle. „Hier zitieren“ setzt das Werk an den Cursor. Farbige Marken zeigen oben, was noch offen ist. Unter „Bibliothek“ stehen alle Werke, und ein Filter zeigt die, die du noch nicht zitiert hast.

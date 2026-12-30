@@ -18,8 +18,18 @@ Some works are not cited by author and year but by a fixed short form and the pl
 
 Many works keep the sources apart from the literature in the list at the end. For that you give each bibliography file a list in the settings under "Bibliography": Literature, Sources, Unpublished sources or Published sources. Here Kant's essay stands once more in `sources.json`, which belongs to the published sources. In the PDF it therefore stands under "Published Sources", although `library.json` holds it too; its details still come from the upper file. In Zotero you make a collection of its own for the sources and export it with Better BibTeX into a file of its own that is kept up to date. A citation style that numbers its works prints a single list, and the template can be set to do so otherwise too.
 
+== Excerpts <sec-excerpts>
+
+What you mark while reading can go on into your text. If you read your PDFs in Zotero, turn on the highlights from Zotero in the settings under "Bibliography": they then stand with their work in the literature tab and can be put into the text with their citation. Ezetta only reads Zotero and changes nothing there.
+
+An *excerpt* collects the passages of one work with your notes. You make it at its work in the literature tab with "Make an excerpt"; from then on it stands on the left under "Excerpts". Two are there already, of Kant and of Aristotle. The wording of a passage is protected, and your note goes above it. With "Highlight", "Sentence" and "Paragraph" you decide how much around the highlight is shown. A passage from a book without a PDF is taken in by hand with "+ Passage".
+
+"Sort in" puts a passage into a scrapsheet, under one of its headings. That brings passages of several works together in an order of your own: look at the sheet "Passages" in this folder. When you open an excerpt or such a scrapsheet beside the sheet you are writing, "Insert quotation" puts the chosen passage at the cursor, with its citation. Excerpts and scrapsheets do not go into the export and are not counted.
+
+If the PDF is in Zotero, the book in the row under an open citation shows the page it names. So you can check a quotation without leaving Ezetta.
+
 == Open citations and citations to check <sec-open>
 
 Two marks help when a citation is still missing or still has to be checked. Here one is missing: the number of theses per year is rising/*#cite-needed*/. And here a page number is not yet secured: @knuth1984[p. 97]/*#check: check page number*/. Both are intentional; the export counts them before saving and tells you what is still open.
 
-The literature tab in the right sidebar lists the works that occur in the sheet, the group or the project, with the number of citations. A click on a work shows in which sheets and with which pages it is cited, and a page leads to its place. “Cite here” puts the work at the cursor. Coloured marks at the top show what is still open, and at the end of the project view stand the works you have not cited yet.
+The literature tab in the right sidebar lists the works that occur in the sheet, the group or the project, with the number of citations. A click on a work shows in which sheets and with which pages it is cited, and a page leads to its place. “Cite here” puts the work at the cursor. Coloured marks at the top show what is still open. "Library" lists every work, and a filter shows those you have not cited yet.
