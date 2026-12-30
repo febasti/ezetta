@@ -17,7 +17,7 @@
     Transaction,
   } from '@codemirror/state'
   import type { Extension } from '@codemirror/state'
-  import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view'
+  import { EditorView, keymap, placeholder } from '@codemirror/view'
   import { citationOverview } from '@core/typst/citations'
   import { blockQuoteWords, quoteMarks } from '@core/typst/quotes'
   import { codeAt } from '@core/typst/code'
@@ -76,6 +76,7 @@
   import { mathLabels } from './mathLabels'
   import { mathService } from './mathService'
   import { showPlace } from '../../editor/scrollPlace'
+  import { textSelection } from '../../editor/textSelection'
   import { footnoteEditor, mountNoteEditor, noteKeymapFacet } from './footnoteEditor'
   import { countSelectedWords } from './selectedWords.svelte'
   import { mountNoteText } from './noteText'
@@ -558,9 +559,7 @@
   onMount(() => {
     const extensions: Extension[] = [
       undoHistory.of(history()),
-      // No caret beside a selection, as in the system's own fields: next to a chosen picture it was as
-      // high as the picture.
-      drawSelection({ drawRangeCursor: false }),
+      textSelection,
       EditorView.lineWrapping,
       // The first sheet of a project says how to begin, for as long as nothing is written on it.
       project.hasOneSheet ? placeholder(i18n.t('editor.firstSheet')) : [],

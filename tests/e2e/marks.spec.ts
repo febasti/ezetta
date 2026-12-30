@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { createSandbox, launch, launchAt, openSheet } from './helpers'
+import { createSandbox, launch, launchAt, MOD, openSheet } from './helpers'
 import type { Sandbox } from './helpers'
 
 let sandbox: Sandbox
@@ -106,6 +106,78 @@ test('a selection is seen on a highlight and on code in the text, in every theme
         expect(alpha, `${ground}, ${theme}: ${colour}`).toBeLessThanOrEqual(0.4)
       }
     }
+  } finally {
+    await app.close()
+  }
+})
+
+test('a selection is as wide as the column of text, and the system draws none over a picture', async () => {
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({
+    'content/methoden/design.typ':
+      'Eins.\n\n== Zwei\n\nDrei.\n\n#figure(\n  rect(width: 100%, height: 3cm),\n) <fig-a>\n\nVier.\n',
+  })
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    await page.locator('.cm-content').first().press(`${MOD}+a`)
+    const boxes = page.locator('.cm-text-selection')
+    await expect(boxes.first()).toBeVisible()
+    const line = (await page.locator('.cm-content > .cm-line').first().boundingBox())!
+    for (const box of await boxes.all()) {
+      const { x, width } = (await box.boundingBox())!
+      // The last line ends where its words do.
+      expect(Math.abs(x - line.x)).toBeLessThan(1)
+      expect(x + width).toBeLessThan(line.x + line.width + 1)
+    }
+    // CodeMirror's own, which is wider, is not shown beside it.
+    await expect(page.locator('.cm-selectionLayer').first()).toBeHidden()
+    // The signs of a heading selected on their own are seen where they hang, in the margin.
+    const sign = (await page.locator('.cm-heading-sign').first().boundingBox())!
+    await page.locator('.cm-line.cm-heading').first().click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+Home')
+    await page.keyboard.press('Shift+ArrowLeft')
+    await expect(boxes.first()).toBeVisible()
+    for (const box of await boxes.all())
+      expect((await box.boundingBox())!.x).toBeGreaterThan(sign.x - 1)
+    // The tools of the picture and its empty caption field keep their own ground.
+    for (const part of ['.cm-figure', '.cm-caption-input']) {
+      const ground = await page
+        .locator(`.cm-content ${part}`)
+        .first()
+        .evaluate((el) => getComputedStyle(el, '::selection').backgroundColor)
+      expect(ground, part).toBe('rgba(0, 0, 0, 0)')
+    }
+    // A field that is typed in shows what is selected in it.
+    const caption = page.locator('.cm-content .cm-caption-input').first()
+    await caption.fill('Ein Bild')
+    await caption.press(`${MOD}+a`)
+    expect(
+      await caption.evaluate((el) => getComputedStyle(el, '::selection').backgroundColor),
+    ).not.toBe('rgba(0, 0, 0, 0)')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a selection in a cell of a table has the colour of the app', async () => {
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({
+    'content/methoden/design.typ': '#table(\n  columns: 2,\n  [Alpha beta], [b],\n)\n',
+  })
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    await page.locator('table').getByText('Alpha beta').click()
+    const line = page.locator('table .cm-content .cm-line').first()
+    await expect(line).toBeVisible()
+    await page.keyboard.press(`${MOD}+a`)
+    const drawn = page.locator('table .cm-selectionBackground').first()
+    await expect(drawn).toBeVisible()
+    // The accent, let through; not CodeMirror's own lavender, nor the system's blue over it.
+    expect(await drawn.evaluate((el) => getComputedStyle(el).backgroundColor)).toContain('/ 0.3)')
+    expect(await line.evaluate((el) => getComputedStyle(el, '::selection').backgroundColor)).toBe(
+      'rgba(0, 0, 0, 0)',
+    )
   } finally {
     await app.close()
   }
