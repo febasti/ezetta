@@ -8,8 +8,14 @@ import type { EditorView } from '@codemirror/view'
 import type { InlineKind, ParagraphStyle } from '@core/typst/edit'
 import { EditorView as CMEditorView } from '@codemirror/view'
 import { historyField } from '@codemirror/commands'
+import { leaveForm } from '../../editor/excerptTools'
 import { activeNote, footnoteField, noteEditorOf, openNote } from '../../editor/footnoteState'
 import type { NotesLayout } from '../../editor/footnoteState'
+import { mayHoldPassages, noteCount, ownText, readExcerpt, readPassages } from '@core/excerpts/read'
+import { printedText } from '@core/excerpts/sheet'
+import { parseTypst } from '@core/typst/parser'
+import { placeInSight } from '../../editor/scrollPlace'
+import type { ScrollPlace } from '../../editor/scrollPlace'
 import { analyzeSheet } from '@core/typst/text'
 import { Autosaver } from '../../editor/autosave'
 import type { SaveState } from '../../editor/autosave'
@@ -20,7 +26,7 @@ import { shownOffset, shownText } from '@core/lineEndings'
 import { contentHash } from '@core/project/contentHash'
 import type { SheetStats } from '@core/project/tree'
 import type { MenuItem } from '../../lib/menu.svelte'
-import { isSameOrBelow, rebase } from '@core/project/paths'
+import { isExcerpt, isSameOrBelow, rebase } from '@core/project/paths'
 import { paragraphMenu, promptLink, runEditorCommand } from './editorCommands'
 import { tableField } from '../../editor/tableState'
 import { editedCell } from '../../editor/tableWidget'
@@ -39,14 +45,14 @@ export interface SheetNote {
 /**
  * The editor's state as it was when its sheet left the editor (for another sheet, another view, or
  * the pane beside it): its text, its undo history (CodeMirror's state as JSON), where the caret
- * stood, and how far it was scrolled.
+ * stood, and where it was scrolled to.
  */
 export interface KeptState {
   path: string
   text: string
   json: unknown
   caret: number
-  scroll: number
+  scroll: ScrollPlace | null
 }
 
 /** Of how many sheets that left the editor the state is kept, the last ones. */
@@ -54,7 +60,8 @@ const LEFT_KEPT = 6
 
 /** How a sheet opens, beside where its cursor stands. */
 export interface OpenOptions {
-  scroll?: number
+  /** Where the text is scrolled to: it takes the place of a pane that was read. */
+  scroll?: ScrollPlace
   restore?: KeptState | null
   loaded?: () => void
   /**
@@ -81,8 +88,8 @@ class EditorStore {
   mountKey = $state(0)
   /** Where the cursor starts when a sheet opens from the continuous view (a file offset). */
   initialCursor = $state<number | undefined>(undefined)
-  /** How far the text starts scrolled, when it takes the place of a pane that was read. */
-  initialScroll = $state<number | undefined>(undefined)
+  /** Where the text starts scrolled to, when it takes the place of a pane that was read. */
+  initialScroll = $state.raw<ScrollPlace | undefined>(undefined)
   /** Counts the edits, so a pane that shows the same sheet read-only can follow the typing. */
   liveVersion = $state(0)
   saveState = $state<SaveState>('saved')
@@ -109,6 +116,12 @@ class EditorStore {
     spaces: 0,
     annotations: [],
   })
+  /** What the open sheet holds when it is an excerpt. */
+  excerpt = $state.raw<{ passages: number; notes: number } | null>(null)
+  /** How many passages of works stand in the open sheet when it is not one. */
+  passages = $state(0)
+  /** Whether the open sheet is exported: a passage in it counts as a quotation then, else not at all. */
+  isPrinted = $state(true)
   /** Paragraph style at the caret, for the status bar and the toolbar. */
   paragraph = $state<ParagraphStyle>({ kind: 'text' })
   /** Inline formats at the caret, for the pressed states in the toolbar. */
@@ -382,7 +395,7 @@ class EditorStore {
       text: handle.getContent(),
       json: handle.view.state.toJSON({ history: historyField }),
       caret: handle.view.state.selection.main.head,
-      scroll: handle.view.scrollDOM.scrollTop,
+      scroll: placeInSight(handle.view),
     }
   }
 
@@ -402,7 +415,34 @@ class EditorStore {
     this.saveFailure = null
     this.stopStats()
     // Of the text as the editor has it, as after every keystroke: its places are counted in that.
-    this.liveStats = analyzeSheet(shownText(content))
+    this.count(path, shownText(content))
+  }
+
+  /** Counts the open sheet. In an excerpt only the notes are the writer's words. */
+  private count(path: string, text: string): void {
+    const held = isExcerpt(path)
+      ? readExcerpt(parseTypst(text), text)
+      : mayHoldPassages(text)
+        ? readPassages(parseTypst(text), text)
+        : null
+    this.excerpt =
+      held && isExcerpt(path)
+        ? { passages: held.passages.length, notes: noteCount(text, held) }
+        : null
+    this.passages = this.excerpt ? 0 : (held?.passages.length ?? 0)
+    if (!held) this.liveStats = analyzeSheet(text)
+    else {
+      const isOwn = isExcerpt(path) || !this.isPrinted
+      this.liveStats = analyzeSheet(isOwn ? ownText(text, held) : printedText(text, held))
+    }
+  }
+
+  /** The open sheet is exported, or no longer: with passages in it that changes what it counts. */
+  setPrinted(isPrinted: boolean): void {
+    if (this.isPrinted === isPrinted) return
+    this.isPrinted = isPrinted
+    if (this.passages > 0 && this.path !== null && this.view)
+      this.count(this.path, this.view.state.doc.toString())
   }
 
   /** A count of the sheet that is still due goes: it would count the text that was left. */
@@ -499,6 +539,8 @@ class EditorStore {
    * while a conflict is open, which this settles for the writer's text (see `write`).
    */
   async flushLeaving(): Promise<void> {
+    // What is being typed into a passage of an excerpt is not in the text yet.
+    if (this.handle) leaveForm(this.handle.view)
     await this.saver.flush()
   }
 
@@ -737,7 +779,7 @@ class EditorStore {
       this.statsTimer = null
       // Counted only while this text is still the one in the editor.
       if (this.handle !== handle || this.path !== path) return
-      this.liveStats = analyzeSheet(handle.getContent())
+      this.count(path, handle.getContent())
     }, 250)
   }
 
@@ -765,7 +807,7 @@ class EditorStore {
     this.base = { path, hash: contentHash(result.content) }
     this.initial = result.content
     this.handle?.setContent(result.content)
-    this.liveStats = analyzeSheet(shownText(result.content))
+    this.count(path, shownText(result.content))
   }
 
   /** Keeps the text in the editor and writes it over the file on disk. */

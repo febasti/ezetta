@@ -2,7 +2,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, launchAt, MOD, openSheet, TO_END } from './helpers'
+import { createSandbox, launch, launchAt, MOD, openSheet, TO_END, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 
 /** The window's least size (`MIN_SIZE` in `src/main/windowState.ts`). */
@@ -279,6 +279,64 @@ test('the status and word count stand in the status bar, and nothing stands over
         [corner.x + corner.width - 60, corner.y + 24],
       ),
     ).toBe(true)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the words of a selection stand beside those of the sheet, wherever text is selected', async () => {
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({
+    [SHEET]:
+      'Eins zwei drei.#footnote[Vier fünf.]\n\n#table(\n  columns: 1,\n  [Sechs sieben acht],\n)\n',
+  })
+  const { app, page } = await open()
+  try {
+    const status = page.getByRole('group', { name: 'Status und Wörter' })
+    const all = `${MOD}+a`
+    await expect(status).toContainText('Blatt: 3 von 1.200 Wörtern')
+    await expect(status).not.toContainText('Auswahl')
+
+    // All of the sheet has the words the sheet has: its notes are counted apart.
+    await page.locator('.cm-content').first().press(all)
+    await expect(status).toContainText('Auswahl: 3 Wörter')
+    await page.keyboard.press('ArrowLeft')
+    await expect(status).not.toContainText('Auswahl')
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect(status).toContainText('Auswahl: 1 Wort')
+
+    // In a note, and in a cell, which take the place of the selection in the text.
+    await page.locator('.cm-note-card').click()
+    const note = page.locator('.cm-note-card .cm-content')
+    await expect(note).toBeFocused()
+    await expect(status).not.toContainText('Auswahl')
+    await note.press(all)
+    await expect(status).toContainText('Auswahl: 2 Wörter')
+    await page.keyboard.press('Escape')
+    await expect(status).not.toContainText('Auswahl')
+    await page.locator('.cm-content td').first().click()
+    const cell = page.locator('.cm-content td .cm-content')
+    await expect(cell).toBeFocused()
+    await cell.press(all)
+    await expect(status).toContainText('Auswahl: 3 Wörter')
+
+    // In the continuous view, whose sheets are only read; leaving it ends the selection.
+    await page.locator('[role=treeitem][data-path="methoden"]').click()
+    const flow = page.locator('[data-testid=flow] .cm-content')
+    await expect(flow).toBeVisible()
+    await expect(status).not.toContainText('Auswahl')
+    const line = (await flow.getByText('Eins zwei drei').boundingBox())!
+    await page.mouse.move(line.x + 2, line.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(line.x + 14, line.y + 12, { steps: 4 })
+    await page.mouse.up()
+    await expect(status).toContainText('Auswahl: 1 Wort')
+
+    // At the window's least size it is whole.
+    await page.setViewportSize(LEAST_SIZE)
+    const selection = status.getByText('Auswahl: 1 Wort')
+    expect(await selection.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
   }

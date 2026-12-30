@@ -4,6 +4,7 @@
   import type { Band } from '@core/export/measures'
   import { spotAt } from '@core/export/spots'
   import type { Spot } from '@core/export/spots'
+  import { ON_HAIKU } from '@shared/system'
   import { i18n } from '../../i18n/i18n.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
@@ -644,11 +645,20 @@
           <Segmented
             size="sm"
             stretch
+            views
             label={i18n.t('preview.sidebar')}
             value={ui.previewSidebarTab}
             options={[
-              { value: 'pages', label: i18n.t('preview.thumbnails'), icon: 'pages' },
-              { value: 'outline', label: i18n.t('preview.outline'), icon: 'list-tree' },
+              {
+                value: 'pages',
+                label: i18n.t('preview.thumbnails'),
+                icon: ON_HAIKU ? undefined : 'pages',
+              },
+              {
+                value: 'outline',
+                label: i18n.t('preview.outline'),
+                icon: ON_HAIKU ? undefined : 'list-tree',
+              },
             ]}
             onchange={(tab) => setPreviewSidebar(true, tab)}
           />

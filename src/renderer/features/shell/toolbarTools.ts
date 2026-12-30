@@ -1,3 +1,4 @@
+import { isExcerpt } from '@core/project/paths'
 import { nextHeadingStyle } from '@core/typst/edit'
 import { GRID_PICKER } from '@core/typst/figureGrids'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -52,10 +53,10 @@ export interface Tool {
 /** Opens the size picker under `anchor`, a tool's button. */
 function openSizePicker(
   anchor: HTMLElement,
-  request: Omit<NonNullable<typeof ui.sizePicker>, 'x' | 'y'>,
+  request: Omit<NonNullable<typeof ui.sizePicker>, 'x' | 'y' | 'opener'>,
 ): void {
   const rect = anchor.getBoundingClientRect()
-  ui.sizePicker = { x: rect.left, y: rect.bottom + 2, ...request }
+  ui.sizePicker = { x: rect.left, y: rect.bottom + 2, opener: anchor, ...request }
 }
 
 /** The formats in the format menu, with the key of each in the caret's format state. */
@@ -228,7 +229,11 @@ export function toolFor(id: ToolId): Tool {
     case 'citation':
       return text('citation', 'citation', i18n.t('toolbar.citation'))
     case 'crossRef':
-      return text('cross-reference', 'tag', i18n.t('toolbar.crossRef'))
+      return {
+        ...text('cross-reference', 'tag', i18n.t('toolbar.crossRef')),
+        // An excerpt is no part of the document and refers to nothing in it.
+        disabled: !canEdit() || isExcerpt(editor.path ?? ''),
+      }
     case 'footnote':
       return text('footnote', 'asterisk', i18n.t('toolbar.footnote'))
     case 'table':

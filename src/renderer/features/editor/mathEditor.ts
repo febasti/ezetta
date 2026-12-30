@@ -10,6 +10,7 @@ import {
   mathConfig,
   mathField,
 } from '../../editor/mathState'
+import { CardKeys, cardSign } from './cardParts'
 
 /**
  * The popover of a formula that is drawn in the text: just the field with its source and the kind.
@@ -24,7 +25,9 @@ function createMathEditor(view: EditorView): TooltipView {
   dom.setAttribute('role', 'dialog')
   dom.setAttribute('aria-label', labels.editor)
   const editing = createMathEditing(view)
-  dom.append(editing.dom)
+  const keys = new CardKeys()
+  keys.show('done')
+  dom.append(...cardSign('formula'), editing.dom, ...keys.dom)
   const sync = (): void => {
     const formula = activeFormula(view.state)
     if (formula) editing.sync(formula)

@@ -33,7 +33,7 @@ dictionary = "dictionary.txt"
 [order]
 "" = ["Start", "Schreiben", "Ausgabe"]
 "Start" = ["willkommen.typ", "aufbau.typ", "einstellungen.typ"]
-"Schreiben" = ["grundlagen.typ", "belege.typ", "fussnoten.typ", "zitate.typ", "bilder.typ", "pruefen.typ", "ideen.typ"]
+"Schreiben" = ["grundlagen.typ", "belege.typ", "fussnoten.typ", "zitate.typ", "bilder.typ", "pruefen.typ", "stoff.typ", "ideen.typ"]
 "Ausgabe" = ["export.typ", "sicherung.typ"]
 ":material" = ["Notizen"]
 ":material/Notizen" = ["ideen.typ"]
@@ -65,6 +65,9 @@ status = "final"
 
 [items."Schreiben/bilder.typ"]
 status = "revised"
+
+[items."Schreiben/stoff.typ"]
+export = false
 
 [items."Schreiben/ideen.typ"]
 export = false

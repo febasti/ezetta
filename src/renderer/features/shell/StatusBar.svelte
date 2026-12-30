@@ -1,5 +1,6 @@
 <script lang="ts">
   import { basename, slotOf } from '@core/project/paths'
+  import { ON_HAIKU } from '@shared/system'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber, relativeTime } from '../../lib/format'
   import { openDropdown } from '../../lib/menu.svelte'
@@ -11,6 +12,7 @@
   import ToolbarButton from '../../ui/kit/ToolbarButton.svelte'
   import { paragraphLabel } from '../editor/editorCommands'
   import { editor } from '../editor/editorSession.svelte'
+  import { selectedWords } from '../editor/selectedWords.svelte'
   import { BACKUP_ELSEWHERE_FRESH_MS } from '@core/history/backup'
   import { backup } from '../history/backup.svelte'
   import { conflicts } from '../conflicts/conflicts.svelte'
@@ -27,6 +29,7 @@
   const STATUSES = ['draft', 'revised', 'final'] as const
   /** The sheet that is being written in, whose status is set here. */
   const written = $derived(project.mode === 'editor' && sheet?.kind === 'sheet' ? sheet : null)
+  const excerpt = $derived(written ? editor.excerpt : null)
   /** A text of the Titelei has no heading to say what it is: its slot is named here. */
   const slot = $derived(written ? slotOf(written.path) : null)
   /** The group of the continuous view: the text shows its sheets, so this says which group it is. */
@@ -118,18 +121,33 @@
   {/if}
 {/snippet}
 
-<!-- The few things worth seeing at all times: the status and the words of the sheet, the words of
-     the project, and the switches and states of the text. Everything else is in the Statistik tab and the export. -->
+<!-- The few things worth seeing at all times: the status and the words of the sheet, those
+     selected, the words of the project, and the switches and states of the text (in words alone on Haiku). Everything else is in the Statistik tab and the export. -->
 <footer>
   <div class="group" role="group" aria-label={i18n.t('statusbar.sheet')}>
     {#if slot}
       <span class="item fixed">{i18n.t(`titelei.slot.${slot}`)}</span>
     {/if}
-    {#if written && !written.export}
+    {#if excerpt}
+      <!-- An excerpt has no status either; its notes are what the writer has written. -->
+      <span class="item fixed sign"><Icon name="notebook" size={14} />{i18n.t('excerpt.kind')}</span
+      >
+      <span class="item fixed"
+        >{i18n.t('excerpt.passages', { count: excerpt.passages })}, {i18n.t('excerpt.notes', {
+          count: excerpt.notes,
+        })}</span
+      >
+      <span class="item fixed sign"
+        ><Icon name="eye-off" size={14} />{i18n.t('sidebar.notInExport')}</span
+      >
+    {:else if written && !written.export}
       <!-- A scrapsheet has no status. -->
       <span class="item fixed sign" title={i18n.t('statusbar.scrapsheetHint')}>
         <Icon name="note" size={14} />{i18n.t('sidebar.scrapsheet')}
       </span>
+      {#if editor.passages > 0}
+        <span class="item fixed">{i18n.t('excerpt.passages', { count: editor.passages })}</span>
+      {/if}
     {:else if written}
       <span class="status">
         <ToolbarButton
@@ -169,7 +187,7 @@
             })
           : i18n.t('statusbar.flow', { sheets: num(flowSheets.length), words: num(flowWords) })}
       </span>
-    {:else if editor.path}
+    {:else if editor.path && !excerpt}
       {@const reached = reachedGoal(sheetWords, goal)}
       <span class="item" title={reached}>
         {@render check(reached)}
@@ -189,6 +207,11 @@
         </span>
       {/if}
     {/if}
+    {#if selectedWords.count > 0}
+      <span class="item fixed">
+        {i18n.t('statusbar.selected', { count: num(selectedWords.count) })}
+      </span>
+    {/if}
     {#if project.snapshot}
       {@const reached = reachedGoal(project.snapshot.totalWords, projectGoal)}
       <span class="item muted" title={reached}>
@@ -206,7 +229,7 @@
     {#if project.snapshot}
       <ToolbarButton
         size="sm"
-        icon="code"
+        icon={ON_HAIKU ? undefined : 'code'}
         showLabel
         label={i18n.t('toolbar.source')}
         title={i18n.t('cmd.showSource')}
@@ -219,7 +242,7 @@
         {#if proofWaiting()}<Spinner size={12} />{/if}
         <ToolbarButton
           size="sm"
-          icon="spellcheck"
+          icon={ON_HAIKU ? undefined : 'spellcheck'}
           showLabel
           label={proofLabel}
           title={proofActive() ? proof.stateText : i18n.t('statusbar.proof.open')}

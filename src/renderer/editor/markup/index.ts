@@ -8,6 +8,7 @@ import { drawnField } from '../citeDrawn'
 import { activeCiteField, citeConfig, citeField, missingField } from '../citeState'
 import { codeConfig, codeField } from '../codeState'
 import { activeCommentField, commentConfig, commentField, marginRoomField } from '../commentState'
+import { excerptConfig, excerptField, formField, promptField, takenField } from '../excerptState'
 import { figureConfig, figureField, figureGridField } from '../figureState'
 import { activeNoteField, footnoteConfig, footnoteField } from '../footnoteState'
 import { activeMathField, mathConfig, mathField } from '../mathState'
@@ -50,6 +51,8 @@ export type { MarkupLabels }
  *   edited with "Quelltext" on.
  * - Text the parser does not understand carries no decoration at all, so it is shown as written.
  *
+ * - The passages of an excerpt are blocks of their own (`excerpt.ts`), wherever they stand.
+ *
  * The parts: `build.ts` walks the syntax tree and hands each node to the part that draws its kind:
  * `text.ts` (the simple markup), `chips.ts` (citations and cross-references), `quotes.ts`, and
  * `embeds.ts` (formulas, tables, images, footnotes). `builder.ts` collects what they draw, and
@@ -82,6 +85,10 @@ const FIELDS: readonly StateField<unknown>[] = [
   activeCommentField,
   marginRoomField,
   codeField,
+  excerptField,
+  formField,
+  promptField,
+  takenField,
 ]
 
 /** Every facet `build` reads (a reconfiguration gives it a new value). */
@@ -98,6 +105,7 @@ const FACETS: readonly Facet<never, unknown>[] = [
   commentConfig,
   questionConfig,
   codeConfig,
+  excerptConfig,
 ]
 
 const decorations = StateField.define<Built>({
@@ -141,7 +149,7 @@ export const markupTheme = EditorView.theme({
   '.cm-line.cm-heading-2': { fontSize: '1.3em', lineHeight: '1.35', paddingTop: '0.5em' },
   '.cm-line.cm-heading-3': { fontSize: '1.12em', lineHeight: '1.4', paddingTop: '0.4em' },
   '.cm-line.cm-heading-4, .cm-line.cm-heading-5, .cm-line.cm-heading-6': { fontStyle: 'italic' },
-  '.cm-highlight': { backgroundColor: 'var(--color-mark)', borderRadius: 'var(--r-sm)' },
+  '.cm-highlight': { backgroundColor: 'var(--color-mark-text)', borderRadius: 'var(--r-sm)' },
   '.cm-comment': { color: 'var(--color-label-secondary)', fontStyle: 'italic' },
   // The ground of a `//` line is drawn by a box behind it, so it can reach past the line without
   // changing its height: half the paragraph gap above and below (the line's own gap above it is the
@@ -163,6 +171,18 @@ export const markupTheme = EditorView.theme({
     backgroundColor: 'var(--color-comment-line)',
     borderRadius: 'var(--r-sm)',
     pointerEvents: 'none',
+  },
+  // Comments on lines right under each other are one ground: the boxes end where the lines meet,
+  // and do not lie over one another, which showed as darker stripes.
+  '.cm-line.cm-comment-line:has(+ .cm-comment-line:not(.cm-spaced))::before': {
+    bottom: '0',
+    borderBottomLeftRadius: '0',
+    borderBottomRightRadius: '0',
+  },
+  '.cm-line.cm-comment-line + .cm-comment-line:not(.cm-spaced)::before': {
+    top: '0',
+    borderTopLeftRadius: '0',
+    borderTopRightRadius: '0',
   },
   '.cm-comment-pill': {
     display: 'inline-flex',
@@ -195,7 +215,7 @@ export const markupTheme = EditorView.theme({
   '.cm-raw': {
     padding: '1px 0.2em',
     borderRadius: 'var(--r-sm)',
-    backgroundColor: 'var(--color-panel)',
+    backgroundColor: 'var(--color-code-text)',
     fontFamily: 'var(--font-mono)',
     fontSize: '0.84em',
   },

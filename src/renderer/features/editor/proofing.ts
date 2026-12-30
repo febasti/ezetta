@@ -9,6 +9,7 @@ import {
 } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import { chipText } from '@core/bib/cite'
+import { lockedParts } from '@core/excerpts/read'
 import { proofUnits } from '@core/proof/extract'
 import type { ProofUnit, StandIns } from '@core/proof/extract'
 import { issuesOf, keepIssue } from '@core/proof/issues'
@@ -17,6 +18,7 @@ import { smartGlyph } from '@core/typst/smartQuotes'
 import { referenceText } from '@core/typst/targets'
 import type { ProofState } from '@shared/proof'
 import { citeConfig } from '../../editor/citeState'
+import { excerptField } from '../../editor/excerptState'
 import { quoteConfig } from '../../editor/quoteState'
 import { footnoteField } from '../../editor/footnoteState'
 import { refConfig, refField, resolve } from '../../editor/refState'
@@ -96,6 +98,14 @@ const DELAY_MS = 900
 const CHUNK = 16
 /** Units whose answers are kept; those shown are used on every check, the longest unused go first. */
 const CACHE_LIMIT = 4000
+
+/** The paragraphs the writer wrote: the words of a source in an excerpt are not the writer's to correct. */
+export function ownUnits(state: EditorState, units: ProofUnit[]): ProofUnit[] {
+  const excerpt = state.field(excerptField, false)
+  if (!excerpt) return units
+  const passages = lockedParts(excerpt)
+  return units.filter((unit) => !passages.some((one) => one.from < unit.to && unit.from < one.to))
+}
 
 /** What citations and cross-references stand for in the sentence the checker reads. */
 export function standInsOf(state: EditorState): StandIns {
@@ -196,7 +206,7 @@ class ProofPlugin {
       }
       const text = sourceText(state)
       const tree = fullTree(state)
-      const units = proofUnits(tree, text, standInsOf(state))
+      const units = ownUnits(state, proofUnits(tree, text, standInsOf(state)))
       const issuesOfUnits = (): ProofIssue[] =>
         units.flatMap((unit) => issuesOf(unit, this.cache.get(this.key(config, unit)) ?? [], text))
       const missing = units.filter((unit) => {

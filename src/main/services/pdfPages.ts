@@ -1,8 +1,9 @@
 import { Worker } from 'node:worker_threads'
 import type { PageText } from '@core/passages/cut'
-import type { PdfPages, PdfPlace, PdfTexts } from '@core/ports'
+import type { PdfPages, PdfPassages, PdfPlace, PdfTexts } from '@core/ports'
 import { SLOW, SUPERSEDED } from '@core/search/job'
 import { limitedRunner } from '@core/search/limited'
+import type { MarkPlace, Passage } from '@core/zotero/around'
 import type { PrintedNumber, WidePage } from '@core/zotero/numbers'
 import type { PictureArea } from '@core/zotero/picture'
 
@@ -11,14 +12,17 @@ export interface PdfJob {
   /** Counted from 0. */
   pages: readonly number[]
   places: readonly PdfPlace[]
+  /** What stands around these is read as well. */
+  marks: readonly MarkPlace[]
   /** The text of these pages, up to but without `to`, and the numbers printed on them. */
-  texts?: { from: number; to: number }
+  whole?: { from: number; to: number }
 }
 export type PdfJobAnswer = {
   total: number
   numbers: [page: number, numbers: PrintedNumber[]][]
   wide: [page: number, open: WidePage][]
   areas: [key: string, area: PictureArea][]
+  passages: Passage[]
   texts: PageText[]
   labels: string[] | null
 } | null
@@ -35,7 +39,7 @@ const LIMITS = { limitMs: 30_000, startMs: 10_000, idleMs: 5_000 }
 export function createPdfPages(
   workerFile: string,
   limits = LIMITS,
-): PdfPages & PdfTexts & { stop(): void } {
+): PdfPages & PdfPassages & PdfTexts & { stop(): void } {
   const runner = limitedRunner<PdfJob, PdfJobAnswer>(
     (onAnswer, onFail) => {
       const worker = new Worker(workerFile, { resourceLimits: { maxOldGenerationSizeMb: 512 } })
@@ -65,7 +69,7 @@ export function createPdfPages(
     },
     limits,
   )
-  const run = async (job: PdfJob): Promise<PdfJobAnswer> => {
+  const ask = async (job: PdfJob): Promise<PdfJobAnswer> => {
     const answer = await runner.run(job).catch(() => null)
     return answer === SLOW || answer === SUPERSEDED ? null : answer
   }
@@ -77,11 +81,12 @@ export function createPdfPages(
       let labels: string[] | null = null
       for (let from = 0, total = Infinity; from < total; from += AT_ONCE) {
         if (stopped()) return null
-        const answer = await run({
+        const answer = await ask({
           path,
           pages: [],
           places: [],
-          texts: { from, to: from + AT_ONCE },
+          marks: [],
+          whole: { from, to: from + AT_ONCE },
         })
         if (!answer) return null
         total = answer.total
@@ -98,8 +103,11 @@ export function createPdfPages(
       }
       return null
     },
+    async around(path, marks) {
+      return (await ask({ path, pages: [], places: [], marks }))?.passages ?? null
+    },
     async read(path, { pages, places }) {
-      const answer = await run({ path, pages, places })
+      const answer = await ask({ path, pages, places, marks: [] })
       return answer === null
         ? null
         : {

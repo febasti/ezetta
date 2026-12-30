@@ -48,6 +48,7 @@ import { createReader, readerPlaces } from './services/reader'
 import type { ReaderInstallation } from './services/reader'
 import { isEngine, openEngine } from './engineWindow'
 import { createPdfPages } from './services/pdfPages'
+import { compress } from './services/compress'
 import { spawnCutter } from './services/pdfCutter'
 import { createZotero } from './services/zotero'
 import { createZoteroApi } from './services/zoteroApi'
@@ -434,6 +435,7 @@ void app.whenReady().then(async () => {
     api: zoteroApi,
     pdf: pdfPages,
     cut: spawnCutter(typstBinary),
+    compress,
     emit: (status) => {
       sendEvent(contents(), events.zotero.changed, status)
       void passages.look()
@@ -577,12 +579,12 @@ void app.whenReady().then(async () => {
       modelsStatus,
       pickProgram: (title) =>
         openPath({ title, properties: ['openFile'] }, 'EZETTA_TEST_PICK_PROGRAM'),
-      showZotero: async (mark, work, page) => {
+      showZotero: async ({ mark, work, page }) => {
         // Zotero's own addresses; the keys are eight capitals and digits (`shared/zotero.ts`).
         const url = mark
           ? `zotero://open-pdf/library/items/${mark.file}?annotation=${mark.key}`
           : page
-            ? `zotero://open-pdf/library/items/${page.file}?page=${page.count}`
+            ? `zotero://open-pdf/library/items/${page.file}?page=${page.index + 1}`
             : work
               ? `zotero://select/library/items/${work}`
               : 'zotero://select/library'

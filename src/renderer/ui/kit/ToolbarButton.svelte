@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TOOL_ICON_SIZE } from '@shared/icons'
   import type { Snippet } from 'svelte'
   import Icon from '../Icon.svelte'
   import type { IconName } from '../Icon.svelte'
@@ -62,7 +63,7 @@
   onmousedown={(event) => event.preventDefault()}
   {onclick}
 >
-  {#if icon}<Icon name={icon} size={size === 'sm' ? 14 : 16} />{/if}
+  {#if icon}<Icon name={icon} size={size === 'sm' ? 14 : TOOL_ICON_SIZE} />{/if}
   {#if leading}{@render leading()}{/if}
   {#if text}<span class="label">{label}</span>{/if}
   {#if menu}<span class="chevron"><Icon name="chevron-down" size={10} /></span>{/if}

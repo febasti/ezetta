@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { Facet, StateField } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { ASSET_ORIGIN } from '@shared/system'
 import { isSafeRelativePath } from '@core/project/paths'
 import { scanFigureGrids, scanFigures } from '@core/typst/figures'
 import type { Figure, FigureGrid } from '@core/typst/figures'
@@ -197,5 +198,5 @@ export const figureGridField = StateField.define<readonly GridView[]>({
  */
 export function assetUrl(path: string): string | null {
   if (path === '' || !isSafeRelativePath(path)) return null
-  return `project-asset://project/${path.split('/').map(encodeURIComponent).join('/')}`
+  return `${ASSET_ORIGIN}/${path.split('/').map(encodeURIComponent).join('/')}`
 }

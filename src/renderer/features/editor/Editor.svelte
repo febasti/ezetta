@@ -17,13 +17,17 @@
     Transaction,
   } from '@codemirror/state'
   import type { Extension } from '@codemirror/state'
-  import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view'
+  import { EditorView, keymap, placeholder } from '@codemirror/view'
+  import { readExcerpt } from '@core/excerpts/read'
+  import { textInDocument } from '@core/excerpts/sheet'
   import { citationOverview } from '@core/typst/citations'
   import { blockQuoteWords, quoteMarks } from '@core/typst/quotes'
   import { codeAt } from '@core/typst/code'
   import { commentInputRule, formatsAt, paragraphStyleAt, urlAt } from '@core/typst/edit'
   import { typeOnGap } from '@core/typst/paragraphs'
-  import { onMount } from 'svelte'
+  import { parseTypst } from '@core/typst/parser'
+  import { isExcerpt } from '@core/project/paths'
+  import { mount, onMount, unmount } from 'svelte'
   import { askedText } from '../../editor/asked'
   import { fits } from '../passages/fits.svelte'
   import { figureConfig, figureField, figureGridField } from '../../editor/figureState'
@@ -38,6 +42,16 @@
   import { codeConfig } from '../../editor/codeState'
   import { codeSettings } from './codeSettings'
   import { footnoteConfig, footnoteField } from '../../editor/footnoteState'
+  import { excerptEditing, excerptConfig, excerptView, unlocked } from '../../editor/excerptState'
+  import { justPut } from '../../editor/justPut'
+  import { excerptTheme } from '../../editor/excerptWidget'
+  import { excerptDesk } from './excerptDesk.svelte'
+  import ExcerptOverview from './ExcerptOverview.svelte'
+  import { excerptSettings, excerptTools } from './excerptSettings'
+  import { passageUses } from './passageUses.svelte'
+  import { sheetPassages } from './sheetPassages.svelte'
+  import { sorting } from './sorting.svelte'
+  import { excerptToolKeys } from '../../editor/excerptTools'
   import { marginNotes } from '../../editor/marginNotes'
   import { commentConfig } from '../../editor/commentState'
   import { markupExtension } from '../../editor/markup'
@@ -79,9 +93,13 @@
   import { mathEditor } from './mathEditor'
   import { mathLabels } from './mathLabels'
   import { mathService } from './mathService'
+  import { showPlace } from '../../editor/scrollPlace'
+  import { textSelection } from '../../editor/textSelection'
   import { footnoteEditor, mountNoteEditor, noteKeymapFacet } from './footnoteEditor'
+  import { countSelectedWords } from './selectedWords.svelte'
   import { mountNoteText } from './noteText'
   import { openEditorContextMenu } from './editorContextMenu'
+  import { citePages } from './citePages'
   import { citeLabels } from './citeLabels'
   import { figureLabels } from './figureLabels'
   import { placeFigure } from '../../editor/figureWidget'
@@ -142,6 +160,15 @@
     noteKeymapFacet.of(editorKeymap((_view, command) => editor.run(command.id))),
   ]
   const focus = new Compartment()
+  const excerpts = new Compartment()
+  /** An excerpt: its passages are locked, and with Quelltext on nothing of it is typed into. */
+  const isExcerptSheet = isExcerpt(editor.path ?? '')
+  if (isExcerptSheet) {
+    excerptDesk.follow()
+    passageUses.follow()
+  } else sheetPassages.follow()
+  /** What stands under an excerpt's title: a part of the page that its text only makes room for. */
+  const overview = document.createElement('div')
   const labels = new Compartment()
 
   /**
@@ -188,6 +215,7 @@
         failed: i18n.t('xref.failed'),
       }),
       citeLabelsFacet.of({
+        pages: citePages(),
         editor: i18n.t('cite.editor'),
         line: i18n.t('cite.line'),
         first: i18n.t('cite.first'),
@@ -290,6 +318,22 @@
         ui.column = layout === 'margin' ? { left, width } : null
       },
     })
+  }
+
+  function excerptExtension(): Extension {
+    if (!isExcerptSheet) return excerptConfig.of(sheetPassages.settings())
+    return [
+      excerptConfig.of({
+        ...excerptSettings(),
+        sorting: sorting.settings(),
+        tools: excerptTools(overview, {
+          workOf: () => excerptDesk.work,
+          take: (view, keys) => excerptDesk.take(view, keys),
+          setPrinted: (mark, printed) => excerptDesk.setPrinted(mark, printed),
+        }),
+      }),
+      EditorState.readOnly.of(ui.showSource),
+    ]
   }
 
   /** Where comments are shown here: in the text, or beside it in the margin. */
@@ -530,6 +574,22 @@
     () => markupExtension({ showSource: ui.showSource, labels: markupLabels }),
   )
 
+  reconfigureWhen(
+    excerpts,
+    () =>
+      isExcerptSheet
+        ? [
+            ui.excerptContext,
+            ui.showSource,
+            bibliography.version,
+            project.snapshot?.language,
+            excerptDesk.work,
+            sorting.signature,
+          ]
+        : sheetPassages.signature,
+    excerptExtension,
+  )
+
   reconfigureWhen(focus, () => ui.typewriter, focusSettings)
 
   reconfigureWhen(labels, () => null, labelSettings)
@@ -556,8 +616,14 @@
   let citationsTimer: ReturnType<typeof setTimeout> | undefined
   function syncCitations(target: EditorView, delay = 300): void {
     clearTimeout(citationsTimer)
+    // What an excerpt names is its own work, which is not cited by that.
+    if (isExcerptSheet) return
     citationsTimer = setTimeout(() => {
-      editor.setCitations(citationOverview(target.state.doc.toString(), syntaxTree(target.state)))
+      const doc = target.state.doc.toString()
+      const text = textInDocument(doc, editor.isPrinted)
+      editor.setCitations(
+        citationOverview(text, text === doc ? syntaxTree(target.state) : parseTypst(text)),
+      )
     }, delay)
   }
 
@@ -573,14 +639,19 @@
 
   /** Where the caret starts in a sheet opened afresh: before its first word, past the marks of a
    * heading on the first line (at 0 it would stand in front of the faint `=`, apart from the text). */
-  const startOf = (text: string): number => /^=+[ \t]+/.exec(text)?.[0].length ?? 0
+  const startOf = (text: string): number =>
+    /^=+[ \t]+/.exec(text)?.[0].length ?? (isExcerptSheet ? headEnd(text) : 0)
+
+  /** In an excerpt it is the line under what the file says of itself. */
+  function headEnd(text: string): number {
+    const head = readExcerpt(parseTypst(text), text).head
+    return head ? head.to + 1 : 0
+  }
 
   onMount(() => {
     const extensions: Extension[] = [
       undoHistory.of(history()),
-      // No caret beside a selection, as in the system's own fields: next to a chosen picture it was as
-      // high as the picture.
-      drawSelection({ drawRangeCursor: false }),
+      textSelection,
       EditorView.lineWrapping,
       // The first sheet of a project says how to begin, for as long as nothing is written on it.
       project.hasOneSheet ? placeholder(i18n.t('editor.firstSheet')) : [],
@@ -604,6 +675,12 @@
       cites.of(citeSettings()),
       citeEditor,
       editorCompletion,
+      excerptView,
+      excerptEditing,
+      excerptToolKeys,
+      excerptTheme,
+      isExcerptSheet ? excerptDesk.listener : sheetPassages.listener,
+      excerpts.of(excerptExtension()),
       refField,
       refs.of(refSettings()),
       refEditor,
@@ -630,6 +707,8 @@
       comments.of(commentSettings()),
       marginNotes,
       footnoteEditor,
+      countSelectedWords,
+      justPut,
       focus.of(focusSettings()),
       writingTheme,
       overlayScrollbars,
@@ -771,7 +850,7 @@
         created.dispatch({
           changes: { from: 0, to: created.state.doc.length, insert: text },
           effects: undoHistory.reconfigure([]),
-          annotations: [external.of(true), Transaction.addToHistory.of(false)],
+          annotations: [external.of(true), unlocked.of(true), Transaction.addToHistory.of(false)],
         })
         created.dispatch({ effects: undoHistory.reconfigure(history()) })
       },
@@ -784,15 +863,16 @@
     syncCitations(created, 0)
     // A sheet that was just created is being named; the name field keeps the focus.
     if (project.renaming === null) created.focus()
+    const mounted = isExcerptSheet ? mount(ExcerptOverview, { target: overview }) : null
+    if (!isExcerptSheet) sheetPassages.attach(created)
+    else if (editor.path) excerptDesk.attach(created, editor.path)
     const scroll = editor.initialScroll
     if (scroll === undefined && cursor === undefined && kept) {
       // Back in a sheet that was left: it shows what it showed then.
-      created.scrollDOM.scrollTop = kept.scroll
+      if (kept.scroll) showPlace(created, kept.scroll)
     } else if (scroll !== undefined) {
-      // It takes the place of a pane that was being read: the text stays where it was, and the
-      // caret (where the click was) is in sight.
-      created.scrollDOM.scrollTop = scroll
-      created.dispatch({ effects: EditorView.scrollIntoView(created.state.selection.main) })
+      // It takes the place of a pane that was being read: the text stays where it was.
+      showPlace(created, scroll)
     } else if (cursor !== undefined) {
       created.dispatch({
         effects: EditorView.scrollIntoView(created.state.selection.main, { y: 'center' }),
@@ -807,6 +887,10 @@
       editor.setCitations(null)
       ui.column = null
       editor.detach(handle)
+      if (mounted) {
+        excerptDesk.detach()
+        void unmount(mounted)
+      } else sheetPassages.detach()
       view = undefined
       created.destroy()
     }

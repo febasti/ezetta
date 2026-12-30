@@ -1,8 +1,10 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { slotOf } from '@core/project/paths'
+  import { ON_HAIKU } from '@shared/system'
   import { i18n } from '../../i18n/i18n.svelte'
   import Button from '../../ui/kit/Button.svelte'
+  import Checkbox from '../../ui/kit/Checkbox.svelte'
   import IconButton from '../../ui/kit/IconButton.svelte'
   import ListRow from '../../ui/kit/ListRow.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
@@ -20,6 +22,9 @@
    * selected group or the whole project: then the counter counts the matches of all those sheets,
    * the arrows lead from sheet to sheet, and the matches are listed under the fields, by sheet,
    * each with its line. A click on one opens its sheet at the match.
+   *
+   * On Haiku the rules for a match are check boxes in a line under the fields, the count stands in
+   * the field, and the line for replacing opens with an arrow before it.
    */
   const SCOPES: readonly Scope[] = ['sheet', 'group', 'project']
   const SCOPE_ICON = { sheet: 'file', group: 'folder', project: 'notebook' } as const
@@ -68,6 +73,25 @@
     ].join(', '),
   )
   let howButton = $state<HTMLElement | null>(null)
+
+  /** The menu on Haiku: where to look, and whether the matches of several sheets are listed. */
+  const scopeItems = (): MenuItem[] => [
+    ...SCOPES.map((scope): MenuItem => ({
+      label: i18n.t(`literature.scope.${scope}`),
+      icon: SCOPE_ICON[scope],
+      checked: search.scope === scope,
+      onselect: () => search.setScope(scope),
+    })),
+    { separator: true },
+    {
+      label: i18n.t('search.list'),
+      icon: 'list',
+      toggle: true,
+      checked: search.listed,
+      disabled: !search.wide,
+      onselect: () => search.setListed(!search.listed),
+    },
+  ]
 
   const count = $derived(search.wide ? search.total : search.count)
   const listed = $derived(
@@ -129,6 +153,10 @@
     })
   })
 
+  /** On Haiku the count stands in the field, at its end; what is wrong with an expression is a line. */
+  const wrong = $derived(search.query !== '' && (search.invalid || search.slow))
+  let countWidth = $state(0)
+
   /** The line for replacing, with the caret in it. It goes when the bar is closed. */
   function openReplace(): void {
     search.replaceOpen = true
@@ -161,7 +189,20 @@
 {#if search.open}
   <div class="bar" role="search" aria-label={i18n.t('search.label')}>
     <div class="line">
-      <span class="entry">
+      {#if ON_HAIKU}
+        <IconButton
+          icon={search.replaceOpen ? 'chevron-down' : 'chevron-right'}
+          label={i18n.t('search.toggleReplace')}
+          expanded={search.replaceOpen}
+          onclick={() => (search.replaceOpen = !search.replaceOpen)}
+        />
+      {/if}
+      <span class="entry" style:--count={ON_HAIKU ? `${countWidth}px` : undefined}>
+        {#if ON_HAIKU}
+          <span class="status" aria-live="polite" bind:clientWidth={countWidth}
+            >{wrong ? '' : status}</span
+          >
+        {/if}
         <TextField
           id="search-find"
           value={search.query}
@@ -180,6 +221,7 @@
       <span class="tools">
         <IconButton
           icon="arrow-up"
+          word={i18n.t('proof.previous')}
           filled
           label={i18n.t('search.previous')}
           disabled={count === 0}
@@ -187,12 +229,18 @@
         />
         <IconButton
           icon="arrow-down"
+          word={i18n.t('proof.next')}
           filled
           label={i18n.t('search.next')}
           disabled={count === 0}
           onclick={() => search.next(true)}
         />
-        <IconButton icon="x" label={i18n.t('search.close')} onclick={() => search.close()} />
+        <IconButton
+          icon="x"
+          word={i18n.t('search.close')}
+          label={i18n.t('search.close')}
+          onclick={() => search.close()}
+        />
       </span>
     </div>
     {#if search.replaceOpen}
@@ -215,24 +263,50 @@
         </span>
       </div>
     {/if}
-    <!-- How is searched, as one choice in words, and what was found. -->
-    <div class="line how">
-      <Button
-        menu
-        label={i18n.t('search.how', { how })}
-        expanded={howButton !== null && menuState.current?.opener === howButton}
-        onclick={(e) => {
-          howButton = e.currentTarget as HTMLElement
-          openDropdown(howButton, howItems)
-        }}>{how}</Button
-      >
-      <span class="status" aria-live="polite">{status}</span>
-      {#if !search.replaceOpen}
+    {#if ON_HAIKU}
+      <div class="line options">
+        {#each RULES as rule (rule)}
+          <span title={i18n.t(`search.${rule}`)}>
+            <Checkbox
+              checked={search[rule]}
+              onchange={(on) => {
+                search[rule] = on
+                search.apply()
+              }}>{i18n.t(`search.${rule}.box`)}</Checkbox
+            >
+          </span>
+        {/each}
         <span class="tools">
-          <Button onclick={openReplace}>{i18n.t('search.openReplace')}</Button>
+          <Button
+            size="sm"
+            menu
+            label={i18n.t('search.scope', { scope: i18n.t(`literature.scope.${search.scope}`) })}
+            onclick={(e) => openDropdown(e.currentTarget as HTMLElement, scopeItems)}
+            >{i18n.t(`literature.scope.${search.scope}`)}</Button
+          >
         </span>
-      {/if}
-    </div>
+      </div>
+      {#if wrong}<p class="wrong" role="status">{status}</p>{/if}
+    {:else}
+      <!-- How is searched, as one choice in words, and what was found. -->
+      <div class="line how">
+        <Button
+          menu
+          label={i18n.t('search.how', { how })}
+          expanded={howButton !== null && menuState.current?.opener === howButton}
+          onclick={(e) => {
+            howButton = e.currentTarget as HTMLElement
+            openDropdown(howButton, howItems)
+          }}>{how}</Button
+        >
+        <span class="status" aria-live="polite">{status}</span>
+        {#if !search.replaceOpen}
+          <span class="tools">
+            <Button onclick={openReplace}>{i18n.t('search.openReplace')}</Button>
+          </span>
+        {/if}
+      </div>
+    {/if}
     {#if listed && search.sheets.length > 0}
       <div class="list" bind:this={list} use:scrollbar>
         {#each search.sheets as sheet (sheet.path)}
@@ -393,6 +467,12 @@
     margin: 0;
     padding: var(--sp-4) var(--sp-8) 0;
     color: var(--color-label-secondary);
+    font: var(--type-caption);
+  }
+  .wrong {
+    margin: 0;
+    padding: 0 var(--sp-8);
+    color: var(--color-danger);
     font: var(--type-caption);
   }
   .status {

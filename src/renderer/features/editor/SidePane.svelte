@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte'
   import { createFlowView } from '../../editor/flowView'
   import type { FlowView } from '../../editor/flowView'
+  import { placeInSight, showPlace } from '../../editor/scrollPlace'
   import { i18n } from '../../i18n/i18n.svelte'
   import { call } from '../../lib/api'
   import { ui } from '../../lib/ui.svelte'
@@ -10,29 +11,49 @@
   import { project } from '../sidebar/project.svelte'
   import { editor } from './editorSession.svelte'
   import { flowSettings } from './flowSettings'
+  import { besidePassages } from './sheetPassages.svelte'
   import { split } from './split.svelte'
 
   /**
    * The pane read beside the editor: a sheet drawn like the text, read-only. A click into it moves
    * the editor here (`split.activate`). It shows the file as it is on disk, and follows it when it
    * changes; when the editor has the same sheet open, it follows the typing instead.
+   *
+   * The passages of a scrapsheet are for the text beside it: a press chooses one, and it goes in at
+   * the caret, as from an excerpt (`gives`).
    */
   interface Props {
     path: string
+    gives?: boolean
   }
-  let { path }: Props = $props()
+  let { path, gives = false }: Props = $props()
 
   let host = $state<HTMLDivElement>()
   let flow: FlowView | null = null
   let ticket = 0
+  /** What the editor had here, when the two just traded places. */
+  const left = split.left
   const sameAsEditor = $derived(path === editor.path)
   const name = $derived(project.sheetLabel(path))
 
+  if (untrack(() => gives)) besidePassages.follow()
+  $effect(() => {
+    void besidePassages.signature
+    void i18n.locale
+    if (gives) untrack(() => flow?.setExcerpt(besidePassages.besideSettings()))
+  })
+  /** Shows new text of the sheet. */
+  function setContent(text: string): void {
+    flow?.setContent(text)
+    if (gives && flow) besidePassages.attach(flow.view)
+  }
+
   /** Builds the view for the sheet's text. */
-  function show(text: string, scroll: number): void {
+  function show(text: string): void {
     flow?.destroy()
     flow = createFlowView({
       ...flowSettings(path),
+      ...(gives ? { excerpt: besidePassages.besideSettings() } : {}),
       parent: host!,
       sources: [{ path, title: '', content: text }],
       label: i18n.t('split.label', { name }),
@@ -40,7 +61,8 @@
       single: true,
       handlers: { open: (_path, offset) => void activate(offset) },
     })
-    flow.view.scrollDOM.scrollTop = scroll
+    if (left?.scroll) showPlace(flow.view, left.scroll)
+    if (gives) besidePassages.attach(flow.view)
     questions.seen('read', flow.asked())
   }
 
@@ -50,18 +72,18 @@
     )
   }
 
-  // A new sheet in the pane: read it (from the editor when it is the same sheet), and start where
-  // the editor was when its sheet came over from there.
+  // A new sheet in the pane: the text the editor left here, drawn at once where the editor was
+  // scrolled to, else the text of the editor when it is the same sheet, else the file.
   $effect(() => {
     const current = path
     if (!host) return
     void untrack(async () => {
       const mine = ++ticket
-      const live = current === editor.path ? editor.currentText() : null
+      const live = left?.text ?? (current === editor.path ? editor.currentText() : null)
       const text =
         live ?? (await call(window.api.project.readSheet({ path: current })))?.content ?? null
       if (mine !== ticket || text === null) return
-      show(text, split.otherScroll)
+      show(text)
     })
   })
 
@@ -73,7 +95,7 @@
       const mine = ++ticket
       void call(window.api.project.readSheet({ path })).then((result) => {
         if (mine !== ticket || !result || !flow) return
-        flow.setContent(result.content)
+        setContent(result.content)
         questions.seen('read', flow.asked())
       })
     })
@@ -85,7 +107,7 @@
     if (!sameAsEditor) return
     const timer = setTimeout(() => {
       const text = editor.currentText()
-      if (text !== null) flow?.setContent(text)
+      if (text !== null) setContent(text)
     }, 300)
     return () => clearTimeout(timer)
   })
@@ -101,14 +123,14 @@
     flow?.setQuestions(questionSettings())
   })
 
-  split.readScroll = () => flow?.view.scrollDOM.scrollTop ?? 0
+  split.readScroll = (offset) => (flow ? placeInSight(flow.view, offset) : null)
 
   onDestroy(() => {
     ticket += 1
     questions.seen('read', [])
     flow?.destroy()
     flow = null
-    split.readScroll = () => 0
+    if (gives) besidePassages.detach()
   })
 </script>
 
@@ -118,7 +140,7 @@
     <span class="hint">{i18n.t('split.hint')}</span>
     <IconButton icon="x" size="sm" label={i18n.t('split.close')} onclick={() => split.close()} />
   </header>
-  <div class="view" bind:this={host}></div>
+  <div class="view cm-beside" bind:this={host}></div>
 </section>
 
 <style>

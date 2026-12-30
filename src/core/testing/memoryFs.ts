@@ -39,6 +39,12 @@ export class MemoryFs implements FileSystem {
     return content
   }
 
+  async readBytes(path: string): Promise<Uint8Array> {
+    const content = this.bytes.get(path)
+    if (content === undefined) throw new Error(`ENOENT: ${path}`)
+    return content
+  }
+
   async readExternalText(absPath: string): Promise<string> {
     const content = this.files.get(absPath)
     if (content === undefined) throw new Error(`ENOENT: ${absPath}`)

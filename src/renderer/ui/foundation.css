@@ -47,6 +47,10 @@
   --color-warning: #936510;
   --color-success: #3f9a56;
   --color-mark: #f8e9a8; /* the ground of what is marked to check later */
+  /* The same for a highlight in the text, and the panel's ground for code in the text, translucent:
+   * on the window they are those colours, and a selection, drawn behind the text, shows through. */
+  --color-mark-text: rgba(236, 194, 13, 0.36);
+  --color-code-text: rgba(130, 117, 55, 0.08);
   --color-danger-ground: #f8dcd8; /* the ground of what must still be dealt with */
   /* The faint ground of a quote (translucent: the selection is drawn behind the text), and of a
    * quote inside a quote. */
@@ -91,6 +95,8 @@
   --color-warning: #e0a840;
   --color-success: #72b583;
   --color-mark: #5d501d;
+  --color-mark-text: rgba(238, 194, 27, 0.3);
+  --color-code-text: rgba(214, 214, 197, 0.06);
   --color-danger-ground: #4d2825;
   --color-quote: rgba(255, 255, 255, 0.045);
   --color-quote-inner: rgba(255, 255, 255, 0.09);
@@ -134,6 +140,8 @@
   --color-warning: #8f620f;
   --color-success: #55803f;
   --color-mark: #efd98f;
+  --color-mark-text: rgba(221, 174, 7, 0.4);
+  --color-code-text: rgba(151, 116, 34, 0.1);
   --color-danger-ground: #efd2c6;
   --color-quote: rgba(59, 50, 38, 0.045);
   --color-quote-inner: rgba(59, 50, 38, 0.09);

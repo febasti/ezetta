@@ -203,6 +203,7 @@
       <div class="halves">
         <Segmented
           stretch
+          views
           label={i18n.t('export.title')}
           value={exporting.half}
           options={[
@@ -235,6 +236,7 @@
             subtitle={kindOf(template)}
             selected={chosen}
             role="button"
+            data-popup=""
             tabindex={0}
             aria-selected={undefined}
             aria-current={chosen ? 'true' : undefined}

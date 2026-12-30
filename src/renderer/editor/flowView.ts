@@ -5,6 +5,11 @@ import { buildFlow, segmentAt } from './flowDoc'
 import type { FlowDoc, FlowSegment } from './flowDoc'
 import { codeConfig } from './codeState'
 import type { CodeConfig } from './codeState'
+import { excerptReading } from './excerptBeside'
+import { excerptConfig, excerptView } from './excerptState'
+import type { ExcerptConfig } from './excerptState'
+import { excerptToolKeys } from './excerptTools'
+import { excerptTheme } from './excerptWidget'
 import { figureConfig, figureField, figureGridField } from './figureState'
 import type { FigureConfig } from './figureState'
 import { footnoteConfig, footnoteField } from './footnoteState'
@@ -127,6 +132,8 @@ export interface FlowView {
   setQuestions(questions: Partial<QuestionConfig>): void
   /** The questions to the literature it shows. */
   asked(): string[]
+  /** An excerpt: how it is drawn from now on. */
+  setExcerpt(config: ExcerptConfig): void
   /** One sheet only (`single`): shows new text for it, keeping the place scrolled to. */
   setContent(text: string): void
   destroy(): void
@@ -161,7 +168,11 @@ export function createFlowView(options: {
   quotes: Pick<QuoteConfig, 'marks' | 'blockFromWords' | 'blockMarks' | 'labels'>
   /** Formulas are drawn as in the sheet; opening one opens its sheet. */
   math: Pick<MathConfig, 'service' | 'labels'>
+  /** How passages are drawn, as in the editor. */
+  excerpt?: ExcerptConfig | null
   handlers: FlowHandlers
+  /** What else the view is to do (tell how many words are selected). */
+  extensions?: Extension
   /** One sheet, without a separator above it: the pane read beside the editor. Its text can be
    * replaced (`setContent`), and a place in it is a place in the sheet. */
   single?: boolean
@@ -170,6 +181,7 @@ export function createFlowView(options: {
   const single = options.single === true && options.sources.length === 1
   const markup = new Compartment()
   const questions = new Compartment()
+  const excerpt = new Compartment()
   const builder = new RangeSetBuilder<Decoration>()
   const questionsShown = (config: Partial<QuestionConfig>): Extension =>
     questionConfig.of({ ...config, onOpen: (_view, from) => openAt(from) })
@@ -179,6 +191,10 @@ export function createFlowView(options: {
     const segment = segmentAt(flow.segments, from)
     if (segment) options.handlers.open(segment.path, Math.max(0, from - segment.from))
   }
+  const opening = (config: ExcerptConfig): ExcerptConfig =>
+    config.sheet && !config.beside
+      ? { ...config, sheet: { ...config.sheet, open: openAt } }
+      : config
   for (const segment of single ? [] : flow.segments) {
     builder.add(
       segment.from,
@@ -241,9 +257,14 @@ export function createFlowView(options: {
       mode: 'margin',
       onOpen: (_view, from) => openAt(from),
     }),
+    options.excerpt
+      ? [excerpt.of(excerptConfig.of(opening(options.excerpt))), excerptView, excerptTheme]
+      : [],
+    options.excerpt?.beside ? [excerptToolKeys, excerptReading] : [],
     writingTheme,
     overlayScrollbars,
     flowTheme,
+    options.extensions ?? [],
     ...cspNonceExtension(),
     noBrowserProofing(options.lang, options.label),
     EditorView.contentAttributes.of({ tabindex: '0' }),
@@ -284,6 +305,8 @@ export function createFlowView(options: {
     setQuestions: (config) =>
       view.dispatch({ effects: questions.reconfigure(questionsShown(config)) }),
     asked: () => view.state.field(questionField).map(({ question }) => question),
+    setExcerpt: (config) =>
+      view.dispatch({ effects: excerpt.reconfigure(excerptConfig.of(opening(config))) }),
     setContent: (raw) => {
       if (!single) return
       // As the view holds it: every line ending one character (see `buildFlow`).

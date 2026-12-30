@@ -26,6 +26,8 @@ export interface MenuItem {
     labels: { title: string; grid: string; size: (rows: number, columns: number) => string }
     pick: (rows: number, columns: number) => void
   }
+  /** It leads to further items (`onselect` opens them), which an arrow at its end says. */
+  more?: boolean
   /** A symbol before the label, in the app's own menu. */
   icon?: IconName
   /** How deep the item stands in a tree that the menu shows, such as the collections of a library. */
@@ -60,6 +62,8 @@ export const menuState = $state<{
     opener: HTMLElement | null
     /** As wide as the control it hangs under, where that is wider than a menu is. */
     width?: number
+    /** At least this wide: a list under its field. */
+    atLeast?: number
   } | null
 }>({
   current: null,
@@ -150,11 +154,24 @@ export function openContextMenu(event: MouseEvent, items: MenuItem[]): void {
 export function openDropdown(
   button: HTMLElement,
   items: MenuItems,
-  options: { wide?: boolean } = {},
+  options: { wide?: boolean; atLeast?: boolean } = {},
 ): void {
   const rect = button.getBoundingClientRect()
   openMenuAt(rect.left, rect.bottom + 2, items, button)
   if (options.wide && menuState.current) menuState.current.width = rect.width
+  if (options.atLeast && menuState.current) menuState.current.atLeast = rect.width
+}
+
+/**
+ * Marks the control whose menu (or picker) is open, for a system whose controls show it: Haiku's
+ * stay pressed meanwhile. Returns what takes the mark away.
+ */
+export function markOpen(opener: HTMLElement | null | undefined): (() => void) | undefined {
+  if (!opener) return undefined
+  opener.dataset['open'] = ''
+  return () => {
+    delete opener.dataset['open']
+  }
 }
 
 export function closeMenu(): void {

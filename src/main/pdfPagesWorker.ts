@@ -10,6 +10,8 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
 import type { PageText } from '@core/passages/cut'
 import { pageText } from '@core/passages/pageText'
+import { pagesFor, passagesAround } from '@core/zotero/around'
+import type { ReadPage } from '@core/zotero/around'
 import { wordsUnder } from '@core/zotero/lines'
 import { numbersOn, widePage } from '@core/zotero/numbers'
 import type { PrintedNumber, WidePage } from '@core/zotero/numbers'
@@ -39,7 +41,7 @@ class FileRange extends pdfjs.PDFDataRangeTransport {
   }
 }
 
-async function read({ path, pages, places, texts }: PdfJob): Promise<PdfJobAnswer> {
+async function read({ path, pages, places, marks, whole }: PdfJob): Promise<PdfJobAnswer> {
   const file = await open(path, 'r')
   try {
     const { size } = await file.stat()
@@ -60,16 +62,19 @@ async function read({ path, pages, places, texts }: PdfJob): Promise<PdfJobAnswe
       const wide: [number, WidePage][] = []
       const areas: [string, PictureArea][] = []
       const read: PageText[] = []
+      const texts: ReadPage[] = []
       const asked = new Set(pages)
-      if (texts)
-        for (let page = texts.from; page < Math.min(texts.to, document.numPages); page += 1)
+      if (whole)
+        for (let page = whole.from; page < Math.min(whole.to, document.numPages); page += 1)
           asked.add(page)
-      for (const index of [...new Set([...asked, ...places.map((place) => place.page)])]) {
+      const forText = new Set(marks.flatMap(pagesFor))
+      const all = new Set([...asked, ...places.map((place) => place.page), ...forText])
+      for (const index of all) {
         if (index >= document.numPages) continue
         const page = await Promise.race([
           // One damaged page does not take the rest of a book with it.
           document.getPage(index + 1).catch((cause: unknown) => {
-            if (texts) return null
+            if (whole) return null
             throw cause
           }),
           failed,
@@ -91,7 +96,7 @@ async function read({ path, pages, places, texts }: PdfJob): Promise<PdfJobAnswe
           height: view.height,
           matrix: [...view.transform] as unknown as PageFrame['matrix'],
         }
-        if (texts && index >= texts.from && index < texts.to) {
+        if (whole && index >= whole.from && index < whole.to) {
           const runs = (content?.items ?? []).flatMap((item) => {
             if (!('str' in item)) return []
             const [x] = view.convertToViewportPoint(
@@ -101,6 +106,18 @@ async function read({ path, pages, places, texts }: PdfJob): Promise<PdfJobAnswe
             return [{ text: item.str, x, width: item.width, ends: item.hasEOL }]
           })
           read.push(...pageText(runs, index, view))
+        }
+        if (forText.has(index)) {
+          const runs = (content?.items ?? []).flatMap((item) => {
+            if (!('str' in item)) return []
+            const [x, y] = view.convertToViewportPoint(
+              item.transform[4] as number,
+              item.transform[5] as number,
+            ) as [number, number]
+            const { str: text, width, height, hasEOL: ends } = item
+            return [{ text, x, y, width, height, ends }]
+          })
+          texts.push({ index, frame, runs })
         }
         if (asked.has(index)) {
           numbers.push([index, numbersOn(pieces, frame)])
@@ -115,10 +132,11 @@ async function read({ path, pages, places, texts }: PdfJob): Promise<PdfJobAnswe
       }
       // Some PDFs name their pages themselves. It is asked for once, with the first of them.
       const labels =
-        texts?.from === 0
+        whole?.from === 0
           ? await Promise.race([document.getPageLabels(), failed]).catch(() => null)
           : null
-      return { total: document.numPages, numbers, wide, areas, texts: read, labels }
+      const passages = passagesAround(texts, marks)
+      return { total: document.numPages, numbers, wide, areas, passages, texts: read, labels }
     } finally {
       await task.destroy()
     }

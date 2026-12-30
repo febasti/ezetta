@@ -37,6 +37,8 @@
      * or `beside` it, on the track's line (in a row that is to stay one line high).
      */
     named?: boolean | 'beside'
+    /** The options are the views of the pane under them: Haiku has tabs for that (`src/haiku`). */
+    views?: boolean
     disabled?: boolean
     onchange: (value: T) => void
   }
@@ -48,6 +50,7 @@
     stretch = false,
     glyph,
     named = false,
+    views = false,
     disabled = false,
     onchange,
   }: Props = $props()
@@ -83,6 +86,10 @@
     class:stretch
     class:pictures={glyph !== undefined}
     role="radiogroup"
+    data-views={views ? '' : undefined}
+    data-names={named === false && !glyph && options.every((o) => !o.icon && o.sample === undefined)
+      ? ''
+      : undefined}
     aria-label={label}
     tabindex="-1"
     onkeydown={onKeydown}

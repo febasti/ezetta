@@ -308,7 +308,7 @@ class FitsStore {
 
   async read(place: Pick<FoundPlace, 'file' | 'count'>): Promise<void> {
     const answer = await call(
-      window.api.zotero.show({ mark: null, page: { file: place.file, count: place.count } }),
+      window.api.zotero.show({ mark: null, page: { file: place.file, index: place.count - 1 } }),
     )
     if (answer && !answer.shown) notify('info', i18n.t('finds.noZotero'))
   }

@@ -1,0 +1,263 @@
+/* What opens in an excerpt: the wording of a passage as a field, the page it is on, the fields of a
+ * passage that is typed in. How a passage itself looks is `excerptTheme` (editor/excerptWidget.ts). */
+
+/* The tools of the chosen passage stand at the right in the space over it, and at the top of the
+ * view while the passage is longer. */
+.cm-passage {
+  position: relative;
+}
+.cm-passage-rail {
+  position: absolute;
+  z-index: 2;
+  top: calc(-1 * var(--control-sm) + var(--sp-4));
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+/* Over a description too: `--over` is how high that is, with the room for the tools (`excerptMove.ts`). */
+.cm-passage.described > .cm-passage-rail {
+  top: calc(-1 * var(--over, 0px) + var(--sp-4));
+}
+.cm-passage-rail > .k-popover.k-bar.k-bar-flat {
+  position: sticky;
+  top: var(--sp-8);
+  flex-wrap: nowrap;
+  width: max-content;
+  pointer-events: auto;
+}
+
+/* The words as a field: they stay where they are read, on the ground of what is worked on. */
+.cm-excerpt-form {
+  position: relative;
+  font: var(--type-body);
+}
+.cm-excerpt-field {
+  margin: 0 calc(-1 * var(--sp-4));
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-sm);
+  background: var(--color-selection);
+}
+/* The marks stand out from that ground as they do from the page. */
+[data-theme='dark'] .cm-excerpt-field {
+  --flag-strength: 54%;
+}
+.cm-excerpt .cm-excerpt-field .cm-editor {
+  height: auto;
+  outline: none;
+  background: transparent;
+}
+.cm-excerpt .cm-excerpt-field .cm-editor .cm-scroller {
+  overflow: visible;
+}
+.cm-excerpt.cm-editor .cm-excerpt-field .cm-editor .cm-content {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.cm-excerpt-field .cm-line + .cm-line {
+  padding-top: var(--paragraph-gap-writing);
+}
+/* The caret of the words shows, though the passage around them is chosen. */
+.cm-excerpt.cm-at-passage .cm-excerpt-field .cm-cursorLayer {
+  display: block;
+}
+.cm-excerpt-field .cm-placeholder {
+  color: var(--color-label-tertiary);
+}
+.cm-form-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding-top: var(--sp-8);
+}
+.cm-place-form {
+  padding-top: var(--sp-8);
+}
+.cm-passage .cm-place-form p {
+  margin: 0;
+}
+.cm-place-form .k-field {
+  width: 128px;
+  height: var(--control-sm);
+}
+.cm-passage .cm-place-form .cm-form-aside {
+  padding-top: var(--sp-8);
+  color: var(--color-label-secondary);
+}
+
+/* A passage by hand looks as it will: the page in the margin, the words beside the rule. */
+.cm-excerpt-head > .cm-hand-form {
+  margin-top: var(--sp-16);
+}
+.cm-excerpt-head > .cm-hand-form::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--sp-12) - 1px);
+  width: 2px;
+  background: var(--color-accent);
+}
+.cm-hand-page.k-field {
+  position: absolute;
+  top: 2px;
+  right: calc(100% + var(--sp-24));
+  width: 48px;
+  height: var(--control-sm);
+  padding: 0 var(--sp-4);
+  text-align: right;
+}
+
+/* The page under the words: a part of it around the place, in a frame that scrolls. */
+.cm-page-card {
+  margin-top: var(--sp-12);
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--color-panel);
+  box-shadow: 0 0 0 1px var(--color-separator);
+  font: var(--type-body);
+}
+.cm-page-frame {
+  height: 260px;
+  overflow: auto;
+}
+.cm-page-frame.whole {
+  height: 75vh;
+}
+.cm-page-frame:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--color-focus);
+}
+.cm-page-sheet {
+  position: relative;
+  width: 100%;
+  /* The marks are on the paper: they are seen as it is. */
+  isolation: isolate;
+  filter: var(--image-filter);
+}
+.cm-page-sheet > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* A mark lies on the page as ink does. */
+.cm-page-mark {
+  position: absolute;
+  background: color-mix(in srgb, var(--flag) 20%, transparent);
+  mix-blend-mode: multiply;
+}
+.cm-page-mark.own {
+  background: color-mix(in srgb, var(--flag) 55%, transparent);
+}
+/* One that is not in the excerpt is only underlined. The page is paper in every theme. */
+.cm-page-mark.absent,
+.cm-page-mark.area {
+  --ink: color-mix(in srgb, var(--flag) 70%, var(--color-paper-heading));
+  background: none;
+}
+.cm-page-mark.absent:not(.area) {
+  border-bottom: 2px solid var(--ink);
+}
+/* A picture keeps its own colours: the mark is its frame. */
+.cm-page-mark.area {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 1px;
+}
+.cm-page-mark.area.own {
+  outline: 3px solid var(--flag);
+}
+.cm-page-mark.area.absent {
+  outline-style: dashed;
+}
+.cm-passage .cm-page-note {
+  padding: var(--sp-16);
+  color: var(--color-label-secondary);
+}
+.cm-page-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-8);
+  border-top: 1px solid var(--color-separator);
+}
+.cm-page-name {
+  min-width: 56px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.cm-page-space {
+  flex: 1;
+}
+.cm-page-absent:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: 0 var(--sp-8) var(--sp-8);
+  color: var(--color-label-secondary);
+}
+
+/* An excerpt beside a sheet. What goes into the text stands first over the passage, with its name. */
+.beside .cm-editor {
+  --excerpt-gutter: calc(var(--sp-32) + var(--sp-24));
+  background: var(--color-sidebar);
+}
+.beside .cm-editor .cm-content {
+  padding-top: var(--sp-16);
+  padding-right: var(--sp-16);
+}
+.cm-passage-rail .k-button-primary {
+  margin-right: var(--sp-4);
+}
+.cm-passage-use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: var(--sp-4);
+  color: var(--color-label-secondary);
+  white-space: pre-wrap;
+  font: var(--type-body);
+}
+.cm-passage-use > svg {
+  margin-right: var(--sp-4);
+  color: var(--color-accent);
+}
+.cm-passage-use.sorted > svg {
+  color: inherit;
+}
+.cm-passage-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+}
+.cm-passage-link:hover {
+  text-decoration: underline;
+}
+.cm-passage-link:focus-visible {
+  border-radius: var(--r-sm);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+/* While only some of the words are chosen the colour of the others drains. */
+.cm-passage.picked {
+  --flag-strength: 14%;
+}
+.cm-passage .cm-passage-picked {
+  background-color: var(--color-selection);
+  box-shadow: inset 0 -2px var(--color-accent);
+  color: var(--color-label);
+}
+.cm-passages-hidden {
+  padding: var(--sp-24) 0;
+  color: var(--color-label-secondary);
+  font: var(--type-body);
+}
+@keyframes cm-prompt-caret {
+  50% {
+    opacity: 0;
+  }
+}

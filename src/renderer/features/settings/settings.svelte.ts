@@ -1,3 +1,4 @@
+import { ON_HAIKU } from '@shared/system'
 import { call } from '../../lib/api'
 import type { IconName } from '../../ui/Icon.svelte'
 
@@ -11,7 +12,8 @@ export const APP_PAGES: readonly { id: AppPage; icon: IconName }[] = [
   { id: 'appearance', icon: 'typography' },
   { id: 'toolbar', icon: 'toolbar' },
   { id: 'shortcuts', icon: 'keyboard' },
-  { id: 'pdfs', icon: 'search' },
+  // The models need a window of Electron's to run in.
+  ...(ON_HAIKU ? [] : [{ id: 'pdfs' as const, icon: 'search' as const }]),
   { id: 'about', icon: 'info' },
 ]
 

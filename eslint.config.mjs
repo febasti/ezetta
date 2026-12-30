@@ -10,6 +10,7 @@ export default tseslint.config(
       'node_modules',
       'out',
       'out-gallery',
+      'out-haiku',
       'dist',
       '_build',
       'coverage',

@@ -1,8 +1,8 @@
-import { chmod, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD } from './helpers'
+import { createSandbox, launchAt, makePng, MOD } from './helpers'
 import type { Sandbox } from './helpers'
 
 const DESIGN = 'content/methoden/design.typ'
@@ -186,6 +186,125 @@ test('when the text cannot be saved, the editor stays where it is', async () => 
     await expect.poll(read(DESIGN)).toContain('Nicht zu sichern.')
   } finally {
     await chmod(folder, 0o755)
+    await app.close()
+  }
+})
+
+/** Every kind of block, each in a paragraph of its own. */
+const BLOCKS: Record<string, string> = {
+  heading: '== Teil',
+  list: '- eins\n- zwei',
+  terms: '/ Eins: zwei\n/ Drei: vier',
+  table: '#table(\n  columns: 2,\n  [a], [b],\n)',
+  'table with a caption':
+    '#figure(\n  table(\n    columns: 2,\n    [a], [b],\n  ),\n  caption: [Eine Tabelle],\n) <tbl-a>',
+  figure: '#figure(\n  image("assets/a.png", width: 75%),\n) <fig-a>',
+  'figure with a caption':
+    '#figure(\n  image("assets/a.png", width: 75%),\n  caption: [Ein Bild],\n) <fig-b>',
+  'figure without a picture': '#figure(\n  rect(width: 100%, height: 6cm),\n) <fig-c>',
+  grid: '#grid(\n  columns: (auto, auto),\n  [#figure(image("assets/a.png"), caption: [A]) <fig-d>],\n  [#figure(image("assets/a.png")) <fig-e>],\n)',
+  code: '```\neins\nzwei\n```',
+  listing: '#figure(caption: [Ein Listing])[\n```\neins\n```\n] <lst-a>',
+  'block quote': '#quote(block: true, attribution: [@smith2020[S. 1]])[Ein Zitat.]',
+  epigraph: '#quote(block: true, attribution: [Goethe])[Ein Zitat.] <epigraph>',
+  divider: '#divider()',
+}
+
+test('every block is as high in the read-only pane as in the editor', async () => {
+  await mkdir(join(sandbox.projectDir, 'assets'), { recursive: true })
+  await writeFile(join(sandbox.projectDir, 'assets', 'a.png'), makePng(400, 200))
+  const names = Object.keys(BLOCKS)
+  const marked = names.map((name, i) => `Marke${i}.\n\n${BLOCKS[name]}`).join('\n\n')
+  await writeFile(
+    join(sandbox.projectDir, DESIGN),
+    `= Design\n\n${marked}\n\nMarke${names.length}.\n`,
+  )
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    // High enough for all of it, so that every block is drawn and measured.
+    await page.setViewportSize({ width: 1500, height: 5000 })
+    await page.keyboard.press(`${MOD}+4`)
+    const heights = (column: string) =>
+      page.evaluate((selector) => {
+        const tops = Array.from(document.querySelectorAll(`${selector} .cm-content > .cm-line`))
+          .filter((line) => /^Marke\d+\.$/.test(line.textContent ?? ''))
+          .map((line) => line.getBoundingClientRect().top)
+        return tops.slice(1).map((top, i) => Math.round(top - tops[i]!))
+      }, column)
+    await expect
+      .poll(async () => {
+        const [written, read] = [await heights('.column:not(.read)'), await heights('.column.read')]
+        const named = (all: number[]) => names.map((name, i) => `${name}: ${all[i]}`)
+        return written.length === names.length && named(read).join() === named(written).join()
+          ? 'the same'
+          : { written: named(written), read: named(read) }
+      })
+      .toBe('the same')
+  } finally {
+    await app.close()
+  }
+})
+
+test('trading places, both texts stay where they were scrolled to', async () => {
+  const text = (name: string) =>
+    `= ${name}\n\n` +
+    Array.from({ length: 50 }, (_, i) => {
+      const block = Object.values(BLOCKS)[i % 14]!
+      const sentence = 'Ein langer Satz, der über mehrere Zeilen läuft und Platz braucht. '
+      return `${name}${i} beginnt. ${sentence.repeat(1 + (i % 4))}\n\n${block.replace(/ <[^>]+>$/, '')}`
+    }).join('\n\n') +
+    '\n'
+  await mkdir(join(sandbox.projectDir, 'assets'), { recursive: true })
+  await writeFile(join(sandbox.projectDir, 'assets', 'a.png'), makePng(400, 200))
+  await writeFile(join(sandbox.projectDir, DESIGN), text('Design'))
+  await writeFile(join(sandbox.projectDir, AUSWERTUNG), text('Auswertung'))
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    await page.setViewportSize({ width: 1500, height: 900 })
+    await page
+      .locator('[role=option][data-path="methoden/auswertung.typ"]')
+      .click({ modifiers: ['Alt'] })
+    await expect(side(page)).toContainText('Auswertung0 beginnt.')
+    /** The paragraphs in sight in both panes, with their distance from the top. */
+    const inSight = () =>
+      page.evaluate(() => {
+        const found: [string, number][] = []
+        for (const line of Array.from(document.querySelectorAll('.panes .cm-content > .cm-line'))) {
+          const name = /^\w+\d+(?= beginnt)/.exec(line.textContent ?? '')?.[0]
+          const pane = line.closest('.cm-scroller')!.getBoundingClientRect()
+          const { top } = line.getBoundingClientRect()
+          if (name && top > pane.top + 20 && top < pane.bottom - 40)
+            found.push([name, top - pane.top])
+        }
+        return Object.fromEntries(found.sort(([a], [b]) => a.localeCompare(b)))
+      })
+    const scrollers = page.locator('.panes .cm-scroller')
+    await scrollers.nth(0).evaluate((el) => (el.scrollTop = 2600))
+    await scrollers.nth(1).evaluate((el) => (el.scrollTop = 4200))
+    await expect.poll(async () => Object.keys(await inSight()).length).toBeGreaterThan(3)
+    for (let turn = 0; turn < 3; turn += 1) {
+      const before = await inSight()
+      const target = Object.keys(before).find(
+        (name) => name.startsWith(turn % 2 === 0 ? 'Auswertung' : 'Design') && before[name]! > 200,
+      )!
+      await side(page)
+        .locator('.cm-line', { hasText: `${target} beginnt.` })
+        .click({
+          position: { x: 60, y: 12 },
+        })
+      await expect(writing(page)).toContainText(`${target} beginnt.`)
+      await expect(writing(page)).toBeFocused()
+      // A few pixels are the marks the caret shows and the rounding of heights.
+      await expect
+        .poll(async () => {
+          const after = await inSight()
+          return Object.keys(before).filter(
+            (name) => after[name] === undefined || Math.abs(after[name] - before[name]!) > 4,
+          )
+        })
+        .toEqual([])
+    }
+  } finally {
     await app.close()
   }
 })

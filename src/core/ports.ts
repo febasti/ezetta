@@ -3,6 +3,7 @@
  * in-memory fakes. Add a port here when the first piece of core logic needs it, not before.
  */
 import type { PageText } from './passages/cut'
+import type { MarkPlace, Passage } from './zotero/around'
 import type { Rect } from './zotero/model'
 import type { PageSurvey } from './zotero/numbers'
 import type { PictureArea } from './zotero/picture'
@@ -18,6 +19,7 @@ export interface DirEntry {
  */
 export interface FileSystem {
   readFile(path: string): Promise<string>
+  readBytes(path: string): Promise<Uint8Array>
   /**
    * Reads a text file outside the project that the writer chose, such as a bibliography that another
    * program writes. Takes an absolute path; only for literature files (`.bib`, `.json`), with a size limit. Read only:
@@ -92,6 +94,12 @@ export interface PdfTexts {
     absPath: string,
     stopped: () => boolean,
   ): Promise<{ pages: PageText[]; survey: PageSurvey; labels: string[] | null } | null>
+}
+
+/** Reads what stands around marks in a PDF. */
+export interface PdfPassages {
+  /** The passages with these marks in them; null when the file cannot be read. */
+  around(absPath: string, marks: readonly MarkPlace[]): Promise<Passage[] | null>
 }
 
 /** The model that says in numbers what a text is about. */

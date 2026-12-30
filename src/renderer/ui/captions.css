@@ -49,8 +49,9 @@
 .cm-caption-input[aria-invalid='true'] {
   background: var(--color-danger-ground);
 }
+/* As high as the field it stands for. */
 .cm-caption-text {
-  padding: 0 2px;
+  padding: 1px 2px;
 }
 /* A caption with markup (a citation, a formula, emphasis) is drawn while nobody types in it, and its
  * field, which holds the source, is out of sight beside it: still there for Tab and the focus, and
@@ -84,4 +85,13 @@
 /* Where nothing can be typed, a caption without words is not shown. */
 .cm-caption[data-empty]:not(:has(.cm-caption-input)) {
   display: none;
+}
+/* The pane read beside the editor keeps the room of the empty field, so that the text stands still
+ * when the two trade places. */
+.cm-beside .cm-caption[data-empty]:not(:has(.cm-caption-input)) {
+  display: flex;
+  visibility: hidden;
+}
+.cm-beside .cm-caption[data-empty] > .cm-caption-text::before {
+  content: '\200b';
 }

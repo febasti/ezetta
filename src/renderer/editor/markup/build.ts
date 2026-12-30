@@ -11,6 +11,7 @@ import { ChipMarkup } from './chips'
 import { CodeMarkup } from './code'
 import { EllipsisMarkup } from './ellipsis'
 import { EmbedMarkup } from './embeds'
+import { ExcerptMarkup } from './excerpt'
 import { labelsFacet } from './facets'
 import { keepTogether, lineSpacing, splitGrounds } from './layout'
 import { QuoteMarkup } from './quotes'
@@ -152,6 +153,7 @@ export function build(state: EditorState): Built {
 
   ellipsis.draw()
   new SmartQuoteMarkup(b).draw()
+  new ExcerptMarkup(b).draw()
   const { doc, ranges } = b
   ranges.push(
     ...lineSpacing(

@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { ON_HAIKU } from '@shared/system'
+  import Button from './Button.svelte'
   import IconButton from './IconButton.svelte'
   import { scrollbar } from '../scrollbar'
   import { isTopModal, modal } from '../../lib/modal'
@@ -13,7 +15,8 @@
    * system's settings have them: a list of pages under the title, on the sidebar's ground, and the
    * chosen page beside it, which reaches the dialog's edges and scrolls on its own. While it is open the keyboard focus
    * stays in it, and it goes back to where it was when the dialog closes (`lib/modal.ts`). `inline`
-   * draws it in place, without the scrim (the gallery).
+   * draws it in place, without the scrim (the gallery). On Haiku one bar over both parts has the title
+   * and the way out, a button that says "Close": a small × is not what closes a window there.
    */
   interface Props {
     title: string
@@ -57,6 +60,8 @@
 
   const titleId = `dialog-${Math.random().toString(36).slice(2, 8)}`
   let panelElement = $state<HTMLElement | null>(null)
+  /** How wide the button in the bar is: the tools of a preview stand beside it (`haiku.css`). */
+  let wayOut = $state(0)
 
   /**
    * On opening, the window behind is out of reach and the focus moves into the dialog (to itself,
@@ -80,11 +85,16 @@
   }}
 />
 
+{#snippet closing()}
+  <IconButton icon="x" label={closeLabel} onclick={onclose} />
+{/snippet}
+
 {#snippet panel()}
   <div
     class="dialog {width} {height === 'workspace' ? 'height-workspace' : height}"
     class:inline
     class:pages={side !== undefined}
+    style:--way-out={ON_HAIKU ? `${wayOut}px` : undefined}
     role="dialog"
     aria-modal={!inline}
     aria-labelledby={titleId}
@@ -92,24 +102,35 @@
     bind:this={panelElement}
     use:open
   >
+    {#if ON_HAIKU}
+      <div class="headbar">
+        <h2 id={titleId}>{title}</h2>
+        {#if headerAction}<span class="action">{@render headerAction()}</span>{/if}
+        <span class="way-out" bind:clientWidth={wayOut}>
+          <Button size="sm" onclick={onclose}>{closeLabel}</Button>
+        </span>
+      </div>
+    {/if}
     {#if side}
       <div
         class="side {sideWidth}-side"
         data-ground={sideGround === 'groups' ? 'groups' : undefined}
       >
-        <h2 id={titleId}>{title}</h2>
+        {#if !ON_HAIKU}<h2 id={titleId}>{title}</h2>{/if}
         {@render side()}
       </div>
       <div class="page">
-        <span class="close"><IconButton icon="x" label={closeLabel} onclick={onclose} /></span>
+        {#if !ON_HAIKU}<span class="close">{@render closing()}</span>{/if}
         {@render children()}
       </div>
     {:else}
-      <header>
-        <h2 id={titleId}>{title}</h2>
-        {#if headerAction}<span class="action">{@render headerAction()}</span>{/if}
-        <IconButton icon="x" label={closeLabel} onclick={onclose} />
-      </header>
+      {#if !ON_HAIKU}
+        <header>
+          <h2 id={titleId}>{title}</h2>
+          {#if headerAction}<span class="action">{@render headerAction()}</span>{/if}
+          {@render closing()}
+        </header>
+      {/if}
       <div class="body" use:scrollbar>{@render children()}</div>
       {#if footer}<footer>{@render footer()}</footer>{/if}
     {/if}

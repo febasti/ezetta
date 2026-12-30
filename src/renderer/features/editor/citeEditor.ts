@@ -58,7 +58,10 @@ import { centered, keepTab } from '../../editor/popover'
 import { quoteField } from '../../editor/quoteState'
 import { scrollbar } from '../../ui/scrollbar'
 import { menuState, popupContextMenu } from '../../lib/menu.svelte'
+import { CardKeys, cardSign, rowSign } from './cardParts'
 import { CiteLine } from './citeLine'
+import { CitePage } from './citePage'
+import type { CitePages } from './citePage'
 
 /** Labels of the citation editor, supplied by the editor (it has the i18n layer). */
 export interface CiteEditorLabels {
@@ -95,6 +98,8 @@ export interface CiteEditorLabels {
   remove: string
   /** How many entries could not be read. */
   problems: (count: number) => string
+  /** The pages of the works, where the app has a way to them. */
+  pages?: CitePages
 }
 
 export const citeLabelsFacet = Facet.define<CiteEditorLabels, CiteEditorLabels | undefined>({
@@ -104,6 +109,8 @@ export const citeLabelsFacet = Facet.define<CiteEditorLabels, CiteEditorLabels |
 const FORMS = ['normal', 'prose', 'author', 'year', 'none'] as const
 type Form = (typeof FORMS)[number]
 const MAX_RESULTS = 60
+/** So much of the text before a citation is looked through for what is quoted. */
+const NEAR = 1500
 /** Works that are offered before anything is typed: the ones cited last. */
 const MAX_RECENT = 5
 
@@ -166,10 +173,12 @@ class CiteCard implements LineCard {
   private readonly foot = el('div', 'cm-cite-foot')
   private readonly reference = el('div', 'cm-cite-reference')
   private readonly note = el('input', 'k-field cm-cite-note')
+  private readonly pageButton = el('button', 'k-icon-button cm-cite-open-page')
   private readonly check = el('button', 'k-icon-button cm-cite-check')
   private readonly remove = el('button', 'k-icon-button')
   private readonly problems = el('div', 'cm-cite-problems')
   private readonly bar: ReturnType<typeof scrollbar>
+  private readonly keys = new CardKeys()
 
   private readonly works = new Map<string, Held>()
   private nextSign = 0
@@ -182,6 +191,10 @@ class CiteCard implements LineCard {
   private newForm: string | null = null
   /** The work the row under the line is about. */
   private current: LineWork | null = null
+  /** The page of the chosen work, while the writer has it open. */
+  private page: CitePage | null = null
+  /** Which of the works have a PDF in Zotero, as far as it was asked. */
+  private readonly pdfs = new Map<string, 'yes' | 'no' | 'away' | 'off' | 'asked'>()
   private adopting = false
   private destroyed = false
   /** Opened as the work was just taken from the `@` menu, and nothing said of it here yet. */
@@ -202,6 +215,9 @@ class CiteCard implements LineCard {
       // The caret stays in the line.
       target.addEventListener('mousedown', (event) => event.preventDefault())
     }
+    button(this.pageButton, labels.pages?.labels.open ?? '')
+    this.pageButton.append(icon('book-2', 16))
+    this.pageButton.hidden = true
     button(this.check, labels.check)
     this.check.append(icon('flag', 16, 'off'), icon('flag-filled', 16, 'on'))
     button(this.remove, labels.remove)
@@ -214,10 +230,18 @@ class CiteCard implements LineCard {
     this.list.id = 'cm-cite-results'
     this.list.setAttribute('role', 'listbox')
     this.bar = scrollbar(this.list)
-    this.foot.append(this.reference, this.note, this.check, this.remove)
+    this.foot.append(this.reference, this.note, this.pageButton, this.check, this.remove)
     const head = el('div', 'cm-cite-head')
     head.append(this.formButton)
-    this.dom.append(this.lineHost, head, this.foot, this.list, this.problems)
+    this.dom.append(
+      ...cardSign('books'),
+      this.lineHost,
+      head,
+      this.foot,
+      this.list,
+      this.problems,
+      ...this.keys.dom,
+    )
 
     this.line = new CiteLine(this.lineHost, {
       labels: {
@@ -536,6 +560,7 @@ class CiteCard implements LineCard {
 
   private listen(): void {
     const { dom, view, note } = this
+    this.pageButton.addEventListener('click', () => this.togglePage())
     this.check.addEventListener('click', () => this.mark(this.checkOf() === null ? '' : null))
     note.addEventListener('input', () => this.mark(note.value))
     note.addEventListener('keydown', (event) => {
@@ -581,6 +606,7 @@ class CiteCard implements LineCard {
   destroy(): void {
     this.destroyed = true
     this.bar.destroy()
+    this.page?.destroy()
     this.line.destroy()
     this.dom.remove()
   }
@@ -602,6 +628,7 @@ class CiteCard implements LineCard {
     const { length } = this.rows
     this.active = this.active < 0 && by < 0 ? length - 1 : (this.active + by + length) % length
     this.drawRows()
+    this.drawKeys()
   }
 
   /**
@@ -671,6 +698,74 @@ class CiteCard implements LineCard {
     this.draw()
     if (before === '') this.note.focus()
     else if (note === null) this.line.focus()
+  }
+
+  // --- the page of the chosen work
+
+  /** Opens the page of the chosen work, which then goes with it from work to work, or closes it. */
+  private togglePage(): void {
+    const { pages } = this.labels
+    if (this.page) {
+      this.page.destroy()
+      this.page.dom.remove()
+      this.page = null
+    } else if (pages && this.current) {
+      this.page = new CitePage(pages, {
+        language: () => this.config.language,
+        take: (place) => {
+          const { current } = this
+          if (current) this.line.setPlace(current, place)
+        },
+        resized: this.resized,
+        back: () => this.line.focus(),
+      })
+      this.dom.insertBefore(this.page.dom, this.problems)
+    }
+    this.draw()
+  }
+
+  private drawPage(): void {
+    const { current, page, pageButton, pdfs } = this
+    const { pages } = this.labels
+    // While a work is looked for, the works found stand in its place.
+    if (page) page.dom.hidden = !this.list.hidden
+    const key = current && this.works.get(current.sign)?.key
+    if (!pages || !current || !key) {
+      pageButton.hidden = true
+      return
+    }
+    if (!pdfs.has(key)) {
+      pdfs.set(key, 'asked')
+      void pages.has(key).then((has) => {
+        pdfs.set(key, has)
+        if (!this.destroyed) this.drawPage()
+      })
+    }
+    const has = pdfs.get(key)!
+    const others = [...pdfs.values()].some((one) => one !== 'asked' && one !== 'off')
+    pageButton.hidden = has === 'off' || (has === 'asked' && !others)
+    // An open page can be closed at a work without one, too.
+    pageButton.disabled = !page && has === 'no'
+    pageButton.title = page
+      ? pages.labels.close
+      : has === 'no'
+        ? pages.labels.noPdf
+        : pages.labels.open
+    pageButton.setAttribute('aria-pressed', String(page !== null))
+    const passage = this.isPassage(current.sign)
+    page?.follow({
+      work: key,
+      place: passage ? null : current.place || null,
+      settable: !passage && (current.kind === 'page' || /^\d*$/.test(current.place.trim())),
+      near: this.near(),
+    })
+  }
+  /** The text up to the citation and with it. */
+  private near(): string {
+    const model = this.model()
+    if (model.kind !== 'group') return ''
+    const { from, to } = groupExtent(model.members)
+    return this.doc.slice(Math.max(0, from - NEAR), Math.min(to, from + NEAR))
   }
 
   private chooseForm(): void {
@@ -830,7 +925,9 @@ class CiteCard implements LineCard {
     this.list.hidden = !found
     this.foot.hidden = found !== null
     this.drawRows(found ?? undefined)
+    this.drawKeys()
     this.drawFoot()
+    this.drawPage()
     const form = this.form() ?? 'normal'
     const name = form in labels.forms ? labels.forms[form as Form] : form
     if (this.formButton.textContent !== name)
@@ -843,6 +940,11 @@ class CiteCard implements LineCard {
   }
 
   private shown: { query: string; recent: boolean } = { query: '', recent: false }
+  private drawKeys(): void {
+    if (this.active >= 0 && !this.list.hidden)
+      this.keys.show(this.line.replaced() ? 'replace' : 'insert')
+    else this.keys.show(this.line.works().length > 0 ? 'done' : 'cancel')
+  }
   private drawRows(found?: { query: string; recent: boolean }): void {
     if (this.list.hidden) {
       this.listHeight = 0
@@ -866,6 +968,7 @@ class CiteCard implements LineCard {
         const { entry } = row
         const uses = this.config.count(entry.key)
         item.append(
+          ...rowSign('book'),
           marked(chipText(entry, { language }), shown.query, 'label'),
           marked(entry.title ?? '', shown.query, 'detail'),
           el(
@@ -885,6 +988,7 @@ class CiteCard implements LineCard {
         item.classList.add('extra')
         const missing = row.kind === 'missing'
         item.append(
+          ...rowSign('warning'),
           el('span', 'label', missing ? labels.missingRow : labels.unmarkRow),
           el('span', 'detail', missing ? labels.missingRowDetail : labels.unmarkRowDetail),
         )
@@ -894,6 +998,7 @@ class CiteCard implements LineCard {
         if (this.active === index) return
         this.active = index
         this.drawRows()
+        this.drawKeys()
       })
       item.addEventListener('click', () => this.choose(row))
       out.push(item)

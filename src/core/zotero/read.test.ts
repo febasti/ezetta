@@ -27,6 +27,7 @@ describe('reading what Zotero answers', () => {
         [175, 606],
         [175, 606],
       ],
+      lines: { here: [[50, 600, 300, 612]], next: [] },
       rect: null,
     })
   })

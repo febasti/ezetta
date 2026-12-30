@@ -25,6 +25,7 @@ import { codeKeymap, editorCommands } from './editorCommands'
 import { mathEditor } from './mathEditor'
 import { pasteIntoPiece, rememberCopies } from './pasteText'
 import { editor } from './editorSession.svelte'
+import { countSelectedWords } from './selectedWords.svelte'
 
 /** Marks a change the sheet sent to the cell's editor, which is not typing. */
 const fromDocument = Annotation.define<boolean>()
@@ -50,6 +51,13 @@ const cellTheme = EditorView.theme({
   },
   '&.cm-editor .cm-line': { padding: '0' },
   '.cm-cursor': { borderLeftColor: 'var(--color-label)' },
+  // Stronger than the sheet's: the cell that is typed in has the selection's ground itself.
+  '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':
+    { backgroundColor: 'color-mix(in srgb, var(--color-accent) 30%, transparent)' },
+  // The sheet's editor gives what has the focus inside it the system's own selection, which would
+  // lie over this one. (In a code block the selection is that one, in the app's colour.)
+  '&.cm-editor .cm-content .cm-line:not(.cm-code-block)::selection, &.cm-editor .cm-content .cm-line:not(.cm-code-block) ::selection':
+    { backgroundColor: 'transparent !important' },
 })
 
 /**
@@ -135,6 +143,7 @@ export function mountCellEditor(
         }),
         cellElements(view, options.at),
         cellTheme,
+        countSelectedWords,
         ...cspNonceExtension(),
         noBrowserProofing(view.contentDOM.lang || 'de', options.label),
         EditorView.updateListener.of((update) => {

@@ -40,6 +40,7 @@
       <div class="halves">
         <Segmented
           stretch
+          views
           label={i18n.t('history.dialogTitle')}
           value={history.tab}
           options={[

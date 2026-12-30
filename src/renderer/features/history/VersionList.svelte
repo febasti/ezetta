@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titleOf } from './place'
   import { untrack } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import type { VersionDto } from '@shared/history'
@@ -67,7 +68,7 @@
     const changes = history.changes.get(version.id)
     if (!changes) return ''
     if (changes.first) return i18n.t('history.firstVersion')
-    const names = changes.sheets.map((sheet) => sheet.title || i18n.t('history.noText'))
+    const names = changes.sheets.map(titleOf)
     if (names.length > 0) return [...new Set(names)].join(', ')
     return changes.others > 0 ? i18n.t('history.others') : ''
   }

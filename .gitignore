@@ -14,6 +14,12 @@ dist-resources/
 
 # a personal helper, not part of the app
 tools/ulysses2typst/
+out-haiku
+src/haiku/native/*.o
+src/haiku/native/*.rsrc
+src/haiku/native/Ezetta
+src/haiku/native/stage/
+src/haiku/native/*.hpkg
 
 # built by Rust
 native/proof/target/

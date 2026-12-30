@@ -56,15 +56,18 @@ interface Counter {
   gap: boolean
   /** A character was counted since the last paragraph, heading or list item began. */
   printed: boolean
+  /** Only the words that lie in this part of the text count, also those it only touches. */
+  within: { from: number; to: number }
 }
 
-const newCounter = (): Counter => ({
+const newCounter = (within = { from: 0, to: Infinity }): Counter => ({
   body: 0,
   footnote: 0,
   chars: { body: 0, footnote: 0 },
   spaces: 0,
   gap: false,
   printed: false,
+  within,
 })
 
 export function analyzeSheet(text: string): SheetStats {
@@ -105,8 +108,22 @@ export function countWords(text: string): number {
   return counter.body
 }
 
-function addWord(counter: Counter, sink: 'body' | 'footnote'): void {
-  counter[sink] += 1
+/**
+ * The words of the part of the text from `from` to `to`, counted as the whole text counts them: the
+ * scan starts at the top, so a part that begins in a comment, a formula or a function's arguments
+ * is read as what it is. A word that is only partly in it counts. The text of footnotes counts
+ * where the part holds nothing else.
+ */
+export function countWordsBetween(text: string, from: number, to: number): number {
+  if (from >= to) return 0
+  const counter = newCounter({ from, to })
+  scanMarkup(text, 0, text.length, 'body', counter)
+  return counter.body || counter.footnote
+}
+
+/** Counts the word that stands from `from` to `to`. */
+function addWord(counter: Counter, sink: 'body' | 'footnote', from: number, to: number): void {
+  if (from < counter.within.to && to > counter.within.from) counter[sink] += 1
 }
 
 /** Counts `n` characters that print, after the space that waits before them. */
@@ -163,7 +180,7 @@ function scanMarkup(
   let i = from
   let lineStart = true
   let heading = false
-  while (i < to) {
+  while (i < to && i < counter.within.to) {
     if (lineStart) {
       lineStart = false
       let j = i
@@ -231,7 +248,7 @@ function scanMarkup(
     if (ch === 'h' && (src.startsWith('http://', i) || src.startsWith('https://', i))) {
       const match = URL_START.exec(src.slice(i, to))
       if (match) {
-        addWord(counter, sink)
+        addWord(counter, sink, i, i + match[0].length)
         print(counter, sink, glyphs(src, i, i + match[0].length))
         i += match[0].length
         continue
@@ -249,7 +266,7 @@ function scanMarkup(
           ((src[j] === ':' || src[j] === '.') && KEY_CHAR.test(src[j + 1] ?? '')))
       )
         j += 1
-      addWord(counter, sink)
+      addWord(counter, sink, i, j)
       print(counter, sink, j - i - 1)
       i = src[j] === '[' ? skipContent(src, j, to) : j
       continue
@@ -269,7 +286,7 @@ function scanMarkup(
         else if ((c === "'" || c === '’' || c === '-') && WORD_CHAR.test(src[j + 1] ?? '')) j += 1
         else break
       }
-      addWord(counter, sink)
+      addWord(counter, sink, i, j)
       print(counter, sink, glyphs(src, i, j))
       i = j
       continue
@@ -323,7 +340,7 @@ function scanExpression(
   i = j
   if (i < to && src[i] === '(') i = skipCode(src, i, to)
   if (name === 'cite') {
-    addWord(counter, sink)
+    addWord(counter, sink, start, i)
     const key = /<([^>\s]+)>/.exec(src.slice(j, i))
     print(counter, sink, key ? key[1]!.length : 1)
   }

@@ -49,6 +49,20 @@ module.exports = {
       to: { path: '^src/(core|main|renderer)/' },
     },
     {
+      name: 'haiku-only-shared',
+      comment:
+        'haiku stands in for Electron and the preload: it imports only shared, and nothing names it but its build.',
+      severity: 'error',
+      from: { path: '^src/haiku/' },
+      to: { path: '^src/(core|main|preload|renderer)/' },
+    },
+    {
+      name: 'not-haiku',
+      severity: 'error',
+      from: { path: '^src/(core|main|preload|renderer|shared)/' },
+      to: { path: '^src/haiku/' },
+    },
+    {
       name: 'shared-imports-nothing-internal',
       comment: 'shared (the IPC contract) stays free of every other layer.',
       severity: 'error',

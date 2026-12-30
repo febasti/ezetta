@@ -1,18 +1,19 @@
-import { syntaxTree } from '@codemirror/language'
-import { isolateHistory } from '@codemirror/commands'
+import { textInDocument } from '@core/excerpts/sheet'
 import type { LibraryMark, MarkedLibrary, MarkedWork } from '@core/zotero/library'
-import { insertMark, insertPicture, placeOfMark, withoutDigits } from '@core/zotero/insert'
+import { placeOfMark, withoutDigits } from '@core/zotero/insert'
 import type { InsertKind } from '@core/zotero/insert'
 import { markFinder, usedMarks } from '@core/zotero/used'
-import type { Found, MarkFinder } from '@core/zotero/used'
+import type { Found } from '@core/zotero/used'
+import { withWording, wordingIn } from '@core/excerpts/wording'
 import { blockQuoteWords } from '@core/typst/quotes'
 import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
 import { notify, ui } from '../../lib/ui.svelte'
 import { bibliography } from '../bibliography/bibliography.svelte'
-import { quoteAround } from '../editor/citations'
-import { focusFigureCaption } from '../../editor/figureWidget'
-import { figureField } from '../../editor/figureState'
+import { excerptDesk } from '../editor/excerptDesk.svelte'
+import { excerptFiles } from '../editor/excerptFiles.svelte'
+import { putFigure, putQuotation } from '../editor/putIn'
+import { isExcerpt } from '@core/project/paths'
 import { editor } from '../editor/editorSession.svelte'
 import { project } from '../sidebar/project.svelte'
 import { sheetsInScope } from '../sidebar/scope'
@@ -49,7 +50,26 @@ const PAUSE_MS = 250
  * the Literatur tab shows (`follow`).
  */
 class FindsStore {
-  library = $state.raw<MarkedLibrary | null>(null)
+  /** The library as Zotero has it. */
+  private read = $state.raw<MarkedLibrary | null>(null)
+  /**
+   * What the writer put right of the marks' words in an excerpt, also in the one that is open.
+   * As a text, so that a note that is typed there does not make all this anew.
+   */
+  private readonly wordingSign = $derived.by(() => {
+    const open = isExcerpt(editor.path ?? '') ? excerptDesk.excerpt : null
+    const excerpts = [...excerptFiles.all]
+      .filter(([path]) => !open || path !== editor.path)
+      .map(([, one]) => one)
+    return JSON.stringify([...wordingIn(open ? [open, ...excerpts] : excerpts)])
+  })
+  private readonly wording = $derived(
+    new Map(JSON.parse(this.wordingSign) as [key: string, words: string][]),
+  )
+  /** The library with these words in place of Zotero's: what is shown, searched and put in. */
+  readonly library = $derived<MarkedLibrary | null>(
+    this.read && { ...this.read, works: withWording(this.read.works, this.wording) },
+  )
   /**
    * The mark that is open, and where: the same mark stands in each collection its work is in, in
    * the search, and among what is cited (`at`, the place of its row).
@@ -73,7 +93,7 @@ class FindsStore {
   /** What was found in the open sheet, and in each of the others. */
   private here = $state.raw<Found>(NOTHING)
   private others = $state.raw<readonly { path: string; found: Found }[]>([])
-  private finder: MarkFinder | null = null
+  private readonly finder = $derived(this.read && markFinder(this.read.works, this.wording))
   private readAt = 0
 
   readonly on = $derived(zotero.status !== null && zotero.status.state !== 'off')
@@ -138,7 +158,7 @@ class FindsStore {
       void zotero.status?.revision
       void bibliography.version
       if (!this.on || !project.snapshot) {
-        this.library = null
+        this.read = null
         this.here = NOTHING
         this.others = []
         return
@@ -154,24 +174,25 @@ class FindsStore {
     )
     $effect(() => {
       void sign
-      const { library } = this
-      if (!library) return
+      const { read, wording } = this
+      if (!read) return
       const timer = setTimeout(() => {
-        void call(window.api.zotero.used({ paths: sheets.map((node) => node.path) })).then(
-          (found) => {
-            if (found && this.library === library) this.others = found
-          },
-        )
+        const paths = sheets.map((node) => node.path)
+        void call(window.api.zotero.used({ paths, wording: [...wording] })).then((found) => {
+          if (found && this.read === read && this.wording === wording) this.others = found
+        })
       }, PAUSE_MS)
       return () => clearTimeout(timer)
     })
+    excerptFiles.follow(() => this.read !== null)
     // The open sheet, a moment after typing: `liveCitations` comes then.
     $effect(() => {
       void editor.liveCitations
-      const { library } = this
-      if (!library) return
-      this.finder ??= markFinder(library.works)
-      this.here = editor.view ? this.finder.find(editor.view.state.doc.toString()) : NOTHING
+      const { finder } = this
+      if (!finder) return
+      // The passages of an excerpt are not used by standing there.
+      const text = editor.view && !isExcerpt(editor.path ?? '') ? editor.view.state.doc : null
+      this.here = text ? finder.find(textInDocument(text.toString(), editor.isPrinted)) : NOTHING
     })
     // The collections the groups of this project show: asked again with each project.
     const open = $derived(project.snapshot !== null)
@@ -197,8 +218,7 @@ class FindsStore {
     const library = await call(window.api.zotero.library({}))
     if (!library) return
     this.readAt = Date.now()
-    this.finder = null
-    this.library = library
+    this.read = library
   }
 
   /** Opens a mark's row at a place, or closes it when it is the open one. */
@@ -291,68 +311,27 @@ class FindsStore {
       return
     }
     // It took a moment: the writer may have gone to another sheet.
-    const view = editor.path === path ? editor.view : null
-    if (!view) return
-    const at = editor.blockPlace()
-    const made = insertPicture(
-      { doc: view.state.doc.toString(), tree: syntaxTree(view.state), from: at, to: at },
-      {
-        path: added.path,
-        comment: mark.comment,
-        work,
-        place: placeOfMark(mark, project.snapshot?.language ?? i18n.locale),
-      },
-    )
-    if (!made) {
-      notify('info', i18n.t('literature.noPlace'))
-      return
-    }
-    const { edit, caption } = made
-    view.focus()
-    view.dispatch({
-      changes: edit.changes,
-      selection: { anchor: edit.anchor },
-      scrollIntoView: true,
-      userEvent: 'input',
-      annotations: isolateHistory.of('full'),
-    })
-    const figure = view.state
-      .field(figureField)
-      .find((one) => one.caption !== null && one.caption.from === caption.from)
-    if (figure) focusFigureCaption(view, figure.from, caption.to - caption.from)
+    if (editor.path !== path || !editor.view) return
+    putFigure({ path: added.path, comment: mark.comment, work, place: this.placeOf(mark) })
   }
 
+  private placeOf = (mark: LibraryMark): string | null =>
+    placeOfMark(mark, project.snapshot?.language ?? i18n.locale)
+
   private write(mark: LibraryMark, kind: InsertKind, words: string): void {
-    const spot = editor.spot()
     const work = this.markOf(mark.key)?.work
-    if (!spot || work === undefined) return
-    const { view, inline } = spot
-    const { state } = view
-    const { from, to } = state.selection.main
-    const result = insertMark(
-      { doc: state.doc.toString(), tree: syntaxTree(state), from, to },
-      {
-        words,
-        work,
-        place: placeOfMark(mark, project.snapshot?.language ?? i18n.locale),
-        kind,
-        inline,
-        around: quoteAround(view, from, to),
-      },
+    if (work !== undefined) putQuotation({ words, work, place: this.placeOf(mark) }, kind)
+  }
+
+  /** Brings Zotero to the front with a page of a file, at a mark on it if one is given. */
+  async showPage(file: string, index: number, mark: string | null): Promise<void> {
+    const answer = await call(
+      window.api.zotero.show({
+        mark: mark === null ? null : { file, key: mark },
+        page: { file, index },
+      }),
     )
-    view.focus()
-    if (result.changes.length === 0) {
-      notify('info', i18n.t('literature.noPlace'))
-      return
-    }
-    view.dispatch({
-      changes: result.changes,
-      selection: { anchor: result.anchor },
-      scrollIntoView: true,
-      userEvent: 'input',
-      // One step back takes out what one press put in, whatever was typed before.
-      annotations: isolateHistory.of('full'),
-    })
+    if (answer && !answer.shown) notify('info', i18n.t('finds.noZotero'))
   }
 
   /** Brings Zotero to the front, with a mark in its file, or a work, or as it is. */
