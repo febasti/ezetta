@@ -9,6 +9,7 @@ import type { BibEntry } from '@core/bib/bibtex'
 import type { Embedder } from '@core/ports'
 import { authorsIn } from '@core/questions/check'
 import { inReadingOrder } from '@core/questions/portions'
+import { askedFor, nearerBy } from '@core/questions/rules'
 import { SLOW, SUPERSEDED } from '@core/search/job'
 import { limitedRunner } from '@core/search/limited'
 import type { ZoteroCopy } from '@core/zotero/copy'
@@ -107,8 +108,12 @@ export interface AskedPassages {
   passages: AskedPassage[]
   /** To be read beside them: what only shares words with the question. */
   worded: AskedPassage[]
-  /** The nearest of a few works, each with the sentences of it that are nearest. */
-  near: (AskedPassage & { from: number; to: number })[]
+}
+
+/** What is nearest to a question, the nearest first, each with the sentences to show of it. */
+export interface NearestPassages {
+  searched: number
+  passages: (AskedPassage & { from: number; to: number })[]
 }
 
 export interface PassageSearchDeps {
@@ -138,6 +143,8 @@ export interface PassageSearch {
   ): Promise<FoundWorks>
   /** The passages that may answer a question. `wordings`: as it was asked first, then others. */
   ask(wordings: readonly string[], entries: readonly BibEntry[]): Promise<AskedPassages>
+  /** The nearest passages to a question as it was asked, for the writer to read. */
+  nearest(question: string, entries: readonly BibEntry[]): Promise<NearestPassages>
   stop(): void
 }
 
@@ -158,8 +165,11 @@ const DEPTH: Depth = { works: 6, each: 10, anywhere: 12 }
  * remark in a text about something else.
  */
 const WORDED = 5
-/** So many works are shown when nothing answers a question. */
-const NEAR = 3
+/**
+ * So many passages are shown to the writer. Of 52 questions whose answer is in a real library, 41
+ * have it in the sentences that are shown of these (44 in the passages), and 29 in the first three.
+ */
+const NEAR = 8
 
 function put<T>(lists: Map<string, T[]>, name: string, one: T): void {
   const list = lists.get(name)
@@ -205,11 +215,13 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
 
   /**
    * The sentences of each passage that are nearest to one of the vectors, all in one go. What is
-   * the same as the text that was asked for is what is shown of it.
+   * the same as the text that was asked for is what is shown of it. `more`: how much nearer a
+   * sentence is for what stands in it.
    */
   async function nearestIn(
     places: readonly FoundPlace[],
     vectors: readonly Float32Array[],
+    more: (sentence: string) => number = () => 0,
   ): Promise<Map<FoundPlace, Span>> {
     const parts = places.flatMap(({ text, sentences }) =>
       sentences.map(({ from, to }) => text.slice(from, to)),
@@ -220,7 +232,8 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
     for (const place of places) {
       const own = place.sentences.map((_, i) => {
         const sentence = near.subarray((start + i) * DIMENSIONS, (start + i + 1) * DIMENSIONS)
-        return Math.max(...vectors.map((vector) => likeness(vector, sentence)))
+        const nearest = Math.max(...vectors.map((vector) => likeness(vector, sentence)))
+        return nearest + more(parts[start + i]!)
       })
       const [first, last] = nearestSentences(parts.slice(start, start + own.length), own)
       shown.set(place, {
@@ -232,46 +245,63 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
     return shown
   }
 
+  /** The passages for a question by its wordings, or null when there is nothing to search. */
+  async function asked(
+    wordings: readonly string[],
+    byWords: readonly string[],
+    entries: readonly BibEntry[],
+  ) {
+    const files = deps.indexed()
+    if (files.length === 0 || wordings.length === 0) return null
+    const lib = library(files, entries)
+    const authors = lib.files.flatMap(({ work }) => lib.workOf(work)?.names ?? [])
+    const named = authorsIn(wordings[0]!, authors)
+    const embedded = await deps.embedder.embed(wordings, { ahead: true })
+    const vectors = wordings.map((_, i) => embedded.slice(i * DIMENSIONS, (i + 1) * DIMENSIONS))
+    const answer = await deps.thread.ask({
+      dir: deps.dir,
+      files: lib.files,
+      queries: wordings.map((words, i) => ({
+        vector: vectors[i]!,
+        words: [words, ...named].join(' '),
+      })),
+      byWords: { wordings: [...byWords], each: WORDED },
+      depth: DEPTH,
+    })
+    const passageOf = (place: AskedPlace): AskedPassage[] => {
+      const work = lib.workOf(place.work)
+      if (!work) return []
+      const { file, text, score, before, after } = place
+      const pages = place.pages.map(({ page, ...at }) => ({ ...at, page: printed(page) }))
+      return [{ ...work, file, text, before, after, score, pages }]
+    }
+    return { ...answer, named, vectors, passageOf }
+  }
+
   return {
     async ask(wordings, entries) {
-      const files = deps.indexed()
       const all = [...new Set(wordings.map((one) => one.trim()).filter(Boolean))]
-      const nothing = { searched: 0, named: [], passages: [], worded: [], near: [] }
-      if (files.length === 0 || all.length === 0) return nothing
-      const lib = library(files, entries)
-      const authors = lib.files.flatMap(({ work }) => lib.workOf(work)?.names ?? [])
-      const named = authorsIn(all[0]!, authors)
-      const embedded = await deps.embedder.embed(all, { ahead: true })
-      const vectors = all.map((_, i) => embedded.slice(i * DIMENSIONS, (i + 1) * DIMENSIONS))
-      const { count, places, worded } = await deps.thread.ask({
-        dir: deps.dir,
-        files: lib.files,
-        queries: all.map((words, i) => ({
-          vector: vectors[i]!,
-          words: [words, ...named].join(' '),
-        })),
-        // As books would have it, in each language; one that was typed can have slips.
-        byWords: { wordings: all.length > 1 ? all.slice(1) : all, each: WORDED },
-        depth: DEPTH,
-      })
-      const passageOf = (place: (typeof places)[number]): AskedPassage[] => {
-        const work = lib.workOf(place.work)
-        if (!work) return []
-        const { file, text, score, before, after } = place
-        const pages = place.pages.map(({ page, ...at }) => ({ ...at, page: printed(page) }))
-        return [{ ...work, file, text, before, after, score, pages }]
-      }
-      const nearest = [...new Set(places.map(({ work }) => work))]
-        .slice(0, NEAR)
-        .map((name) => places.find(({ work }) => work === name)!)
-      const shown = await nearestIn(nearest, vectors)
+      // As books would have it, in each language; one that was typed can have slips.
+      const found = await asked(all, all.length > 1 ? all.slice(1) : all, entries)
+      if (!found) return { searched: 0, named: [], passages: [], worded: [] }
       return {
-        searched: count,
-        named,
-        passages: inReadingOrder(places).flatMap(passageOf),
-        worded: worded.flatMap(passageOf),
-        near: nearest.flatMap((place) =>
-          passageOf(place).map((passage) => ({ ...passage, ...shown.get(place)! })),
+        searched: found.count,
+        named: found.named,
+        passages: inReadingOrder(found.places).flatMap(found.passageOf),
+        worded: found.worded.flatMap(found.passageOf),
+      }
+    },
+    async nearest(question, entries) {
+      const words = question.trim()
+      const found = await asked(words ? [words] : [], [], entries)
+      if (!found) return { searched: 0, passages: [] }
+      const places = found.places.slice(0, NEAR)
+      const kind = askedFor(words)
+      const shown = await nearestIn(places, found.vectors, (one) => nearerBy(kind, one))
+      return {
+        searched: found.count,
+        passages: places.flatMap((place) =>
+          found.passageOf(place).map((passage) => ({ ...passage, ...shown.get(place)! })),
         ),
       }
     },

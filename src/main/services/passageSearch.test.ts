@@ -198,6 +198,7 @@ describe('the works that fit a paragraph', () => {
   it('are none before anything was read', async () => {
     signs.clear()
     expect(await search().ask(['wann'], entries)).toMatchObject({ searched: 0, passages: [] })
+    expect(await search().nearest('wann', entries)).toEqual({ searched: 0, passages: [] })
     expect(await search().find({ words: GAZE, around: '', cited: [] }, entries)).toEqual({
       searched: 0,
       works: [],
@@ -206,7 +207,7 @@ describe('the works that fit a paragraph', () => {
 })
 
 describe('the passages that may answer a question', () => {
-  it('come by work as they stand there, with their pages, and the nearest sentence of each work', async () => {
+  it('come by work as they stand there, with their pages', async () => {
     const wordings = ['Was sagt Uryr zur Rolle der Straßen?', 'photographs of the gaze', ' ']
     const found = await search().ask(wordings, entries)
     expect(found.searched).toBe(3)
@@ -217,9 +218,31 @@ describe('the passages that may answer a question', () => {
     expect(first!.pages).toEqual([{ at: 0, count: 1, page: null }])
     expect(second).toMatchObject({ text: TOWN, pages: [{ count: 2 }] })
     expect(first!.score).toBeGreaterThan(second!.score)
-    expect(found.near).toHaveLength(3)
-    const [near] = found.near
-    expect(near!.text.slice(near!.from, near!.to)).toContain('The gaze is made by photographs.')
+  })
+
+  it('come the nearest first for the writer, with the sentences that are nearest', async () => {
+    const { searched, passages } = await search().nearest(' photographs of the gaze ', entries)
+    expect(searched).toBe(3)
+    expect(passages).toHaveLength(6)
+    const [first] = passages
+    expect(first).toMatchObject({ key: 'urry', text: GAZE })
+    expect(first!.text.slice(first!.from, first!.to)).toContain('The gaze is made by photographs.')
+    const scores = passages.map(({ score }) => score)
+    expect(scores).toEqual([...scores].sort((a, b) => b - a))
+    expect(await search().nearest(' ', entries)).toEqual({ searched: 0, passages: [] })
+  })
+
+  it('show the sentence with the year when a time is asked for', async () => {
+    const idle = 'Nobody knew the mill by then, and few people ever went to see it at all.'
+    const filler =
+      'The river ran on past the houses while the children played beside the water there.'
+    const text = `The mill of the valley stood for long. ${filler} ${idle} ${filler} It burned in 1871.`
+    await add('LONG0001', { title: 'Something else', date: '1999' }, 'Muster', [text])
+    const shown = async (question: string): Promise<string> => {
+      const one = (await search().nearest(question, entries)).passages.find((p) => p.text === text)!
+      return one.text.slice(one.from, one.to)
+    }
+    expect(await shown('wann burned it')).toContain('1871')
   })
 
   it('come with what stands beside them, and with what only shares words', async () => {

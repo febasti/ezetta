@@ -5,11 +5,8 @@ import { z } from 'zod'
 export const QUESTION_MAX = 500
 const question = z.string().trim().min(1).max(QUESTION_MAX)
 
-/** A place in a work that is near to a question, whether it answers it or not. */
-export const questionPlaceSchema = z
+const placeSchema = z
   .object({
-    /** The sentence that says it, or is nearest, as it stands in the PDF. */
-    sentence: z.string(),
     /** Zotero's key for the work. */
     item: z.string(),
     /** Its citation key; null when the project's literature does not have it. */
@@ -24,11 +21,23 @@ export const questionPlaceSchema = z
     page: z.string().nullable(),
   })
   .strict()
-export type QuestionPlace = z.infer<typeof questionPlaceSchema>
+/** Where in the library something stands. */
+export type QuestionPlace = z.infer<typeof placeSchema>
 
-/** One that answers it. */
-export const questionFindSchema = questionPlaceSchema.extend({
+/** A passage that is near to a question, whether it answers it or not. */
+export const questionPassageSchema = placeSchema.extend({
+  text: z.string(),
+  /** The sentences of it that are nearest, which are shown first. The page is theirs. */
+  from: z.number(),
+  to: z.number(),
+})
+export type QuestionPassage = z.infer<typeof questionPassageSchema>
+
+/** A sentence that answers it. */
+export const questionFindSchema = placeSchema.extend({
   answer: z.string(),
+  /** As it stands in the PDF. */
+  sentence: z.string(),
   /** The second look agreed with the first. What is not sure is shown apart, and as such. */
   sure: z.boolean(),
 })
@@ -39,8 +48,8 @@ export const questionAnswerSchema = z
     /** How many works were looked through. */
     searched: z.number(),
     finds: z.array(questionFindSchema),
-    /** The nearest places, when nothing answers it for certain: the writer may see more in them. */
-    near: z.array(questionPlaceSchema),
+    /** The nearest passages, the nearest first: the writer may see more in them than the model. */
+    near: z.array(questionPassageSchema),
   })
   .strict()
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>
@@ -50,10 +59,14 @@ export const questionEntrySchema = z
   .object({
     question: z.string(),
     state: z.enum([
+      /** It is being read for; `answer` has the nearest passages as soon as they are found. */
       'waiting',
       'done',
+      /** There is no model to read for it: `answer` has the nearest passages, and that is all. */
+      'near',
       /** No PDF was read through yet. */
       'empty',
+      /** It could not be read for; what is nearest may be there all the same. */
       'slow',
       'failed',
     ]),
@@ -65,7 +78,7 @@ export type QuestionEntry = z.infer<typeof questionEntrySchema>
 export const questionsStatusSchema = z.enum([
   /** Switched off, or the passages are: nothing is looked for. */
   'off',
-  /** The model that reads, or the program for it, is not on this computer. */
+  /** The model that reads, or the program for it, is not on this computer: passages are found. */
   'noModel',
   'ready',
 ])

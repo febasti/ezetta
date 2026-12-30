@@ -9,8 +9,11 @@ import { fullTree, sourceText } from './source'
 
 /** The questions to the literature in the text (`core/questions/ask.ts`), and which one is open. */
 
-/** What the sign of a question says; `idle`: nobody looks for it, or it could not be answered. */
-export type QuestionSign = Outcome | 'busy' | 'idle'
+/**
+ * What the sign of a question says; `near`: there are passages, but nothing read them for it;
+ * `idle`: nobody looks for it, or nothing could be found.
+ */
+export type QuestionSign = Outcome | 'busy' | 'near' | 'idle'
 
 export interface QuestionConfig {
   sign: (question: string) => QuestionSign
@@ -26,7 +29,7 @@ export interface QuestionConfig {
   onOpen?: (view: EditorView, from: number) => void
 }
 
-const NO_SIGNS = { busy: '', idle: '', found: '', several: '', unsure: '', none: '' }
+const NO_SIGNS = { busy: '', near: '', idle: '', found: '', several: '', unsure: '', none: '' }
 
 export const questionConfig = Facet.define<Partial<QuestionConfig>, QuestionConfig>({
   combine: (values) => ({

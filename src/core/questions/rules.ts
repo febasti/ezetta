@@ -4,7 +4,9 @@ export type AskedFor = 'time' | 'number' | 'other'
 
 /** What kind of answer a question wants, as far as its words say it. */
 export function askedFor(question: string): AskedFor {
-  if (/\b(?:wann|when|(?:welche[ms]?|what|which) (?:jahr|jahre|year|years))\b/i.test(question))
+  if (
+    /\b(?:wann|when|(?:welche[mns]?|what|which) (?:jahr|jahre|jahren|year|years))\b/i.test(question)
+  )
     return 'time'
   return /\b(?:wie ?viele?|how many|how much)\b/i.test(question) ? 'number' : 'other'
 }
@@ -36,6 +38,14 @@ export function yearsOf(answer: string): Years[] {
   return out.map(([from, to]) =>
     before ? [-Math.max(from, to), -Math.min(from, to)] : [Math.min(from, to), Math.max(from, to)],
   )
+}
+
+/** How much nearer a sentence is that has what is asked for: a year, or a number. */
+const HAS_IT = 0.1
+
+export function nearerBy(kind: AskedFor, sentence: string): number {
+  if (kind === 'time') return /\b(?:1?\d{3}|20\d\d)\b/.test(sentence) ? HAS_IT : 0
+  return kind === 'number' && /\d/.test(sentence) ? HAS_IT : 0
 }
 
 const DAY =

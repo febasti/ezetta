@@ -32,18 +32,19 @@ import type {
   QuestionAnswer,
   QuestionEntry,
   QuestionFind,
+  QuestionPassage,
   QuestionPlace,
   QuestionsStatus,
 } from '@shared/questions'
 import { pageAt } from './passageSearch'
-import type { AskedPassage, AskedPassages } from './passageSearch'
+import type { AskedPassage, AskedPassages, NearestPassages } from './passageSearch'
 import { writeFileAtomic } from './rootedFs'
 
 /**
  * The questions in the text, answered one after the other while the writer writes on: the model puts
  * a question into the words of books, the passages that may answer it are searched for, the model
  * reads them in portions, and looks at each find in three ways, of which two have to agree. The
- * answers are kept in the app's own data, by project and question, and never in the project.
+ * passages nearest to it are there long before, for the writer to read. The answers are kept in the app's own data, by project and question, and never in the project.
  */
 
 export interface QuestionsDeps {
@@ -56,6 +57,8 @@ export interface QuestionsDeps {
   root: () => string | null
   /** `wordings`: the question as it was asked, then as books would have it. */
   search: (wordings: readonly string[]) => Promise<AskedPassages>
+  /** What is nearest to the question as it was asked. */
+  nearest: (question: string) => Promise<NearestPassages>
   /** Resolves when nothing else the writer waits for is being made (a PDF). */
   free: () => Promise<unknown>
   /** All questions in the sheets of the open project, as `sameQuestion` writes them. */
@@ -84,7 +87,7 @@ const comparedSchema = z.object({ urteile: z.array(judgedSchema) })
 const namesSchema = z.object({ namen: z.array(z.string()) })
 
 /** Counted up when questions are read in another way: what was kept before is asked anew. */
-const READING = 2
+const READING = 3
 const keptSchema = z.object({
   reading: z.literal(READING),
   root: z.string(),
@@ -186,7 +189,8 @@ export async function readFor(
       compared[0]?.urteile[i]?.urteil === 'ja',
     ]
     return {
-      ...placeOf(passage, sentence, startOf(sentence, passage.text)),
+      ...placeOf(passage, startOf(sentence, passage.text)),
+      sentence,
       answer,
       sure: yes.filter(Boolean).length >= 2 && fitsKind(kind, answer),
     }
@@ -194,11 +198,14 @@ export async function readFor(
   return kind === 'time' ? agreed(results) : results
 }
 
-function placeOf(passage: AskedPassage, sentence: string, at: number): QuestionPlace {
+function placeOf(passage: AskedPassage, at: number): QuestionPlace {
   const { item, key, title, names, year, file, pages } = passage
   const { count, page } = pageAt(pages, at)
-  return { sentence, item, key, title, names, year, file, count, page }
+  return { item, key, title, names, year, file, count, page }
 }
+
+const nearOf = ({ passages }: NearestPassages): QuestionPassage[] =>
+  passages.map((one) => ({ ...placeOf(one, one.from), text: one.text, from: one.from, to: one.to }))
 
 export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }: QuestionsDeps) {
   /** What was read of the open project's answers. */
@@ -206,7 +213,13 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
   let reading: Promise<Kept> | null = null
   /** The questions of this run that have no answer (yet), by what became of them. */
   let open = new Map<string, QuestionEntry>()
-  let queue: { root: string; name: string; question: string }[] = []
+  let queue: {
+    root: string
+    name: string
+    question: string
+    /** What is nearest to it; null when that search failed. */
+    near: Promise<QuestionAnswer | null>
+  }[] = []
   let busy: { root: string; name: string; job: AbortController } | null = null
   let writing: Promise<unknown> = Promise.resolve()
 
@@ -270,7 +283,9 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
     const waits = [...queue, ...(busy ? [busy] : [])].some(
       (other) => other.root === one.root && other.name === name,
     )
-    if (mine && (mine.state !== 'waiting' || waits)) return mine
+    // One that has only passages is read for as soon as there is a model.
+    const over = mine?.state === 'waiting' ? !waits : mine?.state === 'near' && status() === 'ready'
+    if (mine && !over) return mine
     const known = own(one.answers, name)
     return known ? { question: name, state: 'done', answer: known.answer } : null
   }
@@ -282,24 +297,49 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
     deps.emit(entry)
   }
 
-  async function answer(question: string, signal: AbortSignal): Promise<QuestionAnswer | null> {
+  /** Shows what is nearest while the question is being read for, or in place of that. */
+  async function showNear(
+    root: string,
+    entry: QuestionEntry,
+    question: string,
+  ): Promise<QuestionAnswer | null> {
+    let near: QuestionAnswer | null = null
+    try {
+      const found = await deps.nearest(question)
+      near = { searched: found.searched, finds: [], near: nearOf(found) }
+    } catch (cause) {
+      deps.log('the passages nearest to a question were not found', cause)
+    }
+    // It was answered, asked anew or given up meanwhile.
+    if (open.get(entry.question) !== entry) return near
+    const now: QuestionEntry = { ...entry, answer: near }
+    if (entry.state === 'near') {
+      if (!near) now.state = 'failed'
+      else if (near.searched === 0) Object.assign(now, { state: 'empty', answer: null })
+    } else if (!near?.near.length) return near
+    // Also when its project is not the open one any more: nothing else would end it.
+    open.set(entry.question, now)
+    tell(root, now)
+    return near
+  }
+
+  async function answer(
+    question: string,
+    near: Promise<QuestionAnswer | null>,
+    signal: AbortSignal,
+  ): Promise<QuestionAnswer | null> {
     signal.throwIfAborted()
     const found = await deps.search(await wordingsOf(question, deps.reader, signal))
     if (found.searched === 0) return null
     const finds = await readFor(question, found, deps.reader, signal)
-    const near = finds.some(({ sure }) => sure)
-      ? []
-      : found.near
-          .map((one) => placeOf(one, one.text.slice(one.from, one.to), one.from))
-          .filter((one) => !finds.some(({ item }) => item === one.item))
-    return { searched: found.searched, finds, near }
+    return { searched: found.searched, finds, near: (await near)?.near ?? [] }
   }
 
   /** Answers what waits, one after the other. */
   async function work(): Promise<void> {
     if (busy) return
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const { root, name, question } = next
+      const { root, name, question, near } = next
       // It is asked again when its project is.
       if (deps.root() !== root || status() !== 'ready') continue
       const job = new AbortController()
@@ -314,7 +354,7 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
           late = true
           job.abort()
         }, limitMs)
-        const found = await answer(question, job.signal)
+        const found = await answer(question, near, job.signal)
         if (found) {
           const one = await answersOf(root)
           put(one.answers, name, { seen: now(), answer: found })
@@ -325,7 +365,7 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
         // Switched off, or taken back: nobody waits for it.
         if (job.signal.aborted && !late) continue
         if (!late) deps.log('a question could not be answered', cause)
-        tell(root, { question: name, state: late ? 'slow' : 'failed', answer: null })
+        tell(root, { question: name, state: late ? 'slow' : 'failed', answer: await near })
       } finally {
         clearTimeout(timer)
         busy = null
@@ -335,10 +375,17 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
 
   function enqueue(root: string, question: string, first = false): QuestionEntry {
     const name = sameQuestion(question)
-    const entry: QuestionEntry = { question: name, state: 'waiting', answer: null }
+    const reads = status() === 'ready'
+    const entry: QuestionEntry = {
+      question: name,
+      state: reads ? 'waiting' : 'near',
+      answer: null,
+    }
     open.set(name, entry)
-    if (first) queue.unshift({ root, name, question })
-    else queue.push({ root, name, question })
+    const near = showNear(root, entry, question)
+    if (!reads) return entry
+    if (first) queue.unshift({ root, name, question, near })
+    else queue.push({ root, name, question, near })
     void work()
     return entry
   }
@@ -355,7 +402,7 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
     /** What is known of these questions; one that is asked for the first time is looked for. */
     async look(questions: readonly string[]): Promise<QuestionEntry[]> {
       const root = deps.root()
-      if (root === null || status() !== 'ready') return []
+      if (root === null || status() === 'off') return []
       const one = await answersOf(root)
       let touched = false
       const entries = new Map<string, QuestionEntry>()
@@ -376,7 +423,7 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
     async again(question: string): Promise<QuestionEntry[]> {
       const root = deps.root()
       const name = sameQuestion(question)
-      if (root === null || name === '' || status() !== 'ready') return []
+      if (root === null || name === '' || status() === 'off') return []
       const one = await answersOf(root)
       if (open.get(name)?.state === 'waiting') return [open.get(name)!]
       delete one.answers[name]

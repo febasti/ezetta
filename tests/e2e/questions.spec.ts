@@ -37,6 +37,7 @@ const STANDIN = `#!${process.execPath}
 const { createServer } = require('node:http')
 const socket = process.argv[process.argv.indexOf('--host') + 1]
 if (!socket.endsWith('.sock')) process.exit(1) // As the program does.
+const { existsSync } = require('node:fs')
 const said = { opened: ${JSON.stringify(OPENED)}, later: ${JSON.stringify(LATER)}, clock: ${JSON.stringify(CLOCK)} }
 const find = (satz, antwort) => ({ stelle: 1, satz, antwort })
 createServer((request, response) => {
@@ -57,7 +58,10 @@ createServer((request, response) => {
     else if (question.includes('Kapelle')) answer = { funde: [] }
     else if (question.includes('Buch')) answer = { funde: [find(said.opened, '1857'), find(said.later, '1861')] }
     else answer = { funde: [find(said.opened, '1857'), find(said.clock, '1870'), find('Das steht nirgends 1900.', '1900')] }
-    setTimeout(() => response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] })), 150)
+    const say = () => response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) } }] }))
+    // One of these questions is answered when the test says so.
+    const go = () => (body.includes('langsam') && !existsSync(__filename + '.go') ? setTimeout(go, 50) : say())
+    setTimeout(go, 150)
   })
 }).listen(socket)
 `
@@ -107,7 +111,7 @@ test.afterEach(async () => {
   await rm(sandbox.base, { recursive: true, force: true })
 })
 
-async function open() {
+async function open(model = true) {
   const program = join(sandbox.base, 'reader.cjs')
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
     env: {
@@ -115,7 +119,7 @@ async function open() {
       EZETTA_ZOTERO_LOOK_MS: '200',
       EZETTA_IGNORE_BATTERY: '1',
       EZETTA_READER: program,
-      EZETTA_READER_MODEL: program,
+      EZETTA_READER_MODEL: model ? program : `${program}.none`,
     },
   })
   await expect
@@ -162,6 +166,17 @@ test('a question typed in the text is answered while the writing goes on', async
     // What stands in no source is not shown, what may be about something else only when asked for.
     await expect(card).not.toContainText('1900')
     await expect(card).not.toContainText('1870')
+    // The passages are folded under a certain answer, and say which of them it is from.
+    const fold = card.getByRole('button', { name: 'Nächste Stellen (' })
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await fold.click()
+    const near = card.getByRole('group', { name: 'Nächste Stellen' })
+    await near.getByRole('button', { name: '5 weitere' }).click()
+    await expect(near.locator('.cm-ask-passage')).toHaveCount(8)
+    await expect(near.getByText('In der Antwort').first()).toBeVisible()
+    await shot(page, 'unfolded')
+    await fold.click()
+    await expect(near).toHaveCount(0)
     await card.getByRole('button', { name: 'Unsicher (1)' }).click()
     await expect(card).toContainText(CLOCK)
     await shot(page, 'card')
@@ -195,7 +210,7 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     // The work the project's literature does not have is put in without a citation.
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
-    const factory = card.getByRole('button', { name: /^1861/ })
+    const factory = card.getByRole('button', { name: /^1861/ }).first()
     await expect(factory).toContainText('PDF-S.')
     await expect(factory).toBeFocused()
     await factory.press('Enter')
@@ -220,14 +235,16 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     })
     await expect(card).toContainText('Gesucht in 3 Werken.')
     // What is nearest can be read, and cited without an answer.
-    const near = card.getByRole('group', { name: 'Am nächsten an der Frage' }).getByRole('button')
-    await expect(near).toHaveCount(3)
+    const near = card.getByRole('group', { name: 'Nächste Stellen' })
+    await expect(near.locator('.cm-ask-passage')).toHaveCount(3)
     await shot(page, 'none')
-    await near.filter({ hasText: 'Muster und Klein' }).click()
-    await expect(card.getByLabel('Antwort', { exact: true })).toHaveCount(0)
+    await near
+      .getByRole('button', { name: /^Muster und Klein/ })
+      .first()
+      .click()
     await expect(card.getByRole('button', { name: 'Einsetzen', exact: true })).toHaveCount(0)
     await shot(page, 'near')
-    await card.getByRole('button', { name: 'Nur Beleg' }).click()
+    await near.getByRole('button', { name: 'Beleg einsetzen' }).click()
     await expect.poll(sheet).toMatch(/Stadt\.\n\n@bahn2001\[S\. 4\d\]/)
     await page.keyboard.press(`${MOD}+z`)
     await page.locator('.cm-question').last().click()
@@ -245,6 +262,75 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     await expect.poll(sheet).not.toContain('#ask')
     await page.keyboard.type('Weiter.')
     await expect.poll(sheet).toContain('Weiter.')
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('the nearest passages are there before the answer, and stay while they are read', async () => {
+  test.setTimeout(120_000)
+  const { app, page, errors } = await open()
+  try {
+    await atText(page)
+    await page.keyboard.type(' ??wann wurde der Bahnhof der Stadt langsam eröffnet??')
+    const pill = page.locator('.cm-question')
+    await expect(pill).toHaveAttribute('data-sign', 'busy')
+    await pill.click()
+    const card = page.getByRole('dialog', { name: 'Frage an die Literatur' })
+    const near = card.getByRole('group', { name: 'Nächste Stellen' })
+    await expect(card).toContainText('Eine Antwort wird gesucht.')
+    const rows = near.locator('.cm-ask-passage')
+    await expect(rows).toHaveCount(3, { timeout: 20_000 })
+    await shot(page, 'reading')
+    // Pressed, a passage is shown whole; its text can be copied.
+    await rows.nth(1).getByRole('button').click()
+    await expect(rows.nth(1).getByRole('button').first()).toHaveAttribute('aria-expanded', 'true')
+    await expect(rows.nth(1).getByRole('button').first()).toBeFocused()
+    await quietFor(page, 400)
+    const top = async () => Math.round((await rows.nth(1).boundingBox())!.y)
+    const before = await top()
+    await shot(page, 'opened')
+    await writeFile(join(sandbox.base, 'reader.cjs.go'), '')
+    await expect(card.getByLabel('Antwort', { exact: true })).toHaveValue('1857', {
+      timeout: 20_000,
+    })
+    await quietFor(page, 400)
+    await shot(page, 'came')
+    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1)
+    await expect(rows.nth(1).getByRole('button').first()).toBeFocused()
+    // The works wait behind a button.
+    await expect(card.getByRole('group', { name: /Werk/ })).toHaveCount(0)
+    await card.getByRole('button', { name: /^\d Werke?$/ }).click()
+    await expect(card.getByRole('group', { name: /Werk/ })).toBeVisible()
+    // Opened anew, the passages are folded.
+    await page.keyboard.press('Escape')
+    await pill.click()
+    await expect(card.getByRole('button', { name: 'Nächste Stellen (' })).toBeVisible()
+    await expect(near).toHaveCount(0)
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('without the model the nearest passages are shown alone', async () => {
+  test.setTimeout(120_000)
+  const { app, page, errors } = await open(false)
+  try {
+    await atText(page)
+    await page.keyboard.type(' ??wann wurde der Bahnhof der Stadt eröffnet??')
+    const pill = page.locator('.cm-question')
+    await expect(pill).toHaveAttribute('data-sign', 'near', { timeout: 20_000 })
+    await pill.click()
+    const card = page.getByRole('dialog', { name: 'Frage an die Literatur' })
+    const near = card.getByRole('group', { name: 'Nächste Stellen' })
+    await expect(near).toContainText('1861')
+    await expect(card).not.toContainText('gesucht')
+    await shot(page, 'no-model')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(near.getByRole('button').first()).toHaveAttribute('aria-expanded', 'true')
     expect(errors).toEqual([])
   } finally {
     await app.close()

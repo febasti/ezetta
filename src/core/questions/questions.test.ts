@@ -26,7 +26,7 @@ import {
 import { agreedFirst, groupAnswers, outcomeOf, sameAnswer } from './merge'
 import { inReadingOrder, portionsOf } from './portions'
 import { findPrompt, judgePrompt, sayPrompt } from './prompt'
-import { agreed, askedFor, fitsKind, yearsOf } from './rules'
+import { agreed, askedFor, fitsKind, nearerBy, yearsOf } from './rules'
 
 const asksOf = (doc: string) => scanAsks(parseTypst(doc), doc)
 
@@ -330,6 +330,11 @@ describe('what an answer is by rule', () => {
   it('has to be of the kind that is asked for', () => {
     expect(askedFor('wann wurde das eröffnet')).toBe('time')
     expect(askedFor('In which year was it?')).toBe('time')
+    expect(askedFor('in welchen Jahren reiste er')).toBe('time')
+    expect(nearerBy('time', 'Es war 1976 so.')).toBeGreaterThan(0)
+    expect(nearerBy('time', 'Es kamen 40 Leute.')).toBe(0)
+    expect(nearerBy('number', 'Es kamen 40 Leute.')).toBeGreaterThan(0)
+    expect(nearerBy('other', 'Es war 1976 so.')).toBe(0)
     expect(askedFor('wie viele kamen')).toBe('number')
     expect(askedFor('wer war das')).toBe('other')
     expect(fitsKind('time', 'recently')).toBe(false)

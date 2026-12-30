@@ -9,6 +9,7 @@ import type { QuestionConfig, QuestionSign } from './questionState'
 /** The sign of a question. All are as wide as each other, so no word moves when an answer comes. */
 export const QUESTION_ICONS = {
   busy: 'bookmark-question',
+  near: 'bookmark',
   idle: 'bookmark-question',
   found: 'bookmark',
   several: 'bookmarks',

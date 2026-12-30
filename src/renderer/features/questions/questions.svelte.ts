@@ -28,7 +28,8 @@ class QuestionsStore {
   /** A new one for each change of an entry. */
   version = $state(0)
 
-  readonly ready = $derived(this.status === 'ready')
+  /** Questions are looked for; without the model only the passages nearest to them. */
+  readonly ready = $derived(this.status !== 'off')
 
   init(current: () => number): void {
     this.current = current
@@ -49,8 +50,8 @@ class QuestionsStore {
 
   private turned(status: QuestionsStatus): void {
     this.status = status
-    if (status !== 'ready') this.forget()
-    else void this.look()
+    this.forget()
+    if (status !== 'off') void this.look()
   }
 
   private forget(): void {
@@ -70,7 +71,9 @@ class QuestionsStore {
   sign = (question: string): QuestionSign => {
     const entry = this.entryOf(question)
     if (entry?.state === 'waiting') return 'busy'
-    return entry?.answer ? outcomeOf(entry.answer.finds) : 'idle'
+    if (!entry?.answer) return 'idle'
+    // Passages alone are no answer, and none was looked for in vain.
+    return entry.state === 'done' ? outcomeOf(entry.answer.finds) : 'near'
   }
 
   /** The questions the open sheet has now, or what is read. `typed`: as source, letter by letter. */
@@ -117,6 +120,7 @@ export function questionSettings(): Omit<QuestionConfig, 'onOpen'> {
     labels: {
       signs: {
         busy: sign('busy'),
+        near: sign('near'),
         idle: sign('idle'),
         found: sign('found'),
         several: sign('several'),

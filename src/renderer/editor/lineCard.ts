@@ -24,6 +24,8 @@ export interface LineCard {
    */
   pointsAt?(): DOMRect | null
   setTip?(x: number | null): void
+  /** True while something in the card is being read: it may grow, but the text stays where it is. */
+  steady?(): boolean
 }
 
 export interface LineCardSpec {
@@ -187,7 +189,8 @@ export function lineCard(spec: LineCardSpec): Extension {
         this.view.requestMeasure()
         if (performance.now() < until) requestAnimationFrame(tick)
         // Around the editor of a note there was not the room to bring all of the card in sight before.
-        else if (grown) this.card?.card.dom.scrollIntoView({ block: 'nearest' })
+        else if (grown && !this.card?.card.steady?.())
+          this.card?.card.dom.scrollIntoView({ block: 'nearest' })
       }
       tick()
     }
@@ -303,7 +306,8 @@ export function lineCard(spec: LineCardSpec): Extension {
       }
       card.dom.classList.add('placed')
       // All of it in sight, when it opens and when it grows.
-      if (placed.height > this.height) card.dom.scrollIntoView({ block: 'nearest' })
+      if (placed.height > this.height && !card.steady?.())
+        card.dom.scrollIntoView({ block: 'nearest' })
       this.height = placed.height
     }
 

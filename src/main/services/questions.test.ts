@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Reader } from './reader'
 import type { QuestionEntry } from '@shared/questions'
-import type { AskedPassage, AskedPassages } from './passageSearch'
+import type { AskedPassage, AskedPassages, NearestPassages } from './passageSearch'
 import { createQuestions, readFor } from './questions'
 import type { QuestionsDeps } from './questions'
 
@@ -34,7 +34,10 @@ const FOUND: AskedPassages = {
   named: [],
   passages: PASSAGES,
   worded: [],
-  near: PASSAGES.map((one) => ({ ...one, from: 0, to: 20 })),
+}
+const NEAREST: NearestPassages = {
+  searched: 4,
+  passages: PASSAGES.map((one) => ({ ...one, from: 21, to: 32 })),
 }
 
 /** Answers each of the prompts as it is told to; a passage by its number in its portion. */
@@ -211,6 +214,8 @@ describe('the questions of a project', () => {
 
   function service(changes: Partial<QuestionsDeps> = {}) {
     const told: QuestionEntry[] = []
+    /** What was told while an answer was still looked for. */
+    const early: QuestionEntry[] = []
     const searched: string[] = []
     const state = { root: '/a' as string | null, on: true, now: 1_000_000_000_000 }
     const questions = createQuestions({
@@ -224,15 +229,16 @@ describe('the questions of a project', () => {
         searched.push(question!)
         return Promise.resolve(FOUND)
       },
+      nearest: () => Promise.resolve(NEAREST),
       free: () => Promise.resolve(),
       stillAsked: () => Promise.resolve(new Set<string>()),
-      emit: (entry) => void told.push(entry),
+      emit: (entry) => void (entry.state === 'waiting' ? early : told).push(entry),
       log: () => {},
       now: () => state.now,
       ...changes,
     })
     const settled = (count: number) => vi.waitFor(() => expect(told).toHaveLength(count))
-    return { questions, told, searched, state, settled }
+    return { questions, told, early, searched, state, settled }
   }
 
   it('are answered one after the other, each once', async () => {
@@ -242,7 +248,7 @@ describe('the questions of a project', () => {
     await settled(2)
     expect(told.map(({ question }) => question)).toEqual(['wann war das', 'wer'])
     const [again] = await questions.look(['wann war das'])
-    expect(again).toMatchObject({ state: 'done', answer: { searched: 4, near: [] } })
+    expect(again).toMatchObject({ state: 'done', answer: { searched: 4, near: [{}, {}] } })
     expect(searched).toEqual(['Wann war das?', 'Wer?'])
   })
 
@@ -268,7 +274,7 @@ describe('the questions of a project', () => {
     await vi.waitFor(async () => expect(await readdir(join(dir, 'kept'))).toHaveLength(1))
     const path = join(dir, 'kept', (await readdir(join(dir, 'kept')))[0]!)
     const { reading, ...old } = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>
-    expect(reading).toBe(2)
+    expect(reading).toBe(3)
     await writeFile(path, JSON.stringify(old))
     const next = service()
     expect(await next.questions.look(['wann'])).toMatchObject([{ state: 'waiting' }])
@@ -314,7 +320,8 @@ describe('the questions of a project', () => {
     const slow = service({ reader: hangs, limitMs: 20 })
     await slow.questions.look(['wann'])
     await slow.settled(1)
-    expect(slow.told[0]).toMatchObject({ state: 'slow', answer: null })
+    // What is nearest is there all the same.
+    expect(slow.told[0]).toMatchObject({ state: 'slow', answer: { finds: [], near: [{}, {}] } })
     // It is not tried again by itself.
     expect(await slow.questions.look(['wann'])).toMatchObject([{ state: 'slow' }])
 
@@ -329,23 +336,79 @@ describe('the questions of a project', () => {
     expect(empty.told[0]).toMatchObject({ state: 'empty' })
   })
 
-  it('show the nearest places when nothing answers them for certain', async () => {
-    const none = service({ reader: reader({}) })
-    await none.questions.look(['wann'])
-    await none.settled(1)
-    const [, second] = none.told[0]!.answer!.near
-    expect(none.told[0]!.answer).toMatchObject({
+  it('show the nearest passages long before the answer, also while others are read for', async () => {
+    let go = (): void => {}
+    const { questions, early, told, settled } = service({
+      free: () => new Promise((resolve) => (go = () => resolve(null))),
+    })
+    await questions.look(['eins', 'zwei'])
+    await vi.waitFor(() => expect(early).toHaveLength(2))
+    expect(early.map(({ question }) => question)).toEqual(['eins', 'zwei'])
+    const { text } = PASSAGES[0]!
+    expect(early[0]!.answer).toEqual({
+      searched: 4,
       finds: [],
-      near: [{ sentence: 'Eine Stadt am Fluss.', page: '42', count: 2 }, { item: 'WORK0002' }],
+      near: [
+        {
+          item: 'WORK0001',
+          key: 'work1',
+          title: 'Buch 1',
+          names: ['Muster'],
+          year: '2001',
+          file: 'FILE0001',
+          count: 3,
+          page: '43',
+          text,
+          from: 21,
+          to: 32,
+        },
+        expect.objectContaining({ item: 'WORK0002' }),
+      ],
     })
-    expect(second).not.toHaveProperty('text')
-    const unsure = service({ reader: reader({ finds: [DIG], judge: () => 'nicht_belegt' }) })
-    await unsure.questions.look(['warum'])
-    await unsure.settled(1)
-    expect(unsure.told[0]!.answer).toMatchObject({
-      finds: [{ sure: false }],
-      near: [{ item: 'WORK0002' }],
+    // Looked at again meanwhile they are still there, and it goes on.
+    expect(await questions.look(['eins'])).toEqual([early[0]])
+    expect(told).toEqual([])
+    go()
+    await settled(1)
+    expect(told[0]).toMatchObject({ state: 'done', answer: { finds: [{}], near: [{}, {}] } })
+    await vi.waitFor(() => {
+      go()
+      expect(told).toHaveLength(2)
     })
+  })
+
+  it('are answered without the nearest passages when those could not be found', async () => {
+    const nearest = () => Promise.reject(new Error('no'))
+    const { questions, early, told, settled } = service({ nearest })
+    await questions.look(['wann'])
+    await settled(1)
+    expect(early).toEqual([])
+    expect(told[0]).toMatchObject({ state: 'done', answer: { finds: [{}], near: [] } })
+  })
+
+  it('have the nearest passages alone without a model, and are read for once there is one', async () => {
+    let model = false
+    const one = service({ hasModel: () => model })
+    expect(one.questions.status()).toBe('noModel')
+    expect(await one.questions.look(['wann'])).toMatchObject([{ state: 'near', answer: null }])
+    await one.settled(1)
+    expect(one.told[0]).toMatchObject({ state: 'near', answer: { near: [{}, {}] } })
+    expect(await one.questions.look(['wann'])).toEqual([one.told[0]])
+    expect(one.searched).toEqual([])
+    model = true
+    expect(await one.questions.look(['wann'])).toMatchObject([{ state: 'waiting' }])
+    await one.settled(2)
+    expect(one.told[1]).toMatchObject({ state: 'done' })
+
+    const nearest = () => Promise.resolve({ searched: 0, passages: [] })
+    const empty = service({ hasModel: () => false, nearest })
+    await empty.questions.look(['leer'])
+    await empty.settled(1)
+    expect(empty.told[0]).toMatchObject({ state: 'empty', answer: null })
+    const broken = service({ hasModel: () => false, nearest: () => Promise.reject(new Error('')) })
+    await broken.questions.look(['kaputt'])
+    await broken.settled(1)
+    expect(broken.told[0]).toMatchObject({ state: 'failed', answer: null })
   })
 
   it('leave nothing behind when they are switched off', async () => {

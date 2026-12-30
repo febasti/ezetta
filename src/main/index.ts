@@ -499,6 +499,7 @@ void app.whenReady().then(async () => {
     hasModel: () => reader() !== null,
     root: () => host.root,
     search: (wordings) => passageSearch.ask(wordings, host.session().library().entries),
+    nearest: (question) => passageSearch.nearest(question, host.session().library().entries),
     free: () => exporter.free(),
     stillAsked: async () => {
       const session = host.session()

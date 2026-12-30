@@ -112,12 +112,35 @@
 .cm-ask-field:focus {
   color: var(--color-label);
 }
+/* The line that waits is as high as the one with the answer. */
 .cm-ask-answer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-4) var(--sp-8);
+  box-sizing: border-box;
+  min-height: 48px;
   padding: var(--sp-8);
+}
+.cm-ask-answer.bare {
+  min-height: 0;
+  padding: var(--sp-8) 0 0;
+}
+.cm-ask-answer > p {
+  padding: 0 var(--sp-4);
+}
+.cm-ask-answer > .quiet,
+.cm-ask-answer.busy {
+  color: var(--color-label-secondary);
+}
+.cm-ask-answer.busy {
+  gap: var(--sp-4);
+  padding-left: var(--sp-12);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cm-ask-answer.busy svg {
+    animation: cm-question-look 1.6s ease-in-out infinite;
+  }
 }
 .cm-ask input.cm-ask-words {
   field-sizing: content;
@@ -143,9 +166,6 @@
 }
 .cm-ask p {
   margin: 0;
-}
-.cm-ask-say {
-  padding: var(--sp-8) var(--sp-12) var(--sp-12);
 }
 .cm-ask-list {
   padding: var(--sp-4);
@@ -175,6 +195,47 @@
   text-align: left;
   cursor: default;
 }
+/* The passages: a row for each, and the open one whole, as text that can be chosen. */
+.cm-ask-passage.open {
+  display: grid;
+  /* As in a row, whose padding the button has here. */
+  grid-template-columns: calc(180px + var(--sp-8)) minmax(0, 1fr);
+  gap: 0 var(--sp-12);
+  padding-right: var(--sp-8);
+  border-radius: var(--r-md);
+  background: var(--color-window);
+  box-shadow: 0 0 0 1px var(--color-separator);
+}
+.cm-ask-passage.open .cm-ask-row {
+  display: block;
+  align-self: start;
+  padding-right: 0;
+}
+.cm-ask-passage.open q {
+  padding: var(--sp-8) 0 0;
+  color: var(--color-label-secondary);
+  user-select: text;
+}
+.cm-ask-passage.open q b {
+  color: var(--color-label);
+  font: inherit;
+}
+.cm-ask-passage.open .cm-ask-tools {
+  grid-column: 1 / -1;
+  align-items: center;
+  margin: 0;
+  justify-content: flex-end;
+  padding: var(--sp-8) 0;
+}
+.cm-ask-row small.said {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-accent);
+}
+.cm-ask-row small.said svg {
+  fill: currentColor;
+}
 .cm-ask-row:hover {
   background: var(--color-control);
 }
@@ -193,6 +254,7 @@
   color: var(--color-label-secondary);
   font: inherit;
 }
+.cm-ask-near q,
 .cm-ask-row q {
   quotes: none;
   overflow-wrap: anywhere;
@@ -202,26 +264,38 @@
   color: inherit;
 }
 @container (max-width: 480px) {
-  .cm-ask-row {
+  .cm-ask-row,
+  .cm-ask-passage.open {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .cm-ask-passage.open q {
+    padding: 0 0 0 var(--sp-8);
   }
 }
 .cm-ask-unsure {
-  margin: 0 var(--sp-8) var(--sp-8);
+  margin: var(--sp-8);
 }
-.cm-ask-list + .cm-ask-unsure {
-  margin-top: var(--sp-8);
+.cm-ask .k-button svg {
+  flex: none;
 }
-.cm-ask-none {
+/* The passages under an answer: a line at the foot of the card, on the ground of the lists. */
+.cm-ask .cm-ask-fold {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-4);
-  padding: var(--sp-8) var(--sp-12) var(--sp-12);
-}
-.cm-ask-none .quiet {
+  justify-content: flex-start;
+  width: 100%;
+  height: var(--control-lg);
+  padding: 0 var(--sp-12);
+  border-top: 1px solid var(--color-separator);
+  border-radius: 0;
+  background: var(--color-panel);
   color: var(--color-label-secondary);
 }
-.cm-ask-none .k-button {
-  margin-top: var(--sp-4);
+.cm-ask .cm-ask-fold:hover {
+  color: var(--color-label);
+}
+.cm-ask .cm-ask-fold:last-child {
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.cm-ask-fold + .cm-ask-list {
+  border-top: 0;
 }
