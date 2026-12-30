@@ -90,6 +90,28 @@ async function expectApart(page: Page, passage: number) {
   expect(over.ends).toBeLessThanOrEqual(over.words + 1)
 }
 
+test('the source is set smaller than what the writer says of it, also while it is typed in', async () => {
+  await writeFile(file(), `/*#excerpt simmel1903*/\n\nMeine Notiz.\n${FIRST}\n\n${SECOND}\n`)
+  const { app, page } = await openExcerpt()
+  try {
+    const sizeOf = (selector: string): Promise<number> =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((one) => parseFloat(getComputedStyle(one).fontSize))
+    const [note, words] = [await sizeOf('.cm-passage-note'), await sizeOf('.cm-passage p')]
+    expect(words).toBeLessThan(note * 0.9)
+    expect(words).toBeGreaterThan(note * 0.8)
+    await passages(page).nth(0).locator('p').click()
+    await page.getByRole('button', { name: 'Wortlaut berichtigen' }).click()
+    await expect(page.getByRole('textbox', { name: 'Wortlaut' })).toBeFocused()
+    expect(await sizeOf('.cm-excerpt-field .cm-line')).toBeCloseTo(words, 1)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('what a chosen passage asks lies over nothing else', async () => {
   // Under the line for the whole work, and under words that belong to no passage.
   await writeFile(file(), `/*#excerpt simmel1903*/\n\n${FIRST}\n\nEin Gedanke.\n\n${SECOND}\n`)

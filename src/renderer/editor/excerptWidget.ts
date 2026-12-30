@@ -378,7 +378,7 @@ export class PassageWidget extends WidgetType {
       else if ('picture' in run) pictures += 200
       else length += run.text.length
     }
-    return 16 + pictures + Math.ceil(length / 78) * 29
+    return 16 + pictures + Math.ceil(length / 90) * 24
   }
 
   override ignoreEvent(): boolean {
@@ -497,6 +497,17 @@ const theme = EditorView.theme({
     font: 'var(--type-body)',
   },
   '.cm-passage': { padding: 'var(--sp-8) 0 var(--sp-4)', cursor: 'default' },
+  // A source is set smaller than what the writer says of it, as a long quotation in a book is.
+  '&.cm-excerpt': {
+    '--text-passage': 'calc(var(--text-writing) * 0.87)',
+    '--line-note': 'calc(var(--text-writing) * var(--line-writing))',
+  },
+  '.cm-passage-body, .cm-excerpt-field': {
+    '--text-writing': 'var(--text-passage)',
+    '--line-writing': '1.55',
+    fontSize: 'var(--text-writing)',
+    lineHeight: 'var(--line-writing)',
+  },
   '.cm-passage-body': { position: 'relative' },
   '.cm-passage-body::before': {
     content: '""',
@@ -569,8 +580,8 @@ const theme = EditorView.theme({
     backgroundColor: 'var(--color-separator)',
   },
   '.cm-line.cm-passage-note.chosen::before': { backgroundColor: 'var(--color-accent)' },
-  '.cm-passage.described': { paddingTop: 'var(--sp-4)' },
-  '.cm-passage.described .cm-passage-body::before': { top: 'calc(-1 * var(--sp-4) - 1px)' },
+  '.cm-passage.described': { paddingTop: 'var(--sp-8)' },
+  '.cm-passage.described .cm-passage-body::before': { top: 'calc(-1 * var(--sp-8) - 1px)' },
   // The tools of the passage have their room over it.
   '.cm-line.cm-passage-note.first': { paddingTop: 'calc(var(--control-sm) + var(--sp-8))' },
   '.cm-line.cm-passage-note.first::before': { top: 'calc(var(--control-sm) + var(--sp-12))' },
@@ -630,8 +641,7 @@ const theme = EditorView.theme({
   },
   // It stands at the first thing of the whole, which is the description.
   '.cm-passage.described .cm-passage-grip': {
-    top: 'calc(-1 * var(--text-writing) * var(--line-writing))',
-    fontSize: 'var(--text-writing)',
+    top: 'calc(-1 * var(--line-note) - var(--sp-4))',
   },
   '.cm-passage-grip:hover': { color: 'var(--color-label)' },
   '.cm-passage-grip svg': { verticalAlign: '-0.15em' },
