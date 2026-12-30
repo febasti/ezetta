@@ -85,3 +85,28 @@ test('the signs of a heading hang in the margin, so its words start where the pa
     await app.close()
   }
 })
+
+test('a selection is seen on a highlight and on code in the text, in every theme', async () => {
+  await rm(sandbox.base, { recursive: true, force: true })
+  sandbox = await createSandbox({
+    'content/methoden/design.typ': 'Vor dem ::markierten Wort:: und `Code` danach.\n',
+  })
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    // The selection is drawn behind the text: a ground that is not seen through would hide it.
+    for (const theme of ['light', 'dark', 'sepia']) {
+      await page.evaluate((name) => (document.documentElement.dataset['theme'] = name), theme)
+      for (const ground of ['.cm-highlight', '.cm-raw']) {
+        const colour = await page
+          .locator(`.cm-content ${ground}`)
+          .first()
+          .evaluate((el) => getComputedStyle(el).backgroundColor)
+        const alpha = Number(/^rgba\(.*, ([\d.]+)\)$/.exec(colour)?.[1] ?? 1)
+        expect(alpha, `${ground}, ${theme}: ${colour}`).toBeGreaterThan(0)
+        expect(alpha, `${ground}, ${theme}: ${colour}`).toBeLessThanOrEqual(0.4)
+      }
+    }
+  } finally {
+    await app.close()
+  }
+})

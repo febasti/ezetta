@@ -137,7 +137,7 @@ export const markupTheme = EditorView.theme({
   '.cm-line.cm-heading-2': { fontSize: '1.3em', lineHeight: '1.35', paddingTop: '0.5em' },
   '.cm-line.cm-heading-3': { fontSize: '1.12em', lineHeight: '1.4', paddingTop: '0.4em' },
   '.cm-line.cm-heading-4, .cm-line.cm-heading-5, .cm-line.cm-heading-6': { fontStyle: 'italic' },
-  '.cm-highlight': { backgroundColor: 'var(--color-mark)', borderRadius: 'var(--r-sm)' },
+  '.cm-highlight': { backgroundColor: 'var(--color-mark-text)', borderRadius: 'var(--r-sm)' },
   '.cm-comment': { color: 'var(--color-label-secondary)', fontStyle: 'italic' },
   // The ground of a `//` line is drawn by a box behind it, so it can reach past the line without
   // changing its height: half the paragraph gap above and below (the line's own gap above it is the
@@ -203,7 +203,7 @@ export const markupTheme = EditorView.theme({
   '.cm-raw': {
     padding: '1px 0.2em',
     borderRadius: 'var(--r-sm)',
-    backgroundColor: 'var(--color-panel)',
+    backgroundColor: 'var(--color-code-text)',
     fontFamily: 'var(--font-mono)',
     fontSize: '0.84em',
   },
