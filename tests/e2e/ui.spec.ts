@@ -321,6 +321,10 @@ test('the words of a selection stand beside those of the sheet, wherever text is
     await expect(status).not.toContainText('Auswahl')
     await note.press(all)
     await expect(status).toContainText('Auswahl: 2 Wörter')
+    // What is still selected in the sheet does not count while the note is written.
+    await page.keyboard.type('Vier.')
+    await quietFor(page, 200)
+    await expect(status).not.toContainText('Auswahl')
     await page.keyboard.press('Escape')
     await expect(status).not.toContainText('Auswahl')
     await page.locator('.cm-content td').first().click()

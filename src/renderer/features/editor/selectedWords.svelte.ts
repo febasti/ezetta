@@ -17,8 +17,11 @@ class SelectedWords {
   private owner: EditorView | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
 
-  report(view: EditorView): void {
+  /** `made`: the selection was made just now. One that only stands there still, in an editor the
+   * writer has left for another, does not take the place of what is selected in that one. */
+  report(view: EditorView, made: boolean): void {
     if (!view.state.selection.main.empty) {
+      if (!made && !view.hasFocus && this.owner !== view) return
       this.owner = view
       this.timer ??= setTimeout(() => this.countNow(), REST_MS)
     } else if (this.owner === view || view.hasFocus) this.clear()
@@ -48,7 +51,8 @@ export const selectedWords = new SelectedWords()
 /** Lets an editor tell how many words are selected in it. */
 export const countSelectedWords: Extension = ViewPlugin.define((view) => ({
   update(update: ViewUpdate) {
-    if (update.selectionSet || update.docChanged || update.focusChanged) selectedWords.report(view)
+    if (update.selectionSet || update.docChanged || update.focusChanged)
+      selectedWords.report(view, update.selectionSet)
   },
   destroy() {
     selectedWords.release(view)
