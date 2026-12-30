@@ -50,16 +50,21 @@ const pagesOfMark = ({ page }: LibraryMark): [from: number, to: number] | null =
   return [Number(page.page), Number(page.to ?? page.page)]
 }
 
-/** The runs of words of a work's marks, each with the marks that have it. */
-function runsOf(marks: readonly LibraryMark[]): Map<string, string[]> {
+/** The runs of words of a work's marks, in either wording, each with the marks that have it. */
+function runsOf(
+  marks: readonly LibraryMark[],
+  wording: ReadonlyMap<string, string>,
+): Map<string, string[]> {
   const runs = new Map<string, string[]>()
   for (const mark of marks) {
-    const words = foldedWords(mark.text)
-    if (words.length < FEWEST) continue
-    const length = Math.min(RUN, words.length)
     const seen = new Set<string>()
-    for (let i = 0; i + length <= words.length; i += 1)
-      seen.add(words.slice(i, i + length).join(' '))
+    for (const text of new Set([mark.text, wording.get(mark.key) ?? ''])) {
+      const words = foldedWords(text)
+      if (words.length < FEWEST) continue
+      const length = Math.min(RUN, words.length)
+      for (let i = 0; i + length <= words.length; i += 1)
+        seen.add(words.slice(i, i + length).join(' '))
+    }
     for (const run of seen) {
       const known = runs.get(run)
       if (known) known.push(mark.key)
@@ -69,7 +74,14 @@ function runsOf(marks: readonly LibraryMark[]): Map<string, string[]> {
   return runs
 }
 
-export function markFinder(works: readonly MarkedWork[]): MarkFinder {
+/**
+ * `wording`: what the writer put right of the marks' words, by their keys. What was quoted before
+ * that has the words as Zotero has them, so both count.
+ */
+export function markFinder(
+  works: readonly MarkedWork[],
+  wording: ReadonlyMap<string, string> = new Map(),
+): MarkFinder {
   const byKey = new Map(works.map((work) => [work.key, work]))
   const pictures = new Set(
     works.flatMap((work) => work.marks.flatMap((mark) => (mark.picture ? mark.key : []))),
@@ -112,7 +124,7 @@ export function markFinder(works: readonly MarkedWork[]): MarkFinder {
       for (const [key, places] of cited) {
         const { marks } = byKey.get(key)!
         let known = runs.get(key)
-        if (!known) runs.set(key, (known = runsOf(marks)))
+        if (!known) runs.set(key, (known = runsOf(marks, wording)))
         const found = new Set<string>()
         for (const [run, keys] of known) if (sheetHas(run)) for (const mark of keys) found.add(mark)
         for (const mark of marks) {

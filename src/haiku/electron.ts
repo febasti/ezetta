@@ -565,6 +565,11 @@ export const clipboard = {
   writeText: (text: string): void => native.tell('copy', text),
 }
 
+/** Haiku's version brings no encoder: an empty picture says so, and the PNG is kept as it is. */
+export const nativeImage = {
+  createFromBuffer: (_png: Buffer) => ({ toJPEG: (_quality: number): Buffer => Buffer.alloc(0) }),
+}
+
 export const shell = {
   openExternal: async (url: string): Promise<void> => {
     if (!(await run('open', url))) throw new Error('The system has no program for this address')

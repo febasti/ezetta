@@ -3,6 +3,8 @@ import type { EditorView } from '@codemirror/view'
 import { thesaurusLanguage } from '@core/thesaurus/lookup'
 import { markAt, markChoices, setMark } from '@core/typst/quoteTyping'
 import type { MarkAt, MarkChoice } from '@core/typst/quoteTyping'
+import { chosenBlock, excerptField, isExcerptText } from '../../editor/excerptState'
+import { passageTools, runPassageTool } from '../../editor/excerptTools'
 import { quoteConfig } from '../../editor/quoteState'
 import { sourceText } from '../../editor/source'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -133,7 +135,7 @@ export function editorMenuItems(
       submenu: [
         command(view, 'footnote'),
         command(view, 'citation'),
-        command(view, 'cross-reference'),
+        ...(isExcerptText(view.state) ? [] : [command(view, 'cross-reference')]),
         command(view, 'figure'),
         command(view, 'inline-image'),
         command(view, 'figure-grid'),
@@ -186,6 +188,10 @@ export function openEditorContextMenu(view: EditorView, event: MouseEvent): void
   const { from, to } = view.state.selection.main
   if (pos !== null && (pos < from || pos > to) && !view.state.readOnly)
     view.dispatch({ selection: { anchor: pos } })
+  if (chosenBlock(view.state) && !ui.showSource) {
+    void popupContextMenu(event.clientX, event.clientY, passageItems(view), view.contentDOM)
+    return
+  }
   const context = pos === null || view.state.readOnly ? null : wordInContext(view, pos)
   const under = drawn && pos !== null ? pos : charUnder(view, event, pos)
   const state = view.state
@@ -194,6 +200,18 @@ export function openEditorContextMenu(view: EditorView, event: MouseEvent): void
       ? null
       : markAt(syntaxTree(state), sourceText(state), under, state.facet(quoteConfig).marks)
   void showMenu(view, event, pos, context, quoteMark)
+}
+
+/** What can be done with a passage of an excerpt. Its words are the source's, so there is no cutting. */
+function passageItems(view: EditorView): MenuItem[] {
+  const block = chosenBlock(view.state)
+  const passage = block && view.state.field(excerptField)?.passages[block.passage]
+  if (!passage) return []
+  return passageTools(view.state, passage).map(({ id, label, disabled }): MenuItem => ({
+    label,
+    disabled,
+    onselect: () => runPassageTool(view, id),
+  }))
 }
 
 /** The character under the pointer: the one after `pos` or the one before it, or none. */

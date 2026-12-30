@@ -1,3 +1,4 @@
+import { isExcerpt } from '@core/project/paths'
 import { nextHeadingStyle } from '@core/typst/edit'
 import { GRID_PICKER } from '@core/typst/figureGrids'
 import { i18n } from '../../i18n/i18n.svelte'
@@ -228,7 +229,11 @@ export function toolFor(id: ToolId): Tool {
     case 'citation':
       return text('citation', 'citation', i18n.t('toolbar.citation'))
     case 'crossRef':
-      return text('cross-reference', 'tag', i18n.t('toolbar.crossRef'))
+      return {
+        ...text('cross-reference', 'tag', i18n.t('toolbar.crossRef')),
+        // An excerpt is no part of the document and refers to nothing in it.
+        disabled: !canEdit() || isExcerpt(editor.path ?? ''),
+      }
     case 'footnote':
       return text('footnote', 'asterisk', i18n.t('toolbar.footnote'))
     case 'table':

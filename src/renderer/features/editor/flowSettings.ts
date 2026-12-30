@@ -1,3 +1,4 @@
+import { isExcerpt } from '@core/project/paths'
 import { blockQuoteWords, quoteMarks } from '@core/typst/quotes'
 import type { createFlowView } from '../../editor/flowView'
 import { markupLabels } from '../../lib/markupLabels'
@@ -7,6 +8,7 @@ import { headingNumbering } from '../export/numbering.svelte'
 import { project } from '../sidebar/project.svelte'
 import { citeLabels } from './citeLabels'
 import { crossRefSettings } from './crossRefs'
+import { excerptSettings } from './excerptSettings'
 import { figureLabels } from './figureLabels'
 import { codeSettings } from './codeSettings'
 import { footnoteLabels } from './footnoteLabels'
@@ -14,6 +16,7 @@ import { mathLabels } from './mathLabels'
 import { mathService } from './mathService'
 import { quoteLabels } from './quoteLabels'
 import { countSelectedWords } from './selectedWords.svelte'
+import { readPassageSettings } from './sheetPassages.svelte'
 import { tableLabels } from './tableLabels'
 
 type FlowOptions = Parameters<typeof createFlowView>[0]
@@ -29,6 +32,7 @@ export function flowSettings(
   const language = project.snapshot?.language ?? 'de'
   return {
     lang: language,
+    excerpt: isExcerpt(first) ? excerptSettings() : readPassageSettings(),
     markupLabels,
     showSource: ui.showSource,
     extensions: countSelectedWords,

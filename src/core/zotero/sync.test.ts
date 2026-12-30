@@ -232,7 +232,7 @@ it('takes over what an earlier version kept, and reads again what it did not', a
   await survey(copy)
   const { printed, ...rest } = JSON.parse(writeCopy(copy)) as Record<string, unknown>
   expect(printed).toBeDefined()
-  const marks = (rest['marks'] as Record<string, unknown>[]).map(({ ends: _, ...mark }) => mark)
+  const marks = (rest['marks'] as Record<string, unknown>[]).map(({ lines: _, ...mark }) => mark)
   const older = readCopy(
     JSON.stringify({ ...rest, marks, surveys: [['FILE0001', 1, 40, [[4, [189]]]]] }),
   )!

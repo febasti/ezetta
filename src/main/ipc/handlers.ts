@@ -18,8 +18,10 @@ import type { createExporter } from '../services/exporter'
 import type { createPandocExporter } from '../services/pandocExporter'
 import type { createImporter } from '../services/importer'
 import type { createTemplateStore } from '../services/templateStore'
-import { pictureName } from '@core/zotero/picture'
-import type { ZoteroService } from '../services/zotero'
+import { textInDocument } from '@core/excerpts/sheet'
+import { basename, isExcerptPicture } from '@core/project/paths'
+import { pictureKey, pictureName } from '@core/zotero/picture'
+import type { SavePicture, ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
   host: ProjectHost
@@ -33,7 +35,11 @@ export interface HandlerDeps {
   zotero: ZoteroService
   /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
   /** Brings Zotero to the front: with a mark in its file, or a work chosen, or as it is. */
-  showZotero: (mark: { file: string; key: string } | null, work?: string) => Promise<boolean>
+  showZotero: (what: {
+    mark: { file: string; key: string } | null
+    work?: string | undefined
+    page?: { file: string; index: number } | undefined
+  }) => Promise<boolean>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
   flushStarted: (pending: UnsavedQuestion | null) => void
@@ -68,6 +74,9 @@ export interface HandlerDeps {
 }
 
 /** Thin adapters: map validated requests onto core and services. No business rules here. */
+const dataUrl = (png: Uint8Array): string =>
+  `data:image/png;base64,${Buffer.from(png).toString('base64')}`
+
 export function createHandlers({
   host,
   settings,
@@ -110,6 +119,17 @@ export function createHandlers({
     project: host.root ? parseDictionary(await host.session().readDictionary()) : [],
   })
 
+  /** Puts a picture from Zotero beside the excerpts; the project it belongs to has to be open still. */
+  const savePicture =
+    (session: ReturnType<typeof host.session>, work: string): SavePicture =>
+    async (mark, bytes) => {
+      const page = mark.page.state === 'unknown' ? null : mark.page.page
+      if (host.session() !== session) return null
+      const name = pictureName(work, page, mark.key)
+      const added = await session.addPicture('excerpt', name, bytes)
+      return added.ok ? added.value.path : null
+    }
+
   return {
     zotero: {
       status: () => zotero.status(),
@@ -123,11 +143,12 @@ export function createHandlers({
         return zotero.status()
       },
       library: () => zotero.library(host.session().library().entries),
-      used: async ({ paths }) => {
-        const sheets = unwrap(await host.session().readSheets(paths))
-        return zotero.used(host.session().library().entries, sheets)
+      used: async ({ paths, wording }) => {
+        const read = unwrap(await host.session().readSheets(paths))
+        const sheets = read.map((one) => ({ ...one, content: textInDocument(one.content) }))
+        return zotero.used(host.session().library().entries, sheets, new Map(wording))
       },
-      show: async ({ mark, work }) => ({ shown: await showZotero(mark, work) }),
+      show: async (what) => ({ shown: await showZotero(what) }),
       setPage: async ({ file, page, mark }) => {
         await zotero.setPage(file, page, mark)
         return {}
@@ -141,14 +162,48 @@ export function createHandlers({
       },
       picture: async ({ key }) => {
         const bytes = await zotero.picture(key, 'row')
-        return {
-          url: bytes && `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`,
-        }
+        return { url: bytes && dataUrl(bytes) }
       },
       addPicture: async ({ key, work, page }) => {
         const bytes = await zotero.picture(key, 'print')
         if (!bytes) return { path: null }
-        return unwrap(await host.session().addAsset(pictureName(work, page, key), bytes))
+        return unwrap(await host.session().addPicture('text', pictureName(work, page, key), bytes))
+      },
+      printPicture: async ({ path }) => {
+        const session = host.session()
+        const own = await session.excerptPicture(path)
+        const key = pictureKey(path)
+        const printed = key && isExcerptPicture(path) ? await zotero.picture(key, 'print') : null
+        const bytes = printed ?? own
+        if (!bytes || host.session() !== session) return { path: null, small: false }
+        const added = unwrap(await session.addPicture('text', basename(path), bytes))
+        return { ...added, small: !printed }
+      },
+      work: ({ work }) => {
+        const { works } = zotero.library(host.session().library().entries)
+        return { work: works.find((one) => one.key === work) ?? null }
+      },
+      passages: async ({ work, keys }) => {
+        const session = host.session()
+        const { entries } = session.library()
+        const { language } = snapshotOrThrow()
+        return zotero.passages(entries, work, keys, language, savePicture(session, work))
+      },
+      page: async ({ keys, step }) => {
+        const shown = await zotero.page(keys, step)
+        if (!shown) return { page: null }
+        const { png, ...page } = shown
+        return { page: { ...page, url: dataUrl(png) } }
+      },
+      hasPdf: async ({ work }) => ({
+        pdf: await zotero.hasPdf(host.session().library().entries, work),
+      }),
+      citedPage: async (asked) => {
+        const answer = await zotero.citedPage(host.session().library().entries, asked)
+        if (answer.state !== 'page') return answer
+        const { shown, ...found } = answer
+        const { png, ...page } = shown
+        return { ...found, page: { ...page, url: dataUrl(png) } }
       },
     },
     app: {
@@ -270,6 +325,31 @@ export function createHandlers({
         const { path } = unwrap(await host.session().createSlotSheet(slot))
         return { path, snapshot: snapshotOrThrow() }
       },
+      createExcerpt: async ({ work }) => {
+        const session = host.session()
+        const there = session.excerptOf(work)
+        if (there !== null)
+          return {
+            path: there,
+            snapshot: snapshotOrThrow(),
+            made: false,
+            empty: false,
+            pictures: 0,
+          }
+        const { entries } = session.library()
+        const { language } = snapshotOrThrow()
+        const save = savePicture(session, work)
+        const { text, left, empty } = await zotero.excerpt(entries, work, language, save)
+        // Another project may have been opened meanwhile.
+        if (host.session() !== session) throw new IpcFailure('no_project', 'The project was closed')
+        const { path } = unwrap(await session.createExcerpt(work, text))
+        return { path, snapshot: snapshotOrThrow(), made: true, empty, pictures: left }
+      },
+      createScrapsheet: async ({ parent, title }) => {
+        const { path } = unwrap(await host.session().createScrapsheet(parent, title))
+        return { path, snapshot: snapshotOrThrow() }
+      },
+      sortPassage: async ({ path, source, section }) => host.sortPassage(path, source, section),
       setTitelei: async (patch) => {
         unwrap(await host.session().setTitelei(patch))
         return { snapshot: snapshotOrThrow() }

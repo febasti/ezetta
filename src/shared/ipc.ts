@@ -68,9 +68,20 @@ import {
   zoteroAddedPictureSchema,
   zoteroAddPictureSchema,
   zoteroFoundSchema,
+  zoteroPagePictureRequestSchema,
+  zoteroPagePictureSchema,
+  zoteroCitedPageRequestSchema,
+  zoteroCitedPageSchema,
+  zoteroHasPdfSchema,
   zoteroPageRequestSchema,
+  zoteroPassagesRequestSchema,
+  zoteroPassagesSchema,
+  zoteroWorkRequestSchema,
+  zoteroWorkSchema,
   zoteroPictureRequestSchema,
   zoteroPictureSchema,
+  zoteroPrintedPictureSchema,
+  zoteroPrintPictureSchema,
   zoteroShowSchema,
   zoteroStatusSchema,
 } from './zotero'
@@ -106,6 +117,7 @@ export type IpcErrorCode =
   | 'unknown_base'
   | 'not_a_backup'
   | 'version_failed'
+  | 'zotero_closed'
   | 'linked_build'
   | 'link_outside'
   | 'io'
@@ -501,6 +513,41 @@ export const ipc = {
       'project:create-slot',
       z.object({ slot: titeleiSlotSchema }).strict(),
       withPathAndSnapshot,
+    ),
+    /**
+     * Makes the excerpt of a work of the literature, from its marks in Zotero if it has any, or
+     * names the one it has. `empty`: it has nothing in it yet. `pictures` counts the pictures that could not be taken.
+     */
+    createExcerpt: defineInvoke(
+      'project:create-excerpt',
+      z.object({ work: z.string().min(1).max(300) }).strict(),
+      withPathAndSnapshot.extend({ made: z.boolean(), empty: z.boolean(), pictures: z.number() }),
+    ),
+    /** Makes a scrapsheet with a heading to sort passages into. */
+    createScrapsheet: defineInvoke(
+      'project:create-scrapsheet',
+      z.object({ parent: relPath, title: z.string().trim().min(1).max(200) }).strict(),
+      withPathAndSnapshot,
+    ),
+    /**
+     * Sorts a passage (`source`, as its excerpt has it) into a sheet, at the end of a section: one
+     * the sheet has, a new one with the words of `heading`, or none. `at`: where it stands then.
+     */
+    sortPassage: defineInvoke(
+      'project:sort-passage',
+      z
+        .object({
+          path: relPath,
+          source: z.string().min(1).max(500_000),
+          section: z
+            .union([
+              z.object({ title: z.string().max(400), at: z.number().int().min(0) }).strict(),
+              z.object({ heading: z.string().trim().min(1).max(200) }).strict(),
+            ])
+            .nullable(),
+        })
+        .strict(),
+      withSnapshot.extend({ at: z.number() }),
     ),
     /** Changes the title page fields; what is not given stays. */
     setTitelei: defineInvoke(
@@ -1268,10 +1315,28 @@ export const ipc = {
     look: defineInvoke('zotero:look', empty, zoteroStatusSchema),
     /** The marks in the works of the open project's literature. */
     library: defineInvoke('zotero:library', empty, markedLibrarySchema),
-    /** Which marks are used in these sheets, as they are on disk. */
+    /** One of these works. */
+    work: defineInvoke('zotero:work', zoteroWorkRequestSchema, zoteroWorkSchema),
+    /** Marks of a work as passages for its excerpt; their pictures become small files beside the excerpts. */
+    passages: defineInvoke('zotero:passages', zoteroPassagesRequestSchema, zoteroPassagesSchema),
+    /** The page of a mark as it is printed, to be compared with the words that were read from it. */
+    page: defineInvoke('zotero:page', zoteroPagePictureRequestSchema, zoteroPagePictureSchema),
+    /** Whether Zotero has a PDF of a work, and the page of it a citation names. */
+    hasPdf: defineInvoke('zotero:has-pdf', zoteroWorkRequestSchema, zoteroHasPdfSchema),
+    citedPage: defineInvoke(
+      'zotero:cited-page',
+      zoteroCitedPageRequestSchema,
+      zoteroCitedPageSchema,
+    ),
+    /** Which marks are used in these sheets, as they are on disk; `wording`: what was put right of their words. */
     used: defineInvoke(
       'zotero:used',
-      z.object({ paths: z.array(z.string().max(1000)).max(5000) }).strict(),
+      z
+        .object({
+          paths: z.array(z.string().max(1000)).max(5000),
+          wording: z.array(z.tuple([z.string().max(20), z.string().max(100_000)])).max(20_000),
+        })
+        .strict(),
       zoteroFoundSchema,
     ),
     /** Brings Zotero to the front, with a mark open in its reader. False when nothing opened. */
@@ -1305,6 +1370,15 @@ export const ipc = {
       'zotero:add-picture',
       zoteroAddPictureSchema,
       zoteroAddedPictureSchema,
+    ),
+    /**
+     * The same for a picture of an excerpt. Where it cannot be made now, the excerpt's own small
+     * picture is put into `assets/`; `path` is null when that is not there either.
+     */
+    printPicture: defineInvoke(
+      'zotero:print-picture',
+      zoteroPrintPictureSchema,
+      zoteroPrintedPictureSchema,
     ),
   },
 } as const satisfies InvokeTree

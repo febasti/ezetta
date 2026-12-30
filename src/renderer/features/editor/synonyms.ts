@@ -5,7 +5,7 @@ import type { synonymResultSchema } from '@shared/thesaurus'
 import type { z } from 'zod'
 import { fullTree, sourceText } from '../../editor/source'
 import { proof } from '../proof/proof.svelte'
-import { standInsOf } from './proofing'
+import { ownUnits, standInsOf } from './proofing'
 
 /** A word in the text, with the paragraph it is in as the thesaurus reads it. */
 export interface WordInContext {
@@ -47,7 +47,7 @@ export function wordInContext(view: EditorView, pos: number): WordInContext | nu
   const state = view.state
   const tree = fullTree(state)
   const doc = sourceText(state)
-  const unit = proofUnits(tree, doc, standInsOf(state)).find(
+  const unit = ownUnits(state, proofUnits(tree, doc, standInsOf(state))).find(
     (u) => u.from <= range.from && range.to <= u.to,
   )
   if (!unit) return null

@@ -1810,6 +1810,193 @@ describe('the Titelei', () => {
   })
 })
 
+describe('excerpts', () => {
+  const PASSAGE =
+    '#quote(block: true, attribution: [@smith2020[S. 3]])[/*#marked red AAAAAAAA*/Das Wort steht hier./*#end*/]'
+  const TEXT = `/*#excerpt smith2020*/\n\n= Notiz <sec-wort>\n\n${PASSAGE}\n\nEin Wort dazu.\n`
+  const PATH = ':excerpts/smith2020.typ'
+  const withExcerpt = async (): Promise<{ fs: MemoryFs; session: ProjectSession }> => {
+    const fs = project()
+    const session = await open(fs)
+    expect(expectOk(await session.createExcerpt('smith2020', TEXT))).toEqual({ path: PATH })
+    return { fs, session }
+  }
+
+  it('are sheets of their own, one for each work, outside the document', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const before = session.snapshot()
+    expectOk(await session.createExcerpt('smith2020', TEXT))
+    expect(fs.files.get('excerpts/smith2020.typ')).toBe(TEXT)
+    const { excerpts, revision, ...rest } = session.snapshot()
+    const stamp = expect.any(Number) as number
+    expect(excerpts).toEqual([{ path: PATH, work: 'smith2020', passages: 1, words: 4, stamp }])
+    expect(rest).toEqual({ ...before, excerpts: undefined, revision: undefined })
+    expect(revision).toBeGreaterThan(before.revision)
+    expect(fs.files.get('project.toml')).not.toContain('excerpt')
+    expect(session.targetLabels()).not.toContain('sec-wort')
+    // Asked for again, it is the one that is there, and its text is not touched.
+    expect(expectOk(await session.createExcerpt('smith2020', 'neu'))).toEqual({ path: PATH })
+    expect(expectOk(await session.readSheet(PATH))).toBe(TEXT)
+    expect((await open(fs)).snapshot().excerpts).toEqual(excerpts)
+  })
+
+  it('are not in an export', async () => {
+    const plain = project()
+    const without = await exportFiles(await open(plain))
+    const { session } = await withExcerpt()
+    expect(await exportFiles(session)).toEqual(without)
+  })
+
+  it('are written like a sheet, found again after a change from outside, and go to the trash', async () => {
+    const { fs, session } = await withExcerpt()
+    const stamp = () => session.snapshot().excerpts[0]?.stamp
+    const before = stamp()
+    expectOk(await session.writeSheet(PATH, `${TEXT}\nMehr.`))
+    expect(stamp()).not.toBe(before)
+    expect(session.snapshot().excerpts[0]?.words).toBe(5)
+    fs.put('excerpts/smith2020.typ', TEXT)
+    const { externallyChanged } = await session.refresh(['excerpts/smith2020.typ'])
+    expect(externallyChanged).toEqual([PATH])
+    expect(session.fileOf(PATH)).toMatchObject({ ok: true, value: 'excerpts/smith2020.typ' })
+    expectOk(await session.remove(PATH))
+    expect(fs.trashed).toEqual(['excerpts/smith2020.typ'])
+    expect(session.snapshot().excerpts).toEqual([])
+    expect((await session.readSheet(PATH)).ok).toBe(false)
+  })
+
+  it('have small pictures beside them, which go to the trash with them', async () => {
+    const { fs, session } = await withExcerpt()
+    const jpeg = (last: number) => new Uint8Array([0xff, 0xd8, 0xff, last])
+    const add = async (name: string, last: number, place: 'text' | 'excerpt' = 'excerpt') =>
+      expectOk(await session.addPicture(place, name, jpeg(last))).path
+    const first = await add('smith2020-3-AAAAAAAA.png', 1)
+    expect(first).toBe('excerpts/pictures/smith2020-3-AAAAAAAA.jpg')
+    // The same picture is there already; another under its name gets a number.
+    expect(await add('smith2020-3-AAAAAAAA.png', 1)).toBe(first)
+    const second = await add('smith2020-3-AAAAAAAA.png', 2)
+    expect(second).toBe('excerpts/pictures/smith2020-3-AAAAAAAA-2.jpg')
+    expect(await add('smith2020-3-AAAAAAAA.png', 2)).toBe(second)
+    const third = await add('smith2020-4-BBBBBBBB.png', 3)
+    const printed = await add('smith2020-3-AAAAAAAA.png', 1, 'text')
+    expect(printed).toBe('assets/smith2020-3-AAAAAAAA.jpg')
+    expect(await session.excerptPicture(first)).toEqual(jpeg(1))
+    expect(await session.excerptPicture('assets/../project.toml')).toBeNull()
+    expect(await session.excerptPicture('excerpts/pictures/../smith2020.typ')).toBeNull()
+
+    const images = [first, second, third, printed].map((path) => `#image("/${path}")`).join('\n\n')
+    expectOk(await session.writeSheet(PATH, `${TEXT}\n${images}\n`))
+    expect(session.snapshot().excerpts).toHaveLength(1)
+    // Another text of the project shows one of them: it stays.
+    const sheet = expectOk(await session.createSheet(''))
+    expectOk(await session.writeSheet(sheet.path, `#image("/${second}")\n`))
+    expectOk(await session.remove(PATH))
+    expect(fs.trashed).toEqual(['excerpts/smith2020.typ', first, third])
+    expect(fs.bytes.has(second)).toBe(true)
+    expect(fs.bytes.has(printed)).toBe(true)
+  })
+
+  it('cannot be moved, renamed, given a status, or reached outside their folder', async () => {
+    const { session } = await withExcerpt()
+    expect((await session.move(PATH, '', 0)).ok).toBe(false)
+    expect((await session.rename(PATH, 'x')).ok).toBe(false)
+    expect((await session.setItem(PATH, { status: 'final' })).ok).toBe(false)
+    expect((await session.createSheet(':excerpts')).ok).toBe(false)
+    expect((await session.createGroup(':excerpts', 'x')).ok).toBe(false)
+    for (const path of [':excerpts/../project.typ', ':excerpts/none.typ', ':excerpts/'])
+      expect((await session.readSheet(path)).ok).toBe(false)
+  })
+
+  it('keep the words of the source in a replacement', async () => {
+    const { fs, session } = await withExcerpt()
+    const options = { query: 'Wort', caseSensitive: false, wholeWord: false, regexp: false }
+    const result = expectOk(await session.replaceInSheets([PATH], options, 'Satz'))
+    expect(result).toMatchObject({ replaced: [{ path: PATH, count: 2 }], skipped: 1 })
+    expect(fs.files.get('excerpts/smith2020.typ')).toBe(
+      `/*#excerpt smith2020*/\n\n= Notiz <sec-Satz>\n\n${PASSAGE}\n\nEin Satz dazu.\n`,
+    )
+  })
+
+  it('keep the quotes in them as they are when old ones are written anew', async () => {
+    const { fs, session } = await withExcerpt()
+    const own = `${TEXT}\n#quote[alt]\n`
+    fs.put('excerpts/smith2020.typ', own)
+    await session.refresh(null)
+    expectOk(await session.convertOldQuotes(() => Promise.resolve(true)))
+    expect(fs.files.get('excerpts/smith2020.typ')).toBe(own)
+  })
+})
+
+describe('passages in the writer’s own sheets', () => {
+  const PASSAGE =
+    '#quote(block: true, attribution: [@smith2020[S. 1]])[/*#around*/Ganz am Rand./*#end*/ /*#marked blue AAAA1111*/Ein Wort/*#end*/ davon.]'
+  const SHEET = 'methoden/design.typ'
+
+  it('are sorted in under a heading, one of the sheet or a new one', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const { path } = expectOk(await session.createScrapsheet('methoden', ' Mein  Stoff '))
+    expect(fs.files.get(`content/${path}`)).toBe('= Mein Stoff\n')
+    const node = () =>
+      session
+        .snapshot()
+        .tree.children.flatMap((one) => (one.kind === 'group' ? one.children : [one]))
+        .find((one) => one.path === path)
+    expect(node()).toMatchObject({ kind: 'sheet', export: false, title: 'Mein Stoff' })
+
+    const { file, at } = expectOk(
+      await session.sortPassage(path, PASSAGE, { heading: 'Der Aufbau' }),
+    )
+    expect(fs.files.get(file)).toBe(`= Mein Stoff\n\n== Der Aufbau\n\n${PASSAGE}\n`)
+    expect(fs.files.get(file)!.slice(at)).toBe(`${PASSAGE}\n`)
+    // The window is told by the look at the disk that follows.
+    expect((await session.refresh([file])).externallyChanged).toEqual([path])
+    // A source brought together there is not cited by that, and none of it is the writer's.
+    expect(node()).toMatchObject({
+      words: 4,
+      citations: [],
+      passages: [{ names: ['AAAA1111'], section: 'Der Aufbau', at }],
+    })
+    expectOk(await session.sortPassage(path, PASSAGE, null))
+    expect(fs.files.get(file)).toBe(`= Mein Stoff\n\n${PASSAGE}\n\n== Der Aufbau\n`)
+    await session.refresh([file])
+
+    // As a part of the document it is a quotation.
+    expectOk(await session.setItem(path, { export: undefined }))
+    expect(node()).toMatchObject({ words: 6, citations: [['smith2020', expect.any(Number)]] })
+  })
+
+  it('take nothing but a passage, into nothing but a sheet', async () => {
+    const fs = project()
+    const session = await open(fs)
+    const before = fs.files.get(`content/${SHEET}`)
+    for (const [path, source, section] of [
+      [SHEET, '#read("/etc/passwd")', null],
+      [SHEET, PASSAGE, { title: 'Gibt es nicht', at: 0 }],
+      ['../x.typ', PASSAGE, null],
+      [':excerpts/x.typ', PASSAGE, null],
+    ] as const)
+      expect((await session.sortPassage(path, source, section)).ok, source).toBe(false)
+    expect(fs.files.get(`content/${SHEET}`)).toBe(before)
+    expect((await session.createScrapsheet('gibt/es/nicht', 'X')).ok).toBe(false)
+  })
+
+  it('stay as they are when words are replaced, and print as a quotation', async () => {
+    const fs = project()
+    fs.put(`content/${SHEET}`, `Ein Wort.\n${PASSAGE}\n`)
+    const session = await open(fs)
+    const query = { query: 'Wort', caseSensitive: false, wholeWord: false, regexp: false }
+    const done = expectOk(await session.replaceInSheets([SHEET], query, 'Satz'))
+    expect(done.replaced).toEqual([{ path: SHEET, file: `content/${SHEET}`, count: 1 }])
+    expect(fs.files.get(`content/${SHEET}`)).toBe(`Ein Satz.\n${PASSAGE}\n`)
+    await exportFiles(session)
+    const printed = fs.files.get(`_build/content/${SHEET}`)!
+    expect(printed).toContain('Ein Satz.\n#quote(block: true,')
+    expect(printed).toContain('[Ein Wort]')
+    expect(printed).not.toMatch(/Rand|davon/)
+  })
+})
+
 describe('search across sheets', () => {
   const query = (text: string, rest: Partial<SearchOptions> = {}): SearchOptions => ({
     query: text,

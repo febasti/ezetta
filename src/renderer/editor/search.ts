@@ -2,11 +2,13 @@ import { EditorSelection, Facet, StateEffect, StateField } from '@codemirror/sta
 import type { ChangeDesc, EditorState, Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view'
 import type { ViewUpdate } from '@codemirror/view'
+import { lockedParts } from '@core/excerpts/read'
 import { inWords } from '@core/search/hidden'
 import { needsLimit, SLOW, SUPERSEDED } from '@core/search/job'
 import type { AnswerOf, SearchJob } from '@core/search/job'
 import { compileSearch, findMatches, replacementFor, replacementsFor } from '@core/search/search'
 import type { SearchOptions, SearchResult, TextMatch } from '@core/search/search'
+import { excerptField } from './excerptState'
 import { sourceText } from './source'
 
 /**
@@ -397,7 +399,14 @@ export async function replaceAllAsked(
       text = view.state.doc.toString()
     }
   } else matches = findMatches(text, asked, Number.POSITIVE_INFINITY).matches
-  const { kept, skipped } = wordsOnly ? inWords(text, matches) : { kept: matches, skipped: 0 }
+  const found = wordsOnly ? inWords(text, matches) : { kept: matches, skipped: 0 }
+  // The words of a source stay as they are: only the notes of an excerpt are replaced in.
+  const excerpt = view.state.field(excerptField, false)
+  const locked = excerpt ? lockedParts(excerpt) : []
+  const kept = found.kept.filter(
+    (match) => !locked.some((passage) => match.from < passage.to && match.to > passage.from),
+  )
+  const skipped = matches.length - kept.length
   if (kept.length === 0) return { count: 0, skipped }
   const changes = replacementsFor(text, kept, asked, replacement)
   view.dispatch({ changes, userEvent: 'input.replace' })

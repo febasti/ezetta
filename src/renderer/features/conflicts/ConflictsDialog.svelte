@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConflictCopyDto } from '@shared/conflicts'
-  import { placeOf } from '../history/place'
+  import { placeOf, titleOf } from '../history/place'
   import { i18n } from '../../i18n/i18n.svelte'
   import { roving } from '../../lib/roving'
   import Button from '../../ui/kit/Button.svelte'
@@ -21,7 +21,7 @@
   const sizeOf = (bytes: number | null): string =>
     bytes === null ? i18n.t('conflicts.noFile') : size(bytes)
   const nameOf = (conflict: ConflictCopyDto): string =>
-    conflict.sheet === null ? conflict.original : conflict.title || i18n.t('history.noText')
+    conflict.sheet === null ? conflict.original : titleOf(conflict)
 
   const chosen = $derived(conflicts.selected)
   const comparison = $derived(conflicts.comparison)

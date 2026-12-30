@@ -8,6 +8,8 @@ import type { FileHandle } from 'node:fs/promises'
 import { parentPort } from 'node:worker_threads'
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
+import { pagesFor, passagesAround } from '@core/zotero/around'
+import type { ReadPage } from '@core/zotero/around'
 import { wordsUnder } from '@core/zotero/lines'
 import { numbersOn, widePage } from '@core/zotero/numbers'
 import type { PrintedNumber, WidePage } from '@core/zotero/numbers'
@@ -37,7 +39,7 @@ class FileRange extends pdfjs.PDFDataRangeTransport {
   }
 }
 
-async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
+async function read({ path, pages, places, marks }: PdfJob): Promise<PdfJobAnswer> {
   const file = await open(path, 'r')
   try {
     const { size } = await file.stat()
@@ -57,8 +59,11 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
       const numbers: [number, PrintedNumber[]][] = []
       const wide: [number, WidePage][] = []
       const areas: [string, PictureArea][] = []
+      const texts: ReadPage[] = []
       const asked = new Set(pages)
-      for (const index of [...new Set([...pages, ...places.map((place) => place.page)])]) {
+      const forText = new Set(marks.flatMap(pagesFor))
+      const all = new Set([...pages, ...places.map((place) => place.page), ...forText])
+      for (const index of all) {
         if (index >= document.numPages) continue
         const page = await Promise.race([document.getPage(index + 1), failed])
         const view = page.getViewport({ scale: 1 })
@@ -77,6 +82,18 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
           height: view.height,
           matrix: [...view.transform] as unknown as PageFrame['matrix'],
         }
+        if (forText.has(index)) {
+          const runs = (content?.items ?? []).flatMap((item) => {
+            if (!('str' in item)) return []
+            const [x, y] = view.convertToViewportPoint(
+              item.transform[4] as number,
+              item.transform[5] as number,
+            ) as [number, number]
+            const { str: text, width, height, hasEOL: ends } = item
+            return [{ text, x, y, width, height, ends }]
+          })
+          texts.push({ index, frame, runs })
+        }
         if (asked.has(index)) {
           numbers.push([index, numbersOn(pieces, frame)])
           const open = widePage(pieces, frame)
@@ -88,7 +105,8 @@ async function read({ path, pages, places }: PdfJob): Promise<PdfJobAnswer> {
           areas.push([place.key, { frame, text: box ? wordsUnder(pieces, box) : '' }])
         }
       }
-      return { total: document.numPages, numbers, wide, areas }
+      const passages = passagesAround(texts, marks)
+      return { total: document.numPages, numbers, wide, areas, passages }
     } finally {
       await task.destroy()
     }

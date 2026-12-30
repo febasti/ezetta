@@ -144,7 +144,7 @@
   --cite-chosen: color-mix(in oklch, var(--color-accent) 34%, var(--color-window));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'line head' 'low low' 'problems problems';
+  grid-template-areas: 'line head' 'low low' 'page page' 'problems problems';
 }
 .cm-editor .cm-tooltip.k-popover.cm-cite-card.window {
   display: grid;
@@ -460,6 +460,110 @@
   font: var(--type-body);
 }
 
+/* The page of the chosen work, always as high, so the text under the card stands still. */
+.cm-cite-page {
+  display: flex;
+  flex-direction: column;
+  grid-area: page;
+  /* Its row may take two lines: that is the window's loss, and not the text's. */
+  height: 296px;
+  min-width: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--color-separator);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  background: var(--color-panel);
+  font: var(--type-body);
+}
+.cm-cite-card:has(.cm-cite-page:not([hidden])) .cm-cite-foot {
+  border-radius: 0;
+}
+.cm-cite-open-page[aria-pressed='true'] {
+  background: var(--color-control-pressed);
+  color: var(--color-accent);
+}
+.cm-cite-page[hidden] {
+  display: none;
+}
+.cm-cite-page:has(.whole) {
+  height: 75vh;
+}
+.cm-cite-page .cm-page-frame {
+  display: grid;
+  flex: 1;
+  align-items: start;
+  height: auto;
+  min-height: 0;
+}
+.cm-cite-page .cm-page-frame.noted {
+  grid-template-columns: minmax(0, 1fr) 190px;
+}
+.cm-cite-page .cm-page-row {
+  min-height: 36px;
+  box-sizing: border-box;
+}
+.cm-cite-page .cm-page-row:empty {
+  display: none;
+}
+.cm-cite-page-note {
+  align-self: center;
+  justify-self: center;
+  max-width: 480px;
+  margin: 0;
+  padding: var(--sp-16);
+  color: var(--color-label-secondary);
+  text-align: center;
+}
+.cm-cite-page-notes {
+  position: relative;
+}
+.cm-cite-page-notes > p {
+  position: absolute;
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 0 var(--sp-12) var(--sp-8);
+  overflow-wrap: break-word;
+  user-select: text;
+}
+.cm-cite-page-put,
+.cm-cite-page-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+}
+.cm-cite-page-put {
+  margin-left: var(--sp-8);
+  color: var(--color-label-secondary);
+}
+.cm-cite-page-ask .k-field {
+  width: 56px;
+  height: var(--control-sm);
+}
+
+@container (max-width: 700px) {
+  /* The page stays large enough to be read, and is moved under its window. */
+  .cm-cite-page .cm-page-sheet {
+    width: max(100%, 480px);
+  }
+  .cm-cite-page .cm-page-frame.noted {
+    grid-template-columns: none;
+  }
+  .cm-cite-page-notes {
+    position: sticky;
+    bottom: 0;
+    left: 0;
+    max-height: 96px;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-separator);
+    background: var(--color-panel);
+  }
+  .cm-cite-page-notes > p {
+    position: static;
+    padding: var(--sp-8) var(--sp-12);
+  }
+}
+
 /* In a narrow place (the card of a footnote): the form goes under the row, the row into two lines. */
 @container (max-width: 400px) {
   .cm-cite-foot {
@@ -505,7 +609,11 @@
 }
 .cm-cite-card.narrow {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'line' 'low' 'problems' 'head';
+  grid-template-areas: 'line' 'low' 'page' 'problems' 'head';
+}
+.cm-cite-card.narrow .cm-cite-page {
+  border-bottom: 1px solid var(--color-separator);
+  border-radius: 0;
 }
 .cm-cite-card.narrow .cm-cite-head {
   padding-left: var(--sp-4);

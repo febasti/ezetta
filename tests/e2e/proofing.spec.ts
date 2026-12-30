@@ -519,3 +519,24 @@ test('the language, the kinds and the meticulous mode are chosen in the Prüfung
     await app.close()
   }
 })
+
+test('of an excerpt the notes are checked, and the words of the source are not', async () => {
+  await rm(sandbox.base, { recursive: true, force: true })
+  const passage =
+    '#quote(block: true, attribution: [@smith2020[S. 1]])[/*#marked blue AAAA1111*/Das war ein Feler der Quelle/*#end*/.]'
+  sandbox = await createSandbox({
+    [SHEET]: TEXT,
+    'excerpts/smith2020.typ': `/*#excerpt smith2020*/\n\n${passage}\n\nDas ist meine Notitz dazu.\n`,
+  })
+  const { app, page } = await open()
+  try {
+    await page.getByRole('treeitem', { name: /Exzerpte/ }).click()
+    await expect(page.locator('.cm-content')).toContainText('Feler')
+    await openProof(page)
+    await expect(spelling(page).first()).toBeVisible({ timeout: 40_000 })
+    await expect(spelling(page)).toHaveText(['Notitz'])
+    await expect(panel(page).locator('mark.spelling')).toHaveText(['Notitz'])
+  } finally {
+    await app.close()
+  }
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boxOf, dotsFor, pictureDocument, pictureName, picturesIn } from './picture'
+import { boxOf, dotsFor, pictureDocument, pictureKey, pictureName, picturesIn } from './picture'
 import type { PageFrame } from './picture'
 
 /** What shows of the page is 360 by 520, and begins at 120, 80 of the PDF's coordinates. */
@@ -53,6 +53,8 @@ it('is as fine as it has to be', () => {
   expect(dotsFor(box(360, 200), 'row')).toBe(144)
   expect(dotsFor(box(40, 20), 'row')).toBe(300)
   expect(dotsFor(box(360, 200), 'print')).toBe(300)
+  expect(dotsFor(box(360, 200), 'excerpt')).toBe(216)
+  expect(dotsFor(box(40, 20), 'excerpt')).toBe(300)
   expect(dotsFor(box(200, 100), 'print')).toBe(540)
   expect(dotsFor(box(40, 20), 'print')).toBe(600)
   // A poster is not drawn in a hundred million dots.
@@ -66,4 +68,6 @@ it('has a name it is known by in the sheets', () => {
   expect(
     picturesIn(`#image("assets/${name}") #image("assets/a-BILD0002-3.png") #image("assets/b.png")`),
   ).toEqual(['BILD0001', 'BILD0002'])
+  expect(pictureKey('excerpts/pictures/muster2001-190-BILD0001-2.jpg')).toBe('BILD0001')
+  expect(pictureKey('assets/bild.png')).toBeNull()
 })

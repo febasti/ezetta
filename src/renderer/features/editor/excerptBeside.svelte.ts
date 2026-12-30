@@ -1,0 +1,169 @@
+import type { EditorView } from '@codemirror/view'
+import { marksOf, readExcerpt } from '@core/excerpts/read'
+import type { Excerpt, ExcerptPassage } from '@core/excerpts/read'
+import { colorOf } from '@core/excerpts/write'
+import { parseTypst } from '@core/typst/parser'
+import { untrack } from 'svelte'
+import type { LibraryMark, MarkedWork } from '@core/zotero/library'
+import type { ExcerptBeside, TakeKind } from '../../editor/excerptState'
+import { call } from '../../lib/api'
+import { bibliography } from '../bibliography/bibliography.svelte'
+import { project } from '../sidebar/project.svelte'
+import { zotero } from '../zotero/zotero.svelte'
+import { editor } from './editorSession.svelte'
+import { excerptDesk } from './excerptDesk.svelte'
+import { passageUses } from './passageUses.svelte'
+import { split } from './split.svelte'
+import { besideLabels, takePassage } from './takePassage'
+
+/** A pause while Zotero's page numbers are looked up. */
+const PAUSE_MS = 250
+
+/**
+ * An excerpt that stands beside the sheet being written: where its passages are cited, which of them
+ * are shown, and what of them goes into the text. The editor and its caret stay with the sheet all
+ * the while.
+ */
+class ExcerptBesideDesk {
+  /** The excerpt that is shown, as its file is. */
+  excerpt = $state.raw<Excerpt | null>(null)
+  /** The marks of its work in Zotero, while they are known. */
+  work = $state.raw<MarkedWork | null>(null)
+  /** The number of the chosen passage. */
+  chosen = $state<number | null>(null)
+  /** Only what is not cited yet, and only one colour, by its name in the file. */
+  uncitedOnly = $state(false)
+  color = $state<string | null>(null)
+  /** What was open when it was chosen stays in sight until another is chosen. */
+  private kept = $state<number | null>(null)
+
+  readonly uses = $derived(passageUses.of(this.excerpt?.passages ?? []))
+  /** The marks that are cited in the text. */
+  readonly usedMarks: ReadonlySet<string> = $derived(
+    new Set(this.excerpt?.passages.flatMap((one, i) => (this.uses[i] ? marksOf(one) : []))),
+  )
+
+  private colorsOf = (passage: ExcerptPassage): string[] =>
+    passage.parts.flatMap((part) => part.mark?.color ?? [])
+  /** The colours in it, each once, the most frequent first. */
+  readonly colors = $derived.by(() => {
+    const each = (this.excerpt?.passages ?? []).map(this.colorsOf)
+    const count = (name: string): number => each.filter((names) => names.includes(name)).length
+    return [...new Set(each.flat())]
+      .sort((a, b) => count(b) - count(a))
+      .map((name) => ({ name, value: colorOf(name) }))
+  })
+
+  isHidden = (number: number): boolean => {
+    const passage = this.excerpt?.passages[number]
+    if (!passage) return false
+    if (this.color !== null && !this.colorsOf(passage).includes(this.color)) return true
+    return this.uncitedOnly && Boolean(this.uses[number]) && number !== this.kept
+  }
+
+  private onChoose = (number: number | null): void => {
+    this.chosen = number
+    this.kept = number !== null && !this.uses[number] ? number : null
+  }
+
+  /** Shows another excerpt from its file, or the same one again. */
+  read(text: string): void {
+    this.excerpt = readExcerpt(parseTypst(text), text)
+  }
+
+  /** Begins with an excerpt: everything of it is shown. */
+  begin(): void {
+    this.excerpt = null
+    this.work = null
+    this.chosen = null
+    this.kept = null
+    this.uncitedOnly = false
+    this.color = null
+  }
+
+  /** What its view needs to know, made anew when something of it changes. */
+  config(): ExcerptBeside {
+    return {
+      use: (number) => {
+        const use = this.uses[number]
+        return use ? passageUses.link(use) : null
+      },
+      isHidden: this.isHidden,
+      narrowed: this.uncitedOnly || this.color !== null,
+      showAll: () => {
+        this.uncitedOnly = false
+        this.color = null
+      },
+      onChoose: this.onChoose,
+      take: (view, number, kind, words) => this.take(view, number, kind, words),
+      correct: (number) => void this.edit(number, true),
+      leave: () => editor.view?.focus(),
+      labels: besideLabels(),
+    }
+  }
+
+  /* ---- into the text ---- */
+
+  private take(view: EditorView, number: number, kind: TakeKind, words: string): void {
+    const passage = this.excerpt?.passages[number]
+    if (!passage) return
+    takePassage(
+      view,
+      passage,
+      { kind, words },
+      {
+        workOf: () => this.work,
+        setPrinted: (mark, printed) => this.setPrinted(mark, printed),
+      },
+    )
+  }
+
+  async setPrinted(mark: LibraryMark, printed: number): Promise<MarkedWork | null> {
+    if (mark.page.state !== 'unknown' || mark.page.count === null) return null
+    const page = { count: mark.page.count, printed }
+    const said = await call(window.api.zotero.setPage({ file: mark.file, mark: mark.key, page }))
+    const key = this.excerpt?.work
+    return said && key ? this.loadWork(key) : null
+  }
+
+  /** Moves the editor over into the excerpt, at a passage, whose wording can be put right at once. */
+  async edit(number = this.chosen, correct = false): Promise<void> {
+    const { excerpt } = this
+    if (!excerpt) return
+    const passage = excerpt.passages[number ?? -1]
+    if (passage && correct) excerptDesk.correctAt = passage.from
+    const at = passage?.from ?? (excerpt.head ? excerpt.head.to + 1 : 0)
+    const moved = await split.activate(at, (path, cursor, options) =>
+      project.openSheet(path, cursor, options),
+    )
+    if (!moved) excerptDesk.correctAt = null
+  }
+
+  /* ---- what it follows ---- */
+
+  private async loadWork(key: string): Promise<MarkedWork | null> {
+    const answer = await call(window.api.zotero.work({ work: key }))
+    if (answer && this.excerpt?.work === key) this.work = answer.work
+    return answer?.work ?? null
+  }
+
+  /** The effects that keep all this up to date; called by the pane while it is there. */
+  follow(): void {
+    void zotero.refresh()
+    passageUses.follow()
+    const key = $derived(this.excerpt?.work ?? null)
+    $effect(() => {
+      void zotero.status?.revision
+      void bibliography.version
+      const work = key
+      if (work === null) return
+      const timer = setTimeout(
+        () => void this.loadWork(work),
+        untrack(() => this.work) ? PAUSE_MS : 0,
+      )
+      return () => clearTimeout(timer)
+    })
+  }
+}
+
+export const besideDesk = new ExcerptBesideDesk()

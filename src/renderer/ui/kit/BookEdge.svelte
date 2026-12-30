@@ -31,25 +31,43 @@
   /**
    * A book seen from its fore-edge. Above it a flag at each page that is marked: tall while it is
    * open, pushed in once it is used. Below it a tick at each page the text cites; one that is new
-   * grows out once. It is for the eye and the pointer; what it shows stands as rows beside it,
+   * grows out once. In place of the ticks an empty flag can hang at each page that has something
+   * marked which is not where it could be (`absent`). It is for the eye and the pointer; what it shows stands as rows beside it,
    * which are what the keyboard and a screen reader have.
    */
   interface Props {
     flags: readonly EdgeFlag[]
     ticks?: readonly EdgeTick[]
+    /** Empty flags under the edge, in place of ticks. */
+    absent?: readonly EdgeFlag[]
+    /** The first page's number stands outside, where the pages of an excerpt do. */
+    hang?: boolean
     /** What is printed on the first and the last page, where that is known. */
     ends?: { first: number; last: number } | null
     /** How wide the edge is, once it is drawn and whenever that changes. */
     onwidth?: (width: number) => void
     onpress?: (place: number) => void
+    /** An empty flag was pressed. */
+    onabsent?: (place: number) => void
   }
-  let { flags, ticks = [], ends = null, onwidth, onpress }: Props = $props()
+  let {
+    flags,
+    ticks = [],
+    absent = [],
+    hang = false,
+    ends = null,
+    onwidth,
+    onpress,
+    onabsent,
+  }: Props = $props()
 
   const WIDTH = 6
   /** The flags stand on the pages, and the ticks hang under them. */
   const HEIGHT = 22
-  const BELOW = 8
   const TICK = 7
+  const HANG = { shut: 13, chosen: 19 }
+  /** The room under the pages: for the ticks, or for the empty flags where there are any. */
+  const below = $derived(absent.length > 0 ? HANG.chosen + 1 : TICK + 1)
 
   /** The pages that had a tick when last drawn: a tick that is not among them is new. */
   let seen: Set<number> | null = null
@@ -66,30 +84,31 @@
     if (width > 0) onwidth?.(width)
   })
   /** The flag at a place of the pointer: the nearest, if it is near. */
-  function flagAt(event: MouseEvent): EdgeFlag | null {
-    const x = event.clientX - (event.currentTarget as Element).getBoundingClientRect().left
+  function flagAt(event: MouseEvent): { flag: EdgeFlag; isAbsent: boolean } | null {
+    const { left, top } = (event.currentTarget as Element).getBoundingClientRect()
+    const isAbsent = absent.length > 0 && event.clientY - top > HEIGHT
     let near: EdgeFlag | null = null
     let distance = PLACE * 1.5
-    for (const flag of flags) {
-      const away = Math.abs((flag.place + 0.5) * PLACE - x)
+    for (const flag of isAbsent ? absent : flags) {
+      const away = Math.abs((flag.place + 0.5) * PLACE - (event.clientX - left))
       if (away < distance) {
         near = flag
         distance = away
       }
     }
-    return near
+    return near && { flag: near, isAbsent }
   }
   /** What the pointer is near: a flag, or else a tick. */
   function hintAt(event: MouseEvent): string {
-    const flag = flagAt(event)
-    if (flag) return flag.title
+    const near = flagAt(event)
+    if (near) return near.flag.title
     const x = event.clientX - (event.currentTarget as Element).getBoundingClientRect().left
     return ticks.find((tick) => Math.abs((tick.place + 0.5) * PLACE - x) < PLACE)?.title ?? ''
   }
   let hint = $state('')
 </script>
 
-<div class="edge" aria-hidden="true">
+<div class="edge" class:hang aria-hidden="true" style:--below="{below}px">
   {#if ends}<span>{ends.first}</span>{/if}
   <div
     class="book"
@@ -100,11 +119,11 @@
     onpointermove={(event) => (hint = hintAt(event))}
     onpointerleave={() => (hint = '')}
     onclick={(event) => {
-      const flag = flagAt(event)
-      if (flag) onpress?.(flag.place)
+      const near = flagAt(event)
+      if (near) (near.isAbsent ? onabsent : onpress)?.(near.flag.place)
     }}
   >
-    <svg {width} height={HEIGHT + BELOW}>
+    <svg {width} height={HEIGHT + below}>
       {#each flags as flag (flag.place)}
         <rect
           class="flag"
@@ -136,6 +155,26 @@
           rx="1"
         />
       {/each}
+      {#each absent as flag (flag.place)}
+        <rect
+          class="empty"
+          x={flag.place * PLACE + 0.75}
+          y={HEIGHT}
+          width={WIDTH - 1.5}
+          style:height="{(flag.chosen ? HANG.chosen : HANG.shut) - 0.75}px"
+          style:--flag={flag.color}
+        />
+        {#if flag.picture}
+          <rect
+            class="window solid"
+            x={flag.place * PLACE + 2}
+            y={HEIGHT + 4}
+            width="2"
+            height="4"
+            style:--flag={flag.color}
+          />
+        {/if}
+      {/each}
     </svg>
   </div>
   {#if ends}<span>{ends.last}</span>{/if}
@@ -152,14 +191,14 @@
   }
   /* The numbers stand on the line of the pages, over the ticks. */
   span {
-    margin-bottom: 8px;
+    margin-bottom: var(--below);
     transform: translateY(3px);
   }
   .book {
     position: relative;
     flex: 1;
     min-width: 0;
-    height: 30px;
+    height: calc(22px + var(--below));
   }
   .book.pressable {
     cursor: pointer;
@@ -169,7 +208,7 @@
     content: '';
     position: absolute;
     right: 0;
-    bottom: 8px;
+    bottom: var(--below);
     left: 0;
     height: 7px;
     border-radius: 1px;
@@ -205,8 +244,30 @@
       transform: scaleY(0);
     }
   }
+  /* In an excerpt a flag that is lower only says that the place is cited: it keeps its colour. */
+  .hang .sunk {
+    opacity: 1;
+  }
+  .hang {
+    position: relative;
+  }
+  .hang > span:first-child {
+    position: absolute;
+    right: calc(100% + var(--sp-24));
+    bottom: 0;
+    white-space: nowrap;
+  }
+  /* A flag that is only an outline: what it stands for is not there. */
+  .empty {
+    fill: var(--color-window);
+    stroke: color-mix(in srgb, var(--flag) 58%, var(--color-label));
+    stroke-width: 1.5px;
+  }
   /* Through the window of a picture's flag one sees what it stands on. */
   .window {
     fill: var(--color-window);
+  }
+  .window.solid {
+    fill: color-mix(in srgb, var(--flag) 58%, var(--color-label));
   }
 </style>

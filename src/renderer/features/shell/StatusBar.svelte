@@ -26,6 +26,7 @@
   const STATUSES = ['draft', 'revised', 'final'] as const
   /** The sheet that is being written in, whose status is set here. */
   const written = $derived(project.mode === 'editor' && sheet?.kind === 'sheet' ? sheet : null)
+  const excerpt = $derived(written ? editor.excerpt : null)
   /** A text of the Titelei has no heading to say what it is: its slot is named here. */
   const slot = $derived(written ? slotOf(written.path) : null)
   /** The group of the continuous view: the text shows its sheets, so this says which group it is. */
@@ -113,11 +114,26 @@
     {#if slot}
       <span class="item fixed">{i18n.t(`titelei.slot.${slot}`)}</span>
     {/if}
-    {#if written && !written.export}
+    {#if excerpt}
+      <!-- An excerpt has no status either; its notes are what the writer has written. -->
+      <span class="item fixed sign"><Icon name="notebook" size={14} />{i18n.t('excerpt.kind')}</span
+      >
+      <span class="item fixed"
+        >{i18n.t('excerpt.passages', { count: excerpt.passages })}, {i18n.t('excerpt.notes', {
+          count: excerpt.notes,
+        })}</span
+      >
+      <span class="item fixed sign"
+        ><Icon name="eye-off" size={14} />{i18n.t('sidebar.notInExport')}</span
+      >
+    {:else if written && !written.export}
       <!-- A scrapsheet has no status. -->
       <span class="item fixed sign" title={i18n.t('statusbar.scrapsheetHint')}>
         <Icon name="note" size={14} />{i18n.t('sidebar.scrapsheet')}
       </span>
+      {#if editor.passages > 0}
+        <span class="item fixed">{i18n.t('excerpt.passages', { count: editor.passages })}</span>
+      {/if}
     {:else if written}
       <span class="status">
         <ToolbarButton
@@ -157,7 +173,7 @@
             })
           : i18n.t('statusbar.flow', { sheets: num(flowSheets.length), words: num(flowWords) })}
       </span>
-    {:else if editor.path}
+    {:else if editor.path && !excerpt}
       {@const reached = reachedGoal(sheetWords, goal)}
       <span class="item" title={reached}>
         {@render check(reached)}

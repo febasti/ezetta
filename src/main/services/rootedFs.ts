@@ -162,6 +162,9 @@ export function createRootedFs(
     async readFile(path) {
       return readFile(await confined(path), 'utf8')
     },
+    async readBytes(path) {
+      return new Uint8Array(await readFile(await confined(path)))
+    },
     async readExternalText(absPath) {
       // Only an absolute path to a regular literature file of a sensible size, never a link elsewhere.
       if (!externalPathAllowed(absPath, platform))
