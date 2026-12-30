@@ -290,6 +290,8 @@ class EditorStore {
    * false only when the editor stayed with its sheet, whose text could not be written (`settle`).
    */
   async open(path: string, cursor?: number, options: OpenOptions = {}): Promise<boolean> {
+    // Also when it is there already: what was about to take its place does not any more.
+    this.opening += 1
     if (path === this.path && cursor === undefined && options.restore === undefined) {
       this.handle?.focus()
       return true
@@ -454,12 +456,14 @@ class EditorStore {
   /**
    * Closes the open sheet. Resolves false when it stays open: its text could not be written, and
    * the writer went back to it. With `force` it closes whatever happens (its file is going away, or
-   * the project has already been replaced).
+   * the project has already been replaced). With `yields` a sheet that is opened while the text is
+   * still being written stays: it was asked for later.
    */
-  async close(options: { force?: boolean } = {}): Promise<boolean> {
-    this.opening += 1
+  async close(options: { force?: boolean; yields?: boolean } = {}): Promise<boolean> {
+    const ticket = ++this.opening
     if (options.force) await this.flushLeaving()
     else if (!(await this.settle())) return false
+    if (options.yields && ticket !== this.opening) return true
     this.leave()
     this.path = null
     this.initial = ''

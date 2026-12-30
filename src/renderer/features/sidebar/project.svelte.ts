@@ -97,6 +97,11 @@ class ProjectStore {
   opened = $state(0)
   /** What the editor area shows: one sheet for editing, the continuous read-only view, or the form of the Titelei. */
   mode = $state<'editor' | 'flow' | 'titelei'>('editor')
+  /**
+   * Counts what was asked to be shown. A sheet is written before another view takes its place, and
+   * the writer may have gone on by then: the last one asked for is shown.
+   */
+  private asked = 0
   /** The continuous view shows the selected group, or the sheets selected with Cmd or Shift. */
   flowKind = $state<'group' | 'selection'>('group')
   /** Bumped when files changed on disk behind the app, so the continuous view reloads. */
@@ -408,6 +413,7 @@ class ProjectStore {
     this.selectedGroup = ''
     this.selection = []
     this.renaming = null
+    this.asked += 1
     this.mode = 'editor'
     this.apply(snapshot, true)
     this.opened += 1
@@ -490,6 +496,7 @@ class ProjectStore {
     this.snapshot = null
     this.opened += 1
     bibliography.clear()
+    this.asked += 1
     this.mode = 'editor'
     this.selection = []
     this.selectedGroup = ''
@@ -520,7 +527,9 @@ class ProjectStore {
 
   /** Shows the form of the title page fields in the editor area. Unsaved text is written first. */
   async showTitelei(): Promise<boolean> {
-    if (this.mode !== 'titelei' && !(await editor.close())) return false
+    const asked = ++this.asked
+    if (this.mode !== 'titelei' && !(await editor.close({ yields: true }))) return false
+    if (asked !== this.asked) return true
     this.selection = []
     this.mode = 'titelei'
     return true
@@ -558,7 +567,9 @@ class ProjectStore {
   /** Shows the continuous view. Unsaved text is written first and the editor is released, so the
    * view reads current files and coming back to a sheet reads them fresh. */
   async enterFlow(kind: 'group' | 'selection'): Promise<boolean> {
-    if (this.mode !== 'flow' && !(await editor.close())) return false
+    const asked = ++this.asked
+    if (this.mode !== 'flow' && !(await editor.close({ yields: true }))) return false
+    if (asked !== this.asked) return true
     this.flowKind = kind
     this.mode = 'flow'
     return true
@@ -604,6 +615,7 @@ class ProjectStore {
    * with `shown`, in the text as a pane shows it).
    */
   async openSheet(path: string, cursor?: number, options: OpenOptions = {}): Promise<boolean> {
+    this.asked += 1
     this.mode = 'editor'
     const moved = await editor.open(path, cursor, options)
     if (moved && editor.path === path) {

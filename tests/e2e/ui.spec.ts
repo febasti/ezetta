@@ -2,7 +2,16 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launch, launchAt, MOD, openSheet, TO_END, uncaughtErrors } from './helpers'
+import {
+  createSandbox,
+  launch,
+  launchAt,
+  MOD,
+  openSheet,
+  quietFor,
+  TO_END,
+  uncaughtErrors,
+} from './helpers'
 import type { Sandbox } from './helpers'
 
 /** The window's least size (`MIN_SIZE` in `src/main/windowState.ts`). */
@@ -670,5 +679,44 @@ test('it behaves like a Mac app: arrow cursor, no selectable chrome, the system 
     if (placed) expect(bounds).toMatchObject(placed)
   } finally {
     await second.app.close()
+  }
+})
+
+test('a sheet pressed while the one before it is still being written is the one that opens', async () => {
+  const { app, page } = await open()
+  try {
+    // The disk is slow: every sheet takes a second to be written.
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (
+        ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> }
+      )._invokeHandlers
+      const channel = [...handlers.keys()].find((name) => name === 'project:write-sheet')!
+      const write = handlers.get(channel)!
+      handlers.set(channel, async (...args) => {
+        await new Promise((next) => setTimeout(next, 1000))
+        return write(...args)
+      })
+    })
+    const editable = page.locator('.cm-content[contenteditable=true]')
+    const group = page.locator('[role=treeitem][data-path="methoden"]')
+    for (const [path, words, typed] of [
+      ['methoden/daten/interviews.typ', 'Interviews', 'Eins '],
+      ['methoden/daten/interviews.typ', 'Interviews', 'Zwei '],
+    ] as const) {
+      await editable.click()
+      await page.keyboard.type(typed)
+      await group.click()
+      await page.locator(`[role=option][data-path="${path}"]`).click()
+      await quietFor(page, 1500)
+      await expect(editable).toContainText(words)
+    }
+    await expect.poll(() => read()).toContain('Eins ')
+    await expect.poll(() => read('content/methoden/daten/interviews.typ')).toContain('Zwei ')
+    // Without another press the group is shown, as one text.
+    await group.click()
+    await expect(editable).toHaveCount(0)
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
   }
 })
