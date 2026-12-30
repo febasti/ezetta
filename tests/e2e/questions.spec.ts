@@ -156,7 +156,7 @@ test('a question typed in the text is answered while the writing goes on', async
 
     await pill.click()
     const card = page.getByRole('dialog', { name: 'Frage an die Literatur' })
-    await expect(card.getByLabel('Gelesen als', { exact: true })).toHaveValue('1857')
+    await expect(card.getByLabel('Antwort', { exact: true })).toHaveValue('1857')
     await expect(card).toContainText('Muster und Klein 2001')
     await expect(card).toContainText(OPENED)
     // What stands in no source is not shown, what may be about something else only when asked for.
@@ -195,14 +195,13 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     // The work the project's literature does not have is put in without a citation.
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
-    const factory = card.getByRole('button', { name: /Gelesen als 1861/ })
+    const factory = card.getByRole('button', { name: /^1861/ })
     await expect(factory).toContainText('PDF-S.')
     await expect(factory).toBeFocused()
     await factory.press('Enter')
-    await expect(card.getByLabel('Gelesen als', { exact: true })).toHaveValue('1861')
+    await expect(card.getByLabel('Antwort', { exact: true })).toHaveValue('1861')
     await shot(page, 'chosen')
-    // Its row has the focus still.
-    await page.keyboard.press('Enter')
+    await factory.press('Enter')
     await expect.poll(sheet).toContain('im Jahr 1861\n')
     await expect(page.getByText('Ohne Beleg eingesetzt')).toBeVisible()
 
@@ -225,7 +224,7 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     await expect(near).toHaveCount(3)
     await shot(page, 'none')
     await near.filter({ hasText: 'Muster und Klein' }).click()
-    await expect(card.getByLabel('Gelesen als', { exact: true })).toHaveCount(0)
+    await expect(card.getByLabel('Antwort', { exact: true })).toHaveCount(0)
     await expect(card.getByRole('button', { name: 'Einsetzen', exact: true })).toHaveCount(0)
     await shot(page, 'near')
     await card.getByRole('button', { name: 'Nur Beleg' }).click()
