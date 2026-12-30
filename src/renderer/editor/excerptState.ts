@@ -312,8 +312,7 @@ export function chosenBlock(state: EditorState, layout = layoutOf(state)): Block
 }
 
 /**
- * The passage that is worked on: the chosen one, or the one whose description the caret is in. In a
- * sheet of the writer's it is the one that is not folded.
+ * The passage that is worked on: the chosen one, or the one whose description the caret is in.
  */
 export function openBlock(state: EditorState, layout = layoutOf(state)): Block | null {
   const chosen = chosenBlock(state, layout)

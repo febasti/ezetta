@@ -69,12 +69,14 @@ const openExcerpt = async (page: Page): Promise<void> => {
   await expect(page.getByRole('heading', { name: 'Das Geistesleben' })).toBeVisible()
 }
 
-test('a passage is one line until it is worked on, and is described over it', async () => {
+test('a passage is shown whole, and is described over it', async () => {
   const { app, page } = await launchAt(sandbox, PATH)
   try {
     await expect(passages(page)).toHaveCount(2)
     const [first, second] = [passages(page).nth(0), passages(page).nth(1)]
-    await expect(first.locator('p')).toHaveText('Die Steigerung des Nervenlebens')
+    await expect(first.locator('p')).toHaveText(
+      'Die Steigerung des Nervenlebens, die aus dem Wechsel kommt.',
+    )
     await expect(first.locator('.cm-passage-page')).toHaveText('Simmel188')
     await expect(second.locator('.cm-passage-page')).toHaveText('Weber12')
     const bar = page.getByRole('group', { name: 'Status und Wörter' })
@@ -83,22 +85,18 @@ test('a passage is one line until it is worked on, and is described over it', as
     // What a source says is no word of the writer's, and no citation of the text.
     await expect(bar).toContainText('11 Wörter')
 
-    await first.click()
-    await expect(first.locator('p')).toHaveText(
-      'Die Steigerung des Nervenlebens, die aus dem Wechsel kommt.',
-    )
+    // Its words stay where they are when it is chosen: the tools have their room already.
+    const topOf = async (): Promise<number> => (await second.locator('p').boundingBox())!.y
+    const before = await topOf()
     await second.click()
-    await expect(first.locator('p')).toHaveText('Die Steigerung des Nervenlebens')
+    await expect(second).toHaveClass(/chosen/)
+    expect(await topOf()).toBeCloseTo(before, 0)
     await expect(page.getByText('Worum geht es hier?')).toBeVisible()
     await page.keyboard.type('Weber zählt nicht')
     await expect.poll(text()).toBe(SHEET.replace(C, `Weber zählt nicht\n${C}`))
-    // While the description is written the passage stays open, and Enter leads to it.
-    await expect(second).not.toHaveClass(/folded/)
+    // Enter leads from the description to the passage.
     await page.keyboard.press('Enter')
     await expect(second).toHaveClass(/chosen/)
-    await page.keyboard.press('ArrowUp')
-    await page.keyboard.press('ArrowUp')
-    await expect(second).toHaveClass(/folded/)
     expect(uncaughtErrors(page)).toEqual([])
   } finally {
     await app.close()
@@ -287,7 +285,7 @@ test('only scrapsheets that hold passages are offered, the others behind a row o
   }
 })
 
-test('a passage that is cited says so, and the read views show it folded', async () => {
+test('a passage that is cited says so, also in the read views', async () => {
   await writeFile(
     file('content/methoden/design.typ'),
     '= Design\n\nEr nennt es "die Steigerung des Nervenlebens" @simmel1903[S. 188].\n',
@@ -295,8 +293,8 @@ test('a passage that is cited says so, and the read views show it folded', async
   const { app, page } = await launchAt(sandbox, PATH)
   try {
     const first = passages(page).nth(0)
-    await expect(first.getByRole('img', { name: 'Zitiert in Design' })).toBeVisible()
-    await expect(passages(page).nth(1).getByRole('img')).toHaveCount(0)
+    await expect(first).toContainText('Zitiert in Design')
+    await expect(passages(page).nth(1).locator('.cm-passage-use')).toHaveCount(0)
     await first.click()
     await first.getByRole('button', { name: 'Design' }).click()
     await expect(page.locator('.cm-content')).toContainText('Er nennt es')
@@ -306,7 +304,7 @@ test('a passage that is cited says so, and the read views show it folded', async
     await page.keyboard.type('Neu')
     await openSheet(page, PATH)
     await expect(first).toContainText('Die Steigerung')
-    await expect(first.getByRole('img')).toHaveCount(0)
+    await expect(first.locator('.cm-passage-use')).toHaveCount(0)
     await openSheet(page)
     await page.locator('.cm-content').click()
     await page.keyboard.press(`${MOD}+z`)
@@ -317,16 +315,16 @@ test('a passage that is cited says so, and the read views show it folded', async
     // In the continuous view a press opens the sheet at the passage; beside the text it chooses it.
     await openSheet(page)
     const card = page.locator(`[role=option][data-path="${PATH}"]`)
-    const folded = page.locator('.cm-passage.folded')
+    const read = page.locator('.cm-passage')
     await card.click({ modifiers: ['ControlOrMeta'] })
     await expect(page.locator('.cm-content')).toContainText('Er nennt es')
-    await expect(folded).toHaveCount(2)
-    await folded.nth(1).click()
+    await expect(read).toHaveCount(2)
+    await read.nth(1).locator('p').click()
     await expect(page.locator('.cm-passage.chosen')).toContainText('Die Stadt ist')
     await openSheet(page)
     await card.click({ modifiers: ['Alt'] })
-    await expect(folded).toHaveCount(2)
-    await folded.nth(0).click()
+    await expect(read).toHaveCount(2)
+    await read.nth(0).locator('p').click()
     await expect(page.locator('.read .cm-passage.chosen')).toContainText('Die Steigerung')
     expect(uncaughtErrors(page)).toEqual([])
   } finally {

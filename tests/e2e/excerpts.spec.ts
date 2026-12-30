@@ -68,6 +68,48 @@ test('an excerpt shows its passages with more or less of what stands around them
   }
 })
 
+/** What stands over a passage, from the top: words, prompts and tools, none over another. */
+async function expectApart(page: Page, passage: number) {
+  const over = await page.evaluate((n) => {
+    const root = document.querySelectorAll<HTMLElement>('.cm-passage')[n]!
+    const hint = root.querySelector('.cm-passage-hint')!.getBoundingClientRect()
+    const tools = root.querySelector('.k-bar')!.getBoundingClientRect()
+    let line = root.previousElementSibling as HTMLElement
+    while (!line.textContent!.trim() && !line.matches('.cm-note-intro'))
+      line = line.previousElementSibling as HTMLElement
+    return {
+      line: line.getBoundingClientRect().bottom,
+      hint: hint.top,
+      tools: tools.top,
+      words: root.querySelector('p')!.getBoundingClientRect().top,
+      ends: Math.max(hint.bottom, tools.bottom),
+    }
+  }, passage)
+  expect(over.hint).toBeGreaterThanOrEqual(over.line)
+  expect(over.tools).toBeGreaterThanOrEqual(over.line)
+  expect(over.ends).toBeLessThanOrEqual(over.words + 1)
+}
+
+test('what a chosen passage asks lies over nothing else', async () => {
+  // Under the line for the whole work, and under words that belong to no passage.
+  await writeFile(file(), `/*#excerpt simmel1903*/\n\n${FIRST}\n\nEin Gedanke.\n\n${SECOND}\n`)
+  const { app, page } = await openExcerpt()
+  try {
+    for (const n of [0, 1]) {
+      const words = passages(page).nth(n).locator('p').first()
+      const { y } = (await words.boundingBox())!
+      await words.click()
+      await expect(passages(page).nth(n)).toHaveClass(/chosen/)
+      await expect(page.locator('.cm-passage-hint')).toHaveText('Worum geht es hier?')
+      await expectApart(page, n)
+      expect((await words.boundingBox())!.y).toBeCloseTo(y, 0)
+    }
+    expect(uncaughtErrors(page)).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('the words of a passage stay, and its description is written over it', async () => {
   const { app, page } = await openExcerpt()
   try {

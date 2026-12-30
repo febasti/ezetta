@@ -66,8 +66,7 @@ test('a passage of a scrapsheet goes into the text at the caret', async () => {
   const { app, page } = await openBeside()
   try {
     const [first, second] = [passages(page).nth(0), passages(page).nth(1)]
-    await expect(first).toHaveClass(/folded/)
-    await first.click()
+    await first.locator('p').click()
     await expect(first).toHaveClass(/chosen/)
     await expect(first.locator('p')).toContainText('die aus dem Wechsel kommt.')
     // The caret stays with the chapter, and what is typed goes there.
@@ -80,10 +79,9 @@ test('a passage of a scrapsheet goes into the text at the caret', async () => {
     await expect(first.locator('.cm-passage-use')).toHaveText('Zitiert in diesem Blatt')
     await expect(writing(page)).toBeFocused()
 
-    // One of another work, as a block; the one before is folded again and says that it is cited.
+    // One of another work, as a block.
     await second.click()
-    await expect(first).toHaveClass(/folded/)
-    await expect(first.getByRole('img', { name: 'Zitiert in diesem Blatt' })).toBeVisible()
+    await expect(first).not.toHaveClass(/chosen/)
     await tool(page, 'Als Blockzitat einfügen').click()
     await expect
       .poll(design)
@@ -121,7 +119,17 @@ test('a press on the own words moves the editor there, and back again', async ()
   const { app, page } = await openBeside()
   try {
     await passages(page).nth(0).click()
-    await page.locator('.read').getByText('Schneller').click()
+    // The tools over a description end where its words begin.
+    const described = page.locator('.read .cm-passage-note.first')
+    const bar = (await page.getByRole('toolbar', { name: 'Stelle' }).boundingBox())!
+    const line = (await described.boundingBox())!
+    const words = await described.evaluate((one) => {
+      const range = document.createRange()
+      range.selectNodeContents(one)
+      return range.getBoundingClientRect().top
+    })
+    expect(bar.y + bar.height).toBeLessThanOrEqual(words + 1)
+    await described.click({ position: { x: 24, y: line.height - 12 } })
     await expect(writing(page)).toContainText('Was ich habe.')
     await page.keyboard.press('End')
     await page.keyboard.type(' und lauter')

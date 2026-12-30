@@ -71,8 +71,10 @@ interface PassageLook {
   author: string | null
   label: string
   chosen: boolean
-  /** Only one line of it is shown: its marked words. */
-  folded: boolean
+  /** Whether the line right over it is the free one for its description, or anything else. */
+  above: 'text' | 'slot'
+  /** Words of the writer's follow right under it, which are no part of it. */
+  beforeText: boolean
   /** It has a description, which stands right over it as text. */
   described: boolean
   /** What stands in the place of the description while it has none. */
@@ -132,9 +134,11 @@ export class PassageWidget extends WidgetType {
     const { label, chosen, readOnly } = this.look
     const { form } = this
     const root = el('div', chosen ? 'cm-passage chosen' : 'cm-passage')
-    const { picked, folded, described, hint, links } = this.look
+    const { picked, above, beforeText, described, hint, links } = this.look
     root.classList.toggle('picked', picked !== null)
-    root.classList.toggle('folded', folded)
+    root.classList.toggle('under-text', above === 'text' && !described)
+    root.classList.toggle('before-text', beforeText)
+    root.classList.toggle('hinted', hint !== null)
     root.classList.toggle('described', described)
     root.setAttribute('role', 'group')
     root.setAttribute('aria-label', label)
@@ -149,11 +153,7 @@ export class PassageWidget extends WidgetType {
       form.dom.classList.toggle('in-words', form.kind !== 'page' && form.kind !== 'place')
       body.append(form.dom)
     }
-    if (!folded) links.forEach((link, i) => body.append(this.linkLine(view, root, link, i)))
-    else {
-      const cited = links.find((link) => link.cited)
-      if (cited) body.append(citedSign(`${cited.said} ${cited.name}`))
-    }
+    links.forEach((link, i) => body.append(this.linkLine(view, root, link, i)))
     if (this.config.sheet && !readOnly) body.append(this.grip(view, root))
     if (this.look.tools.length > 0) root.append(this.rail(view))
     const { beside, sheet } = this.config
@@ -266,13 +266,13 @@ export class PassageWidget extends WidgetType {
   }
 
   private drawWords(body: HTMLElement): void {
-    const { words, label, picked, folded } = this.look
+    const { words, label, picked } = this.look
     const { tools } = this.config
     let paragraph: HTMLElement | null = null
     /** Where in the words that are shown the next one stands (`shownText`). */
     let at = 0
     const add = (span: HTMLElement): void => {
-      paragraph ??= body.appendChild(el('p', folded ? 'cm-passage-line' : ''))
+      paragraph ??= body.appendChild(el('p'))
       paragraph.append(span)
     }
     for (const run of words) {
@@ -301,8 +301,7 @@ export class PassageWidget extends WidgetType {
       for (const { text, isPicked, isNew } of cutAt(run.text, first, picked)) {
         const start = first + from
         from += text.length + (isNew ? 2 : 0)
-        if (isNew && folded) add(el('span', '', ' '))
-        else if (isNew) paragraph = null
+        if (isNew) paragraph = null
         if (text === '') continue
         const span = el('span', isPicked ? 'cm-passage-picked' : '', text)
         span.dataset['at'] = String(start + (isNew ? 2 : 0))
@@ -372,7 +371,6 @@ export class PassageWidget extends WidgetType {
   }
 
   override get estimatedHeight(): number {
-    if (this.look.folded) return 26
     let length = 0
     let pictures = 0
     for (const run of this.look.words) {
@@ -420,16 +418,6 @@ function sayCopied(tool: HTMLElement, labels: { copy: string; copied: string }):
   }
   say('check', labels.copied)
   setTimeout(() => say('copy', labels.copy), 1600)
-}
-
-/** Beside a folded passage: that it is cited, and where. */
-function citedSign(said: string): HTMLElement {
-  const sign = el('span', 'cm-passage-cited')
-  sign.title = said
-  sign.setAttribute('role', 'img')
-  sign.setAttribute('aria-label', said)
-  sign.append(icon('book', 14))
-  return sign
 }
 
 /** Where a passage's element stands now: it may have moved since it was made. */
@@ -575,14 +563,14 @@ const theme = EditorView.theme({
     content: '""',
     position: 'absolute',
     top: '0',
-    bottom: 'calc(-1 * var(--sp-4))',
+    bottom: '0',
     left: 'calc(-1 * var(--sp-12) - 1px)',
     width: '2px',
     backgroundColor: 'var(--color-separator)',
   },
   '.cm-line.cm-passage-note.chosen::before': { backgroundColor: 'var(--color-accent)' },
   '.cm-passage.described': { paddingTop: 'var(--sp-4)' },
-  '.cm-passage.described .cm-passage-body::before': { top: 'calc(-1 * var(--sp-4))' },
+  '.cm-passage.described .cm-passage-body::before': { top: 'calc(-1 * var(--sp-4) - 1px)' },
   // The tools of the passage have their room over it.
   '.cm-line.cm-passage-note.first': { paddingTop: 'calc(var(--control-sm) + var(--sp-8))' },
   '.cm-line.cm-passage-note.first::before': { top: 'calc(var(--control-sm) + var(--sp-12))' },
@@ -592,42 +580,30 @@ const theme = EditorView.theme({
     color: 'var(--color-label-tertiary)',
     lineHeight: 'var(--control-sm)',
   },
-  // In a sheet of the writer's the passages stand closer, each one line until it is worked on.
+  // The rule goes on beside what a description would be written on.
+  '.cm-passage.hinted .cm-passage-body::before': { top: 'calc(-1 * var(--control-sm))' },
+  '.cm-line.cm-note-slot:not(.cm-note-intro):has(+ .cm-passage.hinted)::before': {
+    visibility: 'hidden',
+  },
+  // Its description and its tools have their room over a passage, whatever stands there.
+  '.cm-passage.under-text': { paddingTop: 'calc(var(--control-sm) + var(--sp-12))' },
+  '.cm-passage.under-text > .cm-passage-hint, .cm-passage.under-text > .cm-passage-rail': {
+    top: 'var(--sp-8)',
+  },
+  // Words under a passage that are not its own stand as far from it as from the next one.
+  '.cm-passage.before-text': { paddingBottom: 'calc(var(--sp-32) + var(--sp-8))' },
+  // In a sheet of the writer's the gap between two paragraphs is part of that room.
   '&.cm-sheet-passages': { '--excerpt-gutter': '136px' },
-  '&.cm-sheet-passages .cm-passage': { padding: '0' },
-  '&.cm-sheet-passages .cm-line.cm-passage-note.first:not(.open)': { paddingTop: '0' },
-  '&.cm-sheet-passages .cm-line.cm-passage-note.first:not(.open)::before': { top: 'var(--sp-4)' },
-  '&.cm-sheet-passages .cm-passage.described .cm-passage-body::before': { top: '0' },
-  '&.cm-sheet-passages .cm-passage:not(.folded)': { paddingBottom: 'var(--sp-8)' },
-  '&.cm-sheet-passages .cm-passage:not(.folded, .described)': {
-    paddingTop: 'calc(var(--control-sm) + var(--sp-8))',
+  '&.cm-sheet-passages .cm-passage': { paddingBottom: 'var(--sp-16)' },
+  '&.cm-sheet-passages .cm-line.cm-passage-note.first': { paddingTop: 'var(--sp-24)' },
+  '&.cm-sheet-passages .cm-line.cm-passage-note.first::before': { top: 'var(--sp-24)' },
+  '&.cm-sheet-passages .cm-passage.under-text': { paddingTop: 'var(--sp-24)' },
+  // Over a description they begin in the gap above it, and end where its words begin.
+  '&.cm-sheet-passages .cm-passage.described > .cm-passage-rail': {
+    top: 'calc(-1 * var(--over, 0px) - var(--sp-4))',
   },
-  '&.cm-sheet-passages .cm-passage:not(.described) > .cm-passage-rail': { top: '0' },
-  '&.cm-sheet-passages .cm-passage-hint': {
-    position: 'static',
-    marginBottom: 'var(--sp-4)',
-    borderRadius: 'var(--r-sm)',
-    backgroundColor: 'var(--color-selection)',
-    color: 'var(--color-label-secondary)',
-    lineHeight: 'inherit',
-  },
-  '.cm-passage.folded': { fontSize: '0.86em' },
-  '.cm-passage.folded .cm-passage-page': {
-    lineHeight: 'calc(var(--text-writing) * 0.86 * var(--line-writing))',
-  },
-  '.cm-passage-line': {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  '.cm-passage.folded p.cm-passage-line': { cursor: 'default' },
-  '.cm-passage.folded .cm-passage-picture': { maxHeight: '4em', margin: '2px 0' },
-  '.cm-passage-cited': {
-    position: 'absolute',
-    top: '0',
-    left: 'calc(100% + var(--sp-4))',
-    color: 'var(--color-accent)',
-  },
+  '&.cm-sheet-passages .cm-passage.under-text > .cm-passage-hint, &.cm-sheet-passages .cm-passage.under-text > .cm-passage-rail':
+    { top: '0' },
   '&.cm-sheet-passages .cm-passage-page': {
     display: 'flex',
     justifyContent: 'flex-end',
@@ -658,7 +634,7 @@ const theme = EditorView.theme({
     fontSize: 'var(--text-writing)',
   },
   '.cm-passage-grip:hover': { color: 'var(--color-label)' },
-  '.cm-passage-grip svg, .cm-passage-cited svg': { verticalAlign: '-0.15em' },
+  '.cm-passage-grip svg': { verticalAlign: '-0.15em' },
   // While one is moved it is faint, and a line says where it will stand.
   '&.cm-moving .cm-content': { cursor: 'grabbing' },
   '&.cm-moving .cm-passage.chosen, &.cm-moving .cm-passage-note.chosen': { opacity: '0.35' },

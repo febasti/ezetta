@@ -63,6 +63,13 @@ export class ExcerptMarkup {
       b.ranges.push(Decoration.replace({ block: true }).range(from, to))
       b.atomic.push(Decoration.mark({ unit }).range(from, to))
     }
+    const isRightOver = (at: number, block: Block): boolean =>
+      block.coverFrom > 0 && state.doc.lineAt(block.coverFrom - 1).from === at
+    const isTextUnder = (block: Block): boolean =>
+      block.coverTo < state.doc.length &&
+      state.doc.lineAt(block.coverTo + 1).text.trim() !== '' &&
+      !blocks.some((one) => one.coverFrom === block.coverTo + 1) &&
+      !excerpt.passages.some((one) => one.note?.from === block.coverTo + 1)
     for (const block of blocks) {
       const unit: AtomicUnit = { from: block.from, to: block.to, block: true }
       const passage = excerpt.passages[block.passage]
@@ -75,20 +82,18 @@ export class ExcerptMarkup {
         const isChosen = isOpen || b.selected(block.from, block.to)
         const keys = marksOf(passage)
         const { sheet, tools } = config
-        const folded = sheet !== undefined && !isOpen && !(current && inside.includes(current))
-        if (passage.note)
-          this.describe(passage.note, {
-            chosen: isChosen,
-            open: isOpen && (!readOnly || config.beside !== undefined),
-          })
+        if (passage.note) this.describe(passage.note, isChosen)
         widget = new PassageWidget(
           {
-            words: wordsOf(doc, shownRuns(passage, folded ? 'marks' : context), inside, current),
+            words: wordsOf(doc, shownRuns(passage, context), inside, current),
             place: passage.place,
             author: sheet?.author(passage.work) ?? null,
             label: config.labels.passage(passage.place),
             chosen: isChosen,
-            folded,
+            above: slots.some((one) => one.kind === 'describe' && isRightOver(one.from, block))
+              ? 'slot'
+              : 'text',
+            beforeText: !sheet && isTextUnder(block),
             described: passage.note !== null,
             hint: chosen === block && !readOnly && !passage.note ? config.labels.describe : null,
             readOnly,
@@ -161,11 +166,11 @@ export class ExcerptMarkup {
   }
 
   /** The lines of a description: the rule of the passage under them goes on beside them. */
-  private describe({ from, to }: { from: number; to: number }, now: Record<string, boolean>): void {
+  private describe({ from, to }: { from: number; to: number }, chosen: boolean): void {
     const { doc } = this.b.state
     const first = doc.lineAt(from)
     for (let line = first; ; line = doc.line(line.number + 1)) {
-      const names = ['cm-passage-note', now['chosen'] && 'chosen', now['open'] && 'open']
+      const names = ['cm-passage-note', chosen && 'chosen']
       if (line.number === first.number) names.push('first')
       const deco = Decoration.line({ class: names.filter(Boolean).join(' ') })
       this.b.ranges.push(deco.range(line.from))

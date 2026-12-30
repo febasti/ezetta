@@ -161,7 +161,7 @@ export function createFlowView(options: {
   quotes: Pick<QuoteConfig, 'marks' | 'blockFromWords' | 'blockMarks' | 'labels'>
   /** Formulas are drawn as in the sheet; opening one opens its sheet. */
   math: Pick<MathConfig, 'service' | 'labels'>
-  /** How passages are drawn, of an excerpt as in the editor, in any other sheet folded. */
+  /** How passages are drawn, as in the editor. */
   excerpt?: ExcerptConfig | null
   handlers: FlowHandlers
   /** One sheet, without a separator above it: the pane read beside the editor. Its text can be

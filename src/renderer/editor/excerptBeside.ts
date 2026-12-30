@@ -108,9 +108,7 @@ export function pressPassage(
   if (!passage) return
   const context = shownContext(state, passage)
   const text = shownText(shownRuns(passage, context))
-  // One that is folded opens first: its words stand elsewhere then.
-  const isFolded = root.classList.contains('folded')
-  const start = isFolded ? null : placeAt(root, press.clientX, press.clientY)
+  const start = placeAt(root, press.clientX, press.clientY)
   const taken = state.field(takenField)
   if (!isBeside(state)) {
     // Beside its words a press shows the whole passage; at them it stays under the pointer.
