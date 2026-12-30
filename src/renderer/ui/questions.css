@@ -80,7 +80,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-4);
-  padding: var(--sp-8) var(--sp-8) 0 var(--sp-8);
+  padding: var(--sp-8);
 }
 .cm-ask input {
   box-sizing: border-box;
@@ -112,26 +112,19 @@
 .cm-ask-field:focus {
   color: var(--color-label);
 }
-.cm-ask-answer {
+.cm-ask-use {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-4) var(--sp-8);
-  padding: var(--sp-8);
+  gap: var(--sp-4);
+  padding: 0 var(--sp-8) var(--sp-8);
 }
 .cm-ask input.cm-ask-words {
   field-sizing: content;
   min-width: 2em;
   max-width: 100%;
+  height: var(--control-sm);
   padding: 0 var(--sp-4);
-  font: 400 var(--text-writing) / 1.5 var(--font-writing);
-}
-.cm-ask-cite {
-  padding: 1px var(--sp-4) 0;
-  border-radius: var(--r-sm);
-  background: color-mix(in oklch, var(--color-accent) 11%, transparent);
-  color: var(--color-accent);
-  font: 400 var(--text-writing) / 1.4 var(--font-writing);
 }
 .cm-ask-note {
   color: var(--color-label-secondary);
@@ -160,10 +153,16 @@
   color: var(--color-label-secondary);
   font: var(--type-caption);
 }
+.cm-ask-place {
+  border-radius: var(--r-md);
+}
+.cm-ask-place:has(> [aria-pressed='true']) {
+  background: var(--color-selection);
+}
 .cm-ask-row {
-  display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: 2px var(--sp-12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   box-sizing: border-box;
   width: 100%;
   padding: var(--sp-8);
@@ -175,36 +174,29 @@
   text-align: left;
   cursor: default;
 }
-.cm-ask-row:hover {
+.cm-ask-row[aria-pressed='false']:hover {
   background: var(--color-control);
-}
-.cm-ask-row[aria-pressed='true'] {
-  background: var(--color-selection);
 }
 .cm-ask-row:focus-visible {
   outline: none;
+}
+/* Around its tools too. */
+.cm-ask-place:has(> :focus-visible) {
   box-shadow: 0 0 0 3px var(--color-focus);
 }
-.cm-ask-row b {
-  font: var(--type-emphasis);
-}
-.cm-ask-row small {
-  display: block;
-  color: var(--color-label-secondary);
-  font: inherit;
-}
+/* The words of the book are what counts here, so they look as the text does. */
 .cm-ask-row q {
   quotes: none;
   overflow-wrap: anywhere;
+  font: 400 var(--text-writing) / 1.4 var(--font-writing);
+}
+.cm-ask-row small {
+  color: var(--color-label-secondary);
+  font: inherit;
 }
 .cm-ask-row mark {
   background: var(--color-mark);
   color: inherit;
-}
-@container (max-width: 480px) {
-  .cm-ask-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .cm-ask-unsure {
   margin: 0 var(--sp-8) var(--sp-8);

@@ -51,7 +51,9 @@ createServer((request, response) => {
     let answer
     if (properties.deutsch) answer = { deutsch: user, englisch: 'When was the station of the town opened?' }
     else if (properties.namen) answer = { namen: [] }
-    else if (properties.urteil) answer = { thema: '', urteil: user.includes('Angabe: 1870') ? 'andere_sache' : 'ja' }
+    else if (properties.satz) answer = { satz: 'Laut dem Buch gilt fuer den Bahnhof der Stadt: ' + user.slice(user.lastIndexOf('Angabe: ')) }
+    else if (properties.urteile) answer = { gefragt: '', urteile: Array.from({ length: properties.urteile.minItems }, (_, i) => ({ nr: i + 1, urteil: 'ja' })) }
+    else if (properties.urteil) answer = { thema: '', urteil: user.includes('Angabe: 1870') ? 'nein' : 'ja' }
     else if (question.includes('Kapelle')) answer = { funde: [] }
     else if (question.includes('Buch')) answer = { funde: [find(said.opened, '1857'), find(said.later, '1861')] }
     else answer = { funde: [find(said.opened, '1857'), find(said.clock, '1870'), find('Das steht nirgends 1900.', '1900')] }
@@ -154,7 +156,7 @@ test('a question typed in the text is answered while the writing goes on', async
 
     await pill.click()
     const card = page.getByRole('dialog', { name: 'Frage an die Literatur' })
-    await expect(card.getByLabel('Antwort', { exact: true })).toHaveValue('1857')
+    await expect(card.getByLabel('Gelesen als', { exact: true })).toHaveValue('1857')
     await expect(card).toContainText('Muster und Klein 2001')
     await expect(card).toContainText(OPENED)
     // What stands in no source is not shown, what may be about something else only when asked for.
@@ -193,13 +195,14 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     // The work the project's literature does not have is put in without a citation.
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
-    const factory = card.getByRole('button', { name: /^1861/ })
+    const factory = card.getByRole('button', { name: /Gelesen als 1861/ })
     await expect(factory).toContainText('PDF-S.')
     await expect(factory).toBeFocused()
     await factory.press('Enter')
-    await expect(card.getByLabel('Antwort', { exact: true })).toHaveValue('1861')
+    await expect(card.getByLabel('Gelesen als', { exact: true })).toHaveValue('1861')
     await shot(page, 'chosen')
-    await factory.press('Enter')
+    // Its row has the focus still.
+    await page.keyboard.press('Enter')
     await expect.poll(sheet).toContain('im Jahr 1861\n')
     await expect(page.getByText('Ohne Beleg eingesetzt')).toBeVisible()
 
@@ -222,7 +225,7 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     await expect(near).toHaveCount(3)
     await shot(page, 'none')
     await near.filter({ hasText: 'Muster und Klein' }).click()
-    await expect(card.getByLabel('Antwort', { exact: true })).toHaveCount(0)
+    await expect(card.getByLabel('Gelesen als', { exact: true })).toHaveCount(0)
     await expect(card.getByRole('button', { name: 'Einsetzen', exact: true })).toHaveCount(0)
     await shot(page, 'near')
     await card.getByRole('button', { name: 'Nur Beleg' }).click()
