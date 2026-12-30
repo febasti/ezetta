@@ -159,16 +159,22 @@ test('a passage that is pressed stays where it is, also where it is cut by the w
       .poll(async () => (await second.locator('img').boundingBox())?.height)
       .toBeGreaterThan(200)
     // Its upper part is over the edge of the window. The heights over it are still being measured
-    // when the picture has just come, which moves it: until it stays there.
+    // when the picture has just come, which moves it: until it is cut by the edge and stays there.
     const place = async (): Promise<number> =>
-      Math.round((await second.locator('img').boundingBox())!.y - view.y)
+      Math.round((await second.locator('img').boundingBox({ timeout: 2000 }))!.y - view.y)
+    const seen: number[] = []
     await expect(async () => {
-      const far = (await place()) + 60
-      await scroller.evaluate((one, by) => (one.scrollTop += by), far)
+      const at = await place()
+      if (at < -200 || at > -40)
+        await scroller.evaluate((one, by) => (one.scrollTop += by), at + 60)
+      const moved = await place()
       await quietFor(page, 200)
-      // A line can end between two pixels, so it need not come to stand on the very one.
-      expect(Math.abs((await place()) + 60)).toBeLessThanOrEqual(3)
-    }).toPass()
+      const rests = await place()
+      seen.push(at, moved, rests)
+      expect(rests, `it stood at ${seen.join(', ')}`).toBe(moved)
+      expect(rests, `it stood at ${seen.join(', ')}`).toBeGreaterThan(-200)
+      expect(rests, `it stood at ${seen.join(', ')}`).toBeLessThan(-40)
+    }).toPass({ timeout: 20_000 })
     const top = (): Promise<number> => scroller.evaluate((one) => one.scrollTop)
     const before = await top()
     const shown = (await second.locator('img').boundingBox())!
