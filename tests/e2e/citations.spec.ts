@@ -108,6 +108,35 @@ test('a chip in brackets the writer typed has no inner space beside them', async
   }
 })
 
+test('a chip in a list holds its words as it does in a paragraph', async () => {
+  // The first row of an item hangs to the left of the rows after it: that is the line's own, and
+  // nothing drawn in the line may take it over.
+  const { app, page } = await openWith(
+    'Wie @smith2020 zeigt.\n\n- Wie @smith2020 zeigt.\n  - Wie @smith2020 zeigt.\n\n+ Wie @smith2020 zeigt.\n\n/ Begriff: Wie @smith2020 zeigt.\n\n- Offen /*#cite-needed*/ und @fig-a dort.\n',
+  )
+  try {
+    await expect(chips(page)).toHaveCount(5)
+    // How far the words of each chip start behind its left edge.
+    const insets = await chips(page).evaluateAll((els) =>
+      els.map((el) => {
+        const words = document.createRange()
+        words.selectNodeContents(el)
+        return words.getBoundingClientRect().left - el.getBoundingClientRect().left
+      }),
+    )
+    for (const each of insets) expect(each).toBeCloseTo(insets[0]!, 1)
+    expect(insets[0]).toBeGreaterThanOrEqual(0)
+    for (const other of ['.cm-cite-needed', '.cm-xref'])
+      expect(
+        await page
+          .locator(`.cm-content ${other}`)
+          .evaluate((el) => getComputedStyle(el).textIndent),
+      ).toBe('0px')
+  } finally {
+    await app.close()
+  }
+})
+
 test('draws citations as chips with author and year, and marks works that are not in the library', async () => {
   const { app, page } = await open()
   try {
