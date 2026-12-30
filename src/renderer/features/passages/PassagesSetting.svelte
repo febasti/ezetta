@@ -8,30 +8,20 @@
   import Checkbox from '../../ui/kit/Checkbox.svelte'
   import Link from '../../ui/kit/Link.svelte'
   import Meter from '../../ui/kit/Meter.svelte'
-  import Switch from '../../ui/kit/Switch.svelte'
   import { scrollbar } from '../../ui/scrollbar'
   import { zotero } from '../zotero/zotero.svelte'
   import { passages } from './passages.svelte'
 
   /**
-   * Whether the PDFs from Zotero are read through for passages that fit a paragraph: which
-   * collections, how far that is, and what could not be read.
+   * Which collections from Zotero are read through for the passages in their PDFs, how far that is,
+   * and what could not be read.
    */
   const status = $derived(passages.status)
-  const on = $derived(status !== null && status.state !== 'off')
-  /** What the switch shows: it is turned back when the writer thinks better of it. */
-  let shown = $state(false)
-  $effect(() => void (shown = on))
   // The collections are there once Zotero was read.
   $effect(() => {
     void zotero.status?.revision
     void passages.refresh()
   })
-
-  async function turn(next: boolean): Promise<void> {
-    if (next || (await passages.mayDelete())) await passages.setOn(next)
-    shown = passages.status !== null && passages.status.state !== 'off'
-  }
 
   const chosen = $derived(new Set(status?.collections ?? []))
   /** The collections in one that is chosen: they are read with it. */
@@ -56,8 +46,7 @@
       : i18n.t('passages.left.hours', { count: number(Math.round(minutes / 60)) })
   }
   const line = $derived.by((): string => {
-    if (!status || status.state === 'off') return i18n.t('passages.hint')
-    if (status.state === 'noModel') return i18n.t('passages.noModel')
+    if (!status) return ''
     if (status.state === 'choose') return i18n.t('passages.choose')
     if (status.state === 'failed') return i18n.t('passages.failed')
     const { done, of } = status.files
@@ -68,7 +57,10 @@
     const found = i18n.t('passages.found', { count: number(status.passages) })
     if (status.state === 'done') return `${i18n.t('passages.done', { count: number(of) })} ${found}`
     const parts = [i18n.t('passages.sofar', { done: number(done), of: number(of) }), found]
-    if (status.state === 'working' && status.left !== null) parts.push(left(status.left))
+    if (status.state === 'working') {
+      if (status.left !== null) parts.push(left(status.left))
+      if (status.passages > 0) parts.push(i18n.t('passages.already'))
+    }
     if (status.state === 'waiting') parts.push(i18n.t('passages.waiting'))
     if (status.state === 'battery') parts.push(i18n.t('passages.battery'))
     if (status.state === 'paused') parts.push(i18n.t('passages.paused'))
@@ -96,17 +88,15 @@
   )
 </script>
 
-<section class="passages" aria-label={i18n.t('passages.title')}>
-  <Switch bind:checked={shown} disabled={status === null} onchange={(next) => void turn(next)}>
-    <span class="name">{i18n.t('passages.title')}</span>
-  </Switch>
+<section class="passages" aria-labelledby="passages-collections">
+  <h4 id="passages-collections">{i18n.t('passages.collections')}</h4>
   <div class="state" role="status">
     {#if status?.state === 'done' && status.files.of > 0}
       <span class="good"><Icon name="check" size={16} /></span>
     {/if}
     <p>{line}</p>
   </div>
-  {#if on && status && status.state !== 'noModel'}
+  {#if status}
     {#if unfinished && status.files.of > 0}
       <Meter value={share} size="sm" label={i18n.t('passages.progress')} />
     {/if}
@@ -124,7 +114,6 @@
       </div>
     {/if}
     {#if passages.collections.length > 0}
-      <h3 id="passages-collections">{i18n.t('passages.collections')}</h3>
       <div class="frame">
         <ul use:scrollbar aria-labelledby="passages-collections">
           {#each passages.collections as { key, name, depth, works } (key)}
@@ -165,21 +154,14 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-8);
-    margin-top: var(--sp-12);
-    padding-top: var(--sp-16);
-    border-top: 1px solid var(--color-separator);
-  }
-  .name {
-    font: var(--type-emphasis);
   }
   p,
-  h3,
+  h4,
   ul {
     margin: 0;
     padding: 0;
   }
-  h3 {
-    margin-top: var(--sp-8);
+  h4 {
     font: var(--type-emphasis);
   }
   .state {

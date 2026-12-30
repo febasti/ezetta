@@ -262,13 +262,20 @@ describe('the index of passages', () => {
     ])
   })
 
-  it('is deleted when it is switched off', async () => {
+  it('stays when it is switched off, and is deleted when the writer says so', async () => {
     await sync()
     const passages = service()
     await passages.choose(chosen)
     await passages.look()
+    const before = passages.status().passages
     await passages.choose({ ...chosen, on: false })
-    expect(passages.status()).toMatchObject({ state: 'off', passages: 0 })
+    expect(passages.status().state).toBe('off')
+    expect(passages.indexed()).toEqual([])
+    await passages.choose(chosen)
+    await passages.look()
+    expect(passages.status()).toMatchObject({ state: 'done', passages: before })
+    await passages.choose({ ...chosen, on: false })
+    await passages.clear()
     expect(await readdir(dir)).not.toContain('index')
     // The writer's own files are as they were.
     expect(await readFile(join(dir, '1.pdf'), 'utf8')).toBe('PDF 1')

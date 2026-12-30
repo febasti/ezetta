@@ -4,6 +4,7 @@ import type { ComputerFolders } from '@core/project/whereabouts'
 import type { Handlers } from '@shared/ipc'
 import type { AppMenu, MenuSpecItem } from '@shared/menu'
 import type { LookupRequest, LookupResult } from '@core/thesaurus/lookup'
+import type { ModelsStatus } from '@shared/models'
 import { IpcFailure } from '@shared/ipc'
 import { readableViewValues } from '@shared/settings'
 import type { UnsavedQuestion } from '../flush'
@@ -21,7 +22,9 @@ import type { createTemplateStore } from '../services/templateStore'
 import { pictureName } from '@core/zotero/picture'
 import type { PassagesService } from '../services/passageIndex'
 import type { PassageSearch } from '../services/passageSearch'
+import type { ModelsService } from '../services/models'
 import type { QuestionsService } from '../services/questions'
+import { isReader } from '../services/reader'
 import type { ZoteroService } from '../services/zotero'
 
 export interface HandlerDeps {
@@ -37,6 +40,10 @@ export interface HandlerDeps {
   passages: PassagesService
   passageSearch: PassageSearch
   questions: QuestionsService
+  models: ModelsService
+  /** How the models stand, and what the computer has. */
+  modelsStatus: () => Promise<ModelsStatus>
+  pickProgram: (title: string) => Promise<string | null>
   /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
   /** Brings Zotero to the front: with a mark in its file, or a work chosen, or as it is. */
   showZotero: (
@@ -91,6 +98,9 @@ export function createHandlers({
   passages,
   passageSearch,
   questions,
+  models,
+  modelsStatus,
+  pickProgram,
   showZotero,
   synonyms,
   flushStarted,
@@ -129,8 +139,10 @@ export function createHandlers({
     const kept = { ...settings.passagesKept(), ...change }
     await settings.setPassages(kept)
     await passages.choose(kept)
-    // Without passages there is nothing to answer a question from.
-    if (change.on === false) await questions.switched()
+    if (change.on === false) {
+      questions.stop()
+      models.pause()
+    } else if (change.on) models.goOn()
     return passages.status()
   }
 
@@ -149,20 +161,55 @@ export function createHandlers({
     },
     questions: {
       status: () => questions.status(),
-      setOn: async ({ on }) => {
-        await settings.setQuestionsOn(on)
-        await questions.switched()
-        return questions.status()
-      },
       look: ({ questions: asked }) => questions.look(asked),
       again: ({ question }) => questions.again(question),
+    },
+    models: {
+      status: () => modelsStatus(),
+      load: async ({ answers }) => {
+        if (answers) await settings.setWantsAnswers(true)
+        models.load(answers ? ['passages', 'questions'] : ['passages'])
+        return modelsStatus()
+      },
+      setPaused: ({ paused }) => {
+        if (paused) models.pause()
+        else models.goOn()
+        return modelsStatus()
+      },
+      remove: async ({ model }) => {
+        // The model for the answers is of no use alone; one that is there already stays all the same.
+        if (model === 'questions' || !models.has('questions')) {
+          await settings.setWantsAnswers(false)
+          questions.stop()
+          await models.remove('questions')
+        }
+        if (model === 'passages') await models.remove('passages')
+        return modelsStatus()
+      },
+      clear: async () => {
+        await settings.setWantsAnswers(false)
+        await settings.setPassages({ on: false, collections: [], paused: false })
+        await passages.choose(settings.passagesKept())
+        await questions.clear()
+        await passages.clear()
+        await models.remove('questions')
+        await models.remove('passages')
+        return modelsStatus()
+      },
+      pickProgram: async ({ title }) => {
+        const path = await pickProgram(title)
+        const right = path !== null && isReader(path)
+        if (right) await settings.setReaderProgram(path)
+        return {
+          picked: path === null ? 'no' : right ? 'yes' : 'other',
+          status: await modelsStatus(),
+        }
+      },
     },
     zotero: {
       status: () => zotero.status(),
       setOn: async ({ on }) => {
         await settings.setZoteroOn(on)
-        // Its passages are of no use without the library they are from.
-        if (!on) await choosePassages({ on: false, paused: false })
         await zotero.switch(on)
         return zotero.status()
       },

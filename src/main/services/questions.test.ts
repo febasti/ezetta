@@ -210,7 +210,7 @@ describe('reading for an answer', () => {
 describe('the questions of a project', () => {
   let dir: string
   beforeEach(async () => (dir = await mkdtemp(join(tmpdir(), 'ezetta-questions-'))))
-  afterEach(() => rm(dir, { recursive: true, force: true }))
+  afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }))
 
   function service(changes: Partial<QuestionsDeps> = {}) {
     const told: QuestionEntry[] = []
@@ -411,12 +411,12 @@ describe('the questions of a project', () => {
     expect(broken.told[0]).toMatchObject({ state: 'failed', answer: null })
   })
 
-  it('leave nothing behind when they are switched off', async () => {
+  it('leave nothing behind when they are deleted', async () => {
     const { questions, state, settled } = service()
     await questions.look(['wann'])
     await settled(1)
     state.on = false
-    await questions.switched()
+    await questions.clear()
     expect(await readdir(dir)).toEqual([])
     expect(questions.status()).toBe('off')
     expect(await questions.look(['wann'])).toEqual([])

@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { dirname } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createReader } from './reader'
+import { createReader, isReader, readerPlaces } from './reader'
 import type { ReaderDeps } from './reader'
 
 /** Socket files are a matter of macOS and Linux here. */
@@ -20,19 +20,25 @@ describeUnix('the program with the model that reads', () => {
   })
 
   /** A stand-in that listens where the real one would. */
-  function standIn(answer: (body: string) => string | null, options: { ready?: boolean } = {}) {
+  function standIn(
+    answer: (body: string) => string | null,
+    options: { ready?: boolean; byPort?: boolean } = {},
+  ) {
     const starts: string[] = []
     let ended = 0
     const kills: (() => void)[] = []
-    const launch: ReaderDeps['launch'] = (_installation, socket) => {
+    const launch: ReaderDeps['launch'] = (_installation, address) => {
+      const socket = 'socket' in address ? address.socket : ''
       starts.push(socket)
       // The real one takes the address for a computer's name without this ending.
-      expect(socket).toMatch(/\.sock$/)
+      if ('socket' in address) expect(socket).toMatch(/\.sock$/)
       let exit = (): void => {}
       const exited = new Promise<void>((resolve) => (exit = resolve))
       const server = createServer((request, response) => {
         if (request.url === '/health')
           return void response.writeHead(options.ready === false ? 503 : 200).end('{}')
+        if ('key' in address && request.headers.authorization !== `Bearer ${address.key}`)
+          return void response.writeHead(401).end()
         let body = ''
         request.on('data', (part) => (body += String(part)))
         request.on('end', () => {
@@ -40,7 +46,9 @@ describeUnix('the program with the model that reads', () => {
           if (content !== null)
             response.end(JSON.stringify({ choices: [{ message: { content } }] }))
         })
-      }).listen(socket)
+      })
+      if ('port' in address) server.listen(address.port, '127.0.0.1')
+      else server.listen(socket)
       servers.push(server)
       const kill = (): void => {
         ended += 1
@@ -56,6 +64,7 @@ describeUnix('the program with the model that reads', () => {
       launch,
       log: () => {},
       startMs: 400,
+      byPort: options.byPort ?? false,
     })
     return { reader, starts, kills, ended: () => ended }
   }
@@ -73,6 +82,12 @@ describeUnix('the program with the model that reads', () => {
     expect(JSON.parse(asked[0]!)).toMatchObject({ temperature: 0, max_tokens: 9 })
     reader.stop()
     expect(existsSync(dirname(starts[0]!))).toBe(false)
+  })
+
+  it('is asked at a port with a key where there are no socket files', async () => {
+    const { reader } = standIn(() => '{"c":3}', { byPort: true })
+    expect(await reader.ask(PROMPT, never())).toEqual({ c: 3 })
+    reader.stop()
   })
 
   it('is started anew after it ended', async () => {
@@ -106,5 +121,33 @@ describeUnix('the program with the model that reads', () => {
     const other = standIn(() => 'no json')
     await expect(other.reader.ask(PROMPT, never())).rejects.toThrow()
     other.reader.stop()
+  })
+})
+
+describe('where the program is looked for', () => {
+  it('begins with the one the writer named, and ends with the folders of the system', () => {
+    const places = readerPlaces({
+      platform: 'darwin',
+      env: { PATH: '/somewhere:.:relative' },
+      home: '/Users/a',
+      own: '/mine/llama-server',
+    })
+    expect(places[0]).toBe('/mine/llama-server')
+    expect(places).toContain('/opt/homebrew/bin/llama-server')
+    expect(places.at(-1)).toBe('/somewhere/llama-server')
+  })
+
+  it('knows where winget puts it', () => {
+    const env = { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local', Path: 'D:\\tools' }
+    expect(readerPlaces({ platform: 'win32', env, home: 'C:\\Users\\a', own: null })).toEqual([
+      'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Links\\llama-server.exe',
+      'D:\\tools\\llama-server.exe',
+    ])
+  })
+
+  it('takes no other program for it', () => {
+    expect(isReader('/opt/homebrew/bin/llama-server')).toBe(true)
+    expect(isReader('/opt/homebrew/bin/llama-cli')).toBe(false)
+    expect(isReader('/tmp/llama-server.sh')).toBe(false)
   })
 })

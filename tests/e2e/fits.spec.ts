@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { fakeMark } from '../../src/core/testing/fakeZotero'
-import { createSandbox, launchAt, MOD, openSheet, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, modelsFolder, MOD, openSheet, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 import type { ZoteroServer } from './zoteroServer'
@@ -93,6 +93,7 @@ async function open() {
       EZETTA_ZOTERO_PORT: String(server.port),
       EZETTA_ZOTERO_LOOK_MS: '200',
       EZETTA_IGNORE_BATTERY: '1',
+      EZETTA_MODELS: await modelsFolder(sandbox),
     },
   })
   await page.locator('.toolbar').getByRole('button', { name: 'Seitenleiste', exact: true }).click()

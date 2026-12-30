@@ -635,6 +635,7 @@ test('without a project the settings have the app’s own pages, and the launche
       'Text und Ansicht',
       'Symbolleiste',
       'Tastenkürzel',
+      'Suche in PDFs',
       'Info',
     ])
     await expect.poll(async () => (await size()).width).toBeGreaterThan(900)

@@ -8,13 +8,17 @@
    */
   interface Props {
     title: string
+    /** A word behind it that says what kind of page it is. */
+    tag?: string
     fill?: boolean
     children: Snippet
   }
-  let { title, fill = false, children }: Props = $props()
+  let { title, tag, fill = false, children }: Props = $props()
 </script>
 
-<h3>{title}</h3>
+<h3>
+  {title}{#if tag}<span class="tag">{tag}</span>{/if}
+</h3>
 {#if fill}
   <div class="content fill">{@render children()}</div>
 {:else}
@@ -28,6 +32,14 @@
     /* On the line of the dialog's own title in the list beside it. */
     padding: var(--sp-16) var(--sp-32) var(--sp-16);
     font: var(--type-title);
+  }
+  .tag {
+    margin-left: var(--sp-8);
+    padding: 2px var(--sp-8);
+    border-radius: var(--r-sm);
+    background: var(--color-control);
+    color: var(--color-label-secondary);
+    font: var(--type-caption);
   }
   .content {
     flex: 1;

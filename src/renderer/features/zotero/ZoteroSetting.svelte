@@ -4,7 +4,6 @@
   import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import Switch from '../../ui/kit/Switch.svelte'
-  import { passages } from '../passages/passages.svelte'
   import { zotero } from './zotero.svelte'
 
   /**
@@ -14,14 +13,6 @@
   $effect(() => void zotero.refresh())
   const status = $derived(zotero.status)
   const on = $derived(status !== null && status.state !== 'off')
-  /** What the switch shows: it is turned back when the writer thinks better of it. */
-  let shown = $state(false)
-  $effect(() => void (shown = on))
-  /** Without the library its passages are of no use: they go with it. */
-  async function turn(next: boolean): Promise<void> {
-    if (next || (await passages.mayDelete())) await zotero.setOn(next)
-    shown = zotero.status !== null && zotero.status.state !== 'off'
-  }
   const when = (time: number): string =>
     new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(time)
   const counted = ({ done, of }: { done: number; of: number }) => ({
@@ -58,7 +49,7 @@
 </script>
 
 <section class="zotero" aria-label={i18n.t('settings.zotero')}>
-  <Switch bind:checked={shown} disabled={status === null} onchange={(next) => void turn(next)}>
+  <Switch checked={on} disabled={status === null} onchange={(next) => void zotero.setOn(next)}>
     <span class="name">{i18n.t('settings.zotero')}</span>
   </Switch>
   <div class="state" class:stuck role="status">

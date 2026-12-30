@@ -1,7 +1,5 @@
 import type { CollectionChoices, PassagesStatus } from '@shared/passages'
-import { i18n } from '../../i18n/i18n.svelte'
 import { call } from '../../lib/api'
-import { confirmDialog } from '../../lib/ui.svelte'
 
 /**
  * How far the PDFs from Zotero were read through for the passages in them. The main process reads
@@ -12,6 +10,8 @@ class PassagesStore {
   /** The collections that can be chosen. */
   collections = $state.raw<CollectionChoices>([])
 
+  /** Whether the writer switched the search in the PDFs on. */
+  readonly on = $derived(this.status !== null && this.status.state !== 'off')
   /** Whether there is an index to search, as far as it was made. */
   readonly ready = $derived(
     this.status !== null && this.status.state !== 'off' && this.status.state !== 'noModel',
@@ -46,20 +46,6 @@ class PassagesStore {
     this.take(
       await call(window.api.passages.choose({ collections: chosen ? [...others, key] : others })),
     )
-  }
-
-  /**
-   * Whether what was read may be deleted: asked only when there is something, since a large
-   * library takes hours to be read again.
-   */
-  async mayDelete(): Promise<boolean> {
-    if (!this.status || this.status.passages === 0) return true
-    return confirmDialog({
-      title: i18n.t('passages.delete.title'),
-      message: i18n.t('passages.delete.message'),
-      confirmLabel: i18n.t('passages.delete.confirm'),
-      danger: true,
-    })
   }
 
   private take(status: PassagesStatus | null | undefined): void {

@@ -2,7 +2,7 @@ import { call } from '../../lib/api'
 import type { IconName } from '../../ui/Icon.svelte'
 
 /** The pages of the app's own settings, and those of the open project's. */
-export type AppPage = 'general' | 'appearance' | 'toolbar' | 'shortcuts' | 'about'
+export type AppPage = 'general' | 'appearance' | 'toolbar' | 'shortcuts' | 'pdfs' | 'about'
 export type ProjectPage = 'bibliography' | 'versions' | 'text'
 export type SettingsPage = AppPage | ProjectPage
 
@@ -11,6 +11,7 @@ export const APP_PAGES: readonly { id: AppPage; icon: IconName }[] = [
   { id: 'appearance', icon: 'typography' },
   { id: 'toolbar', icon: 'toolbar' },
   { id: 'shortcuts', icon: 'keyboard' },
+  { id: 'pdfs', icon: 'search' },
   { id: 'about', icon: 'info' },
 ]
 

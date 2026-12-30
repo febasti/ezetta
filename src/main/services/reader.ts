@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process'
-import { existsSync, rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { rmSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { request } from 'node:http'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, posix, win32 } from 'node:path'
 import { z } from 'zod'
 import type { Prompt } from '@core/questions/prompt'
 
@@ -12,6 +14,9 @@ import type { Prompt } from '@core/questions/prompt'
  * process. It is talked to through a socket file in a folder only this user can open, so no port of
  * the computer is opened, and it is told not to use the network. It starts with the first question,
  * gives its memory back while nothing is asked, and ends with the app.
+ *
+ * On Windows Node cannot talk through such a file. There the program listens at a port that only
+ * this computer reaches, and answers only who knows a key that is made anew for each start.
  */
 
 /** The language model on this computer that reads passages for an answer. */
@@ -30,6 +35,9 @@ export interface ReaderInstallation {
   model: string
 }
 
+/** Where the program is talked to. */
+export type ReaderAddress = { socket: string } | { port: number; key: string }
+
 export interface ReaderProcess {
   /** Resolves when it ended, or could not be started. */
   exited: Promise<void>
@@ -38,10 +46,12 @@ export interface ReaderProcess {
 
 export interface ReaderDeps {
   find: () => ReaderInstallation | null
-  launch?: (installation: ReaderInstallation, socket: string) => ReaderProcess
+  launch?: (installation: ReaderInstallation, address: ReaderAddress) => ReaderProcess
   log: (message: string, cause?: unknown) => void
   /** How long the model may take to be read from the disk. */
   startMs?: number
+  /** At a port with a key, in place of a socket file. */
+  byPort?: boolean
 }
 
 const START_MS = 90_000
@@ -57,29 +67,67 @@ const answerSchema = z.object({
   choices: z.tuple([z.object({ message: z.object({ content: z.string() }) })]).rest(z.unknown()),
 })
 
-/** The program and the model, or null when one of them is not there. */
-export function findReader(places: {
-  programs: readonly (string | undefined)[]
-  model: string
-}): ReaderInstallation | null {
-  const program = places.programs.find((path) => path !== undefined && existsSync(path))
-  return program !== undefined && existsSync(places.model) ? { program, model: places.model } : null
+/** Whether a file has the name of the program: whatever else is chosen is not started. */
+export const isReader = (path: string): boolean => /^llama-server(\.exe)?$/i.test(basename(path))
+
+/**
+ * Where the program can be: the one the writer named, then where the usual ways of installing it
+ * put it, then the folders the system itself looks in. An app that is started with a click does not
+ * get to know those of the terminal, so the usual ones are named here.
+ */
+export function readerPlaces({
+  platform,
+  env,
+  home,
+  own,
+}: {
+  platform: string
+  env: Readonly<Record<string, string | undefined>>
+  home: string
+  own: string | null
+}): string[] {
+  const windows = platform === 'win32'
+  const { join: joined, isAbsolute } = windows ? win32 : posix
+  const folders = windows
+    ? [joined(env['LOCALAPPDATA'] ?? joined(home, 'AppData', 'Local'), 'Microsoft/WinGet/Links')]
+    : [
+        '/opt/homebrew/bin',
+        '/usr/local/bin',
+        '/opt/local/bin',
+        '/home/linuxbrew/.linuxbrew/bin',
+        '/usr/bin',
+        joined(home, '.local/bin'),
+        joined(home, '.nix-profile/bin'),
+      ]
+  const path = (env['PATH'] ?? env['Path'] ?? '').split(windows ? ';' : ':').filter(isAbsolute)
+  const name = windows ? 'llama-server.exe' : 'llama-server'
+  return [...(own ? [own] : []), ...[...folders, ...path].map((folder) => joined(folder, name))]
 }
 
 export function launchReader(
   { program, model }: ReaderInstallation,
-  socket: string,
+  address: ReaderAddress,
 ): ReaderProcess {
+  const where =
+    'socket' in address
+      ? ['--host', address.socket]
+      : ['--host', '127.0.0.1', '--port', String(address.port)]
   const options = ['--offline', '--jinja', '--no-ui', '--no-slots', '-np', String(AT_ONCE)]
   const child = spawn(
     program,
     [
-      ...['-m', model, '--host', socket, '-c', String(AT_ONCE * CONTEXT)],
+      ...['-m', model, ...where, '-c', String(AT_ONCE * CONTEXT)],
       ...options,
       ...['--sleep-idle-seconds', String(IDLE_SECONDS)],
     ],
     // What it says holds nothing that is needed, and could hold what was asked.
-    { shell: false, stdio: 'ignore', windowsHide: true },
+    {
+      shell: false,
+      stdio: 'ignore',
+      windowsHide: true,
+      // Not among the arguments, which every program on the computer can read.
+      ...('key' in address ? { env: { ...process.env, LLAMA_API_KEY: address.key } } : {}),
+    },
   )
   return {
     exited: new Promise((resolve) => {
@@ -91,7 +139,7 @@ export function launchReader(
 }
 
 function send(
-  socketPath: string,
+  address: ReaderAddress,
   path: string,
   body: string | null,
   signal?: AbortSignal,
@@ -99,12 +147,18 @@ function send(
   return new Promise((resolve, reject) => {
     const asked = request(
       {
-        socketPath,
+        ...('socket' in address
+          ? { socketPath: address.socket }
+          : { host: '127.0.0.1', port: address.port }),
         path,
         // The program closes a line that rests, just when the next question may want it.
         agent: false,
         method: body === null ? 'GET' : 'POST',
-        headers: { host: 'localhost', 'content-type': 'application/json' },
+        headers: {
+          host: 'localhost',
+          'content-type': 'application/json',
+          ...('key' in address ? { authorization: `Bearer ${address.key}` } : {}),
+        },
         // Leaving also ends the work on the answer.
         ...(signal ? { signal } : {}),
       },
@@ -122,8 +176,23 @@ function send(
   })
 }
 
+/** A port of this computer nothing listens at. */
+const freePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const probe = createServer()
+    probe.once('error', reject)
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address()
+      probe.close(() =>
+        address && typeof address === 'object'
+          ? resolve(address.port)
+          : reject(new Error('there is no free port')),
+      )
+    })
+  })
+
 interface Running {
-  socket: string
+  address: ReaderAddress
   dir: string
   child: ReaderProcess
   ended: boolean
@@ -134,6 +203,7 @@ export function createReader({
   launch = launchReader,
   log,
   startMs = START_MS,
+  byPort = process.platform === 'win32',
 }: ReaderDeps): Reader {
   let running: Running | null = null
   let starting: Promise<Running> | null = null
@@ -152,8 +222,10 @@ export function createReader({
     if (!installation) throw new Error('the model that reads is not on this computer')
     const dir = await mkdtemp(join(tmpdir(), 'ezetta-'))
     // The program takes an address for a file only when it ends like this.
-    const socket = join(dir, 'r.sock')
-    const one: Running = { socket, dir, ended: false, child: launch(installation, socket) }
+    const address: ReaderAddress = byPort
+      ? { port: await freePort(), key: randomBytes(24).toString('hex') }
+      : { socket: join(dir, 'r.sock') }
+    const one: Running = { address, dir, ended: false, child: launch(installation, address) }
     void one.child.exited.then(() => {
       one.ended = true
       end(one)
@@ -161,7 +233,7 @@ export function createReader({
     running = one
     const until = Date.now() + startMs
     while (Date.now() < until && !one.ended && turn === mine) {
-      const ready = await send(socket, '/health', null).catch(() => null)
+      const ready = await send(address, '/health', null).catch(() => null)
       if (ready?.status === 200) return one
       await new Promise((done) => setTimeout(done, LOOK_MS))
     }
@@ -186,7 +258,7 @@ export function createReader({
         chat_template_kwargs: { enable_thinking: false },
         response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } },
       })
-      const answer = await send(one.socket, '/v1/chat/completions', body, signal)
+      const answer = await send(one.address, '/v1/chat/completions', body, signal)
       if (answer.status !== 200) {
         log(`the model that reads answered with ${answer.status}`)
         throw new Error('the model that reads did not answer')

@@ -24,6 +24,7 @@
   import IconBold from '@tabler/icons-svelte/icons/bold'
   import IconArchive from '@tabler/icons-svelte/icons/archive'
   import IconHistory from '@tabler/icons-svelte/icons/history'
+  import IconBookmark from '@tabler/icons-svelte/icons/bookmark'
   import IconCheck from '@tabler/icons-svelte/icons/check'
   import IconSelector from '@tabler/icons-svelte/icons/selector'
   import IconChevronDown from '@tabler/icons-svelte/icons/chevron-down'
@@ -156,6 +157,7 @@
     file: IconFileText,
     'eye-off': IconEyeOff,
     warning: IconAlertTriangle,
+    bookmark: IconBookmark,
     'panel-left': IconLayoutSidebar,
     search: IconSearch,
     sort: IconSort,

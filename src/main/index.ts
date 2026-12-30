@@ -1,12 +1,16 @@
 import { appendFileSync, existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { homedir, totalmem } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { app, clipboard, dialog, nativeTheme, powerMonitor, shell } from 'electron'
+import { app, clipboard, dialog, nativeTheme, net, powerMonitor, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
+import { MODELS } from '@core/models/catalog'
+import type { ModelCatalog } from '@core/models/catalog'
 import { flattenSheets } from '@core/project/tree'
 import { sameQuestion, scanAsks } from '@core/questions/ask'
 import { parseTypst } from '@core/typst/parser'
 import { events } from '@shared/ipc'
+import type { ModelsStatus } from '@shared/models'
 import { sendEvent } from './ipc/events'
 import { createLimitedSearch } from './services/limitedSearch'
 import { createMathRenderer, findTypst, spawnTypst } from './services/mathRenderer'
@@ -39,7 +43,9 @@ import { createEmbedder } from './services/embedder'
 import { createPassages } from './services/passageIndex'
 import { createPassageSearch, passageThread } from './services/passageSearch'
 import { createQuestions } from './services/questions'
-import { createReader, findReader } from './services/reader'
+import { createModels, halveInThread } from './services/models'
+import { createReader, readerPlaces } from './services/reader'
+import type { ReaderInstallation } from './services/reader'
 import { isEngine, openEngine } from './engineWindow'
 import { createPdfPages } from './services/pdfPages'
 import { spawnCutter } from './services/pdfCutter'
@@ -435,19 +441,41 @@ void app.whenReady().then(async () => {
     log,
     lookMs: Number(devEnv('EZETTA_ZOTERO_LOOK_MS')) || undefined,
   })
-  // The passages in the PDFs of the writer's library, and the model that weighs them. The model is
-  // not in the app; a checkout has it beside the data of the spelling check.
-  const modelDir =
-    devEnv('EZETTA_PASSAGE_MODEL') ??
-    (app.isPackaged
-      ? join(app.getPath('userData'), 'models', 'passages')
-      : join(app.getAppPath(), '.dev', 'passages'))
+  // The two language models the writer can have loaded: one for the passages in the PDFs of their
+  // library, one that reads them for an answer. Neither is in the app. Tests name a folder that has
+  // them, or a list of small files of their own.
+  const catalogFile = devEnv('EZETTA_MODEL_LIST')
+  const models = await createModels({
+    dir: devEnv('EZETTA_MODELS') ?? join(app.getPath('userData'), 'models'),
+    catalog: catalogFile
+      ? (JSON.parse(await readFile(catalogFile, 'utf8')) as ModelCatalog)
+      : MODELS,
+    fetch: (url, init) => net.fetch(url, init),
+    halve: halveInThread(join(__dirname, 'modelWorker.js')),
+    wantsAnswers: () => settings.wantsAnswers(),
+    changed: (id) => {
+      if (id === 'passages') void passages.look(true)
+    },
+    emit: () =>
+      void modelsStatus().then((now) => sendEvent(contents(), events.models.changed, now)),
+    log,
+  })
+  const modelsStatus = async (): Promise<ModelsStatus> => ({
+    ...models.status(),
+    program: readerProgram() !== undefined,
+    computer: {
+      system:
+        process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux',
+      memory: totalmem(),
+      free: await models.free(),
+    },
+  })
   const embedder = createEmbedder({
     open: (desk, options) =>
       openEngine(desk, options, {
         rendererRoot: join(__dirname, '../renderer'),
         devUrl,
-        modelDir,
+        modelDir: models.folder('passages'),
       }),
     log,
   })
@@ -458,8 +486,7 @@ void app.whenReady().then(async () => {
     library: () => ({ state: zotero.status().state, copy: zotero.copy() }),
     texts: pdfPages,
     embedder,
-    hasModel: () =>
-      ['model.onnx', 'tokenizer.json'].every((name) => existsSync(join(modelDir, name))),
+    hasModel: () => models.has('passages'),
     // The tests run on a laptop that is not plugged in too.
     onBattery: () => devEnv('EZETTA_IGNORE_BATTERY') !== '1' && powerMonitor.isOnBatteryPower(),
     emit: (status) => sendEvent(contents(), events.passages.changed, status),
@@ -473,29 +500,28 @@ void app.whenReady().then(async () => {
     corrections: (file) => zotero.corrections(file),
     thread: passageThread(join(__dirname, 'passageSearchWorker.js')),
   })
-  // The questions in the text, and the model that reads the passages for them. Neither it nor its
-  // program is in the app: a checkout has the model beside the other data, and the program is the
-  // one that is installed.
-  const readerModel =
-    devEnv('EZETTA_READER_MODEL') ??
-    (app.isPackaged
-      ? join(app.getPath('userData'), 'models', 'questions', 'model.gguf')
-      : join(app.getAppPath(), '.dev', 'questions', 'model.gguf'))
-  const reader = (): ReturnType<typeof findReader> =>
-    findReader({
-      programs: devEnv('EZETTA_READER')
-        ? [devEnv('EZETTA_READER')]
-        : [
-            '/opt/homebrew/bin/llama-server',
-            '/usr/local/bin/llama-server',
-            '/usr/bin/llama-server',
-          ],
-      model: readerModel,
-    })
+  // The questions in the text. The program that runs the model for them is one the writer installs.
+  const named = devEnv('EZETTA_READER')
+  const readerProgram = (): string | undefined =>
+    (named
+      ? [named]
+      : readerPlaces({
+          platform: process.platform,
+          env: process.env,
+          home: homedir(),
+          own: settings.readerProgram(),
+        })
+    ).find((path) => existsSync(path))
+  const reader = (): ReaderInstallation | null => {
+    const program = readerProgram()
+    return program !== undefined && models.has('questions')
+      ? { program, model: join(models.folder('questions'), 'model.gguf') }
+      : null
+  }
   const questions = createQuestions({
     dir: join(app.getPath('userData'), 'questions'),
     reader: createReader({ find: reader, log }),
-    on: () => settings.questionsOn(),
+    on: () => settings.passagesKept().on,
     hasModel: () => reader() !== null,
     root: () => host.root,
     search: (wordings) => passageSearch.ask(wordings, host.session().library().entries),
@@ -527,6 +553,7 @@ void app.whenReady().then(async () => {
     passages.stop()
     passageSearch.stop()
     questions.stop()
+    models.stop()
     zotero.stop()
     pdfPages.stop()
   })
@@ -546,6 +573,10 @@ void app.whenReady().then(async () => {
       passages,
       passageSearch,
       questions,
+      models,
+      modelsStatus,
+      pickProgram: (title) =>
+        openPath({ title, properties: ['openFile'] }, 'EZETTA_TEST_PICK_PROGRAM'),
       showZotero: async (mark, work, page) => {
         // Zotero's own addresses; the keys are eight capitals and digits (`shared/zotero.ts`).
         const url = mark

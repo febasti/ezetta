@@ -16,6 +16,7 @@ import {
   foundWorksSchema,
   passagesStatusSchema,
 } from './passages'
+import { modelIdSchema, modelsStatusSchema } from './models'
 import {
   lookQuestionsSchema,
   oneQuestionSchema,
@@ -1326,7 +1327,7 @@ export const ipc = {
     find: defineInvoke('passages:find', askPassagesSchema, foundWorksSchema),
     /** How far the index of the passages in the PDFs from Zotero is. */
     status: defineInvoke('passages:status', empty, passagesStatusSchema),
-    /** Has an index made, or deletes it. A setting of the app, off until the writer turns it on. */
+    /** Has an index made, or lets it rest. A setting of the app, off until the writer turns it on. */
     setOn: defineInvoke(
       'passages:set-on',
       z.object({ on: z.boolean() }).strict(),
@@ -1343,15 +1344,38 @@ export const ipc = {
       passagesStatusSchema,
     ),
   },
+  /** The language models for the passages and the answers, which the writer has loaded. */
+  models: {
+    status: defineInvoke('models:status', empty, modelsStatusSchema),
+    /** Loads the model for the passages, and the one for the answers if it is wanted too. */
+    load: defineInvoke(
+      'models:load',
+      z.object({ answers: z.boolean() }).strict(),
+      modelsStatusSchema,
+    ),
+    setPaused: defineInvoke(
+      'models:set-paused',
+      z.object({ paused: z.boolean() }).strict(),
+      modelsStatusSchema,
+    ),
+    /** Gives one up while it is loaded, or deletes it. */
+    remove: defineInvoke(
+      'models:remove',
+      z.object({ model: modelIdSchema }).strict(),
+      modelsStatusSchema,
+    ),
+    /** Deletes the models, what was read from the PDFs, and the answers. */
+    clear: defineInvoke('models:clear', empty, modelsStatusSchema),
+    /** Has the writer name the program that runs the model for the answers. */
+    pickProgram: defineInvoke(
+      'models:pick-program',
+      z.object({ title: z.string() }).strict(),
+      z.object({ picked: z.enum(['yes', 'no', 'other']), status: modelsStatusSchema }).strict(),
+    ),
+  },
   questions: {
     /** Whether the questions in the text are answered. */
     status: defineInvoke('questions:status', empty, questionsStatusSchema),
-    /** A setting of the app, off until the writer turns it on; off, the answers are deleted. */
-    setOn: defineInvoke(
-      'questions:set-on',
-      z.object({ on: z.boolean() }).strict(),
-      questionsStatusSchema,
-    ),
     /** What is known of these questions; one that was never asked is looked for from now on. */
     look: defineInvoke('questions:look', lookQuestionsSchema, questionEntriesSchema),
     /** Looks for the answers to one once more. */
@@ -1407,6 +1431,10 @@ export const events = {
   passages: {
     /** Another PDF was gone through, or it stopped, or went on. */
     changed: defineEvent('passages:changed', passagesStatusSchema),
+  },
+  models: {
+    /** More of a model came, or it stopped, or it is there. */
+    changed: defineEvent('models:changed', modelsStatusSchema),
   },
   questions: {
     /** A question was answered, or given up. */

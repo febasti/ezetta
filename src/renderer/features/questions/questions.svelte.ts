@@ -40,12 +40,7 @@ class QuestionsStore {
   /** The passages were switched, or a model was put in its place: what can be answered changes. */
   async refresh(): Promise<void> {
     const status = await call(window.api.questions.status({}))
-    if (status) this.turned(status)
-  }
-
-  async setOn(on: boolean): Promise<void> {
-    const status = await call(window.api.questions.setOn({ on }))
-    if (status) this.turned(status)
+    if (status && status !== this.status) this.turned(status)
   }
 
   private turned(status: QuestionsStatus): void {

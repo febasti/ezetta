@@ -51,8 +51,10 @@ export interface PassagesDeps {
 export interface PassagesService {
   status(): PassagesStatus
   collections(): CollectionChoice[]
-  /** Takes what the writer chose. Switched off, the index is deleted. */
+  /** Takes what the writer chose. Switched off, what was read stays for the next time. */
   choose(choice: PassagesChoice): Promise<void>
+  /** Deletes what was read. */
+  clear(): Promise<void>
   /**
    * Something may be new: Zotero was opened, or a work was added there. After a failure it is tried
    * again only when the writer asks for that (`anew`).
@@ -363,10 +365,15 @@ export function createPassages(deps: PassagesDeps): PassagesService {
         tell()
         return
       }
+      anyway = false
+      be('off')
+    },
+    async clear() {
+      await halt()
       index = emptyIndex()
       loaded = pruned = anyway = false
       failed.clear()
-      be('off')
+      tell()
       await rm(deps.dir, { force: true, recursive: true }).catch((cause: unknown) =>
         deps.log('the index of passages could not be deleted', cause),
       )

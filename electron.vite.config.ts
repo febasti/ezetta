@@ -24,6 +24,7 @@ export default defineConfig({
           pdfPagesWorker: resolve('src/main/pdfPagesWorker.ts'),
           passageSearchWorker: resolve('src/main/passageSearchWorker.ts'),
           pandocWorker: resolve('src/main/pandocWorker.ts'),
+          modelWorker: resolve('src/main/modelWorker.ts'),
         },
       },
     },

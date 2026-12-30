@@ -14,7 +14,10 @@
   import { BACKUP_ELSEWHERE_FRESH_MS } from '@core/history/backup'
   import { backup } from '../history/backup.svelte'
   import { conflicts } from '../conflicts/conflicts.svelte'
+  import { isStopped, models } from '../models/models.svelte'
+  import { settings } from '../settings/settings.svelte'
   import { history } from '../history/history.svelte'
+  import { passages } from '../passages/passages.svelte'
   import { project } from '../sidebar/project.svelte'
 
   const num = (n: number): string => formatNumber(n, i18n.locale)
@@ -57,6 +60,17 @@
     if (proof.state === 'missing') return i18n.t('statusbar.proof.missing')
     if (proof.state === 'failed') return i18n.t('statusbar.proof.failed')
     return i18n.t('statusbar.proof.starting')
+  })
+  /** While a model is loaded for the search in the PDFs, or did not come through: how far it is. */
+  const loading = $derived.by((): { text: string; warn: boolean } | null => {
+    const one = models.under
+    if (!one || !passages.on) return null
+    const percent = num(Math.floor((one.done / one.of) * 100))
+    if (!isStopped(one))
+      return { text: i18n.t('statusbar.models.loading', { percent }), warn: false }
+    return one.state === 'paused'
+      ? { text: i18n.t('statusbar.models.paused', { percent }), warn: false }
+      : { text: i18n.t('statusbar.models.stuck'), warn: true }
   })
   const projectGoal = $derived(project.snapshot?.goalWords ?? null)
 
@@ -217,6 +231,14 @@
         menu
         label={i18n.t('statusbar.paragraph', { style: paragraphLabel(editor.paragraph) })}
         onclick={(e) => openDropdown(e.currentTarget as HTMLElement, editor.paragraphMenuItems())}
+      />
+    {/if}
+    {#if loading}
+      <ToolbarButton
+        size="sm"
+        tone={loading.warn ? 'warning' : 'default'}
+        label={loading.text}
+        onclick={() => settings.show('pdfs')}
       />
     {/if}
     {#if conflicts.conflicts.length > 0}

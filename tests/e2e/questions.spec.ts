@@ -3,7 +3,15 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, openSheet, quietFor, uncaughtErrors } from './helpers'
+import {
+  createSandbox,
+  launchAt,
+  modelsFolder,
+  MOD,
+  openSheet,
+  quietFor,
+  uncaughtErrors,
+} from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 import type { ZoteroServer } from './zoteroServer'
@@ -113,13 +121,17 @@ test.afterEach(async () => {
 
 async function open(model = true) {
   const program = join(sandbox.base, 'reader.cjs')
+  const models = join(sandbox.base, 'models')
+  if (!existsSync(models)) await modelsFolder(sandbox)
+  await mkdir(join(models, 'questions'), { recursive: true })
+  if (model) await writeFile(join(models, 'questions', 'model.gguf'), '')
   const { app, page } = await launchAt(sandbox, 'methoden/design.typ', {
     env: {
       EZETTA_ZOTERO_PORT: String(server.port),
       EZETTA_ZOTERO_LOOK_MS: '200',
       EZETTA_IGNORE_BATTERY: '1',
       EZETTA_READER: program,
-      EZETTA_READER_MODEL: model ? program : `${program}.none`,
+      EZETTA_MODELS: models,
     },
   })
   await expect

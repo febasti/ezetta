@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, isAbsolute } from 'node:path'
 import { MARKS_CHOICES } from '@core/export/profile'
 import type { MarksChoice } from '@core/export/profile'
 import { own, put } from '@core/own'
@@ -103,6 +103,7 @@ const KNOWN = [
   'zotero',
   'passages',
   'questions',
+  'reader',
   'computer',
   'view',
 ]
@@ -213,6 +214,8 @@ export class SettingsStore {
   private passages: PassagesKept = { on: false, collections: [], paused: false }
   /** Whether questions in the text are answered from those passages. */
   private questions = false
+  /** The program that reads for the answers, where the writer named it; it is looked for else. */
+  private reader: string | null = null
   /** What names this computer in the versions of a project (see `ProjectHistory`). */
   private computer: string | null = null
   /** What the window keeps. */
@@ -332,6 +335,8 @@ export class SettingsStore {
       this.zotero = (data as { zotero?: unknown }).zotero === true
       this.passages = passagesOf((data as { passages?: unknown }).passages)
       this.questions = (data as { questions?: unknown }).questions === true
+      const { reader } = data as { reader?: unknown }
+      this.reader = typeof reader === 'string' && isAbsolute(reader) ? reader : null
       const computer = (data as { computer?: unknown }).computer
       this.computer =
         typeof computer === 'string' && /^[0-9a-z]{4,32}$/.test(computer) ? computer : null
@@ -357,6 +362,7 @@ export class SettingsStore {
       this.zotero = false
       this.passages = passagesOf(null)
       this.questions = false
+      this.reader = null
       this.computer = null
       this.view = {}
       this.extra = {}
@@ -486,13 +492,22 @@ export class SettingsStore {
     await this.save()
   }
 
-  /** Whether questions are answered: only while there are passages to answer them from. */
-  questionsOn(): boolean {
-    return this.questions && this.passages.on
+  /** Whether the writer wanted answers to their questions too, and not the passages alone. */
+  wantsAnswers(): boolean {
+    return this.questions
   }
 
-  async setQuestionsOn(on: boolean): Promise<void> {
+  async setWantsAnswers(on: boolean): Promise<void> {
     this.questions = on
+    await this.save()
+  }
+
+  readerProgram(): string | null {
+    return this.reader
+  }
+
+  async setReaderProgram(path: string): Promise<void> {
+    this.reader = path
     await this.save()
   }
 
@@ -627,6 +642,7 @@ export class SettingsStore {
             zotero: this.zotero,
             passages: this.passages,
             questions: this.questions,
+            ...(this.reader === null ? {} : { reader: this.reader }),
             computer: this.computer,
             view: this.view,
           },

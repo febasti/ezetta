@@ -2,6 +2,14 @@
 export const formatNumber = (value: number, locale: string): string =>
   new Intl.NumberFormat(locale).format(value)
 
+/** The size of a file: "415 MB", "2,7 GB". */
+export function formatBytes(bytes: number, locale: string): string {
+  const big = bytes >= 999_500_000
+  const value = bytes / (big ? 1e9 : 1e6)
+  const digits = big && value < 100 ? 1 : 0
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${big ? 'GB' : 'MB'}`
+}
+
 /** "vor 5 Minuten", "vor 2 Stunden", "gestern": how long ago a time was, or null for the last minute. */
 export function relativeTime(time: number, now: number, locale: string): string | null {
   const minutes = Math.floor((now - time) / 60_000)

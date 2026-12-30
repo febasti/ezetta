@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { _electron as electron, expect } from '@playwright/test'
@@ -312,3 +312,14 @@ export const ENDLESS = Buffer.from(
   '0061736d01000000010401600000030201000503010001071302066d656d6f72790200065f737461727400000a0901070003400c000b0b',
   'hex',
 )
+
+/**
+ * A folder of models for the app (`EZETTA_MODELS`) with the real one for the passages, which a
+ * developer has in `.dev/passages`. It is linked: a test that deletes models takes the link out first.
+ */
+export async function modelsFolder(sandbox: Sandbox): Promise<string> {
+  const models = join(sandbox.base, 'models')
+  await mkdir(models, { recursive: true })
+  await symlink(resolve('.dev', 'passages'), join(models, 'passages'))
+  return models
+}

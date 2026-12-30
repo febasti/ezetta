@@ -9,6 +9,7 @@
   import BibliographyPane from './BibliographyPane.svelte'
   import GeneralPane from './GeneralPane.svelte'
   import TextLanguagePane from './TextLanguagePane.svelte'
+  import PdfSearchPane from '../models/PdfSearchPane.svelte'
   import ShortcutsPane from './ShortcutsPane.svelte'
   import ToolbarPane from './ToolbarPane.svelte'
   import VersionsPane from './VersionsPane.svelte'
@@ -63,6 +64,8 @@
         <ToolbarPane />
       {:else if page === 'shortcuts'}
         <ShortcutsPane />
+      {:else if page === 'pdfs'}
+        <PdfSearchPane />
       {:else if page === 'bibliography'}
         <BibliographyPane />
       {:else if page === 'versions'}

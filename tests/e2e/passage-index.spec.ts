@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, modelsFolder, MOD, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 import type { ZoteroServer } from './zoteroServer'
@@ -63,42 +63,28 @@ const open = (env: Record<string, string> = {}) =>
 async function settings(page: Page) {
   await page.keyboard.press(`${MOD}+,`)
   const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-  await dialog.getByRole('tab', { name: 'Bibliografie' }).click()
-  const zotero = dialog
-    .getByRole('region', { name: 'Markierungen aus Zotero zeigen' })
-    .getByRole('switch')
-  const section = dialog.getByRole('region', { name: 'Passende Textstellen finden' })
+  await dialog.getByRole('tab', { name: 'Suche in PDFs' }).click()
+  const section = dialog.getByRole('region', { name: 'Durchgelesene Sammlungen' })
   return {
-    zotero,
+    dialog,
+    connect: dialog.getByRole('button', { name: 'Verbinden' }),
     section,
-    toggle: section.getByRole('switch'),
+    toggle: dialog.getByRole('switch', { name: 'In meinen PDFs suchen' }),
     state: section.getByRole('status'),
   }
 }
 
-test('without the model the settings say so, and nothing is read', async () => {
-  const { app, page } = await open({ EZETTA_PASSAGE_MODEL: join(sandbox.base, 'nichts') })
-  try {
-    const { zotero, section, toggle, state } = await settings(page)
-    // It is offered only with Zotero.
-    await expect(section).toHaveCount(0)
-    await zotero.check()
-    await toggle.check()
-    await expect(state).toHaveText('Das Sprachmodell dafür ist nicht auf diesem Computer.')
-  } finally {
-    await app.close()
-  }
-})
-
-test('the PDFs of the chosen collections are read through, and discarded only after a question', async () => {
+test('the PDFs of the chosen collections are read through, and kept until the writer deletes it', async () => {
   test.skip(!existsSync(MODEL), 'needs the model in .dev/passages')
   test.setTimeout(120_000)
-  const { app, page } = await open()
+  const { app, page } = await open({ EZETTA_MODELS: await modelsFolder(sandbox) })
   try {
     const errors = uncaughtErrors(page)
-    const { zotero, section, toggle, state } = await settings(page)
-    await zotero.check()
+    const { dialog, connect, section, toggle, state } = await settings(page)
     await toggle.check()
+    // The PDFs come from Zotero, which is asked only when the writer says so.
+    await expect(section).toHaveCount(0)
+    await connect.click()
     await expect(state).toHaveText('Wähle die Sammlungen, die durchgelesen werden sollen.')
     await section.getByRole('checkbox', { name: 'Arbeit' }).check()
     // What is in a chosen collection is chosen with it.
@@ -135,13 +121,21 @@ test('the PDFs of the chosen collections are read through, and discarded only af
       model: 404,
     })
 
-    await toggle.click()
+    // Switched off, what was read stays; it goes when the writer says so.
+    await toggle.uncheck()
+    await expect(dialog.getByText('Ausgeschaltet. Die Modelle')).toBeVisible()
+    expect(await readdir(folder)).toContain('FILE0001.passages')
+    await toggle.check()
+    await expect(state).toHaveText('2 PDFs durchgelesen. 1 Textstelle.')
+    await toggle.uncheck()
+    await dialog.getByRole('button', { name: 'Löschen …' }).click()
     const question = page.getByRole('alertdialog')
     await question.getByRole('button', { name: 'Abbrechen' }).click()
-    await expect(toggle).toBeChecked()
-    await toggle.click()
-    await question.getByRole('button', { name: 'Verwerfen' }).click()
-    await expect(toggle).not.toBeChecked()
+    expect(await readdir(folder)).toContain('FILE0001.passages')
+    // From here on the folder with the real model must not be the one that is emptied.
+    await unlink(join(sandbox.base, 'models', 'passages'))
+    await dialog.getByRole('button', { name: 'Löschen …' }).click()
+    await question.getByRole('button', { name: 'Löschen' }).click()
     await expect.poll(() => readdir(folder).catch(() => 'gone')).toBe('gone')
     expect(errors).toEqual([])
     expect(server.others).toEqual([])
@@ -157,9 +151,11 @@ test('a new start goes by what the writer chose, and stays paused', async () => 
     join(sandbox.userData, 'settings.json'),
     JSON.stringify({ zotero: true, passages }),
   )
-  await writeFile(join(sandbox.base, 'model.onnx'), '')
-  await writeFile(join(sandbox.base, 'tokenizer.json'), '{}')
-  const { app, page } = await open({ EZETTA_PASSAGE_MODEL: sandbox.base })
+  const models = join(sandbox.base, 'models')
+  await mkdir(join(models, 'passages'), { recursive: true })
+  await writeFile(join(models, 'passages', 'model.onnx'), '')
+  await writeFile(join(models, 'passages', 'tokenizer.json'), '{}')
+  const { app, page } = await open({ EZETTA_MODELS: models })
   try {
     const { section, state } = await settings(page)
     await section.getByRole('checkbox', { name: 'Anderes' }).check()

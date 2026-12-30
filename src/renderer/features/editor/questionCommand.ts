@@ -12,8 +12,7 @@ import { questions } from '../questions/questions.svelte'
  * written in its card. A note has no room for a card, and so no questions.
  */
 export function askLiterature(view: EditorView): void {
-  if (!questions.ready)
-    return notify('info', i18n.t(questions.status === 'off' ? 'question.off' : 'question.noModel'))
+  if (!questions.ready) return notify('info', i18n.t('question.off'))
   if (view.state.field(activeQuestionField, false) === undefined) return
   const { from, to } = view.state.selection.main
   const change = insertAsk({ doc: sourceText(view.state), tree: syntaxTree(view.state), from, to })

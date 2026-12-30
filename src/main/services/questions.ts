@@ -429,9 +429,8 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
       delete one.answers[name]
       return [enqueue(root, question, true)]
     },
-    /** Switched on or off. Switched off, what was found goes: it can be found again. */
-    async switched(): Promise<void> {
-      if (deps.on()) return
+    /** Deletes the answers that were kept. */
+    async clear(): Promise<void> {
       end()
       kept = null
       await writing
