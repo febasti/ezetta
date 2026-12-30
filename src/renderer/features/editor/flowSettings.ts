@@ -13,6 +13,7 @@ import { footnoteLabels } from './footnoteLabels'
 import { mathLabels } from './mathLabels'
 import { mathService } from './mathService'
 import { quoteLabels } from './quoteLabels'
+import { countSelectedWords } from './selectedWords.svelte'
 import { tableLabels } from './tableLabels'
 
 type FlowOptions = Parameters<typeof createFlowView>[0]
@@ -30,6 +31,7 @@ export function flowSettings(
     lang: language,
     markupLabels,
     showSource: ui.showSource,
+    extensions: countSelectedWords,
     code: codeSettings(first),
     figures: {
       offset: project.figureOffset(first),

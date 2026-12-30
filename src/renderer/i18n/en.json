@@ -251,6 +251,7 @@
   "statusbar.words": "{count, plural, one {# word} other {# words}}",
   "statusbar.sheetWords": "Sheet: {count, plural, one {# word} other {# words}}",
   "statusbar.wordsOfGoal": "Sheet: {count} of {goal} words",
+  "statusbar.selected": "Selection: {count, plural, one {# word} other {# words}}",
   "goal.reachedOf": "Goal reached: {count, plural, one {# word} other {# words}}",
   "statusbar.project": "Project: {count, plural, one {# word} other {# words}}",
   "statusbar.projectOfGoal": "Project: {count} of {goal} words",

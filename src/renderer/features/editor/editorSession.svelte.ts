@@ -10,6 +10,8 @@ import { EditorView as CMEditorView } from '@codemirror/view'
 import { historyField } from '@codemirror/commands'
 import { activeNote, footnoteField, noteEditorOf, openNote } from '../../editor/footnoteState'
 import type { NotesLayout } from '../../editor/footnoteState'
+import { placeInSight } from '../../editor/scrollPlace'
+import type { ScrollPlace } from '../../editor/scrollPlace'
 import { analyzeSheet } from '@core/typst/text'
 import { Autosaver } from '../../editor/autosave'
 import type { SaveState } from '../../editor/autosave'
@@ -39,14 +41,14 @@ export interface SheetNote {
 /**
  * The editor's state as it was when its sheet left the editor (for another sheet, another view, or
  * the pane beside it): its text, its undo history (CodeMirror's state as JSON), where the caret
- * stood, and how far it was scrolled.
+ * stood, and where it was scrolled to.
  */
 export interface KeptState {
   path: string
   text: string
   json: unknown
   caret: number
-  scroll: number
+  scroll: ScrollPlace | null
 }
 
 /** Of how many sheets that left the editor the state is kept, the last ones. */
@@ -54,7 +56,8 @@ const LEFT_KEPT = 6
 
 /** How a sheet opens, beside where its cursor stands. */
 export interface OpenOptions {
-  scroll?: number
+  /** Where the text is scrolled to: it takes the place of a pane that was read. */
+  scroll?: ScrollPlace
   restore?: KeptState | null
   loaded?: () => void
   /**
@@ -81,8 +84,8 @@ class EditorStore {
   mountKey = $state(0)
   /** Where the cursor starts when a sheet opens from the continuous view (a file offset). */
   initialCursor = $state<number | undefined>(undefined)
-  /** How far the text starts scrolled, when it takes the place of a pane that was read. */
-  initialScroll = $state<number | undefined>(undefined)
+  /** Where the text starts scrolled to, when it takes the place of a pane that was read. */
+  initialScroll = $state.raw<ScrollPlace | undefined>(undefined)
   /** Counts the edits, so a pane that shows the same sheet read-only can follow the typing. */
   liveVersion = $state(0)
   saveState = $state<SaveState>('saved')
@@ -382,7 +385,7 @@ class EditorStore {
       text: handle.getContent(),
       json: handle.view.state.toJSON({ history: historyField }),
       caret: handle.view.state.selection.main.head,
-      scroll: handle.view.scrollDOM.scrollTop,
+      scroll: placeInSight(handle.view),
     }
   }
 

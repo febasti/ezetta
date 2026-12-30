@@ -155,6 +155,8 @@ export function createFlowView(options: {
   /** Formulas are drawn as in the sheet; opening one opens its sheet. */
   math: Pick<MathConfig, 'service' | 'labels'>
   handlers: FlowHandlers
+  /** What else the view is to do (tell how many words are selected). */
+  extensions?: Extension
   /** One sheet, without a separator above it: the pane read beside the editor. Its text can be
    * replaced (`setContent`), and a place in it is a place in the sheet. */
   single?: boolean
@@ -232,6 +234,7 @@ export function createFlowView(options: {
     writingTheme,
     overlayScrollbars,
     flowTheme,
+    options.extensions ?? [],
     ...cspNonceExtension(),
     noBrowserProofing(options.lang, options.label),
     EditorView.contentAttributes.of({ tabindex: '0' }),

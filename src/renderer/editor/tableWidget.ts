@@ -908,46 +908,44 @@ export class TableWidget extends WidgetType {
     const scroll = el('div', 'cm-table-scroll')
     scroll.append(buildTable(root, this.table))
     root.append(scroll)
-    // The caption stands under every table that can be typed in: a bare one has the word alone,
-    // and what is typed there makes it a numbered table. Where nothing can be typed, a bare table
-    // has none.
-    if (this.table.kind === 'figure' || !this.flags.readOnly) {
-      const caption = el('figcaption', `${CAPTION.row} cm-table-caption`)
-      caption.append(el('span', `${CAPTION.label} cm-table-number`))
-      if (this.flags.readOnly) caption.append(el('span', `${CAPTION.text} cm-table-caption-text`))
-      else {
-        const input = el('input', `${CAPTION.input} cm-table-caption-input`)
-        input.type = 'text'
-        input.placeholder = this.config.labels.captionPlaceholder
-        input.setAttribute('aria-label', this.config.labels.captionPlaceholder)
-        input.setAttribute('autocomplete', 'off')
-        input.addEventListener('input', () => {
-          const t = current(root)
-          if (!t) return
-          // A text that does not fit the caption's brackets is held back, as in a cell.
-          if (!isCellText(input.value)) {
-            input.setAttribute('aria-invalid', 'true')
-            input.title = contexts.get(root)!.config.labels.invalid
-            return
-          }
-          input.removeAttribute('aria-invalid')
-          input.removeAttribute('title')
-          const edit = captionEdit(t, input.value, newId('tbl', view.state.doc.toString()))
-          if (edit) contexts.get(root)!.view.dispatch({ changes: edit, userEvent: 'input.type' })
-        })
-        input.addEventListener('keydown', (event) => {
-          // One undo history: the sheet's, not the field's own.
-          if (historyKey(event, contexts.get(root)!.view, input)) return
-          if (event.key === 'Enter' || event.key === 'Escape') {
-            event.preventDefault()
-            exit(root)
-          }
-        })
-        writeHeldBackOnLeave(input)
-        caption.append(input)
-      }
-      root.append(caption)
+    // The caption stands under every table: a bare one has the word alone, and what is typed there
+    // makes it a numbered table. Where nothing can be typed, the row of a table without a caption is
+    // not shown, or only its room is kept (`ui/captions.css`).
+    const caption = el('figcaption', `${CAPTION.row} cm-table-caption`)
+    caption.append(el('span', `${CAPTION.label} cm-table-number`))
+    if (this.flags.readOnly) caption.append(el('span', `${CAPTION.text} cm-table-caption-text`))
+    else {
+      const input = el('input', `${CAPTION.input} cm-table-caption-input`)
+      input.type = 'text'
+      input.placeholder = this.config.labels.captionPlaceholder
+      input.setAttribute('aria-label', this.config.labels.captionPlaceholder)
+      input.setAttribute('autocomplete', 'off')
+      input.addEventListener('input', () => {
+        const t = current(root)
+        if (!t) return
+        // A text that does not fit the caption's brackets is held back, as in a cell.
+        if (!isCellText(input.value)) {
+          input.setAttribute('aria-invalid', 'true')
+          input.title = contexts.get(root)!.config.labels.invalid
+          return
+        }
+        input.removeAttribute('aria-invalid')
+        input.removeAttribute('title')
+        const edit = captionEdit(t, input.value, newId('tbl', view.state.doc.toString()))
+        if (edit) contexts.get(root)!.view.dispatch({ changes: edit, userEvent: 'input.type' })
+      })
+      input.addEventListener('keydown', (event) => {
+        // One undo history: the sheet's, not the field's own.
+        if (historyKey(event, contexts.get(root)!.view, input)) return
+        if (event.key === 'Enter' || event.key === 'Escape') {
+          event.preventDefault()
+          exit(root)
+        }
+      })
+      writeHeldBackOnLeave(input)
+      caption.append(input)
     }
+    root.append(caption)
     if (this.flags.readOnly) {
       root.addEventListener('click', () => {
         const t = current(root)

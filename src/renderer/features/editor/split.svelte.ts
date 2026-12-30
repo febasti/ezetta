@@ -3,6 +3,7 @@ import { i18n } from '../../i18n/i18n.svelte'
 import { notify } from '../../lib/ui.svelte'
 import { editor } from './editorSession.svelte'
 import type { KeptState, OpenOptions } from './editorSession.svelte'
+import type { ScrollPlace } from '../../editor/scrollPlace'
 
 /** Opens a sheet in the editor: the project's way of doing it (it also sets the editor mode). */
 type OpenSheet = (path: string, cursor: number, options: OpenOptions) => Promise<unknown>
@@ -19,10 +20,16 @@ class SplitStore {
   other = $state<string | null>(null)
   /** Where the editor stands; the read-only pane is on the other side. */
   editorSide = $state<'left' | 'right'>('left')
-  /** How far the read-only pane starts scrolled when its sheet changes (where the editor was). */
-  otherScroll = 0
-  /** How far the read-only pane is scrolled now, asked when the editor takes its place. */
-  readScroll: () => number = () => 0
+  /** Counts the switches: after each the read-only pane is made anew, also for the same sheet. */
+  turn = $state(0)
+  /**
+   * What the editor left behind for the read-only pane: its text (which is saved), so the pane is
+   * drawn at once, and where it was scrolled to.
+   */
+  left: Pick<KeptState, 'text' | 'scroll'> | null = null
+  /** Where the read-only pane is scrolled to, asked when the editor takes its place: at `offset`
+   * if that is in sight. */
+  readScroll: (offset: number) => ScrollPlace | null = () => null
   /** A switch is under way: another click waits for it. */
   private switching = false
   /** The states of the sheets that left the editor, by path: at most the two of the panes. */
@@ -30,7 +37,7 @@ class SplitStore {
 
   /** Shows `path` read-only beside the editor. */
   openBeside(path: string): void {
-    this.otherScroll = 0
+    this.left = null
     this.other = path
   }
 
@@ -41,6 +48,7 @@ class SplitStore {
 
   /** Forgets everything: another project, or none. */
   reset(): void {
+    this.left = null
     this.other = null
     this.editorSide = 'left'
     this.kept.clear()
@@ -57,7 +65,7 @@ class SplitStore {
     this.switching = true
     try {
       const leaving = editor.keepState()
-      const scroll = this.readScroll()
+      const scroll = this.readScroll(offset) ?? undefined
       // The text is left, as for another sheet: an open conflict is settled for the writer's text.
       await editor.flushLeaving()
       if (editor.hasUnsaved) {
@@ -75,7 +83,8 @@ class SplitStore {
         shown: true,
         // In the moment the editor takes the sheet, the panes trade places and sheets.
         loaded: () => {
-          this.otherScroll = leaving?.scroll ?? 0
+          this.left = leaving
+          this.turn += 1
           this.other = from
           this.editorSide = this.editorSide === 'left' ? 'right' : 'left'
         },

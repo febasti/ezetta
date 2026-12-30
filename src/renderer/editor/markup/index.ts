@@ -160,6 +160,18 @@ export const markupTheme = EditorView.theme({
     borderRadius: 'var(--r-sm)',
     pointerEvents: 'none',
   },
+  // Comments on lines right under each other are one ground: the boxes end where the lines meet,
+  // and do not lie over one another, which showed as darker stripes.
+  '.cm-line.cm-comment-line:has(+ .cm-comment-line:not(.cm-spaced))::before': {
+    bottom: '0',
+    borderBottomLeftRadius: '0',
+    borderBottomRightRadius: '0',
+  },
+  '.cm-line.cm-comment-line + .cm-comment-line:not(.cm-spaced)::before': {
+    top: '0',
+    borderTopLeftRadius: '0',
+    borderTopRightRadius: '0',
+  },
   '.cm-comment-pill': {
     display: 'inline-flex',
     alignItems: 'center',

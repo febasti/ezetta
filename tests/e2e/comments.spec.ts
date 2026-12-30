@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -194,6 +194,37 @@ test('without room beside the text, comments are in the text', async () => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await expect(symbols(page)).toHaveCount(2)
     await expect(cards(page)).toHaveCount(2)
+  } finally {
+    await app.close()
+  }
+})
+
+test('comments on lines right under each other have one ground, without a stripe or a gap', async () => {
+  await writeFile(
+    join(sandbox.projectDir, SHEET),
+    'Davor.\n\n// Eins\n// Zwei\n//\n// Drei\n\n// Allein\n\nDanach.\n',
+  )
+  const { app, page } = await launchAt(sandbox, 'methoden/design.typ')
+  try {
+    const lines = page.locator('.cm-content .cm-comment-line')
+    await expect(lines).toHaveCount(5)
+    /** The boxes behind the lines: from where to where each reaches. */
+    const boxes = await lines.evaluateAll((all) =>
+      all.map((line) => {
+        const { top, bottom } = line.getBoundingClientRect()
+        const box = getComputedStyle(line, '::before')
+        return { top: top + parseFloat(box.top), bottom: bottom - parseFloat(box.bottom) }
+      }),
+    )
+    for (const i of [1, 2, 3]) expect(boxes[i]!.top).toBeCloseTo(boxes[i - 1]!.bottom, 1)
+    // One after an empty line begins where the ground before it ends at the latest.
+    expect(boxes[4]!.top).toBeGreaterThanOrEqual(boxes[3]!.bottom - 0.1)
+    // The whole ground still reaches past its first and its last line.
+    const first = (await lines.first().boundingBox())!
+    const last = (await lines.nth(3).boundingBox())!
+    expect(boxes[3]!.bottom).toBeGreaterThan(last.y + last.height + 2)
+    expect(boxes[0]!.top).toBeLessThan(first.y - 2)
+    if (process.env['EZETTA_SHOT']) await page.screenshot({ path: process.env['EZETTA_SHOT'] })
   } finally {
     await app.close()
   }

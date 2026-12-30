@@ -24,6 +24,7 @@ import { overlayScrollbars } from '../../editor/overlayScrollbars'
 import { typstLanguage } from '../../editor/typst'
 import { fitsIn, madeToFit } from '@core/typst/fits'
 import { pasteIntoPiece, rememberCopies } from './pasteText'
+import { countSelectedWords } from './selectedWords.svelte'
 
 /** Extra key bindings for the note editor (the formatting commands), supplied by the editor so this
  * module does not depend on them. */
@@ -164,6 +165,7 @@ export function mountNoteEditor(host: HTMLElement, view: EditorView): NoteEditor
           labels: view.state.facet(labelsFacet),
         }),
         noteTheme,
+        countSelectedWords,
         ...cspNonceExtension(),
         noBrowserProofing(view.contentDOM.lang || 'de', config.labels.card(initial.number)),
         EditorView.updateListener.of((update) => {

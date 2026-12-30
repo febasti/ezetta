@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte'
   import { createFlowView } from '../../editor/flowView'
   import type { FlowView } from '../../editor/flowView'
+  import { placeInSight, showPlace } from '../../editor/scrollPlace'
   import { i18n } from '../../i18n/i18n.svelte'
   import { call } from '../../lib/api'
   import { ui } from '../../lib/ui.svelte'
@@ -24,11 +25,13 @@
   let host = $state<HTMLDivElement>()
   let flow: FlowView | null = null
   let ticket = 0
+  /** What the editor had here, when the two just traded places. */
+  const left = split.left
   const sameAsEditor = $derived(path === editor.path)
   const name = $derived(project.sheetLabel(path))
 
   /** Builds the view for the sheet's text. */
-  function show(text: string, scroll: number): void {
+  function show(text: string): void {
     flow?.destroy()
     flow = createFlowView({
       ...flowSettings(path),
@@ -39,7 +42,7 @@
       single: true,
       handlers: { open: (_path, offset) => void activate(offset) },
     })
-    flow.view.scrollDOM.scrollTop = scroll
+    if (left?.scroll) showPlace(flow.view, left.scroll)
   }
 
   async function activate(offset: number): Promise<void> {
@@ -48,18 +51,18 @@
     )
   }
 
-  // A new sheet in the pane: read it (from the editor when it is the same sheet), and start where
-  // the editor was when its sheet came over from there.
+  // A new sheet in the pane: the text the editor left here, drawn at once where the editor was
+  // scrolled to, else the text of the editor when it is the same sheet, else the file.
   $effect(() => {
     const current = path
     if (!host) return
     void untrack(async () => {
       const mine = ++ticket
-      const live = current === editor.path ? editor.currentText() : null
+      const live = left?.text ?? (current === editor.path ? editor.currentText() : null)
       const text =
         live ?? (await call(window.api.project.readSheet({ path: current })))?.content ?? null
       if (mine !== ticket || text === null) return
-      show(text, split.otherScroll)
+      show(text)
     })
   })
 
@@ -91,13 +94,12 @@
     flow?.setShowSource(showSource)
   })
 
-  split.readScroll = () => flow?.view.scrollDOM.scrollTop ?? 0
+  split.readScroll = (offset) => (flow ? placeInSight(flow.view, offset) : null)
 
   onDestroy(() => {
     ticket += 1
     flow?.destroy()
     flow = null
-    split.readScroll = () => 0
   })
 </script>
 
@@ -107,7 +109,7 @@
     <span class="hint">{i18n.t('split.hint')}</span>
     <IconButton icon="x" size="sm" label={i18n.t('split.close')} onclick={() => split.close()} />
   </header>
-  <div class="view" bind:this={host}></div>
+  <div class="view cm-beside" bind:this={host}></div>
 </section>
 
 <style>

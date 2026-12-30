@@ -25,6 +25,7 @@ import { codeKeymap, editorCommands } from './editorCommands'
 import { mathEditor } from './mathEditor'
 import { pasteIntoPiece, rememberCopies } from './pasteText'
 import { editor } from './editorSession.svelte'
+import { countSelectedWords } from './selectedWords.svelte'
 
 /** Marks a change the sheet sent to the cell's editor, which is not typing. */
 const fromDocument = Annotation.define<boolean>()
@@ -135,6 +136,7 @@ export function mountCellEditor(
         }),
         cellElements(view, options.at),
         cellTheme,
+        countSelectedWords,
         ...cspNonceExtension(),
         noBrowserProofing(view.contentDOM.lang || 'de', options.label),
         EditorView.updateListener.of((update) => {

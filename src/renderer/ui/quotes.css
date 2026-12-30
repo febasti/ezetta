@@ -136,7 +136,9 @@
   font-size: 0.85em;
   line-height: 1.3;
 }
+/* As high as the field it stands for. */
 .cm-epigraph-source-text {
+  padding: 2px 0;
   font-style: normal;
 }
 .cm-epigraph-source-input {

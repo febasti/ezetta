@@ -75,7 +75,9 @@
   import { mathEditor } from './mathEditor'
   import { mathLabels } from './mathLabels'
   import { mathService } from './mathService'
+  import { showPlace } from '../../editor/scrollPlace'
   import { footnoteEditor, mountNoteEditor, noteKeymapFacet } from './footnoteEditor'
+  import { countSelectedWords } from './selectedWords.svelte'
   import { mountNoteText } from './noteText'
   import { openEditorContextMenu } from './editorContextMenu'
   import { citeLabels } from './citeLabels'
@@ -606,6 +608,7 @@
       comments.of(commentSettings()),
       marginNotes,
       footnoteEditor,
+      countSelectedWords,
       focus.of(focusSettings()),
       writingTheme,
       overlayScrollbars,
@@ -758,12 +761,10 @@
     const scroll = editor.initialScroll
     if (scroll === undefined && cursor === undefined && kept) {
       // Back in a sheet that was left: it shows what it showed then.
-      created.scrollDOM.scrollTop = kept.scroll
+      if (kept.scroll) showPlace(created, kept.scroll)
     } else if (scroll !== undefined) {
-      // It takes the place of a pane that was being read: the text stays where it was, and the
-      // caret (where the click was) is in sight.
-      created.scrollDOM.scrollTop = scroll
-      created.dispatch({ effects: EditorView.scrollIntoView(created.state.selection.main) })
+      // It takes the place of a pane that was being read: the text stays where it was.
+      showPlace(created, scroll)
     } else if (cursor !== undefined) {
       created.dispatch({
         effects: EditorView.scrollIntoView(created.state.selection.main, { y: 'center' }),

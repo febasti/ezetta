@@ -11,6 +11,7 @@
   import ToolbarButton from '../../ui/kit/ToolbarButton.svelte'
   import { paragraphLabel } from '../editor/editorCommands'
   import { editor } from '../editor/editorSession.svelte'
+  import { selectedWords } from '../editor/selectedWords.svelte'
   import { BACKUP_ELSEWHERE_FRESH_MS } from '@core/history/backup'
   import { backup } from '../history/backup.svelte'
   import { conflicts } from '../conflicts/conflicts.svelte'
@@ -104,8 +105,8 @@
   {/if}
 {/snippet}
 
-<!-- The few things worth seeing at all times: the status and the words of the sheet, the words of
-     the project, and the switches and states of the text. Everything else is in the Statistik tab and the export. -->
+<!-- The few things worth seeing at all times: the status and the words of the sheet, those
+     selected, the words of the project, and the switches and states of the text. Everything else is in the Statistik tab and the export. -->
 <footer>
   <div class="group" role="group" aria-label={i18n.t('statusbar.sheet')}>
     {#if slot}
@@ -174,6 +175,11 @@
           <span class="fill" class:done={progress >= 1} style:width="{progress * 100}%"></span>
         </span>
       {/if}
+    {/if}
+    {#if selectedWords.count > 0}
+      <span class="item fixed">
+        {i18n.t('statusbar.selected', { count: num(selectedWords.count) })}
+      </span>
     {/if}
     {#if project.snapshot}
       {@const reached = reachedGoal(project.snapshot.totalWords, projectGoal)}

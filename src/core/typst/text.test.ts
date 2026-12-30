@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analyzeSheet, countWords } from './text'
+import { analyzeSheet, countWords, countWordsBetween } from './text'
 
 describe('text that ends inside content that is not closed', () => {
   // These once never ended: an unclosed `#name[` at the end of an unclosed `#name[`.
@@ -273,5 +273,39 @@ describe('analyzeSheet: citations', () => {
     const stats = analyzeSheet('Nur Text mit mail@example.org.')
     expect(stats.citations).toEqual([])
     expect(stats.missingCitations).toEqual([])
+  })
+})
+
+describe('countWordsBetween', () => {
+  /** The words of the part between the two bars. */
+  const selected = (marked: string): number => {
+    const from = marked.indexOf('|')
+    const to = marked.indexOf('|', from + 1) - 1
+    return countWordsBetween(marked.replaceAll('|', ''), from, to)
+  }
+
+  it('counts the words of the part, also those it only touches', () => {
+    expect(selected('eins |zwei drei| vier')).toBe(2)
+    expect(selected('eins zw|ei dr|ei vier')).toBe(2)
+    expect(selected('eins| |zwei')).toBe(0)
+    expect(selected('eins ||zwei')).toBe(0)
+  })
+
+  it('counts the whole text as countWords does', () => {
+    const text =
+      '= Titel <sec-a>\n\n_Eins_ @kant[S. 7] #cite(<b>)#footnote[Zwei drei.] /* vier */ fünf\n'
+    expect(countWordsBetween(text, 0, text.length)).toBe(countWords(text))
+  })
+
+  it('reads a part as what it is in the text, wherever it begins', () => {
+    expect(selected('eins /* zwei |drei vier */ fünf| sechs')).toBe(1)
+    expect(selected('#link("https://a.b/|c d")[ein Wort]| mehr')).toBe(2)
+    expect(selected('Siehe @smith2020[S. |14] und| mehr')).toBe(1)
+    expect(selected('$a + |b$ gilt| hier')).toBe(1)
+  })
+
+  it('leaves notes out of the text around them, and counts them on their own', () => {
+    expect(selected('|Wort#footnote[Eine Notiz.] und| mehr')).toBe(2)
+    expect(selected('Wort#footnote[|Eine kleine| Notiz.]')).toBe(2)
   })
 })

@@ -130,9 +130,9 @@ export class CodeMarkup {
     this.ends(first.from, codeLines === 1 ? first.from : doc.lineAt(block.contentTo).from)
     if (b.selected(outerFrom, outerTo)) b.addLine('cm-code-selected', outerFrom, outerTo)
     // The caption stands under the box: of a listing, and the empty field of a block that has none
-    // (not where nothing can be typed).
+    // (where nothing can be typed, the styles say whether its room is kept: `ui/captions.css`).
     const caption = block.listing?.caption
-    if (caption || (!b.state.readOnly && this.settings.captions))
+    if (caption || this.settings.captions)
       b.ranges.push(
         Decoration.widget({
           widget: new CodeCaption(

@@ -93,7 +93,7 @@
     </div>
     {#if beside !== null}
       <div class="column read">
-        {#key beside}<SidePane path={beside} />{/key}
+        {#key `${split.turn} ${beside}`}<SidePane path={beside} />{/key}
       </div>
     {/if}
   </div>

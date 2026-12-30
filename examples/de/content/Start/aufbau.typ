@@ -19,4 +19,4 @@ Nicht alles gehört in die fertige Arbeit. Ein Blatt, das du als *Notizblatt* ma
 
 == Ziele und Zahlen <sec-ziele>
 
-Für das Projekt, für jede Gruppe und für jedes Blatt kannst du ein Wortziel setzen, jeweils im Kontextmenü; das Ziel des Projekts steht in dem von „Manuskript“ und im Projektmenü. Die Gruppe „Schreiben“ hat eines. Die Statistik in der rechten Seitenleiste zeigt, wie weit du bist: für das Blatt, die Gruppe und das ganze Projekt. Sie zählt auch die Zeichen, mit und ohne Leerzeichen. Wörter in Kommentaren und im Literaturverzeichnis zählen nicht mit.
+Für das Projekt, für jede Gruppe und für jedes Blatt kannst du ein Wortziel setzen, jeweils im Kontextmenü; das Ziel des Projekts steht in dem von „Manuskript“ und im Projektmenü. Die Gruppe „Schreiben“ hat eines. Die Statistik in der rechten Seitenleiste zeigt, wie weit du bist: für das Blatt, die Gruppe und das ganze Projekt. Sie zählt auch die Zeichen, mit und ohne Leerzeichen. Markierst du Text mit der Maus oder den Pfeiltasten, steht unten in der Statusleiste, wie viele Wörter es sind. Wörter in Kommentaren und im Literaturverzeichnis zählen nicht mit.
