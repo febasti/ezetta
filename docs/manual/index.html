@@ -543,6 +543,7 @@
               <li><a href="#sorting-passages">Passages in a scrapsheet</a></li>
               <li><a href="#quoting-passages">Quoting from beside the text</a></li>
               <li><a href="#cited-page">The page of a citation</a></li>
+              <li><a href="#search-pdfs">Search in your PDFs</a></li>
               <li><a href="#citation-style">Citation styles</a></li>
             </ol>
           </li>
@@ -2076,6 +2077,36 @@
               work on this computer.
             </p>
 
+            <h3 id="search-pdfs">Search in your PDFs</h3>
+            <p>
+              This is an experiment, and it is off until you turn it on in the settings, on the page
+              <span class="ui">Search in PDFs</span>. Ezetta then reads the PDFs of the Zotero
+              collections you choose and searches them for you, also the works you have not read
+              yet. The search misses things, so its results are no proof that nothing is there.
+            </p>
+            <ul>
+              <li>
+                <strong>Matching passages.</strong> Select something in your text and choose
+                <span class="ui">What fits this selection?</span> in the context menu. Without a
+                selection it asks for the paragraph you are in. The Literature tab then lists the
+                works that fit, each with its passage and page.
+              </li>
+              <li>
+                <strong>Answers to questions.</strong> Write a question between two question marks
+                on each side, for example <code>??when did the station open??</code>, and press
+                Return. Ezetta shows the nearest passages at once and then looks for an answer, with
+                the sentence and the page it comes from. An answer can be wrong: check it against
+                the source.
+              </li>
+            </ul>
+            <p>
+              The page in the settings says what each needs and whether your computer is up to it.
+              The models are downloaded once, from Hugging Face, and only when you say so. For
+              answers you also install the free program llama.cpp yourself; the page shows how.
+              After that everything runs on your computer, and your texts, your questions and your
+              PDFs are not sent anywhere.
+            </p>
+
             <h3 id="citation-style">Citation styles</h3>
             <p>
               The citation style is chosen in the export dialog, under
@@ -3435,8 +3466,7 @@
             </ul>
             <p>
               The citation style can be the template's own (“As the template”). Typst fetches the
-              packages such a template needs from the internet; this is the only thing in Ezetta
-              that uses the network.
+              packages such a template needs from the internet.
             </p>
           </section>
 
@@ -4079,9 +4109,11 @@ goal = 1200</code></pre>
             <ul>
               <li>
                 <strong>Everything stays on your computer.</strong> The spelling check, the
-                synonyms, the formulas and the export all run locally. The only use of the network
-                is Typst fetching the packages that a Typst template from outside needs. Zotero is
-                asked on this computer, and only read.
+                synonyms, the formulas and the export all run locally. The internet is used for two
+                things only, both when you ask for them: Typst fetches the packages that a Typst
+                template from outside needs, and Ezetta downloads the models for the
+                <a href="#search-pdfs">search in your PDFs</a>. Zotero is asked on this computer,
+                and only read.
               </li>
               <li>
                 <strong>Nothing is written halfway.</strong> Every change is first written to a
