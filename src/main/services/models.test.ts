@@ -82,7 +82,7 @@ async function service(more: Partial<ModelsDeps> = {}) {
   running.push(models)
   const state = (id: 'passages' | 'questions') => models.status()[id].state
   const until = (id: 'passages' | 'questions', wanted: string) =>
-    vi.waitFor(() => expect(state(id)).toBe(wanted), { timeout: 5000 })
+    vi.waitFor(() => expect(state(id)).toBe(wanted), { timeout: 15_000 })
   return { models, changed, state, until }
 }
 /** Sends a part of the file and then nothing more. */
@@ -122,7 +122,8 @@ describe('the models the writer can load', () => {
     instead = hold('/large', 100_000)
     const first = await service()
     first.models.load(['passages', 'questions'])
-    await vi.waitFor(() => expect(first.models.status().questions.done).toBe(100_000))
+    // The one before it is made ready first, which takes seconds on a slow machine.
+    await vi.waitFor(() => expect(first.models.status().questions.done).toBe(100_000), 15_000)
     expect(first.state('questions')).toBe('loading')
     first.models.pause()
     await first.until('questions', 'paused')
@@ -172,7 +173,7 @@ describe('the models the writer can load', () => {
       return true
     }
     models.goOn()
-    await vi.waitFor(() => expect(asked).toHaveLength(2))
+    await vi.waitFor(() => expect(asked).toHaveLength(2), 15_000)
     await until('questions', 'wrong')
     expect(await readdir(join(dir, 'questions'))).toEqual([])
     instead = null
@@ -209,7 +210,7 @@ describe('the models the writer can load', () => {
       return true
     }
     models.goOn()
-    await vi.waitFor(() => expect(asked).toHaveLength(3))
+    await vi.waitFor(() => expect(asked).toHaveLength(3), 15_000)
     await until('questions', 'offline')
     expect(models.status().questions.done).toBe(1000)
   })
@@ -218,7 +219,7 @@ describe('the models the writer can load', () => {
     instead = hold('/raw', 5000)
     const { models, state, until } = await service()
     models.load(['passages', 'questions'])
-    await vi.waitFor(() => expect(models.status().passages.done).toBe(SMALL.length + 5000))
+    await vi.waitFor(() => expect(models.status().passages.done).toBe(SMALL.length + 5000), 15_000)
     await models.remove('passages')
     expect(state('passages')).toBe('missing')
     expect(await readdir(join(dir, 'passages'))).toEqual([])

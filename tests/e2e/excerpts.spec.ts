@@ -166,7 +166,8 @@ test('a passage that is pressed stays where it is, also where it is cut by the w
       const far = (await place()) + 60
       await scroller.evaluate((one, by) => (one.scrollTop += by), far)
       await quietFor(page, 200)
-      expect(await place()).toBe(-60)
+      // A line can end between two pixels, so it need not come to stand on the very one.
+      expect(Math.abs((await place()) + 60)).toBeLessThanOrEqual(3)
     }).toPass()
     const top = (): Promise<number> => scroller.evaluate((one) => one.scrollTop)
     const before = await top()
