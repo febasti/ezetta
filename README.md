@@ -23,7 +23,7 @@ Ezetta is in active development, and its releases so far (all below 1.0) are pre
 
 ## Download
 
-The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, Pandoc, the checker with its dictionaries and the thesaurus files), which is why they are about 145 MB. Nothing else has to be installed.
+The packages are on the [releases page](https://github.com/febasti/ezetta/releases). They bring everything the app needs (Typst, Pandoc, the checker with its dictionaries and the thesaurus files), which is why they are about 170 MB. Nothing else has to be installed.
 
 | System               | File                               |
 | -------------------- | ---------------------------------- |
