@@ -1,0 +1,73 @@
+/**
+ * Which drawing in `icons/` an icon of the app is, where the two have different names. What has no
+ * drawing keeps its line icon: the small marks (chevrons, arrows, the ×, the check of a chosen
+ * entry), the switches of the search, and the symbols a writer gives a group.
+ */
+
+/** The names of `ui/Icon.svelte`. */
+export const UI: Record<string, string> = {
+  asterisk: 'footnote',
+  bold: 'bold',
+  'box-margin': 'margins',
+  'circle-check': 'done',
+  citation: 'books',
+  'code-block': 'code',
+  'door-exit': 'leave',
+  'eye-off': 'hidden',
+  file: 'sheet',
+  'file-export': 'export',
+  'file-import': 'import',
+  'folder-open': 'folder',
+  highlighter: 'highlight',
+  'layout-bottombar': 'footer',
+  'layout-grid': 'picture-grid',
+  'layout-navbar': 'header',
+  'letter-a': 'initial',
+  'letter-case': 'small-caps',
+  list: 'bullets',
+  'list-details': 'terms',
+  'list-numbers': 'numbers',
+  'list-tree': 'outline',
+  blockquote: 'block-quote',
+  'panel-right': 'sidebar',
+  separator: 'divider',
+  spellcheck: 'proof',
+  'square-letter-t': 'typst',
+  'text-caption': 'caption',
+  typography: 'format',
+}
+
+/** The names of `editor/icons.ts`: Tabler's own. */
+export const EDITOR: Record<string, string> = {
+  'arrow-bar-both': 'stretch',
+  'arrows-join-2': 'merge',
+  'arrows-split-2': 'split',
+  asterisk: 'footnote',
+  blockquote: 'block-quote',
+  'code-block': 'code',
+  'column-insert-left': 'column-before',
+  'column-insert-right': 'column-after',
+  'corner-down-left': 'line-break',
+  flag: 'flag-off',
+  'flag-filled': 'flag',
+  'h-1': 'heading-1',
+  'h-2': 'heading-2',
+  'h-3': 'heading-3',
+  'h-4': 'heading-4',
+  'layout-bottombar': 'table-footer',
+  'layout-distribute-horizontal': 'equal-heights',
+  'layout-grid': 'picture-grid',
+  list: 'bullets',
+  'list-details': 'terms',
+  'list-numbers': 'numbers',
+  'math-function': 'formula',
+  message: 'comment',
+  photo: 'image',
+  'photo-plus': 'image-plus',
+  pilcrow: 'paragraph',
+  'row-insert-bottom': 'row-below',
+  'row-insert-top': 'row-above',
+  separator: 'divider',
+  'table-row': 'table-header',
+  'text-caption': 'caption',
+}

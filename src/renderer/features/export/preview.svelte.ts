@@ -1,3 +1,4 @@
+import { ASSET_ORIGIN } from '@shared/system'
 import type { z } from 'zod'
 import type { Spot, Spots } from '@core/export/spots'
 import type {
@@ -138,4 +139,4 @@ export const preview = new PreviewStore()
  * changes with the picture, so one that did not change is not loaded again.
  */
 export const pageSrc = (n: number): string =>
-  `project-asset://project/_build/preview/p-${n}.svg?v=${preview.sizes[n - 1]?.hash ?? ''}`
+  `${ASSET_ORIGIN}/_build/preview/p-${n}.svg?v=${preview.sizes[n - 1]?.hash ?? ''}`

@@ -26,6 +26,7 @@
 
 <script lang="ts">
   import IconFolder from '@tabler/icons-svelte/icons/folder'
+  import { drawing, symbolStrip } from '@shared/icons'
 
   interface Props {
     /** The stored symbol id; null or one this version does not know shows the plain folder. */
@@ -36,10 +37,35 @@
   let { icon, color = null, size = 15 }: Props = $props()
   // An id the app does not know (a project file from elsewhere) is the plain folder.
   const Component = $derived((icon && own(FOLDER_ICON_COMPONENTS, icon)) || IconFolder)
+  // The plain folder can have a drawing of its own, in each of the colours.
+  const drawn = $derived(
+    Component === IconFolder ? drawing('folder', folderColor(color) ? color! : '', size) : null,
+  )
+  const strip = $derived(
+    icon && Component !== IconFolder ? symbolStrip(icon, folderColor(color) ? color : null) : null,
+  )
 </script>
 
 <span class="folder-icon" style:color={folderColor(color)}>
-  <Component {size} stroke={1.75} aria-hidden="true" />
+  {#if drawn}
+    <img
+      src={drawn.url}
+      data-drawing={drawn.id}
+      width={drawn.size}
+      height={drawn.size}
+      alt=""
+      draggable="false"
+    />
+  {:else if strip}
+    <span
+      class="symbol"
+      style:--light="url({strip.light})"
+      style:--dark="url({strip.dark})"
+      style:background-position-x="-{strip.from}px"
+    ></span>
+  {:else}
+    <Component {size} stroke={1.75} aria-hidden="true" />
+  {/if}
 </span>
 
 <style>

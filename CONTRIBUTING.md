@@ -39,7 +39,7 @@ Try things with a copy of real material, never the only copy. The tests use the 
 - **The dependency rule.** `core` imports nothing from the other layers. `main` and `renderer` may import `core` and `shared`, never each other. `preload` imports only `shared`. `npm run check:boundaries` enforces it.
 - **Ports.** `core` reaches the outside only through the ports in `src/core/ports.ts`, which `main` implements and the tests fake (`src/core/testing/memoryFs.ts`).
 - **IPC.** Every call is declared once in `src/shared/ipc.ts` (channel, types, schema), validated in the main process, and reaches the renderer as a typed API. The renderer never gets `ipcRenderer`, Node or Electron.
-- **Security.** Context isolation and the sandbox are on, Node integration is off, the Content Security Policy is strict, pages come from the app's own protocol instead of `file://` URLs, and no new windows or navigation are allowed.
+- **Security.** Context isolation and the sandbox are on, Node integration is off, the Content Security Policy is strict, pages come from the app's own protocol instead of `file://` URLs, and no new windows or navigation are allowed. The one exception is the version for Haiku, which has no sandbox (`src/haiku/README.md`).
 
 ## Rules for the product
 

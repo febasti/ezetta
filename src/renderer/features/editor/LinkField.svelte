@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { ON_HAIKU } from '@shared/system'
   import { normalizeUrl } from '@core/typst/edit'
   import { tick } from 'svelte'
   import { keepTab } from '../../editor/popover'
   import { i18n } from '../../i18n/i18n.svelte'
+  import Icon from '../../ui/Icon.svelte'
   import Button from '../../ui/kit/Button.svelte'
   import TextField from '../../ui/kit/TextField.svelte'
   import { linkField } from './linkAddress.svelte'
@@ -98,12 +100,18 @@
     onkeydown={onKeydown}
     onfocusout={onFocusout}
   >
+    {#if ON_HAIKU}<span class="cm-card-sign"><Icon name="link" size={32} /></span>{/if}
     <TextField {value} label={i18n.t('prompt.linkLabel')} onvalue={(typed) => (value = typed)} />
     <div class="foot">
-      <p>{i18n.t('prompt.linkHint')}</p>
+      <p>{i18n.t(ON_HAIKU ? 'prompt.linkLabel' : 'prompt.linkHint')}</p>
       {#if request.existing}
         <Button size="sm" variant="plain" onclick={() => linkField.answer({ kind: 'remove' })}
           >{i18n.t('prompt.linkRemove')}</Button
+        >
+      {/if}
+      {#if ON_HAIKU}
+        <span class="cm-card-keys"
+          >{i18n.t(request.existing ? 'card.done' : 'card.insert')}<b>Enter</b></span
         >
       {/if}
     </div>

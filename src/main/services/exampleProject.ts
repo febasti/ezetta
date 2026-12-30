@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { makeWritable } from './writable'
 
 /**
  * The example project: a small project that comes with the app (`examples/<language>/`) and
@@ -103,6 +104,7 @@ export async function prepareExample(
     await rm(target, { recursive: true, force: true })
     try {
       await cp(source, target, { recursive: true })
+      await makeWritable(target)
       await writeFile(stateFile, JSON.stringify({ made, copy: await hashFolder(target) }))
     } catch (cause) {
       // No half a copy: the next try starts clean.
@@ -114,6 +116,8 @@ export async function prepareExample(
   }
 
   if (!(await exists(target))) return makeCopy()
+  // Copies were as read-only as the original up to version 0.18.
+  await makeWritable(target)
   const state = await readState(stateFile)
   const changed = state === null || state.copy !== (await hashFolder(target))
   if (!changed) {

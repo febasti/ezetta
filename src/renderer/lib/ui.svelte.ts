@@ -190,6 +190,8 @@ export const ui = $state({
   sizePicker: null as null | {
     x: number
     y: number
+    /** The control it hangs under. */
+    opener?: HTMLElement
     most: { rows: number; columns: number }
     start: { rows: number; columns: number }
     labels: { title: string; grid: string; size: (rows: number, columns: number) => string }

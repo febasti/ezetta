@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -127,5 +127,36 @@ describe('the example project', () => {
     await rm(join(copiesDir, 'de.json'))
     expect((await prepareExample(deps(), 'de')).status).toBe('modified')
     await expect(prepareExample(deps(), 'en')).rejects.toThrow('missing')
+  })
+})
+
+describe('an example that is installed read-only', () => {
+  const rights = async (path: string): Promise<number> => (await stat(path)).mode & 0o200
+  const lock = async (root: string): Promise<void> => {
+    await chmod(join(root, 'content/a/eins.typ'), 0o444)
+    await chmod(join(root, 'content/a'), 0o555)
+    await chmod(join(root, 'content'), 0o555)
+  }
+  const unlock = (root: string): Promise<void[]> =>
+    Promise.all(['content', 'content/a'].map((path) => chmod(join(root, path), 0o755)))
+
+  it('is copied so that the writer can change the copy', async () => {
+    await lock(join(examplesDir, 'de'))
+    try {
+      expect(await prepareExample(deps(), 'de')).toEqual({ status: 'ready', path: copyPath() })
+      for (const path of ['content', 'content/a', 'content/a/eins.typ'])
+        expect(await rights(join(copyPath(), path)), path).not.toBe(0)
+      expect(await rights(join(examplesDir, 'de', 'content/a/eins.typ'))).toBe(0)
+    } finally {
+      await unlock(join(examplesDir, 'de'))
+    }
+  })
+
+  it('has a copy from before that could not be changed, which then can be', async () => {
+    await prepareExample(deps(), 'de')
+    await lock(copyPath())
+    expect(await prepareExample(deps(), 'de')).toEqual({ status: 'ready', path: copyPath() })
+    expect(await rights(join(copyPath(), 'content/a/eins.typ'))).not.toBe(0)
+    expect(trashed).toEqual([])
   })
 })

@@ -52,10 +52,10 @@ export interface Tool {
 /** Opens the size picker under `anchor`, a tool's button. */
 function openSizePicker(
   anchor: HTMLElement,
-  request: Omit<NonNullable<typeof ui.sizePicker>, 'x' | 'y'>,
+  request: Omit<NonNullable<typeof ui.sizePicker>, 'x' | 'y' | 'opener'>,
 ): void {
   const rect = anchor.getBoundingClientRect()
-  ui.sizePicker = { x: rect.left, y: rect.bottom + 2, ...request }
+  ui.sizePicker = { x: rect.left, y: rect.bottom + 2, opener: anchor, ...request }
 }
 
 /** The formats in the format menu, with the key of each in the caret's format state. */

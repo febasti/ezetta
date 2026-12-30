@@ -1,3 +1,5 @@
+import { keyNames } from '@shared/system'
+
 /** A keyboard shortcut. "Mod" is Cmd on macOS and Ctrl elsewhere. `key` is lower case. */
 export interface Shortcut {
   key: string
@@ -22,15 +24,6 @@ export const exceptOnWindows = (
   onWindows: boolean = isWindows(),
 ): Shortcut => (onWindows ? windows : shortcut)
 
-/**
- * The modifier keys by the names a keyboard has for them outside a Mac (which has signs): a German
- * keyboard says Strg where an English one says Ctrl, and its Shift key is the Umschalttaste.
- */
-export const keyNames = (german: boolean): { ctrl: string; alt: string; shift: string } =>
-  german
-    ? { ctrl: 'Strg', alt: 'Alt', shift: 'Umschalt' }
-    : { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' }
-
 /** A shortcut as it is shown: in the Mac's signs, or with the names of the keys (`keyNames`). */
 export function shortcutLabel(
   shortcut: Shortcut,
@@ -41,6 +34,24 @@ export function shortcutLabel(
   if (mac) return `${shortcut.alt ? '⌥' : ''}${shortcut.shift ? '⇧' : ''}⌘${key}`
   const names = keyNames(german)
   return `${names.ctrl}+${shortcut.alt ? `${names.alt}+` : ''}${shortcut.shift ? `${names.shift}+` : ''}${key}`
+}
+
+/**
+ * A shortcut as a menu of Haiku shows it: the modifiers in the order and by the names they have on
+ * Haiku, whose command key is Alt (what is Alt here is its Ctrl), and the key.
+ */
+export function shortcutCaps(shortcut: Shortcut): {
+  caps: ('shift' | 'ctrl' | 'alt')[]
+  key: string
+} {
+  return {
+    caps: [
+      ...(shortcut.shift ? ['shift' as const] : []),
+      ...(shortcut.alt ? ['ctrl' as const] : []),
+      'alt',
+    ],
+    key: shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key,
+  }
 }
 
 /** Keys without Cmd or Ctrl, shown the same way (⇧↩ on a Mac, Shift+Enter elsewhere). */

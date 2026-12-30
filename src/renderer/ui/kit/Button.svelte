@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { ON_HAIKU } from '@shared/system'
   import Icon from '../Icon.svelte'
   import type { IconName } from '../Icon.svelte'
 
@@ -9,7 +10,7 @@
    * until hovered). `menu` is for one that opens a menu: a small chevron says so, and one on a fill,
    * whose words are what is chosen, looks as `Select` does; its words are cut where there is no room.
    * Sizes: `sm` in bars and dense places, `md` everywhere else, `lg` only for the main action of a
-   * dialog.
+   * dialog. On Haiku a button that is filled has its words only, without an icon.
    */
   interface Props {
     variant?: 'primary' | 'secondary' | 'plain' | 'danger'
@@ -24,6 +25,7 @@
     expanded?: boolean
     /** Its whole name, where the word on it is short: the tooltip, and for screen readers. */
     label?: string
+    id?: string
     type?: 'button' | 'submit'
     onclick?: (event: MouseEvent) => void
     children: Snippet
@@ -37,6 +39,7 @@
     menu = false,
     expanded,
     label,
+    id,
     type = 'button',
     onclick,
     children,
@@ -47,6 +50,7 @@
   class="button {variant} {size}"
   class:menu
   {type}
+  {id}
   aria-pressed={pressed}
   aria-haspopup={menu ? 'menu' : undefined}
   aria-expanded={expanded}
@@ -55,12 +59,17 @@
   {disabled}
   {onclick}
 >
-  {#if icon}<Icon name={icon} size={size === 'sm' ? 14 : 16} />{/if}
+  {#if icon && !(ON_HAIKU && variant !== 'plain')}
+    <Icon name={icon} size={size === 'sm' ? 14 : 16} />
+  {/if}
   {#if menu}
     <span class="words">{@render children()}</span>
-    <span class="chevron"
-      ><Icon name={variant === 'plain' ? 'chevron-down' : 'selector'} size={12} /></span
-    >
+    <!-- On Haiku the triangle is the look's own (`src/haiku/controls.css`). -->
+    {#if !ON_HAIKU}
+      <span class="chevron"
+        ><Icon name={variant === 'plain' ? 'chevron-down' : 'selector'} size={12} /></span
+      >
+    {/if}
   {:else}
     {@render children()}
   {/if}

@@ -3,6 +3,8 @@
  * data is copied from `@tabler/icons-svelte`, which the Svelte chrome uses.
  */
 
+import { drawing } from '@shared/icons'
+
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 const OUTLINE = {
@@ -196,12 +198,28 @@ export const TARGET_ICONS = {
   lst: 'code-block',
 } as const satisfies Record<string, IconName>
 
+/** A picture where the system has a drawing of that name (`shared/icons.ts`), else null. */
+export function drawnIcon(name: string, size: number, className = ''): HTMLImageElement | null {
+  const drawn = drawing('editor', name, size)
+  if (!drawn) return null
+  const image = document.createElement('img')
+  image.src = drawn.url
+  image.dataset['drawing'] = drawn.id
+  image.width = image.height = drawn.size
+  image.alt = ''
+  image.draggable = false
+  if (className) image.className = className
+  return image
+}
+
 /** An icon in `currentColor`, hidden from screen readers (the control around it has the label). */
 export function icon(
   name: IconName | `${keyof typeof FILLED}-filled`,
   size: number,
   className = '',
-): SVGElement {
+): Element {
+  const drawn = drawnIcon(name, size, className)
+  if (drawn) return drawn
   const filled = name.endsWith('-filled')
   const paths = filled
     ? FILLED[name.slice(0, -'-filled'.length) as keyof typeof FILLED]

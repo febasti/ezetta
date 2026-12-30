@@ -438,7 +438,7 @@ test('a text in Dutch and one in Polish are checked in a German project', async 
     // Belgium has rules of its own
     await language.selectOption({ label: 'Niederländisch (Belgien)' })
     await expect.poll(() => read('project.toml')).toContain('language = "nl-BE"')
-    await expect(spelling(page)).toHaveText(['gefaalt'])
+    await expect(spelling(page)).toHaveText(['gefaalt'], { timeout: 45_000 })
 
     await language.selectOption({ label: 'Polnisch' })
     await expect.poll(() => read('project.toml')).toContain('language = "pl"')

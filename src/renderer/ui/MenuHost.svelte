@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { closeMenu, menuState } from '../lib/menu.svelte'
+  import { ON_HAIKU } from '@shared/system'
+  import { closeMenu, markOpen, menuState } from '../lib/menu.svelte'
+  import { shortcutCaps } from '../lib/shortcut'
   import { shortcutText } from '../lib/shortcutText'
   import Icon from './Icon.svelte'
   import { scrollbar } from './scrollbar'
@@ -63,6 +65,8 @@
     if (items[active]?.sizes) openSizes(active)
     else flyout = null
   })
+
+  $effect(() => markOpen(menuState.current?.opener))
 
   /** Opens the grid of sizes of the item beside it: right of the menu, or left where that has no room. */
   function openSizes(index: number): void {
@@ -146,6 +150,7 @@
     aria-activedescendant={active === -1 ? undefined : `app-menu-item-${active}`}
     style:left="{position.left}px"
     style:top="{position.top}px"
+    style:--at-least={menuState.current.atLeast ? `${menuState.current.atLeast}px` : undefined}
     style:width={menuState.current.width ? `${menuState.current.width}px` : undefined}
     style:max-width={menuState.current.width ? 'none' : undefined}
     onkeydown={onKeydown}
@@ -198,7 +203,15 @@
               >{item.label}{#if item.name}<span class="name">{item.name}</span>{/if}</span
             >
             {#if item.detail}<span class="detail">{item.detail}</span>{/if}
-            {#if item.shortcut}<span class="keys">{shortcutText(item.shortcut)}</span>{/if}
+            {#if item.shortcut && ON_HAIKU}
+              {@const { caps, key } = shortcutCaps(item.shortcut)}
+              <!-- As in Haiku's own menus: the modifiers as small caps, then the key. -->
+              <span class="keys"
+                >{#each caps as cap (cap)}<span class="cap" data-cap={cap}></span>{/each}<span
+                  class="key">{key}</span
+                ></span
+              >
+            {:else if item.shortcut}<span class="keys">{shortcutText(item.shortcut)}</span>{/if}
             {#if item.sizes}
               <span class="more"><Icon name="chevron-right" size={14} /></span>
             {:else if item.toggle}

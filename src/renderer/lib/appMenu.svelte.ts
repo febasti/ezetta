@@ -2,6 +2,7 @@ import { modalOpen } from './modal'
 import { redo, undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import type { AppMenu, AppMenuItem } from '@shared/menu'
+import { ON_HAIKU } from '@shared/system'
 import { i18n } from '../i18n/i18n.svelte'
 import type { MessageKey } from '../i18n/translate'
 import { editor } from '../features/editor/editorSession.svelte'
@@ -12,8 +13,10 @@ import { isMac, toAccelerator } from './shortcut'
 import { rightSidebarShown, ui } from './ui.svelte'
 
 /**
- * The menu bar on macOS: every command of the app in the places a Mac user looks for it (Ablage,
- * Bearbeiten, Format, Einfügen, Darstellung, Fenster, Hilfe). It is described here, from the
+ * The menu bar on macOS and Haiku: every command of the app in the places a user of the system looks
+ * for it (on a Mac Ablage, Bearbeiten, Format, Einfügen, Darstellung, Fenster, Hilfe; Haiku has no
+ * menu of the app itself, so its entries are in Datei; what needs Pandoc is grey, which has no package
+ * there). It is described here, from the
  * commands of `commands.ts`, and sent to the main process whenever a label, a state or the
  * language changes; a chosen item comes back as its command's id. The keys stay the page's: a
  * shortcut reaches the menu only when the page did not handle it.
@@ -23,8 +26,14 @@ type Role = NonNullable<AppMenuItem['role']>
 
 type Entry =
   | 'separator'
-  /** A command; `checked` makes it a checkbox, `radio` one of a group. */
-  | { command: string; label?: MessageKey; checked?: () => boolean; radio?: boolean }
+  /** A command; `checked` makes it a checkbox, `radio` one of a group; `never` keeps it grey. */
+  | {
+      command: string
+      label?: MessageKey
+      checked?: () => boolean
+      radio?: boolean
+      never?: boolean
+    }
   /** One of the system's own items, with the label in the app's language. */
   | { role: Role; label: () => string }
   | { submenu: MessageKey; entries: Entry[] }
@@ -35,7 +44,135 @@ const appName = (): string => document.title || 'Ezetta'
 const UNDO = 'menu-undo'
 const REDO = 'menu-redo'
 
-function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entries: Entry[] }[] {
+type Layout = { label: MessageKey | 'app'; role?: 'window' | 'help'; entries: Entry[] }[]
+
+/** The styles of a paragraph, the same on both systems. */
+const PARAGRAPH: Entry = {
+  submenu: 'menu.paragraph',
+  entries: [
+    { command: 'editor-style-text' },
+    { command: 'editor-style-heading-1' },
+    { command: 'editor-style-heading-2' },
+    { command: 'editor-style-heading-3' },
+    { command: 'editor-style-heading-4' },
+    'separator',
+    { command: 'editor-style-bullet' },
+    { command: 'editor-style-numbered' },
+    { command: 'editor-style-term' },
+    'separator',
+    { command: 'editor-style-quote' },
+    { command: 'editor-style-epigraph' },
+  ],
+}
+
+/**
+ * Haiku's menus. A name does not repeat its menu's ("Fußnote" in Einfügen), and the window's own
+ * entries (minimize, zoom) are not here: its title tab has them.
+ */
+function haikuLayout(): Layout {
+  const tab = (shown: 'literature' | 'proof' | 'stats' | 'notes'): Entry => ({
+    command: `${shown}Show`,
+    label: `right.tab.${shown}`,
+  })
+  return [
+    {
+      label: 'menu.haiku.file',
+      entries: [
+        { command: 'newProject' },
+        { command: 'openProject' },
+        { command: 'closeProject' },
+        'separator',
+        { command: 'newSheet' },
+        { command: 'newGroup' },
+        'separator',
+        { command: 'titelei' },
+        { command: 'history' },
+        'separator',
+        { command: 'export' },
+        { command: 'exportPandoc', never: true },
+        { command: 'importDocument', never: true },
+        'separator',
+        { command: 'settings' },
+        { command: 'about', label: 'menu.haiku.about' },
+        'separator',
+        { role: 'quit', label: () => i18n.t('menu.haiku.quit') },
+      ],
+    },
+    {
+      label: 'menu.edit',
+      entries: [
+        { command: UNDO, label: 'cmd.undo' },
+        { command: REDO, label: 'cmd.redo' },
+        'separator',
+        { role: 'cut', label: () => i18n.t('menu.cut') },
+        { role: 'copy', label: () => i18n.t('menu.copy') },
+        { role: 'paste', label: () => i18n.t('menu.haiku.paste') },
+        { role: 'selectAll', label: () => i18n.t('menu.haiku.selectAll') },
+        'separator',
+        { command: 'find', label: 'menu.haiku.find' },
+        { command: 'findReplace', label: 'menu.haiku.replace' },
+        { command: 'findNext' },
+        { command: 'findPrevious' },
+      ],
+    },
+    {
+      label: 'menu.format',
+      entries: [
+        { command: 'editor-strong', label: 'toolbar.strong' },
+        { command: 'editor-emphasis', label: 'toolbar.emphasis' },
+        { command: 'editor-highlight', label: 'toolbar.highlight' },
+        'separator',
+        { command: 'editor-superscript' },
+        { command: 'editor-subscript' },
+        { command: 'editor-smallcaps' },
+        { command: 'editor-code' },
+        'separator',
+        { command: 'editor-link', label: 'toolbar.link' },
+        PARAGRAPH,
+        { command: 'editor-quote-inline' },
+      ],
+    },
+    {
+      label: 'menu.insert',
+      entries: [
+        { command: 'editor-footnote', label: 'toolbar.footnote' },
+        { command: 'editor-citation', label: 'menu.haiku.citation' },
+        { command: 'editor-cross-reference', label: 'menu.haiku.crossReference' },
+        'separator',
+        { command: 'editor-figure', label: 'menu.haiku.figure' },
+        { command: 'editor-inline-image', label: 'menu.haiku.inlineImage' },
+        { command: 'editor-figure-grid', label: 'menu.haiku.figureGrid' },
+        { command: 'editor-table', label: 'toolbar.table' },
+        'separator',
+        { command: 'editor-formula', label: 'toolbar.formula' },
+        { command: 'editor-formula-display', label: 'menu.haiku.formulaDisplay' },
+        'separator',
+        { command: 'editor-comment', label: 'toolbar.comment' },
+      ],
+    },
+    {
+      label: 'menu.haiku.view',
+      entries: [
+        { command: 'toggleGroups', label: 'menu.groups', checked: () => ui.groupsVisible },
+        { command: 'toggleSheets', label: 'menu.sheets', checked: () => ui.sheetsVisible },
+        { command: 'toggleOutline', label: 'menu.outline', checked: () => ui.outlineVisible },
+        'separator',
+        { command: 'split', label: 'menu.haiku.split', checked: () => split.other !== null },
+        'separator',
+        { command: 'sidebar', label: 'menu.haiku.sidebar', checked: () => rightSidebarShown() },
+        tab('literature'),
+        tab('proof'),
+        tab('stats'),
+        tab('notes'),
+        'separator',
+        { command: 'showSource', label: 'menu.source', checked: () => ui.showSource },
+        { command: 'toolbarCustomize' },
+      ],
+    },
+  ]
+}
+
+function macLayout(): Layout {
   const name = { name: appName() }
   return [
     {
@@ -108,23 +245,7 @@ function layout(): { label: MessageKey | 'app'; role?: 'window' | 'help'; entrie
         'separator',
         { command: 'editor-link' },
         'separator',
-        {
-          submenu: 'menu.paragraph',
-          entries: [
-            { command: 'editor-style-text' },
-            { command: 'editor-style-heading-1' },
-            { command: 'editor-style-heading-2' },
-            { command: 'editor-style-heading-3' },
-            { command: 'editor-style-heading-4' },
-            'separator',
-            { command: 'editor-style-bullet' },
-            { command: 'editor-style-numbered' },
-            { command: 'editor-style-term' },
-            'separator',
-            { command: 'editor-style-quote' },
-            { command: 'editor-style-epigraph' },
-          ],
-        },
+        PARAGRAPH,
         { command: 'editor-quote-inline' },
       ],
     },
@@ -207,8 +328,8 @@ export function describeAppMenu(): AppMenu {
     if (!command) return null
     return {
       id: command.id,
-      label: entry.label ? i18n.t(entry.label) : command.label(),
-      enabled: command.available?.() ?? true,
+      label: entry.label ? i18n.t(entry.label, { name: appName() }) : command.label(),
+      enabled: !entry.never && (command.available?.() ?? true),
       ...(entry.checked
         ? { type: entry.radio ? 'radio' : 'checkbox', checked: entry.checked() }
         : {}),
@@ -216,7 +337,7 @@ export function describeAppMenu(): AppMenu {
     }
   }
   return {
-    menus: layout().map((top) => ({
+    menus: (ON_HAIKU ? haikuLayout() : macLayout()).map((top) => ({
       label: top.label === 'app' ? appName() : i18n.t(top.label),
       ...(top.role ? { role: top.role } : {}),
       items: top.entries.map(item).filter((i): i is AppMenuItem => i !== null),
@@ -251,9 +372,9 @@ export function runMenuCommand(id: string): void {
   command.run()
 }
 
-/** Keeps the menu bar in step with the app (macOS only). Returns a function that stops it. */
+/** Keeps the menu bar in step with the app, on the systems that have one. Returns a function that stops it. */
 export function initAppMenu(): () => void {
-  if (!isMac()) return () => undefined
+  if (!isMac() && !ON_HAIKU) return () => undefined
   const off = window.api.on.app.menuCommand(({ id }) => runMenuCommand(id))
   let last = ''
   const stop = $effect.root(() => {

@@ -1,0 +1,430 @@
+/* The small windows at the caret: a citation, a cross-reference, a link, a formula, and the menus that
+ * `@` and `/` open. All have one frame, in the colour of the sidebars: a picture before a large field,
+ * the list right under it, and at the foot what the next key does. The parts only Haiku has are made
+ * in `features/editor/cardParts.ts`. Loaded with `haiku.css`, so here too the rules say
+ * `!important`. */
+
+:root {
+  --card-ground: var(--color-sidebar);
+  --card-field: var(--color-window);
+  --card-frame: #898989;
+  --card-line: #a9a69d;
+  --card-rule: #dedbd3;
+  --card-quiet: var(--color-label-secondary);
+  --card-shadow: 0 0 0 1px var(--card-frame), 2px 2px 0 1px rgba(0, 0, 0, 0.12);
+}
+:root[data-theme='dark'] {
+  --card-frame: #55554f;
+  --card-line: #45453f;
+  --card-rule: #3a3a37;
+  --card-shadow: 0 0 0 1px var(--card-frame), 2px 2px 0 1px rgba(0, 0, 0, 0.3);
+}
+
+/* ---- The frame ---- */
+
+.cm-card,
+.cm-editor .cm-tooltip.k-popover.cm-card.window,
+.cm-editor .cm-tooltip.k-popover.cm-math-editor,
+.link:has(> .cm-card-sign) {
+  display: grid !important;
+  gap: 0 !important;
+  padding: 5px 5px 0 !important;
+  border: 0 !important;
+  background: var(--card-ground) !important;
+  box-shadow: var(--card-shadow) !important;
+  font-family: var(--font-ui);
+}
+/* No tip: the mark in the text shows what the card is about. */
+.cm-card:not(.window)::before,
+.cm-cite-foot.pointing::before {
+  display: none !important;
+}
+.cm-card-sign {
+  display: flex;
+  grid-area: sign;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 42px;
+  margin-left: -2px;
+}
+.cm-card-keys {
+  grid-area: keys;
+  align-self: center;
+  justify-self: end;
+  padding: 0 9px;
+  color: var(--card-quiet);
+  font: 400 12px/28px var(--font-ui);
+  white-space: nowrap;
+}
+.cm-card-keys b {
+  margin-left: 7px;
+  color: var(--color-label);
+  font-weight: 400;
+}
+
+/* The field, and under it the list, whose first line is the field's last. */
+.cm-cite-line,
+.cm-ref-head {
+  z-index: 1;
+  grid-area: line;
+  align-self: stretch !important;
+  align-items: center !important;
+  margin-bottom: -1px;
+  padding: 4px 10px !important;
+  border: 1px solid var(--card-line);
+  border-bottom-color: var(--card-rule);
+  background: var(--card-field);
+  font: 400 17px/32px var(--font-ui) !important;
+}
+.cm-cite-results,
+.cm-cite-foot,
+.cm-ref-list {
+  grid-area: low;
+  border: 1px solid var(--card-line) !important;
+  border-radius: 0 !important;
+  background: var(--card-field) !important;
+}
+.cm-cite-results,
+.cm-ref-list {
+  padding: 3px !important;
+}
+
+/* The row that Enter takes. */
+.cm-cite-results .k-row,
+.cm-ref-row,
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  position: relative;
+  padding: 0 10px !important;
+  border: 1px solid transparent !important;
+}
+.cm-cite-results .k-row.active,
+.cm-ref-row.active,
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  padding-right: 42px !important;
+  border-color: var(--color-accent) !important;
+  background: linear-gradient(
+    var(--card-field),
+    color-mix(in srgb, var(--color-accent) 5%, var(--card-field))
+  ) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+.cm-cite-results .k-row.active::after,
+.cm-ref-row.active::after,
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]::after {
+  position: absolute;
+  top: calc(50% - 6px);
+  right: 10px;
+  width: 20px;
+  height: 12px;
+  background: var(--mark-enter) no-repeat;
+  content: '';
+}
+.cm-cite-results .k-row.active > .label,
+.cm-ref-row.active :is(.name, .num + .title),
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionLabel {
+  font-weight: 700 !important;
+}
+
+/* ---- A citation ---- */
+
+.cm-cite-card,
+.cm-editor .cm-tooltip.k-popover.cm-cite-card.window {
+  grid-template-areas:
+    'sign line line'
+    'low low low'
+    'problems problems problems'
+    'head head keys' !important;
+  grid-template-columns: auto auto minmax(0, 1fr) !important;
+}
+.cm-cite-line :is(.cm-editor, .cm-content, .cm-line) {
+  font-family: var(--font-ui) !important;
+}
+.cm-cite-results {
+  grid-template-columns: minmax(0, 1fr) !important;
+  max-height: 318px !important;
+}
+.cm-cite-caption {
+  padding: 5px 10px 3px !important;
+  color: var(--card-quiet) !important;
+  font: 600 11.5px/16px var(--font-ui) !important;
+}
+.cm-cite-results .k-row {
+  display: grid !important;
+  grid-template-areas:
+    'pic label side'
+    'pic detail side' !important;
+  grid-template-columns: 24px minmax(0, 1fr) auto !important;
+  gap: 0 12px !important;
+  align-content: center;
+  align-items: center;
+  min-height: 42px !important;
+}
+/* A work without a title. */
+.cm-cite-results .k-row:has(> .detail:empty) {
+  grid-template-areas: 'pic label side' !important;
+}
+.cm-cite-results .k-row > .pic {
+  grid-area: pic;
+  overflow: visible;
+}
+.cm-cite-results .k-row > .label {
+  grid-area: label !important;
+  font: 400 13.5px/18px var(--font-ui) !important;
+}
+.cm-cite-results .k-row > .detail {
+  grid-area: detail !important;
+  color: var(--card-quiet) !important;
+  font: 400 12px/16px var(--font-ui) !important;
+}
+.cm-cite-results .k-row > .detail:empty {
+  display: none;
+}
+.cm-cite-results .k-row > .side {
+  grid-area: side !important;
+  color: var(--card-quiet) !important;
+}
+.cm-cite-results .k-row.extra {
+  margin-top: 7px !important;
+}
+.cm-cite-results .k-row.extra::before {
+  inset: -5px 7px auto !important;
+  width: auto !important;
+  border-top-color: var(--card-rule) !important;
+}
+.cm-cite-foot {
+  min-height: 42px !important;
+  padding: 4px 6px 4px 12px !important;
+}
+.cm-cite-problems {
+  padding: 5px 8px 0 !important;
+}
+/* The form of the citation, at the foot. */
+.cm-cite-head {
+  grid-area: head;
+  align-self: center !important;
+  height: 28px;
+  padding: 0 !important;
+  border: 0 !important;
+}
+.cm-cite-form {
+  display: flex !important;
+  align-items: center;
+  height: 22px !important;
+  margin: 3px 0;
+  padding: 0 7px !important;
+  color: var(--card-quiet) !important;
+  font: 400 12px/18px var(--font-ui) !important;
+}
+.cm-cite-form > svg:last-child {
+  display: none;
+}
+.cm-cite-form::after {
+  width: 5px;
+  height: 3px;
+  margin: 1px 0 0 6px;
+  background: var(--mark-down) no-repeat;
+  content: '';
+}
+
+/* ---- A cross-reference ---- */
+
+.cm-ref-card,
+.cm-editor .cm-tooltip.k-popover.cm-ref-card.window {
+  grid-template-areas:
+    'sign line line'
+    'low low low'
+    'note note note'
+    'foot foot foot'
+    'tabs tabs keys' !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+}
+.cm-ref-field,
+.cm-ref-field::placeholder {
+  font: inherit !important;
+}
+.cm-ref-list {
+  max-height: 290px !important;
+}
+.cm-ref-note {
+  grid-area: note;
+}
+/* Where a target stands, and beside it that the reference has it now: both on one line. */
+.cm-ref-row:has(> .where + .tag) {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto !important;
+}
+.cm-ref-row .num {
+  font: 400 12px/18px var(--font-ui) !important;
+}
+.cm-ref-row.k-sec .title {
+  font: 400 13.5px/18px var(--font-ui) !important;
+}
+.cm-ref-row.k-sec.l1 :is(.num, .title) {
+  font-weight: 700 !important;
+}
+.cm-ref-chapter {
+  font: 600 11.5px/16px var(--font-ui) !important;
+}
+/* The reference that is there. */
+.cm-ref-foot {
+  grid-area: foot;
+  min-height: 34px !important;
+  padding: 2px 4px 2px 9px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--card-rule) !important;
+  background: none !important;
+}
+/* The kinds, at the foot: a sign and how many. */
+.cm-ref-tabs {
+  grid-area: tabs;
+  gap: 1px !important;
+  align-items: center;
+  padding: 3px 2px !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  background: none !important;
+}
+.cm-ref-tab {
+  gap: 5px !important;
+  height: 24px !important;
+  margin: 0 !important;
+  padding: 0 6px !important;
+  border: 1px solid transparent !important;
+  color: var(--color-label) !important;
+  font: 400 12.5px/18px var(--font-ui) !important;
+}
+.cm-ref-tab:not(:first-child) .name {
+  display: none;
+}
+.cm-ref-tab .count {
+  color: var(--card-quiet) !important;
+}
+.cm-ref-tab.empty {
+  color: var(--color-label-tertiary) !important;
+}
+.cm-ref-tab.empty .drawing,
+.cm-ref-tab.empty img {
+  opacity: 0.4;
+}
+.cm-ref-tab:hover {
+  border-color: var(--card-line) !important;
+}
+.cm-ref-tab[aria-selected='true'] {
+  border-color: var(--button-edge-far) var(--button-edge) var(--button-edge) var(--button-edge-far) !important;
+  background: var(--button-down) !important;
+  box-shadow: inset 1px 1px 0 var(--button-down-shade);
+}
+
+/* ---- A link and a formula ---- */
+
+.link:has(> .cm-card-sign) {
+  grid-template-areas:
+    'sign line'
+    'foot foot';
+  grid-template-columns: auto minmax(0, 1fr);
+  width: 440px !important;
+}
+.link:has(> .cm-card-sign) > .text-field {
+  grid-area: line;
+  height: 42px !important;
+  padding: 0 10px !important;
+  border-color: var(--card-line) !important;
+  box-shadow: none !important;
+  font: 400 17px/24px var(--font-ui) !important;
+}
+.link:has(> .cm-card-sign) > .foot {
+  grid-area: foot;
+  min-height: 32px !important;
+}
+.link:has(> .cm-card-sign) > .foot p {
+  padding-left: 9px;
+  color: var(--card-quiet) !important;
+  font: 400 12px/28px var(--font-ui) !important;
+}
+.cm-editor .cm-tooltip.k-popover.cm-math-editor {
+  grid-template-areas:
+    'sign line line'
+    'problem problem problem'
+    'hint hint keys';
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 440px !important;
+}
+.cm-math-editor > .cm-math-edit {
+  display: contents !important;
+}
+.cm-math-editor .cm-math-source-field {
+  grid-area: line;
+  min-height: 42px !important;
+  padding: 8px 10px !important;
+  border-color: var(--card-line) !important;
+  box-shadow: none !important;
+  font-size: 15px !important;
+}
+.cm-math-editor .cm-math-problem {
+  grid-area: problem;
+  padding: 6px 9px 0;
+}
+.cm-math-editor .cm-math-hint {
+  grid-area: hint;
+  align-self: center;
+  padding: 6px 0 6px 9px;
+  color: var(--card-quiet) !important;
+}
+
+/* ---- The menus at the caret ---- */
+
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete {
+  padding: 5px !important;
+  overflow: visible !important;
+  background: var(--card-ground) !important;
+  box-shadow: var(--card-shadow) !important;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  padding: 3px !important;
+  border: 1px solid var(--card-line) !important;
+  background: var(--card-field) !important;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section {
+  margin: 0 !important;
+  padding: 5px 10px 3px !important;
+  border: 0 !important;
+  color: var(--card-quiet) !important;
+  font: 600 11.5px/16px var(--font-ui) !important;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  gap: 0 12px !important;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li .cm-completionLabel {
+  font-weight: 400 !important;
+}
+/* The signs keep their size; only pictures of the text fill their place. */
+:is(.cm-ref-row, .cm-at-row) .pic img[data-drawing] {
+  width: auto !important;
+  height: auto !important;
+}
+
+/* ---- A footnote in its card ---- */
+
+/* A white sheet to write on, and nothing else. */
+.cm-editor .cm-tooltip.k-popover.cm-note-editor {
+  gap: 0 !important;
+  width: 380px;
+  padding: 0 !important;
+  border: 0 !important;
+  background: var(--card-field) !important;
+  box-shadow: var(--card-shadow) !important;
+}
+.cm-note-editor > .cm-note-editor-title {
+  display: none;
+}
+.cm-note-editor > .cm-note-host {
+  margin-inline: 0;
+}
+.cm-note-editor > .cm-note-host > .cm-editor > .cm-scroller > .cm-content {
+  box-sizing: border-box;
+  min-height: 120px;
+  padding-block: 12px;
+}
+.cm-note-editor > .cm-note-host > .cm-editor > .cm-scroller {
+  overflow-x: hidden !important;
+}

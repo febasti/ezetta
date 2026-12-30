@@ -1,5 +1,6 @@
 import { i18n } from '../i18n/i18n.svelte'
-import { isMac, keyNames, keysLabel, shortcutLabel } from './shortcut'
+import { keyNames } from '@shared/system'
+import { isMac, keysLabel, shortcutLabel } from './shortcut'
 import type { Shortcut } from './shortcut'
 
 /**

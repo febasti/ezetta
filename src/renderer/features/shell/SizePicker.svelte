@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import { markOpen } from '../../lib/menu.svelte'
   import { ui } from '../../lib/ui.svelte'
   import SizeGrid from '../../ui/SizeGrid.svelte'
 
@@ -27,6 +28,8 @@
   $effect(() => {
     if (ui.sizePicker) void tick().then(() => grid?.focus())
   })
+
+  $effect(() => markOpen(ui.sizePicker?.opener))
 
   function close(): void {
     ui.sizePicker = null

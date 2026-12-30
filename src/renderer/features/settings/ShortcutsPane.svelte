@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ON_HAIKU } from '@shared/system'
   import { i18n } from '../../i18n/i18n.svelte'
   import { confirmDialog } from '../../lib/ui.svelte'
   import { allCommands, COMMAND_GROUPS, commandGroup, matchesQuery } from '../../lib/commands'
@@ -149,7 +150,7 @@
     <!-- Plain, so that while there is nothing to reset it does not look like a second field. -->
     <Button
       size="sm"
-      variant="plain"
+      variant={ON_HAIKU ? 'secondary' : 'plain'}
       icon="undo"
       disabled={!keybindings.anyCustom}
       onclick={() => void resetAll()}

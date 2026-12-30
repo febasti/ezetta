@@ -1,5 +1,6 @@
 <script lang="ts">
   import { basename, slotOf } from '@core/project/paths'
+  import { ON_HAIKU } from '@shared/system'
   import { i18n } from '../../i18n/i18n.svelte'
   import { formatNumber, relativeTime } from '../../lib/format'
   import { openDropdown } from '../../lib/menu.svelte'
@@ -106,7 +107,7 @@
 {/snippet}
 
 <!-- The few things worth seeing at all times: the status and the words of the sheet, those
-     selected, the words of the project, and the switches and states of the text. Everything else is in the Statistik tab and the export. -->
+     selected, the words of the project, and the switches and states of the text (in words alone on Haiku). Everything else is in the Statistik tab and the export. -->
 <footer>
   <div class="group" role="group" aria-label={i18n.t('statusbar.sheet')}>
     {#if slot}
@@ -198,7 +199,7 @@
     {#if project.snapshot}
       <ToolbarButton
         size="sm"
-        icon="code"
+        icon={ON_HAIKU ? undefined : 'code'}
         showLabel
         label={i18n.t('toolbar.source')}
         title={i18n.t('cmd.showSource')}
@@ -211,7 +212,7 @@
         {#if proofWaiting()}<Spinner size={12} />{/if}
         <ToolbarButton
           size="sm"
-          icon="spellcheck"
+          icon={ON_HAIKU ? undefined : 'spellcheck'}
           showLabel
           label={proofLabel}
           title={proofActive() ? proof.stateText : i18n.t('statusbar.proof.open')}

@@ -3,7 +3,7 @@ import type { MenuItemConstructorOptions } from 'electron'
 import type { AppMenu, AppMenuItem } from '@shared/menu'
 
 /**
- * The menu bar. Windows and Linux get none. On macOS the app has a full menu bar: the renderer describes it from its commands (`app.setMenu`), and this
+ * The menu bar. Windows and Linux get none, and Haiku has none until the renderer has described it. On macOS the app has a full menu bar: the renderer describes it from its commands (`app.setMenu`), and this
  * builds it. Until the renderer has done so, a minimal one stands in: Cut, Copy, Paste, and Select
  * All reach the page only through a menu, and the settings entry (Cmd+,) asks the renderer to open
  * its window.
@@ -85,12 +85,12 @@ export function appMenuTemplate(
   }))
 }
 
-/** Sets the menu bar the renderer described; nothing outside macOS. */
+/** Sets the menu bar the renderer described; nothing where there is none (Windows, Linux). */
 export function setApplicationMenu(
   platform: NodeJS.Platform,
   menu: AppMenu,
   chosen: (id: string) => void,
 ): void {
-  if (platform !== 'darwin') return
+  if (platform !== 'darwin' && platform !== 'haiku') return
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(menu, chosen)))
 }

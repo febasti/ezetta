@@ -58,6 +58,7 @@ import { centered, keepTab } from '../../editor/popover'
 import { quoteField } from '../../editor/quoteState'
 import { scrollbar } from '../../ui/scrollbar'
 import { menuState, popupContextMenu } from '../../lib/menu.svelte'
+import { CardKeys, cardSign, rowSign } from './cardParts'
 import { CiteLine } from './citeLine'
 
 /** Labels of the citation editor, supplied by the editor (it has the i18n layer). */
@@ -170,6 +171,7 @@ class CiteCard implements LineCard {
   private readonly remove = el('button', 'k-icon-button')
   private readonly problems = el('div', 'cm-cite-problems')
   private readonly bar: ReturnType<typeof scrollbar>
+  private readonly keys = new CardKeys()
 
   private readonly works = new Map<string, Held>()
   private nextSign = 0
@@ -217,7 +219,15 @@ class CiteCard implements LineCard {
     this.foot.append(this.reference, this.note, this.check, this.remove)
     const head = el('div', 'cm-cite-head')
     head.append(this.formButton)
-    this.dom.append(this.lineHost, head, this.foot, this.list, this.problems)
+    this.dom.append(
+      ...cardSign('books'),
+      this.lineHost,
+      head,
+      this.foot,
+      this.list,
+      this.problems,
+      ...this.keys.dom,
+    )
 
     this.line = new CiteLine(this.lineHost, {
       labels: {
@@ -602,6 +612,7 @@ class CiteCard implements LineCard {
     const { length } = this.rows
     this.active = this.active < 0 && by < 0 ? length - 1 : (this.active + by + length) % length
     this.drawRows()
+    this.drawKeys()
   }
 
   /**
@@ -830,6 +841,7 @@ class CiteCard implements LineCard {
     this.list.hidden = !found
     this.foot.hidden = found !== null
     this.drawRows(found ?? undefined)
+    this.drawKeys()
     this.drawFoot()
     const form = this.form() ?? 'normal'
     const name = form in labels.forms ? labels.forms[form as Form] : form
@@ -843,6 +855,11 @@ class CiteCard implements LineCard {
   }
 
   private shown: { query: string; recent: boolean } = { query: '', recent: false }
+  private drawKeys(): void {
+    if (this.active >= 0 && !this.list.hidden)
+      this.keys.show(this.line.replaced() ? 'replace' : 'insert')
+    else this.keys.show(this.line.works().length > 0 ? 'done' : 'cancel')
+  }
   private drawRows(found?: { query: string; recent: boolean }): void {
     if (this.list.hidden) {
       this.listHeight = 0
@@ -866,6 +883,7 @@ class CiteCard implements LineCard {
         const { entry } = row
         const uses = this.config.count(entry.key)
         item.append(
+          ...rowSign('book'),
           marked(chipText(entry, { language }), shown.query, 'label'),
           marked(entry.title ?? '', shown.query, 'detail'),
           el(
@@ -885,6 +903,7 @@ class CiteCard implements LineCard {
         item.classList.add('extra')
         const missing = row.kind === 'missing'
         item.append(
+          ...rowSign('warning'),
           el('span', 'label', missing ? labels.missingRow : labels.unmarkRow),
           el('span', 'detail', missing ? labels.missingRowDetail : labels.unmarkRowDetail),
         )
@@ -894,6 +913,7 @@ class CiteCard implements LineCard {
         if (this.active === index) return
         this.active = index
         this.drawRows()
+        this.drawKeys()
       })
       item.addEventListener('click', () => this.choose(row))
       out.push(item)

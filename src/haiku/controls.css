@@ -1,0 +1,829 @@
+/* The app's controls as Haiku draws them. The greys were read from Haiku's own controls in its default
+ * colours. Loaded with `haiku.css`, so here too the rules say `!important`. */
+
+:root {
+  --menu-ground: #d8d8d8;
+  --menu-light: #e7e7e7;
+  --menu-shade: #bebebe;
+  --menu-frame: #898989;
+  --menu-rule: #b8b8b8;
+  --menu-rule-light: #efefef;
+  --menu-on-edge: #a3a3a3;
+  --menu-on-top: #929292;
+  --menu-on-foot: #a3a3a3;
+  --menu-text: #000000;
+  --menu-quiet: #5c5c5c;
+  --menu-off: #8c8c8c;
+  /* A button and a pop-up field. */
+  --button-edge: #909090;
+  --button-edge-far: #727272;
+  --button-light: #f5f5f5;
+  --button-ground: linear-gradient(#ebebeb, #e6e6e6 50%, #e0e0e0 50%, #dadada);
+  --popup-rule: #c6c6c6;
+  --popup-shade: rgba(0, 0, 0, 0.09);
+}
+
+:root[data-theme='dark'] {
+  --menu-ground: #3d3d3c;
+  --menu-light: #525250;
+  --menu-shade: #2c2c2b;
+  --menu-frame: #111110;
+  --menu-rule: #1f1f1e;
+  --menu-rule-light: #525250;
+  --menu-on-edge: #6b6b68;
+  --menu-on-top: #5c5c5a;
+  --menu-on-foot: #6b6b68;
+  --menu-text: #f0f0ee;
+  --menu-quiet: #b4b4b0;
+  --menu-off: #83837f;
+  --button-edge: #111110;
+  --button-edge-far: #111110;
+  --button-light: #6b6b68;
+  --button-ground: linear-gradient(#5a5a58, #525250 50%, #4d4d4b 50%, #494947);
+  --popup-rule: #333332;
+  --popup-shade: rgba(0, 0, 0, 0.16);
+}
+
+/* ---- Menus ---- */
+
+.menu[role='menu'],
+.menu[role='menu'] .flyout,
+.picker {
+  gap: 0 !important;
+  min-width: var(--at-least, 0) !important;
+  padding: 1px !important;
+  background: var(--menu-ground) !important;
+  box-shadow:
+    0 0 0 1px var(--menu-frame),
+    inset 1px 1px 0 var(--menu-light),
+    inset -1px -1px 0 var(--menu-shade),
+    2px 2px 0 1px rgba(0, 0, 0, 0.12) !important;
+}
+.menu[role='menu'] .flyout,
+.picker {
+  padding: 10px !important;
+}
+.menu[role='menu'] .items {
+  gap: 0 !important;
+}
+.menu[role='menu'] .item {
+  position: relative !important;
+  gap: 7px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 11px 0 9px !important;
+  color: var(--menu-text) !important;
+  font: 400 12px/18px var(--font-ui) !important;
+}
+.menu[role='menu']:has(.symbol) .item {
+  height: 22px !important;
+  min-height: 22px !important;
+}
+/* Marks stand before the names, in a column of their own where the menu has any. */
+.menu[role='menu']:has(.check, .switch) .item {
+  padding-left: 18px !important;
+}
+.menu[role='menu'] .item:is(.active, :active):not(:disabled) {
+  background: linear-gradient(
+    var(--menu-on-edge) 0 1px,
+    var(--menu-on-top) 1px,
+    var(--menu-on-foot)
+  ) !important;
+}
+.menu[role='menu'] .item:disabled {
+  color: var(--menu-off) !important;
+}
+.menu[role='menu'] .item:disabled .symbol {
+  opacity: 0.45;
+}
+.menu[role='menu'] :is(.name, .detail) {
+  margin-left: 18px !important;
+  color: var(--menu-quiet) !important;
+  font: inherit !important;
+}
+.menu[role='menu'] .item.active :is(.name, .detail) {
+  color: inherit !important;
+}
+.menu[role='menu'] .keys {
+  display: inline-flex !important;
+  align-items: center;
+  margin-left: 22px !important;
+  color: inherit !important;
+  font: inherit !important;
+}
+.menu[role='menu'] .cap {
+  height: 11px;
+  background-repeat: no-repeat;
+}
+.menu[role='menu'] .cap[data-cap='shift'] {
+  width: 24px;
+  background-image: var(--cap-shift);
+}
+.menu[role='menu'] .cap[data-cap='ctrl'] {
+  width: 22px;
+  background-image: var(--cap-ctrl);
+}
+.menu[role='menu'] .cap[data-cap='alt'] {
+  width: 18px;
+  background-image: var(--cap-alt);
+}
+.menu[role='menu'] .item:disabled .cap {
+  opacity: 0.45;
+}
+.menu[role='menu'] .key {
+  min-width: 10px;
+  margin-left: 4px;
+  text-align: center;
+}
+.menu[role='menu'] :is(.check, .more) svg {
+  display: none !important;
+}
+.menu[role='menu'] .item :is(.check, .switch) {
+  position: absolute !important;
+  top: calc(50% - 4px);
+  left: 5px;
+  width: 8px !important;
+  height: 8px !important;
+  margin: 0 !important;
+  background: none !important;
+}
+.menu[role='menu'] .item :is(.check, .switch.on) {
+  background: var(--mark-check) no-repeat !important;
+}
+.menu[role='menu'] .switch::after {
+  display: none !important;
+}
+.menu[role='menu'] .more {
+  width: 5px;
+  height: 7px;
+  margin-left: 18px;
+  background: var(--mark-right) no-repeat;
+}
+.menu[role='menu'] .separator {
+  height: 2px !important;
+  margin: 4px 0 !important;
+  background: linear-gradient(var(--menu-rule) 0 1px, var(--menu-rule-light) 1px) !important;
+}
+.menu[role='menu'] .heading {
+  padding: 6px 11px 2px 9px !important;
+  color: var(--menu-quiet) !important;
+  font: 400 11px/14px var(--font-ui) !important;
+}
+.menu[role='menu'] .info {
+  gap: 3px !important;
+  padding: 6px 11px 5px 9px !important;
+}
+.menu[role='menu'] .info-title {
+  color: var(--menu-text) !important;
+  font: 700 12px/16px var(--font-ui) !important;
+}
+.menu[role='menu'] .info-text {
+  color: var(--menu-quiet) !important;
+}
+/* How far the project is, in the manner of Haiku's status bars. */
+.menu[role='menu'] .info .bar {
+  height: 9px !important;
+  margin-top: 3px !important;
+  border: 1px solid;
+  border-color: #858585 #a5a5a5 #a5a5a5 #858585;
+  background: linear-gradient(#e8e8e8, #ffffff) !important;
+  box-shadow: 1px 1px 0 var(--menu-light);
+}
+.menu[role='menu'] .info .bar span {
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-success) 62%, white),
+    var(--color-success) 60%,
+    color-mix(in srgb, var(--color-success) 80%, black)
+  ) !important;
+}
+:root[data-theme='dark'] .menu[role='menu'] .info .bar {
+  border-color: #111110;
+  background: #262625 !important;
+}
+
+/* The grids of sizes. */
+.sizes button {
+  border-color: #8f8f8f !important;
+  background: #f6f6f6 !important;
+}
+.sizes button.on {
+  border-color: #1b52c4 !important;
+  background: linear-gradient(#cfe3ff, #8fb8f2) !important;
+}
+.sizes .size {
+  color: var(--menu-text) !important;
+}
+
+/* ---- What opens a menu ---- */
+
+/* A small triangle for the chevron. */
+:is(.toolbar, .shell + footer) .chevron svg,
+.project > svg {
+  display: none !important;
+}
+:is(.toolbar, .shell + footer) .chevron {
+  width: 5px;
+  height: 3px;
+  margin: 1px 1px 0 !important;
+  background: var(--mark-down) no-repeat;
+  opacity: 0.85;
+}
+:is(.toolbar, .shell + footer) .tool:disabled .chevron {
+  opacity: 0.35;
+}
+/* A tool stays pressed in while its menu is open. */
+:is(.toolbar, .shell + footer) .tool[data-open]:not(:disabled) {
+  border-color: var(--sunk-line) var(--panel-line) var(--panel-line) var(--sunk-line) !important;
+  background: linear-gradient(var(--sunk-top), var(--sunk-foot)) !important;
+  box-shadow:
+    inset 1px 1px 1px rgba(0, 0, 0, 0.18),
+    1px 1px 0 var(--panel-light) !important;
+}
+/* The project's name is a pop-up field: a button with its triangle on a darker end. */
+.project {
+  position: relative;
+  align-self: center;
+  min-height: 24px !important;
+  padding: 2px 20px 2px 8px !important;
+  border: 1px solid !important;
+  border-color: var(--button-edge) var(--button-edge-far) var(--button-edge-far) var(--button-edge) !important;
+  background:
+    linear-gradient(
+      to right,
+      transparent calc(100% - 13px),
+      var(--popup-rule) calc(100% - 13px) calc(100% - 12px),
+      var(--popup-shade) calc(100% - 12px)
+    ),
+    var(--button-ground) !important;
+  box-shadow: inset 1px 1px 0 var(--button-light) !important;
+  transition: none !important;
+}
+.project::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1px);
+  right: 4px;
+  width: 5px;
+  height: 3px;
+  background: var(--mark-down) no-repeat;
+}
+.project:hover {
+  --button-ground: var(--button-hover);
+}
+.project:focus-visible {
+  outline: 1px solid var(--color-accent) !important;
+}
+
+/* ---- Buttons, choices, fields and check boxes, as Haiku draws them ---- */
+
+:root {
+  --control-md: 26px !important;
+  --control-lg: 28px !important;
+  --button-shade: #c9c9c9;
+  --button-hover: linear-gradient(#f4f4f4, #efefef 50%, #eaeaea 50%, #e4e4e4);
+  --button-text: #000;
+  --button-down: linear-gradient(#bdbdbd, #cacaca);
+  --button-down-shade: #a2a2a2;
+  /* The soft line around a control, which sets it into the panel. */
+  --button-out: rgba(60, 55, 45, 0.09);
+  --button-out-light: rgba(255, 255, 255, 0.55);
+  /* The ring of the button that Enter presses. */
+  --button-ring: #a9a9a9;
+  --button-ring-in: #8f8f8f;
+  --button-ring-edge: #5a5a5a;
+  --button-ring-far: #3f3f3f;
+  --field-edge: #818181;
+  --field-far: #8a8a8a;
+  --mark-blue: #1c4f8f;
+}
+:root[data-theme='dark'] {
+  --button-shade: #3a3a38;
+  --button-hover: linear-gradient(#686866, #60605e 50%, #5a5a58 50%, #555553);
+  --button-text: #f0f0ee;
+  --button-down: linear-gradient(#2b2b2a, #333332);
+  --button-down-shade: #1c1c1b;
+  --button-out: rgba(0, 0, 0, 0.25);
+  --button-out-light: rgba(255, 255, 255, 0.05);
+  --button-ring: #7c7c79;
+  --button-ring-in: #2a2a29;
+  --button-ring-edge: #111110;
+  --button-ring-far: #111110;
+  --field-edge: #7a7a75;
+  --field-far: #66665f;
+  --mark-blue: #9cc4f8;
+}
+
+/* What is raised. */
+.button:is(.primary, .secondary, .danger),
+.k-button:not(.k-button-plain),
+.icon-button.filled,
+.segmented:not([data-views]) > button,
+.k-segmented > button,
+.cards > :is(button, .card),
+.chip[aria-pressed],
+span.number .steppers button,
+.k-number .k-number-steppers button {
+  border: 1px solid !important;
+  border-color: var(--button-edge) var(--button-edge-far) var(--button-edge-far) var(--button-edge) !important;
+  background: var(--button-ground) !important;
+  box-shadow:
+    inset 1px 1px 0 var(--button-light),
+    inset -1px -1px 0 var(--button-shade),
+    -1px -1px 0 var(--button-out),
+    1px 1px 0 var(--button-out-light) !important;
+  color: var(--button-text) !important;
+  font-weight: 400 !important;
+  transition: none !important;
+}
+.button {
+  padding-inline: 11px !important;
+}
+.button.sm,
+.k-button-sm {
+  padding-inline: 8px !important;
+}
+.button:is(.primary, .secondary, .danger):not(.sm) {
+  min-width: 74px;
+}
+.button.danger,
+.k-button-danger {
+  color: var(--color-danger) !important;
+}
+:is(
+    .button:is(.primary, .secondary, .danger),
+    .k-button:not(.k-button-plain),
+    .icon-button.filled,
+    .segmented:not([data-views]) > button,
+    .k-segmented > button,
+    .cards > :is(button, .card),
+    .chip[aria-pressed],
+    span.number .steppers button,
+    .k-number .k-number-steppers button
+  ):hover:not(:disabled, .disabled) {
+  background: var(--button-hover) !important;
+}
+/* The button that Enter presses. */
+.button.primary:not(:disabled),
+.k-button-primary:not(:disabled) {
+  border-color: var(--button-ring-edge) var(--button-ring-far) var(--button-ring-far)
+    var(--button-ring-edge) !important;
+  box-shadow:
+    inset 1px 1px 0 var(--button-light),
+    inset -1px -1px 0 var(--button-shade),
+    0 0 0 1px var(--button-ring-in),
+    0 0 0 3px var(--button-ring) !important;
+}
+/* Pressed, and chosen among several. */
+:is(
+    .button:is(.primary, .secondary, .danger),
+    .k-button:not(.k-button-plain),
+    .icon-button.filled,
+    .segmented:not([data-views]) > button,
+    .k-segmented > button,
+    span.number .steppers button,
+    .k-number .k-number-steppers button
+  ):active:not(:disabled),
+.button:is(.primary, .secondary, .danger)[aria-pressed='true'],
+:is(.segmented:not([data-views]), .k-segmented, .cards) > button[aria-checked='true'],
+.cards > .card.on,
+.chip[aria-pressed='true'],
+.icon-button.filled[aria-pressed='true'] {
+  border-color: var(--button-edge-far) var(--button-edge) var(--button-edge) var(--button-edge-far) !important;
+  background: var(--button-down) !important;
+  box-shadow:
+    inset 1px 1px 0 var(--button-down-shade),
+    inset 2px 2px 1px rgba(0, 0, 0, 0.05),
+    1px 1px 0 var(--button-out-light) !important;
+}
+
+/* A button that opens a menu has a small triangle after its words. */
+.button[aria-haspopup='menu']::after {
+  flex: none;
+  width: 5px;
+  height: 3px;
+  margin: 1px 0 0 3px;
+  background: var(--mark-down) no-repeat;
+  content: '';
+}
+
+/* The lines of words in the panels: the count, and after it the buttons, which go to a line of their own
+ * together where there is no room beside it. */
+:is(.literature, .proof, .notes) > header > .line {
+  flex-wrap: wrap;
+  gap: 4px !important;
+}
+:is(.literature, .proof, .notes) > header > .line > .summary {
+  flex: 1 0 auto !important;
+  max-width: 100%;
+}
+:is(.literature, .proof) > header > .line > .tools {
+  display: flex !important;
+  gap: 4px;
+  margin-left: auto;
+}
+:is(.literature, .proof) > header > .line > .tools:empty {
+  display: none !important;
+}
+
+/* The find bar: under the fields, what is looked for. */
+[role='search'] .checkbox {
+  gap: 6px !important;
+  min-height: 22px !important;
+  font: 400 12px/18px var(--font-ui) !important;
+  white-space: nowrap;
+}
+[role='search'] .entry:has(> .status) {
+  position: relative;
+}
+[role='search'] .entry > .status {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 2px;
+  z-index: 1;
+  min-width: 0 !important;
+  pointer-events: none;
+}
+[role='search'] .entry:has(> .status) .text-field {
+  padding-right: calc(var(--count) + 4px) !important;
+}
+[role='search'] .options {
+  gap: 4px 12px !important;
+  padding-left: 6px;
+}
+[role='search'] .tools {
+  gap: 4px !important;
+}
+
+/* What is flat until the pointer is on it. */
+.button.plain,
+.k-button-plain,
+.icon-button:not(.filled),
+.k-icon-button {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  transition: none !important;
+}
+:is(.button.plain, .k-button-plain, .icon-button:not(.filled), .k-icon-button):hover:not(
+    :disabled
+  ) {
+  border-color: var(--button-edge) var(--button-edge-far) var(--button-edge-far) var(--button-edge) !important;
+  background: var(--button-hover) !important;
+  box-shadow: inset 1px 1px 0 var(--button-light) !important;
+  color: var(--button-text) !important;
+}
+:is(.button.plain, .k-button-plain, .icon-button:not(.filled), .k-icon-button):is(
+    :active,
+    [aria-pressed='true'],
+    [aria-checked='true']
+  ):not(:disabled) {
+  border-color: var(--button-edge-far) var(--button-edge) var(--button-edge) var(--button-edge-far) !important;
+  background: var(--button-down) !important;
+  box-shadow: inset 1px 1px 0 var(--button-down-shade) !important;
+  color: var(--button-text) !important;
+}
+
+/* Choices side by side: buttons that share their edges. */
+.segmented:not([data-views]),
+.k-segmented,
+.cards {
+  gap: 0 !important;
+}
+.segmented:not([data-views]),
+.k-segmented {
+  padding: 0 !important;
+  background: none !important;
+}
+:is(.segmented:not([data-views]), .k-segmented, .cards) > * + * {
+  margin-left: -1px !important;
+}
+:is(.segmented:not([data-views]), .k-segmented) > button[aria-checked='true'] {
+  position: relative;
+  z-index: 1;
+}
+.segmented > button:disabled {
+  color: var(--menu-off) !important;
+}
+
+/* A choice of names in a form: radio buttons. */
+.dialog .segmented[data-names]:not([data-views], .sm) {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0 !important;
+  height: auto !important;
+  min-height: 26px;
+}
+.dialog .segmented[data-names]:not([data-views], .sm) > button,
+.dialog .segmented[data-names]:not([data-views], .sm) > button:is(:hover, :active, [aria-checked]) {
+  gap: 7px;
+  justify-content: flex-start !important;
+  height: 24px;
+  margin: 0 !important;
+  padding: 0 14px 0 0 !important;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+.dialog .segmented[data-names]:not([data-views], .sm) > button::before {
+  box-sizing: border-box;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1px solid;
+  border-color: var(--field-edge) var(--field-far) var(--field-far) var(--field-edge);
+  border-radius: 50%;
+  background: var(--color-field);
+  content: '';
+}
+.dialog .segmented[data-names]:not([data-views], .sm) > button[aria-checked='true']::before {
+  background: radial-gradient(circle, var(--mark-blue) 0 3.5px, transparent 4.2px)
+    var(--color-field);
+}
+.dialog .segmented[data-names]:not([data-views], .sm) > button:disabled::before {
+  --field-edge: var(--menu-off);
+  --field-far: var(--menu-off);
+  --mark-blue: var(--menu-off);
+}
+.dialog .segmented[data-names]:not([data-views], .sm) > button:hover:not(:disabled)::before {
+  border-color: var(--button-ring-far);
+}
+
+/* Fields that open a list: the name, a line, the triangle. */
+.select select,
+button.menu[aria-haspopup='listbox'],
+.switcher,
+[data-popup] {
+  position: relative;
+  border: 1px solid !important;
+  border-color: var(--button-edge) var(--button-edge-far) var(--button-edge-far) var(--button-edge) !important;
+  background:
+    linear-gradient(
+      to right,
+      transparent calc(100% - 13px),
+      var(--popup-rule) calc(100% - 13px) calc(100% - 12px),
+      var(--popup-shade) calc(100% - 12px)
+    ),
+    var(--button-ground) !important;
+  box-shadow:
+    inset 1px 1px 0 var(--button-light),
+    -1px -1px 0 var(--button-out),
+    1px 1px 0 var(--button-out-light) !important;
+  color: var(--button-text) !important;
+  transition: none !important;
+}
+.select select,
+button.menu[aria-haspopup='listbox'],
+.switcher {
+  padding: 0 21px 0 7px !important;
+}
+:is(.select select, button.menu[aria-haspopup='listbox'], .switcher, [data-popup]):hover:not(
+    :disabled
+  ) {
+  --button-ground: var(--button-hover);
+}
+.chevrons svg,
+.switcher > svg:last-child,
+[data-popup] .chevron svg {
+  display: none !important;
+}
+.select .chevrons,
+button.menu .chevrons,
+[data-popup] .chevron {
+  position: absolute !important;
+  top: calc(50% - 1px) !important;
+  right: 4px !important;
+  width: 5px;
+  height: 3px;
+  background: var(--mark-down) no-repeat;
+  transform: none !important;
+}
+.switcher::after {
+  position: absolute;
+  top: calc(50% - 1px);
+  right: 4px;
+  width: 5px;
+  height: 3px;
+  background: var(--mark-down) no-repeat;
+  content: '';
+}
+.switcher .name {
+  font: 400 13px/18px var(--font-ui) !important;
+}
+/* The template stands between the same edges as what is said of it. */
+[data-popup] {
+  width: auto !important;
+  margin-inline: var(--sp-8) !important;
+}
+/* What the Literature tab lists stands between the same edges as the choice above it, whether or not
+ * the list under it has a scrollbar, which takes room on Haiku. */
+.literature {
+  container-type: inline-size;
+}
+.literature > .body {
+  overflow-x: hidden !important;
+}
+.switch:has(> .switcher) {
+  box-sizing: border-box;
+  width: calc(100cqw - var(--sp-8) - var(--inset-pane));
+  padding-left: calc(var(--inset-pane) - var(--sp-8));
+}
+
+/* The values of a template that comes with the app are read, not set: words, not controls. */
+.readonly .control:not(.document) :is(select, button.menu, .icon-button),
+.readonly .slot select {
+  padding-left: 0 !important;
+  border-color: transparent !important;
+  background: none !important;
+  box-shadow: none !important;
+  color: var(--color-label) !important;
+}
+/* Fields to type in. */
+.text-field,
+.k-field,
+span.number:has(.steppers),
+.k-number {
+  border-color: var(--field-edge) var(--field-far) var(--field-far) var(--field-edge) !important;
+  box-shadow:
+    -1px -1px 0 var(--button-out),
+    1px 1px 0 var(--button-out-light) !important;
+  transition: none !important;
+}
+:is(.text-field, .k-field):focus,
+:is(span.number:has(.steppers), .k-number):focus-within {
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 0 1px var(--color-accent) !important;
+}
+/* A number has its minus and plus side by side. */
+span.number:has(.steppers):not(.stretch) {
+  width: 104px;
+}
+.k-number-sm {
+  width: 64px !important;
+}
+span.number .steppers,
+.k-number .k-number-steppers {
+  flex-direction: row-reverse !important;
+  width: 36px !important;
+  margin: -1px;
+  border: 0 !important;
+  background: none !important;
+}
+span.number .steppers button,
+.k-number .k-number-steppers button {
+  box-shadow: inset 0 1px 0 var(--button-light) !important;
+}
+:is(span.number .steppers, .k-number .k-number-steppers) button:first-child {
+  border-left: 0 !important;
+}
+:is(span.number .steppers, .k-number .k-number-steppers) button:last-child {
+  border-right: 0 !important;
+}
+:is(span.number .steppers, .k-number .k-number-steppers) svg {
+  display: none !important;
+}
+:is(span.number .steppers, .k-number .k-number-steppers) button::before {
+  width: 9px;
+  height: 9px;
+  background: linear-gradient(var(--button-text), var(--button-text)) center / 9px 1px no-repeat;
+  content: '';
+}
+:is(span.number .steppers, .k-number .k-number-steppers) button:first-child::before {
+  background:
+    linear-gradient(var(--button-text), var(--button-text)) center / 9px 1px no-repeat,
+    linear-gradient(var(--button-text), var(--button-text)) center / 1px 9px no-repeat;
+}
+:is(span.number .steppers, .k-number .k-number-steppers) button:disabled::before {
+  opacity: 0.35;
+}
+
+/* Haiku has no switches: they are check boxes, before their names. */
+label.switch {
+  gap: 8px !important;
+  justify-content: flex-start !important;
+}
+label.switch > input {
+  order: -1;
+}
+label.switch > input::after {
+  display: none !important;
+}
+:is(label.switch, .checkbox) > input,
+.radios input {
+  flex: none;
+  width: 15px !important;
+  height: 15px !important;
+  border: 1px solid !important;
+  border-color: var(--field-edge) var(--field-far) var(--field-far) var(--field-edge) !important;
+  border-radius: 0 !important;
+  background: var(--color-field) !important;
+  box-shadow:
+    -1px -1px 0 var(--button-out),
+    1px 1px 0 var(--button-out-light) !important;
+  transition: none !important;
+  appearance: none !important;
+}
+:is(label.switch, .checkbox) > input:checked {
+  background: var(--mark-cross) center no-repeat var(--color-field) !important;
+}
+.radios input {
+  border-radius: 50% !important;
+}
+.radios input:checked {
+  background: radial-gradient(circle, var(--mark-blue) 0 3.5px, transparent 4.2px)
+    var(--color-field) !important;
+}
+
+/* The control the keys are at. */
+:is(label.switch, .checkbox) > input:focus-visible,
+.radios input:focus-visible {
+  outline: 1px solid var(--color-accent) !important;
+}
+:is(
+  .button,
+  .k-button,
+  .icon-button,
+  .k-icon-button,
+  .segmented > button,
+  .k-segmented > button,
+  .cards > button,
+  .chip,
+  .switcher,
+  select
+):focus-visible {
+  outline: 1px solid var(--color-accent) !important;
+  outline-offset: -3px;
+}
+
+.dialog .segmented[data-names]:not([data-views], .sm) > button:focus-visible {
+  outline-offset: 1px;
+}
+.select select:focus {
+  outline: none !important;
+}
+.select select:focus-visible {
+  border-color: var(--color-accent) !important;
+}
+
+/* Greyed out by colour: what is faded as a whole disappears in Haiku's WebKit. */
+:is(label.switch, .checkbox) > input:disabled {
+  --faded: color-mix(in srgb, var(--color-field) 60%, transparent);
+  border-color: color-mix(in srgb, var(--field-edge) 45%, var(--color-field)) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+:is(label.switch, .checkbox) > input:disabled:checked {
+  background:
+    linear-gradient(var(--faded), var(--faded)),
+    var(--mark-cross) center no-repeat var(--color-field) !important;
+}
+:is(.button, .k-button, .icon-button, .k-icon-button, .select select):disabled {
+  color: var(--menu-off) !important;
+  opacity: 1 !important;
+}
+:is(
+  .button:is(.primary, .secondary, .danger),
+  .k-button:not(.k-button-plain),
+  .select select
+):disabled {
+  border-color: color-mix(in srgb, var(--button-edge) 45%, var(--menu-ground)) !important;
+  box-shadow: none !important;
+}
+:is(.button, .k-button, .icon-button, .k-icon-button):disabled .drawing {
+  opacity: 0.4;
+}
+
+/* The bars of tools at a table or a picture, and the one of the settings: small toolbars. */
+.desk > .bar {
+  border: 1px solid var(--panel-line);
+  background: var(--panel) !important;
+  box-shadow: inset 0 1px 0 var(--panel-light) !important;
+}
+.k-popover.k-bar,
+.cm-editor .cm-tooltip.k-popover.k-bar {
+  background: var(--panel) !important;
+  box-shadow:
+    0 0 0 1px var(--panel-line),
+    inset 1px 1px 0 var(--panel-light) !important;
+}
+.k-bar-group {
+  border-right-color: var(--panel-line) !important;
+  box-shadow: 1px 0 0 var(--panel-light);
+}
+.k-bar-group:last-child {
+  box-shadow: none;
+}
+.k-button[aria-haspopup] > svg:last-child {
+  display: none !important;
+}
+.k-button[aria-haspopup]::after {
+  flex: none;
+  width: 5px;
+  height: 3px;
+  margin: 1px 0 0 2px;
+  background: var(--mark-down) no-repeat;
+  content: '';
+}
+
+/* The app's own thin scrollbar: Haiku's is there already, since its WebKit cannot hide it. */
+.k-scroll-rail {
+  display: none !important;
+}

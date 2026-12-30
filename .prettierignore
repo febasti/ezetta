@@ -13,6 +13,7 @@ tests/golden
 # local tool folders
 .*/
 !.github/
+out-haiku
 
 # taken over from elsewhere, with its own form
 native/proof
