@@ -59,11 +59,14 @@ class QuestionCard implements LineCard {
   /** What the card shows, so it is drawn anew only when that is another one. */
   private drawn: { entry: QuestionEntry | null; status: string } | null = null
   private destroyed = false
+  /** The opening this card is for: another question may be open by the time this one is left. */
+  private readonly opening: object | undefined
 
   constructor(
     private readonly view: EditorView,
     private readonly resized: () => void,
   ) {
+    this.opening = view.state.field(activeQuestionField)?.opening
     const { dom, field, words } = this
     dom.tabIndex = -1
     dom.setAttribute('role', 'dialog')
@@ -123,15 +126,25 @@ class QuestionCard implements LineCard {
     dom.addEventListener('focusout', (event) => {
       const next = event.relatedTarget as Node | null
       if (next && dom.contains(next)) return
-      const opening = view.state.field(activeQuestionField)?.opening
       const done = (): void => {
-        if (this.destroyed || view.state.field(activeQuestionField)?.opening !== opening) return
+        if (this.destroyed || !this.isOpen()) return
         if (!dom.contains(document.activeElement)) this.close()
       }
       // A press in the text: the lines come back together when it is done.
       queueMicrotask(() => (pointerPressed() ? onRelease(done) : done()))
     })
+    view.contentDOM.addEventListener('click', this.pressed, true)
     keepTab(dom)
+  }
+
+  private isOpen(): boolean {
+    return this.view.state.field(activeQuestionField)?.opening === this.opening
+  }
+
+  /** A press on another question, before that one opens: this one is left as it would be else. */
+  private readonly pressed = (event: MouseEvent): void => {
+    const pill = event.target instanceof Element ? event.target.closest('.cm-question') : null
+    if (pill && !pill.classList.contains('open') && this.isOpen()) this.close()
   }
 
   /** Writes the question as it was changed, which asks it anew. False when it is as it was. */
@@ -250,6 +263,7 @@ class QuestionCard implements LineCard {
 
   destroy(): void {
     this.destroyed = true
+    this.view.contentDOM.removeEventListener('click', this.pressed, true)
     this.dom.remove()
   }
 

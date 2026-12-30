@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createSandbox, launchAt, MOD, openSheet, uncaughtErrors } from './helpers'
+import { createSandbox, launchAt, MOD, openSheet, quietFor, uncaughtErrors } from './helpers'
 import type { Sandbox } from './helpers'
 import { simplePdf, zoteroServer } from './zoteroServer'
 import type { ZoteroServer } from './zoteroServer'
@@ -245,6 +245,40 @@ test('sources that differ are for the writer to decide, and nothing found is sai
     await expect.poll(sheet).not.toContain('#ask')
     await page.keyboard.type('Weiter.')
     await expect.poll(sheet).toContain('Weiter.')
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('a press on another question opens that one', async () => {
+  test.setTimeout(120_000)
+  const { app, page, errors } = await open()
+  try {
+    await atText(page)
+    await page.keyboard.type(' ??wann wurde der Bahnhof der Stadt eröffnet?? und ??wann kam er??')
+    const pill = page.locator('.cm-question')
+    await expect(pill).toHaveCount(2)
+    await expect(pill.nth(1)).toHaveAttribute('data-sign', 'found', { timeout: 30_000 })
+    const card = page.getByRole('dialog', { name: 'Frage an die Literatur' })
+    const field = card.getByLabel('Frage', { exact: true })
+    await pill.nth(0).click()
+    await expect(field).toHaveValue('wann wurde der Bahnhof der Stadt eröffnet')
+    await pill.nth(1).click()
+    await expect(field).toHaveValue('wann kam er')
+    await expect(pill.nth(1)).toHaveClass(/open/)
+    // It stays open, and neither question has the words of the other.
+    await quietFor(page, 400)
+    await expect(field).toHaveValue('wann kam er')
+    // What was changed in one is kept when the other is opened.
+    await field.fill('wann kam die Uhr')
+    await pill.nth(0).click()
+    await expect(field).toHaveValue('wann wurde der Bahnhof der Stadt eröffnet')
+    await expect
+      .poll(sheet)
+      .toContain(
+        '/*#ask: wann wurde der Bahnhof der Stadt eröffnet*/ und /*#ask: wann kam die Uhr*/',
+      )
     expect(errors).toEqual([])
   } finally {
     await app.close()
