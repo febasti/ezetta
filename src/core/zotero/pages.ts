@@ -52,7 +52,7 @@ export function readRange(pages: string | null): PageRange | null {
   return Number(to) >= Number(from) ? { from: Number(from), to: Number(to) } : null
 }
 
-const isCount = (mark: ZoteroMark): boolean =>
+const isCount = (mark: Pick<ZoteroMark, 'page' | 'label'>): boolean =>
   mark.page !== null && mark.label === String(mark.page + 1)
 const isNumber = (label: string): boolean => /^\d{1,5}$/.test(label)
 
@@ -110,13 +110,14 @@ export const isOnRight = (mark: ZoteroMark, survey: PageSurvey | null): boolean 
   return wide !== undefined && !!mark.ends && isRight(mark.ends[0], wide.frame)
 }
 
-/** The page of each mark of a file, by the mark's key. */
-export function pagesOfMarks({
-  marks,
-  survey,
-  range,
-  corrections = [],
-}: PageQuestion): Map<string, MarkPage> {
+/** What a page is asked by: where it is in the PDF, and what Zotero calls it. */
+type Asked = Pick<ZoteroMark, 'page' | 'label'>
+
+/** Says of the pages of one file what is printed on them. */
+function pageReader({ survey, range, corrections = [] }: Omit<PageQuestion, 'marks'>): {
+  pageOf: (mark: Asked, half: number) => MarkPage
+  readingsOf: (half: number) => { readings: Reading[]; open: boolean }
+} {
   const inRange = (page: number): boolean =>
     range === null || (page >= range.from && page <= range.to)
 
@@ -177,7 +178,7 @@ export function pagesOfMarks({
     return page === said.page ? printed : null
   }
 
-  const pageOf = (mark: ZoteroMark, half: number): MarkPage => {
+  const pageOf = (mark: Asked, half: number): MarkPage => {
     const count = mark.page === null ? null : mark.page + 1
     const unknown: MarkPage = { state: 'unknown', count }
     // Only a PDF has pages that can be asked.
@@ -244,6 +245,13 @@ export function pagesOfMarks({
     }
     return unknown
   }
+  return { pageOf, readingsOf }
+}
+
+/** The page of each mark of a file, by the mark's key. */
+export function pagesOfMarks(question: PageQuestion): Map<string, MarkPage> {
+  const { marks, survey } = question
+  const { pageOf, readingsOf } = pageReader(question)
   /** Words that run on to the next page are on two: "190–191". */
   const withEnd = (mark: ZoteroMark, page: MarkPage, half: number): MarkPage => {
     if (page.state === 'unknown' || mark.page === null || !isNumber(page.page)) return page
@@ -265,4 +273,53 @@ export function pagesOfMarks({
       return [mark.key, withEnd(mark, pageOf(mark, half), half)]
     }),
   )
+}
+
+/** The numbers printed on one page of a PDF; two where an open book was scanned as one. */
+export interface PrintedPages {
+  from: number
+  to: number
+}
+
+/**
+ * What is printed on the pages of a PDF, by the page, counted from 0, also where nothing is
+ * marked; null where nobody knows. The marks help where the pages themselves say nothing (a scan
+ * without words): what is known of one holds on its page, and between two that count alike.
+ */
+export function printedOn(question: PageQuestion): (page: number) => PrintedPages | null {
+  const { pageOf } = pageReader(question)
+  const { marks, survey } = question
+  const numberOf = (page: MarkPage): number | null =>
+    page.state !== 'unknown' && isNumber(page.page) ? Number(page.page) : null
+  const known = offsetsOfMarks(marks, pagesOfMarks(question)).filter(
+    ({ page }) => !survey?.wide.has(page),
+  )
+  return (page) => {
+    const asked = { page, label: null }
+    const left = numberOf(pageOf(asked, 2 * page))
+    const right = survey?.wide.has(page) ? numberOf(pageOf(asked, 2 * page + 1)) : left
+    const [from, to] = [left ?? right, right ?? left]
+    if (from !== null && to !== null) return { from, to: Math.max(from, to) }
+    if (survey?.wide.has(page)) return null
+    const before = known.filter((one) => one.page <= page).at(-1)
+    const behind = known.find((one) => one.page >= page)
+    if (!before || before.offset !== behind?.offset) return null
+    const number = page + 1 + before.offset
+    return { from: number, to: number }
+  }
+}
+
+/** How much is added to the count of a page to get its number, where the marks say it, page by page. */
+export function offsetsOfMarks(
+  marks: readonly ZoteroMark[],
+  pages: ReadonlyMap<string, MarkPage>,
+): { page: number; offset: number }[] {
+  return marks
+    .flatMap((mark) => {
+      const page = pages.get(mark.key)
+      return mark.page !== null && page && page.state !== 'unknown' && isNumber(page.page)
+        ? [{ page: mark.page, offset: Number(page.page) - mark.page - 1 }]
+        : []
+    })
+    .sort((a, b) => a.page - b.page)
 }

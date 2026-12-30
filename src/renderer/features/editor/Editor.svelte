@@ -92,6 +92,7 @@
   import { footnoteEditor, mountNoteEditor, noteKeymapFacet } from './footnoteEditor'
   import { mountNoteText } from './noteText'
   import { openEditorContextMenu } from './editorContextMenu'
+  import { citePages } from './citePages'
   import { citeLabels } from './citeLabels'
   import { figureLabels } from './figureLabels'
   import { placeFigure } from '../../editor/figureWidget'
@@ -204,6 +205,7 @@
         failed: i18n.t('xref.failed'),
       }),
       citeLabelsFacet.of({
+        pages: citePages(),
         editor: i18n.t('cite.editor'),
         line: i18n.t('cite.line'),
         first: i18n.t('cite.first'),

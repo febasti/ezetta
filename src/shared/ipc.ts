@@ -68,6 +68,9 @@ import {
   zoteroFoundSchema,
   zoteroPagePictureRequestSchema,
   zoteroPagePictureSchema,
+  zoteroCitedPageRequestSchema,
+  zoteroCitedPageSchema,
+  zoteroHasPdfSchema,
   zoteroPageRequestSchema,
   zoteroPassagesRequestSchema,
   zoteroPassagesSchema,
@@ -1325,6 +1328,13 @@ export const ipc = {
     passages: defineInvoke('zotero:passages', zoteroPassagesRequestSchema, zoteroPassagesSchema),
     /** The page of a mark as it is printed, to be compared with the words that were read from it. */
     page: defineInvoke('zotero:page', zoteroPagePictureRequestSchema, zoteroPagePictureSchema),
+    /** Whether Zotero has a PDF of a work, and the page of it a citation names. */
+    hasPdf: defineInvoke('zotero:has-pdf', zoteroWorkRequestSchema, zoteroHasPdfSchema),
+    citedPage: defineInvoke(
+      'zotero:cited-page',
+      zoteroCitedPageRequestSchema,
+      zoteroCitedPageSchema,
+    ),
     /** Which marks are used in these sheets, as they are on disk; `wording`: what was put right of their words. */
     used: defineInvoke(
       'zotero:used',

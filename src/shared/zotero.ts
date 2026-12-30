@@ -120,7 +120,15 @@ export const zoteroFoundSchema = z.array(
 const key = z.string().regex(/^[A-Z0-9]{8}$/)
 /** What Zotero shall show: a mark in its file, a work, or nothing but itself. */
 export const zoteroShowSchema = z
-  .object({ mark: z.object({ file: key, key }).strict().nullable(), work: key.optional() })
+  .object({
+    mark: z.object({ file: key, key }).strict().nullable(),
+    work: key.optional(),
+    /** A page of a file, counted from 0. */
+    page: z
+      .object({ file: key, index: z.number().int().min(0).max(99_999) })
+      .strict()
+      .optional(),
+  })
   .strict()
 
 export const zoteroPictureRequestSchema = z.object({ key }).strict()
@@ -164,38 +172,64 @@ export const zoteroPassagesSchema = z
 export const zoteroPagePictureRequestSchema = z
   .object({ keys: z.array(key).min(1).max(500), step: z.number().int().min(-9999).max(9999) })
   .strict()
-/** A page to be read beside its words (`main/services/zoteroPictures.ts`); null when it cannot be shown now. */
-export const zoteroPagePictureSchema = z
+const shownPageSchema = z
   .object({
-    page: z
-      .object({
-        url: z.string(),
-        width: z.number(),
-        height: z.number(),
-        /** Which page of the PDF, counted from 0, of how many. */
-        index: z.number(),
-        total: z.number(),
-        /** Every mark on it, with its lines (or its picture) as shares of the page from its top left. */
-        marks: z.array(
-          z
-            .object({
-              key: z.string(),
-              color: z.string(),
-              picture: z.boolean(),
-              boxes: z.array(
-                z
-                  .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
-                  .strict(),
-              ),
-            })
-            .strict(),
-        ),
-        wide: z.boolean(),
-      })
-      .strict()
-      .nullable(),
+    url: z.string(),
+    width: z.number(),
+    height: z.number(),
+    /** Which page of the PDF, counted from 0, of how many. */
+    index: z.number(),
+    total: z.number(),
+    /** Every mark on it, with its lines (or its picture) as shares of the page from its top left. */
+    marks: z.array(
+      z
+        .object({
+          key: z.string(),
+          color: z.string(),
+          picture: z.boolean(),
+          boxes: z.array(
+            z
+              .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
+              .strict(),
+          ),
+        })
+        .strict(),
+    ),
+    wide: z.boolean(),
   })
   .strict()
+/** A page to be read beside its words (`main/services/zoteroPictures.ts`); null when it cannot be shown now. */
+export const zoteroPagePictureSchema = z.object({ page: shownPageSchema.nullable() }).strict()
+
+export const zoteroHasPdfSchema = z.object({ pdf: z.enum(['yes', 'no', 'away', 'off']) }).strict()
+
+/** The page a citation names, or another one of the file it is in (`main/services/zoteroCited.ts`). */
+export const zoteroCitedPageRequestSchema = z.union([
+  z
+    .object({
+      work: citationKey,
+      place: z.string().max(2000).nullable(),
+      near: z.string().max(20_000),
+    })
+    .strict(),
+  z.object({ work: citationKey, file: key, index: z.number().int().min(0).max(99_999) }).strict(),
+])
+export const zoteroCitedPageSchema = z.union([
+  z.object({ state: z.enum(['none', 'away']) }).strict(),
+  z
+    .object({
+      state: z.literal('page'),
+      file: z.string(),
+      page: shownPageSchema,
+      notes: z.array(z.object({ key: z.string(), text: z.string(), y: z.number() }).strict()),
+      quoted: z.array(z.string()),
+      printed: z.object({ from: z.number(), to: z.number() }).strict().nullable(),
+      found: z.enum(['place', 'start', 'unknown', 'outside']),
+    })
+    .strict(),
+])
+
+export type ZoteroCitedPage = z.infer<typeof zoteroCitedPageSchema>
 
 /** What the writer says of a file: on this page of the PDF, counted from 1, this number is printed. */
 export const zoteroPageRequestSchema = z

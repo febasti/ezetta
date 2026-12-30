@@ -26,6 +26,7 @@ import { besideBlock, besideInSheet, excerptLayout, sheetLayout } from './excerp
 import type { Block, ExcerptLayout } from './excerptLayout'
 import { showSourceFacet } from './markup/facets'
 import { fullTree, sourceText } from './source'
+import type { ShownPage } from './pageSheet'
 
 /**
  * An excerpt in the editor: the passages of a work are drawn as blocks that cannot be typed into,
@@ -116,26 +117,6 @@ export interface ExcerptBeside {
     hidden: (count: number) => string
     showAll: string
   }
-}
-
-/** A mark on a page: its lines, or its picture, as shares of the page from its top left. */
-export interface PageMark {
-  key: string
-  color: string
-  picture: boolean
-  boxes: readonly { x: number; y: number; width: number; height: number }[]
-}
-
-/** A page of a PDF as it is printed. */
-export interface ShownPage {
-  url: string
-  width: number
-  height: number
-  /** Which page of the PDF it is, counted from 0, and how many there are. */
-  index: number
-  total: number
-  /** Every mark on it, those of the passage and the others. */
-  marks: readonly PageMark[]
 }
 
 /** What the passages' tools need from outside the text, and what they are called. */

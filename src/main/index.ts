@@ -488,13 +488,15 @@ void app.whenReady().then(async () => {
       importer,
       templates,
       zotero,
-      showZotero: async (mark, work) => {
+      showZotero: async ({ mark, work, page }) => {
         // Zotero's own addresses; the keys are eight capitals and digits (`shared/zotero.ts`).
         const url = mark
           ? `zotero://open-pdf/library/items/${mark.file}?annotation=${mark.key}`
-          : work
-            ? `zotero://select/library/items/${work}`
-            : 'zotero://select/library'
+          : page
+            ? `zotero://open-pdf/library/items/${page.file}?page=${page.index + 1}`
+            : work
+              ? `zotero://select/library/items/${work}`
+              : 'zotero://select/library'
         if (shownInstead('open', url)) return true
         return shell.openExternal(url).then(
           () => true,

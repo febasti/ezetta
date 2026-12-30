@@ -35,6 +35,13 @@ export interface PageMark {
   boxes: Box[]
 }
 
+/** What the writer noted on a page in Zotero, and how far down it is, as a share. */
+export interface PageNote {
+  key: string
+  text: string
+  y: number
+}
+
 /** So many pages are kept while the writer turns them. */
 const PAGES = 8
 
@@ -43,6 +50,8 @@ export interface ZoteroPictures {
   get(key: string, use: PictureUse): Promise<Uint8Array | null>
   /** The page some marks are on, or one further on or back; null when it cannot be shown now. */
   page(keys: readonly string[], step: number): Promise<ShownPage | null>
+  /** A page of a file by its place in it, counted from 0, with what the writer noted there. */
+  pageAt(file: string, index: number): Promise<{ shown: ShownPage; notes: PageNote[] } | null>
   /** Deletes those of marks that are gone, or are others since. */
   prune(): Promise<void>
   /** Deletes all of them, and makes no more of those that were asked for. */
@@ -162,9 +171,16 @@ export function createZoteroPictures(deps: {
     const marks = keys.flatMap((key) => copy.marks.get(key) ?? [])
     const first = marks[0]
     if (!first || first.page === null || copy.files.get(first.file)?.kind !== 'pdf') return null
-    const index = first.page + step
-    const cut = index < 0 ? null : await cutPage(first.file, index)
+    return (await pageAt(first.file, first.page + step))?.shown ?? null
+  }
+
+  async function pageAt(
+    file: string,
+    index: number,
+  ): Promise<{ shown: ShownPage; notes: PageNote[] } | null> {
+    const cut = index < 0 ? null : await cutPage(file, index)
     if (!cut) return null
+    const copy = deps.copy()
     const { frame, ...shown } = cut
     const shareOf = (rect: Rect): Box[] => {
       const box = boxOf(rect, frame)
@@ -179,18 +195,23 @@ export function createZoteroPictures(deps: {
         },
       ]
     }
-    const onIt = [...copy.marks.values()].flatMap((mark): PageMark[] => {
-      const { key, file, page, color, rect, lines } = mark
-      if (file !== first.file || page === null || (mark.text === '' && !rect)) return []
+    const marks: PageMark[] = []
+    const notes: PageNote[] = []
+    for (const mark of copy.marks.values()) {
+      const { key, page, color, rect, lines, comment } = mark
+      if (mark.file !== file || page === null) continue
       const rects = page === index ? (rect ? [rect] : lines?.here) : null
       const boxes = (rects ?? (page === index - 1 ? lines?.next : null) ?? []).flatMap(shareOf)
-      return boxes.length > 0 ? [{ key, color, picture: rect !== null, boxes }] : []
-    })
-    return { ...shown, marks: onIt }
+      if (boxes.length === 0) continue
+      if (mark.text !== '' || rect) marks.push({ key, color, picture: rect !== null, boxes })
+      if (comment !== '' && page === index) notes.push({ key, text: comment, y: boxes[0]!.y })
+    }
+    return { shown: { ...shown, marks }, notes: notes.sort((a, b) => a.y - b.y) }
   }
 
   return {
     page,
+    pageAt,
     get(key, use) {
       const id = `${use} ${key}`
       const known = running.get(id)

@@ -24,7 +24,8 @@ const FRAME = { width: 400, height: 600, matrix: [1, 0, 0, -1, 0, 600] as const 
 let under = ''
 let aroundAsked: MarkPlace[][] = []
 let cuts: { pdf: string; document: string; dots: number }[]
-/** Pages printed 184 higher than they are counted. */
+let printed = true
+/** Pages printed 184 higher than they are counted, and in the second file 1000 higher. */
 const pdf: PdfPages & PdfPassages = {
   around: (_, marks) => {
     aroundAsked.push([...marks])
@@ -41,11 +42,16 @@ const pdf: PdfPages & PdfPassages = {
       })),
     )
   },
-  read: (_, { pages, places }) =>
+  read: (path, { pages, places }) =>
     Promise.resolve({
       survey: {
         total: 40,
-        numbers: new Map(pages.map((page) => [page, [[page + 185, 0.1, 0.05]]])),
+        numbers: new Map(
+          pages.map((page) => [
+            page,
+            printed ? [[page + (path.endsWith('two.pdf') ? 1001 : 185), 0.1, 0.05]] : [],
+          ]),
+        ),
         wide: new Map(),
       },
       areas: new Map(places.map((place) => [place.key, { frame: FRAME, text: under }])),
@@ -71,6 +77,7 @@ const pageOf = () => service.library(entries).works[0]?.marks[0]?.page
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ezetta-zotero-'))
   told = []
+  printed = true
   under = ''
   cuts = []
   aroundAsked = []
@@ -191,6 +198,98 @@ describe('an excerpt', () => {
     expect(await service.page(['MARK0001'], -3)).toBeNull()
     await service.switch(false)
     expect(await service.page(['MARK0001'], 0)).toBeNull()
+  })
+})
+
+describe('the page a citation names', () => {
+  const ask = (place: string | null, near = '') =>
+    service.citedPage(entries, { work: 'muster2001', place, near })
+  const begin = async (): Promise<void> => {
+    await service.switch(true)
+    await service.look()
+  }
+
+  it('is found by its printed number, with its marks and notes', async () => {
+    library.put(
+      'MARK0002',
+      fakeMark('FILE0001', 5, {
+        annotationText: 'Sechs Wörter stehen hier in einer Reihe.',
+        annotationComment: 'Dazu Weber.',
+        annotationPosition: JSON.stringify({ pageIndex: 5, rects: [[50, 300, 300, 312]] }),
+      }),
+    )
+    await begin()
+    expect(await service.hasPdf(entries, 'muster2001')).toBe('yes')
+    // Page 6 of the PDF is printed 190.
+    const near = 'Er sagt: "Sechs Wörter stehen hier in einer Reihe." @muster2001[S. 190]'
+    expect(await ask('S. 190, dort mehr', near)).toMatchObject({
+      state: 'page',
+      file: 'FILE0001',
+      found: 'place',
+      printed: { from: 190, to: 190 },
+      quoted: ['MARK0002'],
+      shown: { index: 5, total: 40, marks: [{ key: 'MARK0002' }] },
+      notes: [{ key: 'MARK0002', text: 'Dazu Weber.' }],
+    })
+    expect(
+      await service.citedPage(entries, { work: 'muster2001', file: 'FILE0001', index: 6 }),
+    ).toMatchObject({ printed: { from: 191, to: 191 }, notes: [], shown: { index: 6 } })
+  })
+
+  it('is found where nothing is marked, and asked for by reading alone', async () => {
+    library.delete('MARK0001')
+    await begin()
+    expect(await ask('S. 215')).toMatchObject({ found: 'place', shown: { index: 30, marks: [] } })
+    expect(library.asked.every((path) => path.startsWith('/'))).toBe(true)
+    // Nothing of a file without marks is kept with the copy.
+    expect(await readFile(join(dir, 'zotero', 'library.json'), 'utf8')).not.toContain('FILE0001')
+  })
+
+  it('is the first of the work where the citation names none', async () => {
+    library.put('WORK0001', { pages: '187-200' })
+    await begin()
+    expect(await ask(null)).toMatchObject({ found: 'start', shown: { index: 2 } })
+    expect(await ask('Kap. 3')).toMatchObject({ found: 'start', shown: { index: 0 } })
+  })
+
+  it('is said to be outside the PDF, or not to be known, which the writer can put right', async () => {
+    await begin()
+    expect(await ask('S. 900')).toMatchObject({ found: 'outside' })
+    printed = false
+    library.put('FILE0001', { title: 'Another scan' })
+    await service.look()
+    expect(await ask('S. 190')).toMatchObject({ found: 'unknown', printed: null })
+    await service.setPage('FILE0001', { count: 4, printed: 188 })
+    expect(await ask('S. 190')).toMatchObject({ found: 'place', shown: { index: 5 } })
+  })
+
+  it('is looked for in the second PDF of a work when the first does not have it', async () => {
+    library.put('FILE0002', {
+      itemType: 'attachment',
+      contentType: 'application/pdf',
+      parentItem: 'WORK0001',
+    })
+    library.files.set('FILE0002', '/books/two.pdf')
+    await begin()
+    expect(await ask('S. 1015')).toMatchObject({ file: 'FILE0002', shown: { index: 14 } })
+  })
+
+  it('is not there without a PDF, without the file, and with Zotero closed', async () => {
+    await begin()
+    library.files.clear()
+    expect(await ask('S. 190')).toEqual({ state: 'away' })
+    library.delete('MARK0001')
+    library.delete('FILE0001')
+    await service.look()
+    expect(await service.hasPdf(entries, 'muster2001')).toBe('no')
+    expect(await ask('S. 190')).toEqual({ state: 'none' })
+    expect(await service.hasPdf(entries, 'other')).toBe('no')
+    library.put('WORK0001', { title: 'Ein Buch' })
+    await service.look()
+    library.mode = 'closed'
+    expect(await service.hasPdf(entries, 'muster2001')).toBe('away')
+    await service.switch(false)
+    expect(await service.hasPdf(entries, 'muster2001')).toBe('off')
   })
 })
 

@@ -323,6 +323,17 @@ class FindsStore {
     if (work !== undefined) putQuotation({ words, work, place: this.placeOf(mark) }, kind)
   }
 
+  /** Brings Zotero to the front with a page of a file, at a mark on it if one is given. */
+  async showPage(file: string, index: number, mark: string | null): Promise<void> {
+    const answer = await call(
+      window.api.zotero.show({
+        mark: mark === null ? null : { file, key: mark },
+        page: { file, index },
+      }),
+    )
+    if (answer && !answer.shown) notify('info', i18n.t('finds.noZotero'))
+  }
+
   /** Brings Zotero to the front, with a mark in its file, or a work, or as it is. */
   async show(mark: LibraryMark | null, work: MarkedWork | null = null): Promise<void> {
     const answer = await call(

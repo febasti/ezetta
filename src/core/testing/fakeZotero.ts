@@ -76,6 +76,13 @@ export function fakeZotero(server: string | null = 'TestServer01'): FakeZotero {
             .map((data) => ({ key: data['key'], version: data['version'], data })),
         )
       }
+      const parent = /^\/items\/(\w+)\/children$/.exec(pathname)?.[1]
+      if (parent !== undefined)
+        return answer(
+          [...items]
+            .filter(([key]) => parentOf(key) === parent)
+            .map(([key, data]) => ({ key, version: data['version'], data })),
+        )
       if (pathname !== '/items' && pathname !== '/items/top') return { kind: 'failed', status: 404 }
       const type = asks.get('itemType') ?? null
       const keys = asks.get('itemKey')

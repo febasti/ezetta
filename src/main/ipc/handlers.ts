@@ -33,7 +33,11 @@ export interface HandlerDeps {
   zotero: ZoteroService
   /** Has Zotero show itself, or one of its marks; false when the system knows no Zotero. */
   /** Brings Zotero to the front: with a mark in its file, or a work chosen, or as it is. */
-  showZotero: (mark: { file: string; key: string } | null, work?: string) => Promise<boolean>
+  showZotero: (what: {
+    mark: { file: string; key: string } | null
+    work?: string | undefined
+    page?: { file: string; index: number } | undefined
+  }) => Promise<boolean>
   synonyms: (request: LookupRequest) => Promise<LookupResult>
   /** Called when the renderer says it has begun to write unsaved text (`pending`: what to ask if it does not finish). */
   flushStarted: (pending: UnsavedQuestion | null) => void
@@ -139,7 +143,7 @@ export function createHandlers({
         const sheets = read.map((one) => ({ ...one, content: textInDocument(one.content) }))
         return zotero.used(host.session().library().entries, sheets, new Map(wording))
       },
-      show: async ({ mark, work }) => ({ shown: await showZotero(mark, work) }),
+      show: async (what) => ({ shown: await showZotero(what) }),
       setPage: async ({ file, page, mark }) => {
         await zotero.setPage(file, page, mark)
         return {}
@@ -185,6 +189,16 @@ export function createHandlers({
         if (!shown) return { page: null }
         const { png, ...page } = shown
         return { page: { ...page, url: dataUrl(png) } }
+      },
+      hasPdf: async ({ work }) => ({
+        pdf: await zotero.hasPdf(host.session().library().entries, work),
+      }),
+      citedPage: async (asked) => {
+        const answer = await zotero.citedPage(host.session().library().entries, asked)
+        if (answer.state !== 'page') return answer
+        const { shown, ...found } = answer
+        const { png, ...page } = shown
+        return { ...found, page: { ...page, url: dataUrl(png) } }
       },
     },
     app: {

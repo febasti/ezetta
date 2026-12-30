@@ -21,6 +21,8 @@ import { IpcFailure } from '@shared/ipc'
 import type { PdfCutter } from './pdfCutter'
 import { renameRetrying, writeFileAtomic } from './rootedFs'
 import { createZoteroPictures } from './zoteroPictures'
+import { createCitedPages } from './zoteroCited'
+import type { CitedAnswer, PageAsked } from './zoteroCited'
 import type { ShownPage } from './zoteroPictures'
 
 /** Zotero is asked this often whether something changed: one small question. */
@@ -84,6 +86,10 @@ export interface ZoteroService {
    * be shown now.
    */
   page(keys: readonly string[], step: number): Promise<ShownPage | null>
+  /** Whether there is a PDF of a work to be looked at; `off` while the library is not used. */
+  hasPdf(entries: readonly BibEntry[], work: string): Promise<'yes' | 'no' | 'away' | 'off'>
+  /** The page a citation names, or another one of the same file. */
+  citedPage(entries: readonly BibEntry[], asked: PageAsked): Promise<CitedAnswer>
   /** What the writer says is printed on a page of a file (see `pages.ts`); null takes it back. */
   setPage(
     file: string,
@@ -137,6 +143,14 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
     cut: deps.cut,
     compress: deps.compress,
     log: deps.log,
+  })
+  const cited = createCitedPages({
+    copy: () => copy,
+    library: (entries) => libraryFor(entries).library,
+    corrections: (file) => corrections.get(file) ?? [],
+    api: deps.api,
+    pdf: deps.pdf,
+    pictures,
   })
 
   let copy: ZoteroCopy = emptyCopy()
@@ -384,6 +398,7 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       await rm(copyFile, { force: true }).catch((cause: unknown) =>
         deps.log('the copy of the Zotero library could not be deleted', cause),
       )
+      cited.clear()
       await pictures.clear()
     },
     library: (entries) => libraryFor(entries).library,
@@ -430,6 +445,10 @@ export function createZotero(deps: ZoteroDeps): ZoteroService {
       return blocksOf(found, marks, around, await picturesFor(marks, save), language)
     },
     page: (keys, step) => (state === 'off' ? Promise.resolve(null) : pictures.page(keys, step)),
+    hasPdf: (entries, work) =>
+      state === 'off' ? Promise.resolve('off' as const) : cited.has(entries, work),
+    citedPage: (entries, asked) =>
+      state === 'off' ? Promise.resolve({ state: 'away' }) : cited.page(entries, asked),
     async setPage(file, page, key) {
       const said = (corrections.get(file) ?? []).filter(
         (one) => page !== null && one.page !== page.count - 1,

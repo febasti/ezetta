@@ -366,6 +366,15 @@ export class CiteLine {
     this.apply(withKind(work, kind, this.options.language()))
     this.view.focus()
   }
+  /** Another place for a work, which is chosen then. */
+  setPlace({ sign, from, to }: LineWork, place: string): void {
+    this.view.dispatch({
+      changes: { from: from + 1, to: to - 1, insert: plainText(place) },
+      userEvent: 'input',
+    })
+    const work = this.works().find((other) => other.sign === sign)
+    if (work) this.pick(work)
+  }
   /** The work that was being replaced is back, with another place if one was typed; true when there was one. */
   giveBack(place?: string): boolean {
     const replaced = this.replaced()

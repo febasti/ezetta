@@ -20,9 +20,11 @@ import type { TextChange } from '@core/typst/edit'
 import type { LibraryMark } from '@core/zotero/library'
 import { el } from './dom'
 import { excerptField, formPassage } from './excerptState'
-import type { ExcerptForm, ExcerptTools, PageMark, ShownPage } from './excerptState'
+import type { ExcerptForm, ExcerptTools } from './excerptState'
 import { icon } from './icons'
 import type { IconName } from './icons'
+import { pageSheet } from './pageSheet'
+import type { ShownPage } from './pageSheet'
 import { cspNonceExtension } from './theme'
 
 /** What the forms of an excerpt tell its editor. */
@@ -232,23 +234,21 @@ class PageCard {
     frame.scrollTop = own.length > 0 ? Math.max(0, place) : 0
   }
 
-  /** The marks of the page over its picture. */
-  private drawMarks(sheet: HTMLElement, marks: readonly PageMark[]): void {
+  /** The page with its marks, and what is said of those that are not in the excerpt. */
+  private drawSheet(shown: ShownPage, name: string): HTMLElement {
     const excerpt = this.host.view.state.field(excerptField)
     const inIt = new Set(excerpt?.passages.flatMap(marksOf))
     const out = new Set(excerpt?.out.flatMap(marksOf))
-    const missing = marks.filter((mark) => !inIt.has(mark.key)).map((mark) => mark.key)
-    for (const { key, color, picture, boxes } of marks) {
-      const look = this.own.has(key) ? ' own' : inIt.has(key) ? '' : ' absent'
-      for (const { x, y, width, height } of boxes) {
-        const box = sheet.appendChild(el('div', `cm-page-mark${picture ? ' area' : ''}${look}`))
-        box.style.setProperty('--flag', color)
-        box.style.left = `${x * 100}%`
-        box.style.top = `${y * 100}%`
-        box.style.width = `${width * 100}%`
-        box.style.height = `${height * 100}%`
-      }
-    }
+    this.drawAbsent(
+      shown.marks.filter((mark) => !inIt.has(mark.key)).map((mark) => mark.key),
+      out,
+    )
+    return pageSheet(shown, name, ({ key }) =>
+      this.own.has(key) ? ' own' : inIt.has(key) ? '' : ' absent',
+    )
+  }
+
+  private drawAbsent(missing: readonly string[], out: ReadonlySet<string>): void {
     const { labels, take } = this.host.tools
     if (!this.absent || !take) return
     this.absent.replaceChildren()
@@ -288,12 +288,7 @@ class PageCard {
     this.name.textContent = name
     this.back.disabled = shown.index === 0
     this.on.disabled = shown.index >= shown.total - 1
-    const sheet = el('div', 'cm-page-sheet')
-    sheet.style.aspectRatio = `${shown.width} / ${shown.height}`
-    const image = sheet.appendChild(el('img', ''))
-    image.src = shown.url
-    image.alt = name
-    this.drawMarks(sheet, shown.marks)
+    const sheet = this.drawSheet(shown, name)
     this.frame.setAttribute('aria-label', name)
     this.frame.replaceChildren(sheet)
     this.scroll()
