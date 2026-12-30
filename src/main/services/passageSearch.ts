@@ -57,13 +57,26 @@ export interface SearchPassagesAnswer {
 /** Or the passages that may answer a question, by its wordings. */
 export interface AskPassages extends SearchedFiles {
   queries: { vector: Float32Array; words: string }[]
+  /** Wordings whose words alone are looked for too, `each` passages for each. */
+  byWords: { wordings: string[]; each: number }
   depth: Depth
 }
 
 export interface AskPassagesAnswer {
   count: number
   /** The nearest first; `passage` is its number in its file. */
-  places: (FoundPlace & { work: string; passage: number; score: number })[]
+  places: AskedPlace[]
+  /** What shares the most words with the question and is not among them. */
+  worded: AskedPlace[]
+}
+
+export interface AskedPlace extends FoundPlace {
+  work: string
+  passage: number
+  score: number
+  /** The ends of the passages before and behind it, to know who "he" is. */
+  before: string
+  after: string
 }
 
 export type ThreadJob = { kind: 'run'; job: SearchPassages } | { kind: 'ask'; job: AskPassages }
@@ -77,6 +90,9 @@ export interface AskedPassage {
   year: string | null
   file: string
   text: string
+  /** What stands before and behind it in the book. */
+  before: string
+  after: string
   /** How near it is to the question. */
   score: number
   /** Its page: from which letter on, which page of the PDF, and what is printed there. */
@@ -89,6 +105,8 @@ export interface AskedPassages {
   named: string[]
   /** All that is to be read, what belongs together one behind the other. */
   passages: AskedPassage[]
+  /** To be read beside them: what only shares words with the question. */
+  worded: AskedPassage[]
   /** The nearest of a few works, each with the sentences of it that are nearest. */
   near: (AskedPassage & { from: number; to: number })[]
 }
@@ -135,6 +153,11 @@ const SENTENCES = 60
  * is found so, and 38 among the three nearest passages of eight works.
  */
 const DEPTH: Depth = { works: 6, each: 10, anywhere: 12 }
+/**
+ * So many passages with the most words of a wording are read too. The vectors pass over a side
+ * remark in a text about something else.
+ */
+const WORDED = 5
 /** So many works are shown when nothing answers a question. */
 const NEAR = 3
 
@@ -213,28 +236,30 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
     async ask(wordings, entries) {
       const files = deps.indexed()
       const all = [...new Set(wordings.map((one) => one.trim()).filter(Boolean))]
-      const nothing = { searched: 0, named: [], passages: [], near: [] }
+      const nothing = { searched: 0, named: [], passages: [], worded: [], near: [] }
       if (files.length === 0 || all.length === 0) return nothing
       const lib = library(files, entries)
       const authors = lib.files.flatMap(({ work }) => lib.workOf(work)?.names ?? [])
       const named = authorsIn(all[0]!, authors)
       const embedded = await deps.embedder.embed(all, { ahead: true })
       const vectors = all.map((_, i) => embedded.slice(i * DIMENSIONS, (i + 1) * DIMENSIONS))
-      const { count, places } = await deps.thread.ask({
+      const { count, places, worded } = await deps.thread.ask({
         dir: deps.dir,
         files: lib.files,
         queries: all.map((words, i) => ({
           vector: vectors[i]!,
           words: [words, ...named].join(' '),
         })),
+        // As books would have it, in each language; one that was typed can have slips.
+        byWords: { wordings: all.length > 1 ? all.slice(1) : all, each: WORDED },
         depth: DEPTH,
       })
       const passageOf = (place: (typeof places)[number]): AskedPassage[] => {
         const work = lib.workOf(place.work)
         if (!work) return []
-        const { file, text, score } = place
+        const { file, text, score, before, after } = place
         const pages = place.pages.map(({ page, ...at }) => ({ ...at, page: printed(page) }))
-        return [{ ...work, file, text, score, pages }]
+        return [{ ...work, file, text, before, after, score, pages }]
       }
       const nearest = [...new Set(places.map(({ work }) => work))]
         .slice(0, NEAR)
@@ -244,6 +269,7 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
         searched: count,
         named,
         passages: inReadingOrder(places).flatMap(passageOf),
+        worded: worded.flatMap(passageOf),
         near: nearest.flatMap((place) =>
           passageOf(place).map((passage) => ({ ...passage, ...shown.get(place)! })),
         ),

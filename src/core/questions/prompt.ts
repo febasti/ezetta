@@ -108,6 +108,97 @@ export function judgePrompt(
   }
 }
 
+const SAY = `Du bekommst einen Ausschnitt aus einem Buch. Ein Satz steht zwischen ⟦ und ⟧, und aus ihm wurde eine Angabe genommen. Schreib einen vollständigen deutschen Satz darüber, was laut Text mit dieser Angabe gemeint ist, so dass man ihn ohne den Text versteht.
+Beispiel: Angabe "1889" → "1889 wurde der Eiffelturm in Paris zur Weltausstellung eröffnet." Nicht: "1889".
+- Nenne wer, was genau geschah und wo, mit vollen Namen; löse "er", "she", "it", "the site" mit dem Text davor auf.
+- Ist etwas das erste seiner Art, sag das erste wovon ("die erste Reise nach Ägypten", nicht "die erste Reise").
+- Nimm nichts hinzu, was der Text nicht sagt.`
+
+const bookOf = (passage: Passage): string =>
+  `Buch: ${nameOf(passage)}${passage.year ? ` (${passage.year})` : ''}`
+
+/** So much of the text before and behind a sentence says who and what it is about. */
+const BEFORE = 700
+const BEHIND = 300
+
+/**
+ * What the source says of a find, as a sentence of its own. The model is not told the question, so
+ * that it does not bend the source towards it. Answered with `{ satz }`.
+ */
+export function sayPrompt(
+  find: { answer: string; sentence: string },
+  passage: Passage & { before: string; after: string },
+): Prompt {
+  const before = oneSpace(passage.before)
+  const text = oneSpace(`${before} ${passage.text} ${passage.after}`)
+  const sentence = oneSpace(find.sentence)
+  const at = Math.max(text.indexOf(sentence.slice(0, 40), before.length), before.length)
+  const to = at + sentence.length
+  const around = `${text.slice(Math.max(0, at - BEFORE), at)}⟦${text.slice(at, to)}⟧${text.slice(to, to + BEHIND)}`
+  return {
+    system: SAY,
+    user: `${bookOf(passage)}\nText: ${around}\n\nAngabe: ${find.answer}`,
+    // Without a least length it says the answer alone.
+    schema: object({ satz: { type: 'string', minLength: 45, maxLength: 320 } }),
+    maxTokens: 150,
+  }
+}
+
+const MATCH = `Ein Forscher stellt eine Frage. Du bekommst eine Aussage aus einem Buch und eine Angabe daraus. Beantwortet die Aussage mit dieser Angabe genau diese Frage?
+"gefragt": Was will die Frage wissen? In wenigen Worten, mit Namen.
+"gesagt": Wozu gehört die Angabe in der Aussage? In wenigen Worten, mit Namen.
+"urteil":
+- "ja": Dieselbe Sache, dieselbe Person, derselbe Ort, dasselbe Ereignis, und die Angabe ist die gesuchte Antwort oder ein Teil davon. Andere Wörter für dasselbe, ein genaueres oder ungenaueres Datum und Nebensachen schaden nicht.
+- "teils": Sehr nah, aber etwas Wichtiges bleibt offen.
+- "nein": Die Angabe gehört zu etwas anderem: einem anderen Ereignis, einer anderen Person, einer anderen Ausgabe oder Reise, einem anderen Schritt (eröffnet ist nicht gegründet, dargestellt ist nicht eröffnet), oder sie ist keine Antwort auf diese Art von Frage.`
+
+/** The question and what the source says, without the source. Answered with `{ urteil }` and more. */
+export function matchPrompt(
+  question: string,
+  { answer, said }: { answer: string; said: string },
+  passage: Passage,
+): Prompt {
+  return {
+    system: MATCH,
+    user: `Frage: ${question}\n\n${bookOf(passage)}\nAussage: ${said}\nAngabe: ${answer}`,
+    schema: object({
+      gefragt: text(120),
+      gesagt: text(140),
+      urteil: { enum: ['ja', 'teils', 'nein'] },
+    }),
+    maxTokens: 160,
+  }
+}
+
+const COMPARE = `Ein Forscher stellt eine Frage. Du bekommst nummerierte Aussagen aus Büchern, jede mit einer Angabe daraus. Vergleiche sie und entscheide für jede, ob ihre Angabe die Antwort auf genau diese Frage ist.
+"gefragt": Was will die Frage wissen? In wenigen Worten, mit Namen.
+"urteile": für jede Aussage der Reihe nach:
+- "ja": Die Angabe ist die gesuchte Antwort oder ein Teil davon: dieselbe Sache, dieselbe Person, dasselbe Ereignis, auch in anderen Worten oder ungenauer. Zwei Bücher können Verschiedenes über dieselbe Sache sagen; dann ist beides "ja".
+- "nein": Die Angabe gehört zu etwas anderem (einem anderen Ereignis, einer anderen Person, einer späteren Reise oder Ausstellung), oder sie ist keine Antwort auf diese Art von Frage.
+Es kann sein, dass keine Aussage die Frage beantwortet.`
+
+/** All of them side by side. Answered with `{ gefragt, urteile: [{ nr, urteil }] }`, one for each. */
+export function comparePrompt(
+  question: string,
+  all: readonly { answer: string; said: string }[],
+): Prompt {
+  const listed = all.map(({ answer, said }, i) => `${i + 1}. ${said} [Angabe: ${answer}]`)
+  return {
+    system: COMPARE,
+    user: `Frage: ${question}\n\n${listed.join('\n')}`,
+    schema: object({
+      gefragt: text(140),
+      urteile: {
+        type: 'array',
+        minItems: all.length,
+        maxItems: all.length,
+        items: object({ nr: { type: 'integer' }, urteil: { enum: ['ja', 'nein'] } }),
+      },
+    }),
+    maxTokens: 100 + 22 * all.length,
+  }
+}
+
 const NAMES =
   'Welche Eigennamen in der Frage sagen, um welche Person, welchen Ort oder welches Werk es geht? Gib jeden Namen als Liste von Schreibweisen, wie er in deutschen und in englischen Büchern steht, ohne Gattungswörter wie Museum, Park, Grabung, Koloss. Hat die Frage keinen Eigennamen, gib eine leere Liste.'
 

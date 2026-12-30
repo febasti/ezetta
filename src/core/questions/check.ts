@@ -3,6 +3,8 @@
  * number into it that is not there; what it says is shown only when the source says it.
  */
 
+import { stems } from '../passages/words'
+
 /** Only the letters and digits: line breaks, hyphens and quotation marks differ too easily. */
 const bare = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 /** The same without accents, for names. */
@@ -78,6 +80,54 @@ export function namesIn(question: string, names: readonly string[]): string[] {
       names.filter((name) => plain(name).length >= SHORTEST_NAME && words.includes(plain(name))),
     ),
   ]
+}
+
+/** Whether two words are one, with another ending or a slip of the keys. */
+function alike(a: string, b: string): boolean {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+  if (short.length >= 4 && long.startsWith(short.slice(0, Math.max(4, short.length - 2))))
+    return true
+  return slips(a, b) <= (short.length >= 7 ? 2 : short.length >= 4 ? 1 : 0)
+}
+
+/** More words than so many are missing in a translation, where no name was changed. */
+const LOST = 2
+
+/** The words that say something, with their endings. */
+const tellingWords = (text: string): string[] =>
+  text.split(/[^\p{L}\p{M}]+/u).filter((word) => stems(word).length > 0)
+
+/**
+ * The model's wordings of a question with the names that were typed: it may know a more famous one
+ * ("eco" became "Jean Baudrillard"). A name it brought in is a word with a capital that stands in
+ * both languages and not in the question. It gives way only where a word of the question is
+ * missing, and not beside a name that was typed, whose first name it is.
+ */
+export function withTypedNames(question: string, wordings: readonly string[]): string[] {
+  const [first = '', ...others] = wordings
+  const asked = tellingWords(question)
+  const among = (word: string, words: readonly string[]): boolean =>
+    words.some((one) => alike(plain(word), plain(one)))
+  const said = tellingWords(first)
+  const lost = asked.filter((word) => !among(word, said))
+  if (lost.length === 0 || lost.length > LOST) return [...wordings]
+  const isNew = (word: string): boolean =>
+    /^\p{Lu}/u.test(word) &&
+    others.every((other) => tellingWords(other).includes(word)) &&
+    !among(word, asked)
+  const from = said.findIndex(isNew)
+  if (from < 0) return [...wordings]
+  let to = from + 1
+  while (to < said.length && isNew(said[to]!)) to += 1
+  const name = new RegExp(said.slice(from, to).join('[^\\p{L}\\p{M}]+'), 'u')
+  const at = name.exec(first)
+  if (!at) return [...wordings]
+  const beside = [
+    /(\p{Lu}[\p{L}\p{M}]*)\s+$/u.exec(first.slice(0, at.index)),
+    /^\s+(\p{Lu}[\p{L}\p{M}]*)/u.exec(first.slice(at.index + at[0].length)),
+  ]
+  if (beside.some((one) => one && among(one[1]!, asked))) return [...wordings]
+  return wordings.map((wording) => wording.replace(name, lost.join(' ')))
 }
 
 /** A name with fewer letters is not looked for with a slip: too many others are near to it. */

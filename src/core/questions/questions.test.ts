@@ -21,10 +21,12 @@ import {
   saidIn,
   saysNothing,
   startOf,
+  withTypedNames,
 } from './check'
 import { agreedFirst, groupAnswers, outcomeOf, sameAnswer } from './merge'
 import { inReadingOrder, portionsOf } from './portions'
-import { findPrompt, judgePrompt } from './prompt'
+import { findPrompt, judgePrompt, sayPrompt } from './prompt'
+import { agreed, askedFor, fitsKind, yearsOf } from './rules'
 
 const asksOf = (doc: string) => scanAsks(parseTypst(doc), doc)
 
@@ -278,5 +280,101 @@ describe('what the model is told', () => {
     )
     expect(user).toContain('a Der Satz steht hier. z')
     expect(user.length).toBeLessThan(1000)
+  })
+})
+
+describe('the wordings of a question', () => {
+  it('keep a name that was typed', () => {
+    expect(
+      withTypedNames('was meint eco mit hyperrealität', [
+        'Was meint Jean Baudrillard mit Hyperrealität?',
+        'What does Jean Baudrillard mean by hyperreality?',
+      ]),
+    ).toEqual(['Was meint eco mit Hyperrealität?', 'What does eco mean by hyperreality?'])
+  })
+
+  it('are left alone where no name gave way', () => {
+    const same = (question: string, ...wordings: string[]) =>
+      expect(withTypedNames(question, wordings)).toEqual(wordings)
+    // Its spelling, a first name, and words in the other language are what the model is asked for.
+    same(
+      'wann fand schliemann den schatz des priamos',
+      'Wann fand Heinrich Schliemann den Schatz von Priamus?',
+      'When did Heinrich Schliemann find the Treasure of Priam?',
+    )
+    same(
+      'was versteht urry unter dem tourist gaze',
+      'Was versteht Urry unter dem touristischen Blick?',
+      'What does Urry mean by the tourist gaze?',
+    )
+    same(
+      'when was the theme park opened by walt',
+      'Wann wurde der Themenpark von Walt Disney eröffnet?',
+      'When did Walt Disney open the theme park?',
+    )
+  })
+})
+
+describe('what an answer is by rule', () => {
+  it('names years, spans and centuries', () => {
+    expect(yearsOf('1963–68')).toEqual([[1963, 1968]])
+    expect(yearsOf('zwischen 1963 und 1968')).toEqual([[1963, 1968]])
+    expect(yearsOf('um 1300')).toEqual([[1295, 1305]])
+    expect(yearsOf('in the 1830s')).toEqual([[1830, 1839]])
+    expect(yearsOf('im 19. Jahrhundert')).toEqual([[1800, 1900]])
+    expect(yearsOf('480 v. Chr.')).toEqual([[-480, -480]])
+    expect(yearsOf('1000 Jahre')).toEqual([])
+    expect(yearsOf('12.000')).toEqual([])
+  })
+
+  it('has to be of the kind that is asked for', () => {
+    expect(askedFor('wann wurde das eröffnet')).toBe('time')
+    expect(askedFor('In which year was it?')).toBe('time')
+    expect(askedFor('wie viele kamen')).toBe('number')
+    expect(askedFor('wer war das')).toBe('other')
+    expect(fitsKind('time', 'recently')).toBe(false)
+    expect(fitsKind('time', '3. Mai')).toBe(true)
+    expect(fitsKind('time', 'unter der Herrschaft Senwosrets')).toBe(true)
+    expect(fitsKind('number', 'sehr viele')).toBe(false)
+    expect(fitsKind('other', 'sehr viele')).toBe(true)
+  })
+
+  it('is no longer sure alone, where two works agree on another', () => {
+    const find = (item: string, answer: string, sure = true) => ({ item, answer, sure })
+    const sure = (...finds: ReturnType<typeof find>[]) => agreed(finds).map((one) => one.sure)
+    expect(sure(find('a', '1836'), find('b', 'um 1836'), find('c', '1873'))).toEqual([
+      true,
+      true,
+      false,
+    ])
+    expect(sure(find('a', '1836'), find('b', '1873'))).toEqual([true, true])
+    // Twice in one work is one work; a reign has no year to be measured by.
+    expect(sure(find('a', '1836'), find('a', '1836'), find('b', '1873'))).toEqual([
+      true,
+      true,
+      true,
+    ])
+    expect(sure(find('a', '1836'), find('b', '1836'), find('c', 'zur Regierungszeit'))).toEqual([
+      true,
+      true,
+      true,
+    ])
+  })
+})
+
+describe('what is said of a find', () => {
+  it('is asked for with the text around it, over the ends of its passage', () => {
+    const passage = {
+      title: 'Uhren',
+      names: ['Koch'],
+      year: '1999',
+      text: 'Sie\nkam 1870 dazu. Mehr.',
+    }
+    const { user } = sayPrompt(
+      { answer: '1870', sentence: 'Sie kam 1870 dazu.' },
+      { ...passage, before: 'Eine Uhr am Bahnhof.', after: 'Ende.' },
+    )
+    expect(user).toContain('Eine Uhr am Bahnhof. ⟦Sie kam 1870 dazu.⟧ Mehr. Ende.')
+    expect(user).not.toContain('Frage')
   })
 })

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,8 @@ const passage = (n: number, text: string, more: Partial<AskedPassage> = {}): Ask
   year: '2001',
   file: `FILE000${n}`,
   text,
+  before: '',
+  after: '',
   score: 1 - n / 10,
   pages: [
     { at: 0, count: 2, page: '42' },
@@ -31,6 +33,7 @@ const FOUND: AskedPassages = {
   searched: 4,
   named: [],
   passages: PASSAGES,
+  worded: [],
   near: PASSAGES.map((one) => ({ ...one, from: 0, to: 20 })),
 }
 
@@ -39,6 +42,9 @@ function reader(says: {
   finds?: { stelle: number; satz: string; antwort: string }[]
   names?: string[]
   judge?: (user: string) => string
+  /** What the two other looks at a find say; as the first, unless told. */
+  match?: string
+  compare?: string
 }): Reader & { asked: string[] } {
   const asked: string[] = []
   return {
@@ -55,7 +61,20 @@ function reader(says: {
           ),
         })
       if (kind === 'namen') return Promise.resolve({ namen: says.names ?? [] })
-      return Promise.resolve({ thema: 'x', urteil: says.judge?.(prompt.user) ?? 'ja' })
+      if (kind === 'satz')
+        return Promise.resolve({ satz: prompt.user.slice(prompt.user.indexOf('Angabe: ')) })
+      const judged = says.judge?.(prompt.user) ?? 'ja'
+      if (says.compare === 'broken' && prompt.user.includes('1. ')) throw new Error('cut off')
+      const { properties } = prompt.schema as { properties: Record<string, { minItems?: number }> }
+      if (properties.urteile)
+        return Promise.resolve({
+          urteile: Array.from({ length: properties.urteile.minItems! }, (_, i) => ({
+            nr: i + 1,
+            urteil: says.compare ?? judged,
+          })),
+        })
+      const other = properties.gesagt ? says.match : undefined
+      return Promise.resolve({ thema: 'x', urteil: other ?? judged })
     },
     stop: vi.fn(),
   }
@@ -114,17 +133,65 @@ describe('reading for an answer', () => {
 
   it('takes an author the question names for the name', async () => {
     const found = { ...FOUND, named: ['Muster'] }
-    const says = { finds: [DIG], names: ['Mustr'] }
+    const says = { finds: [DIG], names: ['Mustr'], match: 'nein' }
     expect(await read('was schreibt Mustr', says)).toMatchObject([{ sure: false }])
     expect(await read('was schreibt Mustr', says, found)).toMatchObject([{ sure: true }])
   })
 
-  it('is not sure when the second look is not, or the name is another one', async () => {
+  it('is sure when two of the three looks at a find agree', async () => {
+    const sure = async (judge: string, match: string, compare: string): Promise<boolean> =>
+      (await read('wann', { finds: [DIG], judge: () => judge, match, compare }))[0]!.sure
+    expect(await sure('ja', 'ja', 'nein')).toBe(true)
+    expect(await sure('ja', 'nein', 'ja')).toBe(true)
+    expect(await sure('andere_sache', 'ja', 'ja')).toBe(true)
+    expect(await sure('ja', 'teils', 'nein')).toBe(false)
+    expect(await sure('andere_sache', 'ja', 'nein')).toBe(false)
+    // Without the last one the two others have to.
+    expect(await sure('ja', 'ja', 'broken')).toBe(true)
+    expect(await sure('ja', 'nein', 'broken')).toBe(false)
+  })
+
+  it('is not sure of what is no time, or of one alone where two works say another', async () => {
+    const texts = [
+      'Es war 1976 so.',
+      'Es war um 1976 so.',
+      'Es war 1990 so.',
+      'Es sind 1000 Jahre.',
+    ]
+    const passages = texts.map((text, i) => passage(i + 1, `York. ${text}`))
+    const finds = texts.map((satz) => ({ stelle: 1, satz, antwort: /\d+( Jahre)?/.exec(satz)![0] }))
+    const one = reader({})
+    const asking: Reader = {
+      ...one,
+      ask: (prompt, signal) =>
+        prompt.user.startsWith('Textstellen')
+          ? Promise.resolve({ funde: finds.filter(({ satz }) => prompt.user.includes(satz)) })
+          : one.ask(prompt, signal),
+    }
+    const all = { ...FOUND, passages }
+    const answers = async (question: string) =>
+      (await readFor(question, all, asking, never())).map(({ sure }) => sure)
+    expect(await answers('wann war das')).toEqual([true, true, false, false])
+    expect(await answers('was war das')).toEqual([true, true, true, true])
+  })
+
+  it('reads what only shares words with the question too, after the rest', async () => {
+    const worded = [passage(3, 'Nebenbei: Die Grabung in York begann erst 1977.')]
+    const says = reader({
+      finds: [DIG, { ...DIG, satz: 'Die Grabung in York begann erst 1977.', antwort: '1977' }],
+    })
+    const finds = await readFor('wann', { ...FOUND, worded }, says, never())
+    expect(finds.map(({ item }) => item)).toContain('WORK0003')
+    expect(says.asked.filter((kind) => kind === 'funde')).toHaveLength(3)
+  })
+
+  it('is not sure when the looks are not, or the name is another one', async () => {
     const other = await read('wann', { finds: [DIG], judge: () => 'andere_sache' })
     expect(other).toMatchObject([{ sure: false }])
     const elsewhere = await read('wann war die Grabung in Trier', {
       finds: [DIG],
       names: ['Trier', 'York'],
+      match: 'nein',
     })
     expect(elsewhere).toMatchObject([{ sure: false }])
   })
@@ -132,7 +199,7 @@ describe('reading for an answer', () => {
   it('asks nothing more when nothing was found', async () => {
     const one = reader({})
     expect(await readFor('wann', FOUND, one, never())).toEqual([])
-    expect(await readFor('wann', { named: [], passages: [] }, one, never())).toEqual([])
+    expect(await readFor('wann', { named: [], passages: [], worded: [] }, one, never())).toEqual([])
     expect(one.asked).toEqual(['funde', 'funde'])
   })
 })
@@ -192,6 +259,20 @@ describe('the questions of a project', () => {
     next.state.root = '/a'
     expect(await next.questions.look(['wann'])).toMatchObject([{ state: 'done' }])
     expect(next.searched).toHaveLength(1)
+  })
+
+  it('are asked anew when they were read in an earlier way', async () => {
+    const one = service()
+    await one.questions.look(['wann'])
+    await one.settled(1)
+    await vi.waitFor(async () => expect(await readdir(join(dir, 'kept'))).toHaveLength(1))
+    const path = join(dir, 'kept', (await readdir(join(dir, 'kept')))[0]!)
+    const { reading, ...old } = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>
+    expect(reading).toBe(2)
+    await writeFile(path, JSON.stringify(old))
+    const next = service()
+    expect(await next.questions.look(['wann'])).toMatchObject([{ state: 'waiting' }])
+    await next.settled(1)
   })
 
   it('are asked again when the project was closed before their turn', async () => {

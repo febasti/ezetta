@@ -7,11 +7,12 @@ import { sentencesOf, wordCount } from '@core/passages/sentences'
 import type { Span } from '@core/passages/sentences'
 import { DIMENSIONS, readIndexed, splitParts } from '@core/passages/store'
 import { rowsIn, sameWords, SHORTEST_ROW } from '@core/passages/verbatim'
-import { readWords } from '@core/passages/words'
+import { byWords, readWords } from '@core/passages/words'
 import { pagesOfHalves } from '@core/zotero/pages'
 import type {
   AskPassages,
   AskPassagesAnswer,
+  AskedPlace,
   FoundPlace,
   SearchedFiles,
   SearchPassages,
@@ -23,6 +24,9 @@ const LIKELY = 40
 const FIRST = 4
 /** So many works that are cited already are listed beside the others. */
 const CITED = 4
+
+/** So many letters of the passages beside one are given with it. */
+const BESIDE = 700
 
 interface Same extends Span {
   file: number
@@ -116,19 +120,31 @@ export function createLookup(): {
   }
 
   async function ask(job: AskPassages): Promise<AskPassagesAnswer> {
-    const { there, files, works, chance, placeOf } = await open(job)
-    const places: AskPassagesAnswer['places'] = []
-    for (const { file, passage, score } of rankPassages(
-      files,
-      works,
-      chance,
-      job.queries,
-      job.depth,
-    )) {
+    const { there, files, works, chance, textOf, placeOf } = await open(job)
+    const askedAt = async (file: number, passage: number, score: number): Promise<AskedPlace[]> => {
       const place = await placeOf(file, passage)
-      if (place) places.push({ ...place, work: there[file]!.work, passage, score })
+      if (!place) return []
+      const all = (await textOf(place.file))?.passages
+      const before = all?.[passage - 1]?.text.slice(-BESIDE) ?? ''
+      const after = all?.[passage + 1]?.text.slice(0, BESIDE) ?? ''
+      return [{ ...place, work: there[file]!.work, passage, score, before, after }]
     }
-    return { count: works.size, places }
+    const places: AskedPlace[] = []
+    const near = rankPassages(files, works, chance, job.queries, job.depth)
+    for (const { file, passage, score } of near)
+      places.push(...(await askedAt(file, passage, score)))
+    const taken = new Set(near.map(({ file, passage }) => `${file} ${passage}`))
+    const worded: AskedPlace[] = []
+    const words = files.map((file) => file.words)
+    for (const wording of job.byWords.wordings)
+      for (const { file, passage } of byWords(words, wording, job.byWords.each)) {
+        const name = `${file} ${passage}`
+        if (taken.has(name)) continue
+        taken.add(name)
+        // It is not near, or it would be there already.
+        worded.push(...(await askedAt(file, passage, 0)))
+      }
+    return { count: works.size, places, worded }
   }
 
   async function run(job: SearchPassages): Promise<SearchPassagesAnswer> {

@@ -222,6 +222,17 @@ describe('the passages that may answer a question', () => {
     expect(near!.text.slice(near!.from, near!.to)).toContain('The gaze is made by photographs.')
   })
 
+  it('come with what stands beside them, and with what only shares words', async () => {
+    const all = Array.from({ length: 30 }, (_, i) => `${TOWN} Nummer ${i}.`)
+    all[20] = 'Nebenbei: Die Laterne von Eschweiler kam 1870.'
+    await add('LONG0001', { title: 'Something else', date: '1999' }, 'Muster', all)
+    const found = await search().ask(['wann kam sie', 'Laterne Eschweiler', 'lantern'], entries)
+    const everything = [...found.passages, ...found.worded]
+    const lantern = everything.filter(({ text }) => text === all[20])
+    expect(lantern).toHaveLength(1)
+    expect(lantern[0]).toMatchObject({ before: all[19], after: all[21] })
+  })
+
   it('are looked for by the name of an author, too', async () => {
     await add('LONG0001', { title: 'Something else', date: '1999' }, 'MacCannell', [TOWN])
     const { named } = await search().ask(['was sagt McCannel'], entries)

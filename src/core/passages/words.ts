@@ -138,11 +138,15 @@ export function placesOf({ signs, starts }: FileWords, sign: number): [start: nu
 /** A word that stands in more of the passages than this is not rare. */
 const RARE = 0.01
 
-/**
- * How much each passage shares of the rare words of a text, from 0 to 1 for the one that shares the
- * most (BM25). One list for each file, in the order of `files`.
- */
-export function rareWords(files: readonly FileWords[], text: string): Float32Array[] {
+/** So much a word that stands `often` in a passage says of it (BM25), before its own weight. */
+const saturated = (often: number, length: number, average: number): number =>
+  (often * 2.2) / (often + 1.2 * (0.25 + (0.75 * length) / average))
+/** A word of few passages says more than one of many. */
+const weightOf = (having: number, total: number): number =>
+  Math.log(1 + (total - having + 0.5) / (having + 0.5))
+
+/** The weight of all words a text shares with each passage. One list for each file. */
+function sharedWords(files: readonly FileWords[], text: string, rare: number): Float32Array[] {
   const scores = files.map((file) => new Float32Array(file.lengths.length))
   let total = 0
   let sum = 0
@@ -151,28 +155,48 @@ export function rareWords(files: readonly FileWords[], text: string): Float32Arr
     for (const length of lengths) sum += length
   }
   const average = sum / Math.max(1, total)
-  let best = 0
   for (const sign of new Set(stems(text).map(signOf))) {
-    const at = files.map((file) => find(file.signs, sign))
-    const having = files.reduce(
-      (all, { starts }, i) => (at[i]! < 0 ? all : all + starts[at[i]! + 1]! - starts[at[i]!]!),
-      0,
-    )
-    if (having === 0 || having > Math.max(1, RARE * total)) continue
-    const weight = Math.log(1 + (total - having + 0.5) / (having + 0.5))
-    for (const [i, { starts, passages, times, lengths }] of files.entries()) {
-      if (at[i]! < 0) continue
+    const places = files.map((file) => placesOf(file, sign))
+    const having = places.reduce((all, [start, end]) => all + end - start, 0)
+    if (having === 0 || having > Math.max(1, rare * total)) continue
+    const weight = weightOf(having, total)
+    for (const [i, { passages, times, lengths }] of files.entries()) {
       const own = scores[i]!
-      for (let n = starts[at[i]!]!; n < starts[at[i]! + 1]!; n += 1) {
+      for (let n = places[i]![0]; n < places[i]![1]; n += 1) {
         const passage = passages[n]!
-        const often = times[n]!
-        const length = 0.25 + (0.75 * lengths[passage]!) / average
-        const score = own[passage]! + (weight * often * 2.2) / (often + 1.2 * length)
-        own[passage] = score
-        best = Math.max(best, score)
+        own[passage]! += weight * saturated(times[n]!, lengths[passage]!, average)
       }
     }
   }
+  return scores
+}
+
+/** The passages that share the most words with a text, the best first; none that shares nothing. */
+export function byWords(
+  files: readonly FileWords[],
+  text: string,
+  most: number,
+): { file: number; passage: number }[] {
+  const best: { file: number; passage: number; score: number }[] = []
+  for (const [file, own] of sharedWords(files, text, 1).entries())
+    for (let passage = 0; passage < own.length; passage += 1) {
+      const score = own[passage]!
+      if (score === 0 || (best.length === most && score <= best[most - 1]!.score)) continue
+      best.push({ file, passage, score })
+      best.sort((a, b) => b.score - a.score)
+      if (best.length > most) best.pop()
+    }
+  return best.map(({ file, passage }) => ({ file, passage }))
+}
+
+/**
+ * How much each passage shares of the rare words of a text, from 0 to 1 for the one that shares the
+ * most (BM25). One list for each file, in the order of `files`.
+ */
+export function rareWords(files: readonly FileWords[], text: string): Float32Array[] {
+  const scores = sharedWords(files, text, RARE)
+  let best = 0
+  for (const own of scores) for (const score of own) if (score > best) best = score
   if (best > 0) for (const own of scores) for (let i = 0; i < own.length; i += 1) own[i]! /= best
   return scores
 }

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { own, put } from '@core/own'
 import type { Reader } from './reader'
 import { sameQuestion } from '@core/questions/ask'
+import { agreed, askedFor, fitsKind } from '@core/questions/rules'
 import {
   nameStands,
   namesIn,
@@ -13,9 +14,18 @@ import {
   passageOf,
   saysNothing,
   startOf,
+  withTypedNames,
 } from '@core/questions/check'
 import { portionsOf } from '@core/questions/portions'
-import { findPrompt, judgePrompt, namesPrompt, wordingsPrompt } from '@core/questions/prompt'
+import {
+  comparePrompt,
+  findPrompt,
+  judgePrompt,
+  matchPrompt,
+  namesPrompt,
+  sayPrompt,
+  wordingsPrompt,
+} from '@core/questions/prompt'
 import type { Prompt } from '@core/questions/prompt'
 import { questionAnswerSchema } from '@shared/questions'
 import type {
@@ -32,7 +42,7 @@ import { writeFileAtomic } from './rootedFs'
 /**
  * The questions in the text, answered one after the other while the writer writes on: the model puts
  * a question into the words of books, the passages that may answer it are searched for, the model
- * reads them in portions, and reads each find once more by itself. The
+ * reads them in portions, and looks at each find in three ways, of which two have to agree. The
  * answers are kept in the app's own data, by project and question, and never in the project.
  */
 
@@ -57,8 +67,8 @@ export interface QuestionsDeps {
   now?: () => number
 }
 
-/** Under a minute here; an older computer may need some times that, and nobody waits for it. */
-const LIMIT_MS = 300_000
+/** One to two minutes here; an older computer may need some times that, and nobody waits for it. */
+const LIMIT_MS = 10 * 60_000
 const PORTIONS = 6
 const DAY = 24 * 60 * 60_000
 /** An answer whose question was not seen for so long goes, if no sheet has it any more. */
@@ -69,9 +79,14 @@ const firstSchema = z.object({
   funde: z.array(z.object({ stelle: z.number(), satz: z.string(), antwort: z.string() })),
 })
 const judgedSchema = z.object({ urteil: z.string() })
+const saidSchema = z.object({ satz: z.string() })
+const comparedSchema = z.object({ urteile: z.array(judgedSchema) })
 const namesSchema = z.object({ namen: z.array(z.string()) })
 
+/** Counted up when questions are read in another way: what was kept before is asked anew. */
+const READING = 2
 const keptSchema = z.object({
+  reading: z.literal(READING),
   root: z.string(),
   answers: z.record(z.string(), z.object({ seen: z.number(), answer: questionAnswerSchema })),
 })
@@ -86,7 +101,7 @@ export async function wordingsOf(
   const { deutsch, englisch } = wordingsSchema.parse(
     await reader.ask(wordingsPrompt(question), signal),
   )
-  return [question, deutsch, englisch]
+  return [question, ...withTypedNames(question, [deutsch, englisch])]
 }
 
 /** The answers of the model to some prompts; those it could not give are left out, but not all. */
@@ -108,12 +123,12 @@ async function askAll<T>(
 /** Looks for the answers to a question in what the search found, the nearest first. */
 export async function readFor(
   question: string,
-  { named, passages }: Pick<AskedPassages, 'named' | 'passages'>,
+  { named, passages, worded }: Pick<AskedPassages, 'named' | 'passages' | 'worded'>,
   reader: Reader,
   signal: AbortSignal,
 ): Promise<QuestionFind[]> {
-  if (passages.length === 0) return []
-  const portions = portionsOf(passages, PORTIONS)
+  const portions = [...portionsOf(passages, PORTIONS), ...portionsOf(worded, 1)]
+  if (portions.length === 0) return []
   const read = await askAll(
     portions.map((portion) => findPrompt(question, portion)),
     firstSchema,
@@ -145,19 +160,38 @@ export async function readFor(
   )
   const { namen } = namesSchema.parse(await reader.ask(namesPrompt(question), signal))
   const names = namesIn(question, namen)
-  const judged = await askAll(
-    finds.map((find) => judgePrompt(question, find, find.passage)),
-    judgedSchema,
-    reader,
-    signal,
-  )
-  return finds.map(({ passage, answer, sentence }, i) => ({
-    ...placeOf(passage, sentence, startOf(sentence, passage.text)),
-    answer,
-    sure:
-      judged[i]?.urteil === 'ja' &&
-      (nameStands(names, passage) || (named.length > 0 && nameStands(named, passage))),
-  }))
+  const judge = (prompts: Prompt[]) => askAll(prompts, judgedSchema, reader, signal)
+  const [judged, statements] = await Promise.all([
+    judge(finds.map((find) => judgePrompt(question, find, find.passage))),
+    askAll(
+      finds.map((find) => sayPrompt(find, find.passage)),
+      saidSchema,
+      reader,
+      signal,
+    ),
+  ])
+  const stated = finds.map((find, i) => ({ ...find, said: statements[i]?.satz ?? find.sentence }))
+  const [matched, compared] = await Promise.all([
+    judge(stated.map((find) => matchPrompt(question, find, find.passage))),
+    // Without it the two others have to agree.
+    askAll([comparePrompt(question, stated)], comparedSchema, reader, signal).catch(() => []),
+  ])
+  signal.throwIfAborted()
+  const kind = askedFor(question)
+  const results = finds.map(({ passage, answer, sentence }, i) => {
+    const stands = nameStands(names, passage) || (named.length > 0 && nameStands(named, passage))
+    const yes = [
+      judged[i]?.urteil === 'ja' && stands,
+      matched[i]?.urteil === 'ja',
+      compared[0]?.urteile[i]?.urteil === 'ja',
+    ]
+    return {
+      ...placeOf(passage, sentence, startOf(sentence, passage.text)),
+      answer,
+      sure: yes.filter(Boolean).length >= 2 && fitsKind(kind, answer),
+    }
+  })
+  return kind === 'time' ? agreed(results) : results
 }
 
 function placeOf(passage: AskedPassage, sentence: string, at: number): QuestionPlace {
@@ -184,10 +218,12 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
   async function load(root: string): Promise<Kept> {
     if (kept?.root === root) return kept
     const text = await readFile(fileOf(root), 'utf8').catch(() => null)
-    const fresh: Kept = { root, answers: {} }
+    const fresh: Kept = { reading: READING, root, answers: {} }
     if (text === null) return fresh
     try {
-      return keptSchema.parse(JSON.parse(text))
+      const read: unknown = JSON.parse(text)
+      const { reading } = z.object({ reading: z.number().default(1) }).parse(read)
+      return reading < READING ? fresh : keptSchema.parse(read)
     } catch (cause) {
       // They can be found again.
       deps.log('the answers to the questions could not be read', cause)

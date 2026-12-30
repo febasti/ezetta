@@ -6,7 +6,7 @@ import { chanceOf, fileVectors, nearestSentences, rankPassages, rankWorks } from
 import { piecesOf, sentencesOf } from './sentences'
 import { DIMENSIONS, joinParts, splitParts, toBytes } from './store'
 import { rowsIn, sameWords } from './verbatim'
-import { packWords, rareWords, readWords, stems } from './words'
+import { byWords, packWords, rareWords, readWords, stems } from './words'
 import { isMarked, sameWorks } from './works'
 
 const ask = (doc: string, at: string | number) => {
@@ -159,6 +159,17 @@ describe('rare words', () => {
     expect(scores[0]![6]).toBe(0)
     expect(scores[1]!.every((score) => score === 0)).toBe(true)
     expect(rareWords(files, 'nichts davon')[0]!.every((score) => score === 0)).toBe(true)
+  })
+
+  it('finds the passages that share the most words, common ones too', () => {
+    const files = [
+      ['Die Stadt am Fluss.', 'Die Stadt und ihre Kapelle.'],
+      ['Eine Kapelle.', 'Nichts davon.'],
+    ].map((texts) => readWords(packWords(texts))!)
+    const first = { file: 0, passage: 1 }
+    expect(byWords(files, 'Kapelle der Stadt', 9)).toHaveLength(3)
+    expect(byWords(files, 'Kapelle der Stadt', 1)).toEqual([first])
+    expect(byWords(files, 'der', 9)).toEqual([])
   })
 })
 
