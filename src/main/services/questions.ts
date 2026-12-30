@@ -1,25 +1,38 @@
 import { createHash } from 'node:crypto'
+import { setMaxListeners } from 'node:events'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { own, put } from '@core/own'
 import type { Reader } from './reader'
 import { sameQuestion } from '@core/questions/ask'
-import { nameStands, namesIn, numbersStand, passageOf } from '@core/questions/check'
-import { findPrompt, judgePrompt, namesPrompt } from '@core/questions/prompt'
-import type { FoundWorks } from '@shared/passages'
+import {
+  nameStands,
+  namesIn,
+  numbersStand,
+  passageOf,
+  saysNothing,
+  startOf,
+} from '@core/questions/check'
+import { portionsOf } from '@core/questions/portions'
+import { findPrompt, judgePrompt, namesPrompt, wordingsPrompt } from '@core/questions/prompt'
+import type { Prompt } from '@core/questions/prompt'
 import { questionAnswerSchema } from '@shared/questions'
 import type {
   QuestionAnswer,
   QuestionEntry,
   QuestionFind,
+  QuestionPlace,
   QuestionsStatus,
 } from '@shared/questions'
+import { pageAt } from './passageSearch'
+import type { AskedPassage, AskedPassages } from './passageSearch'
 import { writeFileAtomic } from './rootedFs'
 
 /**
- * The questions in the text, answered one after the other while the writer writes on: the passages
- * that fit are searched for, the model reads them, and reads each find once more by itself. The
+ * The questions in the text, answered one after the other while the writer writes on: the model puts
+ * a question into the words of books, the passages that may answer it are searched for, the model
+ * reads them in portions, and reads each find once more by itself. The
  * answers are kept in the app's own data, by project and question, and never in the project.
  */
 
@@ -31,7 +44,8 @@ export interface QuestionsDeps {
   hasModel: () => boolean
   /** The folder of the open project. */
   root: () => string | null
-  search: (question: string) => Promise<FoundWorks>
+  /** `wordings`: the question as it was asked, then as books would have it. */
+  search: (wordings: readonly string[]) => Promise<AskedPassages>
   /** Resolves when nothing else the writer waits for is being made (a PDF). */
   free: () => Promise<unknown>
   /** All questions in the sheets of the open project, as `sameQuestion` writes them. */
@@ -43,11 +57,14 @@ export interface QuestionsDeps {
   now?: () => number
 }
 
-const LIMIT_MS = 120_000
+/** Under a minute here; an older computer may need some times that, and nobody waits for it. */
+const LIMIT_MS = 300_000
+const PORTIONS = 6
 const DAY = 24 * 60 * 60_000
 /** An answer whose question was not seen for so long goes, if no sheet has it any more. */
 const KEPT_DAYS = 30
 
+const wordingsSchema = z.object({ deutsch: z.string(), englisch: z.string() })
 const firstSchema = z.object({
   funde: z.array(z.object({ stelle: z.number(), satz: z.string(), antwort: z.string() })),
 })
@@ -60,42 +77,93 @@ const keptSchema = z.object({
 })
 type Kept = z.infer<typeof keptSchema>
 
-/** Looks for the answers to a question in what the search found. */
+/** The question as it was typed, and as German and English books would have it, for the search. */
+export async function wordingsOf(
+  question: string,
+  reader: Reader,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const { deutsch, englisch } = wordingsSchema.parse(
+    await reader.ask(wordingsPrompt(question), signal),
+  )
+  return [question, deutsch, englisch]
+}
+
+/** The answers of the model to some prompts; those it could not give are left out, but not all. */
+async function askAll<T>(
+  prompts: readonly Prompt[],
+  schema: z.ZodType<T>,
+  reader: Reader,
+  signal: AbortSignal,
+): Promise<(T | null)[]> {
+  const answers = await Promise.allSettled(
+    prompts.map(async (prompt) => schema.parse(await reader.ask(prompt, signal))),
+  )
+  signal.throwIfAborted()
+  const failed = answers.find((one) => one.status === 'rejected')
+  if (failed && answers.every((one) => one.status === 'rejected')) throw failed.reason
+  return answers.map((one) => (one.status === 'fulfilled' ? one.value : null))
+}
+
+/** Looks for the answers to a question in what the search found, the nearest first. */
 export async function readFor(
   question: string,
-  found: FoundWorks,
+  { named, passages }: Pick<AskedPassages, 'named' | 'passages'>,
   reader: Reader,
   signal: AbortSignal,
 ): Promise<QuestionFind[]> {
-  const passages = found.works.flatMap(({ places, ...work }) =>
-    places.map((place) => ({ ...work, ...place })),
-  )
   if (passages.length === 0) return []
-  const { funde } = firstSchema.parse(await reader.ask(findPrompt(question, passages), signal))
-  const finds: (QuestionFind & { at: number })[] = []
-  for (const { stelle, satz, antwort } of funde) {
-    const answer = antwort.trim()
-    const sentence = satz.trim()
-    const at = passageOf(sentence, stelle - 1, passages)
-    // What the source does not say, word for word, is not shown at all.
-    if (!/[\p{L}\p{N}]/u.test(answer) || at < 0 || !numbersStand(answer, sentence)) continue
-    if (finds.some((one) => one.at === at && one.answer === answer)) continue
-    const { item, key, title, names, year, file, count, page } = passages[at]!
-    const work = { item, key, title, names, year, file, count, page }
-    finds.push({ at, answer, sentence, sure: false, ...work })
-  }
-  if (finds.length === 0) return []
-  const read = namesSchema.parse(await reader.ask(namesPrompt(question), signal))
-  const names = namesIn(question, read.namen)
-  const out: QuestionFind[] = []
-  for (const { at, ...find } of finds) {
-    const passage = passages[at]!
-    const { urteil } = judgedSchema.parse(
-      await reader.ask(judgePrompt(question, find, passage), signal),
-    )
-    out.push({ ...find, sure: urteil === 'ja' && nameStands(names, passage) })
-  }
-  return out
+  const portions = portionsOf(passages, PORTIONS)
+  const read = await askAll(
+    portions.map((portion) => findPrompt(question, portion)),
+    firstSchema,
+    reader,
+    signal,
+  )
+  const all: { passage: AskedPassage; answer: string; sentence: string }[] = []
+  for (const [i, portion] of portions.entries())
+    for (const { stelle, satz, antwort } of read[i]?.funde ?? []) {
+      const answer = antwort.trim()
+      const sentence = satz.trim()
+      const passage = portion[passageOf(sentence, stelle - 1, portion)]
+      // What the source does not say, word for word, is not shown at all.
+      if (!passage || saysNothing(answer) || !numbersStand(answer, sentence)) continue
+      all.push({ passage, answer, sentence })
+    }
+  if (all.length === 0) return []
+  all.sort((a, b) => b.passage.score - a.passage.score)
+  // A sentence where two passages meet stands in both.
+  const finds = all.filter(
+    ({ passage, ...one }, i) =>
+      i ===
+      all.findIndex(
+        (other) =>
+          other.passage.item === passage.item &&
+          other.sentence === one.sentence &&
+          other.answer === one.answer,
+      ),
+  )
+  const { namen } = namesSchema.parse(await reader.ask(namesPrompt(question), signal))
+  const names = namesIn(question, namen)
+  const judged = await askAll(
+    finds.map((find) => judgePrompt(question, find, find.passage)),
+    judgedSchema,
+    reader,
+    signal,
+  )
+  return finds.map(({ passage, answer, sentence }, i) => ({
+    ...placeOf(passage, sentence, startOf(sentence, passage.text)),
+    answer,
+    sure:
+      judged[i]?.urteil === 'ja' &&
+      (nameStands(names, passage) || (named.length > 0 && nameStands(named, passage))),
+  }))
+}
+
+function placeOf(passage: AskedPassage, sentence: string, at: number): QuestionPlace {
+  const { item, key, title, names, year, file, pages } = passage
+  const { count, page } = pageAt(pages, at)
+  return { sentence, item, key, title, names, year, file, count, page }
 }
 
 export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }: QuestionsDeps) {
@@ -180,9 +248,15 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
 
   async function answer(question: string, signal: AbortSignal): Promise<QuestionAnswer | null> {
     signal.throwIfAborted()
-    const found = await deps.search(question)
+    const found = await deps.search(await wordingsOf(question, deps.reader, signal))
     if (found.searched === 0) return null
-    return { searched: found.searched, finds: await readFor(question, found, deps.reader, signal) }
+    const finds = await readFor(question, found, deps.reader, signal)
+    const near = finds.some(({ sure }) => sure)
+      ? []
+      : found.near
+          .map((one) => placeOf(one, one.text.slice(one.from, one.to), one.from))
+          .filter((one) => !finds.some(({ item }) => item === one.item))
+    return { searched: found.searched, finds, near }
   }
 
   /** Answers what waits, one after the other. */
@@ -193,6 +267,8 @@ export function createQuestions({ limitMs = LIMIT_MS, now = Date.now, ...deps }:
       // It is asked again when its project is.
       if (deps.root() !== root || status() !== 'ready') continue
       const job = new AbortController()
+      // Each prompt that waits listens for the end, and there may be some dozens.
+      setMaxListeners(0, job.signal)
       busy = { root, name, job }
       let late = false
       let timer: ReturnType<typeof setTimeout> | undefined

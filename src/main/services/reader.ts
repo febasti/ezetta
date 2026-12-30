@@ -48,8 +48,10 @@ const START_MS = 90_000
 const LOOK_MS = 100
 /** After so long without a question the program lets go of the model. */
 const IDLE_SECONDS = 300
-/** Room for 24 passages of about 200 words, the question and the answer. */
-const CONTEXT = 24_576
+/** So many prompts are read at the same time; more wait for their turn. */
+const AT_ONCE = 3
+/** Room in each for a dozen passages of about 200 words, the question and the answer. */
+const CONTEXT = 14_336
 
 const answerSchema = z.object({
   choices: z.tuple([z.object({ message: z.object({ content: z.string() }) })]).rest(z.unknown()),
@@ -68,11 +70,11 @@ export function launchReader(
   { program, model }: ReaderInstallation,
   socket: string,
 ): ReaderProcess {
-  const options = ['--offline', '--jinja', '--no-ui', '--no-slots', '-np', '1']
+  const options = ['--offline', '--jinja', '--no-ui', '--no-slots', '-np', String(AT_ONCE)]
   const child = spawn(
     program,
     [
-      ...['-m', model, '--host', socket, '-c', String(CONTEXT)],
+      ...['-m', model, '--host', socket, '-c', String(AT_ONCE * CONTEXT)],
       ...options,
       ...['--sleep-idle-seconds', String(IDLE_SECONDS)],
     ],
@@ -99,6 +101,8 @@ function send(
       {
         socketPath,
         path,
+        // The program closes a line that rests, just when the next question may want it.
+        agent: false,
         method: body === null ? 'GET' : 'POST',
         headers: { host: 'localhost', 'content-type': 'application/json' },
         // Leaving also ends the work on the answer.

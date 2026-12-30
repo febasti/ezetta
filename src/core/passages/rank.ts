@@ -166,6 +166,74 @@ export function rankWorks(
     }))
 }
 
+/** How deep a question is looked for: a few works, and many passages of each. */
+export interface Depth {
+  works: number
+  /** Passages of each of these works. */
+  each: number
+  /** The nearest passages of all, whatever work they are in. */
+  anywhere: number
+}
+
+/** A shared name or term says more about an answer than about what a work is about. */
+const ASKED_WORDS = 0.06
+/** What a work gets for its place in a list falls slowly, so that one list alone does not decide. */
+const LISTED = 10
+const LISTS = 40
+
+/**
+ * The passages that may answer a question, the nearest first. `queries` are its wordings, in more
+ * than one language: a work is chosen by its places in the lists of all of them, a passage is as
+ * near as it is to the nearest. The answer often stands in the right work, but not in what is
+ * nearest there; so many passages of few works are taken.
+ */
+export function rankPassages(
+  files: readonly FileVectors[],
+  works: ReadonlyMap<string, readonly number[]>,
+  chance: ReadonlyMap<string, number>,
+  queries: readonly { vector: Float32Array; words: string }[],
+  depth: Depth,
+): (Place & { score: number })[] {
+  const nearest = files.map(({ norms }) => new Float32Array(norms.length).fill(-1))
+  const listed = new Map<string, number>()
+  for (const { vector, words } of queries) {
+    const rare = rareWords(
+      files.map((file) => file.words),
+      words,
+    )
+    const scores = files.map((file, i) => {
+      const own = nearness(file, vector)
+      return own.map((score, n) => {
+        const shared = rare[i]![n] ?? 0
+        nearest[i]![n] = Math.max(nearest[i]![n]!, score + ASKED_WORDS * shared)
+        return score + RARE_WORDS * shared
+      })
+    })
+    const list = [...works]
+      .map(([work, own]) => ({
+        work,
+        score: bestOf(own, scores).score - BY_CHANCE * (chance.get(work) ?? 0),
+      }))
+      .filter(({ score }) => score > -Infinity)
+      .sort((a, b) => b.score - a.score)
+    for (const [i, { work }] of list.slice(0, LISTS).entries())
+      listed.set(work, (listed.get(work) ?? 0) + 1 / (LISTED + i))
+  }
+  const placesIn = (own: Iterable<number>, most: number): (Place & { score: number })[] =>
+    [...own]
+      .flatMap((file) => Array.from(nearest[file]!, (score, passage) => ({ file, passage, score })))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, most)
+  const chosen = [...listed].sort((a, b) => b[1] - a[1]).slice(0, depth.works)
+  const found = new Map(
+    [
+      ...chosen.flatMap(([work]) => placesIn(works.get(work)!, depth.each)),
+      ...placesIn(files.keys(), depth.anywhere),
+    ].map((place) => [`${place.file} ${place.passage}`, place]),
+  )
+  return [...found.values()].sort((a, b) => b.score - a.score)
+}
+
 /** The most words that are shown as what fits, and how much less near a further sentence may be. */
 const SHOWN = 62
 const FALL = 0.09

@@ -498,11 +498,7 @@ void app.whenReady().then(async () => {
     on: () => settings.questionsOn(),
     hasModel: () => reader() !== null,
     root: () => host.root,
-    search: (question) =>
-      passageSearch.find(
-        { words: question, around: '', cited: [] },
-        host.session().library().entries,
-      ),
+    search: (wordings) => passageSearch.ask(wordings, host.session().library().entries),
     free: () => exporter.free(),
     stillAsked: async () => {
       const session = host.session()

@@ -93,7 +93,7 @@ const search = () =>
       })),
     copy: () => copy,
     corrections: () => [],
-    thread: { run: createLookup(), stop() {} },
+    thread: { ...createLookup(), stop() {} },
   })
 
 describe('the works that fit a paragraph', () => {
@@ -197,9 +197,34 @@ describe('the works that fit a paragraph', () => {
 
   it('are none before anything was read', async () => {
     signs.clear()
+    expect(await search().ask(['wann'], entries)).toMatchObject({ searched: 0, passages: [] })
     expect(await search().find({ words: GAZE, around: '', cited: [] }, entries)).toEqual({
       searched: 0,
       works: [],
     })
+  })
+})
+
+describe('the passages that may answer a question', () => {
+  it('come by work as they stand there, with their pages, and the nearest sentence of each work', async () => {
+    const wordings = ['Was sagt Uryr zur Rolle der Straßen?', 'photographs of the gaze', ' ']
+    const found = await search().ask(wordings, entries)
+    expect(found.searched).toBe(3)
+    expect(found.passages.map(({ item }) => item).slice(0, 2)).toEqual(['URRY0001', 'URRY0001'])
+    expect(found.passages).toHaveLength(6)
+    const [first, second] = found.passages
+    expect(first).toMatchObject({ key: 'urry', names: ['Urry'], text: GAZE, year: '1990' })
+    expect(first!.pages).toEqual([{ at: 0, count: 1, page: null }])
+    expect(second).toMatchObject({ text: TOWN, pages: [{ count: 2 }] })
+    expect(first!.score).toBeGreaterThan(second!.score)
+    expect(found.near).toHaveLength(3)
+    const [near] = found.near
+    expect(near!.text.slice(near!.from, near!.to)).toContain('The gaze is made by photographs.')
+  })
+
+  it('are looked for by the name of an author, too', async () => {
+    await add('LONG0001', { title: 'Something else', date: '1999' }, 'MacCannell', [TOWN])
+    const { named } = await search().ask(['was sagt McCannel'], entries)
+    expect(named).toEqual(['MacCannell'])
   })
 })

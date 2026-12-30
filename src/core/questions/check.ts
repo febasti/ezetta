@@ -8,6 +8,23 @@ const bare = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]
 /** The same without accents, for names. */
 const plain = (text: string): string => bare(text.normalize('NFD').replace(/\p{M}/gu, ''))
 
+/** How many letters have to be put in, taken out or changed to make one word the other. */
+function slips(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return Infinity
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j += 1)
+      next[j] = Math.min(
+        row[j]! + 1,
+        next[j - 1]! + 1,
+        row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+      )
+    row = next
+  }
+  return row[b.length]!
+}
+
 /** Shorter ones stand anywhere by chance. */
 const SHORTEST_SENTENCE = 9
 const SHORTEST_NAME = 3
@@ -27,6 +44,26 @@ export function passageOf(
   return has(named) ? named : passages.findIndex((_, at) => has(at))
 }
 
+/** Where in a passage a sentence begins, to know its page; 0 when it is not in it. */
+export function startOf(sentence: string, text: string): number {
+  const words = bare(sentence)
+  const at = bare(text).indexOf(words)
+  if (words === '' || at <= 0) return 0
+  let count = 0
+  let start = 0
+  for (const letter of text) {
+    count += bare(letter).length
+    if (count > at) return start
+    start += letter.length
+  }
+  return 0
+}
+
+/** An answer that says there is none ("nicht angegeben"). */
+export const saysNothing = (answer: string): boolean =>
+  !/[\p{L}\p{N}]/u.test(answer) ||
+  /^(?:nicht|kein|keine|none|not|unbekannt|unknown)\b/i.test(answer)
+
 /** Whether every number of an answer stands in its sentence ("889.056" is "889056" there). */
 export function numbersStand(answer: string, sentence: string): boolean {
   const all = sentence.replace(/\D/g, '')
@@ -43,6 +80,32 @@ export function namesIn(question: string, names: readonly string[]): string[] {
   ]
 }
 
+/** A name with fewer letters is not looked for with a slip: too many others are near to it. */
+const LONG_NAME = 7
+const AUTHOR = 5
+
+/**
+ * The authors of the library that a question names, also with a slip of the keys or two
+ * ("McCannel"). The search and the check go by the name as it is written in the library.
+ */
+export function authorsIn(question: string, authors: Iterable<string>): string[] {
+  const words = question
+    .split(/[^\p{L}\p{M}]+/u)
+    .map(plain)
+    .filter((word) => word.length >= AUTHOR)
+  return [...new Set(authors)].filter((author) => {
+    const name = plain(author)
+    return (
+      name.length >= AUTHOR &&
+      words.some(
+        (word) =>
+          word === name ||
+          (word.length >= LONG_NAME && word[0] === name[0] && slips(word, name) <= 2),
+      )
+    )
+  })
+}
+
 /**
  * How a name may be written in a book: with another ending in another language ("Helena", "Helen"),
  * and a compound with the name alone, since only its last part is translated ("Eglinton-Turnier",
@@ -56,13 +119,13 @@ function spellings(name: string): string[] {
     .map((one) => (one.length > 5 ? one.slice(0, -1) : one))
 }
 
-/** Whether a passage or its title has one of the names; also when the question has none. */
+/** Whether a passage, its title or its authors have one of the names; also when there is none. */
 export function nameStands(
   names: readonly string[],
-  passage: { title: string; text: string },
+  passage: { title: string; names: readonly string[]; text: string },
 ): boolean {
   if (names.length === 0) return true
-  const words = plain(`${passage.title} ${passage.text}`)
+  const words = plain(`${passage.title} ${passage.names.join(' ')} ${passage.text}`)
   return names.some((name) => spellings(name).some((one) => words.includes(one)))
 }
 

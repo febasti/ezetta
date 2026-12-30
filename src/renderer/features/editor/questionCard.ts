@@ -4,11 +4,11 @@ import type { EditorView, ViewUpdate } from '@codemirror/view'
 import { answerChange, askSource, sameQuestion } from '@core/questions/ask'
 import type { Answered, Ask } from '@core/questions/ask'
 import { saidIn } from '@core/questions/check'
-import { groupAnswers } from '@core/questions/merge'
+import { agreedFirst, groupAnswers } from '@core/questions/merge'
 import { kindWord } from '@core/cite/locator'
 import { missingSource } from '@core/typst/citations'
 import { QUESTION_MAX } from '@shared/questions'
-import type { QuestionEntry, QuestionFind } from '@shared/questions'
+import type { QuestionEntry, QuestionFind, QuestionPlace } from '@shared/questions'
 import { el } from '../../editor/dom'
 import { icon } from '../../editor/icons'
 import type { IconName } from '../../editor/icons'
@@ -32,11 +32,17 @@ import { passages } from '../passages/passages.svelte'
 import { questions } from '../questions/questions.svelte'
 import { project } from '../sidebar/project.svelte'
 
+/** A row of the card: a place that answers the question, or one that is only near to it. */
+type Shown = QuestionPlace & Partial<Pick<QuestionFind, 'answer'>>
+
+/** So many rows of a list are shown at first; one more is shown rather than counted. */
+const ROWS = 4
+
 /**
  * The card of a question to the literature, under its line: the question, which can be changed, the
  * answer as it will stand in the text, and each work that gives it with its sentence and page. What
- * the second look doubted is behind a button of its own. Where the works differ nothing is chosen
- * beforehand.
+ * the second look doubted is behind a button of its own, unless there is nothing else; then the
+ * nearest places are shown too. Where the works differ nothing is chosen beforehand.
  */
 class QuestionCard implements LineCard {
   readonly dom = el('div', 'cm-card cm-ask')
@@ -45,9 +51,11 @@ class QuestionCard implements LineCard {
   /** The words that will stand in the text. */
   private readonly words = el('input', 'cm-ask-words')
   private put: HTMLButtonElement | null = null
-  private rows: { find: QuestionFind; dom: HTMLButtonElement }[] = []
-  private chosen: QuestionFind | null = null
+  private rows: { find: Shown; dom: HTMLButtonElement }[] = []
+  private chosen: Shown | null = null
   private unsureShown = false
+  /** The lists that are shown whole, by their heads. */
+  private whole = new Set<string>()
   /** What the card shows, so it is drawn anew only when that is another one. */
   private drawn: { entry: QuestionEntry | null; status: string } | null = null
   private destroyed = false
@@ -207,16 +215,16 @@ class QuestionCard implements LineCard {
   }
 
   /** The key the project's literature has the work under now; it may have been taken out since. */
-  private keyOf({ key }: QuestionFind): string | null {
+  private keyOf({ key }: Shown): string | null {
     return key !== null && bibliography.lookup(key) ? key : null
   }
 
-  private pageOf({ page, count }: QuestionFind): string {
+  private pageOf({ page, count }: Shown): string {
     if (page === null) return i18n.t('finds.pdfPage', { count })
     return `${kindWord('page', project.snapshot?.language ?? i18n.locale)} ${page}`
   }
 
-  private placeOf(find: QuestionFind): string {
+  private placeOf(find: Shown): string {
     const { name, year } = fits.nameOf(find)
     return `${name}${year ? ` ${year}` : ''}, ${this.pageOf(find)}`
   }
@@ -253,9 +261,10 @@ class QuestionCard implements LineCard {
     if (this.drawn?.entry === entry && this.drawn.status === questions.status) return
     this.drawn = { entry, status: questions.status }
     const finds = entry?.answer?.finds ?? []
-    const groups = groupAnswers(finds.filter(({ sure }) => sure))
+    const groups = agreedFirst(groupAnswers(finds.filter(({ sure }) => sure)))
     this.chosen = groups.length === 1 ? groups[0]![0]! : null
     this.unsureShown = false
+    this.whole.clear()
     this.words.value = this.chosen?.answer ?? ''
     this.drawBody()
   }
@@ -265,13 +274,15 @@ class QuestionCard implements LineCard {
     const held = body.contains(document.activeElement)
     const entry = this.drawn?.entry ?? null
     const finds = entry?.answer?.finds ?? []
-    const groups = groupAnswers(finds.filter(({ sure }) => sure))
+    const groups = agreedFirst(groupAnswers(finds.filter(({ sure }) => sure)))
     const unsure = finds.filter(({ sure }) => !sure)
     this.rows = []
     this.put = null
     const parts: HTMLElement[] = []
-    if (finds.length === 0) parts.push(this.nothing(entry))
-    else {
+    const near: readonly Shown[] = groups.length === 0 ? (entry?.answer?.near ?? []) : []
+    if (finds.length === 0) {
+      parts.push(this.chosen ? this.answerLine(this.chosen) : this.nothing(entry))
+    } else {
       const several = groups.length > 1
       const said = groups.length === 0 ? 'question.onlyUnsure' : 'question.differ'
       parts.push(this.chosen ? this.answerLine(this.chosen) : el('p', 'cm-ask-say', i18n.t(said)))
@@ -280,22 +291,25 @@ class QuestionCard implements LineCard {
         const head = i18n.t(several ? 'question.several' : 'question.same', { count: works })
         parts.push(this.list(head, groups.flat(), several))
       }
-      if (unsure.length > 0) parts.push(...this.unsure(unsure))
+      if (groups.length === 0) parts.push(this.list(i18n.t('question.unsureHint'), unsure, true))
+      else if (unsure.length > 0) parts.push(...this.unsure(unsure))
     }
+    if (near.length > 0) parts.push(this.list(i18n.t('question.near'), near, false))
     body.replaceChildren(...parts)
     if (held) (this.rowOf(this.chosen) ?? this.dom).focus({ preventScroll: true })
     this.resized()
   }
 
-  private rowOf(find: QuestionFind | null): HTMLButtonElement | undefined {
+  private rowOf(find: Shown | null): HTMLButtonElement | undefined {
     return this.rows.find((row) => row.find === find)?.dom
   }
 
-  /** The answer as it will stand in the text, and what can be done with it. */
-  private answerLine(find: QuestionFind): HTMLElement {
+  /** What will stand in the text, and what can be done with it. */
+  private answerLine(find: Shown): HTMLElement {
     const line = el('div', 'cm-ask-answer')
     const known = this.keyOf(find) !== null
-    line.append(this.words)
+    const answers = find.answer !== undefined
+    if (answers) line.append(this.words)
     if (known) {
       const { name, year } = fits.nameOf(find)
       const place = find.page === null ? '' : `, ${this.pageOf(find)}`
@@ -303,19 +317,34 @@ class QuestionCard implements LineCard {
     } else line.append(el('span', 'cm-ask-note', i18n.t('fits.unknown')))
     const tools = el('span', 'cm-ask-tools')
     tools.append(this.button(i18n.t('fits.read'), 'plain', () => void fits.read(find)))
-    if (known)
-      tools.append(this.button(i18n.t('question.citeOnly'), 'plain', () => this.insert(false)))
-    this.put = this.button(i18n.t('question.insert'), 'primary', () => this.insert(true))
-    tools.append(this.put)
+    const cite = known
+      ? this.button(i18n.t('question.citeOnly'), 'plain', () => this.insert(false))
+      : null
+    if (cite) tools.append(cite)
+    this.put = cite
+    if (answers) {
+      this.put = this.button(i18n.t('question.insert'), 'primary', () => this.insert(true))
+      tools.append(this.put)
+    }
     line.append(tools)
     return line
   }
 
-  private list(head: string, finds: readonly QuestionFind[], byAnswer: boolean): HTMLElement {
+  private list(head: string, finds: readonly Shown[], byAnswer: boolean): HTMLElement {
     const list = el('div', 'cm-ask-list')
     list.setAttribute('role', 'group')
     list.setAttribute('aria-label', head)
-    list.append(el('div', 'cm-ask-count', head), ...finds.map((find) => this.row(find, byAnswer)))
+    const all = finds.length <= ROWS + 1 || this.whole.has(head)
+    const shown = all ? finds : finds.slice(0, ROWS)
+    list.append(el('div', 'cm-ask-count', head), ...shown.map((find) => this.row(find, byAnswer)))
+    if (!all)
+      list.append(
+        this.button(i18n.t('question.all', { count: finds.length }), 'plain', () => {
+          this.whole.add(head)
+          this.drawBody()
+          this.rowOf(finds[ROWS]!)?.focus({ preventScroll: true })
+        }),
+      )
     return list
   }
 
@@ -334,13 +363,13 @@ class QuestionCard implements LineCard {
   }
 
   /** A work with the sentence that says it. `byAnswer`: its answer comes first, where they differ. */
-  private row(find: QuestionFind, byAnswer: boolean): HTMLElement {
+  private row(find: Shown, byAnswer: boolean): HTMLElement {
     const row = el('button', 'cm-ask-row')
     row.type = 'button'
     row.setAttribute('aria-pressed', String(find === this.chosen))
     row.title = find.title
     const who = el('span', 'who')
-    if (byAnswer) who.append(el('b', '', find.answer), el('small', '', this.placeOf(find)))
+    if (byAnswer) who.append(el('b', '', find.answer ?? ''), el('small', '', this.placeOf(find)))
     else {
       const { name, year } = fits.nameOf(find)
       who.append(
@@ -350,7 +379,7 @@ class QuestionCard implements LineCard {
     }
     const said = el('q', '')
     let at = 0
-    for (const { from, to } of saidIn(find.answer, find.sentence)) {
+    for (const { from, to } of saidIn(find.answer ?? '', find.sentence)) {
       said.append(find.sentence.slice(at, from), el('mark', '', find.sentence.slice(from, to)))
       at = to
     }
@@ -363,7 +392,7 @@ class QuestionCard implements LineCard {
       const here = rows.findIndex((one) => one.dom === row)
       if (event.key === 'Enter' && find === this.chosen) {
         event.preventDefault()
-        this.insert(true)
+        this.insert(find.answer !== undefined)
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         const step = event.key === 'ArrowDown' ? 1 : rows.length - 1
@@ -374,9 +403,9 @@ class QuestionCard implements LineCard {
     return row
   }
 
-  private choose(find: QuestionFind): void {
+  private choose(find: Shown): void {
     // Words the writer changed stay when only the work is another one.
-    if (this.chosen?.answer !== find.answer) this.words.value = find.answer
+    if (this.chosen?.answer !== find.answer) this.words.value = find.answer ?? ''
     this.chosen = find
     this.drawBody()
     this.rowOf(find)?.focus({ preventScroll: true })

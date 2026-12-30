@@ -3,35 +3,38 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Reader } from './reader'
-import type { FoundWorks } from '@shared/passages'
 import type { QuestionEntry } from '@shared/questions'
+import type { AskedPassage, AskedPassages } from './passageSearch'
 import { createQuestions, readFor } from './questions'
 import type { QuestionsDeps } from './questions'
 
-const work = (n: number, text: string, more: Partial<FoundWorks['works'][number]> = {}) => ({
+const passage = (n: number, text: string, more: Partial<AskedPassage> = {}): AskedPassage => ({
   item: `WORK000${n}`,
   key: `work${n}`,
   title: `Buch ${n}`,
   names: ['Muster'],
   year: '2001',
-  marks: 0,
-  places: [
-    {
-      ...{ file: `FILE000${n}`, count: 3, page: '43', text, from: 0, to: 5 },
-      ...{ same: false, marked: null },
-    },
+  file: `FILE000${n}`,
+  text,
+  score: 1 - n / 10,
+  pages: [
+    { at: 0, count: 2, page: '42' },
+    { at: 20, count: 3, page: '43' },
   ],
   ...more,
 })
-const FOUND: FoundWorks = {
+const PASSAGES = [
+  passage(1, 'Eine Stadt am Fluss. Die Grabung in York begann 1976 und endete 1981.'),
+  passage(2, 'Im Wald wächst 1990 fast nichts.'),
+]
+const FOUND: AskedPassages = {
   searched: 4,
-  works: [
-    work(1, 'Die Grabung in York begann 1976 und endete 1981.'),
-    work(2, 'Im Wald wächst 1990 fast nichts.'),
-  ],
+  named: [],
+  passages: PASSAGES,
+  near: PASSAGES.map((one) => ({ ...one, from: 0, to: 20 })),
 }
 
-/** Answers each of the three prompts as it is told to. */
+/** Answers each of the prompts as it is told to; a passage by its number in its portion. */
 function reader(says: {
   finds?: { stelle: number; satz: string; antwort: string }[]
   names?: string[]
@@ -44,7 +47,13 @@ function reader(says: {
       signal.throwIfAborted()
       const kind = Object.keys((prompt.schema as { properties: object }).properties)[0]!
       asked.push(kind)
-      if (kind === 'funde') return Promise.resolve({ funde: says.finds ?? [] })
+      if (kind === 'deutsch') return Promise.resolve({ deutsch: 'Wann?', englisch: 'When?' })
+      if (kind === 'funde')
+        return Promise.resolve({
+          funde: (says.finds ?? []).filter(({ satz }) =>
+            satz.includes('Wald') ? prompt.user.includes('Wald') : prompt.user.includes('York'),
+          ),
+        })
       if (kind === 'namen') return Promise.resolve({ namen: says.names ?? [] })
       return Promise.resolve({ thema: 'x', urteil: says.judge?.(prompt.user) ?? 'ja' })
     },
@@ -59,8 +68,8 @@ const DIG = {
 const never = (): AbortSignal => new AbortController().signal
 
 describe('reading for an answer', () => {
-  const read = (question: string, says: Parameters<typeof reader>[0]) =>
-    readFor(question, FOUND, reader(says), never())
+  const read = (question: string, says: Parameters<typeof reader>[0], found = FOUND) =>
+    readFor(question, found, reader(says), never())
 
   it('shows what stands in a source, with its page', async () => {
     const finds = await read('wann war die Grabung in York', { finds: [DIG], names: ['York'] })
@@ -83,6 +92,33 @@ describe('reading for an answer', () => {
     expect(await read('wann', { finds })).toMatchObject([{ item: 'WORK0001' }])
   })
 
+  it('has the nearest first, and goes on without a portion that was not read', async () => {
+    const passages = [passage(5, 'Im Wald wächst 1990 fast nichts.'), PASSAGES[0]!]
+    const wood = { stelle: 1, satz: 'Im Wald wächst 1990 fast nichts.', antwort: '1990' }
+    const all = { ...FOUND, passages }
+    const items = async (one: Reader) =>
+      (await readFor('wann', all, one, never())).map(({ item }) => item)
+    const good = reader({ finds: [DIG, wood] })
+    expect(await items(good)).toEqual(['WORK0001', 'WORK0005'])
+    const half: Reader = {
+      ...good,
+      ask: (prompt, signal) =>
+        prompt.user.startsWith('Textstellen') && prompt.user.includes('Wald')
+          ? Promise.reject(new Error('cut off'))
+          : good.ask(prompt, signal),
+    }
+    expect(await items(half)).toEqual(['WORK0001'])
+    const none: Reader = { ...good, ask: () => Promise.reject(new Error('gone')) }
+    await expect(items(none)).rejects.toThrow('gone')
+  })
+
+  it('takes an author the question names for the name', async () => {
+    const found = { ...FOUND, named: ['Muster'] }
+    const says = { finds: [DIG], names: ['Mustr'] }
+    expect(await read('was schreibt Mustr', says)).toMatchObject([{ sure: false }])
+    expect(await read('was schreibt Mustr', says, found)).toMatchObject([{ sure: true }])
+  })
+
   it('is not sure when the second look is not, or the name is another one', async () => {
     const other = await read('wann', { finds: [DIG], judge: () => 'andere_sache' })
     expect(other).toMatchObject([{ sure: false }])
@@ -96,8 +132,8 @@ describe('reading for an answer', () => {
   it('asks nothing more when nothing was found', async () => {
     const one = reader({})
     expect(await readFor('wann', FOUND, one, never())).toEqual([])
-    expect(await readFor('wann', { searched: 3, works: [] }, one, never())).toEqual([])
-    expect(one.asked).toEqual(['funde'])
+    expect(await readFor('wann', { named: [], passages: [] }, one, never())).toEqual([])
+    expect(one.asked).toEqual(['funde', 'funde'])
   })
 })
 
@@ -116,8 +152,9 @@ describe('the questions of a project', () => {
       on: () => state.on,
       hasModel: () => true,
       root: () => state.root,
-      search: (question) => {
-        searched.push(question)
+      search: ([question, ...others]) => {
+        expect(others).toEqual(['Wann?', 'When?'])
+        searched.push(question!)
         return Promise.resolve(FOUND)
       },
       free: () => Promise.resolve(),
@@ -138,7 +175,7 @@ describe('the questions of a project', () => {
     await settled(2)
     expect(told.map(({ question }) => question)).toEqual(['wann war das', 'wer'])
     const [again] = await questions.look(['wann war das'])
-    expect(again).toMatchObject({ state: 'done', answer: { searched: 4 } })
+    expect(again).toMatchObject({ state: 'done', answer: { searched: 4, near: [] } })
     expect(searched).toEqual(['Wann war das?', 'Wer?'])
   })
 
@@ -205,10 +242,29 @@ describe('the questions of a project', () => {
     await failed.settled(1)
     expect(failed.told[0]).toMatchObject({ state: 'failed' })
 
-    const empty = service({ search: () => Promise.resolve({ searched: 0, works: [] }) })
+    const empty = service({ search: () => Promise.resolve({ ...FOUND, searched: 0 }) })
     await empty.questions.look(['wann'])
     await empty.settled(1)
     expect(empty.told[0]).toMatchObject({ state: 'empty' })
+  })
+
+  it('show the nearest places when nothing answers them for certain', async () => {
+    const none = service({ reader: reader({}) })
+    await none.questions.look(['wann'])
+    await none.settled(1)
+    const [, second] = none.told[0]!.answer!.near
+    expect(none.told[0]!.answer).toMatchObject({
+      finds: [],
+      near: [{ sentence: 'Eine Stadt am Fluss.', page: '42', count: 2 }, { item: 'WORK0002' }],
+    })
+    expect(second).not.toHaveProperty('text')
+    const unsure = service({ reader: reader({ finds: [DIG], judge: () => 'nicht_belegt' }) })
+    await unsure.questions.look(['warum'])
+    await unsure.settled(1)
+    expect(unsure.told[0]!.answer).toMatchObject({
+      finds: [{ sure: false }],
+      near: [{ item: 'WORK0002' }],
+    })
   })
 
   it('leave nothing behind when they are switched off', async () => {

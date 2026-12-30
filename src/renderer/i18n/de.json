@@ -106,6 +106,8 @@
   "question.unsureHint": "Könnte etwas anderes meinen",
   "question.uncited": "Ohne Beleg eingesetzt: Das Werk ist nicht in der Bibliografie des Projekts.",
   "question.none": "In deiner Literatur wurde keine Antwort gefunden.",
+  "question.near": "Am nächsten an der Frage",
+  "question.all": "Alle {count} zeigen",
   "question.needed": "„Beleg fehlt“ daraus machen",
   "question.slow": "Das hat zu lange gedauert.",
   "question.failed": "Die Suche ging nicht.",

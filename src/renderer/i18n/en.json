@@ -106,6 +106,8 @@
   "question.unsureHint": "Might be about something else",
   "question.uncited": "Inserted without a citation: the work is not in the project’s bibliography.",
   "question.none": "No answer was found in your literature.",
+  "question.near": "Nearest to the question",
+  "question.all": "Show all {count}",
   "question.needed": "Turn into “Citation missing”",
   "question.slow": "That took too long.",
   "question.failed": "The search did not work.",

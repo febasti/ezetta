@@ -12,8 +12,18 @@ import {
   sameQuestion,
   scanAsks,
 } from './ask'
-import { nameStands, namesIn, numbersStand, passageOf, saidIn } from './check'
-import { groupAnswers, outcomeOf, sameAnswer } from './merge'
+import {
+  authorsIn,
+  nameStands,
+  namesIn,
+  numbersStand,
+  passageOf,
+  saidIn,
+  saysNothing,
+  startOf,
+} from './check'
+import { agreedFirst, groupAnswers, outcomeOf, sameAnswer } from './merge'
+import { inReadingOrder, portionsOf } from './portions'
 import { findPrompt, judgePrompt } from './prompt'
 
 const asksOf = (doc: string) => scanAsks(parseTypst(doc), doc)
@@ -157,12 +167,34 @@ describe('what the program checks itself', () => {
 
   it('finds a name in another language, and the name in a compound', () => {
     const text = 'Lord Eglinton held a tournament; Helen of Troy was not there.'
-    const stands = (...names: string[]) => nameStands(names, { title: 'Ein Buch', text })
+    const stands = (...names: string[]) =>
+      nameStands(names, { title: 'Ein Buch', names: ['Turner'], text })
     expect(stands('Eglinton-Turnier')).toBe(true)
     expect(stands('Helena')).toBe(true)
     expect(stands('Astley-Turnier')).toBe(false)
     expect(stands('Buch')).toBe(true)
+    expect(stands('Turner')).toBe(true)
     expect(stands()).toBe(true)
+  })
+
+  it('knows an author with a slip of the keys, but no short name so', () => {
+    const authors = ['MacCannell', 'Müller', 'Lash', 'Hachtmann', 'Urry', 'MacCannell']
+    expect(authorsIn('was sagt McCannel dazu', authors)).toEqual(['MacCannell'])
+    expect(authorsIn('muller über hachtman', authors)).toEqual(['Müller', 'Hachtmann'])
+    expect(authorsIn('Mühler und Urri', authors)).toEqual([])
+  })
+
+  it('takes an answer that says there is none for none', () => {
+    for (const none of [' – ', 'nicht angegeben', 'Keine', 'none'])
+      expect(saysNothing(none)).toBe(true)
+    for (const some of ['Nichterfüllung', '1976', 'Noneman']) expect(saysNothing(some)).toBe(false)
+  })
+
+  it('knows where in a passage a sentence begins', () => {
+    const { text } = passages[1]!
+    expect(startOf('be-tween 1976 and 1981', text)).toBe(text.indexOf('be-'))
+    expect(startOf('The excavation', text)).toBe(0)
+    expect(startOf('not in it', text)).toBe(0)
   })
 })
 
@@ -198,16 +230,43 @@ describe('answers that say the same', () => {
     expect(outcomeOf([find('1976'), find('1980')])).toBe('several')
     expect(groupAnswers([find('a b'), find('c'), find('b')])).toHaveLength(2)
   })
+  it('begin with the one most works give', () => {
+    const by = (answer: string, item: string) => ({ ...find(answer), item })
+    const finds = [by('1845', 'A'), by('1845', 'A'), by('1844', 'B'), by('1841', 'B')]
+    const groups = agreedFirst(groupAnswers([...finds, by('1841', 'C')]))
+    expect(groups.map(([first]) => first!.answer)).toEqual(['1841', '1845', '1844'])
+  })
+})
+
+describe('what is read', () => {
+  it('is ordered by work, the nearest first, and as in the book', () => {
+    const place = (work: string, file: string, passage: number, score: number) => ({
+      ...{ work, file, passage, score },
+    })
+    const all = [place('a', 'A', 9, 0.8), place('b', 'B', 7, 0.9), place('a', 'A', 2, 0.7)]
+    all.push(place('b', 'A2', 8, 0.1))
+    expect(inReadingOrder(all).map(({ passage }) => passage)).toEqual([8, 7, 2, 9])
+  })
+  it('is in portions of nearly the same size', () => {
+    const sizes = (count: number) =>
+      portionsOf(
+        Array.from({ length: count }, (_, i) => i),
+        6,
+      ).map((one) => one.length)
+    expect(sizes(62)).toEqual([11, 10, 10, 11, 10, 10])
+    expect(sizes(2)).toEqual([1, 1])
+    expect(portionsOf([1, 2, 3, 4], 3).flat()).toEqual([1, 2, 3, 4])
+  })
 })
 
 describe('what the model is told', () => {
   it('numbers the passages from 1, each on one line', () => {
     const { user } = findPrompt('wann', [
-      { title: 'Ein Buch', year: null, text: 'Zwei\nZeilen' },
-      { title: 'x'.repeat(100), year: '1999', text: 'b' },
+      { title: 'Ein Buch', names: ['Urry', 'Larsen'], year: null, text: 'Zwei\nZeilen' },
+      { title: 'x'.repeat(100), names: [], year: '1999', text: 'b' },
     ])
-    expect(user).toContain('[1] (Ein Buch, o. J.)\nZwei Zeilen')
-    expect(user).toContain(`[2] (${'x'.repeat(70)}, 1999)\nb`)
+    expect(user).toContain('[1] (Urry, Larsen: Ein Buch, o. J.)\nZwei Zeilen')
+    expect(user).toContain(`[2] (o. A.: ${'x'.repeat(70)}, 1999)\nb`)
     expect(user.endsWith('Frage: wann')).toBe(true)
   })
   it('shows the second look what stands around the sentence', () => {
@@ -215,7 +274,7 @@ describe('what the model is told', () => {
     const { user } = judgePrompt(
       'wer',
       { answer: 'x', sentence: 'Der Satz steht hier.' },
-      { title: 'B', year: null, text },
+      { title: 'B', names: [], year: null, text },
     )
     expect(user).toContain('a Der Satz steht hier. z')
     expect(user.length).toBeLessThan(1000)

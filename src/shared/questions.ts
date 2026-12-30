@@ -5,14 +5,11 @@ import { z } from 'zod'
 export const QUESTION_MAX = 500
 const question = z.string().trim().min(1).max(QUESTION_MAX)
 
-/** A place in a work that answers a question. */
-export const questionFindSchema = z
+/** A place in a work that is near to a question, whether it answers it or not. */
+export const questionPlaceSchema = z
   .object({
-    answer: z.string(),
-    /** The sentence that says it, as it stands in the PDF. */
+    /** The sentence that says it, or is nearest, as it stands in the PDF. */
     sentence: z.string(),
-    /** The second look agreed with the first. What is not sure is shown apart, and as such. */
-    sure: z.boolean(),
     /** Zotero's key for the work. */
     item: z.string(),
     /** Its citation key; null when the project's literature does not have it. */
@@ -27,6 +24,14 @@ export const questionFindSchema = z
     page: z.string().nullable(),
   })
   .strict()
+export type QuestionPlace = z.infer<typeof questionPlaceSchema>
+
+/** One that answers it. */
+export const questionFindSchema = questionPlaceSchema.extend({
+  answer: z.string(),
+  /** The second look agreed with the first. What is not sure is shown apart, and as such. */
+  sure: z.boolean(),
+})
 export type QuestionFind = z.infer<typeof questionFindSchema>
 
 export const questionAnswerSchema = z
@@ -34,6 +39,8 @@ export const questionAnswerSchema = z
     /** How many works were looked through. */
     searched: z.number(),
     finds: z.array(questionFindSchema),
+    /** The nearest places, when nothing answers it for certain: the writer may see more in them. */
+    near: z.array(questionPlaceSchema),
   })
   .strict()
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseTypst } from '../typst/parser'
 import { pagesOfHalves } from '../zotero/pages'
 import { askedIn, noteAt } from './query'
-import { chanceOf, fileVectors, nearestSentences, rankWorks } from './rank'
+import { chanceOf, fileVectors, nearestSentences, rankPassages, rankWorks } from './rank'
 import { piecesOf, sentencesOf } from './sentences'
 import { DIMENSIONS, joinParts, splitParts, toBytes } from './store'
 import { rowsIn, sameWords } from './verbatim'
@@ -221,6 +221,54 @@ describe('ranking', () => {
     expect(nearestSentences(['One.'], [0.1])).toEqual([0, 0])
     const wide = Array.from({ length: 3 }, () => 'word '.repeat(40).trim())
     expect(nearestSentences(wide, [0.5, 0.5, 0.5])).toEqual([1, 1])
+  })
+})
+
+describe('the passages for a question', () => {
+  const at = (...places: number[]): Float32Array => {
+    const out = new Float32Array(DIMENSIONS)
+    for (const one of places) out[one] = 1 / Math.sqrt(places.length)
+    return out
+  }
+  /** Files with a word of their own in each passage, near to the axes that are given. */
+  const files = [[at(0), at(5), at(0, 1)], [at(1), at(1, 2)], [at(3)]].map((vectors) =>
+    fileVectors(
+      Int8Array.from(vectors.flatMap((one) => [...one].map((x) => Math.round(x * 127)))),
+      readWords(
+        packWords(vectors.map((_, i) => `${['Anker', 'Birke', 'Climax'][i]!} steht dort`)),
+      )!,
+    ),
+  )
+  const works = new Map([
+    ['a', [0]],
+    ['b', [1]],
+    ['c', [2]],
+  ])
+  const found = (
+    words: string,
+    vectors: Float32Array[],
+    depth: Parameters<typeof rankPassages>[4],
+  ) =>
+    rankPassages(
+      files,
+      works,
+      new Map(),
+      vectors.map((vector) => ({ vector, words })),
+      depth,
+    ).map(({ file, passage }) => `${file}.${passage}`)
+
+  it('are many of the nearest works, and the nearest of all', () => {
+    expect(found('', [at(0)], { works: 1, each: 2, anywhere: 0 })).toEqual(['0.0', '0.2'])
+    expect(found('', [at(0)], { works: 1, each: 9, anywhere: 0 })).toHaveLength(3)
+    // One that is in both lists is there once.
+    expect(found('', [at(3)], { works: 1, each: 5, anywhere: 1 })).toEqual(['2.0'])
+  })
+
+  it('are near to any wording, and nearer with a rare word of it', () => {
+    const both = found('', [at(0), at(1)], { works: 2, each: 1, anywhere: 0 })
+    expect(both.sort()).toEqual(['0.0', '1.0'])
+    expect(found('', [at(4)], { works: 0, each: 0, anywhere: 6 })).toHaveLength(6)
+    expect(found('Climax', [at(4)], { works: 0, each: 0, anywhere: 1 })).toEqual(['0.2'])
   })
 })
 

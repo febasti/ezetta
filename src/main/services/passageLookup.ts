@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { chanceOf, fileVectors, rankWorks } from '@core/passages/rank'
+import { chanceOf, fileVectors, rankPassages, rankWorks } from '@core/passages/rank'
 import type { FileVectors } from '@core/passages/rank'
 import { sentencesOf, wordCount } from '@core/passages/sentences'
 import type { Span } from '@core/passages/sentences'
@@ -9,7 +9,14 @@ import { DIMENSIONS, readIndexed, splitParts } from '@core/passages/store'
 import { rowsIn, sameWords, SHORTEST_ROW } from '@core/passages/verbatim'
 import { readWords } from '@core/passages/words'
 import { pagesOfHalves } from '@core/zotero/pages'
-import type { FoundPlace, SearchPassages, SearchPassagesAnswer } from './passageSearch'
+import type {
+  AskPassages,
+  AskPassagesAnswer,
+  FoundPlace,
+  SearchedFiles,
+  SearchPassages,
+  SearchPassagesAnswer,
+} from './passageSearch'
 
 /** So many passages are looked at for the same words, and so many works with them come first. */
 const LIKELY = 40
@@ -43,11 +50,15 @@ async function load(path: string): Promise<FileVectors | null> {
  * Searches the passages of an index. It holds the vectors and the words of all its PDFs, about
  * 150 MB for a library of three hundred, and reads only those that are new.
  */
-export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesAnswer> {
+export function createLookup(): {
+  run(job: SearchPassages): Promise<SearchPassagesAnswer>
+  ask(job: AskPassages): Promise<AskPassagesAnswer>
+} {
   const held = new Map<string, { sign: string; file: FileVectors }>()
   let chance: { sign: string; of: Map<string, number> } | null = null
 
-  return async (job) => {
+  /** The files as they are now, and the works they belong to. */
+  async function open(job: SearchedFiles) {
     const wanted = new Set(job.files.map(({ key }) => key))
     for (const key of held.keys()) if (!wanted.has(key)) held.delete(key)
     for (const { key, sign } of job.files) {
@@ -77,6 +88,51 @@ export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesA
       }
       return text
     }
+    /** A passage with its sentences and pages; null when its file is gone. */
+    const placeOf = async (file: number, passage: number): Promise<FoundPlace | null> => {
+      const { key, range, corrections } = there[file]!
+      const text = await textOf(key)
+      const at = text?.passages[passage]
+      if (!text || !at) return null
+      const turns: [number, number][] = [[0, at.from], ...at.turns]
+      const pages = pagesOfHalves(
+        turns.map(([, half]) => half),
+        text.labels,
+        { survey: text.survey, range, corrections },
+      )
+      return {
+        file: key,
+        text: at.text,
+        sentences: sentencesOf(at.text),
+        same: null,
+        pages: turns.map(([start, half]) => ({
+          at: start,
+          count: (half >> 1) + 1,
+          page: pages.get(half)!,
+        })),
+      }
+    }
+    return { there, files, works, chance: chance.of, textOf, placeOf }
+  }
+
+  async function ask(job: AskPassages): Promise<AskPassagesAnswer> {
+    const { there, files, works, chance, placeOf } = await open(job)
+    const places: AskPassagesAnswer['places'] = []
+    for (const { file, passage, score } of rankPassages(
+      files,
+      works,
+      chance,
+      job.queries,
+      job.depth,
+    )) {
+      const place = await placeOf(file, passage)
+      if (place) places.push({ ...place, work: there[file]!.work, passage, score })
+    }
+    return { count: works.size, places }
+  }
+
+  async function run(job: SearchPassages): Promise<SearchPassagesAnswer> {
+    const { there, files, works, chance, textOf, placeOf } = await open(job)
     // The passages that may have words of the text just so, and those that do.
     const rows = rowsIn(
       files.map((file) => file.words),
@@ -97,7 +153,7 @@ export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesA
         same.set(work, { file, passage, ...words })
     }
 
-    const ranked = rankWorks(files, works, chance.of, job.query, works.size)
+    const ranked = rankWorks(files, works, chance, job.query, works.size)
     const first = [...same.entries()]
       .sort(([, a], [, b]) => b.words - a.words)
       .slice(0, FIRST)
@@ -125,30 +181,15 @@ export function createLookup(): (job: SearchPassages) => Promise<SearchPassagesA
           ].slice(0, near.length)
         : near
       for (const { file, passage } of places) {
-        const { key, range, corrections } = there[file]!
-        const text = await textOf(key)
-        const at = text?.passages[passage]
-        if (!text || !at) continue
-        const turns: [number, number][] = [[0, at.from], ...at.turns]
-        const pages = pagesOfHalves(
-          turns.map(([, half]) => half),
-          text.labels,
-          { survey: text.survey, range, corrections },
-        )
-        own.push({
-          file: key,
-          text: at.text,
-          sentences: sentencesOf(at.text),
-          same: as?.file === file && as.passage === passage ? wholeOf(at.text, as) : null,
-          pages: turns.map(([start, half]) => ({
-            at: start,
-            count: (half >> 1) + 1,
-            page: pages.get(half)!,
-          })),
-        })
+        const place = await placeOf(file, passage)
+        if (!place) continue
+        const isSame = as?.file === file && as.passage === passage
+        own.push({ ...place, same: isSame ? wholeOf(place.text, as) : null })
       }
       if (own.length > 0) found.push({ work, places: own })
     }
     return { count: works.size, works: found }
   }
+
+  return { run, ask }
 }

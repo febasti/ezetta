@@ -49,7 +49,8 @@ createServer((request, response) => {
     const user = messages[1].content
     const question = user.slice(user.lastIndexOf('Frage: '))
     let answer
-    if (properties.namen) answer = { namen: [] }
+    if (properties.deutsch) answer = { deutsch: user, englisch: 'When was the station of the town opened?' }
+    else if (properties.namen) answer = { namen: [] }
     else if (properties.urteil) answer = { thema: '', urteil: user.includes('Angabe: 1870') ? 'andere_sache' : 'ja' }
     else if (question.includes('Kapelle')) answer = { funde: [] }
     else if (question.includes('Buch')) answer = { funde: [find(said.opened, '1857'), find(said.later, '1861')] }
@@ -216,7 +217,19 @@ test('sources that differ are for the writer to decide, and nothing found is sai
       timeout: 20_000,
     })
     await expect(card).toContainText('Gesucht in 3 Werken.')
+    // What is nearest can be read, and cited without an answer.
+    const near = card.getByRole('group', { name: 'Am nächsten an der Frage' }).getByRole('button')
+    await expect(near).toHaveCount(3)
     await shot(page, 'none')
+    await near.filter({ hasText: 'Muster und Klein' }).click()
+    await expect(card.getByLabel('Antwort', { exact: true })).toHaveCount(0)
+    await expect(card.getByRole('button', { name: 'Einsetzen', exact: true })).toHaveCount(0)
+    await shot(page, 'near')
+    await card.getByRole('button', { name: 'Nur Beleg' }).click()
+    await expect.poll(sheet).toMatch(/Stadt\.\n\n@bahn2001\[S\. 4\d\]/)
+    await page.keyboard.press(`${MOD}+z`)
+    await page.locator('.cm-question').last().click()
+    await expect(card).toContainText('In deiner Literatur wurde keine Antwort gefunden.')
     await card.getByRole('button', { name: '„Beleg fehlt“ daraus machen' }).click()
     await expect.poll(sheet).toContain('Stadt.\n\n/*#cite-needed*/')
 

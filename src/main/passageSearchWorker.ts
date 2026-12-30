@@ -4,13 +4,14 @@
  */
 import { parentPort } from 'node:worker_threads'
 import { createLookup } from './services/passageLookup'
-import type { SearchPassages } from './services/passageSearch'
+import type { ThreadJob } from './services/passageSearch'
 
 const lookup = createLookup()
 
-parentPort?.on('message', (job: SearchPassages) => {
-  lookup(job).then(
-    (answer) => parentPort?.postMessage(answer),
+parentPort?.on('message', (message: ThreadJob) => {
+  const answer = message.kind === 'run' ? lookup.run(message.job) : lookup.ask(message.job)
+  answer.then(
+    (done) => parentPort?.postMessage(done),
     // Told as an error of the thread, which ends it: the next question begins anew.
     (cause: unknown) => {
       setImmediate(() => {

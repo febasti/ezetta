@@ -1,12 +1,14 @@
 import { Worker } from 'node:worker_threads'
 import { likeness, DIMENSIONS } from '@core/passages/store'
 import { nearestSentences } from '@core/passages/rank'
-import type { Query } from '@core/passages/rank'
+import type { Depth, Query } from '@core/passages/rank'
 import { piecesOf, sentencesOf, wordCount } from '@core/passages/sentences'
 import type { Span } from '@core/passages/sentences'
 import { isMarked, sameWorks } from '@core/passages/works'
 import type { BibEntry } from '@core/bib/bibtex'
 import type { Embedder } from '@core/ports'
+import { authorsIn } from '@core/questions/check'
+import { inReadingOrder } from '@core/questions/portions'
 import { SLOW, SUPERSEDED } from '@core/search/job'
 import { limitedRunner } from '@core/search/limited'
 import type { ZoteroCopy } from '@core/zotero/copy'
@@ -16,8 +18,7 @@ import { readRange } from '@core/zotero/pages'
 import type { MarkPage, PageCorrection, PageRange } from '@core/zotero/pages'
 import type { FoundWorks } from '@shared/passages'
 
-/** What the thread is asked. */
-export interface SearchPassages {
+export interface SearchedFiles {
   dir: string
   files: {
     key: string
@@ -27,6 +28,10 @@ export interface SearchPassages {
     range: PageRange | null
     corrections: readonly PageCorrection[]
   }[]
+}
+
+/** What the thread is asked: the works that fit a text. */
+export interface SearchPassages extends SearchedFiles {
   query: Query
   /** The works that are cited in what is asked for: they do not count among the `most`. */
   cited: string[]
@@ -49,6 +54,45 @@ export interface SearchPassagesAnswer {
   works: { work: string; places: FoundPlace[] }[]
 }
 
+/** Or the passages that may answer a question, by its wordings. */
+export interface AskPassages extends SearchedFiles {
+  queries: { vector: Float32Array; words: string }[]
+  depth: Depth
+}
+
+export interface AskPassagesAnswer {
+  count: number
+  /** The nearest first; `passage` is its number in its file. */
+  places: (FoundPlace & { work: string; passage: number; score: number })[]
+}
+
+export type ThreadJob = { kind: 'run'; job: SearchPassages } | { kind: 'ask'; job: AskPassages }
+
+/** A passage that may answer a question, with the work it is from. */
+export interface AskedPassage {
+  item: string
+  key: string | null
+  title: string
+  names: string[]
+  year: string | null
+  file: string
+  text: string
+  /** How near it is to the question. */
+  score: number
+  /** Its page: from which letter on, which page of the PDF, and what is printed there. */
+  pages: { at: number; count: number; page: string | null }[]
+}
+
+export interface AskedPassages {
+  searched: number
+  /** The authors the question names, as the library writes them. */
+  named: string[]
+  /** All that is to be read, what belongs together one behind the other. */
+  passages: AskedPassage[]
+  /** The nearest of a few works, each with the sentences of it that are nearest. */
+  near: (AskedPassage & { from: number; to: number })[]
+}
+
 export interface PassageSearchDeps {
   dir: string
   embedder: Embedder
@@ -57,7 +101,11 @@ export interface PassageSearchDeps {
   copy: () => ZoteroCopy
   corrections: (file: string) => readonly PageCorrection[]
   /** Runs one question in a thread; `stop` ends it. */
-  thread: { run(job: SearchPassages): Promise<SearchPassagesAnswer>; stop(): void }
+  thread: {
+    run(job: SearchPassages): Promise<SearchPassagesAnswer>
+    ask(job: AskPassages): Promise<AskPassagesAnswer>
+    stop(): void
+  }
 }
 
 export interface PassageSearch {
@@ -70,6 +118,8 @@ export interface PassageSearch {
     asked: { words: string; around: string; cited: readonly string[] },
     entries: readonly BibEntry[],
   ): Promise<FoundWorks>
+  /** The passages that may answer a question. `wordings`: as it was asked first, then others. */
+  ask(wordings: readonly string[], entries: readonly BibEntry[]): Promise<AskedPassages>
   stop(): void
 }
 
@@ -80,20 +130,130 @@ const SENTENCE = 6
 /** More sentences than these are not searched for one by one. */
 const SENTENCES = 60
 
+/**
+ * How deep a question is looked for. Of 43 whose answer is in a real library, 42 have it among what
+ * is found so, and 38 among the three nearest passages of eight works.
+ */
+const DEPTH: Depth = { works: 6, each: 10, anywhere: 12 }
+/** So many works are shown when nothing answers a question. */
+const NEAR = 3
+
 function put<T>(lists: Map<string, T[]>, name: string, one: T): void {
   const list = lists.get(name)
   if (list) list.push(one)
   else lists.set(name, [one])
 }
 
+/** The page a letter of a passage stands on. */
+export const pageAt = <T extends { at: number }>(pages: readonly T[], letter: number): T =>
+  pages.findLast(({ at }) => at <= letter) ?? pages[0]!
+
+const printed = (page: MarkPage): string | null => (page.state === 'unknown' ? null : page.page)
+
 export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
+  /** The files that can be searched, each with its work, and the works by their names there. */
+  function library(files: { file: ZoteroFile; sign: string }[], entries: readonly BibEntry[]) {
+    const copy = deps.copy()
+    const same = sameWorks(copy.works.values())
+    const { keys } = matchWorks([...copy.works.values()], entries)
+    const byName = new Map<string, ZoteroWork[]>()
+    for (const work of copy.works.values()) put(byName, same.get(work.key)!, work)
+    return {
+      same,
+      keys,
+      copiesOf: (name: string): ZoteroWork[] => byName.get(name) ?? [],
+      /** Of two of the same, the one the project's literature has. */
+      workOf(name: string) {
+        const copies = byName.get(name) ?? []
+        const work = copies.find(({ key }) => keys.has(key)) ?? copies[0]
+        if (!work) return null
+        const { key: item, title, names, year } = work
+        return { item, key: keys.get(item) ?? null, title, names, year }
+      },
+      files: files.map(({ file, sign }) => ({
+        key: file.key,
+        sign,
+        work: same.get(file.work!) ?? file.key,
+        range: readRange(copy.works.get(file.work!)?.pages ?? null),
+        corrections: deps.corrections(file.key),
+      })),
+    }
+  }
+
+  /**
+   * The sentences of each passage that are nearest to one of the vectors, all in one go. What is
+   * the same as the text that was asked for is what is shown of it.
+   */
+  async function nearestIn(
+    places: readonly FoundPlace[],
+    vectors: readonly Float32Array[],
+  ): Promise<Map<FoundPlace, Span>> {
+    const parts = places.flatMap(({ text, sentences }) =>
+      sentences.map(({ from, to }) => text.slice(from, to)),
+    )
+    const near = await deps.embedder.embed(parts, { ahead: true })
+    const shown = new Map<FoundPlace, Span>()
+    let start = 0
+    for (const place of places) {
+      const own = place.sentences.map((_, i) => {
+        const sentence = near.subarray((start + i) * DIMENSIONS, (start + i + 1) * DIMENSIONS)
+        return Math.max(...vectors.map((vector) => likeness(vector, sentence)))
+      })
+      const [first, last] = nearestSentences(parts.slice(start, start + own.length), own)
+      shown.set(place, {
+        from: place.same?.from ?? place.sentences[first]!.from,
+        to: place.same?.to ?? place.sentences[last]!.to,
+      })
+      start += own.length
+    }
+    return shown
+  }
+
   return {
+    async ask(wordings, entries) {
+      const files = deps.indexed()
+      const all = [...new Set(wordings.map((one) => one.trim()).filter(Boolean))]
+      const nothing = { searched: 0, named: [], passages: [], near: [] }
+      if (files.length === 0 || all.length === 0) return nothing
+      const lib = library(files, entries)
+      const authors = lib.files.flatMap(({ work }) => lib.workOf(work)?.names ?? [])
+      const named = authorsIn(all[0]!, authors)
+      const embedded = await deps.embedder.embed(all, { ahead: true })
+      const vectors = all.map((_, i) => embedded.slice(i * DIMENSIONS, (i + 1) * DIMENSIONS))
+      const { count, places } = await deps.thread.ask({
+        dir: deps.dir,
+        files: lib.files,
+        queries: all.map((words, i) => ({
+          vector: vectors[i]!,
+          words: [words, ...named].join(' '),
+        })),
+        depth: DEPTH,
+      })
+      const passageOf = (place: (typeof places)[number]): AskedPassage[] => {
+        const work = lib.workOf(place.work)
+        if (!work) return []
+        const { file, text, score } = place
+        const pages = place.pages.map(({ page, ...at }) => ({ ...at, page: printed(page) }))
+        return [{ ...work, file, text, score, pages }]
+      }
+      const nearest = [...new Set(places.map(({ work }) => work))]
+        .slice(0, NEAR)
+        .map((name) => places.find(({ work }) => work === name)!)
+      const shown = await nearestIn(nearest, vectors)
+      return {
+        searched: count,
+        named,
+        passages: inReadingOrder(places).flatMap(passageOf),
+        near: nearest.flatMap((place) =>
+          passageOf(place).map((passage) => ({ ...passage, ...shown.get(place)! })),
+        ),
+      }
+    },
     async find({ words, around, cited }, entries) {
       const copy = deps.copy()
       const files = deps.indexed()
       if (files.length === 0 || words.trim() === '') return { searched: 0, works: [] }
-      const same = sameWorks(copy.works.values())
-      const { keys } = matchWorks([...copy.works.values()], entries)
+      const lib = library(files, entries)
 
       const pieces = piecesOf(words)
       const context = piecesOf(around)
@@ -117,13 +277,7 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
       add(pieces.length, context.length, 0.5)
       const { count, works } = await deps.thread.run({
         dir: deps.dir,
-        files: files.map(({ file, sign }) => ({
-          key: file.key,
-          sign,
-          work: same.get(file.work!) ?? file.key,
-          range: readRange(copy.works.get(file.work!)?.pages ?? null),
-          corrections: deps.corrections(file.key),
-        })),
+        files: lib.files,
         query: {
           paragraph,
           sentences:
@@ -134,63 +288,36 @@ export function createPassageSearch(deps: PassageSearchDeps): PassageSearch {
                 : new Float32Array(0),
           words,
         },
-        cited: [...same].flatMap(([key, name]) =>
-          cited.includes(keys.get(key) ?? '') ? [name] : [],
+        cited: [...lib.same].flatMap(([key, name]) =>
+          cited.includes(lib.keys.get(key) ?? '') ? [name] : [],
         ),
         most: WORKS,
       })
 
-      // The sentences of what was found that say it, all in one go.
-      const places = works.flatMap((work) => work.places)
-      const parts = places.flatMap(({ text, sentences }) =>
-        sentences.map(({ from, to }) => text.slice(from, to)),
+      const shown = await nearestIn(
+        works.flatMap((work) => work.places),
+        [paragraph],
       )
-      const near = await deps.embedder.embed(parts, { ahead: true })
-      const shown = new Map<FoundPlace, Span>()
-      let start = 0
-      for (const place of places) {
-        const own = place.sentences.map((_, i) =>
-          likeness(
-            paragraph,
-            near.subarray((start + i) * DIMENSIONS, (start + i + 1) * DIMENSIONS),
-          ),
-        )
-        const [first, last] = nearestSentences(parts.slice(start, start + own.length), own)
-        shown.set(place, {
-          from: place.same?.from ?? place.sentences[first]!.from,
-          to: place.same?.to ?? place.sentences[last]!.to,
-        })
-        start += own.length
-      }
-
-      const byName = new Map<string, ZoteroWork[]>()
-      for (const work of copy.works.values()) put(byName, same.get(work.key)!, work)
       const marks = new Map<string, string[]>()
       for (const mark of copy.marks.values())
         if (mark.text !== '') put(marks, copy.files.get(mark.file)?.work ?? '', mark.text)
       return {
         searched: count,
         works: works.flatMap(({ work: name, places }) => {
-          const copies = byName.get(name) ?? []
-          // Of two of the same, the one the project's literature has.
-          const work = copies.find(({ key }) => keys.has(key)) ?? copies[0]
+          const work = lib.workOf(name)
           if (!work) return []
-          const marked = copies.flatMap(({ key }) => marks.get(key) ?? [])
+          const marked = lib.copiesOf(name).flatMap(({ key }) => marks.get(key) ?? [])
           return [
             {
-              item: work.key,
-              key: keys.get(work.key) ?? null,
-              title: work.title,
-              names: work.names,
-              year: work.year,
+              ...work,
               marks: marked.length,
               places: places.map((place) => {
                 const { from, to } = shown.get(place)!
-                const page = place.pages.findLast(({ at }) => at <= from) ?? place.pages[0]!
+                const { count: sheet, page } = pageAt(place.pages, from)
                 return {
                   file: place.file,
-                  count: page.count,
-                  page: page.page.state === 'unknown' ? null : page.page.page,
+                  count: sheet,
+                  page: printed(page),
                   text: place.text,
                   from,
                   to,
@@ -219,12 +346,12 @@ const LIMITS = { limitMs: 60_000, startMs: 120_000, idleMs: 5 * 60_000 }
 
 /** Runs the questions in a thread. `workerFile` is the built `passageSearchWorker.js`. */
 export function passageThread(workerFile: string): PassageSearchDeps['thread'] {
-  const runner = limitedRunner<SearchPassages, SearchPassagesAnswer>(
+  const runner = limitedRunner<ThreadJob, SearchPassagesAnswer | AskPassagesAnswer>(
     (onAnswer, onFail) => {
       const worker = new Worker(workerFile)
       let stopped = false
       worker.unref()
-      worker.on('message', (answer: SearchPassagesAnswer) => {
+      worker.on('message', (answer: SearchPassagesAnswer | AskPassagesAnswer) => {
         if (!stopped) onAnswer(answer)
       })
       worker.on('error', (cause) => {
@@ -247,12 +374,14 @@ export function passageThread(workerFile: string): PassageSearchDeps['thread'] {
     },
     LIMITS,
   )
+  async function done(job: ThreadJob): Promise<SearchPassagesAnswer | AskPassagesAnswer> {
+    const answer = await runner.run(job)
+    if (answer === SLOW || answer === SUPERSEDED) throw new Error('the search took too long')
+    return answer
+  }
   return {
-    async run(job) {
-      const answer = await runner.run(job)
-      if (answer === SLOW || answer === SUPERSEDED) throw new Error('the search took too long')
-      return answer
-    },
+    run: async (job) => (await done({ kind: 'run', job })) as SearchPassagesAnswer,
+    ask: async (job) => (await done({ kind: 'ask', job })) as AskPassagesAnswer,
     stop: () => runner.stop(),
   }
 }

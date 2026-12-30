@@ -58,6 +58,12 @@ export function groupAnswers<T extends Find>(finds: readonly T[]): T[][] {
   return groups
 }
 
+/** What most works say comes first; the order stays where as many say something else. */
+export function agreedFirst<T extends Find & { item: string }>(groups: readonly T[][]): T[][] {
+  const works = (group: readonly T[]): number => new Set(group.map(({ item }) => item)).size
+  return [...groups].sort((a, b) => works(b) - works(a))
+}
+
 /** What the sign of a question says once it was looked for. */
 export type Outcome = 'found' | 'several' | 'unsure' | 'none'
 
